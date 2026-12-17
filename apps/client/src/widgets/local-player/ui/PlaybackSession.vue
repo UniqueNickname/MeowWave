@@ -5,11 +5,11 @@ import type { CatalogTrack } from '../../../shared/platform'
 import type { PlaybackSessionView } from '../model/playbackSessionView'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useProvidedDownloadInventory } from '../../../features/manage-downloads'
 import { usePlatformAdapter } from '../../../shared/platform'
 import { isPlaybackBlocked, notify } from '../../../shared/ui'
 import { createPlaybackEngine } from '../model/playbackEngine'
 import { createPlaybackSessionView } from '../model/playbackSessionView'
-import { useDownloadInventory } from '../model/useDownloadInventory'
 import { useLyricsBackfill } from '../model/useLyricsBackfill'
 import { usePlaybackController } from '../model/usePlaybackController'
 import { useWorkspaceDownloads } from '../model/useWorkspaceDownloads'
@@ -19,7 +19,7 @@ const props = defineProps<{ profile: string; panel: 'queue' | 'lyrics' | null; q
 const emit = defineEmits<{ model: [value: PlaybackSessionView | undefined]; available: [value: boolean]; togglePanel: [panel: 'queue' | 'lyrics']; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const expanded = ref(false)
-const inventory = useDownloadInventory()
+const inventory = useProvidedDownloadInventory()
 const failed = (key: keyof Messages) => notify.error(t(key))
 const controller = usePlaybackController({
   profile: () => props.profile,
@@ -41,7 +41,6 @@ onMounted(async () => {
   emit('model', model)
   await controller.start()
   if (disposed || !controller.supported.value) return
-  inventory.start()
   emit('available', true)
 })
 

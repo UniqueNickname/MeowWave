@@ -26,6 +26,7 @@ export type NativeCommand =
   | 'download_discard'
   | 'download_import_file'
   | 'download_inventory_revision'
+  | 'download_inventory_snapshot'
   | 'download_list'
   | 'download_queue'
   | 'download_remove'

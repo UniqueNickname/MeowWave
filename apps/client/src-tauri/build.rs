@@ -86,6 +86,7 @@ fn main() {
             "download_cancel",
             "download_list",
             "download_inventory_revision",
+            "download_inventory_snapshot",
             "download_remove",
             "download_queue",
             "download_retry",
