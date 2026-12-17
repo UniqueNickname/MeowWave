@@ -6,6 +6,7 @@ import { loadedArtworkColor } from '../artwork-color'
 const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean; fallbackGradient?: boolean; tintFromArtwork?: boolean }>()
 const failed = ref(false)
 const bannerRgb = ref<string>()
+const backgroundImage = ref<HTMLImageElement>()
 let generation = 0
 watch(() => [props.artwork, props.featured, props.banner, props.tintFromArtwork], () => {
   failed.value = false
@@ -14,9 +15,8 @@ watch(() => [props.artwork, props.featured, props.banner, props.tintFromArtwork]
 }, { flush: 'sync' })
 onScopeDispose(() => { generation++ })
 
-async function readBannerColor(event: Event) {
+async function readBannerColor(image: HTMLImageElement) {
   const artwork = props.artwork
-  const image = event.currentTarget as HTMLImageElement
   if (!props.featured || !props.banner || !props.tintFromArtwork || !artwork || image.getAttribute('src') !== artwork) return
   const current = generation
   const color = await loadedArtworkColor(image, artwork)
@@ -25,6 +25,10 @@ async function readBannerColor(event: Event) {
   const scale = Math.min(1, 98 / Math.max(1, ...color))
   bannerRgb.value = color.map(channel => Math.round(channel * scale)).join(' ')
 }
+
+watch(backgroundImage, (image) => {
+  if (image?.complete && image.naturalWidth) void readBannerColor(image)
+}, { flush: 'post' })
 </script>
 
 <template>
@@ -33,8 +37,8 @@ async function readBannerColor(event: Event) {
     :style="bannerRgb ? { '--artist-banner-rgb': bannerRgb } : undefined"
   >
     <img
-      v-if="featured && artwork && !failed" :key="tintFromArtwork ? artwork : undefined" :class="$style.background" :src="artwork" alt="" aria-hidden="true"
-      @load="readBannerColor" @error="failed = true"
+      v-if="featured && artwork && !failed" :key="tintFromArtwork ? artwork : undefined" ref="backgroundImage" :class="$style.background" :src="artwork" alt="" aria-hidden="true"
+      @load="event => readBannerColor(event.currentTarget as HTMLImageElement)" @error="failed = true"
     >
     <div v-if="featured && !banner" :class="[$style.artwork, { [$style.circle]: shape === 'circle', [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
       <img v-if="artwork && !failed" :src="artwork" alt="" @error="failed = true">

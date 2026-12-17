@@ -5,6 +5,7 @@ import type { WorkspaceSection } from '../model/section'
 import { Disc3, Heart, ListMusic, UserRound } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { isNativeApp } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiCollectionHeader } from '../../../shared/ui'
 import { homeGreetingKey } from '../model/homeGreeting'
@@ -55,6 +56,13 @@ const albumArtists = computed(() => props.section === 'catalog' && !props.playli
   ? props.collectionArtists ?? [] : [])
 const fallback = computed(() => props.playlist ? ListMusic : artist.value ? UserRound : props.view.kind === 'liked' ? Heart : Disc3)
 const artwork = ref<string | null>(null)
+const displayedArtwork = computed(() => {
+  if (props.playlist) return props.playlistArtwork
+  const view = props.view
+  if (view.kind !== 'discovery') return artwork.value
+  if (view.scope === 'artist' && isNativeApp() && !view.artworkResolved && !view.artwork?.startsWith('data:image/')) return undefined
+  return view.artwork
+})
 const releaseId = computed(() => props.section === 'catalog' && !props.playlist && props.view.kind === 'release' ? props.view.id : undefined)
 watch(releaseId, (id, _, onCleanup) => {
   artwork.value = null
@@ -68,7 +76,7 @@ watch(releaseId, (id, _, onCleanup) => {
 </script>
 
 <template>
-  <UiCollectionHeader :featured="featured" :banner="artist" :tint-from-artwork="artist" :artwork="playlist ? playlistArtwork : view.kind === 'discovery' ? view.artwork : artwork" :label="label" :subtitle="albumArtists.length ? undefined : subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
+  <UiCollectionHeader :featured="featured" :banner="artist" :tint-from-artwork="artist" :artwork="displayedArtwork" :label="label" :subtitle="albumArtists.length ? undefined : subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
     <template #fallback>
       <component :is="fallback" :size="48" />
     </template>
