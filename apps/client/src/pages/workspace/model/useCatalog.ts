@@ -1,7 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogTrack, CatalogView, DiscoveryDestination } from '../../../shared/platform'
 import { onScopeDispose, ref, watch } from 'vue'
-import { createRequestScope, readLocalSnapshot, rememberBounded, sameSnapshot, walkPages } from '../../../shared/collections'
+import { CollectionCache, collectionReadKey, collectionReads, collectionWeight, createRequestScope, enforceCollectionSize, isCollectionLimit, readLocalSnapshot, sameSnapshot, walkPages } from '../../../shared/collections'
 import { isSessionInvalidated, readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
 import { useTrackLikes } from './useTrackLikes'
 
@@ -28,8 +28,8 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     }
   }
   interface Snapshot { items: CatalogEntry[]; cursor: string | null; cached: boolean; likesPending: boolean; releaseView?: CatalogDestination }
-  const snapshots = new Map<string, Snapshot>()
-  const discoveryArtwork = new Map<string, string>()
+  const snapshots = new CollectionCache<string, Snapshot>(value => collectionWeight(value, value.items.length))
+  const discoveryArtwork = new CollectionCache<string, string>(value => ({ items: 1, bytes: value.length * 2 }), { entries: 12, items: 12, bytes: 4 * 1024 * 1024 })
   const viewKey = (target: CatalogView) => target.kind === 'search'
     ? JSON.stringify([target.kind, target.query, target.filter])
     : 'id' in target ? JSON.stringify([target.kind, target.id, 'scope' in target ? target.scope : null]) : target.kind
@@ -58,6 +58,13 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     }
   }
 
+  function readPage(target: Exclude<CatalogView, DiscoveryDestination>, next: string | null, signal: AbortSignal, localOnly = false, retry = false) {
+    return collectionReads.read(
+      native => readCatalogPage(target, next, localOnly, native),
+      { signal, key: collectionReadKey(snapshots, profile(), libraryRevision(), viewKey(target), next, localOnly, retry) },
+    )
+  }
+
   async function load() {
     if (loading.value || refreshing.value || view.value.kind === 'discovery') return
     const request = scope.current()
@@ -70,13 +77,14 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         const local = await readLocalSnapshot(async () => {
           const entries: CatalogEntry[] = []
           let release: Awaited<ReturnType<typeof readCatalogPage>>['release']
-          await walkPages<string | null>(null, async (next) => {
-            const page = await readCatalogPage(currentView, next, true)
+          await walkPages<string | null>(null, async (next, signal) => {
+            const page = await readPage(currentView, next, signal, true)
             if (!page.cached) throw new Error('Expected local catalog page')
+            enforceCollectionSize(entries.length + page.items.length)
             entries.push(...page.items)
             release = page.release ?? release
             return page.next_cursor
-          }, { active: () => scope.active(request) })
+          }, { active: () => scope.active(request), signal: scope.signal(request) })
           return { entries, release }
         }, () => scope.active(request))
         if (!scope.active(request)) return
@@ -97,8 +105,8 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       let last: Awaited<ReturnType<typeof readCatalogPage>> | undefined
       let release: Awaited<ReturnType<typeof readCatalogPage>>['release']
       const full = fullCollection(currentView)
-      await walkPages<string | null>(cursor.value, async (currentCursor) => {
-        const page = await readCatalogPage(currentView, currentCursor).catch(async (reason: unknown) => {
+      await walkPages<string | null>(cursor.value, async (currentCursor, signal) => {
+        const page = await readPage(currentView, currentCursor, signal).catch(async (reason: unknown) => {
           if (!scope.active(request) || currentView.kind !== 'liked' || currentCursor || reason !== 'SERVER_UNREACHABLE') throw reason
           try {
             await updateLibrary()
@@ -106,15 +114,16 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
             if (error !== 'OUTBOX_CONFLICT') throw error
           }
           if (!scope.active(request)) throw reason
-          return readCatalogPage(currentView, null)
+          return readPage(currentView, null, signal, false, true)
         })
         if (currentCursor !== null && page.next_cursor === currentCursor) throw new Error('Repeated collection cursor')
         if (full && last && Boolean(page.cached) !== Boolean(last.cached)) throw new Error('Collection source changed')
+        enforceCollectionSize((full ? 0 : items.value.length) + collected.length + page.items.length)
         collected.push(...page.items)
         release = page.release ?? release
         last = page
         return full ? page.next_cursor : null
-      }, { active: () => scope.active(request) })
+      }, { active: () => scope.active(request), signal: scope.signal(request) })
       if (!scope.active(request) || !last) return
       const page: Awaited<ReturnType<typeof readCatalogPage>> = last
       applyRelease(release)
@@ -133,7 +142,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         error.value = 'authExpired'
         onExpired()
       } else {
-        error.value = reason === 'VALIDATION_FAILED' && view.value.kind === 'search'
+        error.value = isCollectionLimit(reason) ? 'collectionLimitReached' : reason === 'VALIDATION_FAILED' && view.value.kind === 'search'
           ? 'catalogInvalidQuery'
           : view.value.kind === 'liked' ? 'likedTracksUnavailable' : 'catalogUnavailable'
       }
@@ -144,7 +153,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
 
   function cacheDiscoveryArtwork(destination: DiscoveryDestination, artwork: string) {
     const key = viewKey(destination)
-    rememberBounded(discoveryArtwork, key, artwork)
+    discoveryArtwork.set(key, artwork)
   }
 
   function rememberDiscoveryArtwork(destination: DiscoveryDestination, artwork: string) {
@@ -189,15 +198,16 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     let last: Awaited<ReturnType<typeof readCatalogPage>> | undefined
     let release: Awaited<ReturnType<typeof readCatalogPage>>['release']
     try {
-      await walkPages<string | null>(null, async (next) => {
-        const page = await readCatalogPage(target, next)
+      await walkPages<string | null>(null, async (next, signal) => {
+        const page = await readPage(target, next, signal)
         if (next !== null && page.next_cursor === next) throw new Error('Repeated collection cursor')
         if (fullCollection(target) && last && Boolean(page.cached) !== Boolean(last.cached)) throw new Error('Collection source changed')
+        enforceCollectionSize(updated.length + page.items.length)
         updated.push(...page.items)
         release = page.release ?? release
         last = page
         return !fullCollection(target) && updated.length >= wanted ? null : page.next_cursor
-      }, { active: () => scope.active(request) && !loading.value })
+      }, { active: () => scope.active(request) && !loading.value, signal: scope.signal(request) })
       if (!scope.active(request) || !last) return
       const page: Awaited<ReturnType<typeof readCatalogPage>> = last
       if (target.kind === 'release' && page.cached && !updated.length && items.value.length) return
@@ -228,7 +238,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   function navigate(next: CatalogView, restore: boolean) {
     if (canCache(view.value) && !loading.value && !error.value) {
       const key = viewKey(view.value)
-      rememberBounded(snapshots, key, {
+      snapshots.set(key, {
         items: [...items.value], cursor: cursor.value, cached: cached.value, likesPending: likesPending.value,
         releaseView: view.value.kind === 'release' ? view.value : undefined,
       })

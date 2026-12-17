@@ -1,38 +1,14 @@
 import type { ContextItem, PlaybackTrack, usePlaybackContext } from '../../../entities/playback-queue'
 import type { DownloadItem, ExternalTrack } from '../../../shared/platform'
+import type { PreparePlaybackSource } from './preparePlaybackSource'
 import { computed, onScopeDispose, watch } from 'vue'
 import { playbackTrackKey } from '../../../entities/playback-queue'
-import { resolveDiscoveryTrack } from '../../../features/discover-music'
-import { checkMusicSource } from '../../../shared/platform'
-import { readDiscoveryRecording } from '../../../shared/platform/catalog'
-import { prefetchCatalogSource } from '../../../shared/platform/music'
 
 interface PrefetchState {
   profile: string
   generation?: number
   downloaded: ReadonlySet<string>
   downloads: DownloadItem[]
-}
-
-async function prepareSource(track: PlaybackTrack, generation: number, current: () => boolean) {
-  if (track.kind === 'catalog') {
-    return prefetchCatalogSource(track.recording.id, generation)
-  } else if (track.kind === 'discovery') {
-    const known = await readDiscoveryRecording(track.track.id).catch(() => null)
-    if (!current()) return false
-    if (known?.id && await prefetchCatalogSource(known.id, generation, false).catch(() => false)) return current()
-    if (!current()) return false
-    // The existing resolver matches versions and caches a descriptor. Its
-    // acceptance callback only probes availability, never opens or saves audio.
-    let source: ExternalTrack | undefined
-    const resolved = await resolveDiscoveryTrack(track.track, async (candidate, traceTrack) => {
-      if (!current() || !await checkMusicSource(candidate, false, traceTrack)) return false
-      source = candidate
-      return current()
-    }, current, generation)
-    return resolved && source ? source : false
-  }
-  return true
 }
 
 export function sourcePrefetchCandidates(items: readonly ContextItem[], state: PrefetchState, currentKey?: string) {
@@ -55,7 +31,7 @@ export function sourcePrefetchCandidates(items: readonly ContextItem[], state: P
 export function useQueueSourcePrefetch(
   playback: ReturnType<typeof usePlaybackContext>,
   state: () => PrefetchState,
-  prepare = prepareSource,
+  prepare: PreparePlaybackSource,
 ) {
   let disposed = false
   let running = false

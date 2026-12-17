@@ -3,9 +3,9 @@ import type { AudioAction, AudioSnapshot } from '../src/shared/platform'
 import type { PlaybackEngine } from '../src/widgets/local-player/model/playbackEngine'
 import type { PlaybackController } from '../src/widgets/local-player/model/usePlaybackController'
 import { describe, expect, it, vi } from 'vitest'
-import { createApp } from 'vue'
+import { createApp, defineComponent, h, nextTick, onScopeDispose, ref } from 'vue'
+import { useDownloadInventory } from '../src/features/manage-downloads'
 import { isPlaybackBlocked, setPlaybackBlocked } from '../src/shared/ui/playbackBlocking'
-import { useDownloadInventory } from '../src/widgets/local-player/model/useDownloadInventory'
 import { usePlaybackController } from '../src/widgets/local-player/model/usePlaybackController'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => null), isTauri: () => true }))
@@ -18,7 +18,11 @@ const idle: AudioSnapshot = { generation: 0, title: null, state: 'idle', positio
 function harness() {
   let native = idle
   let generation = 0
-  const stop = vi.fn(async () => {
+  let handedOff: AudioSnapshot['media_events']
+  let lateInput: (() => void) | undefined
+  const stop = vi.fn(async (mediaFrom?: string) => {
+    if (mediaFrom && mediaFrom === native.track_id) lateInput?.()
+    handedOff = mediaFrom && mediaFrom === native.track_id ? native.media_events : undefined
     native = { ...idle, generation: ++generation }
     return native
   })
@@ -26,33 +30,56 @@ function harness() {
     if (action.kind === 'play') native = { ...native, state: 'playing', position_ms: 0 }
     if (action.kind === 'pause') native = { ...native, state: 'paused' }
     if (action.kind === 'seek') native = { ...native, position_ms: action.position_ms }
+    if (action.kind !== 'snapshot') return native
+    const ack = action.media_ack
+    const batch = native.media_events
+    if (ack && batch?.queue_id === ack.queue_id) {
+      native = { ...native, media_events: { ...batch, events: batch.events.filter(event => event.sequence > ack.through) } }
+    }
     const result = native
-    if (action.kind === 'snapshot') native = { ...native, media_command: undefined }
+    native = { ...native, media_command: undefined }
     return result
   })
   const openTrack = vi.fn<PlaybackEngine['openTrack']>(async (entry, options) => {
     if (entry.kind !== 'external') return null
-    native = { ...idle, generation: options.generation, title: entry.track.title, state: 'playing', duration_ms: 5000, can_seek: true }
+    native = { ...idle, generation: options.generation, title: entry.track.title, track_id: `track-${options.generation}`, state: 'playing', duration_ms: 5000, can_seek: true, media_events: handedOff }
     return native
   })
   const engine: PlaybackEngine = {
     available: async () => true, control, stop, openTrack,
-    openRecording: async () => null, openManaged: async () => null,
+    openRecording: async () => null, openManaged: async () => null, prepare: async () => false,
   }
   let controller!: PlaybackController
   const failed = vi.fn()
   const host = document.createElement('div')
+  const visible = ref(false)
+  const detachPresentation = vi.fn()
+  const Presentation = defineComponent({
+    setup() {
+      onScopeDispose(detachPresentation)
+      return () => h('output', { id: 'test-presentation' }, controller.snapshot.value?.title ?? '')
+    },
+  })
   const app = createApp({
     setup() {
       controller = usePlaybackController({
         profile: () => 'controller-test', queueItems: () => [], libraryRevision: () => 0,
         blocked: isPlaybackBlocked, failed,
       }, useDownloadInventory(), engine)
-      return () => null
+      return () => visible.value ? h(Presentation) : null
     },
   })
   app.mount(host)
-  return { controller, app, host, stop, control, openTrack, failed, setNative: (changes: Partial<AudioSnapshot>) => { native = { ...native, ...changes } } }
+  return {
+    controller, app, host, stop, control, openTrack, failed, visible, detachPresentation,
+    setNative: (changes: Partial<AudioSnapshot>) => { native = { ...native, ...changes } },
+    lateInput: (append: () => void) => {
+      lateInput = () => {
+        lateInput = undefined
+        append()
+      }
+    },
+  }
 }
 
 describe('profile playback controller without a player component', () => {
@@ -89,10 +116,72 @@ describe('profile playback controller without a player component', () => {
     } finally {
       setPlaybackBlocked(first, false)
       setPlaybackBlocked(second, false)
+      await controller.endSession()
       app.unmount()
       vi.useRealTimers()
     }
     expect(stop).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the profile queue and current track across presentation remounts, but stops on explicit close', async () => {
+    const { controller, app, host, stop, visible, detachPresentation } = harness()
+    try {
+      await controller.start()
+      await controller.playContext(tracks, 0)
+      const id = controller.activeQueueId.value
+      visible.value = true
+      await nextTick()
+      expect(host.querySelector('#test-presentation')?.textContent).toBe('First')
+      visible.value = false
+      await nextTick()
+      expect(detachPresentation).toHaveBeenCalledOnce()
+      expect(stop).toHaveBeenCalledOnce()
+      visible.value = true
+      await nextTick()
+      expect(host.querySelector('#test-presentation')?.textContent).toBe('First')
+      expect(controller.activeQueueId.value).toBe(id)
+      expect(controller.contextItems.value).toHaveLength(2)
+      await Promise.all([controller.endSession(), controller.endSession()])
+      expect(stop).toHaveBeenCalledTimes(2)
+      expect(await controller.playContext(tracks, 1)).toBeUndefined()
+    } finally {
+      app.unmount()
+    }
+  })
+
+  it('carries a mixed native batch across queue advances without a second ended advance', async () => {
+    vi.useFakeTimers()
+    const { controller, app, openTrack, stop, setNative, lateInput, failed } = harness()
+    const blocker = Symbol('batch-blocker')
+    try {
+      await controller.start()
+      await controller.playContext(tracks, 0)
+      setPlaybackBlocked(blocker, true)
+      setNative({
+        state: 'ended',
+        media_events: { queue_id: 'queue-first', dropped: 0, events: [{ sequence: 1, command: 'next' }] },
+      })
+      lateInput(() => setNative({
+        media_events: { queue_id: 'queue-first', dropped: 0, events: [
+          { sequence: 2, command: 'previous' },
+          { sequence: 3, command: 'next' },
+        ] },
+      }))
+      await vi.advanceTimersByTimeAsync(1200)
+      expect(openTrack).toHaveBeenCalledTimes(1)
+      setPlaybackBlocked(blocker, false)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(openTrack.mock.calls.map(([entry]) => entry.kind === 'external' && entry.track.title))
+        .toEqual(['First', 'Second', 'First', 'Second'])
+      expect(controller.snapshot.value?.title).toBe('Second')
+      expect(stop.mock.calls.slice(1).map(([from]) => from)).toEqual(['track-1', 'track-2', 'track-3'])
+      expect(failed).not.toHaveBeenCalled()
+    } finally {
+      setPlaybackBlocked(blocker, false)
+      await controller.endSession()
+      app.unmount()
+      vi.useRealTimers()
+    }
   })
 
   it('ignores stale open results after a newer transition and after profile disposal', async () => {
@@ -124,6 +213,7 @@ describe('profile playback controller without a player component', () => {
       const pending = controller.playContext(tracks, 0)
       await opening
       const before = controller.snapshot.value
+      await controller.endSession()
       app.unmount()
       unmounted = true
       finishAfterDispose({ ...idle, title: 'Stale', state: 'playing' })
