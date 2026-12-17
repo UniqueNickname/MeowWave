@@ -153,6 +153,7 @@ async fn send(http: &Client, grant: Grant, copy: Payload) -> Option<StatusCode> 
 
 #[derive(Default)]
 pub(crate) struct Cursor {
+    owner: Option<super::local_profile::ProfileScope>,
     after_job: String,
     unavailable: Option<(Uuid, String)>,
 }
@@ -161,12 +162,25 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
     if state.network_reauth_required() {
         return None;
     }
+    let scope = super::local_profile::profile_scope(state).await.ok()?;
+    if cursor.owner.as_ref() != Some(&scope) {
+        *cursor = Cursor {
+            owner: Some(scope.clone()),
+            ..Cursor::default()
+        };
+    }
+    if cursor.unavailable.is_none() && !has_local_offer(&scope).await {
+        return None;
+    }
     let (grant, profile, device) = {
         let mut current = state.lock_session().await;
         let session = current
             .as_mut()
             .filter(|session| session.can_read_offline())?;
         let profile = profile_path(&state.data_root, &session.origin, session.user.id);
+        if profile != scope.path || session.device != scope.device {
+            return None;
+        }
         let unavailable = cursor
             .unavailable
             .as_ref()
@@ -227,6 +241,30 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
             None
         }
     }
+}
+
+async fn has_local_offer(scope: &super::local_profile::ProfileScope) -> bool {
+    // Artwork may already be in the disk cache even without any audio row.
+    if scope
+        .path
+        .parent()
+        .and_then(|path| std::fs::read_dir(path.join("artwork-cache")).ok())
+        .is_some_and(|mut files| files.next().is_some())
+    {
+        return true;
+    }
+    let Ok(mut db) = super::profile_db::open_database(&scope.path).await else {
+        return false;
+    };
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM managed_audio)
+             OR EXISTS(SELECT 1 FROM local_audio_links)
+             OR EXISTS(SELECT 1 FROM local_artwork_cache)
+             OR EXISTS(SELECT 1 FROM provider_observations WHERE display_cover IS NOT NULL)",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap_or(false)
 }
 
 async fn audio_copy(

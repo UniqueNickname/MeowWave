@@ -70,3 +70,6 @@ pub(crate) struct Current {
     pub(crate) server_limit: Option<u8>,
     pub(crate) flow_started: Instant,
 }
+
+#[cfg(windows)]
+pub(crate) mod wake;

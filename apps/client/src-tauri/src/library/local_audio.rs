@@ -19,6 +19,7 @@ pub(crate) mod retention;
 
 pub(crate) struct LocalAudioProfile<'a> {
     _session: MutexGuard<'a, Option<Session>>,
+    wake: &'a crate::profile_work::wake::Wake,
     pub(crate) path: PathBuf,
     pub(crate) device: Uuid,
     database: SqliteConnection,
@@ -47,12 +48,20 @@ impl<'a> LocalAudioProfile<'a> {
         let device = session.device;
         Ok(Self {
             _session: current,
+            wake: &state.wake,
             path,
             device,
             database,
             managed_root,
             legacy_layout,
         })
+    }
+
+    fn managed_committed(&self) {
+        use crate::profile_work::wake::Lane;
+        for lane in [Lane::Analysis, Lane::AudioOffer, Lane::LyricsOffer] {
+            self.wake.notice(lane);
+        }
     }
 
     pub(crate) async fn linked(&mut self, recording: Uuid) -> Result<Option<Vec<u16>>, AudioError> {
@@ -125,7 +134,10 @@ impl<'a> LocalAudioProfile<'a> {
         transaction
             .commit()
             .await
-            .map_err(|_| AudioError::AudioLinkStorageUnavailable)
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        self.wake
+            .notice(crate::profile_work::wake::Lane::AudioOffer);
+        Ok(())
     }
 
     pub(crate) async fn observe(

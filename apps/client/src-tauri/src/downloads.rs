@@ -182,7 +182,11 @@ pub(crate) async fn download_retry(
 ) -> Result<bool, AudioError> {
     #[cfg(windows)]
     {
-        local_audio::auto_download::retry(&auth, &operation_id).await
+        let result = local_audio::auto_download::retry(&auth, &operation_id).await;
+        if matches!(result, Ok(true)) {
+            auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
+        }
+        result
     }
     #[cfg(not(windows))]
     {
@@ -456,7 +460,9 @@ pub(crate) async fn set_embedding_parallelism(
 ) -> Result<(), AudioError> {
     #[cfg(windows)]
     {
-        local_audio::analysis::settings::write(&auth, parallelism).await
+        local_audio::analysis::settings::write(&auth, parallelism).await?;
+        auth.wake.notice(crate::profile_work::wake::Lane::Analysis);
+        Ok(())
     }
     #[cfg(not(windows))]
     {

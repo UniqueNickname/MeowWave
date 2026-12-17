@@ -156,6 +156,12 @@ pub(crate) async fn write_profile(
             managed::save(audio, recording, &policy.name, &entry).await;
         }
     }
+    #[cfg(windows)]
+    if policy.can_read_offline() {
+        profile
+            .wake
+            .notice(crate::profile_work::wake::Lane::LyricsOffer);
+    }
     Ok(())
 }
 

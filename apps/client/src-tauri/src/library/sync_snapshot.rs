@@ -54,7 +54,13 @@ pub(crate) async fn sync_snapshot(
     state: State<'_, AuthClient>,
     operation_id: Uuid,
 ) -> Result<(), AuthError> {
-    update(&state, operation_id).await
+    let result = update(&state, operation_id).await;
+    #[cfg(windows)]
+    if result.is_ok() {
+        use crate::profile_work::wake::Lane;
+        state.wake.notice(Lane::Downloads);
+    }
+    result
 }
 
 async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError> {

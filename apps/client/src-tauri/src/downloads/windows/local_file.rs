@@ -20,7 +20,7 @@ pub(super) fn begin_job(
     byte_budget: u64,
     automatic: bool,
     ignore_duration: bool,
-) -> Result<Arc<Job>, AudioError> {
+) -> Result<super::JobRun, AudioError> {
     let job = Arc::new(Job {
         scope,
         byte_budget,
@@ -43,7 +43,7 @@ pub(super) fn begin_job(
         }
         *active = Some(job.clone());
     }
-    Ok(job)
+    Ok(super::JobRun(job))
 }
 
 pub(in crate::downloads) async fn enqueue(

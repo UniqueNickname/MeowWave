@@ -55,6 +55,8 @@ pub(crate) async fn remember(
     .execute(&mut db)
     .await
     .map_err(storage_error)?;
+    #[cfg(windows)]
+    auth.wake.notice(crate::profile_work::wake::Lane::Reports);
     Ok(())
 }
 
@@ -88,20 +90,23 @@ pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<Resolv
     })
 }
 
-pub(crate) async fn flush(auth: &AuthClient) -> Result<(), AuthError> {
+pub(crate) async fn flush(auth: &AuthClient) -> Result<bool, AuthError> {
     let scope = profile_scope(auth).await?;
     flush_pending(auth, &scope, None).await
 }
 
 pub(crate) async fn publish(auth: &AuthClient, resolved: &ResolvedSource) -> Result<(), AuthError> {
-    flush_pending(auth, &resolved.scope, Some(resolved.recording)).await
+    flush_pending(auth, &resolved.scope, Some(resolved.recording))
+        .await
+        .map(|_| ())
+        .map_err(AuthError::without_retry_after)
 }
 
 async fn flush_pending(
     auth: &AuthClient,
     scope: &ProfileScope,
     recording: Option<Uuid>,
-) -> Result<(), AuthError> {
+) -> Result<bool, AuthError> {
     let mut db = open_database(&scope.path).await?;
     let row: Option<(String, String, String, i64, String, String)> = sqlx::query_as(
         "SELECT operation_id,recording_id,title,duration_ms,provider,external_key
@@ -116,7 +121,7 @@ async fn flush_pending(
     .await
     .map_err(storage_error)?;
     let Some((operation, recording, title, duration, provider, key)) = row else {
-        return Ok(());
+        return Ok(false);
     };
     let body = json!({
         "title":title,"artists":[],"version_kind":"unknown","provenance":"provider_observation",
@@ -139,7 +144,7 @@ async fn flush_pending(
             return Err(AuthError::AuthSessionExpired);
         }
         session
-            .request_json(auth, "v1/catalog/recordings", 64 * 1024, |url| {
+            .request_sync_json(auth, "v1/catalog/recordings", 64 * 1024, |url| {
                 auth.http
                     .post(url)
                     .header("Idempotency-Key", &operation)
@@ -161,7 +166,7 @@ async fn flush_pending(
     if let Err(error) = &result {
         eprintln!("meowwave: could not publish verified playback source: {error:?}");
     }
-    result.map(|_| ())
+    result.map(|_| true)
 }
 
 #[cfg(test)]

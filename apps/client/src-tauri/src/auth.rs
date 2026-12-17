@@ -15,6 +15,7 @@ pub(crate) mod devices;
 #[cfg(test)]
 mod fixtures;
 pub(crate) mod offline;
+mod session;
 mod session_reply;
 #[cfg(windows)]
 pub(crate) mod vault;
@@ -187,6 +188,8 @@ pub(crate) struct AuthClient {
     pub(crate) data_root: PathBuf,
     session: Mutex<Option<Session>>,
     pub(crate) work: crate::profile_work::ProfileWork,
+    #[cfg(windows)]
+    pub(crate) wake: crate::profile_work::wake::Wake,
     unreadable_session: AtomicBool,
     network_reauth_required: AtomicBool,
 }
@@ -200,6 +203,8 @@ impl AuthClient {
             data_root,
             session: Mutex::new(saved.ok().flatten()),
             work: Default::default(),
+            #[cfg(windows)]
+            wake: Default::default(),
             unreadable_session: AtomicBool::new(unreadable),
             network_reauth_required: AtomicBool::new(false),
         })
@@ -266,6 +271,11 @@ impl AuthClient {
         let user = session.user.clone();
         *current = Some(session);
         self.network_reauth_required.store(false, Ordering::Relaxed);
+        #[cfg(windows)]
+        {
+            self.wake.connection(false);
+            self.wake.profile_changed();
+        }
         Ok(user)
     }
 
@@ -282,9 +292,18 @@ impl AuthClient {
             *current = None;
             return Err(AuthError::AuthSessionExpired);
         }
-        match session.profile(&self.http, &self.data_root).await {
+        let result = session.profile(&self.http, &self.data_root).await;
+        #[cfg(windows)]
+        self.note_transport(&result);
+        match result {
             Ok(user) => {
-                self.network_reauth_required.store(false, Ordering::Relaxed);
+                let reauthenticated = self.network_reauth_required.swap(false, Ordering::Relaxed);
+                #[cfg(windows)]
+                if reauthenticated {
+                    self.wake.profile_changed();
+                }
+                #[cfg(not(windows))]
+                let _ = reauthenticated;
                 Ok(Some(user))
             }
             Err(AuthError::AuthReauthRequired) if session.can_read_offline() => {
@@ -297,6 +316,8 @@ impl AuthClient {
             Err(error) if error.ends_session() || error == AuthError::AuthReauthRequired => {
                 let result = session.invalidate_access(&self.data_root);
                 *current = None;
+                #[cfg(windows)]
+                self.wake.profile_changed();
                 result?;
                 if error == AuthError::AuthSessionExpired {
                     Ok(None)
@@ -312,7 +333,18 @@ impl AuthClient {
         }
     }
 
+    #[cfg(windows)]
+    pub(crate) fn note_transport<T>(&self, result: &Result<T, AuthError>) {
+        match result {
+            Ok(_) => self.wake.connection(false),
+            Err(AuthError::ServerUnreachable) => self.wake.connection(true),
+            _ => {}
+        }
+    }
+
     async fn logout(&self) -> Result<(), AuthError> {
+        #[cfg(windows)]
+        let _suspended = self.wake.switching_profile();
         let mut current = self.session.lock().await;
         *self.work.yandex.lock().await = Default::default();
         let Some(session) = current.as_mut() else {
@@ -327,128 +359,6 @@ impl AuthClient {
         *current = None;
         self.network_reauth_required.store(false, Ordering::Relaxed);
         result
-    }
-}
-
-impl Session {
-    pub(crate) fn has_offline_grant(&self) -> bool {
-        self.offline.is_some()
-    }
-
-    pub(crate) fn can_read_offline(&self) -> bool {
-        matches!(self.user.status, Status::Active)
-            && self
-                .offline
-                .as_ref()
-                .is_some_and(|offline| offline.allows(self.user.id, self.device))
-    }
-
-    fn revoke_offline(&mut self, data_root: &Path) -> Result<(), AuthError> {
-        if self.offline.as_mut().is_some_and(OfflineAccess::revoke) {
-            if let Err(error) = vault::save(data_root, self) {
-                vault::invalidate(data_root)?;
-                return Err(error);
-            }
-        }
-        Ok(())
-    }
-
-    fn invalidate_access(&mut self, data_root: &Path) -> Result<(), AuthError> {
-        if let Some(offline) = self.offline.as_mut() {
-            offline.revoke();
-        }
-        self.access.clear();
-        self.refresh.clear();
-        vault::invalidate(data_root)
-    }
-
-    pub(crate) fn handle_auth_result<T>(
-        &mut self,
-        data_root: &Path,
-        result: Result<T, AuthError>,
-    ) -> Result<T, AuthError> {
-        if let Some(error) = result.as_ref().err().filter(|error| error.ends_session()) {
-            eprintln!("MeowWave: session invalidated by server response: {error:?}");
-            self.invalidate_access(data_root)?;
-        }
-        result
-    }
-
-    async fn profile(&mut self, http: &Client, data_root: &Path) -> Result<User, AuthError> {
-        let url = endpoint(&self.origin, "v1/me")?;
-        let user: User = match send_json(http.get(url).bearer_auth(self.access.as_str())).await {
-            Err(AuthError::AuthSessionExpired) => {
-                self.rotate(http, data_root).await?;
-                self.user.clone()
-            }
-            result => result?,
-        };
-        if self.user.id != user.id {
-            return Err(AuthError::UnexpectedResponse);
-        }
-        self.user = user;
-        if !matches!(self.user.status, Status::Active) {
-            self.revoke_offline(data_root)?;
-        } else if self.offline.is_none() {
-            // Upgrade sessions saved before the client stored offline grants.
-            if let Err(error) = self.rotate(http, data_root).await {
-                if !error.is_unavailable() {
-                    return Err(error);
-                }
-            }
-        }
-        Ok(self.user.clone())
-    }
-
-    async fn logout(&mut self, http: &Client, data_root: &Path) -> Result<(), AuthError> {
-        let url = endpoint(&self.origin, "v1/auth/logout")?;
-        match send_empty(http.post(url.clone()).bearer_auth(self.access.as_str())).await {
-            Err(AuthError::AuthSessionExpired) => {
-                self.rotate(http, data_root).await?;
-                send_empty(http.post(url).bearer_auth(self.access.as_str())).await
-            }
-            result => result,
-        }
-    }
-
-    pub(crate) async fn rotate(
-        &mut self,
-        http: &Client,
-        data_root: &Path,
-    ) -> Result<(), AuthError> {
-        let request_id = match self.pending_refresh {
-            Some(request_id) => request_id,
-            None => {
-                let request_id = Uuid::new_v4();
-                self.pending_refresh = Some(request_id);
-                if let Err(error) = vault::save(data_root, self) {
-                    self.pending_refresh = None;
-                    return Err(error);
-                }
-                request_id
-            }
-        };
-        let request =
-            http.post(endpoint(&self.origin, "v1/auth/refresh")?)
-                .json(&serde_json::json!({
-                    "refresh_token": self.refresh.as_str(),
-                    "device_id": self.device,
-                    "request_id": request_id,
-                }));
-        let result = send_json(request).await;
-        let reply: SessionReply = self.handle_auth_result(data_root, result)?;
-        if self.user.id != reply.user.id {
-            return Err(AuthError::UnexpectedResponse);
-        }
-        let next = reply.into_session(self.origin.clone(), self.device, self.offline.as_ref())?;
-        if let Err(error) = vault::save(data_root, &next) {
-            if !next.can_read_offline() {
-                self.invalidate_access(data_root)?;
-            }
-            return Err(error);
-        }
-        *self = next;
-        Ok(())
     }
 }
 

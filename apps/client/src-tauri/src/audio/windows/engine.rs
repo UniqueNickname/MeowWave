@@ -160,6 +160,15 @@ impl Engine {
         }
     }
 
+    pub(super) fn playback_busy(&self) -> bool {
+        self.snapshot().is_ok_and(|snapshot| {
+            matches!(
+                snapshot.state,
+                PlaybackState::Loading | PlaybackState::Playing
+            )
+        })
+    }
+
     pub(super) fn loaded_path(&self) -> Option<Vec<u16>> {
         self.track.as_ref().map(|track| track.path.clone())
     }

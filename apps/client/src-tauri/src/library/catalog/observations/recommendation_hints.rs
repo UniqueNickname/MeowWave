@@ -53,10 +53,10 @@ pub(super) async fn flush(
     state: &AuthClient,
     scope: &ProfileScope,
     db: &mut SqliteConnection,
-) -> Result<(), AuthError> {
+) -> Result<bool, AuthError> {
     let pending = pending_hint(db, scope.device).await?;
     let Some((operation, payload, discovery_id, title, duration)) = pending else {
-        return Ok(());
+        return Ok(false);
     };
     let mut payload: serde_json::Value =
         serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;
@@ -112,5 +112,5 @@ pub(super) async fn flush(
             );
         }
     }
-    Ok(())
+    Ok(true)
 }

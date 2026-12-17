@@ -109,10 +109,13 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
     .execute(&mut profile.database).await.unwrap();
     drop(profile);
 
-    tokio::time::timeout(Duration::from_secs(60), analyze_next(&client))
-        .await
-        .unwrap()
-        .unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(60),
+        analyze_next(&client, &mut ModelProbe::default()),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     let activity = activity::read(&client).await.unwrap();
     assert_eq!(activity.phase, "complete");
     assert_eq!(
@@ -193,10 +196,13 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
         additional.push(recording);
     }
     drop(profile);
-    tokio::time::timeout(Duration::from_secs(120), analyze_next(&client))
-        .await
-        .unwrap()
-        .unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(120),
+        analyze_next(&client, &mut ModelProbe::default()),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     let activity = activity::read(&client).await.unwrap();
     assert_eq!(activity.parallelism, 2);
     assert_eq!((activity.total, activity.complete), (4, 4));
