@@ -20,9 +20,14 @@ const number = computed(() => new Intl.NumberFormat(locale.value))
 const percent = computed(() => new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 1 }))
 const date = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }))
 const inventories = computed(() => [
-  { key: 'local' as const, total: local.value },
-  { key: 'storage' as const, total: storage.value },
+  sourceInventory('local', local.value),
+  sourceInventory('storage', storage.value),
 ])
+function sourceInventory(key: 'local' | 'storage', total: SourceStatistics | null | undefined) {
+  const files = total?.files.reduce((sum, row) => sum + row.files, 0) ?? 0
+  return { key, total, files }
+}
+
 function operations(snapshot: SourceStatistics) {
   return Object.entries(snapshot.operations).flatMap(
     ([provider, rows]) => Object.entries(rows).map(([operation, data]) => ({ provider: provider as SourceOrigin, operation, data })),
@@ -90,19 +95,41 @@ onBeforeUnmount(() => { request++ })
         {{ t('sources.stats.error') }}
       </p>
       <div :class="$style.inventory">
-        <section v-for="{ key, total } in inventories.filter(item => item.total)" :key="key">
-          <h3>{{ t(`sources.stats.${key}`) }}</h3>
+        <section v-for="{ key, total, files } in inventories.filter(item => item.total)" :key="key">
+          <h3 :id="`source-inventory-${key}`">
+            {{ t(`sources.stats.${key}`) }}
+          </h3>
           <p v-if="!total?.files.length">
             {{ t('sources.stats.noFiles') }}
           </p>
-          <ul v-else>
-            <li v-for="row in total.files" :key="row.origin">
-              <strong>{{ name(row.origin) }}</strong>
-              <span>{{ t('sources.stats.fileCount', { count: number.format(row.files) }) }}</span>
-              <span>{{ bytes(row.bytes) }}</span>
-              <span>{{ percent.format(row.files / total.files.reduce((sum, item) => sum + item.files, 0)) }}</span>
-            </li>
-          </ul>
+          <table v-else :class="$style.table" :aria-labelledby="`source-inventory-${key}`">
+            <thead>
+              <tr>
+                <th scope="col">
+                  {{ t('sources.stats.sourceColumn') }}
+                </th>
+                <th scope="col">
+                  {{ t('sources.stats.filesColumn') }}
+                </th>
+                <th scope="col">
+                  {{ t('sources.stats.sizeColumn') }}
+                </th>
+                <th scope="col">
+                  {{ t('sources.stats.shareColumn') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in total.files" :key="row.origin">
+                <th scope="row">
+                  {{ name(row.origin) }}
+                </th>
+                <td>{{ number.format(row.files) }}</td>
+                <td>{{ bytes(row.bytes) }}</td>
+                <td>{{ files ? percent.format(row.files / files) : '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
         </section>
       </div>
       <p v-if="canStorage && storageFailed" role="status">
@@ -156,7 +183,11 @@ onBeforeUnmount(() => { request++ })
   gap: var(--space-sm);
 }
 
-.inventory, .operations {
+.inventory {
+  gap: var(--space-md);
+}
+
+.operations {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
 }
 
@@ -183,15 +214,42 @@ onBeforeUnmount(() => { request++ })
   overflow-wrap: anywhere;
 }
 
-.inventory li, .body dl {
+.body dl {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-xs) var(--space-sm);
 }
 
-.inventory li strong {
-  flex: 1 1 7rem;
+.table {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.table th, .table td {
+  padding-block: var(--space-xs);
+  padding-inline: var(--space-xs);
+  border-block-end: var(--border-width) solid var(--color-border);
+  white-space: nowrap;
+
+  @include type.text-align-end;
+  @include type.text-tabular;
+}
+
+.table :is(th, td):first-child {
+  inline-size: 43%;
+
+  @include type.text-align-start;
+
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.table thead th {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(compact);
 }
 
 .operations li {

@@ -66,7 +66,7 @@ async fn post<T: DeserializeOwned>(
     action: &str,
     input: &impl Serialize,
 ) -> Result<T> {
-    post_with_origin(client, credentials, action, input, None).await
+    post_with_origin(client, credentials, action, input, None, false).await
 }
 
 async fn post_with_origin<T: DeserializeOwned>(
@@ -75,6 +75,7 @@ async fn post_with_origin<T: DeserializeOwned>(
     action: &str,
     input: &impl Serialize,
     origin: Option<&str>,
+    local_file: bool,
 ) -> Result<T> {
     let endpoint =
         server_origin(&credentials.server)?.join(&format!("/v1/storage/jobs/{action}"))?;
@@ -88,6 +89,14 @@ async fn post_with_origin<T: DeserializeOwned>(
             value,
         ),
         None => request,
+    };
+    let request = if local_file {
+        request.header(
+            meowwave_native_music::audio_provenance::LOCAL_FILE_HEADER,
+            "1",
+        )
+    } else {
+        request
     };
     let response = request.send().await.map_err(|_| Failure::Network)?;
     if !response.status().is_success() {
