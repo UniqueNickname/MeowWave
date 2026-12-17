@@ -19,7 +19,7 @@ import { collectionListeningContext, usePlatformAdapter } from '../../../shared/
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
-import { PlaybackSession } from '../../../widgets/local-player'
+import { LocalPlayer, PlaybackSession } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
@@ -229,6 +229,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 </script>
 
 <template>
+  <PlaybackSession
+    v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])"
+    :profile="JSON.stringify([session.serverUrl.value, account.id])" :queue-items="queueItems" :library-revision="libraryRevision"
+    @available="localPlayer = $event" @model="player = $event"
+  />
   <WorkspaceLayout :compact="libraryCompact" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
     <template #topbar>
       <WorkspaceTopbar
@@ -401,10 +406,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </div>
     </template>
     <template #player>
-      <PlaybackSession
-        v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
-        :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" :library-revision="libraryRevision" @toggle-like="toggleLike"
-        @toggle-panel="rightPanel = rightPanel === $event ? null : $event" @available="localPlayer = $event" @model="player = $event"
+      <LocalPlayer
+        v-if="player && account.status === 'active'" v-model:expanded="player.expanded"
+        :controller="player.presentation.controller" :downloads="player.presentation.downloads" :panel="rightPanel"
+        :like-state="likeState" :like-saving="likeSaving" :like-error="likeError"
+        @toggle-like="toggleLike" @toggle-panel="rightPanel = rightPanel === $event ? null : $event"
       />
     </template>
   </WorkspaceLayout>

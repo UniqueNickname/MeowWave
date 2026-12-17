@@ -56,6 +56,25 @@ fn a_new_selection_invalidates_an_older_external_open() {
 }
 
 #[test]
+fn ending_a_session_invalidates_in_flight_opens() {
+    tauri::async_runtime::block_on(async {
+        let service = AudioService::new().unwrap();
+        let generation = *service.playback_generation().borrow();
+        service.end_session().await;
+        let stale = service
+            .request(Request::Open {
+                path: vec![],
+                generation,
+                target: None,
+            })
+            .await
+            .unwrap();
+        assert!(stale.is_none());
+        assert!(*service.playback_generation().borrow() > generation);
+    });
+}
+
+#[test]
 fn missing_linked_file_is_reported_by_the_native_engine() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();

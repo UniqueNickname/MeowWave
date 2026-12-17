@@ -3,7 +3,7 @@ import type { AudioAction, AudioSnapshot } from '../src/shared/platform'
 import type { PlaybackEngine } from '../src/widgets/local-player/model/playbackEngine'
 import type { PlaybackController } from '../src/widgets/local-player/model/usePlaybackController'
 import { describe, expect, it, vi } from 'vitest'
-import { createApp } from 'vue'
+import { createApp, defineComponent, h, nextTick, onScopeDispose, ref } from 'vue'
 import { useDownloadInventory } from '../src/features/manage-downloads'
 import { isPlaybackBlocked, setPlaybackBlocked } from '../src/shared/ui/playbackBlocking'
 import { usePlaybackController } from '../src/widgets/local-player/model/usePlaybackController'
@@ -47,23 +47,31 @@ function harness() {
   })
   const engine: PlaybackEngine = {
     available: async () => true, control, stop, openTrack,
-    openRecording: async () => null, openManaged: async () => null,
+    openRecording: async () => null, openManaged: async () => null, prepare: async () => false,
   }
   let controller!: PlaybackController
   const failed = vi.fn()
   const host = document.createElement('div')
+  const visible = ref(false)
+  const detachPresentation = vi.fn()
+  const Presentation = defineComponent({
+    setup() {
+      onScopeDispose(detachPresentation)
+      return () => h('output', { id: 'test-presentation' }, controller.snapshot.value?.title ?? '')
+    },
+  })
   const app = createApp({
     setup() {
       controller = usePlaybackController({
         profile: () => 'controller-test', queueItems: () => [], libraryRevision: () => 0,
         blocked: isPlaybackBlocked, failed,
       }, useDownloadInventory(), engine)
-      return () => null
+      return () => visible.value ? h(Presentation) : null
     },
   })
   app.mount(host)
   return {
-    controller, app, host, stop, control, openTrack, failed,
+    controller, app, host, stop, control, openTrack, failed, visible, detachPresentation,
     setNative: (changes: Partial<AudioSnapshot>) => { native = { ...native, ...changes } },
     lateInput: (append: () => void) => {
       lateInput = () => {
@@ -108,10 +116,37 @@ describe('profile playback controller without a player component', () => {
     } finally {
       setPlaybackBlocked(first, false)
       setPlaybackBlocked(second, false)
+      await controller.endSession()
       app.unmount()
       vi.useRealTimers()
     }
     expect(stop).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the profile queue and current track across presentation remounts, but stops on explicit close', async () => {
+    const { controller, app, host, stop, visible, detachPresentation } = harness()
+    try {
+      await controller.start()
+      await controller.playContext(tracks, 0)
+      const id = controller.activeQueueId.value
+      visible.value = true
+      await nextTick()
+      expect(host.querySelector('#test-presentation')?.textContent).toBe('First')
+      visible.value = false
+      await nextTick()
+      expect(detachPresentation).toHaveBeenCalledOnce()
+      expect(stop).toHaveBeenCalledOnce()
+      visible.value = true
+      await nextTick()
+      expect(host.querySelector('#test-presentation')?.textContent).toBe('First')
+      expect(controller.activeQueueId.value).toBe(id)
+      expect(controller.contextItems.value).toHaveLength(2)
+      await Promise.all([controller.endSession(), controller.endSession()])
+      expect(stop).toHaveBeenCalledTimes(2)
+      expect(await controller.playContext(tracks, 1)).toBeUndefined()
+    } finally {
+      app.unmount()
+    }
   })
 
   it('carries a mixed native batch across queue advances without a second ended advance', async () => {
@@ -143,6 +178,7 @@ describe('profile playback controller without a player component', () => {
       expect(failed).not.toHaveBeenCalled()
     } finally {
       setPlaybackBlocked(blocker, false)
+      await controller.endSession()
       app.unmount()
       vi.useRealTimers()
     }
@@ -177,6 +213,7 @@ describe('profile playback controller without a player component', () => {
       const pending = controller.playContext(tracks, 0)
       await opening
       const before = controller.snapshot.value
+      await controller.endSession()
       app.unmount()
       unmounted = true
       finishAfterDispose({ ...idle, title: 'Stale', state: 'playing' })

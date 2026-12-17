@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { QueueItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack } from '../../../shared/platform'
 import type { PlaybackSessionView } from '../model/playbackSessionView'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useProvidedDownloadInventory } from '../../../features/manage-downloads'
 import { usePlatformAdapter } from '../../../shared/platform'
@@ -13,10 +12,9 @@ import { createPlaybackSessionView } from '../model/playbackSessionView'
 import { useLyricsBackfill } from '../model/useLyricsBackfill'
 import { usePlaybackController } from '../model/usePlaybackController'
 import { useWorkspaceDownloads } from '../model/useWorkspaceDownloads'
-import LocalPlayer from './LocalPlayer.vue'
 
-const props = defineProps<{ profile: string; panel: 'queue' | 'lyrics' | null; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; libraryRevision?: number; likeError?: keyof Messages }>()
-const emit = defineEmits<{ model: [value: PlaybackSessionView | undefined]; available: [value: boolean]; togglePanel: [panel: 'queue' | 'lyrics']; toggleLike: [recording: CatalogTrack] }>()
+const props = defineProps<{ profile: string; queueItems: QueueItem[]; libraryRevision: number }>()
+const emit = defineEmits<{ model: [value: PlaybackSessionView | undefined]; available: [value: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const expanded = ref(false)
 const inventory = useProvidedDownloadInventory()
@@ -44,6 +42,8 @@ onMounted(async () => {
   emit('available', true)
 })
 
+// This renderless component is keyed to the active profile, outside layouts.
+onBeforeUnmount(() => { void controller.endSession().catch(() => undefined) })
 onUnmounted(() => {
   disposed = true
   emit('model', undefined)
@@ -52,9 +52,5 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <LocalPlayer
-    v-model:expanded="expanded" :controller="controller" :downloads="downloads" :panel="panel"
-    :like-state="likeState" :like-saving="likeSaving" :like-error="likeError"
-    @toggle-panel="emit('togglePanel', $event)" @toggle-like="emit('toggleLike', $event)"
-  />
+  <slot />
 </template>
