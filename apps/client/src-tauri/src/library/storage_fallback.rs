@@ -8,7 +8,9 @@ use std::{
     time::Duration,
 };
 
-use meowwave_native_music::audio_provenance::ORIGIN_HEADER;
+use meowwave_native_music::audio_provenance::{
+    AudioProvenance, Delivery, LOCAL_FILE_HEADER, ORIGIN_HEADER,
+};
 use reqwest::{header, Client, StatusCode, Url};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -105,6 +107,7 @@ struct LocalCopy {
     digest: String,
     duration_ms: i64,
     origin_header: Option<String>,
+    local_file: bool,
 }
 
 struct Payload {
@@ -113,6 +116,7 @@ struct Payload {
     digest: String,
     duration_ms: i64,
     origin_header: Option<String>,
+    local_file: bool,
 }
 
 impl From<LocalCopy> for Payload {
@@ -123,6 +127,7 @@ impl From<LocalCopy> for Payload {
             digest: copy.digest,
             duration_ms: copy.duration_ms,
             origin_header: copy.origin_header,
+            local_file: copy.local_file,
         }
     }
 }
@@ -152,6 +157,11 @@ async fn send(http: &Client, grant: Grant, copy: Payload) -> Option<StatusCode> 
     let request = match copy.origin_header.filter(|_| grant.release_id.is_none()) {
         Some(origin) => request.header(ORIGIN_HEADER, origin),
         None => request,
+    };
+    let request = if grant.release_id.is_none() && copy.local_file {
+        request.header(LOCAL_FILE_HEADER, "1")
+    } else {
+        request
     };
     let response = request.send().await.ok()?;
     Some(response.status())
@@ -298,6 +308,13 @@ async fn audio_copy(
                     digest: hex_digest(&asset.sha256)?,
                     duration_ms: asset.duration_ms,
                     origin_header: asset.origin_header(),
+                    local_file: asset
+                        .provenance
+                        .as_deref()
+                        .and_then(|value| serde_json::from_str::<AudioProvenance>(value).ok())
+                        .is_some_and(|value| {
+                            value.downloaded_via == Delivery::LocalImport && value.origin.is_none()
+                        }),
                 })
             })
             .or_else(|| linked.iter().find_map(|path| legacy::prepare(path)))

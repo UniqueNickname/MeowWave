@@ -2,13 +2,13 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { CollectionCache } from '../../../shared/collections'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DiscoveryResult, DownloadItem } from '../../../shared/platform'
+import type { CatalogDestination, CatalogFilter, CatalogNavigationDestination, CatalogSearchEntry, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DiscoveryResult, DownloadItem, SnapshotStatus } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Music2, Radio } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, CatalogMediaCard } from '../../../entities/catalog-entry'
-import { catalogPlaybackTracks } from '../../../entities/playback-queue'
+import { catalogPlaybackSelection, catalogPlaybackTracks } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
 import { CollectionDownloadButton, CollectionTrackActions, TrackDownloadButton, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
@@ -18,14 +18,18 @@ import { useDiscoveryArtistCatalog } from '../model/useDiscoveryArtistCatalog'
 import CatalogTrackRows from './CatalogTrackRows.vue'
 import DislikeArtistButton from './DislikeArtistButton.vue'
 import FollowArtistButton from './FollowArtistButton.vue'
+import LocalCatalogContext from './LocalCatalogContext.vue'
+import LocalCatalogTrackRows from './LocalCatalogTrackRows.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
 const props = defineProps<{
   view: CatalogView
   discoverySnapshots: CollectionCache<string, DiscoveryResult>
-  items: CatalogEntry[]
+  items: CatalogSearchEntry[]
   cursor: string | null
   cached: boolean
+  deviceSnapshot?: boolean
+  snapshotStatus?: SnapshotStatus
   loading: boolean
   checkingLocal?: boolean
   refreshing?: boolean
@@ -50,13 +54,39 @@ const props = defineProps<{
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: (CatalogDestination | DiscoveryDestination)[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: []; artistChanged: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: (CatalogDestination | DiscoveryDestination)[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogNavigationDestination]; albumChanged: []; artistChanged: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const albumDownloads = useAlbumDownloadQueue()
 const matched = ref<CatalogTrack[]>([])
+const resolvedSeed = ref(new Map<string, CatalogTrack>())
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
+const onlineSearch = ref(false)
+const onlineActions = ref(false)
+watch(() => props.searchRevision, () => { onlineActions.value = false })
+const permittedQuery = ref<string>()
+const searchTerm = computed(() => props.view.kind === 'search' ? props.view.query : undefined)
+const online = ref(navigator.onLine)
+const refreshNetwork = () => {
+  online.value = navigator.onLine
+  if (!online.value) { permittedQuery.value = undefined; onlineActions.value = false }
+}
+window.addEventListener('online', refreshNetwork)
+window.addEventListener('offline', refreshNetwork)
+onScopeDispose(() => {
+  window.removeEventListener('online', refreshNetwork)
+  window.removeEventListener('offline', refreshNetwork)
+})
+const settled = computed(() => !props.loading && !props.refreshing && !props.checkingLocal && !props.error && !props.cached)
+const wantsNetwork = computed(() => online.value && (onlineSearch.value || (settled.value
+  && (props.snapshotStatus == null || props.snapshotStatus === 'disabled' || (!props.items.length && !props.cursor)))))
+watch([wantsNetwork, searchTerm, onlineSearch], ([allowed, query, explicit], _, onCleanup) => {
+  if (!allowed || !query || permittedQuery.value === query) return
+  const timer = setTimeout(() => { if (navigator.onLine) permittedQuery.value = query }, explicit ? 0 : 250)
+  onCleanup(() => clearTimeout(timer))
+}, { immediate: true, flush: 'post' })
+const networkPermitted = computed(() => !!searchTerm.value && permittedQuery.value === searchTerm.value && online.value)
 const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view.kind === 'search'
-  ? { q: props.view.query }
+  ? networkPermitted.value && navigator.onLine ? { q: props.view.query } : undefined
   : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id } : undefined)
 const { result: discovery, loading: discoveryLoading, checkingLocal: discoveryCheckingLocal, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision, () => props.discoverySnapshots)
 const discoveryArtistEntries = useDiscoveryArtistCatalog(() => props.view, () => props.libraryRevision)
@@ -68,21 +98,23 @@ const discoveryAlbum = computed(() => {
 const rawSearch = ref(false)
 const emptyDiscovery: DiscoveryResult = { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
 const artistCatalog = computed(() => props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist'))
-const unifiedQuery = computed(() => props.view.kind === 'search' ? { title: props.view.query, artist: false } : artistCatalog.value && 'title' in props.view ? { title: props.view.title, artist: true } : undefined)
+const unifiedQuery = computed(() => props.view.kind === 'search' ? networkPermitted.value && navigator.onLine ? { title: props.view.query, artist: false } : undefined : artistCatalog.value && 'title' in props.view ? { title: props.view.title, artist: true } : undefined)
 const { items: metadataItems, loading: metadataLoading, failed: metadataFailed, stale: metadataStale, more: metadataMore, load: loadMetadata } = useUnifiedMetadata(() => unifiedQuery.value, () => props.searchRevision)
-const fallback = computed(() => !discoveryLoading.value && !metadataLoading.value && !metadataItems.value.some(item => item.releases.length) && !props.items.some(item => item.kind === 'recording') && (discoveryFailed.value || !discovery.value?.tracks.length))
+const fallback = computed(() => networkPermitted.value && !discoveryLoading.value && !metadataLoading.value && !metadataItems.value.some(item => item.releases.length) && !props.items.some(item => item.kind === 'recording' || item.kind === 'catalog_only') && (discoveryFailed.value || !discovery.value?.tracks.length))
 const shouldSearchExternal = computed(() => Boolean(externalQuery.value && (fallback.value || rawSearch.value)))
 const showExternal = computed(() => Boolean(shouldSearchExternal.value && props.view.kind === 'search'
   && (!props.view.filter || props.view.filter === 'recording')))
-watch([externalQuery, () => props.searchRevision], () => { rawSearch.value = false }, { flush: 'sync' })
+watch([searchTerm, () => props.view.kind === 'local_entity' ? [props.view.id, props.view.scope].join(':') : undefined, () => props.searchRevision], () => { rawSearch.value = false; onlineSearch.value = false; resolvedSeed.value.clear() }, { flush: 'sync' })
 watch([externalQuery, () => props.searchRevision], () => { matched.value = [] }, { flush: 'sync' })
 
 const mergedItems = computed(() => {
   if (props.view.kind === 'release') return props.items
   const seen = new Set<string>()
-  const entries: CatalogEntry[] = []
-  for (const item of props.items) {
-    const key = item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : `release-${item.release.id}`
+  const entries: CatalogSearchEntry[] = []
+  for (const source of props.items) {
+    const materialized = source.kind === 'catalog_only' ? resolvedSeed.value.get(source.entry.external_id) : undefined
+    const item = materialized ? { kind: 'recording' as const, recording: materialized } : source
+    const key = item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : item.kind === 'release' ? `release-${item.release.id}` : `seed:${item.entry.entity}:${item.entry.external_id}`
     if (seen.has(key)) continue
     seen.add(key)
     entries.push(item)
@@ -99,6 +131,8 @@ const mergedItems = computed(() => {
 })
 const artistEntries = computed(() => mergedItems.value.filter(item => item.kind === 'artist'))
 const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind === 'release'))
+const seedTracks = computed(() => mergedItems.value.flatMap(item => item.kind === 'catalog_only' && item.entry.entity === 'recording' ? [item.entry] : []))
+const seedAlbums = computed(() => mergedItems.value.flatMap(item => item.kind === 'catalog_only' && item.entry.entity === 'release' ? [item.entry] : []))
 const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
 const expanded = ref(false)
 watch(() => props.view, () => { expanded.value = false })
@@ -174,7 +208,9 @@ async function albumAction(action: 'download' | 'play' | 'shuffle') {
 
 const matchedIds = computed(() => new Set(matched.value.map(track => track.id)))
 function play(index: number) {
-  emit('playContext', catalogPlaybackTracks((props.view.kind === 'artist' ? artistTracks.value : trackEntries.value).map(item => item.recording)), index)
+  const tracks = (props.view.kind === 'artist' ? artistTracks.value : trackEntries.value).map(item => item.recording)
+  const selection = catalogPlaybackSelection(tracks, index, props.deviceSnapshot ? props.downloadedIds ?? new Set<string>() : undefined)
+  if (selection) emit('playContext', catalogPlaybackTracks(selection.tracks, { localOnly: props.deviceSnapshot }), selection.index)
 }
 
 const filters = [
@@ -187,6 +223,12 @@ const filters = [
 
 <template>
   <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading">
+    <p v-if="deviceSnapshot" role="status" :class="$style.feedback">
+      {{ t('deviceCatalogLimits') }}
+    </p>
+    <UiButton v-if="deviceSnapshot && seedTracks.length && online && !onlineActions" variant="ghost" @click="onlineActions = true">
+      {{ t('deviceCatalogOnlineActions') }}
+    </UiButton>
     <p v-if="discoveryLimited" role="status">
       {{ t('collectionLimitReached') }}
     </p>
@@ -234,6 +276,7 @@ const filters = [
     <p v-if="likesPending" role="status" :class="$style.feedback">
       {{ t('likesPending') }}
     </p>
+    <LocalCatalogContext v-if="view.kind === 'local_entity'" :view="view" :albums="seedAlbums" :cached="cached" :revision="searchRevision" @open="$emit('openCatalog', $event)" />
     <UiMediaSlider
       v-if="view.kind !== 'search' && artistEntries.length" :title="t('catalogArtists')" size="artist"
       :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
@@ -246,17 +289,24 @@ const filters = [
     >
       <CatalogMediaCard v-for="item in releaseEntries" :key="item.release.id" :entry="item" @open="$emit('openCatalog', $event)" />
     </UiMediaSlider>
-    <h2 v-if="['artist', 'release'].includes(view.kind) && trackEntries.length">
+    <h2 v-if="['artist', 'release', 'local_entity'].includes(view.kind) && (trackEntries.length || seedTracks.length)">
       {{ t(view.kind === 'artist' ? 'artistPopularTracks' : 'catalogRecordings') }}
     </h2>
-    <UiTrackList v-if="view.kind !== 'search' && visibleTracks.length" :hide-header="view.kind === 'artist'">
+    <UiTrackList v-if="view.kind !== 'search' && (visibleTracks.length || (view.kind === 'local_entity' && seedTracks.length))" :hide-header="view.kind === 'artist'">
       <CatalogTrackRows
-        :visible-tracks="visibleTracks" :album="view.kind === 'release' ? view.title : undefined"
+        :visible-tracks="visibleTracks" :device-snapshot="deviceSnapshot" :local-entity="view.kind === 'local_entity'" :album="view.kind === 'release' || (view.kind === 'local_entity' && view.scope === 'release') ? view.title : undefined"
         :destination="view.kind === 'release' ? view : undefined" :download-items="downloadItems"
         :playing="playing" :active-recording-id="activeRecordingId" :source-playback="sourcePlayback"
         :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :like-state="likeState" :likes-pending="likesPending"
         :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :download-busy="downloadBusy" :matched-ids="matchedIds"
         @play="play" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
+      />
+      <LocalCatalogTrackRows
+        v-if="view.kind === 'local_entity'" :key="view.id" :items="seedTracks" :start="visibleTracks.length" unknown-position
+        :show-details="view.scope !== 'recording'" :active="sourcePlayback && (!cached || (deviceSnapshot && onlineActions && online)) && !audioBusy" :revision="searchRevision" :can-add="canAddToPlaylist"
+        @resolved="(id, recording) => resolvedSeed.set(id, recording)" @open="$emit('openCatalog', $event)"
+        @play="recording => $emit('playContext', [{ kind: 'catalog', recording }], 0)"
+        @like="$emit('toggleLike', $event)" @download="recording => { if (!downloadedIds?.has(recording.id)) $emit('download', recording) }" @playlist="$emit('addToPlaylist', $event)"
       />
     </UiTrackList>
     <UiButton
@@ -278,11 +328,20 @@ const filters = [
     >
       <template v-if="view.kind === 'search' && visibleTracks.length" #local-tracks="{ play: playLocal }">
         <CatalogTrackRows
-          :visible-tracks="visibleTracks" :download-items="downloadItems"
+          :visible-tracks="visibleTracks" :device-snapshot="deviceSnapshot" :download-items="downloadItems"
           :playing="playing" :active-recording-id="activeRecordingId" :source-playback="sourcePlayback"
           :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :like-state="likeState" :likes-pending="likesPending"
           :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :download-busy="downloadBusy" :matched-ids="matchedIds"
-          @play="playLocal" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
+          @play="deviceSnapshot ? play($event) : playLocal($event)" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
+        />
+      </template>
+      <template v-if="view.kind === 'search' && seedTracks.length" #seed-tracks>
+        <LocalCatalogTrackRows
+          :key="JSON.stringify(view)" :items="seedTracks" :start="visibleTracks.length" :active="sourcePlayback && (!cached || (deviceSnapshot && onlineActions && online)) && !audioBusy"
+          :revision="searchRevision" :can-add="canAddToPlaylist" show-details @open="$emit('openCatalog', $event)"
+          @resolved="(id, recording) => resolvedSeed.set(id, recording)"
+          @play="recording => $emit('playContext', [{ kind: 'catalog', recording }], 0)"
+          @like="$emit('toggleLike', $event)" @download="recording => { if (!downloadedIds?.has(recording.id)) $emit('download', recording) }" @playlist="$emit('addToPlaylist', $event)"
         />
       </template>
       <template #artist-actions>
@@ -321,6 +380,12 @@ const filters = [
     <UiButton v-if="discoveryFailed && view.kind === 'discovery'" variant="ghost" @click="loadDiscovery()">
       {{ t('authRetry') }}
     </UiButton>
+    <p v-if="view.kind === 'search' && snapshotStatus === 'unavailable'" role="status" :class="$style.feedback">
+      {{ t('catalogSnapshotUnavailable') }}
+    </p>
+    <UiButton v-if="view.kind === 'search' && items.length && !onlineSearch && online && (!cached || deviceSnapshot)" variant="ghost" @click="onlineSearch = true">
+      {{ t('catalogSearchExternal') }}
+    </UiButton>
     <UiButton v-if="externalQuery && !fallback && !rawSearch && view.kind === 'search' && (!view.filter || view.filter === 'recording')" id="search-audio-files" variant="ghost" @click="rawSearch = true">
       {{ t('discoverySearchFiles') }}
     </UiButton>
@@ -347,7 +412,7 @@ const filters = [
       v-if="(cursor && !['release', 'liked'].includes(view.kind)) || (error && error !== 'catalogInvalidQuery')"
       id="catalog-more"
       variant="ghost"
-      :disabled="loading"
+      :disabled="loading || refreshing"
       @click="$emit('more')"
     >
       {{ t(error ? 'authRetry' : 'catalogMore') }}

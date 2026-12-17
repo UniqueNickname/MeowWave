@@ -3,6 +3,7 @@ mod artwork;
 pub(crate) mod failure;
 mod fallback;
 mod media;
+mod source_statistics;
 mod sources;
 
 use std::{future::Future, sync::Arc, time::Duration};
@@ -65,7 +66,7 @@ async fn post<T: DeserializeOwned>(
     action: &str,
     input: &impl Serialize,
 ) -> Result<T> {
-    post_with_origin(client, credentials, action, input, None).await
+    post_with_origin(client, credentials, action, input, None, false).await
 }
 
 async fn post_with_origin<T: DeserializeOwned>(
@@ -74,6 +75,7 @@ async fn post_with_origin<T: DeserializeOwned>(
     action: &str,
     input: &impl Serialize,
     origin: Option<&str>,
+    local_file: bool,
 ) -> Result<T> {
     let endpoint =
         server_origin(&credentials.server)?.join(&format!("/v1/storage/jobs/{action}"))?;
@@ -87,6 +89,14 @@ async fn post_with_origin<T: DeserializeOwned>(
             value,
         ),
         None => request,
+    };
+    let request = if local_file {
+        request.header(
+            meowwave_native_music::audio_provenance::LOCAL_FILE_HEADER,
+            "1",
+        )
+    } else {
+        request
     };
     let response = request.send().await.map_err(|_| Failure::Network)?;
     if !response.status().is_success() {
@@ -215,8 +225,11 @@ impl Storage {
                 .await?;
                 return Ok(());
             }
+            let mut samples = source_statistics::Samples::default();
             let acquisition = async {
-                let acquired = sources::acquire(self, &target, acquisition_budget, writer).await?;
+                let acquired =
+                    sources::acquire(self, &target, acquisition_budget, writer, &mut samples)
+                        .await?;
                 let mut placement = target.placement.clone();
                 let images = if artwork {
                     Vec::new()
@@ -232,6 +245,7 @@ impl Storage {
             let (acquired, placement, images) = match acquired {
                 Ok(acquired) => acquired,
                 Err(error) => {
+                    samples.report(client, credentials, &lease).await;
                     report_job_failure(client, credentials, &lease, &job, &target, error).await?;
                     return Ok(());
                 }
@@ -251,9 +265,12 @@ impl Storage {
             })
             .await?
             {
+                samples.invalidate_success();
+                samples.report(client, credentials, &lease).await;
                 report_job_failure(client, credentials, &lease, &job, &target, error).await?;
                 return Ok(());
             }
+            samples.report(client, credentials, &lease).await;
             let payload = json!({
                 "lease": lease,
                 "digest": acquired.digest,

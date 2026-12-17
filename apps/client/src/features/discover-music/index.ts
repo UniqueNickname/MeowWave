@@ -1,4 +1,5 @@
 export { provideAlbumDownloadQueue, useAlbumDownloadQueue } from './model/albumDownloadQueue'
+export { readDiscoverySourceOrder, resolveOrderedDiscoveryTrack } from './model/discoverySourceOrder'
 export { resolveDiscoveryTrack } from './model/resolveDiscoveryTrack'
 export { useCatalogDiscovery } from './model/useCatalogDiscovery'
 export { useUnifiedMetadata } from './model/useUnifiedMetadata'

@@ -50,6 +50,10 @@ it('shows provenance for this file, then updates on replacement and rejects a si
     expect(root.textContent).toContain('Local import')
     expect(root.textContent).toContain('Unknown')
     expect(root.textContent).not.toContain('YouTube')
+    item.value = { ...item.value, file_details: { delivery: null, origin: null, legacy_provider: 'soundcloud', audio: null } }
+    await nextTick()
+    expect(root.textContent).toContain('SoundCloud')
+    expect(root.querySelector('input')).toBeNull()
     item.value = { ...item.value, file_details: null }
     await nextTick()
     expect(root.textContent).not.toContain('Local import')

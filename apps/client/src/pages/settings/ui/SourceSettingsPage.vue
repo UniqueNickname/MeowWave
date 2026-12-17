@@ -9,6 +9,7 @@ import { UiButton, UiPanel, UiSkeleton } from '../../../shared/ui'
 import { actions, choice, moveSource, orderedProviders } from '../model/musicSourceOrder'
 import SourcePriorityList from './SourcePriorityList.vue'
 import SourceProviderCard from './SourceProviderCard.vue'
+import SourceStatisticsPanel from './SourceStatisticsPanel.vue'
 
 defineProps<{ canStorage?: boolean }>()
 defineEmits<{ openStorage: [] }>()
@@ -216,6 +217,7 @@ onBeforeUnmount(() => { generation++ })
           />
         </div>
       </section>
+      <SourceStatisticsPanel :scope-token="snapshot.scope_token" :can-storage="canStorage" />
       <UiPanel v-if="canStorage" :class="$style.storage">
         <HardDrive :size="20" aria-hidden="true" />
         <div>
