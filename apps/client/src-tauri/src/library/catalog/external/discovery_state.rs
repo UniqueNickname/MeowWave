@@ -62,7 +62,8 @@ async fn exact_ids(
              ON json_extract(o.display_metadata,'$.discovery_id')=q.discovery
              WHERE o.device_id=?2 AND o.recording_id IS NOT NULL
            UNION SELECT q.discovery,o.recording_id FROM requested q CROSS JOIN discovery_source_hints h
-             ON json_extract(h.candidate_key,'$[0]')=q.discovery JOIN provider_observations o
+             ON CASE WHEN json_valid(h.candidate_key) THEN json_extract(h.candidate_key,'$[0]') END=q.discovery
+             JOIN provider_observations o
              ON json_extract(h.payload,'$.provider')=o.provider
              AND json_extract(h.payload,'$.external_id')=o.external_key
              WHERE o.device_id=?2 AND o.recording_id IS NOT NULL
