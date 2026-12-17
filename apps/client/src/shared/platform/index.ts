@@ -18,6 +18,8 @@ export { nativePlaybackSources, type PlaybackSources } from "./playbackSources"
 export { createPlaylist, deletePlaylist, editPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
 export { createPlatformAdapter, getNativeRuntime, type PlatformAdapter, type PlatformCapabilities, platformCapabilities, providePlatformAdapter, type RuntimeInfo, usePlatformAdapter, usePlatformCapabilities } from './runtime'
 export { type PlatformServices, type PlaybackTransport, requirePlatformService } from './services'
+export { type AudioProviderId, type DomainRole, type ObservedSourceDomain, probeMusicProvider, readMusicSources, saveMusicSources, type SourceAction, type SourceChoice, type SourcePolicies, type SourceSettingsRow, type SourceSettingsSnapshot } from './source-settings'
+export { readSourceStatistics, readStorageSourceStatistics, type SourceInventory, type SourceOperationStats, type SourceOrigin, type SourceStatistics, type StatisticsOperation } from './source-statistics'
 export { cancelStorageBatch, cancelStorageJob, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, forgetStorageNode, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStoragePolicy } from './storage-admin'
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 export { type PlaylistRenameConflict, readPlaylistRenameConflicts, resolvePlaylistRename } from './sync'

@@ -7,12 +7,13 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use meowwave_native_music::{
     source_resolution::{descriptor_provider, STORAGE_DESCRIPTOR_LIMIT},
-    MusicError,
+    source_statistics::StorageOutcome,
+    MusicError, MusicProvider,
 };
 use reqwest::{Client, StatusCode, Url};
 use serde_json::Value;
@@ -20,7 +21,12 @@ use tempfile::TempDir;
 use tokio::sync::OwnedSemaphorePermit;
 use uuid::Uuid;
 
-use super::{failure::Failure, media, Target};
+use super::{
+    failure::Failure,
+    media,
+    source_statistics::{from_music, Samples},
+    Target,
+};
 use crate::{hash_file_async, safe_metadata, Storage};
 
 pub(super) mod local_artwork;
@@ -43,28 +49,50 @@ impl Drop for Cancel {
 }
 
 async fn audio(
-    root: &Path,
+    storage: &Storage,
     target: &Target,
     budget: u64,
     writer: &Arc<OwnedSemaphorePermit>,
+    samples: &mut Samples,
 ) -> Result<Acquired, Failure> {
     let mut invalid_media = false;
     let mut network_failure = false;
-    for source in target.sources.iter().take(STORAGE_DESCRIPTOR_LIMIT) {
-        let Some(provider) = descriptor_provider(&source.provider, &source.external_key) else {
-            continue;
-        };
+    let mut sources: Vec<_> = target
+        .sources
+        .iter()
+        .take(STORAGE_DESCRIPTOR_LIMIT)
+        .filter_map(|source| {
+            if let Some(provider) = descriptor_provider(&source.provider, &source.external_key) {
+                if !storage.source_policy.descriptors.enabled(provider) {
+                    samples.note(provider, StorageOutcome::Disabled, Instant::now());
+                    return None;
+                }
+                return Some((source, provider));
+            }
+            if let Some(provider) = MusicProvider::from_name(&source.provider) {
+                samples.note(provider, StorageOutcome::Unsupported, Instant::now());
+            }
+            None
+        })
+        .collect();
+    storage
+        .source_policy
+        .descriptors
+        .order(&mut sources, |(_, provider)| *provider);
+    for (source, provider) in sources {
+        let started = Instant::now();
         let Some(duration) = target
             .duration_ms
             .or(source.observed_duration_ms)
             .filter(|value| (1..=1_205_000).contains(value))
         else {
+            samples.note(provider, StorageOutcome::Mismatch, started);
             invalid_media = true;
             continue;
         };
         let key = source.external_key.clone();
         let title = target.title.clone().unwrap_or_default();
-        let temporary = root.join("temporary");
+        let temporary = storage.root.join("temporary");
         let cancel = Cancel(Arc::new(AtomicBool::new(false)));
         let stopped = cancel.0.clone();
         // Detect a local staging failure before the coarse provider API.
@@ -91,25 +119,37 @@ async fn audio(
         .map_err(|_| Failure::Internal)?;
         let prepared = match prepared {
             (Ok(prepared), _) => prepared,
-            (Err(_), true) => return Err(Failure::DiskFull),
-            (Err(MusicError::ProviderTimeout), false) => {
-                network_failure = true;
+            (Err(_), true) => {
+                samples.note(provider, StorageOutcome::LocalFailure, started);
+                return Err(Failure::DiskFull);
+            }
+            (Err(error), false) => {
+                network_failure |= error == MusicError::ProviderTimeout;
+                samples.note(provider, from_music(error), started);
                 continue;
             }
-            (Err(_), false) => continue,
         };
         let media = match media::audio(&prepared.path, source.id.clone(), Some(duration)).await {
             Ok(media) => media,
             Err(error) => {
                 let failure = Failure::media(error.as_ref());
                 if failure != Failure::InvalidMedia {
+                    samples.note(provider, StorageOutcome::LocalFailure, started);
                     return Err(failure);
                 }
+                samples.note(provider, StorageOutcome::Mismatch, started);
                 invalid_media = true;
                 continue;
             }
         };
-        let (digest, size) = verified_bytes(&prepared.path, budget).await?;
+        let (digest, size) = match verified_bytes(&prepared.path, budget).await {
+            Ok(value) => value,
+            Err(error) => {
+                samples.note(provider, StorageOutcome::LocalFailure, started);
+                return Err(error);
+            }
+        };
+        samples.note(provider, StorageOutcome::Success, started);
         return Ok(Acquired {
             path: prepared.path,
             digest,
@@ -245,6 +285,7 @@ pub(super) async fn acquire(
     target: &Target,
     budget: u64,
     writer: &Arc<OwnedSemaphorePermit>,
+    samples: &mut Samples,
 ) -> Result<Acquired, Failure> {
     if target.kind == "artwork" {
         if let Some(acquired) = local_artwork::existing(storage, &target.placement).await? {
@@ -252,7 +293,7 @@ pub(super) async fn acquire(
         }
         artwork(&storage.root, target, budget).await
     } else {
-        audio(&storage.root, target, budget, writer).await
+        audio(storage, target, budget, writer, samples).await
     }
 }
 

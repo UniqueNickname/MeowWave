@@ -1533,6 +1533,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/jobs/source-statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Передача ограниченной диагностики источника с узла
+         * @description Только действующий узел со свежим lease/fence аудиозадачи. Повторы по lease и источнику не учитываются дважды. Без аудио, URL и истории.
+         */
+        post: operations["recordStorageSourceStatistics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/storage/source-statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Происхождение готовых аудиофайлов в Storage
+         * @description Только главный администратор. Уникальный verified asset учитывается один раз независимо от числа копий, если есть хотя бы один готовый объект в текущем поколении разрешённого узла.
+         */
+        get: operations["getStorageSourceStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/storage/policy": {
         parameters: {
             query?: never;
@@ -3514,6 +3554,23 @@ export interface components {
             /** Format: uuid */
             release_id: string;
         };
+        AudioOrigin: {
+            /** @enum {unknown} */
+            provider: "youtube" | "soundcloud" | "hitmos_fm" | "vk_music";
+            external_key: string;
+            canonical_url?: string | null;
+            /** @enum {unknown} */
+            method: "provider_download" | "manual_selection" | "manual_edit";
+            observed_at_ms?: number | null;
+            /** @enum {unknown} */
+            confidence: "verified_descriptor" | "client_reported";
+        };
+        MeasuredAudio: {
+            container: string;
+            codec: string;
+            bitrate?: number | null;
+            sample_rate?: number | null;
+        };
         StorageReadGrant: {
             ticket: string;
             endpoint: string;
@@ -3521,6 +3578,8 @@ export interface components {
             size_bytes: number;
             mime_type: string;
             duration_ms?: number | null;
+            origin?: components["schemas"]["AudioOrigin"] | null;
+            measured_audio?: components["schemas"]["MeasuredAudio"] | null;
             expires_at_ms: number;
         };
         StorageReadResult: {
@@ -6654,6 +6713,98 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    recordStorageSourceStatistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    generation: number;
+                    job_id: string;
+                    fence: number;
+                    samples: {
+                        /** @enum {string} */
+                        provider: "youtube" | "soundcloud" | "hitmos_fm";
+                        /** @enum {string} */
+                        outcome: "success" | "canceled" | "disabled" | "unsupported" | "timeout" | "mismatch" | "unavailable" | "authentication" | "local_failure";
+                        elapsed_ms: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Диагностика принята */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        recorded: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getStorageSourceStatistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Группы аудиофайлов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        window_hours: number;
+                        event_limit: number;
+                        operations: {
+                            [key: string]: {
+                                download?: {
+                                    attempts: number;
+                                    successes: number;
+                                    failures: number;
+                                    samples: number;
+                                    mean_ms: number | null;
+                                    last_error: string | null;
+                                    last_error_at_ms: number | null;
+                                    outcomes: {
+                                        [key: string]: number;
+                                    };
+                                };
+                            };
+                        };
+                        files: {
+                            /** @enum {string} */
+                            origin: "youtube" | "soundcloud" | "hitmos_fm" | "vk_music" | "manual" | "import" | "unknown";
+                            files: number;
+                            bytes: number;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     getStoragePolicy: {
         parameters: {
             query?: never;
@@ -7430,7 +7581,10 @@ export interface operations {
     claimStorageFallback: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Необязательный компактный ASCII JSON AudioOrigin (до 768 байт), только для аудио. Полученная от клиента запись помечается client_reported, проверяется и привязывается к fence, digest и размеру; некорректное значение не меняет авторизацию и игнорируется. */
+                "X-MeowWave-Audio-Origin"?: string;
+            };
             path?: never;
             cookie?: never;
         };

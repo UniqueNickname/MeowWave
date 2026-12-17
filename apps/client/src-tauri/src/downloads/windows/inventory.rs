@@ -1,5 +1,5 @@
 use super::*;
-use crate::downloads::models::DownloadInventorySnapshot;
+use crate::downloads::{file_details::FileDetails, models::DownloadInventorySnapshot};
 use crate::library::local_audio::managed::{
     inventory::{self, Inventory},
     DownloadDisplay, ManagedAudio,
@@ -10,13 +10,17 @@ pub(crate) async fn snapshot(
     known_revision: Option<&str>,
     reconcile: bool,
     preview: bool,
+    recording_ids: Option<&[Uuid]>,
 ) -> Result<DownloadInventorySnapshot, AudioError> {
     let Inventory {
         revision,
         registry,
         unavailable_ids,
         preview_total,
-    } = inventory::read(auth, known_revision, reconcile, preview).await?;
+    } = match recording_ids {
+        Some(ids) => inventory::read_priority(auth, ids).await?,
+        None => inventory::read(auth, known_revision, reconcile, preview).await?,
+    };
     Ok(DownloadInventorySnapshot {
         revision,
         items: registry.map(|rows| {
@@ -31,8 +35,8 @@ pub(crate) async fn snapshot(
 
 pub(crate) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioError> {
     // Compatibility API. Do not advertise a missing file to older consumers.
-    let first = snapshot(auth, None, false, false).await?;
-    let check = snapshot(auth, None, true, false).await?;
+    let first = snapshot(auth, None, false, false, None).await?;
+    let check = snapshot(auth, None, true, false, None).await?;
     if first.revision != check.revision {
         return Err(AudioError::AudioLinkStorageUnavailable);
     }
@@ -64,7 +68,9 @@ pub(crate) async fn revision(auth: &AuthClient) -> Result<String, AudioError> {
 
 fn item(asset: ManagedAudio, display: DownloadDisplay) -> DownloadItem {
     DownloadItem {
+        file_details: FileDetails::from_stored_json(asset.provenance.as_deref()),
         recording_id: asset.recording_id,
+        asset_id: asset.asset_id,
         title: display.title.unwrap_or(asset.title),
         size_bytes: asset.size_bytes,
         duration_ms: asset.duration_ms,

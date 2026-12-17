@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
 import { provideDiscoveryCredits, providePlaybackLikes, usePlaybackQueue } from '../../../entities/playback-queue'
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
-import { CollectionTrackActions, DownloadsPanel, provideDownloadInventory } from '../../../features/manage-downloads'
+import { CollectionTrackActions, DownloadsPanel, provideDownloadInventory, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
@@ -64,7 +64,7 @@ const albumDownloads = provideAlbumDownloadQueue(
   () => inventory.queuedDownloads.value,
   () => inventory.downloadItems.value,
   () => inventory.downloading.value,
-  (recording, manual) => player.value?.completeDownload(recording, manual),
+  (recording, manual) => player.value?.completeDownload(recording, manual) ?? inventory.complete(recording.id),
 )
 const albumRows = albumDownloads.rows
 const pendingDownloadIds = computed(() => new Set([
@@ -292,7 +292,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <RecommendationCollectionPage
       v-if="recommendationRoute && account.status === 'active'" :id="recommendationRoute.id"
       :key="route.fullPath" :kind="recommendationRoute.kind" :offline="account.network_reauth_required"
-      :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value" :pending="pendingDownloadIds"
+      :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value" :pending="pendingDownloadIds" :prioritize-downloads="usePriorityDownloadRows"
       :active-recording="player?.activeRecordingId" :playing="player?.playing" :like-state="likeState"
       @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
       @open="openCatalog" @like="toggleLike"

@@ -1,4 +1,5 @@
 use meowwave_native_music::{
+    audio_provenance::{AudioOrigin, AudioProvenance, Delivery, Method},
     search_trace::{self, SearchTrace},
     source_resolution::{
         new_source, ObservedCandidates, SearchPlan, SearchPolicy, CANDIDATES_PER_QUERY,
@@ -8,15 +9,24 @@ use meowwave_native_music::{
 use super::*;
 use crate::{
     library::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput},
-    music::MusicError,
+    library::local_audio::managed::CommitOrigin,
+    music::{
+        source_settings::statistics::{self, Operation, Outcome},
+        MusicError,
+    },
 };
 
 pub(super) async fn acquire(
     auth: &AuthClient,
     job: &Arc<Job>,
-    sources: Vec<ResolvedSource>,
+    mut sources: Vec<ResolvedSource>,
     search: Option<PlaybackSearch>,
 ) -> Result<(), AudioError> {
+    statistics::select(&job.scope);
+    let policy = crate::music::provider_policy::load(&job.scope)
+        .await
+        .download;
+    policy.order(&mut sources, |resolved| resolved.source.provider);
     let trace = search
         .as_ref()
         .and_then(|target| {
@@ -42,7 +52,7 @@ pub(super) async fn acquire(
         ));
     }
     let mut review_found = false;
-    let mut last_error = match download(auth, job, sources).await {
+    let mut last_error = match download(auth, job, sources, false).await {
         Ok(()) => return Ok(()),
         Err(error) if retry_source(error) => error,
         Err(error) => return Err(error),
@@ -63,7 +73,8 @@ pub(super) async fn acquire(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Download,
-    );
+    )
+    .with_provider_policy(&policy);
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();
     let mut authentication_required =
@@ -73,6 +84,7 @@ pub(super) async fn acquire(
             return Err(AudioError::DownloadCanceled);
         }
         job.advance(Phase::Resolving)?;
+        let started = std::time::Instant::now();
         let worker_titles = titles.clone();
         let worker = job.clone();
         let worker_trace = trace.clone();
@@ -83,6 +95,22 @@ pub(super) async fn acquire(
         })
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        statistics::record(
+            &job.scope,
+            job.statistics_id,
+            provider.source(),
+            Operation::Search,
+            if !job.progress(0) {
+                Outcome::Canceled
+            } else {
+                match &results {
+                    Ok(rows) if rows.is_empty() => Outcome::NoMatch,
+                    Ok(_) => Outcome::Success,
+                    Err(error) => Outcome::music(*error),
+                }
+            },
+            started,
+        );
         let mut results = match results {
             Ok(results) => results,
             Err(MusicError::ProviderAuthenticationRequired) => {
@@ -151,7 +179,7 @@ pub(super) async fn acquire(
         if candidates.is_empty() {
             continue;
         }
-        match download(auth, job, candidates).await {
+        match download(auth, job, candidates, false).await {
             Ok(()) => return Ok(()),
             Err(error) if retry_source(error) => {
                 authentication_required |=
@@ -211,6 +239,7 @@ pub(super) async fn download(
     auth: &AuthClient,
     job: &Arc<Job>,
     sources: Vec<ResolvedSource>,
+    manual: bool,
 ) -> Result<(), AudioError> {
     let mut last_error = AudioError::ExternalSourceMissing;
     let mut duration_mismatch = false;
@@ -219,6 +248,17 @@ pub(super) async fn download(
         if resolved.scope != job.scope {
             return Err(AudioError::AudioProfileUnavailable);
         }
+        let started = std::time::Instant::now();
+        let record = |outcome| {
+            statistics::record(
+                &job.scope,
+                job.statistics_id,
+                resolved.source.provider,
+                Operation::Download,
+                outcome,
+                started,
+            )
+        };
         let trace = source_trace(&resolved);
         if let Some(trace) = &trace {
             trace.record("catalog_download_source_attempt", serde_json::json!({
@@ -247,6 +287,7 @@ pub(super) async fn download(
                 if let Some(trace) = &trace {
                     trace.record("download_rejected", serde_json::json!({"reason": "missing_valid_expected_duration", "observed_ms": observed}));
                 }
+                record(Outcome::Mismatch);
                 last_error = AudioError::DownloadIdentityMismatch;
                 continue;
             }
@@ -254,8 +295,14 @@ pub(super) async fn download(
             (profile.managed_directory()?, expected)
         };
         std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        job.advance(Phase::Downloading)?;
+        job.attempt(
+            Phase::Downloading,
+            Some(DownloadAttempt::Provider {
+                provider: resolved.source.provider.definition().id,
+            }),
+        )?;
         if !job.progress(0) {
+            record(Outcome::Canceled);
             return Err(AudioError::DownloadCanceled);
         }
         let worker = job.clone();
@@ -275,10 +322,18 @@ pub(super) async fn download(
         })
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-        job.advance(Phase::Verifying)?;
+        if let Err(error) = job.advance(Phase::Verifying) {
+            record(if error == AudioError::DownloadCanceled {
+                Outcome::Canceled
+            } else {
+                Outcome::LocalFailure
+            });
+            return Err(error);
+        }
         let prepared = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
+                record(Outcome::music(error));
                 eprintln!("meowwave: {} download failed: {error:?}", provider.as_str());
                 authentication_required |= error == MusicError::ProviderAuthenticationRequired;
                 last_error = match error {
@@ -306,6 +361,11 @@ pub(super) async fn download(
         let duration = match validation {
             Ok(duration) => duration,
             Err(error) => {
+                record(if error == AudioError::DownloadIdentityMismatch {
+                    Outcome::Mismatch
+                } else {
+                    Outcome::Unsupported
+                });
                 duration_mismatch |= error == AudioError::DownloadIdentityMismatch;
                 if let (Ok(actual), Some(expected)) = (actual, resolved.duration_ms) {
                     let candidate = crate::music::ExternalTrack {
@@ -357,16 +417,41 @@ pub(super) async fn download(
         job.check_commit_budget(&mut profile, &prepared.path)
             .await?;
         job.advance(Phase::Committing)?;
-        profile
+        let committed = profile
             .commit_managed(
                 resolved.recording,
                 resolved.title.clone(),
                 &prepared.path,
                 duration,
                 &metadata,
-                registered.then_some(resolved.source.clone()),
+                CommitOrigin {
+                    source_report: registered.then_some(resolved.source.clone()),
+                    provenance: AudioProvenance::new(
+                        if manual {
+                            Delivery::Manual
+                        } else {
+                            Delivery::Direct
+                        },
+                        AudioOrigin::descriptor(
+                            resolved.source.provider,
+                            &resolved.source.external_key,
+                            if manual {
+                                Method::ManualSelection
+                            } else {
+                                Method::ProviderDownload
+                            },
+                            None,
+                        ),
+                    ),
+                },
             )
-            .await?;
+            .await;
+        record(match &committed {
+            Ok(_) => Outcome::Success,
+            Err(AudioError::DownloadCanceled) => Outcome::Canceled,
+            Err(_) => Outcome::LocalFailure,
+        });
+        committed?;
         if let Some(trace) = &trace {
             trace.record(
                 "catalog_download_committed",

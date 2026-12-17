@@ -2672,6 +2672,111 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/source-statistics":
+    "post":
+      "operationId": "recordStorageSourceStatistics"
+      "summary": "Передача ограниченной диагностики источника с узла"
+      "description": "Только действующий узел со свежим lease/fence аудиозадачи. Повторы по lease и источнику не учитываются дважды. Без аудио, URL и истории."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["generation","job_id","fence","samples"]
+              "properties":
+                "generation": {"type":"integer","minimum":1}
+                "job_id": {"type":"string","pattern":"^[A-Za-z0-9-]{1,64}$"}
+                "fence": {"type":"integer","minimum":1}
+                "samples":
+                  "type": "array"
+                  "minItems": 1
+                  "maxItems": 3
+                  "items":
+                    "type": "object"
+                    "additionalProperties": false
+                    "required": ["provider","outcome","elapsed_ms"]
+                    "properties":
+                      "provider": {"type":"string","enum":["youtube","soundcloud","hitmos_fm"]}
+                      "outcome": {"type":"string","enum":["success","canceled","disabled","unsupported","timeout","mismatch","unavailable","authentication","local_failure"]}
+                      "elapsed_ms": {"type":"integer","minimum":0,"maximum":900000}
+      "responses":
+        "200":
+          "description": "Диагностика принята"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["recorded"]
+                "properties":
+                  "recorded": {"type":"boolean"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/source-statistics":
+    "get":
+      "operationId": "getStorageSourceStatistics"
+      "summary": "Происхождение готовых аудиофайлов в Storage"
+      "description": "Только главный администратор. Уникальный verified asset учитывается один раз независимо от числа копий, если есть хотя бы один готовый объект в текущем поколении разрешённого узла."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Группы аудиофайлов"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["files","operations","window_hours","event_limit"]
+                "properties":
+                  "window_hours": {"type":"integer","minimum":1}
+                  "event_limit": {"type":"integer","minimum":1}
+                  "operations":
+                    "type": "object"
+                    "additionalProperties":
+                      "type": "object"
+                      "properties":
+                        "download":
+                          "type": "object"
+                          "required": ["attempts","successes","failures","samples","mean_ms","last_error","last_error_at_ms","outcomes"]
+                          "properties":
+                            "attempts": {"type":"integer","minimum":0}
+                            "successes": {"type":"integer","minimum":0}
+                            "failures": {"type":"integer","minimum":0}
+                            "samples": {"type":"integer","minimum":0}
+                            "mean_ms": {"type":["integer","null"]}
+                            "last_error": {"type":["string","null"]}
+                            "last_error_at_ms": {"type":["integer","null"]}
+                            "outcomes":
+                              "type": "object"
+                              "additionalProperties": {"type":"integer","minimum":1}
+                  "files":
+                    "type": "array"
+                    "items":
+                      "type": "object"
+                      "required": ["origin","files","bytes"]
+                      "properties":
+                        "origin": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","vk_music","manual","import","unknown"]}
+                        "files": {"type":"integer","minimum":1}
+                        "bytes": {"type":"integer","minimum":1}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/storage/policy":
     "get":
       "operationId": "getStoragePolicy"
@@ -3443,6 +3548,12 @@
       "summary": "Взять задачу резервной передачи"
       "description": "Credential узла и короткоживущий ticket клиента; проверка устройства, политики, поколения, fence, digest и размера. Для обложки duration_ms равен 0, для аудио — измеренной длительности."
       "security": [{"storageNodeToken":[]}]
+      "parameters":
+        - "name": "X-MeowWave-Audio-Origin"
+          "in": "header"
+          "required": false
+          "description": "Необязательный компактный ASCII JSON AudioOrigin (до 768 байт), только для аудио. Полученная от клиента запись помечается client_reported, проверяется и привязывается к fence, digest и размеру; некорректное значение не меняет авторизацию и игнорируется."
+          "schema": {"type":"string","maxLength":768}
       "requestBody":
         "required": true
         "content":
@@ -5508,7 +5619,9 @@
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
-    "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
+    "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","vk_music"]},"external_key":{"type":"string","maxLength":41},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
+    "MeasuredAudio": {"type":"object","additionalProperties":false,"properties":{"container":{"type":"string","maxLength":32},"codec":{"type":"string","maxLength":32},"bitrate":{"type":["integer","null"],"minimum":1},"sample_rate":{"type":["integer","null"],"minimum":1}},"required":["container","codec"]}
+    "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"origin":{"oneOf":[{"$ref":"#/components/schemas/AudioOrigin"},{"type":"null"}]},"measured_audio":{"oneOf":[{"$ref":"#/components/schemas/MeasuredAudio"},{"type":"null"}]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
     "StorageFallbackNextInput": {"type":"object","additionalProperties":false,"properties":{"after_job":{"type":"string","maxLength":64},"unavailable_job":{"type":["string","null"],"maxLength":64}},"required":["after_job"]}
     "StorageFallbackGrant": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"},"recording_id":{"type":"string","format":"uuid"},"release_id":{"type":["string","null"]},"endpoint":{"type":"string"},"ticket":{"type":"string"}},"required":["job_id","recording_id","release_id","endpoint","ticket"]}

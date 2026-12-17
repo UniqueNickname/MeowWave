@@ -36,6 +36,18 @@ async fn call_key(
     key: Option<Uuid>,
     body: Option<&Value>,
 ) -> (StatusCode, Value) {
+    call_with_header(app, method, path, token, key, body, None).await
+}
+
+async fn call_with_header(
+    app: &Router,
+    method: Method,
+    path: &str,
+    token: Option<&str>,
+    key: Option<Uuid>,
+    body: Option<&Value>,
+    custom: Option<(&str, &str)>,
+) -> (StatusCode, Value) {
     let mut request = Request::builder()
         .method(method)
         .uri(path)
@@ -45,6 +57,9 @@ async fn call_key(
     }
     if let Some(key) = key {
         request = request.header("idempotency-key", key.to_string());
+    }
+    if let Some((name, value)) = custom {
+        request = request.header(name, value);
     }
     let request = match body {
         Some(body) => request
@@ -153,3 +168,6 @@ mod storage_delete;
 
 #[path = "admin_jobs/storage_fallback.rs"]
 mod storage_fallback;
+
+#[path = "admin_jobs/source_statistics.rs"]
+mod source_statistics;
