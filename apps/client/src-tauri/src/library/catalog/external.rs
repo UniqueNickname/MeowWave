@@ -10,6 +10,9 @@ use super::{
 use crate::library::local_profile::ProfileScope;
 use crate::music::MusicProvider;
 
+pub(crate) mod discovery_state;
+use discovery_state::discovery_recording_id;
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SourceInput {
@@ -295,59 +298,6 @@ pub(crate) async fn lookup_music_sources(
         }
     }
     Ok(items)
-}
-
-// Resolve all exact discovery identities to a single canonical recording.
-// Never choose between conflicting recordings using their display metadata.
-async fn discovery_recording_id(
-    db: &mut sqlx::SqliteConnection,
-    device: Uuid,
-    discovery_id: &str,
-) -> Result<Option<String>, AuthError> {
-    if !(1..=20).contains(&discovery_id.len())
-        || discovery_id.starts_with('0')
-        || !discovery_id.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return Err(AuthError::ValidationFailed);
-    }
-    let provider_recording = Uuid::new_v5(
-        &Uuid::NAMESPACE_URL,
-        format!("meowwave/discovery/deezer/recording/{discovery_id}").as_bytes(),
-    );
-    let ids: Vec<String> = sqlx::query_scalar(
-        "WITH RECURSIVE known(id) AS (
-           SELECT entity_id FROM cached_entities WHERE kind='recording'
-             AND json_extract(payload,'$.metadata.discovery_id')=?1
-           UNION SELECT recording_id FROM managed_audio
-             WHERE json_extract(catalog_payload,'$.metadata.discovery_id')=?1
-           UNION SELECT recording_id FROM provider_observations WHERE device_id=?2
-             AND recording_id IS NOT NULL AND json_extract(display_metadata,'$.discovery_id')=?1
-           UNION SELECT o.recording_id FROM provider_observations o
-             JOIN discovery_source_hints h ON json_extract(h.payload,'$.provider')=o.provider
-               AND json_extract(h.payload,'$.external_id')=o.external_key
-             WHERE o.device_id=?2 AND o.recording_id IS NOT NULL
-               AND json_extract(h.candidate_key,'$[0]')=?1
-           UNION SELECT entity_id FROM cached_entities WHERE entity_id=?3
-             AND kind IN ('recording', 'recording_redirect')
-         ), linked(id) AS (
-           SELECT id FROM known
-           UNION SELECT json_extract(r.payload,'$.recording_id') FROM cached_entities r
-             JOIN linked l ON r.entity_id=l.id WHERE r.kind='recording_redirect'
-         )
-         SELECT id FROM linked WHERE id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM cached_entities r WHERE r.kind='recording_redirect' AND r.entity_id=linked.id
-         ) LIMIT 2",
-    )
-    .bind(discovery_id)
-    .bind(device.to_string())
-    .bind(provider_recording.to_string())
-    .fetch_all(db)
-    .await
-    .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    Ok(match ids.as_slice() {
-        [id] if Uuid::parse_str(id).is_ok() => Some(id.clone()),
-        _ => None,
-    })
 }
 
 // Resolve only exact local identities. No provider search or network access.

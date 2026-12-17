@@ -1,9 +1,9 @@
 import type { ContextItem, PlaybackTrack, QueueItem, TrackMenuTarget } from '../../../entities/playback-queue'
+import type { useDownloadInventory } from '../../../features/manage-downloads'
 import type { Messages } from '../../../shared/i18n'
 import type { AudioAction, AudioSnapshot, CatalogTrack, CollectionListeningContext, DownloadItem } from '../../../shared/platform'
 import type { PlaybackPhase } from './openPlaybackAudio'
 import type { PlaybackEngine } from './playbackEngine'
-import type { useDownloadInventory } from './useDownloadInventory'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { playbackTrackKey, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useRecentPlayback } from '../../../entities/playback-queue'
 import { useLyricsWorkspace } from '../../../features/lyrics'
@@ -12,7 +12,6 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { beginForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { buildLyricsQuery } from './buildLyricsQuery'
 import { pendingTrack } from './pendingTrack'
-import { createPlaybackEngine } from './playbackEngine'
 import { message } from './playbackErrors'
 import { createPlaybackEvents } from './playbackEvents'
 import { usePlayerArtwork } from './usePlayerArtwork'
@@ -31,7 +30,7 @@ interface Options {
 export function usePlaybackController(
   options: Options,
   inventory: ReturnType<typeof useDownloadInventory>,
-  engine: PlaybackEngine = createPlaybackEngine(),
+  engine: PlaybackEngine,
 ) {
   const playback = usePlaybackContext(() => options.queueItems())
   const { context: contextItems, sequence } = playback
@@ -54,7 +53,7 @@ export function usePlaybackController(
     profile: options.profile(), downloaded: downloadedIds.value, downloads: downloadItems.value,
     generation: supported.value && !phase.value && snapshot.value?.title && !snapshot.value.error
       && snapshot.value.state === 'playing' ? snapshot.value.generation : undefined,
-  }))
+  }), engine.prepare)
   const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value, () => options.libraryRevision())
   const currentRecording = actions.recording
   // Polling can repeat the same failure; notify only when it changes.
@@ -120,13 +119,17 @@ export function usePlaybackController(
     profile: () => options.profile(), generation: () => generation, snapshot: () => snapshot.value,
     busy: () => busy.value || Boolean(phase.value),
     blocked: options.blocked,
-    read: () => engine.control({ kind: 'snapshot' }), publish: next => { snapshot.value = next },
-    repeat: () => repeat.value, play: () => apply({ kind: 'play' }), next: radio.next, previous: previousTrack,
+    read: media_ack => engine.control({ kind: 'snapshot', ...(media_ack ? { media_ack } : {}) }),
+    publish: next => { snapshot.value = next },
+    repeat: () => repeat.value, play: () => apply({ kind: 'play' }),
+    next: (ended, current) => radio.next(ended, item => playContextItem(item, ended ? 'ended' : 'command'), current),
+    previous: current => previousTrack(current),
     failed: reason => { error.value = message(reason) },
+    overflow: () => options.failed('audioMediaCommandOverflow'),
   })
 
   async function update(run: (nativeGeneration?: number) => Promise<AudioSnapshot | null>, opened?: (next: AudioSnapshot) => void) {
-    if (busy.value || disposed) return false
+    if (busy.value || !supported.value || disposed) return false
     if (opened) events.reset()
     const request = ++generation
     busy.value = true
@@ -179,11 +182,13 @@ export function usePlaybackController(
     return update(() => engine.openRecording(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined, next.title && !next.error ? queueId : undefined))
   }
 
-  async function playContextItem(item: ContextItem) {
-    if (busy.value || disposed) return false
-    events.reset()
+  async function playContextItem(item: ContextItem, media?: 'ended' | 'command') {
+    if (busy.value || !supported.value || disposed) return false
+    const mediaFrom = media === 'command' ? snapshot.value?.track_id : undefined
+    events.reset(Boolean(media))
     const request = ++generation
-    const current = () => !disposed && request === generation
+    const owner = options.profile()
+    const current = () => !disposed && request === generation && options.profile() === owner
     const entry = item.track
     const pending = pendingTrack(entry, snapshot.value?.volume ?? 1)
     openedTrack(entry.kind === 'catalog' ? entry.recording : undefined, item.id)
@@ -200,7 +205,7 @@ export function usePlaybackController(
     events.accept(pending)
     const releasePriority = beginForegroundPlayback()
     try {
-      const stopped = await stopPlayback()
+      const stopped = await stopPlayback(mediaFrom)
       if (!current()) return false
       const next = await engine.openTrack(entry, {
         current, generation: stopped?.generation, savedId: actions.saved.value?.recording_id,
@@ -220,7 +225,7 @@ export function usePlaybackController(
       releasePriority()
       if (current()) phase.value = undefined
     }
-    if (current()) events.accept({ ...pending, state: 'error' })
+    if (current()) events.accept({ ...pending, state: 'error' }, Boolean(media))
     return false
   }
 
@@ -264,10 +269,10 @@ export function usePlaybackController(
     if (!disposed) void radio.next()
   }
 
-  function previousTrack() {
-    if (disposed) return
+  function previousTrack(current?: () => boolean) {
+    if (disposed || (current && !current())) return
     if (snapshot.value?.can_seek && snapshot.value.position_ms > 3000) return apply({ kind: 'seek', position_ms: 0 })
-    if (previousItem.value) return radio.play(previousItem.value)
+    if (previousItem.value) return current ? radio.play(previousItem.value, item => playContextItem(item, 'command'), current) : radio.play(previousItem.value)
   }
 
   function openManagedTrack(item: DownloadItem) {
@@ -305,21 +310,30 @@ export function usePlaybackController(
     }
   }
 
-  onScopeDispose(() => {
+  function detach() {
+    if (disposed) return
     disposed = true
     generation++
     events.reset()
     clearInterval(timer)
-    if (supported.value) void stopPlayback().catch(() => undefined)
-  })
+  }
+
+  // Only the profile owner calls this. Disposing presentation is not a stop.
+  let closing: Promise<unknown> | undefined
+  function endSession() {
+    detach()
+    return closing ??= supported.value ? stopPlayback() : Promise.resolve()
+  }
+  onScopeDispose(detach)
 
   return {
     supported, snapshot, busy, phase, playbackStatus, playing, activeRecordingId, activeQueueId, activeTrackKey,
     contextItems, recentTracks, currentRecording, currentMenuTarget, artistLabel, artwork, actions, lyricsWorkspace,
     shuffle, repeat, nextItem, previousItem, radioActive: radio.active, radioView: radio.view, radioCanNext: radio.canNext,
-    apply, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext, playContextItem, playQueueItem,
-    toggleContextItem, nextTrack, previousTrack, toggleShuffle: sequence.toggleShuffle, cycleRepeat: sequence.cycleRepeat,
-    startRadio: radio.start, retryRadio: radio.retry, start,
+    apply, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext,
+    playContextItem: (item: ContextItem) => playContextItem(item), playQueueItem,
+    toggleContextItem, nextTrack, previousTrack: () => previousTrack(), toggleShuffle: sequence.toggleShuffle, cycleRepeat: sequence.cycleRepeat,
+    startRadio: radio.start, retryRadio: radio.retry, start, endSession,
   }
 }
 
