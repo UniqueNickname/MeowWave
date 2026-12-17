@@ -8,14 +8,15 @@ export function createPlaybackSessionView(controller: PlaybackController, downlo
   const {
     recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext,
     playContextItem, playQueueItem, startRadio, radioView, radioCanNext, retryRadio, nextTrack, busy, phase,
-    activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems,
+    activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems, displayedContext, displayedManual, moveShuffledManual,
   } = controller
   const { requestRemove, downloadRecording, completeDownload, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds } = downloads
   return proxyRefs({
+    presentation: { controller, downloads },
     expanded, recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, requestRemove,
     playContext, playContextItem, playQueueItem, downloadRecording, completeDownload, startRadio, radioView, radioCanNext,
     retryRadio, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds,
-    activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems,
+    activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems, displayedContext, displayedManual, moveShuffledManual,
   })
 }
 

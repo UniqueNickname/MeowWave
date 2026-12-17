@@ -1,16 +1,62 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createRequestScope, readLocalSnapshot, rememberBounded, walkPages } from '../src/shared/collections'
+import { CollectionCache, createCollectionReadPool, createRequestScope, readLocalSnapshot, walkPages } from '../src/shared/collections'
 
 describe('collection primitives', () => {
-  it('evicts the oldest written snapshot and retains the identity of the latest', () => {
-    const cache = new Map<string, object>()
-    const latest = { revision: 2 }
-    rememberBounded(cache, 'a', {}, 2)
-    rememberBounded(cache, 'b', {}, 2)
-    rememberBounded(cache, 'a', latest, 2)
-    rememberBounded(cache, 'c', {}, 2)
-    expect([...cache.keys()]).toEqual(['a', 'c'])
+  it('evicts the least recently used snapshot and enforces both item and byte budgets', () => {
+    const cache = new CollectionCache<string, { items: number; bytes: number }>(value => value, { entries: 3, items: 6, bytes: 50 })
+    const latest = { items: 2, bytes: 20 }
+    cache.set('a', latest)
+    cache.set('b', { items: 1, bytes: 20 })
     expect(cache.get('a')).toBe(latest)
+    cache.set('c', { items: 3, bytes: 25 })
+    expect(cache.get('b')).toBeUndefined()
+    expect(cache.get('a')).toBe(latest)
+    expect(cache.get('c')).toBeDefined()
+    expect(cache.set('too-many', { items: 7, bytes: 1 })).toBe(false)
+    expect(cache.set('too-large', { items: 1, bytes: 51 })).toBe(false)
+    expect(cache.usage()).toEqual({ entries: 2, items: 5, bytes: 45 })
+  })
+
+  it('only cancels shared transport after the last subscriber leaves', async () => {
+    const pool = createCollectionReadPool(1, 2)
+    const first = new AbortController()
+    const second = new AbortController()
+    let received!: AbortSignal
+    let release!: (value: string) => void
+    const load = vi.fn((signal: AbortSignal) => {
+      received = signal
+      return new Promise<string>(resolve => { release = resolve })
+    })
+    const a = pool.read(load, { key: 'page', signal: first.signal })
+    const b = pool.read(load, { key: 'page', signal: second.signal })
+    await Promise.resolve()
+    first.abort()
+    await expect(a).rejects.toBeDefined()
+    expect(received.aborted).toBe(false)
+    expect(load).toHaveBeenCalledTimes(1)
+    release('page')
+    await expect(b).resolves.toBe('page')
+  })
+
+  it('keeps the IPC capacity occupied until an uninterruptible transport really settles', async () => {
+    const pool = createCollectionReadPool(1, 1)
+    const first = new AbortController()
+    const next = new AbortController()
+    let finish!: () => void
+    const current = pool.read(() => new Promise<void>(resolve => { finish = resolve }), { signal: first.signal })
+    await Promise.resolve()
+    first.abort()
+    await expect(current).rejects.toBeDefined()
+    const secondLoad = vi.fn(async () => 'second')
+    const waiting = pool.read(secondLoad, { signal: next.signal })
+    expect(pool.usage()).toEqual({ active: 1, waiting: 1 })
+    await expect(pool.read(async () => 'too much')).rejects.toThrow('Too many collection reads')
+    next.abort()
+    await expect(waiting).rejects.toBeDefined()
+    expect(secondLoad).not.toHaveBeenCalled()
+    expect(pool.usage()).toEqual({ active: 1, waiting: 0 })
+    finish()
+    await vi.waitFor(() => expect(pool.usage().active).toBe(0))
   })
 
   it('walks ordered pages, including an initial zero offset', async () => {

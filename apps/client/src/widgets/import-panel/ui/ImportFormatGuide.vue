@@ -67,7 +67,9 @@ const current = computed(() => formats.find(format => format.id === selected.val
     <div :class="$style.heading">
       <FileText :size="22" aria-hidden="true" />
       <div>
-        <h2 id="import-format-heading">{{ t('importFormatsHeading') }}</h2>
+        <h2 id="import-format-heading">
+          {{ t('importFormatsHeading') }}
+        </h2>
         <p>{{ t('importFormatsHint') }}</p>
       </div>
     </div>
@@ -90,7 +92,9 @@ const current = computed(() => formats.find(format => format.id === selected.val
       </div>
       <pre><code>{{ current.example }}</code></pre>
     </div>
-    <p :class="$style.note">{{ t('importFormatLimits') }}</p>
+    <p :class="$style.note">
+      {{ t('importFormatLimits') }}
+    </p>
   </UiPanel>
 </template>
 
