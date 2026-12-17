@@ -4,6 +4,7 @@ use std::{cmp::Reverse, collections::HashSet};
 use crate::{matching, source_assessment, ExternalTrack, MusicProvider, MusicSearchProvider};
 
 use super::{focused_query, video_query};
+use crate::provider_registry::policy::ProviderPolicy;
 
 pub const CANDIDATES_PER_QUERY: usize = 2;
 pub const STORAGE_DESCRIPTOR_LIMIT: usize = 8;
@@ -17,7 +18,13 @@ pub enum SearchPolicy {
 
 /// Storage consumes only supplied descriptors, not search results.
 pub fn descriptor_provider(provider: &str, key: &str) -> Option<MusicProvider> {
-    MusicProvider::from_name(provider).filter(|provider| provider.valid_id(key))
+    MusicProvider::from_name(provider).filter(|provider| {
+        use crate::provider_registry::{Capability, Platform};
+        provider.valid_id(key)
+            && provider
+                .definition()
+                .supports(Platform::Storage, Capability::Download)
+    })
 }
 
 pub fn search_query(artist: &str, title: &str) -> String {
@@ -116,6 +123,14 @@ impl SearchPlan {
             duration_ms,
             queries,
         }
+    }
+
+    pub fn with_provider_policy(mut self, policy: &ProviderPolicy) -> Self {
+        self.queries
+            .retain(|(provider, _)| policy.search_enabled(provider.source()));
+        self.queries
+            .sort_by_key(|(provider, _)| policy.priority(provider.source()));
+        self
     }
 
     pub(super) fn valid_target(&self) -> bool {
