@@ -396,14 +396,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <PlaybackPanel
         v-if="account.status === 'active' && !(player?.expanded && rightPanel === 'lyrics')"
         v-show="rightPanel !== null" v-model="queueTab" :mode="rightPanel"
-        :lyrics-workspace="player?.lyricsWorkspace" :items="queueItems" :context-items="player?.contextItems ?? []" :recent-items="player?.recentTracks ?? []" :active-track-key="player?.activeTrackKey"
+        :lyrics-workspace="player?.lyricsWorkspace" :items="player?.displayedManual ?? queueItems" :context-items="player?.displayedContext ?? []" :recent-items="player?.recentTracks ?? []" :active-track-key="player?.activeTrackKey"
         :save-failed="saveFailed"
         :local-audio="localPlayer"
         :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"
         :downloaded-ids="inventory.downloadedIds.value" :pending-ids="pendingDownloadIds" :download-items="inventory.downloadItems.value" :download-busy="player?.downloading"
         :like-state="likeState" :like-saving="likeSaving" @like="toggleLike"
         @download="recording => player?.downloadRecording(recording)"
-        @close="rightPanel = null" @seek="player?.seekLyrics($event)" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
+        @close="rightPanel = null" @seek="player?.seekLyrics($event)" @move="(id, direction) => { if (!player?.moveShuffledManual(id, direction)) queue.move(id, direction) }" @play-context="item => player?.toggleContextItem(item)"
         @remove="queue.remove" @play-recent="track => player?.playContext([track], 0)"
         @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"
       />

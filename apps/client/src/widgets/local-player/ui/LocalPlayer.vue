@@ -18,10 +18,11 @@ const emit = defineEmits<{ togglePanel: [panel: 'queue' | 'lyrics']; toggleLike:
 const expanded = defineModel<boolean>('expanded', { required: true })
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const {
-  supported, snapshot, busy, phase, playbackStatus, currentRecording, activeTrackKey, artwork, artistLabel,
+  supported, snapshot, volume: playerVolume, busy, phase, playbackStatus, currentRecording, activeTrackKey, artwork, artistLabel,
   currentMenuTarget, actions, lyricsWorkspace, radioActive, radioCanNext, shuffle, repeat, nextItem, previousItem,
   apply, seekLyrics, previousTrack, nextTrack, toggleShuffle, cycleRepeat,
 } = props.controller
+const volume = playerVolume.value
 const { removing, removalTarget, confirmRemove, queuedCurrent, downloading, playerDownload } = props.downloads
 const openTrackMenu = useTrackMenu()
 const seekPreview = ref<number>()
@@ -59,9 +60,9 @@ function previewPosition(event: Event) {
   seekPreview.value = (event.target as HTMLInputElement).valueAsNumber
 }
 
-function changeVolume(event: Event) {
+function changeVolume(event: Event, immediate = false) {
   const control = event.target as HTMLInputElement
-  void apply({ kind: 'volume', value: control.valueAsNumber / 100 })
+  playerVolume.set(control.valueAsNumber / 100, immediate)
 }
 </script>
 
@@ -133,8 +134,8 @@ function changeVolume(event: Event) {
         <div v-if="snapshot?.title" :class="$style.volume">
           <Volume2 :size="17" aria-hidden="true" />
           <input
-            id="audio-volume" type="range" min="0" max="100" :style="{ '--range-fill': `${Math.round(snapshot.volume * 100)}%` }" :value="Math.round(snapshot.volume * 100)" :disabled="busy || Boolean(phase)"
-            :aria-label="t('audioVolume')" @change="changeVolume"
+            id="audio-volume" type="range" min="0" max="100" :style="{ '--range-fill': `${Math.round(volume * 100)}%` }" :value="Math.round(volume * 100)"
+            :aria-label="t('audioVolume')" @input="changeVolume" @change="changeVolume($event, true)" @pointercancel="playerVolume.flush()" @lostpointercapture="playerVolume.flush()"
           >
         </div>
       </template>
