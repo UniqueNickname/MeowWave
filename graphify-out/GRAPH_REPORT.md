@@ -1,17 +1,17 @@
 # Graph Report - MeowWave  (2026-12-17)
 
 ## Corpus Check
-- 1237 files · ~636,889 words
+- 1261 files · ~650,950 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 20 file(s) not represented in the graph (top: .scss 11, (none) 6, .example 1)
+- Unclassified: 21 file(s) not represented in the graph (top: .scss 11, (none) 7, .example 1)
 
 ## Summary
-- 11494 nodes · 30713 edges · 371 communities (351 shown, 20 thin omitted)
-- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3103 edges (avg confidence: 0.8)
+- 11657 nodes · 31401 edges · 379 communities (356 shown, 23 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3043 edges (avg confidence: 0.8)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `20f604af`
+- Built from commit: `a5ab6f2a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -19,26 +19,26 @@
 - user_id
 - current_slots
 - client/package.json
-- normalize
+- musicprovider
 - library/recommendations.rs
 - sync_snapshot.rs
-- ProfileScope
+- src/search_trace.rs
 - CatalogResults.vue
-- ExternalSearchPanel.vue
+- playback-queue/index.ts
 - sync/taste.rs
-- YandexImportPanel.vue
+- SourceSettingsPage.vue
 - recommendation-radio.test.ts
 - Security Checklist
 - Security Checklist
 - AudioService
-- App.vue
+- DownloadWorkPanel.vue
 - Test-Driven Development Workflow
 - Test-Driven Development Workflow
 - path
 - .agents/skills/docs-governance/scripts/audit-docs.py
 - collections/handlers.rs
 - files.rs
-- windows/local_file.rs
+- analysis.rs
 - Coding Standards & Best Practices
 - Path
 - Coding Standards & Best Practices
@@ -47,44 +47,44 @@
 - AuthFailure
 - API Design Patterns
 - storage_coordination/queue.rs
-- profile.rs
+- StorageOutcome
 - catalog_embeddings.rs
 - setup
 - recommendations/config.rs
-- http.rs
+- respond
 - src/catalog.rs
 - workspaceRouter.ts
 - bootstrap_admin
 - MetadataError
-- PlaylistTracks.vue
+- Session
 - CatalogRow.vue
-- SourceSettingsPage.vue
+- library/storage_fallback.rs
 - vk_audio.rs
 - ui/index.ts
 - aliases.rs
-- DownloadsPanel.vue
+- import_catalog.py
 - open_database
 - audio/journal.rs
 - yandex/provider.rs
 - analyzer.cpp
 - .agents/skills/docs-governance/scripts/module_audit.py
-- Wake
-- read.rs
-- vue
+- profile.rs
+- admin/jobs.rs
+- complete.rs
 - discovery_state.rs
 - catalog/search.rs
-- admin/jobs.rs
+- src/deletion.rs
 - library/catalog.rs
-- CatalogResults.vue
+- AudioError
 - collection.rs
 - catalog_releases.rs
 - lyrics/index.ts
-- migration.rs
+- retention.rs
 - platform/index.ts
 - admin_accounts.rs
 - Machine Learning Engineering Workflow
 - hashmap
-- json
+- playback-queue/index.ts
 - src/session.rs
 - stats.rs
 - Machine Learning Engineering Workflow
@@ -96,44 +96,44 @@
 - LayoutPolicy
 - respond
 - steps
-- analysis/runtime.rs
-- outbox/mod.rs
-- music.rs
+- SeedKind
+- Session
+- matches_track
 - Domain Context and Decision Handoff
-- layout/metadata.rs
+- .drop
 - source_settings/windows.rs
 - tauri.conf.json
 - tests/embedding.rs
 - lrc/tests.rs
-- open_offline_database
-- retention.rs
+- file_details.rs
+- admin_jobs.rs
 - src/restore.rs
-- MetadataResults.vue
+- now_ms
 - E2E Testing Patterns
-- TrackActionDialog.vue
+- ExternalSearchPanel.vue
 - deezer.rs
 - scheduler/backup.rs
-- DownloadWorkPanel.vue
+- DownloadsPanel.vue
 - E2E Testing Patterns
-- complete.rs
+- CatalogImport
 - offline.rs
-- header
+- convergence.rs
 - Documentation Governance Router
 - Test Collaboration Governance
 - Documentation Governance Router
 - Test Collaboration Governance
 - Ход реализации MeowWave
-- playbackEngine.ts
-- LocalPlayer.vue
+- path
+- open_database
 - Documentation Lookup (Context7)
 - Verification Loop Skill
-- source_assessment.rs
-- convergence.rs
-- albumDownloadQueue.ts
+- Wake
+- list
+- restore_apply.rs
 - artist-cover-color.test.ts
-- playback-queue/index.ts
+- TrackActionDialog.vue
 - listening.rs
-- iso_time
+- ImportConfirmation.vue
 - Documentation Lookup (Context7)
 - Verification Loop Skill
 - api-client/package.json
@@ -142,7 +142,7 @@
 - Module Regression Ledger
 - Product Capability
 - Unified Memory
-- connection.rs
+- storage/src/lyrics.rs
 - embedding_analysis.rs
 - Change Impact Analysis
 - Module Governance
@@ -151,19 +151,19 @@
 - Unified Memory
 - rules
 - TESTS.md — Test Assets and Required Test Points
-- auto_download.rs
+- auto_download/policy.rs
 - DiscoveryResults.vue
 - StorageAdminPanel.vue
 - TESTS.md — Test Assets and Required Test Points
 - refresh
-- manage-downloads/index.ts
-- ImportConfirmation.vue
+- catalog/sources.rs
+- importJobTypes.ts
 - provider_registry.rs
-- AccountPage.vue
-- unifiedCatalog.ts
+- sync/snapshots.rs
+- createImportJobs
 - src/preferences.rs
 - source_hints.rs
-- analysis.rs
+- src/imports.rs
 - admin_backups.rs
 - interface
 - interface
@@ -195,281 +195,291 @@
 - interface
 - interface
 - interface
-- AudioOrigin
+- provenance.rs
 - interface
-- server/src/auth/devices.rs
+- idempotency_key
 - interface
 - respond
-- resolveDiscoveryTrack.ts
+- DiscoveryScope
 - schema.d.ts
 - REGRESSION.md — Module Regression Ledger
 - WorkspacePage.vue
 - pipeline.rs
 - REGRESSION.md — Module Regression Ledger
-- auth/refresh.rs
+- tests/invites.rs
 - meowwave-native-music
-- candidates.rs
-- local_audio.rs
+- hashset
+- source_settings/statistics.rs
 - Стратегия тестирования MeowWave
-- check-i18n.mjs
-- AutoDownloadSettings.vue
+- playlists/cache.rs
+- main.ts
 - storage_coordination/fallback.rs
 - admin/deletion.rs
 - library/playlists.rs
 - deserialize
 - Failure
 - discovery_cache.rs
-- list
-- restore_apply.rs
+- src/playlists.rs
+- local_audio.rs
 - @tauri-apps/api
 - delivery.rs
-- require_active
-- ManualYoutubeDownloadDialog.vue
+- .drop
+- importReview.ts
 - ProviderPolicy
 - hitmos.rs
-- .drop
-- SeedKind
+- ProfileScope
+- iso_time
 - lrclib.rs
 - src/sync.rs
 - thematic_candidates.rs
 - with
-- storage_coordination/lyrics.rs
+- StorageState
 - tests/imports.rs
 - ytdlp.rs
 - recommendation_releases/deezer.rs
 - check-file-length.py
-- file_details.rs
+- transport.rs
 - arc
-- useDownloadHistory.ts
-- ytdlp/metadata.rs
+- local_file_queue.rs
+- releases.rs
 - Намерение скачивания личного плейлиста
 - current_slots
 - ConfigError
 - listening_recent.rs
 - local_peer
 - Открытые вопросы MeowWave
-- path
+- auth/offline_grant.rs
 - hashmap
-- LyricsPanel.vue
-- open_database
-- serialize
+- importJobs.ts
+- scheduler/backup.rs
+- auto_download.rs
 - usePlaybackController
 - native-music/src/lib.rs
-- catalog.ts
-- CollectionCache
-- release_import.rs
-- duration
+- useTrackLikes
+- read.rs
+- migration.rs
+- list_recent
 - Storage
-- useRadioPlayback.ts
+- systemtime
 - UiSelect.vue
 - LyricsError
 - Catalog
-- src/search_trace.rs
-- PlaylistDownloadAction.vue
+- migration.rs
+- UiDropdownMenu.vue
 - catalog/embeddings.rs
 - sync/availability.rs
-- to_bytes
+- storage_coordination/inventory.rs
 - Engine
-- recordingIdentity.ts
-- catalog/storage.rs
+- UiMediaPicker.vue
+- profile_path
 - lyrics/cache.rs
 - hashmap
-- provider_policy.rs
+- to_bytes
 - ordering
 - backfill.rs
 - proposals.rs
 - lyrics/timing.rs
 - AnalysisError
 - start.rs
-- provenance.rs
+- parsers.ts
 - @playwright/test
 - diagnostics.rs
-- deserialize
-- ContextKind
-- Scope
+- windows/local_file.rs
+- media_queue.rs
+- analysis/runtime.rs
 - embedding_scoring.rs
-- resolver.rs
-- storage_coordination/inventory.rs
-- library/storage_fallback.rs
+- search_key
+- managed/inventory.rs
+- apply
 - benchmark-downloads.mjs
 - compilerOptions
 - install-termux.sh
-- ImportSource
+- library/catalog/artwork/discovery.rs
 - src/playlists.rs
 - lrclib/tests.rs
-- action
-- createPlaybackEvents
-- preview_audio.rs
+- layout/metadata.rs
+- taste/jobs.rs
+- source_assessment.rs
 - Общее хранилище MeowWave (ADR-23/24)
-- metadata_cache.rs
-- analyze_track
-- PlaybackState
-- analysis/timing.rs
-- requests.rs
+- catalog/storage.rs
+- get_artist_feedback
+- App.vue
+- normalize
+- api.rs
 - commands.rs
 - Запуск текущего Storage на Windows и Termux
-- src/imports.rs
-- LocalAudioProfile
-- LyricsProvider
+- job_status
+- downloads/windows.rs
+- CollectionCache
 - library/catalog/artwork.rs
 - launchConfetti
-- deezer/tests.rs
-- Delivery
+- require_active
+- background/schedule.rs
 - worker/artwork.rs
 - seeds.rs
-- equivalent
+- cache/managed.rs
 - Внешний поиск Windows
-- useLibrarySync
-- build_router
+- RequestGate
+- save.rs
 - library.rs
 - Аудиоэмбеддинги MeowWave
-- matches_track
-- refresh
+- UiModal.vue
+- update
 - hashset
-- SourcePriorityList.vue
+- metadata_cache.rs
 - Служебный отчёт исследования MeowWave
 - source_resolution.rs
-- src/matching.rs
-- usePlayerVolume
-- Capability
-- playlists/storage.rs
-- tests/invites.rs
-- check-architecture.mjs
-- DiscoveryScope
-- useMetadataReleaseAction.ts
-- upsert_key
-- review_audio.rs
-- pipeline/tests.rs
+- Lane
+- music.rs
+- embedding_setup.rs
+- UiFileUpload.vue
+- ImportSource
+- check-i18n.mjs
+- provider
+- ContextKind
+- header
+- Json
+- requests.rs
 - albums.rs
 - storage_coordination/admin.rs
-- listening/daily.rs
-- ImportPanel.vue
-- refresh
-- source_settings.rs
-- Reachability
-- settings.rs
-- tags.rs
-- test-graphify-refresh.sh
+- Kind
+- import-missing-lookup.test.ts
+- release_discovery.rs
+- deserialize
+- Pool
+- checks.yml
 - provider_registry/policy.rs
-- usePriorityDownloadPresence
+- projection_keys/release_projection.rs
 - verification-fixtures.mjs
-- on
-- alternate.rs
-- AuthClient
-- Claim
-- Deezer
+- missingLookup.ts
+- Обложки и миниатюры (ADR-23/25)
+- listening/history.rs
+- Музыкальные метаданные MeowWave
+- Рекомендательная система MeowWave
+- Локальная база MeowWave
 - Аудиодвижок MeowWave
 - META-00 — аудит каталога, загрузок и совместимости
-- Дизайн MeowWave
+- TESTING.md
+- Центральная база данных MeowWave
+- Архитектурные решения MeowWave
 - scripts
+- Статистика прослушиваний MeowWave
+- Радиостанции MeowWave
+- unified-catalog.test.ts
+- Планировщик MeowWave
+- Локальное хранение и очистка MeowWave
 - VisibleObserver
+- Синхронизация MeowWave
 - MeowWave Server
 - Поддерживаемые форматы локального импорта
-- План реализации каталога, обложек и общего Storage
+- rows.py
 - MeowWave
-- track_radio/yandex.rs
-- WorkspaceHeading.vue
-- lyrics_storage.rs
+- Десктопный интерфейс MeowWave
+- home-greeting.test.ts
 - parse.rs
-- Kind
-- list_history
-- pool.rs
+- Пользовательские сценарии MeowWave
+- Администрирование MeowWave
+- Инструкции для разработки MeowWave
+- Безопасность MeowWave
+- MeowWave Server
+- useWorkspaceTrackMenu
+- План реализации MeowWave
 
 ## God Nodes (most connected - your core abstractions)
-1. `AuthFailure` - 502 edges
-2. `AuthClient` - 367 edges
-3. `AuthError` - 339 edges
+1. `AuthFailure` - 505 edges
+2. `AuthClient` - 370 edges
+3. `AuthError` - 340 edges
 4. `AudioError` - 239 edges
-5. `vue` - 177 edges
-6. `local_peer()` - 154 edges
-7. `now_ms()` - 151 edges
-8. `invoke()` - 146 edges
-9. `Messages` - 96 edges
-10. `Catalog` - 89 edges
+5. `vue` - 178 edges
+6. `local_peer()` - 157 edges
+7. `invoke()` - 150 edges
+8. `now_ms()` - 146 edges
+9. `Messages` - 97 edges
+10. `vitest` - 90 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Граница контроллера и нативного движка` --references--> `PlaybackTransport`  [INFERRED]
   docs/AUDIO_ENGINE.md → apps/client/src/shared/platform/services.ts
 - `Граница платформенного адаптера` --references--> `PlatformAdapter`  [INFERRED]
   docs/SHARED_CLIENT.md → apps/client/src/shared/platform/runtime.ts
-- `API MeowWave` --references--> `Source`  [INFERRED]
-  docs/API.md → apps/client/src/features/discover-music/model/musicSearchTrace.ts
-- `API MeowWave` --references--> `Job`  [INFERRED]
-  docs/API.md → apps/client/src/features/discover-music/model/albumDownloadQueue.ts
-- `API MeowWave` --references--> `Track`  [INFERRED]
-  docs/API.md → apps/client/src/features/discover-music/model/albumDownloadQueue.ts
+- `Поддерживаемые форматы локального импорта` --references--> `ImportItemInput`  [INFERRED]
+  docs/IMPORT.md → apps/client/src/shared/platform/imports.ts
+- `API MeowWave` --references--> `Playlist`  [INFERRED]
+  docs/API.md → apps/client/src/shared/platform/playlists.ts
+- `API MeowWave` --references--> `PlaylistItem`  [INFERRED]
+  docs/API.md → apps/client/src/shared/platform/playlists.ts
 
 ## Import Cycles
 - 1-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth.rs`
-- 1-file cycle: `packages/native-music/src/ytdlp.rs -> packages/native-music/src/ytdlp.rs`
 - 1-file cycle: `apps/client/src-tauri/src/library/catalog/verified_sources.rs -> apps/client/src-tauri/src/library/catalog/verified_sources.rs`
 - 1-file cycle: `apps/client/src-tauri/src/downloads/local_file.rs -> apps/client/src-tauri/src/downloads/local_file.rs`
-- 2-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth/api.rs -> apps/client/src-tauri/src/auth.rs`
-- 2-file cycle: `apps/server/src/sync/listening.rs -> apps/server/src/sync/listening/daily.rs -> apps/server/src/sync/listening.rs`
-- 2-file cycle: `apps/server/src/sync/listening.rs -> apps/server/src/sync/listening/projection.rs -> apps/server/src/sync/listening.rs`
-- 2-file cycle: `apps/server/src/sync/listening.rs -> apps/server/src/sync/listening/stats.rs -> apps/server/src/sync/listening.rs`
-- 2-file cycle: `apps/client/src-tauri/src/audio.rs -> apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio.rs`
-- 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/engine.rs -> apps/client/src-tauri/src/audio/windows.rs`
-- 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/catalog_prefetch.rs -> apps/client/src-tauri/src/audio/windows.rs`
-- 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/provider.rs -> apps/client/src-tauri/src/audio/windows.rs`
-- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/login/failure.rs -> apps/server/src/auth/login.rs`
-- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/password.rs -> apps/server/src/auth/login.rs`
-- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/session.rs -> apps/server/src/auth/login.rs`
-- 2-file cycle: `apps/server/src/auth/invites.rs -> apps/server/src/auth/login.rs -> apps/server/src/auth/invites.rs`
-- 2-file cycle: `apps/server/src/admin.rs -> apps/server/src/admin/jobs.rs -> apps/server/src/admin.rs`
+- 1-file cycle: `packages/native-music/src/ytdlp.rs -> packages/native-music/src/ytdlp.rs`
 - 2-file cycle: `apps/server/src/auth.rs -> apps/server/src/auth/login.rs -> apps/server/src/auth.rs`
 - 2-file cycle: `apps/server/src/auth.rs -> apps/server/src/auth/session.rs -> apps/server/src/auth.rs`
 - 2-file cycle: `apps/server/src/auth.rs -> apps/server/src/preferences.rs -> apps/server/src/auth.rs`
+- 2-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth/api.rs -> apps/client/src-tauri/src/auth.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/yandex.rs -> apps/client/src-tauri/src/library/yandex/provider.rs -> apps/client/src-tauri/src/library/yandex.rs`
+- 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/engine.rs -> apps/client/src-tauri/src/audio/windows.rs`
+- 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/catalog_prefetch.rs -> apps/client/src-tauri/src/audio/windows.rs`
+- 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/provider.rs -> apps/client/src-tauri/src/audio/windows.rs`
+- 2-file cycle: `apps/client/src-tauri/src/downloads/windows.rs -> apps/client/src-tauri/src/downloads/windows/job_run.rs -> apps/client/src-tauri/src/downloads/windows.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/policy.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/manual.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/playlists.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/retention.rs -> apps/client/src-tauri/src/library/local_audio/retention/quarantine.rs -> apps/client/src-tauri/src/library/local_audio/retention.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/retention.rs -> apps/client/src-tauri/src/library/local_audio/retention/removal.rs -> apps/client/src-tauri/src/library/local_audio/retention.rs`
+- 2-file cycle: `apps/client/src-tauri/src/downloads.rs -> apps/client/src-tauri/src/downloads/windows.rs -> apps/client/src-tauri/src/downloads.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/catalog/display_metadata.rs -> apps/client/src-tauri/src/library/local_audio/managed/inventory/display.rs -> apps/client/src-tauri/src/library/catalog/display_metadata.rs`
 
-## Communities (371 total, 20 thin omitted)
+## Communities (379 total, 23 thin omitted)
 
 ### Community 0 - "user_id"
 Cohesion: 0.09
-Nodes (66): catalog_candidates_do_not_require_downloads(), collections_are_published_once_and_paginated(), daily_mix_and_weekly_snapshots_ignore_catalog_and_config_changes(), daily_mix_keeps_the_previous_snapshot_when_publication_fails(), weekly_releases_use_the_first_confirmed_day_and_canonical_group(), compatible_vectors_are_exposed_for_both_recordings(), embedding_scoring_source_visible_with_vectors(), hex_blob() (+58 more)
+Nodes (67): catalog_candidates_do_not_require_downloads(), collections_are_published_once_and_paginated(), daily_mix_and_weekly_snapshots_ignore_catalog_and_config_changes(), daily_mix_keeps_the_previous_snapshot_when_publication_fails(), weekly_releases_use_the_first_confirmed_day_and_canonical_group(), compatible_vectors_are_exposed_for_both_recordings(), embedding_scoring_source_visible_with_vectors(), hex_blob() (+59 more)
 
 ### Community 1 - "current_slots"
-Cohesion: 0.17
-Nodes (28): current_slots(), clock(), enqueue(), aggregate_queue_follows_the_dirty_day_marks(), poll_recomputes_dirty_days_from_the_source_events(), scheduled_publication_follows_catalog_preparation_and_aggregate_reconciliation(), exhausted_backup_attempts_close_job_and_row_together(), poll_creates_a_verified_backup_snapshot() (+20 more)
+Cohesion: 0.22
+Nodes (17): current_slots(), clock(), enqueue(), add_job(), add_radio_seed_fixture(), add_user(), daily_seed_rows(), concurrent_claim_and_restart_leave_a_single_live_fence() (+9 more)
 
 ### Community 2 - "client/package.json"
 Cohesion: 0.07
 Nodes (38): devDependencies, @antfu/eslint-config@7.7.3, eslint@^10.16.0, @intlify/message-compiler@11.4.25, jscpd@5.4.3, jsdom@^29.0.0, stylelint@^18.2.0, stylelint-config-recommended-vue@^2.0.0 (+30 more)
 
-### Community 3 - "normalize"
-Cohesion: 0.16
-Nodes (26): artist_matches(), bilingual_name(), different_script(), equivalent(), normalize(), matches(), presentation(), strip_producer() (+18 more)
+### Community 3 - "musicprovider"
+Cohesion: 0.18
+Nodes (9): duplicate_fence_and_provider_do_not_double_count_and_expired_samples_are_purged(), insert(), LIMIT, WINDOW_MS, explicit_video_credit_does_not_accept_other_versions_or_artists(), matches(), title_first_official_video_is_recognized_but_length_still_matters(), title_with_guest() (+1 more)
 
 ### Community 4 - "library/recommendations.rs"
 Cohesion: 0.07
 Nodes (36): Action, ArtistFeedback, Collections, Feedback, ImportDiscoveryArtist, Items, ListeningCollections, Next (+28 more)
 
 ### Community 5 - "sync_snapshot.rs"
-Cohesion: 0.06
-Nodes (37): read_versioned_items(), migrations(), upsert_key(), validate_like(), Cache, MAX_PAYLOAD_BYTES, MAX_ROWS, PAGE_SIZE (+29 more)
+Cohesion: 0.09
+Nodes (23): read_versioned_items(), upsert_key(), validate_like(), Cache, MAX_PAYLOAD_BYTES, MAX_ROWS, PAGE_SIZE, PATH (+15 more)
 
-### Community 6 - "ProfileScope"
-Cohesion: 0.05
-Nodes (55): emit_phase(), open_catalog_source(), retry_source(), try_source(), LANE, prefetch_catalog_source(), metadata_search_requires_the_same_artist_title_version_and_duration(), open_discovered() (+47 more)
+### Community 6 - "src/search_trace.rs"
+Cohesion: 0.07
+Nodes (28): source_trace(), for_request(), music_search_trace(), TraceEvent, AlbumAlignment, AlbumReferenceUnavailable, Aliases, CandidateAttempt (+20 more)
 
 ### Community 7 - "CatalogResults.vue"
-Cohesion: 0.04
-Nodes (105): catalogPlaybackTracks(), mergeById(), mergeDiscoveryPages(), useCatalogDiscovery(), load(), readPages(), remember(), albumAction() (+97 more)
+Cohesion: 0.02
+Nodes (146): catalogPlaybackTracks(), AccountSession, errors, useAccountSession(), connect(), loadProfile(), logout(), showError() (+138 more)
 
-### Community 8 - "ExternalSearchPanel.vue"
-Cohesion: 0.07
-Nodes (33): discoveryProviders, actionStates, artist, currentProvider, download(), downloaded(), emit, error (+25 more)
+### Community 8 - "playback-queue/index.ts"
+Cohesion: 0.02
+Nodes (84): AudioAction, AudioSnapshot, MediaAck, DownloadItem, BackfillActivity, lyricsBackfillActivity, lyricsBackfillWait, ExternalTrack (+76 more)
 
 ### Community 9 - "sync/taste.rs"
-Cohesion: 0.09
-Nodes (39): calculate(), DailySignal, DAY_MS, fresh_snapshot(), get_profile(), Horizon, Horizons, Inputs (+31 more)
+Cohesion: 0.12
+Nodes (23): calculate(), DailySignal, DAY_MS, fresh_snapshot(), get_profile(), Horizon, Horizons, Inputs (+15 more)
 
-### Community 10 - "YandexImportPanel.vue"
-Cohesion: 0.04
-Nodes (56): cancelYandexLogin(), connectYandex(), disconnectYandex(), openYandexDevicePage(), pollYandexLogin(), readImportJobs(), readYandexCollections(), readYandexPlaylist() (+48 more)
+### Community 10 - "SourceSettingsPage.vue"
+Cohesion: 0.06
+Nodes (52): actions, choice(), moveSource(), orderedProviders(), supportsChoice(), emit, move(), props (+44 more)
 
 ### Community 11 - "recommendation-radio.test.ts"
 Cohesion: 0.02
-Nodes (164): load(), CollectionSnapshot, readCollectionSnapshot(), SnapshotKind, weeklyRecordings(), Artwork, artworkKey, createDailyMixArtworkStore() (+156 more)
+Nodes (168): ContextItem, usePlaybackContext(), CollectionSnapshot, readCollectionSnapshot(), SnapshotKind, weeklyRecordings(), Artwork, artworkKey (+160 more)
 
 ### Community 12 - "Security Checklist"
 Cohesion: 0.04
@@ -480,12 +490,12 @@ Cohesion: 0.04
 Nodes (48): 10. Dependency Security, 1. Secrets Management, 2. Input Validation, 3. SQL Injection Prevention, 4. Authentication & Authorization, 5. XSS Prevention, 6. CSRF Protection, 7. Rate Limiting (+40 more)
 
 ### Community 14 - "AudioService"
-Cohesion: 0.04
+Cohesion: 0.03
 Nodes (50): Action, Metadata, Pause, Play, Seek, Snapshot, Stop, Volume (+42 more)
 
-### Community 15 - "App.vue"
+### Community 15 - "DownloadWorkPanel.vue"
 Cohesion: 0.03
-Nodes (37): allowed(), canManageSources, canManageStorage, enforceSection(), importJobs, libraryRevision, { locale, t }, nativeApp (+29 more)
+Nodes (81): activeId, activeStages, averageLabel, blockedStages, changeParallelism(), done, embeddings, estimateLabel (+73 more)
 
 ### Community 16 - "Test-Driven Development Workflow"
 Cohesion: 0.04
@@ -497,31 +507,31 @@ Nodes (45): 1. Tests BEFORE Code, 2. Coverage Requirements, 3. Test Types, API I
 
 ### Community 18 - "path"
 Cohesion: 0.06
-Nodes (22): ACCESS_TTL_MS, Account, AuthState, Device, IssuedSession, Login, login(), PasswordChecks (+14 more)
+Nodes (21): AccountRow, ACCESS_TTL_MS, Account, Device, IssuedSession, Login, login(), PasswordChecks (+13 more)
 
 ### Community 19 - ".agents/skills/docs-governance/scripts/audit-docs.py"
-Cohesion: 0.14
+Cohesion: 0.15
 Nodes (37): adr_identifier(), apply_custom_roles(), check_adr(), check_adr_lifecycle(), check_artifacts(), check_context(), check_derived_history_index(), check_log() (+29 more)
 
 ### Community 20 - "collections/handlers.rs"
 Cohesion: 0.09
-Nodes (13): open(), seal(), collection_json(), CollectionRow, CollectionTrackRow, list_collection_items(), list_collections(), read_collection_metadata() (+5 more)
+Nodes (13): collection_json(), CollectionRow, CollectionTrackRow, list_collection_items(), list_collections(), read_collection_metadata(), Recommendations, router() (+5 more)
 
 ### Community 21 - "files.rs"
-Cohesion: 0.08
-Nodes (49): discovery_artwork(), DiscoveryArtwork, Entry, LIMIT, restricts_requests_to_public_image_cdn_and_raster_images(), trusted(), TTL, valid_data_url() (+41 more)
+Cohesion: 0.17
+Nodes (33): byte_budget_evicts_least_recently_used_not_file_count(), CACHE_BUDGET, CACHE_LOCK, cache_metadata(), cache_read(), cache_remove(), CACHE_TTL, cache_write() (+25 more)
 
-### Community 22 - "windows/local_file.rs"
-Cohesion: 0.16
-Nodes (19): PlaybackSearch, FileRecording, resolve(), aliases_require_the_exact_discovery_identity_and_compatible_duration(), catalog_discovery(), credentials(), discover(), discovery_import_recording() (+11 more)
+### Community 22 - "analysis.rs"
+Cohesion: 0.06
+Nodes (47): ActiveModel, Activity, activity_reserves_distinct_tracks_and_claims_and_isolates_profiles(), Current, phase(), read(), slot_phase(), analyze_next() (+39 more)
 
 ### Community 23 - "Coding Standards & Best Practices"
 Cohesion: 0.05
 Nodes (41): 1. Long Functions, 1. Readability First, 2. Deep Nesting, 2. KISS (Keep It Simple, Stupid), 3. DRY (Don't Repeat Yourself), 3. Magic Numbers, 4. YAGNI (You Aren't Gonna Need It), API Design Standards (+33 more)
 
 ### Community 24 - "Path"
-Cohesion: 0.17
-Nodes (33): apply_custom_roles(), check_adr(), check_artifacts(), check_context(), check_derived_history_index(), check_log(), check_markdown_links(), check_orphans() (+25 more)
+Cohesion: 0.14
+Nodes (37): adr_identifier(), apply_custom_roles(), check_adr(), check_adr_lifecycle(), check_artifacts(), check_context(), check_derived_history_index(), check_log() (+29 more)
 
 ### Community 25 - "Coding Standards & Best Practices"
 Cohesion: 0.05
@@ -532,68 +542,68 @@ Cohesion: 0.05
 Nodes (38): API Design Checklist, API Design Patterns, Authentication and Authorization, Authorization Patterns, Collection Response (with Pagination), Common Mistakes, Cursor-Based (Scalable), Error Response (+30 more)
 
 ### Community 27 - "re"
-Cohesion: 0.11
-Nodes (24): _html_comment_end(), inline_link_targets(), _is_escaped(), markdown_link_targets(), normalize_link_target(), normalize_reference_label(), reference_link_targets(), without_fenced_code() (+16 more)
+Cohesion: 0.12
+Nodes (20): _html_comment_end(), inline_link_targets(), _is_escaped(), markdown_link_targets(), normalize_link_target(), normalize_reference_label(), reference_link_targets(), without_fenced_code() (+12 more)
 
 ### Community 28 - "AuthFailure"
-Cohesion: 0.03
-Nodes (61): AuthFailure, AccountBlocked, AccountDeleted, ArtistNotFound, BackupNotFound, BackupNotRestorable, Conflict, Credentials (+53 more)
+Cohesion: 0.04
+Nodes (63): Credential, purge(), PURGE_STATEMENTS, remember_deleted_credentials(), AuthFailure, AccountBlocked, AccountDeleted, ArtistNotFound (+55 more)
 
 ### Community 29 - "API Design Patterns"
 Cohesion: 0.05
 Nodes (38): API Design Checklist, API Design Patterns, Authentication and Authorization, Authorization Patterns, Collection Response (with Pagination), Common Mistakes, Cursor-Based (Scalable), Error Response (+30 more)
 
 ### Community 30 - "storage_coordination/queue.rs"
-Cohesion: 0.08
-Nodes (32): authenticate_node(), claim(), ClaimInput, expire_leases(), fail(), FailInput, FailureCode, Cancelled (+24 more)
+Cohesion: 0.07
+Nodes (32): now_ms(), claim(), ClaimInput, expire_leases(), fail(), FailInput, FailureCode, Cancelled (+24 more)
 
-### Community 31 - "profile.rs"
-Cohesion: 0.12
-Nodes (20): auth_outcome(), battery_saver(), coalesced_wake(), idle_period(), Local, log(), offer(), run() (+12 more)
+### Community 31 - "StorageOutcome"
+Cohesion: 0.14
+Nodes (13): Input, MAX_STORAGE_SAMPLE_MS, StorageOutcome, Authentication, Canceled, Disabled, LocalFailure, Mismatch (+5 more)
 
 ### Community 32 - "catalog_embeddings.rs"
 Cohesion: 0.12
 Nodes (34): AURORA, author_id(), CANDIDATE_MODEL_ID, COMET, COMET_DUP, component(), contributor(), DISABLED_MODEL_ID (+26 more)
 
 ### Community 33 - "setup"
-Cohesion: 0.10
-Nodes (67): auth_router(), event(), availability_reports_are_private_device_scoped_and_retry_safe(), availability_snapshot_recovers_each_device_and_resumes_ordered_pull(), successful_download_records_exact_source_and_requeues_failed_storage_intent(), external_source_identity_survives_repeated_publication(), publishes_metadata_once_and_keeps_conflicting_versions_separate(), rejects_inactive_and_invalid_proposals_and_rolls_back_partial_writes() (+59 more)
+Cohesion: 0.08
+Nodes (69): auth_router(), change_password(), PasswordChange, availability_reports_are_private_device_scoped_and_retry_safe(), availability_snapshot_recovers_each_device_and_resumes_ordered_pull(), successful_download_records_exact_source_and_requeues_failed_storage_intent(), external_source_identity_survives_repeated_publication(), publishes_metadata_once_and_keeps_conflicting_versions_separate() (+61 more)
 
 ### Community 34 - "recommendations/config.rs"
-Cohesion: 0.09
-Nodes (36): publish_daily(), select(), separate_artists(), current_themes(), publish_thematic(), too_similar(), DAILY_FAMILIAR, DAILY_FAMILIAR_PCT (+28 more)
+Cohesion: 0.10
+Nodes (33): select(), separate_artists(), current_themes(), publish_thematic(), too_similar(), DAILY_FAMILIAR, DAILY_FAMILIAR_PCT, DAILY_FRESH (+25 more)
 
-### Community 35 - "http.rs"
-Cohesion: 0.09
-Nodes (23): authenticate(), bearer_token(), current_user(), idempotency_key(), logout(), require_admin(), BACKUP_COLUMNS, backup_filename() (+15 more)
+### Community 35 - "respond"
+Cohesion: 0.07
+Nodes (32): create_user(), reset_password(), update_user(), BACKUP_COLUMNS, backup_filename(), backup_json(), BackupRow, backups_dir() (+24 more)
 
 ### Community 36 - "src/catalog.rs"
 Cohesion: 0.08
 Nodes (20): Artist, EMBEDDING_BODY_LIMIT, EMBEDDING_WINDOW, EMBEDDING_WRITES_PER_WINDOW, get_recording(), list_recordings(), ListQuery, track_select! (+12 more)
 
 ### Community 37 - "workspaceRouter.ts"
-Cohesion: 0.04
-Nodes (59): dependencies, @fontsource-variable/literata@^5.3.0, @fontsource-variable/manrope@^5.3.0, @fontsource-variable/roboto-condensed@^5.3.0, @lucide/vue@^1.87.0, @tauri-apps/api@^2.0.0, vue@^3.5.0, vue-i18n@^11.0.0 (+51 more)
+Cohesion: 0.09
+Nodes (30): section, useWorkspaceNavigation(), filterResults(), openCatalog(), openHome(), openLikedTracks(), openPlaylist(), openView() (+22 more)
 
 ### Community 38 - "bootstrap_admin"
 Cohesion: 0.15
 Nodes (19): bootstrap_admin(), BootstrapError, AlreadyInitialized, Clock, InvalidPassword, InvalidUsername, PasswordHash, Storage (+11 more)
 
 ### Community 39 - "MetadataError"
-Cohesion: 0.14
-Nodes (15): ArtistTags, check_identity(), MetadataError, Busy, Cache, Invalid, InvalidResponse, RateLimited (+7 more)
+Cohesion: 0.11
+Nodes (21): ArtistRecordings, ArtistTags, BASE, check_identity(), DAY, MAX_BODY, MAX_STALE, MetadataError (+13 more)
 
-### Community 40 - "PlaylistTracks.vue"
-Cohesion: 0.04
-Nodes (38): downloads, groups, props, { t }, artist, duration, props, { t } (+30 more)
+### Community 40 - "Session"
+Cohesion: 0.05
+Nodes (35): allow_new_session(), client(), valid_token(), auth_connect(), auth_logout(), auth_profile(), ConnectInput, ConnectRequest (+27 more)
 
 ### Community 41 - "CatalogRow.vue"
-Cohesion: 0.06
-Nodes (39): artistDestination(), key, provideTrackMetadata(), TrackMetadataStore, useTrackMetadata(), useTrackMetadataStore(), Cache, caches (+31 more)
+Cohesion: 0.02
+Nodes (124): artistDestination(), trackAlbumDestination(), createStore(), flush(), refresh(), remember(), resolve(), key (+116 more)
 
-### Community 42 - "SourceSettingsPage.vue"
-Cohesion: 0.09
-Nodes (31): choice(), moveSource(), orderedProviders(), supportsChoice(), canProbe(), checkError, checking, dirty (+23 more)
+### Community 42 - "library/storage_fallback.rs"
+Cohesion: 0.08
+Nodes (26): embedded(), LIMIT, payload(), prepare(), rejects_non_raster_or_oversized_local_artwork(), audio_copy(), Cursor, Grant (+18 more)
 
 ### Community 43 - "vk_audio.rs"
 Cohesion: 0.14
@@ -601,27 +611,27 @@ Nodes (19): api_error(), api_key(), API_LIMIT, API_PATH, candidates(), distingui
 
 ### Community 44 - "ui/index.ts"
 Cohesion: 0.01
-Nodes (168): artwork, discoveryArtwork, props, releaseId, subtitle, { t, locale }, emit, invalid (+160 more)
+Nodes (241): vue-sonner@2.0.9, open, { t }, busy, choosing, modal, playlist, props (+233 more)
 
 ### Community 45 - "aliases.rs"
 Cohesion: 0.16
 Nodes (29): add_alias(), DAY, from_itunes(), from_musicbrainz(), itunes_alias(), collect(), credits(), equivalent() (+21 more)
 
-### Community 46 - "DownloadsPanel.vue"
-Cohesion: 0.05
-Nodes (40): reasons, useDownloadPages(), resize(), sizeForViewport(), acknowledge(), actionError, canClearHistory, canManual() (+32 more)
+### Community 46 - "import_catalog.py"
+Cohesion: 0.11
+Nodes (34): check_staging_manifest(), connect_stage(), execute_statements(), ingest_batch(), published_manifest(), read_manifest(), script(), seal() (+26 more)
 
 ### Community 47 - "open_database"
-Cohesion: 0.11
-Nodes (24): main(), open_database(), sqlite_options(), audit_failure_rolls_back_the_administrator(), concurrent_bootstrap_attempts_on_the_same_file_create_one_admin(), count(), PASSWORD, stores_only_a_verifiable_hash_and_records_the_creation() (+16 more)
+Cohesion: 0.07
+Nodes (28): main(), MIGRATIONS, open_database(), sqlite_options(), audit_failure_rolls_back_the_administrator(), concurrent_bootstrap_attempts_on_the_same_file_create_one_admin(), count(), PASSWORD (+20 more)
 
 ### Community 48 - "audio/journal.rs"
-Cohesion: 0.14
-Nodes (15): a_failed_write_retries_the_same_checkpoint(), add_range(), Attempt, CHECKPOINT, counts_audible_time_and_merges_replayed_ranges(), Event, Journal, journal_survives_reopen_and_repeating_an_event() (+7 more)
+Cohesion: 0.08
+Nodes (31): a_failed_write_retries_the_same_checkpoint(), add_range(), Attempt, CHECKPOINT, counts_audible_time_and_merges_replayed_ranges(), Event, Journal, journal_survives_reopen_and_repeating_an_event() (+23 more)
 
 ### Community 49 - "yandex/provider.rs"
-Cohesion: 0.07
-Nodes (52): load(), MAX_TRACKS, api(), API, body(), Collection, collections(), keeps_credits_version_and_external_identity() (+44 more)
+Cohesion: 0.06
+Nodes (56): crypt(), load(), MAX_TRACKS, api(), API, body(), Collection, collections() (+48 more)
 
 ### Community 50 - "analyzer.cpp"
 Cohesion: 0.06
@@ -631,17 +641,17 @@ Nodes (7): AudioReader, reader_, check(), embed(), init_onnx(), MediaRuntime, wm
 Cohesion: 0.09
 Nodes (8): AuditReport, carrier_candidates(), check_modules(), LinkChecker, AuditReport, carrier_candidates(), check_modules(), LinkChecker
 
-### Community 52 - "Wake"
+### Community 52 - "profile.rs"
+Cohesion: 0.22
+Nodes (11): auth_outcome(), battery_saver(), coalesced_wake(), idle_period(), Local, log(), offer(), run() (+3 more)
+
+### Community 53 - "admin/jobs.rs"
+Cohesion: 0.08
+Nodes (25): create_job(), JOB_COLUMNS, job_json(), job_json_by_id(), JOB_STATUSES, JobInput, JobKind, DailyMix (+17 more)
+
+### Community 54 - "complete.rs"
 Cohesion: 0.16
-Nodes (5): connection_recovery_wakes_lanes_once_and_intents_do_not_wake_other_queues(), disabling_cleanup_before_settings_lock_blocks_retirement(), logout_epoch_stops_old_work_even_if_same_account_reconnects(), Suspension, Wake
-
-### Community 53 - "read.rs"
-Cohesion: 0.26
-Nodes (14): local_peer(), ArtworkInput, authorize(), AuthorizeInput, Candidate, Claims, issue(), issue_artwork() (+6 more)
-
-### Community 54 - "vue"
-Cohesion: 0.05
-Nodes (32): DownloadItem, BackfillActivity, lyricsBackfillActivity, lyricsBackfillWait, input, model, visible, dragging (+24 more)
+Nodes (15): Complete, complete(), describe(), Lease, location(), Media, Artwork, Audio (+7 more)
 
 ### Community 55 - "discovery_state.rs"
 Cohesion: 0.17
@@ -651,37 +661,37 @@ Nodes (20): batched_discovery_reuses_canonical_projection_and_preserves_uncertai
 Cohesion: 0.11
 Nodes (14): fts_query(), Hit, load_items(), search_catalog(), SearchItem, Artist, Recording, Release (+6 more)
 
-### Community 57 - "admin/jobs.rs"
-Cohesion: 0.08
-Nodes (25): create_job(), JOB_COLUMNS, job_json(), job_json_by_id(), JOB_STATUSES, JobInput, JobKind, DailyMix (+17 more)
+### Community 57 - "src/deletion.rs"
+Cohesion: 0.11
+Nodes (16): client(), decode(), server_origin(), server_origin_rejects_credentials_and_cleartext_remote_hosts(), Storage, valid_token(), Deletion, Removal (+8 more)
 
 ### Community 58 - "library/catalog.rs"
-Cohesion: 0.05
-Nodes (55): Artist, attach_local_info(), cached_recordings(), catalog_page(), CatalogEntry, Artist, Recording, Release (+47 more)
+Cohesion: 0.06
+Nodes (47): Artist, attach_local_info(), cached_recordings(), catalog_page(), CatalogEntry, Artist, Recording, Release (+39 more)
 
-### Community 59 - "CatalogResults.vue"
-Cohesion: 0.03
-Nodes (54): useUnifiedMetadata(), load(), publicSourceAddress(), details, format, props, sourceUrl, { t, locale } (+46 more)
+### Community 59 - "AudioError"
+Cohesion: 0.05
+Nodes (60): AudioError, AudioFormatUnsupported, AudioLinkStorageUnavailable, AudioPlaybackFailed, AudioProfileUnavailable, AudioUnavailable, CrawloraAuthFailed, CrawloraKeyRequired (+52 more)
 
 ### Community 60 - "collection.rs"
-Cohesion: 0.12
-Nodes (24): apply(), Collection, Album, Artist, Collections, list(), list_albums(), list_followed() (+16 more)
+Cohesion: 0.20
+Nodes (16): Collections, list(), list_albums(), list_followed(), PageQuery, response(), router(), SavedRow (+8 more)
 
 ### Community 61 - "catalog_releases.rs"
 Cohesion: 0.16
 Nodes (19): ARTIST_A, ARTIST_B, artist_and_release_details_follow_the_published_contract(), artist_releases_and_release_recordings_walk_keyset_pages(), cursors_never_cross_entities_or_users(), GROUP_ONE, ids(), login() (+11 more)
 
 ### Community 62 - "lyrics/index.ts"
-Cohesion: 0.17
-Nodes (22): LyricsBackfillPlan, NativeLyricsResponse, planLyricsBackfill(), readOfflineLyrics(), resolveLyrics(), ADR-0013, LyricsCachePolicy, LyricsErrorCode (+14 more)
+Cohesion: 0.06
+Nodes (59): LyricsBackfillPlan, NativeLyricsResponse, planLyricsBackfill(), readOfflineLyrics(), resolveLyrics(), ADR-0013, LyricsCachePolicy, LyricsErrorCode (+51 more)
 
-### Community 63 - "migration.rs"
-Cohesion: 0.10
-Nodes (23): extension(), restricts_extensions_and_rejects_mislabeled_files(), signature(), empty_directory(), ERROR, local_root(), managed_path(), copies_nested_audio_and_artwork_before_removing_source() (+15 more)
+### Community 63 - "retention.rs"
+Cohesion: 0.12
+Nodes (29): asset_path(), batch(), canonical_key(), CLOCK_TOLERANCE_MS, Entry, Evidence, has_pending(), local_now() (+21 more)
 
 ### Community 64 - "platform/index.ts"
-Cohesion: 0.03
-Nodes (153): @meowwave/api-client@file:../../packages/api-client, Source, useDiscographyEvidence(), PRIORITY_DOWNLOAD_LIMIT, cancel(), emit, load(), resolve() (+145 more)
+Cohesion: 0.02
+Nodes (238): conflicts, emit, failed, load(), props, resolve(), resolving, { t } (+230 more)
 
 ### Community 65 - "admin_accounts.rs"
 Cohesion: 0.18
@@ -692,36 +702,36 @@ Cohesion: 0.09
 Nodes (22): 1. Define the Prediction Contract, 2. Lock the Data Contract, 3. Build a Reproducible Pipeline, 4. Evaluate Before Promotion, 5. Package for Serving, 6. Operate the Model, Anti-Patterns, Core Workflow (+14 more)
 
 ### Community 67 - "hashmap"
-Cohesion: 0.10
-Nodes (23): ensure_runs(), ensure_runs_with_mode(), ensure_scheduled_runs(), daily_due(), has_run(), insert_run(), RunItem, RunItem<'a> (+15 more)
+Cohesion: 0.09
+Nodes (24): publish_daily(), ensure_runs(), ensure_runs_with_mode(), ensure_scheduled_runs(), daily_due(), has_run(), insert_run(), RunItem (+16 more)
 
-### Community 68 - "json"
-Cohesion: 0.16
-Nodes (5): change_password(), PasswordChange, evidence(), REC_FRESH_ONE, profile()
+### Community 68 - "playback-queue/index.ts"
+Cohesion: 0.04
+Nodes (69): createCredits(), known(), label(), load(), destinations(), key, provideDiscoveryCredits(), useDiscoveryCredits() (+61 more)
 
 ### Community 69 - "src/session.rs"
-Cohesion: 0.15
-Nodes (10): Policy, ClearSession, heartbeat_loop(), lyrics_worker(), media_worker(), PERIOD, RETRY_MAX, Session (+2 more)
+Cohesion: 0.11
+Nodes (15): Policy, ClearSession, heartbeat_loop(), lyrics_worker(), media_worker(), PERIOD, RETRY_MAX, Session (+7 more)
 
 ### Community 70 - "stats.rs"
-Cohesion: 0.13
-Nodes (12): day_label(), MAX_MS, counts_only_the_parts_of_intervals_inside_the_rolling_window(), Cursor, Dimension, Artist, Context, Recording (+4 more)
+Cohesion: 0.14
+Nodes (11): day_label(), counts_only_the_parts_of_intervals_inside_the_rolling_window(), Cursor, Dimension, Artist, Context, Recording, list_stats() (+3 more)
 
 ### Community 71 - "Machine Learning Engineering Workflow"
 Cohesion: 0.09
 Nodes (22): 1. Define the Prediction Contract, 2. Lock the Data Contract, 3. Build a Reproducible Pipeline, 4. Evaluate Before Promotion, 5. Package for Serving, 6. Operate the Model, Anti-Patterns, Core Workflow (+14 more)
 
 ### Community 72 - "AuthError"
-Cohesion: 0.03
-Nodes (92): allow_new_session(), allows_https_and_only_literal_loopback_for_http(), bounded_body(), client(), endpoint(), ReadProfile, RESPONSE_LIMIT, retry_after() (+84 more)
+Cohesion: 0.04
+Nodes (73): AuthError, AccountBlocked, AccountDeleted, AuthAlreadyConnected, AuthForbidden, AuthInvalidCredentials, AuthReauthRequired, AuthSessionExpired (+65 more)
 
 ### Community 73 - "TRACEABILITY.md"
-Cohesion: 0.03
-Nodes (94): graphify, MeowWave, Движение и отзывчивость, Выбор компоновки и паттерна, Проектирование и ревью UI MeowWave, UI/UX, Нативный клиент MeowWave, Сервер MeowWave (+86 more)
+Cohesion: 0.08
+Nodes (25): Нативный клиент MeowWave, Сервер MeowWave, Критерии приёмки MeowWave, Пользователи и авторизация MeowWave, Бизнес-правила MeowWave, Микс дня MeowWave, MeowWave Desktop, Каталог функций MeowWave (+17 more)
 
 ### Community 74 - "me_collections.rs"
-Cohesion: 0.13
-Nodes (17): get(), readiness_requires_sqlite_while_liveness_only_requires_the_process(), ARTIST_A, GROUP_ONE, GROUP_SINGLE, GROUP_THREE, GROUP_TWO, login() (+9 more)
+Cohesion: 0.11
+Nodes (18): get(), readiness_requires_sqlite_while_liveness_only_requires_the_process(), ARTIST_A, GROUP_ONE, GROUP_SINGLE, GROUP_THREE, GROUP_TWO, login() (+10 more)
 
 ### Community 75 - "src/catalog/artwork.rs"
 Cohesion: 0.10
@@ -732,104 +742,104 @@ Cohesion: 0.10
 Nodes (18): Source and adaptation, ADR Handoff: Reuse the Existing Capability, Anti-Patterns, Attribution, Domain Context and Decision Handoff, Domain Context Artifact: Domain Language Only, Examples, How It Works (+10 more)
 
 ### Community 77 - "LayoutPolicy"
-Cohesion: 0.07
-Nodes (26): cover_never_overwrites_an_existing_file(), ERROR, layout_keeps_unicode_and_track_order(), occupied(), POLICY, relative_path(), resolve(), untrusted_paths_are_rejected() (+18 more)
+Cohesion: 0.10
+Nodes (17): POLICY, POLICY, collision_path(), COMPONENT_LIMIT, cover_filename(), filename(), forbidden(), internal_name() (+9 more)
 
 ### Community 78 - "respond"
-Cohesion: 0.07
-Nodes (30): AccountRow, AccountStatus, Active, Blocked, AccountUpdate, DeviceRow, list_devices(), revoke_device() (+22 more)
+Cohesion: 0.09
+Nodes (18): AccountStatus, Active, Blocked, AccountUpdate, DeviceRow, list_devices(), revoke_device(), hash_password() (+10 more)
 
 ### Community 79 - "steps"
 Cohesion: 0.10
 Nodes (20): GH_TOKEN, jobs, refresh, name, on, push, permissions, contents (+12 more)
 
-### Community 80 - "analysis/runtime.rs"
-Cohesion: 0.08
-Nodes (16): AnalysisProcess, digest_format(), hash(), hex(), invalid(), job_object(), Manifest, MEMORY_LIMIT (+8 more)
+### Community 80 - "SeedKind"
+Cohesion: 0.12
+Nodes (13): CollectionItemView, Home, PageQuery, SeedKind, Artist, Recording, StreamCreate, StreamKind (+5 more)
 
-### Community 81 - "outbox/mod.rs"
+### Community 81 - "Session"
 Cohesion: 0.07
-Nodes (34): require_profile(), acknowledge(), acknowledge_listening(), prune_confirmed(), encode_batch(), BATCH_LIMIT, BatchReply, ItemEdit (+26 more)
+Nodes (33): require_profile(), acknowledge(), acknowledge_listening(), prune_confirmed(), encode_batch(), BATCH_LIMIT, BatchReply, ItemEdit (+25 more)
 
-### Community 82 - "music.rs"
-Cohesion: 0.23
-Nodes (5): check_music_source(), DiscoveryService, FOREGROUND_WAIT, report_music_resolution(), search_music()
+### Community 82 - "matches_track"
+Cohesion: 0.17
+Nodes (24): candidate_versions_compatible(), duration_matches(), DURATION_TOLERANCE_MS, matches_identity(), matches_metadata(), matches_release_track(), matches_track(), metadata_and_audio_share_duration_and_identity_rules() (+16 more)
 
 ### Community 83 - "Domain Context and Decision Handoff"
 Cohesion: 0.10
 Nodes (18): Source and adaptation, ADR Handoff: Reuse the Existing Capability, Anti-Patterns, Attribution, Domain Context and Decision Handoff, Domain Context Artifact: Domain Language Only, Examples, How It Works (+10 more)
 
-### Community 84 - "layout/metadata.rs"
-Cohesion: 0.12
-Nodes (10): change(), check_parents(), ensure_directory(), Metadata, Placement, placement(), tags(), safe_directory() (+2 more)
+### Community 84 - ".drop"
+Cohesion: 0.09
+Nodes (20): playlist_removal_conflicts(), read_conflicts(), RemovalConflict, resolve(), resolve_playlist_removal(), playlist_rename_conflicts(), read_rename_conflicts(), RenameConflict (+12 more)
 
 ### Community 85 - "source_settings/windows.rs"
-Cohesion: 0.16
-Nodes (16): check_host(), checked_scope(), CheckResult, classify(), COOLDOWN, Diagnostics, disabled_checks_are_rejected_and_probe_status_contains_no_target_data(), note_search_error() (+8 more)
+Cohesion: 0.08
+Nodes (40): hold_profile_scope(), is_reparse_point(), load(), MAX_BYTES, read(), read_status(), save(), saved_policy_replaces_atomically_and_is_scoped_to_device_and_profile() (+32 more)
 
 ### Community 86 - "tauri.conf.json"
 Cohesion: 0.10
 Nodes (19): minSdkVersion, app, security, windows, build, beforeBuildCommand, beforeDevCommand, devUrl (+11 more)
 
 ### Community 87 - "tests/embedding.rs"
-Cohesion: 0.28
-Nodes (14): claim(), EMBEDDING_JOB_KIND, enqueue(), job_id(), reconcile_cached(), slot(), cache_hit_avoids_audio_and_failure_does_not_publish(), config() (+6 more)
+Cohesion: 0.31
+Nodes (13): claim(), enqueue(), job_id(), reconcile_cached(), slot(), cache_hit_avoids_audio_and_failure_does_not_publish(), config(), missing_versions_and_rate_budget_are_per_job() (+5 more)
 
 ### Community 88 - "lrc/tests.rs"
-Cohesion: 0.13
+Cohesion: 0.15
 Nodes (19): current_line(), parse_lrc(), parse_milliseconds(), parse_offset_tag(), parse_offset_value(), parse_timestamp_ms(), parse_timestamped(), current_line_applies_signed_user_offset() (+11 more)
 
-### Community 89 - "open_offline_database"
-Cohesion: 0.06
-Nodes (38): Session, discovery_album_state(), group(), set_discovery_album(), storage_error(), validate(), ArtistIdentity, followed_artist_state() (+30 more)
+### Community 89 - "file_details.rs"
+Cohesion: 0.11
+Nodes (19): display(), drops_signed_links_invalid_measurements_and_client_reported_links(), FileDetails, OriginDetails, projects_exact_validated_origin_and_independent_delivery(), DownloadAttempt, LocalImport, Provider (+11 more)
 
-### Community 90 - "retention.rs"
-Cohesion: 0.06
-Nodes (57): asset_path(), batch(), canonical_key(), CLOCK_TOLERANCE_MS, Entry, Evidence, has_pending(), local_now() (+49 more)
+### Community 90 - "admin_jobs.rs"
+Cohesion: 0.11
+Nodes (30): call_key(), call_with_header(), create_user(), enqueue_coalesces_by_kind_scope_and_slot(), enqueue_replay_and_validation(), job_routes_reject_anonymous_callers_and_plain_users(), login(), list_filters_pages_and_rejects_bad_queries() (+22 more)
 
 ### Community 91 - "src/restore.rs"
-Cohesion: 0.18
-Nodes (20): apply_pending_restore(), backups_dir(), Candidate, guard_snapshot(), GuardRow, inspect_file(), audit_restore(), mark_job() (+12 more)
+Cohesion: 0.19
+Nodes (19): apply_pending_restore(), backups_dir(), Candidate, guard_snapshot(), GuardRow, inspect_file(), audit_restore(), mark_job() (+11 more)
 
-### Community 92 - "MetadataResults.vue"
+### Community 92 - "now_ms"
 Cohesion: 0.09
-Nodes (19): artists, busy, directLink, emit, failed, importFailed, importing, invalidLink (+11 more)
+Nodes (35): now_ms(), BUDGET, prepare(), reservations_survive_restart_and_advance_only_with_the_slot(), reserve(), SEED_ROUNDS, DAY_MS, fetch() (+27 more)
 
 ### Community 93 - "E2E Testing Patterns"
 Cohesion: 0.11
 Nodes (17): Artifact Management, CI/CD Integration, Common Causes & Fixes, E2E Testing Patterns, Financial / Critical Flow Testing, Flaky Test Patterns, Identify Flakiness, Page Object Model (POM) (+9 more)
 
-### Community 94 - "TrackActionDialog.vue"
-Cohesion: 0.05
-Nodes (33): add(), busy, choosing, modal, playlist, props, status, { t } (+25 more)
+### Community 94 - "ExternalSearchPanel.vue"
+Cohesion: 0.03
+Nodes (120): albumQueueKey, CollectionRequest, failedDiscoverySources(), Job, jobId(), provideAlbumDownloadQueue(), canChooseManualSource(), canRetryYoutube() (+112 more)
 
 ### Community 95 - "deezer.rs"
-Cohesion: 0.09
-Nodes (25): ARTIST_RELEASE_LIMIT, ARTIST_RELEASE_PAGE, BASE, Cached, consume(), Deezer, DiscoveryAlbum, DiscoveryArtist (+17 more)
+Cohesion: 0.08
+Nodes (32): Deezer, ARTIST_RELEASE_LIMIT, ARTIST_RELEASE_PAGE, BASE, Cached, consume(), Deezer, DiscoveryAlbum (+24 more)
 
 ### Community 96 - "scheduler/backup.rs"
-Cohesion: 0.09
-Nodes (29): AGGREGATE_ERROR, AGGREGATE_JOB_KIND, BATCH, enqueue(), process(), recompute_day(), backup_file(), digest_snapshot() (+21 more)
+Cohesion: 0.11
+Nodes (26): AGGREGATE_ERROR, AGGREGATE_JOB_KIND, BATCH, enqueue(), process(), recompute_day(), process(), process() (+18 more)
 
-### Community 97 - "DownloadWorkPanel.vue"
-Cohesion: 0.06
-Nodes (31): activeId, activeStages, averageLabel, blockedStages, done, embeddings, estimateLabel, formatDuration() (+23 more)
+### Community 97 - "DownloadsPanel.vue"
+Cohesion: 0.02
+Nodes (132): reasons, emptyHistory(), failed(), failureKey(), HiddenHistory, readHistory(), savedKey(), statusKey() (+124 more)
 
 ### Community 98 - "E2E Testing Patterns"
 Cohesion: 0.11
 Nodes (17): Artifact Management, CI/CD Integration, Common Causes & Fixes, E2E Testing Patterns, Financial / Critical Flow Testing, Flaky Test Patterns, Identify Flakiness, Page Object Model (POM) (+9 more)
 
-### Community 99 - "complete.rs"
-Cohesion: 0.16
-Nodes (15): Complete, complete(), describe(), Lease, location(), Media, Artwork, Audio (+7 more)
+### Community 99 - "CatalogImport"
+Cohesion: 0.17
+Nodes (7): generate(), main(), row(), schema(), three_shards(), CatalogImport, write_then_fail()
 
 ### Community 100 - "offline.rs"
-Cohesion: 0.14
+Cohesion: 0.16
 Nodes (9): Session, Claims, Grant, Grant<'a>, Header, Key, MAX_GRANT_BYTES, MAX_LIFETIME (+1 more)
 
-### Community 101 - "header"
-Cohesion: 0.27
-Nodes (3): health_router(), healthy(), readiness()
+### Community 101 - "convergence.rs"
+Cohesion: 0.32
+Nodes (7): call(), login(), must_change_password_status_limits_access_and_clears_after_the_change(), owner_changes_the_password_after_checking_the_current_one(), PASSWORD, REPLACEMENT, setup()
 
 ### Community 102 - "Documentation Governance Router"
 Cohesion: 0.12
@@ -851,13 +861,13 @@ Nodes (15): 1. Inventory Existing Test Assets, 2. Convert Requirements, Rules, a
 Cohesion: 0.12
 Nodes (16): Audit 02 — ошибки общего Storage, Audit 04 — общие правила файловой структуры, Audit 05: примитивы коллекций (PR #71), Архитектурный аудит 06: контроллер воспроизведения, Единый раздел сохранённых альбомов, Изменения после основного среза: очередь текстов, Интеграция Яндекс Музыки, Локальное открытие коллекций (+8 more)
 
-### Community 107 - "playbackEngine.ts"
-Cohesion: 0.04
-Nodes (55): AudioAction, AudioSnapshot, MediaAck, blockers, isPlaybackBlocked(), setPlaybackBlocked(), blocksPlayback(), closing (+47 more)
+### Community 107 - "path"
+Cohesion: 0.16
+Nodes (9): edge_bounds(), execute(), ffmpeg(), MAX_LOG, trim_edges(), trims_only_edge_silence_and_preserves_internal_pauses(), audio(), audio_container() (+1 more)
 
-### Community 108 - "LocalPlayer.vue"
-Cohesion: 0.05
-Nodes (32): formatPlaybackTime(), createPlaybackSessionView(), PlaybackSessionView, PlaybackController, usePlayerDownloadRemoval(), useWorkspaceDownloads(), downloadRecording(), playerDownload() (+24 more)
+### Community 108 - "open_database"
+Cohesion: 0.08
+Nodes (33): artwork(), DisplayMetadata, identity_keys(), metadata_payload(), presentation_metadata_is_local_and_bound_to_the_resolved_source(), read(), recover_known_id(), recover_search() (+25 more)
 
 ### Community 109 - "Documentation Lookup (Context7)"
 Cohesion: 0.14
@@ -867,33 +877,33 @@ Nodes (13): Best Practices, Core Concepts, Documentation Lookup (Context7), Exam
 Cohesion: 0.14
 Nodes (13): Continuous Mode, Integration with Hooks, Output Format, Phase 1: Build Verification, Phase 2: Type Check, Phase 3: Lint Check, Phase 4: Test Suite, Phase 5: Security Scan (+5 more)
 
-### Community 111 - "source_assessment.rs"
-Cohesion: 0.30
-Nodes (13): alternate_versions_and_unrelated_uploads_are_not_review_suggestions(), ambiguous_log_candidates_need_explicit_review(), assess(), Assessment, cross_script_credit_without_alias_requires_review(), evidence(), preview_ranks_review_candidates_without_relaxing_strict_matching(), preview_score() (+5 more)
+### Community 111 - "Wake"
+Cohesion: 0.16
+Nodes (5): connection_recovery_wakes_lanes_once_and_intents_do_not_wake_other_queues(), disabling_cleanup_before_settings_lock_blocks_retirement(), logout_epoch_stops_old_work_even_if_same_account_reconnects(), Suspension, Wake
 
-### Community 112 - "convergence.rs"
-Cohesion: 0.13
-Nodes (12): event_pending(), listening_journal_replays_after_lost_receipt_and_keeps_other_device_pending(), offline_playlist_converges_on_two_devices_after_a_lost_receipt(), playlist_page(), seed_event(), call(), login(), must_change_password_status_limits_access_and_clears_after_the_change() (+4 more)
+### Community 112 - "list"
+Cohesion: 0.11
+Nodes (15): Action, Insert, Move, Remove, apply(), apply_item(), available_key(), GAP (+7 more)
 
-### Community 113 - "albumDownloadQueue.ts"
-Cohesion: 0.10
-Nodes (36): albumQueueKey, CollectionRequest, failedDiscoverySources(), Job, jobId(), provideAlbumDownloadQueue(), canChooseManualSource(), canRetryYoutube() (+28 more)
+### Community 113 - "restore_apply.rs"
+Cohesion: 0.27
+Nodes (12): call_key(), committed_plan(), committed_restore_is_applied_on_restart_and_rotates_epoch(), create_user(), finish_backup(), login(), owner_token(), PASSWORD (+4 more)
 
 ### Community 114 - "artist-cover-color.test.ts"
 Cohesion: 0.18
 Nodes (13): ArtworkColor, Bucket, dominantColor(), emptyBucket(), createArtworkColorCache(), loadedArtworkColor(), readColor, sampleLoadedArtwork() (+5 more)
 
-### Community 115 - "playback-queue/index.ts"
-Cohesion: 0.03
-Nodes (82): trackAlbumDestination(), createCredits(), known(), label(), load(), destinations(), key, provideDiscoveryCredits() (+74 more)
+### Community 115 - "TrackActionDialog.vue"
+Cohesion: 0.05
+Nodes (29): downloadDiscoveryId(), add(), addToPlaylist(), busy, choosing, contributors, credits, discoveryAlbum (+21 more)
 
 ### Community 116 - "listening.rs"
-Cohesion: 0.11
-Nodes (18): apply(), CLOCK_TOLERANCE_MS, Context, Event, Kind, Checkpoint, Error, Finish (+10 more)
+Cohesion: 0.15
+Nodes (21): apply(), CLOCK_TOLERANCE_MS, Context, adjust_counts(), adjust_day(), apply(), attempt_counts(), AttemptKey (+13 more)
 
-### Community 117 - "iso_time"
-Cohesion: 0.10
-Nodes (15): SELECT_TRACK, SELECT_PLAYLIST, collect(), create(), Entry, INSERT_BATCH, LIFETIME_MS, MAX_ACTIVE (+7 more)
+### Community 117 - "ImportConfirmation.vue"
+Cohesion: 0.07
+Nodes (25): checkedCount(), readyCount(), alsoLike, busy, checked, createdId, currentTitle, downloadedIds (+17 more)
 
 ### Community 118 - "Documentation Lookup (Context7)"
 Cohesion: 0.14
@@ -927,13 +937,13 @@ Nodes (12): 1. Restate the capability, 2. Resolve capability constraints, 3. Def
 Cohesion: 0.15
 Nodes (12): 1. Recall before writing, 2. Save context, 3. Hand off work, 4. Validate the vault, MCP Setup, Recall is evidence, not certainty, Runtime Prerequisite, Trust And Data Boundaries (+4 more)
 
-### Community 126 - "connection.rs"
-Cohesion: 0.07
-Nodes (33): client(), Credentials, decode(), MAX_CONTROL_BODY, Paired, server_origin(), server_origin_rejects_credentials_and_cleartext_remote_hosts(), Storage (+25 more)
+### Community 126 - "storage/src/lyrics.rs"
+Cohesion: 0.10
+Nodes (23): Credentials, LIMIT, MONTH_MS, now(), owned_manifest(), persist_manifest(), post(), read() (+15 more)
 
 ### Community 127 - "embedding_analysis.rs"
 Cohesion: 0.09
-Nodes (21): active_model(), claim(), ClaimInput, Input, Lease, Operation, Complete, Fail (+13 more)
+Nodes (22): active_model(), claim(), ClaimInput, Input, Lease, Operation, Complete, Fail (+14 more)
 
 ### Community 128 - "Change Impact Analysis"
 Cohesion: 0.15
@@ -963,17 +973,17 @@ Nodes (12): apis, meowwave@v1, extends, root, x-openapi-ts, rules, no-unresolved
 Cohesion: 0.17
 Nodes (11): 1. Test Entry Points, 2. Test Asset Map, 3. Cross-Boundary Contract Evidence, 4. Required Test Points, 5. Manual Verification Exits, 6. Current Gaps and Actions, 7. Maintenance Triggers, TEST-API-001 — Cross-Boundary Interface Contract (+3 more)
 
-### Community 135 - "auto_download.rs"
-Cohesion: 0.10
-Nodes (22): Candidate, finish(), free_bytes(), intents_are_durable_idempotent_and_follow_redirects(), LocalAudioProfile<'_>, next(), playlist_enabled(), playlist_intent_is_durable_and_shared_tracks_keep_other_reasons() (+14 more)
+### Community 135 - "auto_download/policy.rs"
+Cohesion: 0.32
+Nodes (9): cleanup_enabled(), cleanup_policy_is_device_local_and_resets_evidence_without_removing_audio(), ensure_directory(), managed_directory_is_created_before_first_download(), policy_is_device_local_and_durable(), read(), read_row(), write() (+1 more)
 
 ### Community 136 - "DiscoveryResults.vue"
-Cohesion: 0.06
-Nodes (43): unmatchedDiscoveryAlbums(), unmatchedDiscoveryArtists(), useDiscoveryArtwork(), artwork(), settledArtwork(), worker(), albumDownloadCount, albumDownloaded (+35 more)
+Cohesion: 0.03
+Nodes (100): closeDuration(), discographyEvidenceAlbums(), discoveryCredits(), displayTitleKey(), fromDiscovery(), key(), LocalArtist, LocalRelease (+92 more)
 
 ### Community 137 - "StorageAdminPanel.vue"
-Cohesion: 0.05
-Nodes (27): activeJobs, budget, busy, canClearHistory, canPair, canSave, concurrency, counts (+19 more)
+Cohesion: 0.06
+Nodes (38): action(), activeJobs, applyPolicy(), budget, busy, canClearHistory, canPair, canSave (+30 more)
 
 ### Community 138 - "TESTS.md — Test Assets and Required Test Points"
 Cohesion: 0.17
@@ -983,37 +993,37 @@ Nodes (11): 1. Test Entry Points, 2. Test Asset Map, 3. Cross-Boundary Contract 
 Cohesion: 0.07
 Nodes (32): fetch_main(), max_attempts, publish_graph(), ref, remote_git(), refresh-graphify-main.sh script, concurrency, cancel-in-progress (+24 more)
 
-### Community 140 - "manage-downloads/index.ts"
-Cohesion: 0.09
-Nodes (24): ACTIVE_PHASES, DownloadInventory, key, provideDownloadInventory(), useDownloadInventory(), acknowledge(), complete(), poll() (+16 more)
+### Community 140 - "catalog/sources.rs"
+Cohesion: 0.15
+Nodes (10): encode_cursor(), resolve_track(), list(), lookup(), LookupQuery, Matches, Page, Source (+2 more)
 
-### Community 141 - "ImportConfirmation.vue"
-Cohesion: 0.04
-Nodes (103): confirmImport(), ImportConfirmation, ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportSource, previewImport(), MusicSearchProvider (+95 more)
+### Community 141 - "importJobTypes.ts"
+Cohesion: 0.24
+Nodes (11): ImportConfirmation, ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportSource, ImportJob, ImportJobInput, ImportJobPhase (+3 more)
 
 ### Community 142 - "provider_registry.rs"
-Cohesion: 0.08
-Nodes (27): CATALOG_INITIAL_SEARCH, DeclaredDomain, DomainAdmission, ExistingRestrictedPattern, ExistingTarget, DomainRole, Connectivity, Descriptor (+19 more)
+Cohesion: 0.06
+Nodes (36): Capability, Download, Manual, Search, Stream, CATALOG_INITIAL_SEARCH, DeclaredDomain, DomainAdmission (+28 more)
 
-### Community 143 - "AccountPage.vue"
-Cohesion: 0.04
-Nodes (30): updateLibrary, currentId, cursor, dateFormat, devices, loadFailed, loading, revoked (+22 more)
+### Community 143 - "sync/snapshots.rs"
+Cohesion: 0.10
+Nodes (15): SELECT_TRACK, SELECT_PLAYLIST, collect(), create(), Entry, INSERT_BATCH, LIFETIME_MS, MAX_ACTIVE (+7 more)
 
-### Community 144 - "unifiedCatalog.ts"
-Cohesion: 0.11
-Nodes (33): closeDuration(), discographyEvidenceAlbums(), discoveryCredits(), displayTitleKey(), fromDiscovery(), key(), LocalArtist, LocalRelease (+25 more)
+### Community 144 - "createImportJobs"
+Cohesion: 0.23
+Nodes (20): suggestedChoice(), createImportJobs(), apply(), checkpoint(), choose(), confirm(), kick(), pause() (+12 more)
 
 ### Community 145 - "src/preferences.rs"
-Cohesion: 0.14
-Nodes (16): apply(), get(), HistoryVisibility, Private, load(), Outcome, Applied, Conflict (+8 more)
+Cohesion: 0.13
+Nodes (16): apply(), create_preferences(), get(), HistoryVisibility, Private, load(), Outcome, Applied (+8 more)
 
 ### Community 146 - "source_hints.rs"
 Cohesion: 0.22
 Nodes (18): CandidateKey, discovery_source_hint(), hints_survive_reopen_expire_and_remain_profile_local(), invalid_track_reason(), match_discovery_candidates(), MAX_AGE_MS, now_ms(), rank() (+10 more)
 
-### Community 147 - "analysis.rs"
-Cohesion: 0.23
-Nodes (12): analyze_next(), BASE, file_digest(), has_pending(), MAX_RUNTIME, ModelProbe, next_file(), paused() (+4 more)
+### Community 147 - "src/imports.rs"
+Cohesion: 0.04
+Nodes (43): confirm(), link(), publish(), ConfirmInput, ConfirmResult, Counts, hex_digest(), ImportedLine (+35 more)
 
 ### Community 148 - "admin_backups.rs"
 Cohesion: 0.26
@@ -1139,29 +1149,29 @@ Nodes (7): interface, brand_color, default_prompt, display_name, short_descripti
 Cohesion: 0.25
 Nodes (7): interface, brand_color, default_prompt, display_name, short_description, policy, allow_implicit_invocation
 
-### Community 179 - "AudioOrigin"
-Cohesion: 0.17
-Nodes (8): AudioOrigin, Method, ManualEdit, ManualSelection, ProviderDownload, public_url(), round_trip_preserves_a_valid_descriptor_but_never_a_secret_url(), valid_vk_key()
+### Community 179 - "provenance.rs"
+Cohesion: 0.30
+Nodes (6): AssetFields, claim_origin(), client_assertion_never_becomes_verified_and_ignores_artwork(), descriptor(), publication(), read_asset()
 
 ### Community 180 - "interface"
 Cohesion: 0.29
 Nodes (6): interface, default_prompt, display_name, short_description, policy, allow_implicit_invocation
 
-### Community 181 - "server/src/auth/devices.rs"
-Cohesion: 0.25
-Nodes (5): Device, DeviceQuery, DeviceRow, list_devices(), revoke_device()
+### Community 181 - "idempotency_key"
+Cohesion: 0.06
+Nodes (30): Device, DeviceQuery, DeviceRow, list_devices(), revoke_device(), create_invite(), created(), MAX_TTL_SECONDS (+22 more)
 
 ### Community 182 - "interface"
 Cohesion: 0.29
 Nodes (6): interface, default_prompt, display_name, short_description, policy, allow_implicit_invocation
 
 ### Community 183 - "respond"
-Cohesion: 0.13
-Nodes (23): create_invite(), created(), MAX_TTL_SECONDS, NewInvite, Receipt, RETRY_WINDOW_MS, fresh_token(), token_hash() (+15 more)
+Cohesion: 0.22
+Nodes (17): fresh_token(), token_hash(), authenticate_node(), change_registration(), create_pairing(), forget(), Heartbeat, heartbeat() (+9 more)
 
-### Community 184 - "resolveDiscoveryTrack.ts"
-Cohesion: 0.14
-Nodes (28): createMusicSearchTrace(), MusicSearchTrace, traceErrorCode(), TraceEvent, Alias, alignAlbum(), hasVersion(), isTitleOnlyRelease() (+20 more)
+### Community 184 - "DiscoveryScope"
+Cohesion: 0.12
+Nodes (10): discovery_query(), DiscoveryScope, All, Artist, Recording, Release, combined_search_can_match_words_across_artist_and_recording_fields(), discovery_scopes_escape_terms_and_keep_artist_and_release_search_separate() (+2 more)
 
 ### Community 185 - "schema.d.ts"
 Cohesion: 0.25
@@ -1173,7 +1183,7 @@ Nodes (4): Module 01 — Data Ingestion, Module 02 — Cleaning, Module 04 — T
 
 ### Community 187 - "WorkspacePage.vue"
 Cohesion: 0.03
-Nodes (42): useWorkspaceTrackMenu(), close(), navigate(), playlist(), queue(), props, { account, session, section, updateLibrary, libraryRevision }, albumDownloads (+34 more)
+Nodes (56): useWorkspacePlaylistPicker(), addToPlaylist(), closePlaylistPicker(), complete, id, props, queue, { t } (+48 more)
 
 ### Community 188 - "pipeline.rs"
 Cohesion: 0.15
@@ -1183,105 +1193,105 @@ Nodes (17): CONFIG_VERSION, DAILY_MINIMUM, date_string(), days_from_date(), deca
 Cohesion: 0.40
 Nodes (4): Module 01 — Data Ingestion, Module 02 — Cleaning, Module 04 — Temporary Utility, REGRESSION.md — Module Regression Ledger
 
-### Community 190 - "auth/refresh.rs"
-Cohesion: 0.15
-Nodes (13): Credential, purge(), PURGE_STATEMENTS, remember_deleted_credentials(), valid_token(), clear_response(), Current, Receipt (+5 more)
+### Community 190 - "tests/invites.rs"
+Cohesion: 0.35
+Nodes (11): a_registration_conflict_preserves_the_invite_and_creates_no_partial_account(), administrator_issues_an_invite_once_and_can_retry_with_the_same_key(), concurrent_registration_consumes_the_invite_once(), expired_and_revoked_invites_do_not_create_accounts(), invite_issuance_requires_an_active_administrator(), issue(), PASSWORD, password_login() (+3 more)
 
 ### Community 196 - "meowwave-native-music"
 Cohesion: 0.50
 Nodes (4): meowwave-client, meowwave-native-music, meowwave-server, meowwave-storage
 
-### Community 197 - "candidates.rs"
-Cohesion: 0.14
-Nodes (22): ARTIST_POOL_LIMIT, build(), build_pool(), build_radio_pool(), build_thematic_pool(), catalog_ids(), CHUNK, HorizonSlice (+14 more)
+### Community 197 - "hashset"
+Cohesion: 0.11
+Nodes (27): ARTIST_POOL_LIMIT, build(), build_pool(), build_radio_pool(), build_thematic_pool(), catalog_ids(), CHUNK, HorizonSlice (+19 more)
 
-### Community 198 - "local_audio.rs"
-Cohesion: 0.04
-Nodes (40): server_url(), valid_token(), cached_grant_does_not_authorize_another_profile_or_survive_revocation(), expired_grant_does_not_end_local_session(), forged_signature_is_rejected(), offline_grant_checks_pin_subject_device_and_signature(), revocation_takes_the_grant_and_blocks_access(), signed_grant() (+32 more)
+### Community 198 - "source_settings/statistics.rs"
+Cohesion: 0.08
+Nodes (29): counts_terminal_operations_not_retries_and_discards_old_or_other_profile_events(), elapsed_ms(), Event, History, inventory(), inventory_is_grouped_by_origin_and_preserves_unknown_files(), InventoryRow, LIMIT (+21 more)
 
 ### Community 199 - "Стратегия тестирования MeowWave"
+Cohesion: 0.13
+Nodes (15): Архитектурные проверки и регрессии, Бюджеты чтения коллекций, Визуальная приёмка UI, Изолированная ручная приёмка Windows, Локальные обложки Storage, Передача локальных текстов в Storage, Ползунок громкости, Приёмка Sources 09 (+7 more)
+
+### Community 200 - "playlists/cache.rs"
 Cohesion: 0.15
-Nodes (13): Архитектурные проверки и регрессии, Бюджеты чтения коллекций, Визуальная приёмка UI, Изолированная ручная приёмка Windows, Локальные обложки Storage, Передача локальных текстов в Storage, Ползунок громкости, Проверка гонки Graphify (+5 more)
+Nodes (17): can_fallback(), decode(), items(), list(), load_items(), load_list(), LocalPage, OrderEdit (+9 more)
 
-### Community 200 - "check-i18n.mjs"
-Cohesion: 0.27
-Nodes (10): visit(), check(), compareMessages(), messages(), add(), referencedKeys(), expression(), keys() (+2 more)
-
-### Community 201 - "AutoDownloadSettings.vue"
-Cohesion: 0.06
-Nodes (30): setDownloadDirectory(), autoCleanupEnabled, budget, busy, changingDirectory, directory, directoryAvailable, directoryDirty (+22 more)
+### Community 201 - "main.ts"
+Cohesion: 0.11
+Nodes (16): dependencies, @fontsource-variable/literata@^5.3.0, @fontsource-variable/manrope@^5.3.0, @fontsource-variable/roboto-condensed@^5.3.0, @lucide/vue@^1.87.0, @meowwave/api-client@file:../../packages/api-client, @tauri-apps/api@^2.0.0, vue@^3.5.0 (+8 more)
 
 ### Community 202 - "storage_coordination/fallback.rs"
-Cohesion: 0.17
-Nodes (12): Candidate, CANDIDATES, claim(), ClaimInput, Claims, cursor_cannot_include_paths_or_unbounded_values(), next(), NextInput (+4 more)
+Cohesion: 0.16
+Nodes (13): Candidate, CANDIDATES, claim(), ClaimInput, Claims, cursor_cannot_include_paths_or_unbounded_values(), next(), NextInput (+5 more)
 
 ### Community 203 - "admin/deletion.rs"
-Cohesion: 0.23
-Nodes (16): admin_session(), check_plan(), commit(), Confirmation, confirmation(), counts(), load_plan(), Plan (+8 more)
+Cohesion: 0.25
+Nodes (14): admin_session(), check_plan(), commit(), Confirmation, confirmation(), counts(), load_plan(), Plan (+6 more)
 
 ### Community 204 - "library/playlists.rs"
-Cohesion: 0.08
-Nodes (41): can_fallback(), decode(), items(), list(), load_items(), load_list(), LocalPage, OrderEdit (+33 more)
+Cohesion: 0.11
+Nodes (41): AuthClient, create_playlist(), InsertAction, Insert, read_items(), no_cover_tracks(), PAGE_SIZE, PATH (+33 more)
 
 ### Community 205 - "deserialize"
-Cohesion: 0.07
-Nodes (26): router(), router(), router(), router(), Claim, Claim, incomplete_or_wrong_bytes_never_pass_verification(), PROVENANCE (+18 more)
+Cohesion: 0.08
+Nodes (22): router(), Claim, Claim, incomplete_or_wrong_bytes_never_pass_verification(), PROVENANCE, receive(), single_header(), Storage (+14 more)
 
 ### Community 206 - "Failure"
-Cohesion: 0.09
-Nodes (23): Failure, Cancelled, DatabaseError, DiskFull, Internal, InvalidMedia, IoError, Network (+15 more)
+Cohesion: 0.07
+Nodes (27): Failure, Cancelled, DatabaseError, DiskFull, Internal, InvalidMedia, IoError, Network (+19 more)
 
 ### Community 207 - "discovery_cache.rs"
 Cohesion: 0.17
 Nodes (11): AUDIO_LIMIT, AUDIO_TTL, Cache, Cache<K, V>, DiscoveryCache, Entry, expires_entries_and_bounds_cache_without_extending_ttl_on_read(), never_shares_a_cached_result_between_profiles_or_providers() (+3 more)
 
-### Community 208 - "list"
-Cohesion: 0.06
-Nodes (34): apply_create(), apply_edit(), CoverTracks, create(), get_playlist(), Action, Insert, Move (+26 more)
+### Community 208 - "src/playlists.rs"
+Cohesion: 0.14
+Nodes (17): apply_create(), apply_edit(), CoverTracks, create(), get_playlist(), Library, list(), ListQuery (+9 more)
 
-### Community 209 - "restore_apply.rs"
-Cohesion: 0.25
-Nodes (12): call_key(), committed_plan(), committed_restore_is_applied_on_restart_and_rotates_epoch(), create_user(), finish_backup(), login(), owner_token(), PASSWORD (+4 more)
+### Community 209 - "local_audio.rs"
+Cohesion: 0.29
+Nodes (8): directories(), read(), resolve_target(), save(), sidecar_paths_follow_existing_audio_and_disambiguate_unknown_folders(), Target, targets(), LocalAudioProfile
 
 ### Community 210 - "@tauri-apps/api"
 Cohesion: 0.07
-Nodes (53): DiscoveryResult, DiscoveryTrack, notify, album, artist, catalog, openManualDialog(), openSearch() (+45 more)
+Nodes (55): createAppI18n(), DiscoveryResult, album, artist, catalog, openManualDialog(), openSearch(), sourceButton() (+47 more)
 
 ### Community 211 - "delivery.rs"
-Cohesion: 0.15
-Nodes (16): Authorized, bearer(), Claims, invalid_range(), MAX_ARTWORK, MAX_LYRICS, no_store(), public_key() (+8 more)
+Cohesion: 0.16
+Nodes (16): Authorized, bearer(), Claims, invalid_range(), MAX_ARTWORK, MAX_LYRICS, no_store(), open_verified() (+8 more)
 
-### Community 212 - "require_active"
-Cohesion: 0.10
-Nodes (21): require_active(), decode_cursor(), encode_cursor(), get_artist(), get_release(), list_artist_releases(), list_release_recordings(), page_limit() (+13 more)
+### Community 212 - ".drop"
+Cohesion: 0.12
+Nodes (20): cached_grant_does_not_authorize_another_profile_or_survive_revocation(), expired_grant_does_not_end_local_session(), forged_signature_is_rejected(), offline_grant_checks_pin_subject_device_and_signature(), revocation_takes_the_grant_and_blocks_access(), signed_grant(), ConfirmInput, import_confirm() (+12 more)
 
-### Community 213 - "ManualYoutubeDownloadDialog.vue"
-Cohesion: 0.06
-Nodes (30): hosts, vkAudioId(), youtubeVideoId(), busy, Candidate, candidates, decide(), emit (+22 more)
+### Community 213 - "importReview.ts"
+Cohesion: 0.20
+Nodes (11): ImportLookupRow, albumMatches(), importReviewRows(), PreviewItem, ReviewCandidate, ReviewRow, ReviewState, MissingChoice (+3 more)
 
 ### Community 214 - "ProviderPolicy"
 Cohesion: 0.11
 Nodes (15): CachePolicy, Permanent, Ttl, LicensePolicy, LyricsProvider, ProviderCapabilities, ProviderPolicy, disabled_provider_never_fetches() (+7 more)
 
 ### Community 215 - "hitmos.rs"
-Cohesion: 0.20
-Nodes (23): audio_type(), block_on(), Candidate, client(), get(), LAST_REQUEST, media_host(), mp3_signature() (+15 more)
+Cohesion: 0.14
+Nodes (31): audio_type(), block_on(), Candidate, client(), get(), LAST_REQUEST, media_host(), mp3_signature() (+23 more)
 
-### Community 216 - ".drop"
-Cohesion: 0.09
-Nodes (27): ConfirmInput, import_confirm(), import_jobs(), import_preview(), ImportInput, JOBS_LIMIT, LIMIT, CreationConflict (+19 more)
+### Community 216 - "ProfileScope"
+Cohesion: 0.06
+Nodes (50): emit_phase(), open_catalog_source(), retry_source(), try_source(), LANE, prefetch_catalog_source(), metadata_search_requires_the_same_artist_title_version_and_duration(), open_discovered() (+42 more)
 
-### Community 217 - "SeedKind"
-Cohesion: 0.11
-Nodes (14): CollectionItemQuery, CollectionItemView, Home, PageQuery, SeedKind, Artist, Recording, StreamCreate (+6 more)
+### Community 217 - "iso_time"
+Cohesion: 0.14
+Nodes (11): iso_time(), apply_like(), LikeOutcome, Applied, Conflict, Duplicate, LikeRow, LikeState (+3 more)
 
 ### Community 218 - "lrclib.rs"
 Cohesion: 0.16
 Nodes (20): cache_respects_recording_metadata_and_both_license_policies(), japanese_cover_title(), json_body(), lookup_title(), lrclib_provider(), LrclibAdapter, match_distance(), normalized() (+12 more)
 
 ### Community 219 - "src/sync.rs"
-Cohesion: 0.05
-Nodes (30): Change, Cursor, collection_page(), CollectionView, Collections, Frequent, RankedCollection, list_recent() (+22 more)
+Cohesion: 0.10
+Nodes (14): Change, Cursor, Page, page_limit(), PageQuery, Payload, pull(), pull_context() (+6 more)
 
 ### Community 220 - "thematic_candidates.rs"
 Cohesion: 0.19
@@ -1291,37 +1301,33 @@ Nodes (13): Predicate, Template, matches(), read_tags(), template_match(), templ
 Cohesion: 0.07
 Nodes (51): runs-on, steps, timeout-minutes, runs-on, steps, timeout-minutes, runs-on, steps (+43 more)
 
-### Community 222 - "storage_coordination/lyrics.rs"
-Cohesion: 0.10
-Nodes (21): complete(), CompleteInput, enabled(), MAX_SIZE, MONTH_MS, next(), NextInput, PROVIDER_NEXT (+13 more)
+### Community 222 - "StorageState"
+Cohesion: 0.05
+Nodes (39): router(), auth_router_with_scheduler(), build_router(), OfflineGrant, router(), BackupState, router(), router() (+31 more)
 
 ### Community 223 - "tests/imports.rs"
 Cohesion: 0.29
 Nodes (14): expired_previews_are_rejected_and_previews_are_isolated_by_owner(), get_json(), import_preview_matches_confirm_and_replays_idempotently(), login(), artist_filter_precedes_candidate_limit(), import_does_not_suggest_same_title_by_unrelated_artist(), PASSWORD, post_json() (+6 more)
 
 ### Community 224 - "ytdlp.rs"
-Cohesion: 0.09
-Nodes (36): MusicError, AuthRequired, DiscoveryBusy, InvalidQuery, ProviderAuthenticationRequired, ProviderFailed, ProviderTimeout, ProviderUnavailable (+28 more)
+Cohesion: 0.07
+Nodes (42): event(), accepts_audio_larger_than_the_old_limit(), accepts_one_complete_supported_audio_file_only(), audio_target(), classifies_stderr_without_disclosing_urls(), command(), downloaded_path(), malformed_provider_response_is_not_an_empty_success() (+34 more)
 
 ### Community 225 - "recommendation_releases/deezer.rs"
 Cohesion: 0.16
 Nodes (13): existing(), import(), repeated_import_preserves_album_identity_without_creating_recordings(), response(), refresh(), RELEASES_PER_RUN, RETRY_MS, store() (+5 more)
 
-### Community 227 - "file_details.rs"
-Cohesion: 0.12
-Nodes (20): display(), drops_signed_links_invalid_measurements_and_client_reported_links(), FileDetails, OriginDetails, projects_exact_validated_origin_and_independent_delivery(), DownloadAttempt, LocalImport, Provider (+12 more)
-
 ### Community 228 - "arc"
 Cohesion: 0.10
-Nodes (32): ServerConfig, daily_slot(), poll(), poll_backups(), poll_embeddings(), poll_since(), poll_snapshots(), poll_snapshots_at() (+24 more)
+Nodes (31): ServerConfig, daily_slot(), poll(), poll_backups(), poll_embeddings(), poll_since(), poll_snapshots(), poll_snapshots_at() (+23 more)
 
-### Community 229 - "useDownloadHistory.ts"
-Cohesion: 0.18
-Nodes (22): emptyHistory(), failed(), failureKey(), HiddenHistory, readHistory(), savedKey(), statusKey(), terminal() (+14 more)
+### Community 229 - "local_file_queue.rs"
+Cohesion: 0.11
+Nodes (31): download_import_file(), FileImportRequest, download_review_candidates(), download_review_decide(), download_review_open(), error(), list(), open_review_url() (+23 more)
 
-### Community 230 - "ytdlp/metadata.rs"
-Cohesion: 0.20
-Nodes (14): clean_label(), Entry, exact_title_beats_karaoke_and_other_versions(), hydration_prioritizes_title_over_provider_order(), incomplete_video_ids(), parse_results_with_limit(), parse_video(), query_words() (+6 more)
+### Community 230 - "releases.rs"
+Cohesion: 0.23
+Nodes (11): decode_cursor(), get_artist(), get_release(), list_artist_releases(), list_release_recordings(), page_limit(), PageQuery, PlacementRow (+3 more)
 
 ### Community 231 - "Намерение скачивания личного плейлиста"
 Cohesion: 0.11
@@ -1332,116 +1338,116 @@ Cohesion: 0.29
 Nodes (7): slot(), slot_does_not_move_backward_during_repeated_clock_hour(), Slots, slots(), switches_at_local_five_even_when_utc_is_still_yesterday(), thematic_slots_advance_daily(), weekly_release_window_advances_with_daily_slot()
 
 ### Community 233 - "ConfigError"
-Cohesion: 0.52
+Cohesion: 0.43
 Nodes (4): ConfigError, Invalid, Missing, parse_env()
 
 ### Community 234 - "listening_recent.rs"
-Cohesion: 0.31
-Nodes (9): artist_and_liked_contexts_are_ranked_without_attributing_plain_tracks(), collection_views_use_qualified_owned_playback_and_rank_by_frequency(), login(), PASSWORD, protected(), recent_entities_group_playback_contexts_and_page_by_recency(), setup(), sync_push() (+1 more)
+Cohesion: 0.30
+Nodes (10): artist_and_liked_contexts_are_ranked_without_attributing_plain_tracks(), collection_views_use_qualified_owned_playback_and_rank_by_frequency(), event(), login(), PASSWORD, protected(), recent_entities_group_playback_contexts_and_page_by_recency(), setup() (+2 more)
 
 ### Community 235 - "local_peer"
-Cohesion: 0.21
-Nodes (21): BatchInput, BatchRow, cancel(), cancel_batch(), cancel_job(), cancel_job_target(), CancelInput, clear_history() (+13 more)
+Cohesion: 0.22
+Nodes (20): local_peer(), BatchInput, BatchRow, cancel(), cancel_batch(), cancel_job(), cancel_job_target(), CancelInput (+12 more)
 
 ### Community 236 - "Открытые вопросы MeowWave"
 Cohesion: 0.40
 Nodes (5): Открытые вопросы MeowWave, Техническая проверка Android (не блокирует разработку), Технические задачи аудиоэмбеддингов (не блокируют реализацию), Технические задачи удалённого доступа (не блокируют разработку бэкенда), Технические задачи условий внешних API (не блокируют реализацию)
 
-### Community 237 - "path"
-Cohesion: 0.09
-Nodes (22): account_device(), installation_id(), installation_survives_reopen_and_device_is_scoped_to_account_and_server(), read_id(), Definition, devices(), digest(), existing_database() (+14 more)
+### Community 237 - "auth/offline_grant.rs"
+Cohesion: 0.06
+Nodes (23): server_url(), account_device(), installation_id(), installation_survives_reopen_and_device_is_scoped_to_account_and_server(), read_id(), interrupted_vault_write_leaves_session_unreadable(), invalidation_marker_blocks_a_restored_old_vault(), windows_offline_startup_restores_only_a_valid_grant_and_can_sign_out() (+15 more)
 
 ### Community 238 - "hashmap"
 Cohesion: 0.25
 Nodes (5): Bucket, Limiter, Limiter<K>, LoginAttempts, MAX_BUCKETS
 
-### Community 239 - "LyricsPanel.vue"
-Cohesion: 0.13
-Nodes (19): continueSearch(), useLyricsWorkspace(), adjustTiming(), pauseAutoScroll(), resetTiming(), resumeAutoScroll(), seekByLine(), emit (+11 more)
+### Community 239 - "importJobs.ts"
+Cohesion: 0.22
+Nodes (8): MusicSearchProvider, durableStorage, jobsKey, JobStorage, provideImportJobs(), validJob(), BlockedProviders, LookupOptions
 
-### Community 241 - "open_database"
-Cohesion: 0.05
-Nodes (43): ExternalAction, Download, DownloadYoutube, DownloadYoutubeIgnoreDuration, Like, reconcile_likes(), replacing_a_failed_download_keeps_other_tracks_and_active_requests(), request_external_action() (+35 more)
+### Community 241 - "scheduler/backup.rs"
+Cohesion: 0.18
+Nodes (8): BACKUP_ERROR, backup_file(), BACKUP_JOB_KIND, digest_snapshot(), fail(), MAX_ATTEMPTS, exhausted_backup_attempts_close_job_and_row_together(), poll_creates_a_verified_backup_snapshot()
 
-### Community 242 - "serialize"
-Cohesion: 0.08
-Nodes (29): item(), list(), snapshot(), digest(), DownloadDisplay, assets(), assemble(), CHUNK (+21 more)
+### Community 242 - "auto_download.rs"
+Cohesion: 0.09
+Nodes (24): Candidate, finish(), free_bytes(), intents_are_durable_idempotent_and_follow_redirects(), LocalAudioProfile<'_>, discard(), discard_row(), failed_transfers_wait_for_explicit_retry_and_local_files_take_precedence() (+16 more)
 
 ### Community 243 - "usePlaybackController"
-Cohesion: 0.14
-Nodes (20): stopPlayback(), pendingTrack(), message(), usePlaybackController(), advance(), apply(), detach(), endSession() (+12 more)
+Cohesion: 0.07
+Nodes (38): observed(), stopPlayback(), pendingTrack(), message(), createPlaybackEvents(), accept(), dispatch(), ingest() (+30 more)
 
 ### Community 244 - "native-music/src/lib.rs"
 Cohesion: 0.09
-Nodes (13): ExternalTrack, MusicProvider, HitmosFm, Soundcloud, Youtube, MusicSearchProvider, HitmosFm, Soundcloud (+5 more)
+Nodes (14): ExternalTrack, MusicProvider, HitmosFm, Soundcloud, Youtube, MusicSearchProvider, HitmosFm, Soundcloud (+6 more)
 
-### Community 245 - "catalog.ts"
-Cohesion: 0.05
-Nodes (55): createStore(), flush(), refresh(), remember(), resolve(), mergeTrackMetadata(), Alias, boundedSet() (+47 more)
+### Community 245 - "useTrackLikes"
+Cohesion: 0.23
+Nodes (13): boundedSet(), useTrackLikes(), changed(), current(), discoveryFresh(), discoveryLike(), discoveryPublished(), discoveryState() (+5 more)
 
-### Community 246 - "CollectionCache"
-Cohesion: 0.20
-Nodes (4): CollectionCache, CollectionCacheBudget, CollectionWeight, standardBudget
+### Community 246 - "read.rs"
+Cohesion: 0.26
+Nodes (13): ArtworkInput, authorize(), AuthorizeInput, Candidate, Claims, issue(), issue_artwork(), issue_for() (+5 more)
 
-### Community 247 - "release_import.rs"
-Cohesion: 0.10
-Nodes (29): DAY_MS, fetch(), imported_provider_track_still_reaches_the_mix_during_an_outage(), refresh(), replace_tags(), RETRY_MS, choose_edition(), prefers_an_official_original_edition() (+21 more)
+### Community 247 - "migration.rs"
+Cohesion: 0.32
+Nodes (10): copies_nested_audio_and_artwork_before_removing_source(), directory_key(), DirectoryProgress, fingerprint(), Manifest, prepare(), prepare_with(), PreparedMove (+2 more)
 
-### Community 248 - "duration"
-Cohesion: 0.07
-Nodes (13): backoff_caps_and_resets_only_after_success_or_a_new_context(), defer_expensive(), Outcome, Deferred, Idle, Progress, Retry, playback_and_battery_only_defer_expensive_background_lanes() (+5 more)
+### Community 248 - "list_recent"
+Cohesion: 0.13
+Nodes (8): collection_page(), CollectionView, Collections, Frequent, RankedCollection, list_recent(), RecentEntity, RecentQuery
 
 ### Community 249 - "Storage"
 Cohesion: 0.12
-Nodes (18): Storage, open_verified(), missing_object_is_reassigned_when_metadata_improves(), named_object_survives_restart_and_collision(), occupied(), resolve(), Storage, check_optional() (+10 more)
+Nodes (17): Storage, missing_object_is_reassigned_when_metadata_improves(), named_object_survives_restart_and_collision(), occupied(), resolve(), Storage, check_optional(), digest_hex() (+9 more)
 
-### Community 250 - "useRadioPlayback.ts"
-Cohesion: 0.26
-Nodes (18): ContextItem, hasActiveRadioView(), RadioView, useRadioPlayback(), current(), fill(), finishTrack(), next() (+10 more)
+### Community 250 - "systemtime"
+Cohesion: 0.19
+Nodes (3): Offer, Target, UploadGrant
 
 ### Community 251 - "UiSelect.vue"
-Cohesion: 0.09
-Nodes (34): Action, close(), detach(), emit, enabledItems(), id, keyboard(), left (+26 more)
+Cohesion: 0.18
+Nodes (18): active, choose(), close(), detach(), enabled, keyboard(), listId, model (+10 more)
 
 ### Community 252 - "LyricsError"
-Cohesion: 0.16
+Cohesion: 0.15
 Nodes (9): ResolvedLyrics, Budget, fallback_slots_are_bounded_by_configured_budget(), INTERVAL, lookup_slots(), LyricsService, ResolveFailure, RESPONSE_LIMIT (+1 more)
 
 ### Community 253 - "Catalog"
-Cohesion: 0.06
-Nodes (56): ArtistIdentity, by_discovery(), get(), import(), Catalog, ArtistImportQuery, authenticate(), charge_import() (+48 more)
+Cohesion: 0.13
+Nodes (22): album_metadata(), DAY_MS, discovery_recording_id(), import_recording(), prepare(), refresh(), RETRY_MS, schedule() (+14 more)
 
-### Community 254 - "src/search_trace.rs"
-Cohesion: 0.08
-Nodes (27): for_request(), music_search_trace(), TraceEvent, AlbumAlignment, AlbumReferenceUnavailable, Aliases, CandidateAttempt, CandidateOutcome (+19 more)
+### Community 254 - "migration.rs"
+Cohesion: 0.10
+Nodes (25): change(), empty_directory(), ERROR, local_root(), managed_path(), read_root(), selected_root_uses_distinct_profile_directories_and_rejects_nonempty_targets(), check_parents() (+17 more)
 
-### Community 255 - "PlaylistDownloadAction.vue"
-Cohesion: 0.12
-Nodes (18): action(), change(), close(), count, downloaded, downloading, enabled, ids (+10 more)
+### Community 255 - "UiDropdownMenu.vue"
+Cohesion: 0.21
+Nodes (16): Action, close(), detach(), emit, enabledItems(), id, keyboard(), left (+8 more)
 
 ### Community 256 - "catalog/embeddings.rs"
 Cohesion: 0.15
-Nodes (16): accepts_only_lowercase_hex_digests(), applied(), digest_matches_sha256_hex(), EmbeddingInput, EmbeddingWrite, input(), input_validation_covers_vector_bounds_and_provenance(), normalized_vector() (+8 more)
+Nodes (14): accepts_only_lowercase_hex_digests(), applied(), digest_matches_sha256_hex(), EmbeddingInput, EmbeddingWrite, normalized_vector(), normalizes_to_unit_float32_little_endian(), put_embedding() (+6 more)
 
 ### Community 257 - "sync/availability.rs"
-Cohesion: 0.06
-Nodes (28): iso_time(), apply_like(), LikeOutcome, Applied, Conflict, Duplicate, LikeRow, LikeState (+20 more)
+Cohesion: 0.11
+Nodes (17): apply(), Availability, DownloadObservation, DownloadPlacement, FileState, Available, Missing, Removed (+9 more)
 
-### Community 258 - "to_bytes"
-Cohesion: 0.22
-Nodes (7): decode_upload(), sha256(), single(), Storage, transfer_headers(), upload_requires_bounded_json_and_digest(), upload_revalidates_identity_and_original_provider_text()
+### Community 258 - "storage_coordination/inventory.rs"
+Cohesion: 0.21
+Nodes (7): enqueue_repair(), Input, Object, Observation, reconcile(), router(), valid_digest()
 
 ### Community 259 - "Engine"
-Cohesion: 0.05
-Nodes (21): CAPACITY, handoff_keeps_admitted_commands_and_rejects_late_callbacks_from_old_track(), ipc_action_keeps_legacy_snapshot_and_stop_and_scope_is_typed(), MediaQueue, overflow_rejects_newest_without_mutating_the_accepted_prefix(), preserves_mixed_order_until_acknowledged_and_rejects_stale_cursors(), MediaBatch, MediaCommand (+13 more)
+Cohesion: 0.10
+Nodes (8): Engine, playback(), Track, TrackEvent, Active, Ended, Failed, Unsupported
 
-### Community 260 - "recordingIdentity.ts"
-Cohesion: 0.28
-Nodes (12): exactRecordingQuery(), explicitRecordingQuery(), identity(), matchesLocalRecording(), normalize(), sameCredits(), keys(), sameRecording() (+4 more)
+### Community 260 - "UiMediaPicker.vue"
+Cohesion: 0.18
+Nodes (7): failed, props, canSubmit, emit, props, selected, submit()
 
-### Community 261 - "catalog/storage.rs"
-Cohesion: 0.33
-Nodes (9): digest_bytes(), fetch(), Grant, has_available(), object_url(), object_url_is_digest_only_and_rejects_untrusted_transport(), Reply, SharedAudio (+1 more)
+### Community 261 - "profile_path"
+Cohesion: 0.08
+Nodes (29): CreationConflict, CreationResolution, Discard, Retry, playlist_creation_conflicts(), read_creation_conflicts(), resolve_creation(), resolve_playlist_creation() (+21 more)
 
 ### Community 262 - "lyrics/cache.rs"
 Cohesion: 0.29
@@ -1451,21 +1457,21 @@ Nodes (10): Entry, LOCALE, now_ms(), read(), read_entry(), read_profile(), uploa
 Cohesion: 0.20
 Nodes (8): cancels_only_the_matching_read_and_handles_early_cancellation(), collection_cancel_read(), CollectionReads, drops_an_already_running_http_future_when_last_client_cancels(), Inner, LIMIT, ReadTicket, TOMBSTONES
 
-### Community 264 - "provider_policy.rs"
-Cohesion: 0.39
-Nodes (10): is_reparse_point(), load(), MAX_BYTES, read(), read_status(), save(), saved_policy_replaces_atomically_and_is_scoped_to_device_and_profile(), settings_path() (+2 more)
+### Community 264 - "to_bytes"
+Cohesion: 0.26
+Nodes (6): decode_upload(), sha256(), single(), transfer_headers(), upload_requires_bounded_json_and_digest(), upload_revalidates_identity_and_original_provider_text()
 
 ### Community 265 - "ordering"
-Cohesion: 0.15
-Nodes (8): artwork(), Background, Task, disconnect_and_new_policy_invalidate_old_work_even_after_fast_reconnect(), old_lease_is_never_polled_after_reconnect_even_if_work_is_ready(), policy(), slow_worker_does_not_throttle_paced_heartbeat_and_is_cancelled_on_revocation(), transient_disconnect_cancels_media_inventory_and_lyrics_before_reconnect()
+Cohesion: 0.22
+Nodes (3): artwork(), Background, Task
 
 ### Community 266 - "backfill.rs"
 Cohesion: 0.17
 Nodes (14): cached_and_deferred_tracks_are_not_search_jobs(), Candidate, deferred_until(), lyrics_backfill_plan(), MAX_BATCH, Plan, absence_is_persistent_but_metadata_changes_invalidate_it(), Check (+6 more)
 
 ### Community 267 - "proposals.rs"
-Cohesion: 0.15
-Nodes (12): created(), ExternalIds, insert_recording(), MetadataProposal, propose_recording(), Provenance, EmbeddedTags, Manual (+4 more)
+Cohesion: 0.11
+Nodes (16): enqueue(), Pending, process(), queue_is_idempotent_and_does_not_modify_recording(), created(), ExternalIds, insert_recording(), MetadataProposal (+8 more)
 
 ### Community 268 - "lyrics/timing.rs"
 Cohesion: 0.30
@@ -1477,47 +1483,47 @@ Nodes (8): AnalysisError, EmptyAudio, MemoryExceeded, NonFinite, ZeroNorm, Audio
 
 ### Community 270 - "start.rs"
 Cohesion: 0.10
-Nodes (14): ISSUANCE_RETENTION_DAYS, SESSION_TTL_MS, record_issuances(), StreamNext, batch_json(), batch_state(), hydrate_items(), item_json() (+6 more)
+Nodes (15): ISSUANCE_RETENTION_DAYS, SESSION_TTL_MS, WAVE_INITIAL, record_issuances(), StreamNext, batch_json(), batch_state(), hydrate_items() (+7 more)
 
-### Community 271 - "provenance.rs"
-Cohesion: 0.30
-Nodes (6): AssetFields, claim_origin(), client_assertion_never_becomes_verified_and_ignores_artwork(), descriptor(), publication(), read_asset()
+### Community 271 - "parsers.ts"
+Cohesion: 0.09
+Nodes (41): matchKey(), normalizeText(), baseName(), CSV_HEADER_ALIASES, decodeCollectionText(), detectFormat(), isAbsoluteLocation(), JsonRecordShape (+33 more)
 
 ### Community 272 - "@playwright/test"
 Cohesion: 0.22
 Nodes (3): cases, @playwright/test@1.66.0, @playwright/test
 
 ### Community 273 - "diagnostics.rs"
-Cohesion: 0.22
-Nodes (12): DomainObservation, hostname(), LIMIT, now(), Observations, observe_endpoint_check(), observe_vk_response(), OBSERVED (+4 more)
-
-### Community 274 - "deserialize"
-Cohesion: 0.08
-Nodes (25): native_runtime(), native_runtime_matches_the_frontend_fixture_without_platform_specific_values(), RuntimeCapabilities, RuntimeInfo, DownloadObservation, DownloadPlacement, enqueue(), enqueue_report() (+17 more)
-
-### Community 275 - "ContextKind"
 Cohesion: 0.17
-Nodes (12): ContextKind, Album, Artist, Liked, Mix, Playlist, Queue, Radio (+4 more)
+Nodes (17): DomainObservation, hostname(), LIMIT, now(), Observations, observe_endpoint_check(), observe_vk_response(), OBSERVED (+9 more)
 
-### Community 276 - "Scope"
-Cohesion: 0.14
-Nodes (7): Activity, activity_reserves_distinct_tracks_and_claims_and_isolates_profiles(), Current, phase(), read(), Track, Scope
+### Community 274 - "windows/local_file.rs"
+Cohesion: 0.13
+Nodes (12): enqueue(), extension(), pick(), restricts_extensions_and_rejects_mislabeled_files(), run_file(), signature(), stage(), verify_and_commit() (+4 more)
+
+### Community 275 - "media_queue.rs"
+Cohesion: 0.24
+Nodes (11): CAPACITY, handoff_keeps_admitted_commands_and_rejects_late_callbacks_from_old_track(), ipc_action_keeps_legacy_snapshot_and_stop_and_scope_is_typed(), MediaQueue, overflow_rejects_newest_without_mutating_the_accepted_prefix(), preserves_mixed_order_until_acknowledged_and_rejects_stale_cursors(), MediaBatch, MediaCommand (+3 more)
+
+### Community 276 - "analysis/runtime.rs"
+Cohesion: 0.08
+Nodes (16): AnalysisProcess, digest_format(), hash(), hex(), invalid(), job_object(), Manifest, MEMORY_LIMIT (+8 more)
 
 ### Community 277 - "embedding_scoring.rs"
 Cohesion: 0.29
 Nodes (12): EMBEDDING_BLOCK, add_reference(), apply(), cosine(), cosine_has_correct_geometry(), decode(), keeps_separate_centroids_for_distinct_tastes(), load_block() (+4 more)
 
-### Community 278 - "resolver.rs"
-Cohesion: 0.10
-Nodes (28): ArtistRecordings, BASE, DAY, Alias, Artist, ArtistCredit, Medium, Recording (+20 more)
+### Community 278 - "search_key"
+Cohesion: 0.19
+Nodes (21): Alias, Artist, ArtistCredit, Medium, Recording, RecordingPage, Release, ReleaseGroup (+13 more)
 
-### Community 279 - "storage_coordination/inventory.rs"
-Cohesion: 0.10
-Nodes (13): delete(), router(), BackupState, router(), enqueue_repair(), Input, Object, Observation (+5 more)
+### Community 279 - "managed/inventory.rs"
+Cohesion: 0.08
+Nodes (29): item(), list(), snapshot(), digest(), DownloadDisplay, assets(), assemble(), CHUNK (+21 more)
 
-### Community 280 - "library/storage_fallback.rs"
-Cohesion: 0.09
-Nodes (28): embedded(), LIMIT, payload(), prepare(), rejects_non_raster_or_oversized_local_artwork(), audio_copy(), Cursor, Grant (+20 more)
+### Community 280 - "apply"
+Cohesion: 0.21
+Nodes (8): apply(), Collection, Album, Artist, SavedOutcome, Applied, Conflict, Duplicate
 
 ### Community 282 - "benchmark-downloads.mjs"
 Cohesion: 0.20
@@ -1527,9 +1533,9 @@ Nodes (6): counts, fixtureIpc(), measure(), root, seed(), silentWav()
 Cohesion: 0.18
 Nodes (10): compilerOptions, lib, module, moduleResolution, noEmit, skipLibCheck, strict, target (+2 more)
 
-### Community 285 - "ImportSource"
-Cohesion: 0.15
-Nodes (10): ImportSource, Csv, LocalFiles, M3u, M3u8, Manual, .NAMES, Spotify (+2 more)
+### Community 285 - "library/catalog/artwork/discovery.rs"
+Cohesion: 0.20
+Nodes (8): discovery_artwork(), DiscoveryArtwork, Entry, LIMIT, restricts_requests_to_public_image_cdn_and_raster_images(), trusted(), TTL, valid_data_url()
 
 ### Community 286 - "src/playlists.rs"
 Cohesion: 0.09
@@ -1539,97 +1545,93 @@ Nodes (35): ActiveAccount, apply_delete(), apply(), Batch, Current, Availability
 Cohesion: 0.30
 Nodes (12): ambiguous_tracks_and_invalid_requests_are_not_accepted(), disabled_gate_precedes_request_construction(), exact_metadata_fallback_checks_duration_and_identity(), external_id_requires_same_id_and_metadata_and_falls_back_to_plain(), fixture(), japanese_cover_wrapper_is_searchable_without_accepting_other_artists(), malformed_search_rows_do_not_discard_verified_candidates(), punctuation_equivalence_does_not_remove_version_markers() (+4 more)
 
-### Community 289 - "action"
-Cohesion: 0.24
-Nodes (11): action(), applyPolicy(), clearPairing(), emit, fail(), forgetNode(), load(), pair() (+3 more)
+### Community 289 - "layout/metadata.rs"
+Cohesion: 0.18
+Nodes (4): Metadata, Placement, placement(), tags()
 
-### Community 290 - "createPlaybackEvents"
-Cohesion: 0.31
-Nodes (9): observed(), createPlaybackEvents(), accept(), dispatch(), ingest(), poll(), reset(), sameTrack() (+1 more)
+### Community 290 - "taste/jobs.rs"
+Cohesion: 0.35
+Nodes (16): add_user(), claim(), clock(), DEBOUNCE_MS, enqueue(), Job, LEASE_MS, poll() (+8 more)
 
-### Community 291 - "preview_audio.rs"
-Cohesion: 0.42
-Nodes (6): edge_bounds(), execute(), ffmpeg(), MAX_LOG, trim_edges(), trims_only_edge_silence_and_preserves_internal_pauses()
+### Community 291 - "source_assessment.rs"
+Cohesion: 0.23
+Nodes (16): channel_name(), matches(), performer_cover_requires_explicit_credit_channel_and_duration(), alternate_versions_and_unrelated_uploads_are_not_review_suggestions(), ambiguous_log_candidates_need_explicit_review(), assess(), Assessment, cross_script_credit_without_alias_requires_review() (+8 more)
 
 ### Community 292 - "Общее хранилище MeowWave (ADR-23/24)"
-Cohesion: 0.12
-Nodes (16): Heartbeat, аренды и фоновые операции, Автоматическая сверка библиотеки, Диск и восстановление (PROPOSED), Модель данных, Наблюдения источников и управление очередью — реализация, Общее хранилище MeowWave (ADR-23/24), Переносимость (ADR-26, приоритет над предыдущими примерами), Приёмка (+8 more)
+Cohesion: 0.11
+Nodes (18): Heartbeat, аренды и фоновые операции, Автоматическая сверка библиотеки, Диск и восстановление (PROPOSED), Заказ записи и платформенные ограничения, Модель данных, Наблюдения источников и управление очередью — реализация, Общее хранилище MeowWave (ADR-23/24), Переносимость (ADR-26, приоритет над предыдущими примерами) (+10 more)
 
-### Community 293 - "metadata_cache.rs"
-Cohesion: 0.24
-Nodes (9): Cache, CACHE, get(), MAX_ENTRIES, merge_metadata(), public_metadata_is_reused_and_can_be_replaced(), put(), TTL (+1 more)
+### Community 293 - "catalog/storage.rs"
+Cohesion: 0.10
+Nodes (23): digest_bytes(), fetch(), Grant, has_available(), object_url(), object_url_is_digest_only_and_rejects_untrusted_transport(), Reply, SharedAudio (+15 more)
 
-### Community 294 - "analyze_track"
-Cohesion: 0.38
-Nodes (9): ActiveModel, slot_phase(), Model, run(), Package, acquire_claim(), analyze_slot(), analyze_track() (+1 more)
+### Community 294 - "get_artist_feedback"
+Cohesion: 0.42
+Nodes (5): get_artist_feedback(), remove_artist_feedback(), resolve_artist(), set_artist_feedback(), update()
 
-### Community 295 - "PlaybackState"
-Cohesion: 0.29
-Nodes (7): PlaybackState, Ended, Error, Idle, Loading, Paused, Playing
+### Community 295 - "App.vue"
+Cohesion: 0.03
+Nodes (51): allowed(), canManageSources, canManageStorage, enforceSection(), importJobs, libraryRevision, { locale, t }, nativeApp (+43 more)
 
-### Community 296 - "analysis/timing.rs"
-Cohesion: 0.33
-Nodes (9): SCAN, complete(), estimate(), estimate_uses_scan_cadence_and_hides_blocked_work(), read(), record(), record_flow(), timings_survive_restart_and_are_scoped_and_bounded() (+1 more)
+### Community 296 - "normalize"
+Cohesion: 0.10
+Nodes (41): artist_matches(), bilingual_name(), different_script(), split_credit(), split_title_credit(), equivalent(), normalize(), matches() (+33 more)
 
-### Community 297 - "requests.rs"
-Cohesion: 0.24
-Nodes (3): Deezer, read_json(), transport_reason()
+### Community 297 - "api.rs"
+Cohesion: 0.07
+Nodes (36): allows_https_and_only_literal_loopback_for_http(), bounded_body(), endpoint(), ReadProfile, RESPONSE_LIMIT, retry_after(), send(), send_empty() (+28 more)
 
 ### Community 298 - "commands.rs"
 Cohesion: 0.53
 Nodes (4): lyrics_offline_cache(), lyrics_resolve(), NativeLyricsResponse, resolve()
 
 ### Community 299 - "Запуск текущего Storage на Windows и Termux"
-Cohesion: 0.29
-Nodes (7): Автозапуск, Автоматическое пополнение, Запуск текущего Storage на Windows и Termux, Короткие команды Windows, Проверка и резервное копирование, Развёртывание MeowWave, Целевое размещение владельца (ADR-23/24)
+Cohesion: 0.25
+Nodes (8): Автозапуск, Автоматическое пополнение, Запуск текущего Storage на Windows и Termux, Короткие команды Windows, Одноразовая сборка локального каталога на Windows, Проверка и резервное копирование, Развёртывание MeowWave, Целевое размещение владельца (ADR-23/24)
 
-### Community 300 - "src/imports.rs"
-Cohesion: 0.04
-Nodes (44): resolve_track(), confirm(), link(), publish(), ConfirmInput, ConfirmResult, Counts, hex_digest() (+36 more)
+### Community 300 - "job_status"
+Cohesion: 0.45
+Nodes (9): aggregate_queue_follows_the_dirty_day_marks(), poll_recomputes_dirty_days_from_the_source_events(), scheduled_publication_follows_catalog_preparation_and_aggregate_reconciliation(), add_listening_fixture(), DAY_START, dirty_days(), job_status(), mark_day_dirty() (+1 more)
 
-### Community 301 - "LocalAudioProfile"
-Cohesion: 0.09
-Nodes (20): Phase, Canceled, Committing, Downloading, Failed, Ready, Resolving, Verifying (+12 more)
+### Community 301 - "downloads/windows.rs"
+Cohesion: 0.05
+Nodes (37): Phase, Canceled, Committing, Downloading, Failed, Ready, Resolving, Verifying (+29 more)
 
-### Community 302 - "LyricsProvider"
-Cohesion: 0.11
-Nodes (19): LyricsProvider, LyricsWorkspace, Нативная реализация, Политика LRCLIB (REQUIRED), Постоянное хранение и проверка библиотеки, Приоритет локальных текстов при пополнении Storage, Тексты песен MeowWave, VK Music — Crawlora, только явная ссылка (+11 more)
+### Community 302 - "CollectionCache"
+Cohesion: 0.20
+Nodes (4): CollectionCache, CollectionCacheBudget, CollectionWeight, standardBudget
 
 ### Community 303 - "library/catalog/artwork.rs"
-Cohesion: 0.10
-Nodes (30): Cached, catalog_artwork(), clock(), data_url(), download_cover(), fetch(), get(), Kind (+22 more)
+Cohesion: 0.07
+Nodes (38): Cached, catalog_artwork(), clock(), data_url(), download_cover(), fetch(), get(), Kind (+30 more)
 
 ### Community 304 - "launchConfetti"
-Cohesion: 0.12
-Nodes (20): DirectoryProgress, colors, createParticles(), launchConfetti(), cleanup(), draw(), resize(), Particle (+12 more)
+Cohesion: 0.11
+Nodes (18): shuffleIds(), usePlaybackSequence(), select(), start(), toggleShuffle(), colors, createParticles(), launchConfetti() (+10 more)
 
-### Community 305 - "deezer/tests.rs"
-Cohesion: 0.20
-Nodes (7): artist_page_keeps_popularity_order_and_loads_every_release_page(), Deezer, deezer_endpoint_error_does_not_open_provider_circuit(), maps_metadata_without_audio_or_foreign_identifiers(), parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_successes(), recording_details_include_distinct_contributors(), youtube_outage_is_shared_by_seeds_without_blocking_deezer()
+### Community 305 - "require_active"
+Cohesion: 0.23
+Nodes (15): require_active(), Catalog, ArtistImportQuery, authenticate(), charge_import(), discover(), failure(), import_album() (+7 more)
 
-### Community 306 - "Delivery"
-Cohesion: 0.24
-Nodes (8): AudioProvenance, Delivery, ClientFallback, Direct, LocalImport, Manual, Storage, MeasuredAudio
+### Community 306 - "background/schedule.rs"
+Cohesion: 0.25
+Nodes (9): backoff_caps_and_resets_only_after_success_or_a_new_context(), defer_expensive(), Outcome, Deferred, Idle, Progress, Retry, playback_and_battery_only_defer_expensive_background_lanes() (+1 more)
 
 ### Community 307 - "worker/artwork.rs"
-Cohesion: 0.12
+Cohesion: 0.13
 Nodes (16): artwork_extension(), Placement, bytes(), discover(), equal(), image_url(), known_album(), LIMIT (+8 more)
 
 ### Community 308 - "seeds.rs"
-Cohesion: 0.20
-Nodes (13): RADIO_SEEDS_PER_KIND, RADIO_START, SEED_HALF_LIFE_DAYS, SEED_LONG_DAYS, SEED_RECENT_DAYS, rebuild_daily_carousels(), refresh_radio_seeds(), artist_score() (+5 more)
+Cohesion: 0.16
+Nodes (14): RADIO_SEEDS_PER_KIND, RADIO_START, SEED_HALF_LIFE_DAYS, SEED_LONG_DAYS, SEED_RECENT_DAYS, rebuild_daily_carousels(), RadioBatch, refresh_radio_seeds() (+6 more)
 
-### Community 309 - "equivalent"
-Cohesion: 0.17
-Nodes (12): channel_name(), split_credit(), split_title_credit(), matches(), performer_cover_requires_explicit_credit_channel_and_duration(), quoted_theme_credit(), theme_video_title(), explicit_video_credit_does_not_accept_other_versions_or_artists() (+4 more)
+### Community 309 - "cache/managed.rs"
+Cohesion: 0.57
+Nodes (4): Manifest, original_text(), restore(), save()
 
 ### Community 310 - "Внешний поиск Windows"
 Cohesion: 0.22
 Nodes (9): SoundCloud, Windows, Внешний поиск Windows, Загрузки и офлайн, Каталожный поиск, Клиент MeowWave, Настройки окружения, Подключение к серверу (+1 more)
-
-### Community 311 - "useLibrarySync"
-Cohesion: 0.38
-Nodes (8): failure(), retryable, useLibrarySync(), cancelTimer(), onVisibilityChange(), schedule(), update(), wake()
 
 ### Community 313 - "library.rs"
 Cohesion: 0.44
@@ -1639,21 +1641,21 @@ Nodes (5): LibraryStatus, LibraryTrack, lyrics_library_status(), lyrics_mark_mis
 Cohesion: 0.29
 Nodes (7): Аудиоэмбеддинги MeowWave, Локальная установка и активация, Параллельный анализ, Протокол (PROPOSED), Состояние реализации, Установка пакета анализа, Формат и доверие
 
-### Community 315 - "matches_track"
-Cohesion: 0.37
-Nodes (10): matches_identity(), matches_track(), bilingual_and_letter_spaced_channel_credits_do_not_allow_substrings(), exact_identity_cannot_rank_missing_or_out_of_tolerance_duration(), official_japanese_video_and_presentation_credits(), previous_successful_sources_remain_eligible(), remix_in_title_first_artist_credit_is_never_an_original(), video() (+2 more)
+### Community 315 - "UiModal.vue"
+Cohesion: 0.21
+Nodes (13): setPlaybackBlocked(), blocksPlayback(), closing, dialog, dismiss(), emit, finish(), outside() (+5 more)
 
-### Community 316 - "refresh"
-Cohesion: 0.20
-Nodes (10): changeParallelism(), markMissing(), refresh(), retry(), markLyricsMissing(), readEmbeddingAnalysisStatus(), readLyricsLibraryStatus(), retryMissingLyrics() (+2 more)
+### Community 316 - "update"
+Cohesion: 0.47
+Nodes (3): record_less_like_this(), undo_less_like_this(), update()
 
 ### Community 317 - "hashset"
-Cohesion: 0.21
-Nodes (14): artist_names(), byline_artists(), CLIENT_VERSION, Deezer, duration(), only_music_rows_with_credited_artist_and_duration_are_used(), radio_rows(), renderers() (+6 more)
+Cohesion: 0.12
+Nodes (25): search_key(), artist_names(), byline_artists(), CLIENT_VERSION, Deezer, duration(), only_music_rows_with_credited_artist_and_duration_are_used(), radio_rows() (+17 more)
 
-### Community 318 - "SourcePriorityList.vue"
-Cohesion: 0.22
-Nodes (4): emit, move(), props, { t }
+### Community 318 - "metadata_cache.rs"
+Cohesion: 0.29
+Nodes (7): Cache, CACHE, get(), MAX_ENTRIES, public_metadata_is_reused_and_can_be_replaced(), put(), TTL
 
 ### Community 319 - "Служебный отчёт исследования MeowWave"
 Cohesion: 0.40
@@ -1661,135 +1663,163 @@ Nodes (5): Карта интерфейсов, Метод и границы, Ме
 
 ### Community 321 - "source_resolution.rs"
 Cohesion: 0.09
-Nodes (25): cancellation_during_probe_does_not_return_stale_source(), candidate(), configured_disabled_sources_never_reach_the_search_adapter(), find_source(), find_source_with_plan(), focused_query(), CANDIDATES_PER_QUERY, descriptor_provider() (+17 more)
+Nodes (26): cancellation_during_probe_does_not_return_stale_source(), candidate(), configured_disabled_sources_never_reach_the_search_adapter(), find_source(), find_source_with_plan(), focused_query(), CANDIDATES_PER_QUERY, descriptor_provider() (+18 more)
 
-### Community 322 - "src/matching.rs"
-Cohesion: 0.27
-Nodes (14): candidate_versions_compatible(), duration_matches(), DURATION_TOLERANCE_MS, matches_metadata(), matches_release_track(), metadata_and_audio_share_duration_and_identity_rules(), presentation_aliases_do_not_change_recording_version(), primary_artist_matches_explicit_collaboration_not_unrelated_versions() (+6 more)
+### Community 322 - "Lane"
+Cohesion: 0.25
+Nodes (8): Lane, .ALL, Analysis, AudioOffer, Downloads, LyricsOffer, Maintenance, Reports
 
-### Community 323 - "usePlayerVolume"
-Cohesion: 0.36
-Nodes (8): usePlayerVolume(), cancelTimer(), dispose(), drain(), flush(), reset(), set(), write()
+### Community 323 - "music.rs"
+Cohesion: 0.15
+Nodes (9): native_runtime(), native_runtime_matches_the_frontend_fixture_without_platform_specific_values(), RuntimeCapabilities, RuntimeInfo, check_music_source(), DiscoveryService, FOREGROUND_WAIT, report_music_resolution() (+1 more)
 
-### Community 324 - "Capability"
-Cohesion: 0.20
-Nodes (9): Capability, Download, Manual, Search, Stream, Platform, Android, Storage (+1 more)
+### Community 324 - "embedding_setup.rs"
+Cohesion: 0.07
+Nodes (22): event_pending(), listening_journal_replays_after_lost_receipt_and_keeps_other_device_pending(), offline_playlist_converges_on_two_devices_after_a_lost_receipt(), playlist_page(), seed_event(), Definition, devices(), digest() (+14 more)
 
-### Community 325 - "playlists/storage.rs"
-Cohesion: 0.24
-Nodes (7): Entry, Evidence, protected(), protection(), ProtectionQuery, recording_ids(), rejects_duplicate_and_invalid_recordings()
+### Community 325 - "UiFileUpload.vue"
+Cohesion: 0.40
+Nodes (3): dragging, drop(), emit
 
-### Community 326 - "tests/invites.rs"
-Cohesion: 0.35
-Nodes (11): a_registration_conflict_preserves_the_invite_and_creates_no_partial_account(), administrator_issues_an_invite_once_and_can_retry_with_the_same_key(), concurrent_registration_consumes_the_invite_once(), expired_and_revoked_invites_do_not_create_accounts(), invite_issuance_requires_an_active_administrator(), issue(), PASSWORD, password_login() (+3 more)
+### Community 326 - "ImportSource"
+Cohesion: 0.15
+Nodes (10): ImportSource, Csv, LocalFiles, M3u, M3u8, Manual, .NAMES, Spotify (+2 more)
 
-### Community 327 - "check-architecture.mjs"
-Cohesion: 0.24
-Nodes (10): architecture(), dfs(), layerNames, platformEntryPoints, resolveImport(), scripts(), walk(), declaredCommands() (+2 more)
+### Community 327 - "check-i18n.mjs"
+Cohesion: 0.15
+Nodes (20): architecture(), dfs(), layerNames, platformEntryPoints, resolveImport(), scripts(), visit(), walk() (+12 more)
 
-### Community 328 - "DiscoveryScope"
-Cohesion: 0.11
-Nodes (13): discovery_query(), DiscoveryScope, All, Artist, Recording, Release, phrase(), recording_query() (+5 more)
-
-### Community 329 - "useMetadataReleaseAction.ts"
+### Community 328 - "provider"
 Cohesion: 0.50
-Nodes (7): sameMetadataRecording(), selectMetadataRelease(), useMetadataReleaseAction(), openRecordingRelease(), playMetadata(), run(), importMetadataRelease()
+Nodes (3): invoke(), fixture(), provider()
 
-### Community 330 - "upsert_key"
-Cohesion: 0.31
-Nodes (6): Artist, Placement, Projection, ReleaseIdentity, validate(), validates_release_identity_and_distinct_positions_not_recording_ids()
+### Community 329 - "ContextKind"
+Cohesion: 0.17
+Nodes (12): ContextKind, Album, Artist, Liked, Mix, Playlist, Queue, Radio (+4 more)
 
-### Community 331 - "review_audio.rs"
-Cohesion: 0.32
-Nodes (3): ffmpeg(), only_a_trailing_silent_segment_near_catalog_duration_is_trimmed(), trailing_silence()
+### Community 330 - "header"
+Cohesion: 0.36
+Nodes (7): digest_matches(), fetch(), Grant, LIMIT, Reply, transfer(), verifies_sha256_digest_and_rejects_modified_bytes()
 
-### Community 332 - "pipeline/tests.rs"
-Cohesion: 0.46
-Nodes (5): empty_pool(), make_candidate(), score_changes_predictably_with_vector(), tag_fallback_identical_behavior_without_vectors(), thematic_recording_evidence_is_not_inferred_from_artist_tags()
+### Community 331 - "Json"
+Cohesion: 0.10
+Nodes (10): authenticated_catalog_reads_do_not_consume_import_quota(), Json, artist_page_keeps_popularity_order_and_loads_every_release_page(), Deezer, deezer_endpoint_error_does_not_open_provider_circuit(), maps_metadata_without_audio_or_foreign_identifiers(), parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_successes(), recording_details_include_distinct_contributors() (+2 more)
+
+### Community 332 - "requests.rs"
+Cohesion: 0.24
+Nodes (3): Deezer, read_json(), transport_reason()
 
 ### Community 333 - "albums.rs"
 Cohesion: 0.26
 Nodes (11): album_ids(), ALBUM_LIMIT, album_search_rejects_unrelated_or_ambiguous_editions(), key(), LOOKUP_LIMIT, missing_entries_never_shift_album_positions(), playlist(), same_title() (+3 more)
 
 ### Community 334 - "storage_coordination/admin.rs"
-Cohesion: 0.15
-Nodes (11): get_policy(), Policy, policy_json(), require_owner(), update_policy(), DeleteInput, Poll, poll() (+3 more)
+Cohesion: 0.14
+Nodes (13): get_policy(), Policy, policy_json(), require_owner(), update_policy(), counts_a_verified_asset_once_and_ignores_stale_missing_or_revoked_copies(), Detail, inventory() (+5 more)
 
-### Community 335 - "listening/daily.rs"
-Cohesion: 0.34
-Nodes (12): adjust_counts(), adjust_day(), apply(), attempt_counts(), AttemptKey, backfill_listening_daily(), Counts, DAY_MS (+4 more)
+### Community 335 - "Kind"
+Cohesion: 0.18
+Nodes (10): Kind, Checkpoint, Error, Finish, Interrupted, Pause, Resume, Seek (+2 more)
 
-### Community 336 - "ImportPanel.vue"
-Cohesion: 0.06
-Nodes (55): matchKey(), normalizeText(), baseName(), CSV_HEADER_ALIASES, decodeCollectionText(), detectFormat(), isAbsoluteLocation(), JsonRecordShape (+47 more)
+### Community 336 - "import-missing-lookup.test.ts"
+Cohesion: 0.50
+Nodes (3): artist, input, track
 
-### Community 337 - "refresh"
-Cohesion: 0.33
-Nodes (7): readAutoDownloadPolicy(), setAutoDownloadPolicy(), apply(), bytes(), refresh(), rounded(), save()
+### Community 337 - "release_discovery.rs"
+Cohesion: 0.31
+Nodes (4): Edition, MusicBrainz, ReleaseGroupPage, ReleaseGroupResult
 
-### Community 338 - "source_settings.rs"
-Cohesion: 0.62
-Nodes (3): music_source_settings(), probe_music_source_settings(), set_music_source_settings()
+### Community 340 - "deserialize"
+Cohesion: 0.09
+Nodes (20): DownloadObservation, DownloadPlacement, enqueue(), enqueue_report(), FileState, Available, Missing, Removed (+12 more)
 
-### Community 339 - "Reachability"
-Cohesion: 0.29
-Nodes (7): Reachability, AccessDenied, HttpError, NetworkError, RateLimited, Reachable, Timeout
-
-### Community 340 - "settings.rs"
-Cohesion: 0.47
-Nodes (3): preference_is_persistent_and_device_scoped(), read(), MAX_ANALYSIS_PARALLELISM
-
-### Community 341 - "tags.rs"
-Cohesion: 0.21
+### Community 341 - "Pool"
+Cohesion: 0.19
 Nodes (7): Pool, apply(), neighbors(), profile(), similarity(), Tags, weighted_jaccard_distinguishes_missing_and_disjoint_tags()
 
-### Community 342 - "test-graphify-refresh.sh"
-Cohesion: 0.53
-Nodes (5): run_refresh(), script, setup(), test-graphify-refresh.sh script, tip()
+### Community 342 - "checks.yml"
+Cohesion: 0.12
+Nodes (18): run_refresh(), script, setup(), test-graphify-refresh.sh script, tip(), concurrency, cancel-in-progress, group (+10 more)
 
 ### Community 343 - "provider_registry/policy.rs"
 Cohesion: 0.25
 Nodes (3): ProviderChoice, ProviderPolicy, StorageSourcePolicy
 
-### Community 345 - "usePriorityDownloadPresence"
-Cohesion: 0.50
-Nodes (3): usePriorityDownloadPresence(), reconcileRegistry(), refresh()
+### Community 345 - "projection_keys/release_projection.rs"
+Cohesion: 0.36
+Nodes (6): Artist, Placement, Projection, ReleaseIdentity, validate(), validates_release_identity_and_distinct_positions_not_recording_ids()
 
 ### Community 347 - "verification-fixtures.mjs"
-Cohesion: 0.12
-Nodes (10): sass@^1.108.2, baseStyles, contrast(), editions, luminance(), paletteTokens, sourceRoot, stylesRoot (+2 more)
+Cohesion: 0.11
+Nodes (11): sass@^1.108.2, themeOptions, baseStyles, contrast(), editions, luminance(), paletteTokens, sourceRoot (+3 more)
 
-### Community 348 - "on"
-Cohesion: 0.40
-Nodes (5): on, pull_request, push, workflow_dispatch, branches
+### Community 349 - "missingLookup.ts"
+Cohesion: 0.21
+Nodes (18): beginForegroundPlayback(), idle, waitForForegroundPlayback(), nameKey(), publishChoice(), releaseRecording(), suggestedLocalChoice(), discoveryArtists() (+10 more)
 
-### Community 349 - "alternate.rs"
-Cohesion: 0.29
-Nodes (10): versions_compatible(), markers(), compatible(), version_gate_precedes_credit_and_presentation_parsing(), alternate_upload_from_log_is_reviewable_but_never_verified(), alternate_upload_rejects_non_vocal_versions_and_other_recordings(), review_versions_compatible(), score() (+2 more)
-
-### Community 351 - "AuthClient"
-Cohesion: 0.03
-Nodes (126): AudioError, AudioFormatUnsupported, AudioLinkStorageUnavailable, AudioPlaybackFailed, AudioProfileUnavailable, AudioUnavailable, CrawloraAuthFailed, CrawloraKeyRequired (+118 more)
-
-### Community 352 - "Claim"
+### Community 350 - "Обложки и миниатюры (ADR-23/25)"
 Cohesion: 0.50
-Nodes (4): Claim, Busy, Cached, Leased
+Nodes (4): Обложки и миниатюры (ADR-23/25), Обложки личных плейлистов, Текущая реализация, Цвет шапки исполнителя
+
+### Community 352 - "Музыкальные метаданные MeowWave"
+Cohesion: 0.50
+Nodes (4): Автоматическое обогащение каталога (ADR-25), Музыкальные метаданные MeowWave, Общая проекция метаданных, Текущая реализация
+
+### Community 353 - "Рекомендательная система MeowWave"
+Cohesion: 0.50
+Nodes (4): Исключение исполнителя, Предварительное разрешение аудиоисточников, Рекомендательная система MeowWave, Фоновые запросы к провайдерам
+
+### Community 356 - "Локальная база MeowWave"
+Cohesion: 0.67
+Nodes (3): Дополнения к локальной схеме, Локальная база MeowWave, План расширения (ADR-23…25)
 
 ### Community 357 - "Аудиодвижок MeowWave"
 Cohesion: 0.29
 Nodes (7): Аудиодвижок MeowWave, Граница контроллера и нативного движка, Громкость плеера, Общий Storage и повторное воспроизведение — реализация, Подготовка источников очереди, Порядок в панели «Очередь», Системные медиакоманды Windows
 
 ### Community 358 - "META-00 — аудит каталога, загрузок и совместимости"
-Cohesion: 0.33
+Cohesion: 0.29
 Nodes (6): Handoff META-01, META-00 — аудит каталога, загрузок и совместимости, Внешние правила (проверено 2026-12-09 по официальной документации), Миграции и прежний сбой воспроизведения, Непроверенное, Фактическая реализация и пробелы
 
-### Community 359 - "Дизайн MeowWave"
-Cohesion: 0.40
-Nodes (5): Дизайн MeowWave, Источники UI/UX-практик, Перенос музыки, Темы по референсам, Типографика
+### Community 359 - "TESTING.md"
+Cohesion: 0.08
+Nodes (16): graphify, MeowWave, Движение и отзывчивость, Выбор компоновки и паттерна, Проектирование и ревью UI MeowWave, UI/UX, ended, playing (+8 more)
+
+### Community 360 - "Центральная база данных MeowWave"
+Cohesion: 0.50
+Nodes (4): Дополнения к схеме 0071–0096, План расширения (ADR-23…25, не текущая схема), Совместимость миграций, Центральная база данных MeowWave
+
+### Community 361 - "Архитектурные решения MeowWave"
+Cohesion: 0.67
+Nodes (3): Архитектурные решения MeowWave, Решения владельца от 9 декабря 2026 года, Уточнения владельца 2026-12-09
 
 ### Community 362 - "scripts"
 Cohesion: 0.12
 Nodes (16): scripts, build, check:architecture, check:i18n, check:ipc, dev, generate:ipc, lint (+8 more)
+
+### Community 363 - "Статистика прослушиваний MeowWave"
+Cohesion: 0.67
+Nodes (3): История исполнителей и понравившихся треков, Недавние и частые коллекции, Статистика прослушиваний MeowWave
+
+### Community 364 - "Радиостанции MeowWave"
+Cohesion: 0.67
+Nodes (3): Радиостанции MeowWave, Станции и навигация, Экспериментальные похожие треки Яндекс Музыки
+
+### Community 365 - "unified-catalog.test.ts"
+Cohesion: 0.20
+Nodes (9): album, artist, credits, instrumental, local, original, release, track (+1 more)
+
+### Community 366 - "Планировщик MeowWave"
+Cohesion: 0.67
+Nodes (3): Исполнители и остановка, Планировщик MeowWave, Подготовка внешнего каталога
+
+### Community 367 - "Локальное хранение и очистка MeowWave"
+Cohesion: 0.67
+Nodes (3): Локальное хранение и очистка MeowWave, Отдельное общее хранилище (ADR-23/24), Реализованный Windows-срез STORAGE-01
+
+### Community 369 - "Синхронизация MeowWave"
+Cohesion: 0.67
+Nodes (3): ADR-28: reconcile загрузок по лайкам, Обложка и метаданные позиций, Синхронизация MeowWave
 
 ### Community 370 - "MeowWave Server"
 Cohesion: 0.40
@@ -1799,52 +1829,52 @@ Nodes (5): MeowWave Server, Диагностика метаданных, Зап�
 Cohesion: 0.40
 Nodes (5): Долговечные задачи переноса, Импорт коллекций MeowWave, Клиентский коннектор Яндекс Музыки (первый этап), Поддерживаемые форматы локального импорта, Проверка совпадений
 
-### Community 372 - "План реализации каталога, обложек и общего Storage"
-Cohesion: 0.40
-Nodes (5): Дополнительные задачи ADR-26…28, План реализации каталога, обложек и общего Storage, Последовательность, Статус задач и оставшаяся работа, Условия закрытия
+### Community 372 - "rows.py"
+Cohesion: 0.13
+Nodes (17): SQLite, границы владения и контракты, Дополнительные задачи ADR-26…28, Допуск источника и качество свидетельств, План реализации каталога, обложек и общего Storage, Последовательность, Размещение, ёмкость и план проверки, Состояние Catalog 02, Статический каталог (Catalog 01) (+9 more)
 
 ### Community 373 - "MeowWave"
 Cohesion: 0.40
 Nodes (5): MeowWave, Общее хранилище на Windows, Сборка и запуск на Windows, Состояние проекта и план, Установщики и разработка
 
-### Community 374 - "track_radio/yandex.rs"
-Cohesion: 0.13
-Nodes (13): resolve(), backoff_grows_is_bounded_and_respects_retry_after(), RequestGate, RadioHit, alias_for_isrc(), alias_requires_provider_isrc_and_compatible_duration(), Deezer, exact_seed_and_similar_rows_are_validated() (+5 more)
-
-### Community 376 - "WorkspaceHeading.vue"
-Cohesion: 0.07
-Nodes (15): homeGreetingKey(), albumArtists, artist, artwork, displayedArtwork, fallback, featured, greeting (+7 more)
-
-### Community 377 - "lyrics_storage.rs"
-Cohesion: 0.18
-Nodes (12): digest_matches(), fetch(), Grant, LIMIT, Reply, transfer(), Cursor, Offer (+4 more)
+### Community 375 - "Десктопный интерфейс MeowWave"
+Cohesion: 0.67
+Nodes (3): Десктопный интерфейс MeowWave, Коллекции и переходы — реализация, Шапка исполнителя
 
 ### Community 378 - "parse.rs"
 Cohesion: 0.38
 Nodes (6): candidate(), candidates(), flight_decodes_public_records_and_rejects_untrusted_links(), flight_tracks(), FlightTrack, label()
 
-### Community 382 - "Kind"
-Cohesion: 0.22
-Nodes (9): Kind, Checkpoint, Error, Finish, Interrupted, Pause, Resume, Seek (+1 more)
+### Community 379 - "Пользовательские сценарии MeowWave"
+Cohesion: 0.67
+Nodes (3): Коллекции Windows, Первый и повторный запрос (ADR-23/24), Пользовательские сценарии MeowWave
+
+### Community 385 - "useWorkspaceTrackMenu"
+Cohesion: 0.70
+Nodes (5): useWorkspaceTrackMenu(), close(), navigate(), playlist(), queue()
+
+### Community 388 - "План реализации MeowWave"
+Cohesion: 0.67
+Nodes (3): Ближайшие шаги, План реализации MeowWave, Этапы и критерии
 
 ## Knowledge Gaps
-- **511 isolated node(s):** `Lrc`, `Plain`, `Complete`, `Fail`, `Release` (+506 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3844 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **20 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **534 isolated node(s):** `Admin`, `User`, `Active`, `Blocked`, `MustChangePassword` (+529 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3862 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **23 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vue` connect `vue` to `client/package.json`, `CatalogResults.vue`, `DiscoveryResults.vue`, `ExternalSearchPanel.vue`, `StorageAdminPanel.vue`, `recommendation-radio.test.ts`, `manage-downloads/index.ts`, `ImportConfirmation.vue`, `YandexImportPanel.vue`, `App.vue`, `AccountPage.vue`, `workspaceRouter.ts`, `PlaylistTracks.vue`, `CatalogRow.vue`, `SourceSettingsPage.vue`, `ui/index.ts`, `DownloadsPanel.vue`, `launchConfetti`, `useLibrarySync`, `CatalogResults.vue`, `WorkspacePage.vue`, `lyrics/index.ts`, `SourcePriorityList.vue`, `platform/index.ts`, `useMetadataReleaseAction.ts`, `AutoDownloadSettings.vue`, `ImportPanel.vue`, `@tauri-apps/api`, `ManualYoutubeDownloadDialog.vue`, `MetadataResults.vue`, `TrackActionDialog.vue`, `DownloadWorkPanel.vue`, `useDownloadHistory.ts`, `playbackEngine.ts`, `LocalPlayer.vue`, `LyricsPanel.vue`, `albumDownloadQueue.ts`, `artist-cover-color.test.ts`, `playback-queue/index.ts`, `catalog.ts`, `WorkspaceHeading.vue`, `useRadioPlayback.ts`, `UiSelect.vue`, `PlaylistDownloadAction.vue`?**
-  _High betweenness centrality (0.084) - this node is a cross-community bridge._
-- **Are the 79 inferred relationships involving `AuthFailure` (e.g. with `list_devices()` and `revoke_device()`) actually correct?**
-  _`AuthFailure` has 79 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Lrc`, `Plain`, `Complete` to the rest of the system?**
-  _511 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Why does `vue` connect `CatalogRow.vue` to `client/package.json`, `UiMediaPicker.vue`, `CatalogResults.vue`, `DiscoveryResults.vue`, `StorageAdminPanel.vue`, `SourceSettingsPage.vue`, `recommendation-radio.test.ts`, `playback-queue/index.ts`, `parsers.ts`, `DownloadWorkPanel.vue`, `workspaceRouter.ts`, `App.vue`, `ui/index.ts`, `WorkspacePage.vue`, `UiModal.vue`, `lyrics/index.ts`, `platform/index.ts`, `playback-queue/index.ts`, `UiFileUpload.vue`, `main.ts`, `@tauri-apps/api`, `ExternalSearchPanel.vue`, `DownloadsPanel.vue`, `importJobs.ts`, `artist-cover-color.test.ts`, `TrackActionDialog.vue`, `ImportConfirmation.vue`, `UiSelect.vue`, `UiDropdownMenu.vue`?**
+  _High betweenness centrality (0.089) - this node is a cross-community bridge._
+- **Are the 80 inferred relationships involving `AuthFailure` (e.g. with `list_devices()` and `revoke_device()`) actually correct?**
+  _`AuthFailure` has 80 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `Admin`, `User`, `Active` to the rest of the system?**
+  _534 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `user_id` be split into smaller, more focused modules?**
-  _Cohesion score 0.09215686274509804 - nodes in this community are weakly interconnected._
-- **Why does `AuthFailure` connect `AuthFailure` to `catalog/embeddings.rs`, `sync/availability.rs`, `list_history`, `sync/taste.rs`, `proposals.rs`, `start.rs`, `provenance.rs`, `src/preferences.rs`, `path`, `collections/handlers.rs`, `embedding_scoring.rs`, `storage_coordination/inventory.rs`, `src/playlists.rs`, `storage_coordination/queue.rs`, `recommendations/config.rs`, `http.rs`, `src/catalog.rs`, `src/imports.rs`, `seeds.rs`, `server/src/auth/devices.rs`, `read.rs`, `respond`, `catalog/search.rs`, `admin/jobs.rs`, `collection.rs`, `pipeline.rs`, `auth/refresh.rs`, `hashmap`, `json`, `playlists/storage.rs`, `candidates.rs`, `stats.rs`, `storage_coordination/fallback.rs`, `admin/deletion.rs`, `src/catalog/artwork.rs`, `respond`, `storage_coordination/admin.rs`, `list`, `require_active`, `tags.rs`, `SeedKind`, `src/sync.rs`, `thematic_candidates.rs`, `storage_coordination/lyrics.rs`, `recommendation_releases/deezer.rs`, `complete.rs`, `local_peer`, `listening.rs`, `iso_time`, `release_import.rs`, `Catalog`, `embedding_analysis.rs`?**
-  _High betweenness centrality (0.062) - this node is a cross-community bridge._
+  _Cohesion score 0.09304029304029304 - nodes in this community are weakly interconnected._
+- **Why does `AuthFailure` connect `AuthFailure` to `catalog/embeddings.rs`, `sync/availability.rs`, `storage_coordination/inventory.rs`, `sync/taste.rs`, `proposals.rs`, `catalog/sources.rs`, `start.rs`, `sync/snapshots.rs`, `src/preferences.rs`, `path`, `src/imports.rs`, `collections/handlers.rs`, `embedding_scoring.rs`, `apply`, `src/playlists.rs`, `storage_coordination/queue.rs`, `setup`, `recommendations/config.rs`, `respond`, `src/catalog.rs`, `get_artist_feedback`, `require_active`, `provenance.rs`, `seeds.rs`, `idempotency_key`, `admin/jobs.rs`, `respond`, `catalog/search.rs`, `save.rs`, `complete.rs`, `collection.rs`, `pipeline.rs`, `update`, `hashmap`, `hashset`, `stats.rs`, `storage_coordination/fallback.rs`, `admin/deletion.rs`, `Json`, `src/catalog/artwork.rs`, `respond`, `storage_coordination/admin.rs`, `src/playlists.rs`, `SeedKind`, `deserialize`, `Pool`, `iso_time`, `src/sync.rs`, `now_ms`, `thematic_candidates.rs`, `StorageState`, `listening/history.rs`, `recommendation_releases/deezer.rs`, `releases.rs`, `local_peer`, `list`, `listening.rs`, `read.rs`, `list_recent`, `Catalog`, `embedding_analysis.rs`?**
+  _High betweenness centrality (0.065) - this node is a cross-community bridge._
 - **Are the 68 inferred relationships involving `AuthClient` (e.g. with `audio_open()` and `audio_open_catalog_source()`) actually correct?**
   _`AuthClient` has 68 INFERRED edges - model-reasoned connections that need verification._
 - **Should `client/package.json` be split into smaller, more focused modules?**

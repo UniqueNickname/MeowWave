@@ -1,5 +1,6 @@
 use crate::auth::OfflineGrant;
 use axum::{
+    extract::DefaultBodyLimit,
     routing::{delete, get, post},
     Router,
 };
@@ -21,6 +22,7 @@ mod provenance;
 mod queue;
 mod queue_admin;
 mod read;
+mod statistics;
 pub(crate) use lyrics::enabled as shared_lyrics_enabled;
 
 struct StorageState {
@@ -46,6 +48,11 @@ pub(crate) fn router(
         .route(
             "/v1/admin/storage/policy",
             get(admin::get_policy).put(admin::update_policy),
+        )
+        .route("/v1/admin/storage/source-statistics", get(statistics::read))
+        .route(
+            "/v1/storage/jobs/source-statistics",
+            post(statistics::report::record).layer(DefaultBodyLimit::max(4096)),
         )
         .merge(queue::router())
         .merge(queue_admin::router())

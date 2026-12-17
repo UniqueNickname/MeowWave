@@ -1,6 +1,6 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { ExternalTrack, PlaybackTransport } from '../../../shared/platform'
-import { resolveDiscoveryTrack } from '../../../features/discover-music'
+import { readDiscoverySourceOrder, resolveOrderedDiscoveryTrack } from '../../../features/discover-music'
 
 export type PreparePlaybackSource = (track: PlaybackTrack, generation: number, current: () => boolean) => Promise<boolean | ExternalTrack>
 
@@ -16,7 +16,8 @@ export async function preparePlaybackSource(transport: PlaybackTransport, track:
     // The existing resolver matches versions and caches a descriptor. Its
     // acceptance callback only probes availability, never opens or saves audio.
     let source: ExternalTrack | undefined
-    const resolved = await resolveDiscoveryTrack(track.track, async (candidate, traceTrack) => {
+    const order = await readDiscoverySourceOrder('playback', transport.sources)
+    const resolved = await resolveOrderedDiscoveryTrack(order, track.track, async (candidate, traceTrack) => {
       if (!current() || !await transport.checkSource(candidate, false, traceTrack)) return false
       source = candidate
       return current()
