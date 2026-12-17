@@ -226,3 +226,55 @@ async fn soundcloud_migration_preserves_existing_catalog_and_likes() {
             .unwrap();
     assert_eq!(count, 2);
 }
+
+#[tokio::test]
+async fn migration_102_preserves_existing_identifiers_and_accepts_published_checksum() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(101, &mut previous).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+         VALUES ('recording','Track','track','unknown',0,1);
+         INSERT INTO catalog_external_ids (provider,entity_kind,external_id,recording_id)
+         VALUES ('musicbrainz','recording','00000000-0000-0000-0000-000000000001','recording');",
+    )
+    .execute(&mut previous)
+    .await
+    .unwrap();
+    previous.close().await.unwrap();
+
+    let migrated = open_database(&path).await.unwrap();
+    let checksum: String =
+        sqlx::query_scalar("SELECT lower(hex(checksum)) FROM _sqlx_migrations WHERE version=102")
+            .fetch_one(&migrated)
+            .await
+            .unwrap();
+    assert_eq!(
+        checksum,
+        concat!(
+            "3655a3d6e9af425345ee8874815fb2ad31d43cd8bdd18ac1f4",
+            "6467004f5d65a9e72f9e82e31aa630549ef0ef73a67723"
+        )
+    );
+    sqlx::query(
+        "INSERT INTO catalog_external_ids
+            (provider,entity_kind,external_id,recording_id,verified)
+         VALUES ('spotify','recording','1234567890123456789012','recording',0)",
+    )
+    .execute(&migrated)
+    .await
+    .unwrap();
+    migrated.close().await;
+
+    let reopened = open_database(&path).await.unwrap();
+    let providers: Vec<String> = sqlx::query_scalar(
+        "SELECT provider FROM catalog_external_ids WHERE recording_id='recording' ORDER BY provider",
+    )
+    .fetch_all(&reopened)
+    .await
+    .unwrap();
+    assert_eq!(providers, ["musicbrainz", "spotify"]);
+}
