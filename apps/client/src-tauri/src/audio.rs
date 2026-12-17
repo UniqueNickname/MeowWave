@@ -1,6 +1,10 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[cfg(any(windows, test))]
+mod media_queue;
 
 #[cfg(windows)]
 mod journal;
@@ -74,7 +78,9 @@ pub(crate) enum ListeningContext {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Action {
-    Snapshot,
+    Snapshot {
+        media_ack: Option<MediaAck>,
+    },
     Play,
     Pause,
     Seek {
@@ -89,7 +95,9 @@ pub(crate) enum Action {
         artist: String,
         album: String,
     },
-    Stop,
+    Stop {
+        media_from: Option<Uuid>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -103,11 +111,31 @@ enum PlaybackState {
     Error,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum MediaCommand {
     Next,
     Previous,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MediaAck {
+    queue_id: Uuid,
+    through: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+struct MediaEvent {
+    sequence: u32,
+    command: MediaCommand,
+}
+
+#[derive(Debug, Serialize)]
+struct MediaBatch {
+    queue_id: Uuid,
+    events: Vec<MediaEvent>,
+    dropped: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -121,7 +149,9 @@ pub(crate) struct AudioSnapshot {
     volume: f64,
     error: Option<AudioError>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    media_command: Option<MediaCommand>,
+    track_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    media_events: Option<MediaBatch>,
 }
 
 #[cfg(not(windows))]
