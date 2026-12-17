@@ -1,15 +1,41 @@
 <script setup lang="ts">
 import { Music2 } from '@lucide/vue'
-import { ref, watch } from 'vue'
+import { onScopeDispose, ref, watch } from 'vue'
+import { loadedArtworkColor } from '../artwork-color'
 
-const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean; fallbackGradient?: boolean }>()
+const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean; fallbackGradient?: boolean; tintFromArtwork?: boolean }>()
 const failed = ref(false)
-watch(() => props.artwork, () => { failed.value = false })
+const bannerRgb = ref<string>()
+let generation = 0
+watch(() => [props.artwork, props.featured, props.banner, props.tintFromArtwork], () => {
+  failed.value = false
+  bannerRgb.value = undefined
+  generation++
+}, { flush: 'sync' })
+onScopeDispose(() => { generation++ })
+
+async function readBannerColor(event: Event) {
+  const artwork = props.artwork
+  const image = event.currentTarget as HTMLImageElement
+  if (!props.featured || !props.banner || !props.tintFromArtwork || !artwork || image.getAttribute('src') !== artwork) return
+  const current = generation
+  const color = await loadedArtworkColor(image, artwork)
+  if (!color || generation !== current || failed.value) return
+  // Cap the background independently from the measured artwork color.
+  const scale = Math.min(1, 98 / Math.max(1, ...color))
+  bannerRgb.value = color.map(channel => Math.round(channel * scale)).join(' ')
+}
 </script>
 
 <template>
-  <header :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage }]">
-    <img v-if="featured && artwork && !failed" :class="$style.background" :src="artwork" alt="" aria-hidden="true" @error="failed = true">
+  <header
+    :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage, [$style.tinted]: Boolean(bannerRgb) }]"
+    :style="bannerRgb ? { '--artist-banner-rgb': bannerRgb } : undefined"
+  >
+    <img
+      v-if="featured && artwork && !failed" :key="tintFromArtwork ? artwork : undefined" :class="$style.background" :src="artwork" alt="" aria-hidden="true"
+      @load="readBannerColor" @error="failed = true"
+    >
     <div v-if="featured && !banner" :class="[$style.artwork, { [$style.circle]: shape === 'circle', [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
       <img v-if="artwork && !failed" :src="artwork" alt="" @error="failed = true">
       <slot v-else name="fallback">
@@ -91,6 +117,20 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .featured.banner::after {
   background: linear-gradient(90deg, rgb(21 37 44 / 75%) 0%, rgb(21 37 44 / 45%) 32%, transparent 76%),
+    linear-gradient(0deg, rgb(12 17 21 / 70%), transparent 75%);
+}
+
+.featured.banner.tinted {
+  background: linear-gradient(115deg, rgb(var(--artist-banner-rgb)), #131b21);
+}
+
+.banner.tinted .background {
+  // Cap even white artwork at sRGB 107 for contrast against the near-white metadata.
+  filter: brightness(0.42);
+}
+
+.featured.banner.tinted::after {
+  background: linear-gradient(90deg, rgb(var(--artist-banner-rgb) / 75%) 0%, rgb(var(--artist-banner-rgb) / 45%) 32%, transparent 76%),
     linear-gradient(0deg, rgb(12 17 21 / 70%), transparent 75%);
 }
 
