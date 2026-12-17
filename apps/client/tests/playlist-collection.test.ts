@@ -16,7 +16,7 @@ describe('complete playlist collection', () => {
   it('includes all pages in the collection duration', async () => {
     vi.mocked(readPlaylistItems).mockResolvedValue({ playlist, items: [item('b', 120000)], next_cursor: null, cached: false })
     const items = await readCompletePlaylistItems('list', 3, [item('a', 60000)], 'next')
-    expect(readPlaylistItems).toHaveBeenCalledExactlyOnceWith('list', 3, 'next')
+    expect(readPlaylistItems).toHaveBeenCalledExactlyOnceWith('list', 3, 'next', false, expect.any(AbortSignal))
     expect(playlistDuration(items, 2)).toBe(180000)
     expect(playlistDuration(items, 3)).toBeUndefined()
     expect(playlistDuration([item('a')], 1)).toBeUndefined()
@@ -41,8 +41,8 @@ describe('complete playlist collection', () => {
     })
     const collection = await readPlaylistCollection('list', () => true, true)
     expect(collection.items.map(row => row.id)).toEqual(['a', 'b'])
-    expect(readPlaylistItems).toHaveBeenNthCalledWith(1, 'list', null, null, true)
-    expect(readPlaylistItems).toHaveBeenNthCalledWith(2, 'list', 3, 'local-next', true)
+    expect(readPlaylistItems).toHaveBeenNthCalledWith(1, 'list', null, null, true, expect.any(AbortSignal))
+    expect(readPlaylistItems).toHaveBeenNthCalledWith(2, 'list', 3, 'local-next', true, expect.any(AbortSignal))
     vi.mocked(readPlaylistItems).mockResolvedValue({
       playlist, items: [item('a')], next_cursor: null, cached: true,
     })
@@ -64,21 +64,31 @@ describe('complete playlist collection', () => {
   })
 
   it('retains every position in a large playlist including repeated recordings', async () => {
-    const total = 1000
+    const total = 8000
+    const perPage = 50
     const card = { ...playlist, item_count: total }
     vi.mocked(readPlaylistItems).mockImplementation(async (_id, _revision, cursor) => {
       const offset = Number(cursor ?? 0)
       return {
         playlist: card,
-        items: Array.from({ length: 10 }, (_, index) => ({ ...item(String(offset + index)), recording_id: 'same' })),
-        next_cursor: offset + 10 < total ? String(offset + 10) : null,
+        items: Array.from({ length: perPage }, (_, index) => ({ ...item(String(offset + index)), recording_id: 'same' })),
+        next_cursor: offset + perPage < total ? String(offset + perPage) : null,
         cached: false,
       }
     })
     const result = await readPlaylistCollection('list', () => true)
     expect(result.items.map(row => row.id)).toEqual(Array.from({ length: total }, (_, index) => String(index)))
-    expect(playlistPlayback(result.items, '999')?.index).toBe(999)
-    expect(readPlaylistItems).toHaveBeenCalledTimes(100)
+    expect(playlistPlayback(result.items, '7999')?.index).toBe(7999)
+    expect(readPlaylistItems).toHaveBeenCalledTimes(total / perPage)
+  })
+
+  it('rejects a playlist beyond the action budget without presenting a truncated queue', async () => {
+    vi.mocked(readPlaylistItems).mockResolvedValueOnce({
+      playlist: { ...playlist, item_count: 50_001 },
+      items: [item('first')], next_cursor: 'next', cached: false,
+    })
+    await expect(readPlaylistCollection('list', () => true)).rejects.toThrow('Collection item budget exceeded')
+    expect(readPlaylistItems).toHaveBeenCalledTimes(1)
   })
 
   it('starts on the selected item in the complete queue, skipping unavailable recordings', () => {

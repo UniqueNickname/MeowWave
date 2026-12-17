@@ -35,7 +35,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
     <CatalogRow
       :entry="item" :position="index + 1" :album="album" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
       :resolving="audioResolving && activeRecordingId === item.recording.id"
-      @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)">
+      @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)"
+    >
       <template #actions>
         <UiIconButton
           v-if="likeState(item.recording)" :disabled="likeSaving || likeState(item.recording)?.conflict" compact

@@ -1,6 +1,7 @@
 import type { DiscoveryResult, Playlist } from '../../../shared/platform'
 import type { PlaylistCollection } from './playlistCollection'
 import { computed, ref, shallowRef, watch } from 'vue'
+import { CollectionCache, collectionWeight } from '../../../shared/collections'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { usePlaylistArtwork } from './usePlaylistArtwork'
 
@@ -17,11 +18,14 @@ export function useWorkspaceLibrary(options: Options) {
   const libraryCompact = ref(readPreference(preference) !== 'false')
   const artistRevision = ref(0)
   const albumRevision = ref(0)
-  const playlistSnapshots = shallowRef(new Map<string, PlaylistCollection>())
-  const discoverySnapshots = shallowRef(new Map<string, DiscoveryResult>())
+  const playlistsCache = () => new CollectionCache<string, PlaylistCollection>(value => collectionWeight(value, value.items.length))
+  const discoveryCache = () => new CollectionCache<string, DiscoveryResult>(value =>
+    collectionWeight(value, value.artists.length + value.albums.length + value.tracks.length))
+  const playlistSnapshots = shallowRef(playlistsCache())
+  const discoverySnapshots = shallowRef(discoveryCache())
   watch(options.profile, () => {
-    playlistSnapshots.value = new Map()
-    discoverySnapshots.value = new Map()
+    playlistSnapshots.value = playlistsCache()
+    discoverySnapshots.value = discoveryCache()
   }, { flush: 'sync' })
   watch(libraryCompact, compact => writePreference(preference, String(compact)))
 
