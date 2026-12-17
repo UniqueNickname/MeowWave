@@ -100,19 +100,29 @@ async function save(item: YandexSavedItem) {
       <div :class="$style.list">
         <div v-for="item in items" :key="item.id" :class="$style.panel">
           <strong>{{ item.title }} {{ item.artist ? ` — ${item.artist}` : '' }}</strong>
-          <p v-if="saved.includes(item.id)" role="status">{{ t('importYandexSaved') }}</p>
+          <p v-if="saved.includes(item.id)" role="status">
+            {{ t('importYandexSaved') }}
+          </p>
           <template v-else>
-            <UiButton :disabled="busy" @click="match(item)">{{ t('importMatch') }}</UiButton>
-            <p v-if="options[item.id]?.length === 0">{{ t('importMatchUnmatched') }}</p>
+            <UiButton :disabled="busy" @click="match(item)">
+              {{ t('importMatch') }}
+            </UiButton>
+            <p v-if="options[item.id]?.length === 0">
+              {{ t('importMatchUnmatched') }}
+            </p>
             <template v-else-if="options[item.id]?.length">
               <UiSelect :id="`import-yandex-saved-${item.id}`" :model-value="selected[item.id] ?? ''" :label="t('importChooseMatch')" :disabled="busy" :options="[{ value: '', label: t('importSkip') }, ...(options[item.id] ?? [])]" @update:model-value="selected[item.id] = $event" />
-              <UiButton :disabled="busy || !selected[item.id]" @click="save(item)">{{ t('importYandexSave') }}</UiButton>
+              <UiButton :disabled="busy || !selected[item.id]" @click="save(item)">
+                {{ t('importYandexSave') }}
+              </UiButton>
             </template>
           </template>
         </div>
       </div>
     </template>
-    <p v-if="error" role="alert">{{ t('importRequestFailed') }}</p>
+    <p v-if="error" role="alert">
+      {{ t('importRequestFailed') }}
+    </p>
   </UiPanel>
 </template>
 
