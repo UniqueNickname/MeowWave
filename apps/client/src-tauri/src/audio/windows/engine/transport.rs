@@ -1,8 +1,7 @@
 //! WinRT SMTC: native play/pause, queue navigation delegated to the UI.
-use std::sync::{
-    atomic::{AtomicU8, Ordering},
-    Arc,
-};
+use std::sync::{Arc, Mutex};
+
+use uuid::Uuid;
 
 use windows::{
     core::{Result, HSTRING},
@@ -17,17 +16,20 @@ use windows::{
     },
 };
 
-use crate::audio::MediaCommand;
+use crate::audio::{media_queue::MediaQueue, MediaCommand};
 
 pub(super) struct Transport {
     manager: MediaPlaybackCommandManager,
     next: i64,
     previous: i64,
-    pending: Arc<AtomicU8>,
 }
 
 impl Transport {
-    pub(super) fn attach(player: &MediaPlayer) -> Result<Self> {
+    pub(super) fn attach(
+        player: &MediaPlayer,
+        track_id: Uuid,
+        pending: Arc<Mutex<MediaQueue>>,
+    ) -> Result<Self> {
         let manager = player.CommandManager()?;
         manager.SetIsEnabled(true)?;
         manager
@@ -36,7 +38,6 @@ impl Transport {
         manager
             .PreviousBehavior()?
             .SetEnablingRule(MediaCommandEnablingRule::Always)?;
-        let pending = Arc::new(AtomicU8::new(0));
         let next_pending = pending.clone();
         let next = manager.NextReceived(&TypedEventHandler::<
             MediaPlaybackCommandManager,
@@ -44,7 +45,10 @@ impl Transport {
         >::new(move |_, args| {
             if let Some(args) = args.as_ref() {
                 args.SetHandled(true)?;
-                next_pending.store(1, Ordering::Release);
+                next_pending
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(track_id, MediaCommand::Next);
             }
             Ok(())
         }))?;
@@ -55,7 +59,10 @@ impl Transport {
         >::new(move |_, args| {
             if let Some(args) = args.as_ref() {
                 args.SetHandled(true)?;
-                previous_pending.store(2, Ordering::Release);
+                previous_pending
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(track_id, MediaCommand::Previous);
             }
             Ok(())
         })) {
@@ -69,16 +76,7 @@ impl Transport {
             manager,
             next,
             previous,
-            pending,
         })
-    }
-
-    pub(super) fn take(&self) -> Option<MediaCommand> {
-        match self.pending.swap(0, Ordering::AcqRel) {
-            1 => Some(MediaCommand::Next),
-            2 => Some(MediaCommand::Previous),
-            _ => None,
-        }
     }
 }
 

@@ -220,12 +220,20 @@ function failureLabel(code: string): string {
     <div :class="$style.row">
       <div :class="$style.copy">
         <h2>{{ t('storageHeading') }}</h2>
-        <p :class="$style.muted">{{ t('storageDescription') }}</p>
+        <p :class="$style.muted">
+          {{ t('storageDescription') }}
+        </p>
       </div>
-      <UiButton :disabled="busy || dirty" @click="refresh">{{ t('storageRefresh') }}</UiButton>
+      <UiButton :disabled="busy || dirty" @click="refresh">
+        {{ t('storageRefresh') }}
+      </UiButton>
     </div>
-    <p v-if="error" role="alert" :class="$style.error">{{ t(error) }}</p>
-    <p v-if="busy && !overview" role="status" :class="$style.muted">{{ t('storageLoading') }}</p>
+    <p v-if="error" role="alert" :class="$style.error">
+      {{ t(error) }}
+    </p>
+    <p v-if="busy && !overview" role="status" :class="$style.muted">
+      {{ t('storageLoading') }}
+    </p>
     <template v-if="overview">
       <UiPanel :class="$style.group">
         <h3>{{ t('storageOverview') }}</h3>
@@ -247,8 +255,12 @@ function failureLabel(code: string): string {
             <span>{{ t('storageActiveJobs') }}</span>
           </div>
         </div>
-        <p v-if="!online" :class="$style.muted">{{ t('storageNoConnected') }}</p>
-        <p v-if="overview.queue.counts.failed" :class="$style.error">{{ t('storageFailedHint') }}</p>
+        <p v-if="!online" :class="$style.muted">
+          {{ t('storageNoConnected') }}
+        </p>
+        <p v-if="overview.queue.counts.failed" :class="$style.error">
+          {{ t('storageFailedHint') }}
+        </p>
       </UiPanel>
 
       <UiPanel :class="$style.group">
@@ -257,31 +269,45 @@ function failureLabel(code: string): string {
           <div :class="$style.row">
             <div :class="$style.copy">
               <strong>{{ t('storageAutoFill') }}</strong>
-              <p :class="$style.muted">{{ t('storageAutoFillHint') }}</p>
+              <p :class="$style.muted">
+                {{ t('storageAutoFillHint') }}
+              </p>
             </div>
             <UiSwitch id="storage-auto-fill" v-model="enabled" :label="t('storageAutoFill')" :disabled="busy" />
           </div>
           <div :class="$style.fields">
             <div :class="$style.copy">
               <UiField id="storage-budget" v-model="budget" :label="t('storageBudget')" :disabled="busy" />
-              <p :class="$style.muted">{{ t('storageBudgetHint') }}</p>
+              <p :class="$style.muted">
+                {{ t('storageBudgetHint') }}
+              </p>
             </div>
             <div :class="$style.copy">
               <UiField id="storage-concurrency" v-model="concurrency" :label="t('storageConcurrency')" :disabled="busy" />
-              <p :class="$style.muted">{{ t('storageConcurrencyHint') }}</p>
+              <p :class="$style.muted">
+                {{ t('storageConcurrencyHint') }}
+              </p>
             </div>
           </div>
           <div v-if="dirty" :class="$style.actions">
-            <UiButton variant="ghost" :disabled="busy" @click="applyPolicy(overview.policy)">{{ t('storageCancelChanges') }}</UiButton>
-            <UiButton id="storage-save-policy" variant="primary" type="submit" :disabled="busy || !canSave">{{ t('storageSave') }}</UiButton>
+            <UiButton variant="ghost" :disabled="busy" @click="applyPolicy(overview.policy)">
+              {{ t('storageCancelChanges') }}
+            </UiButton>
+            <UiButton id="storage-save-policy" variant="primary" type="submit" :disabled="busy || !canSave">
+              {{ t('storageSave') }}
+            </UiButton>
           </div>
         </form>
       </UiPanel>
 
       <UiPanel :class="$style.group">
         <h3>{{ t('storageNodes') }}</h3>
-        <p :class="$style.muted">{{ t('storageNodesHint') }}</p>
-        <p v-if="!overview.nodes.items.length" :class="$style.muted">{{ t('storageNoNodes') }}</p>
+        <p :class="$style.muted">
+          {{ t('storageNodesHint') }}
+        </p>
+        <p v-if="!overview.nodes.items.length" :class="$style.muted">
+          {{ t('storageNoNodes') }}
+        </p>
         <ul v-else :class="$style.items">
           <li v-for="node in overview.nodes.items" :key="node.id">
             <div :class="$style.row">
@@ -291,7 +317,9 @@ function failureLabel(code: string): string {
               </span>
             </div>
             <template v-if="node.disk_free_bytes !== null && node.disk_total_bytes !== null">
-              <p :class="$style.muted">{{ t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) }) }}</p>
+              <p :class="$style.muted">
+                {{ t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) }) }}
+              </p>
               <progress v-if="node.disk_total_bytes > 0" :class="$style.progress" :value="node.disk_total_bytes - node.disk_free_bytes" :max="node.disk_total_bytes" :aria-label="t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) })" />
             </template>
             <div v-for="item in inventory.filter(item => item.node_id === node.id)" :key="item.node_id" :class="$style.copy">
@@ -299,25 +327,43 @@ function failureLabel(code: string): string {
               <p v-if="item.pending || item.missing || item.corrupt" :class="$style.muted">
                 {{ t('storageInventoryProblems', { pending: item.pending, missing: item.missing, corrupt: item.corrupt }) }}
               </p>
-              <p v-else :class="$style.muted">{{ t('storageHealthy') }}</p>
+              <p v-else :class="$style.muted">
+                {{ t('storageHealthy') }}
+              </p>
             </div>
             <div v-if="!node.enabled" :class="$style.actions">
-              <UiButton v-if="forgetId !== node.id" variant="ghost" :disabled="busy || dirty" @click="forgetId = node.id">{{ t('storageForgetNode') }}</UiButton>
+              <UiButton v-if="forgetId !== node.id" variant="ghost" :disabled="busy || dirty" @click="forgetId = node.id">
+                {{ t('storageForgetNode') }}
+              </UiButton>
               <template v-else>
-                <p :class="$style.muted">{{ t('storageForgetConfirm') }}</p>
-                <UiButton variant="ghost" :disabled="busy" @click="forgetId = ''">{{ t('storageCancelChanges') }}</UiButton>
-                <UiButton :disabled="busy || dirty" @click="forgetNode(node.id)">{{ t('storageForgetNode') }}</UiButton>
+                <p :class="$style.muted">
+                  {{ t('storageForgetConfirm') }}
+                </p>
+                <UiButton variant="ghost" :disabled="busy" @click="forgetId = ''">
+                  {{ t('storageCancelChanges') }}
+                </UiButton>
+                <UiButton :disabled="busy || dirty" @click="forgetNode(node.id)">
+                  {{ t('storageForgetNode') }}
+                </UiButton>
               </template>
             </div>
             <details :class="$style.details">
               <summary>{{ t('storageTechnical') }}</summary>
               <code>{{ node.id }}</code>
               <div v-if="node.enabled" :class="$style.actions">
-                <UiButton v-if="revokeId !== node.id" variant="ghost" :disabled="busy || dirty" @click="revokeId = node.id">{{ t('storageRevoke') }}</UiButton>
+                <UiButton v-if="revokeId !== node.id" variant="ghost" :disabled="busy || dirty" @click="revokeId = node.id">
+                  {{ t('storageRevoke') }}
+                </UiButton>
                 <template v-else>
-                  <p :class="$style.error">{{ t('storageRevokeConfirm') }}</p>
-                  <UiButton variant="ghost" :disabled="busy" @click="revokeId = ''">{{ t('storageRevokeCancel') }}</UiButton>
-                  <UiButton :disabled="busy || dirty" @click="action(() => revokeStorageNode(node.id))">{{ t('storageRevoke') }}</UiButton>
+                  <p :class="$style.error">
+                    {{ t('storageRevokeConfirm') }}
+                  </p>
+                  <UiButton variant="ghost" :disabled="busy" @click="revokeId = ''">
+                    {{ t('storageRevokeCancel') }}
+                  </UiButton>
+                  <UiButton :disabled="busy || dirty" @click="action(() => revokeStorageNode(node.id))">
+                    {{ t('storageRevoke') }}
+                  </UiButton>
                 </template>
               </div>
             </details>
@@ -325,24 +371,34 @@ function failureLabel(code: string): string {
         </ul>
         <details :class="$style.details">
           <summary>{{ t('storagePairHeading') }}</summary>
-          <p :class="$style.muted">{{ t('storagePairHelp') }}</p>
+          <p :class="$style.muted">
+            {{ t('storagePairHelp') }}
+          </p>
           <form :class="$style.group" @submit.prevent="pair">
             <UiField id="storage-node-id" v-model="nodeId" :label="t('storageNodeId')" :disabled="busy" :max-length="36" />
             <UiField id="storage-endpoint" v-model="endpoint" :label="t('storageEndpoint')" type="url" :disabled="busy" :max-length="2048" />
-            <UiButton type="submit" :disabled="busy || !canPair">{{ t('storageCreatePairing') }}</UiButton>
+            <UiButton type="submit" :disabled="busy || !canPair">
+              {{ t('storageCreatePairing') }}
+            </UiButton>
           </form>
           <div v-if="pairing" :class="$style.group" role="status">
             <span>{{ t('storagePairingExpires', { time: dateFormat.format(pairing.expires_at_ms) }) }}</span>
             <code>{{ pairing.token }}</code>
-            <UiButton variant="ghost" @click="clearPairing">{{ t('storageHideToken') }}</UiButton>
+            <UiButton variant="ghost" @click="clearPairing">
+              {{ t('storageHideToken') }}
+            </UiButton>
           </div>
         </details>
       </UiPanel>
 
       <UiPanel :class="$style.group">
         <h3>{{ t('storageActivity') }}</h3>
-        <p :class="$style.muted">{{ t('storageQueueHelp') }}</p>
-        <p :class="$style.muted">{{ t('storageRemoveJobHint') }}</p>
+        <p :class="$style.muted">
+          {{ t('storageQueueHelp') }}
+        </p>
+        <p :class="$style.muted">
+          {{ t('storageRemoveJobHint') }}
+        </p>
         <div :class="$style.stats">
           <div v-for="item in counts" :key="item.label" :class="$style.stat">
             <strong>{{ item.count }}</strong>
@@ -351,23 +407,39 @@ function failureLabel(code: string): string {
         </div>
         <details open :class="$style.details">
           <summary>{{ t('storageHistory') }}</summary>
-          <p :class="$style.muted">{{ t('storageRecentJobs') }}</p>
+          <p :class="$style.muted">
+            {{ t('storageRecentJobs') }}
+          </p>
           <div :class="$style.row">
-            <UiButton variant="ghost" @click="showHistory = !showHistory">{{ t(showHistory ? 'storageFilterActive' : 'storageFilterAll') }}</UiButton>
-            <UiButton variant="ghost" :disabled="busy || dirty || !canClearHistory" @click="action(clearStorageHistory)">{{ t('storageClearHistory') }}</UiButton>
+            <UiButton variant="ghost" @click="showHistory = !showHistory">
+              {{ t(showHistory ? 'storageFilterActive' : 'storageFilterAll') }}
+            </UiButton>
+            <UiButton variant="ghost" :disabled="busy || dirty || !canClearHistory" @click="action(clearStorageHistory)">
+              {{ t('storageClearHistory') }}
+            </UiButton>
           </div>
-          <p :class="$style.muted">{{ t('storageClearHistoryHint') }}</p>
-          <p v-if="!visibleJobs.length" :class="$style.muted">{{ t('storageNoJobs') }}</p>
+          <p :class="$style.muted">
+            {{ t('storageClearHistoryHint') }}
+          </p>
+          <p v-if="!visibleJobs.length" :class="$style.muted">
+            {{ t('storageNoJobs') }}
+          </p>
           <ul v-else :class="$style.items">
             <li v-for="job in visibleJobs" :key="job.id">
               <div :class="$style.row">
                 <strong :class="$style.copy">{{ job.title || t('storageUnknownTarget') }}</strong>
                 <span :class="$style.status">{{ jobStatus(job.status) }}</span>
               </div>
-              <p :class="$style.muted">{{ jobKind(job.kind) }} · {{ t('storageAttempts', { count: job.attempt }) }}</p>
+              <p :class="$style.muted">
+                {{ jobKind(job.kind) }} · {{ t('storageAttempts', { count: job.attempt }) }}
+              </p>
               <div :class="$style.actions">
-                <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && job.error_code === 'OWNER_CANCELLED')" variant="ghost" :disabled="busy || dirty" @click="action(() => retryStorageJob(job.id))">{{ t('storageRetryJob') }}</UiButton>
-                <UiButton v-if="['queued', 'running', 'retry', 'failed'].includes(job.status)" variant="ghost" :disabled="busy || dirty" @click="removeJob(job.id)">{{ t('storageRemoveJob') }}</UiButton>
+                <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && job.error_code === 'OWNER_CANCELLED')" variant="ghost" :disabled="busy || dirty" @click="action(() => retryStorageJob(job.id))">
+                  {{ t('storageRetryJob') }}
+                </UiButton>
+                <UiButton v-if="['queued', 'running', 'retry', 'failed'].includes(job.status)" variant="ghost" :disabled="busy || dirty" @click="removeJob(job.id)">
+                  {{ t('storageRemoveJob') }}
+                </UiButton>
               </div>
               <details :class="$style.details">
                 <summary>{{ t('storageTechnical') }}</summary>
@@ -380,7 +452,6 @@ function failureLabel(code: string): string {
           </ul>
         </details>
       </UiPanel>
-
     </template>
   </section>
 </template>

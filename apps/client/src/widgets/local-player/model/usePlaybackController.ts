@@ -120,9 +120,13 @@ export function usePlaybackController(
     profile: () => options.profile(), generation: () => generation, snapshot: () => snapshot.value,
     busy: () => busy.value || Boolean(phase.value),
     blocked: options.blocked,
-    read: () => engine.control({ kind: 'snapshot' }), publish: next => { snapshot.value = next },
-    repeat: () => repeat.value, play: () => apply({ kind: 'play' }), next: radio.next, previous: previousTrack,
+    read: media_ack => engine.control({ kind: 'snapshot', ...(media_ack ? { media_ack } : {}) }),
+    publish: next => { snapshot.value = next },
+    repeat: () => repeat.value, play: () => apply({ kind: 'play' }),
+    next: (ended, current) => radio.next(ended, item => playContextItem(item, ended ? 'ended' : 'command'), current),
+    previous: current => previousTrack(current),
     failed: reason => { error.value = message(reason) },
+    overflow: () => options.failed('audioMediaCommandOverflow'),
   })
 
   async function update(run: (nativeGeneration?: number) => Promise<AudioSnapshot | null>, opened?: (next: AudioSnapshot) => void) {
@@ -179,11 +183,13 @@ export function usePlaybackController(
     return update(() => engine.openRecording(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined, next.title && !next.error ? queueId : undefined))
   }
 
-  async function playContextItem(item: ContextItem) {
+  async function playContextItem(item: ContextItem, media?: 'ended' | 'command') {
     if (busy.value || disposed) return false
-    events.reset()
+    const mediaFrom = media === 'command' ? snapshot.value?.track_id : undefined
+    events.reset(Boolean(media))
     const request = ++generation
-    const current = () => !disposed && request === generation
+    const owner = options.profile()
+    const current = () => !disposed && request === generation && options.profile() === owner
     const entry = item.track
     const pending = pendingTrack(entry, snapshot.value?.volume ?? 1)
     openedTrack(entry.kind === 'catalog' ? entry.recording : undefined, item.id)
@@ -200,7 +206,7 @@ export function usePlaybackController(
     events.accept(pending)
     const releasePriority = beginForegroundPlayback()
     try {
-      const stopped = await stopPlayback()
+      const stopped = await stopPlayback(mediaFrom)
       if (!current()) return false
       const next = await engine.openTrack(entry, {
         current, generation: stopped?.generation, savedId: actions.saved.value?.recording_id,
@@ -220,7 +226,7 @@ export function usePlaybackController(
       releasePriority()
       if (current()) phase.value = undefined
     }
-    if (current()) events.accept({ ...pending, state: 'error' })
+    if (current()) events.accept({ ...pending, state: 'error' }, Boolean(media))
     return false
   }
 
@@ -264,10 +270,10 @@ export function usePlaybackController(
     if (!disposed) void radio.next()
   }
 
-  function previousTrack() {
-    if (disposed) return
+  function previousTrack(current?: () => boolean) {
+    if (disposed || (current && !current())) return
     if (snapshot.value?.can_seek && snapshot.value.position_ms > 3000) return apply({ kind: 'seek', position_ms: 0 })
-    if (previousItem.value) return radio.play(previousItem.value)
+    if (previousItem.value) return current ? radio.play(previousItem.value, item => playContextItem(item, 'command'), current) : radio.play(previousItem.value)
   }
 
   function openManagedTrack(item: DownloadItem) {
@@ -317,8 +323,9 @@ export function usePlaybackController(
     supported, snapshot, busy, phase, playbackStatus, playing, activeRecordingId, activeQueueId, activeTrackKey,
     contextItems, recentTracks, currentRecording, currentMenuTarget, artistLabel, artwork, actions, lyricsWorkspace,
     shuffle, repeat, nextItem, previousItem, radioActive: radio.active, radioView: radio.view, radioCanNext: radio.canNext,
-    apply, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext, playContextItem, playQueueItem,
-    toggleContextItem, nextTrack, previousTrack, toggleShuffle: sequence.toggleShuffle, cycleRepeat: sequence.cycleRepeat,
+    apply, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext,
+    playContextItem: (item: ContextItem) => playContextItem(item), playQueueItem,
+    toggleContextItem, nextTrack, previousTrack: () => previousTrack(), toggleShuffle: sequence.toggleShuffle, cycleRepeat: sequence.cycleRepeat,
     startRadio: radio.start, retryRadio: radio.retry, start,
   }
 }

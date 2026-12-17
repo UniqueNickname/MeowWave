@@ -41,7 +41,9 @@ function scroll(direction: number) {
     <header :class="$style.header">
       <h2>{{ title }}</h2>
       <div :class="$style.controls">
-        <div :class="$style['header-actions']"><slot name="header-actions" /></div>
+        <div :class="$style['header-actions']">
+          <slot name="header-actions" />
+        </div>
         <button type="button" :aria-label="previousLabel" :title="previousLabel" :disabled="!canPrevious" @click="scroll(-1)">
           <ChevronLeft :size="20" aria-hidden="true" />
         </button>

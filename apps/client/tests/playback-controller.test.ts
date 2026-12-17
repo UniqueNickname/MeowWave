@@ -18,7 +18,11 @@ const idle: AudioSnapshot = { generation: 0, title: null, state: 'idle', positio
 function harness() {
   let native = idle
   let generation = 0
-  const stop = vi.fn(async () => {
+  let handedOff: AudioSnapshot['media_events']
+  let lateInput: (() => void) | undefined
+  const stop = vi.fn(async (mediaFrom?: string) => {
+    if (mediaFrom && mediaFrom === native.track_id) lateInput?.()
+    handedOff = mediaFrom && mediaFrom === native.track_id ? native.media_events : undefined
     native = { ...idle, generation: ++generation }
     return native
   })
@@ -26,13 +30,19 @@ function harness() {
     if (action.kind === 'play') native = { ...native, state: 'playing', position_ms: 0 }
     if (action.kind === 'pause') native = { ...native, state: 'paused' }
     if (action.kind === 'seek') native = { ...native, position_ms: action.position_ms }
+    if (action.kind !== 'snapshot') return native
+    const ack = action.media_ack
+    const batch = native.media_events
+    if (ack && batch?.queue_id === ack.queue_id) {
+      native = { ...native, media_events: { ...batch, events: batch.events.filter(event => event.sequence > ack.through) } }
+    }
     const result = native
-    if (action.kind === 'snapshot') native = { ...native, media_command: undefined }
+    native = { ...native, media_command: undefined }
     return result
   })
   const openTrack = vi.fn<PlaybackEngine['openTrack']>(async (entry, options) => {
     if (entry.kind !== 'external') return null
-    native = { ...idle, generation: options.generation, title: entry.track.title, state: 'playing', duration_ms: 5000, can_seek: true }
+    native = { ...idle, generation: options.generation, title: entry.track.title, track_id: `track-${options.generation}`, state: 'playing', duration_ms: 5000, can_seek: true, media_events: handedOff }
     return native
   })
   const engine: PlaybackEngine = {
@@ -52,7 +62,16 @@ function harness() {
     },
   })
   app.mount(host)
-  return { controller, app, host, stop, control, openTrack, failed, setNative: (changes: Partial<AudioSnapshot>) => { native = { ...native, ...changes } } }
+  return {
+    controller, app, host, stop, control, openTrack, failed,
+    setNative: (changes: Partial<AudioSnapshot>) => { native = { ...native, ...changes } },
+    lateInput: (append: () => void) => {
+      lateInput = () => {
+        lateInput = undefined
+        append()
+      }
+    },
+  }
 }
 
 describe('profile playback controller without a player component', () => {
@@ -93,6 +112,40 @@ describe('profile playback controller without a player component', () => {
       vi.useRealTimers()
     }
     expect(stop).toHaveBeenCalledTimes(3)
+  })
+
+  it('carries a mixed native batch across queue advances without a second ended advance', async () => {
+    vi.useFakeTimers()
+    const { controller, app, openTrack, stop, setNative, lateInput, failed } = harness()
+    const blocker = Symbol('batch-blocker')
+    try {
+      await controller.start()
+      await controller.playContext(tracks, 0)
+      setPlaybackBlocked(blocker, true)
+      setNative({
+        state: 'ended',
+        media_events: { queue_id: 'queue-first', dropped: 0, events: [{ sequence: 1, command: 'next' }] },
+      })
+      lateInput(() => setNative({
+        media_events: { queue_id: 'queue-first', dropped: 0, events: [
+          { sequence: 2, command: 'previous' },
+          { sequence: 3, command: 'next' },
+        ] },
+      }))
+      await vi.advanceTimersByTimeAsync(1200)
+      expect(openTrack).toHaveBeenCalledTimes(1)
+      setPlaybackBlocked(blocker, false)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(openTrack.mock.calls.map(([entry]) => entry.kind === 'external' && entry.track.title))
+        .toEqual(['First', 'Second', 'First', 'Second'])
+      expect(controller.snapshot.value?.title).toBe('Second')
+      expect(stop.mock.calls.slice(1).map(([from]) => from)).toEqual(['track-1', 'track-2', 'track-3'])
+      expect(failed).not.toHaveBeenCalled()
+    } finally {
+      setPlaybackBlocked(blocker, false)
+      app.unmount()
+      vi.useRealTimers()
+    }
   })
 
   it('ignores stale open results after a newer transition and after profile disposal', async () => {

@@ -78,7 +78,9 @@ function changeVolume(event: Event) {
         </button>
         <div :class="[$style.track, { [$style['expanded-track']]: expanded }]">
           <strong :title="snapshot?.title ?? t('audioNothingPlaying')">{{ snapshot?.title ?? t('audioNothingPlaying') }}</strong>
-          <button v-if="artistLabel && currentMenuTarget && openTrackMenu && (currentRecording || actions.entry.value?.kind === 'discovery' || downloadDiscoveryId(actions.saved.value) || actions.saved.value?.discovery_artist_id)" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">{{ artistLabel }}</button>
+          <button v-if="artistLabel && currentMenuTarget && openTrackMenu && (currentRecording || actions.entry.value?.kind === 'discovery' || downloadDiscoveryId(actions.saved.value) || actions.saved.value?.discovery_artist_id)" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">
+            {{ artistLabel }}
+          </button>
           <span v-else-if="artistLabel" :title="artistLabel">{{ artistLabel }}</span>
           <span v-if="playbackStatus && snapshot?.title" :title="t(playbackStatus)" role="status">{{ t(playbackStatus) }}</span>
         </div>

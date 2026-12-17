@@ -196,6 +196,7 @@
   "audioLinkStorageUnavailable": "Не удалось прочитать или сохранить привязку файла.",
   "audioFormatUnsupported": "Windows не поддерживает аудиоформат этого файла.",
   "audioSeekUnsupported": "Для этого файла перемотка недоступна.",
+  "audioMediaCommandOverflow": "Часть команд с медиакнопок пропущена: очередь переполнена.",
   "audioPlaybackFailed": "Не удалось воспроизвести аудио.",
   "playbackPanel": "Очередь и недавнее прослушивание",
   "queue": "Очередь",

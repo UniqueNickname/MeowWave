@@ -182,15 +182,21 @@ async function save() {
 
 <template>
   <UiPanel v-if="original" aria-labelledby="auto-download-heading">
-    <h2 id="auto-download-heading">{{ t('autoDownloadTitle') }}</h2>
-    <p :class="$style.hint">{{ t('autoDownloadDescription') }}</p>
+    <h2 id="auto-download-heading">
+      {{ t('autoDownloadTitle') }}
+    </h2>
+    <p :class="$style.hint">
+      {{ t('autoDownloadDescription') }}
+    </p>
     <div v-if="used !== undefined" :class="$style.usage">
       <div :class="$style.row">
         <strong>{{ t('autoDownloadUsage') }}</strong>
         <span>{{ t('autoDownloadUsageValue', { used: formatGb(used), limit: formatGb(original.max_managed_bytes) }) }}</span>
       </div>
       <progress :class="$style.progress" :value="usage" max="100" :aria-label="t('autoDownloadUsage')" />
-      <p v-if="used > original.max_managed_bytes" :class="$style.hint">{{ t('autoDownloadLimitReached') }}</p>
+      <p v-if="used > original.max_managed_bytes" :class="$style.hint">
+        {{ t('autoDownloadLimitReached') }}
+      </p>
     </div>
     <form :class="$style.form" @submit.prevent="save">
       <div :class="$style.row">
@@ -224,21 +230,31 @@ async function save() {
       <div v-if="directory" :class="$style.copy">
         <strong>{{ t('autoDownloadFolder') }}</strong>
         <code :class="$style.path">{{ directory }}</code>
-        <p :class="$style.hint">{{ t('autoDownloadDirectoryHint') }}</p>
+        <p :class="$style.hint">
+          {{ t('autoDownloadDirectoryHint') }}
+        </p>
         <label for="auto-download-root">{{ t('autoDownloadDirectoryRoot') }}</label>
         <input id="auto-download-root" v-model="rootDraft" :class="$style['root-input']" type="text" placeholder="D:/Music" :disabled="busy || changingDirectory" @keydown.enter.prevent="directoryDirty && saveDirectory(rootDraft.trim() || null)">
         <div v-if="directoryDirty" :class="$style['directory-actions']">
-          <UiButton id="change-download-directory" :disabled="busy || changingDirectory" @click="saveDirectory(rootDraft.trim() || null)">{{ t('autoDownloadDirectoryChange') }}</UiButton>
+          <UiButton id="change-download-directory" :disabled="busy || changingDirectory" @click="saveDirectory(rootDraft.trim() || null)">
+            {{ t('autoDownloadDirectoryChange') }}
+          </UiButton>
         </div>
-        <p v-if="!directoryAvailable" :class="$style.error" role="alert">{{ t('autoDownloadFolderUnavailable') }}</p>
+        <p v-if="!directoryAvailable" :class="$style.error" role="alert">
+          {{ t('autoDownloadFolderUnavailable') }}
+        </p>
       </div>
       <div v-if="dirty" :class="$style.footer">
-        <UiButton id="save-auto-download" type="submit" variant="primary" :disabled="busy || changingDirectory || !valid || !dirty">{{ t('autoDownloadSave') }}</UiButton>
+        <UiButton id="save-auto-download" type="submit" variant="primary" :disabled="busy || changingDirectory || !valid || !dirty">
+          {{ t('autoDownloadSave') }}
+        </UiButton>
       </div>
     </form>
   </UiPanel>
   <UiPanel v-if="lyricsStatus" aria-labelledby="lyrics-library-heading">
-    <h2 id="lyrics-library-heading">{{ t('lyricsLibraryTitle') }}</h2>
+    <h2 id="lyrics-library-heading">
+      {{ t('lyricsLibraryTitle') }}
+    </h2>
     <div :class="$style.usage">
       <div :class="$style.row">
         <span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyricsStatus.found }}</strong>
@@ -250,8 +266,12 @@ async function save() {
         <span>{{ t('lyricsLibraryPending') }}</span><strong>{{ lyricsStatus.pending }}</strong>
       </div>
       <progress v-if="lyricsStatus.total" :class="$style.progress" :value="lyricsChecked" :max="lyricsStatus.total" :aria-label="t('lyricsLibraryTitle')" />
-      <p :class="$style.hint">{{ t('lyricsLibraryProgress', { checked: lyricsChecked, total: lyricsStatus.total }) }}</p>
-      <UiButton :disabled="lyricsRetrying || !lyricsStatus.total" @click="retryLyrics">{{ t('lyricsLibraryRetry') }}</UiButton>
+      <p :class="$style.hint">
+        {{ t('lyricsLibraryProgress', { checked: lyricsChecked, total: lyricsStatus.total }) }}
+      </p>
+      <UiButton :disabled="lyricsRetrying || !lyricsStatus.total" @click="retryLyrics">
+        {{ t('lyricsLibraryRetry') }}
+      </UiButton>
     </div>
   </UiPanel>
   <DirectoryMigrationDialog

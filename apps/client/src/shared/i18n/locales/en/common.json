@@ -196,6 +196,7 @@
   "audioLinkStorageUnavailable": "Could not read or save the local file link.",
   "audioFormatUnsupported": "Windows does not support this file’s audio format.",
   "audioSeekUnsupported": "This file does not support seeking.",
+  "audioMediaCommandOverflow": "Some media button commands were dropped because the queue was full.",
   "audioPlaybackFailed": "Could not play audio.",
   "playbackPanel": "Queue and recently played",
   "queue": "Queue",
