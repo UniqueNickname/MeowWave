@@ -10,7 +10,6 @@ use zeroize::Zeroizing;
 use super::{check_optional, Result, Storage};
 
 const MAX_CONTROL_BODY: usize = 8192;
-const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Credentials {
@@ -35,7 +34,7 @@ struct Paired {
     read_public_key: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq, Eq)]
 pub struct Policy {
     pub auto_fill_enabled: bool,
     pub revision: i64,
@@ -182,94 +181,6 @@ impl Storage {
             return Err("invalid Storage policy".into());
         }
         Ok(Some(policy))
-    }
-
-    pub async fn run_heartbeat(&self) -> Result<()> {
-        let credentials = self.read_credentials()?;
-        let client = client()?;
-        let mut delay = Duration::from_secs(1);
-        let mut online = false;
-        let mut policy_revision = None;
-        let mut cursor = 0;
-        let mut inventory = super::inventory::Inventory::default();
-        let mut deletion = super::deletion::Deletion::default();
-        let lyrics = meowwave_native_music::lyrics::service::LyricsService::new().ok();
-        loop {
-            let heartbeat = self.heartbeat(&client, &credentials);
-            let result = tokio::select! {
-                result = heartbeat => result,
-                signal = tokio::signal::ctrl_c() => {
-                    signal?;
-                    return Ok(());
-                }
-            };
-            let wait = match result {
-                Ok(Some(policy)) => {
-                    if policy_revision != Some(policy.revision) {
-                        println!("Storage auto-fill policy: {}", policy.auto_fill_enabled);
-                        policy_revision = Some(policy.revision);
-                    }
-                    if !online {
-                        println!("Storage node connected");
-                    }
-                    online = true;
-                    delay = Duration::from_secs(1);
-                    if let Ok(_writer) = self.write_slot.try_acquire() {
-                        if deletion.step(self, &client, &credentials).await.is_err() {
-                            eprintln!("Storage deletion temporarily unavailable");
-                        }
-                        if inventory.step(self, &client, &credentials).await.is_err() {
-                            eprintln!("Storage inventory temporarily unavailable");
-                        }
-                    }
-                    // One bounded job per heartbeat; manual batches also work with auto-fill off.
-                    tokio::select! {
-                        result = async {
-                            let (audio, text) = tokio::join!(
-                                self.work_once(&client, &credentials, &policy, &mut cursor),
-                                async {
-                                    if let Some(service) = lyrics.as_ref() {
-                                        self.lyrics_step(&client, &credentials, service).await
-                                    } else {
-                                        Ok(())
-                                    }
-                                },
-                            );
-                            if text.is_err() {
-                                eprintln!("Storage lyrics temporarily unavailable");
-                            }
-                            audio
-                        } => {
-                            if result.is_err() {
-                                eprintln!("Storage worker temporarily unavailable");
-                            }
-                        }
-                        signal = tokio::signal::ctrl_c() => {
-                            signal?;
-                            return Ok(());
-                        }
-                    }
-                    HEARTBEAT_INTERVAL
-                }
-                Ok(None) => return Err("Storage credential rejected; pair again".into()),
-                Err(_) => {
-                    if online {
-                        eprintln!("Storage node disconnected; reconnecting");
-                    }
-                    online = false;
-                    let wait = delay;
-                    delay = (delay * 2).min(Duration::from_secs(30));
-                    wait
-                }
-            };
-            tokio::select! {
-                () = tokio::time::sleep(wait) => {},
-                signal = tokio::signal::ctrl_c() => {
-                    signal?;
-                    return Ok(());
-                }
-            }
-        }
     }
 }
 

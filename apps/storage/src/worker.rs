@@ -5,7 +5,8 @@ mod fallback;
 mod media;
 mod sources;
 
-use std::time::Duration;
+use std::{future::Future, sync::Arc, time::Duration};
+use tokio::sync::OwnedSemaphorePermit;
 
 use reqwest::Client;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -151,10 +152,9 @@ impl Storage {
         credentials: &Credentials,
         policy: &Policy,
         cursor: &mut usize,
+        writer: &Arc<OwnedSemaphorePermit>,
     ) -> Result<()> {
-        let Ok(_writer) = self.write_slot.try_acquire() else {
-            return Ok(());
-        };
+        // The media lane holds write_slot across housekeeping and acquisition.
         let kinds = ["resolve", "audio", "artwork"];
         for _ in 0..kinds.len() {
             let kind = kinds[*cursor % kinds.len()];
@@ -201,7 +201,7 @@ impl Storage {
                 return Ok(());
             }
             let acquisition = async {
-                let acquired = sources::acquire(self, &target, acquisition_budget).await?;
+                let acquired = sources::acquire(self, &target, acquisition_budget, writer).await?;
                 let mut placement = target.placement.clone();
                 let images = if artwork {
                     Vec::new()
@@ -210,20 +210,10 @@ impl Storage {
                 };
                 Ok::<_, Failure>((acquired, placement, images))
             };
-            tokio::pin!(acquisition);
-            let acquired = loop {
-                tokio::select! {
-                    result = &mut acquisition => break result,
-                    () = tokio::time::sleep(Duration::from_secs(15)) => {
-                        let current = self.heartbeat(client, credentials).await?
-                            .ok_or(Failure::Cancelled)?;
-                        if current.revision != policy.revision {
-                            return Err(Failure::Cancelled.into());
-                        }
-                        let _: Value = post(client, credentials, "renew", &lease).await?;
-                    }
-                }
-            };
+            let acquired = renew_during(acquisition, || {
+                post::<Value>(client, credentials, "renew", &lease)
+            })
+            .await?;
             let (acquired, placement, images) = match acquired {
                 Ok(acquired) => acquired,
                 Err(error) => {
@@ -234,15 +224,17 @@ impl Storage {
             // Recheck policy and lease before persisting and publishing.
             let _: Value = post(client, credentials, "renew", &lease).await?;
             let kind = if artwork { Kind::Artwork } else { Kind::Audio };
-            if let Err(error) = self
-                .persist_acquired(
-                    kind,
-                    &target,
-                    &placement,
-                    &acquired,
-                    policy.disk_budget_bytes,
-                )
-                .await
+            let persist = self.persist_acquired(
+                kind,
+                &target,
+                &placement,
+                &acquired,
+                policy.disk_budget_bytes,
+            );
+            if let Err(error) = renew_during(persist, || {
+                post::<Value>(client, credentials, "renew", &lease)
+            })
+            .await?
             {
                 report_job_failure(client, credentials, &lease, &job, &target, error).await?;
                 return Ok(());
@@ -271,6 +263,21 @@ impl Storage {
             return Ok(());
         }
         Ok(())
+    }
+}
+
+// Lease renewals are fenced job operations, not node heartbeats. Dropping
+// the work on renewal failure prevents stale persistence/publication.
+async fn renew_during<T, F: Future<Output = Result<Value>>>(
+    work: impl Future<Output = T>,
+    mut renew: impl FnMut() -> F,
+) -> Result<T> {
+    tokio::pin!(work);
+    loop {
+        tokio::select! {
+            result = &mut work => return Ok(result),
+            () = tokio::time::sleep(Duration::from_secs(15)) => { renew().await?; }
+        }
     }
 }
 
@@ -316,4 +323,38 @@ async fn report_failure(
         }),
     )
     .await
+}
+
+#[cfg(test)]
+mod lease_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[tokio::test(start_paused = true)]
+    async fn renews_while_slow_then_stops_before_expired_work_can_publish() {
+        let attempts = Cell::new(0);
+        let published = Cell::new(false);
+        let result = renew_during(
+            async {
+                tokio::time::sleep(Duration::from_secs(50)).await;
+                published.set(true);
+            },
+            || {
+                let next = attempts.get() + 1;
+                attempts.set(next);
+                std::future::ready(if next == 2 {
+                    Err(Failure::Cancelled.into())
+                } else {
+                    Ok(Value::Null)
+                })
+            },
+        )
+        .await;
+        assert_eq!(attempts.get(), 2);
+        assert_eq!(
+            Failure::classify(result.unwrap_err().as_ref()),
+            Failure::Cancelled
+        );
+        assert!(!published.get());
+    }
 }
