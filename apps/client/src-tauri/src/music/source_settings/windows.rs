@@ -59,7 +59,7 @@ struct CheckResult {
     checked_at_unix_seconds: u64,
 }
 
-fn token(scope: &ProfileScope) -> Uuid {
+pub(super) fn token(scope: &ProfileScope) -> Uuid {
     let scope_id = Uuid::new_v5(
         &Uuid::NAMESPACE_OID,
         scope.path.as_os_str().as_encoded_bytes(),
@@ -68,6 +68,7 @@ fn token(scope: &ProfileScope) -> Uuid {
 }
 
 pub(in crate::music) fn register_profile(scope: &ProfileScope) {
+    super::statistics::select(scope);
     if let Ok(mut state) = STATE.lock() {
         state.select(token(scope));
     }
@@ -104,6 +105,7 @@ pub(super) async fn read(auth: &AuthClient) -> Result<Value, &'static str> {
     let _lease = hold_profile_scope(auth, &scope)
         .await
         .map_err(|_| "SOURCE_SETTINGS_PROFILE")?;
+    super::statistics::select(&scope);
     let id = token(&scope);
     let mut state = STATE.lock().map_err(|_| "SOURCE_SETTINGS_IO")?;
     state.select(id);
@@ -133,6 +135,14 @@ pub(super) async fn read(auth: &AuthClient) -> Result<Value, &'static str> {
         "providers": providers,
         "observed_domains": observed_domains(),
     }))
+}
+
+pub(super) async fn statistics(auth: &AuthClient, expected: &str) -> Result<Value, &'static str> {
+    let scope = checked_scope(auth, Some(expected)).await?;
+    let mut database = crate::library::profile_db::open_database(&scope.path)
+        .await
+        .map_err(|_| "SOURCE_SETTINGS_IO")?;
+    super::statistics::snapshot(auth, &mut database, &scope).await
 }
 
 pub(super) async fn save(
@@ -183,7 +193,26 @@ pub(super) async fn probe(
 ) -> Result<Value, &'static str> {
     let scope = checked_scope(auth, Some(expected)).await?;
     let policy = provider_policy::load(&scope).await;
-    let host = check_host(provider, &policy)?;
+    let started = Instant::now();
+    let operation = uuid::Uuid::new_v4();
+    let host = match check_host(provider, &policy) {
+        Ok(host) => host,
+        Err(error) => {
+            super::statistics::record(
+                &scope,
+                operation,
+                provider,
+                super::statistics::Operation::Check,
+                if error == "SOURCE_SETTINGS_DISABLED" {
+                    super::statistics::Outcome::Disabled
+                } else {
+                    super::statistics::Outcome::Unsupported
+                },
+                started,
+            );
+            return Err(error);
+        }
+    };
     let _single = PROBE_LANE
         .try_acquire()
         .map_err(|_| "SOURCE_SETTINGS_COOLDOWN")?;
@@ -231,6 +260,21 @@ pub(super) async fn probe(
         let mut state = STATE.lock().map_err(|_| "SOURCE_SETTINGS_IO")?;
         state.select(id);
         state.checks.insert(provider, result);
+        use super::statistics::{record, Operation, Outcome};
+        record(
+            &scope,
+            operation,
+            provider,
+            Operation::Check,
+            match result.state {
+                Reachability::Reachable => Outcome::Success,
+                Reachability::Timeout => Outcome::Timeout,
+                Reachability::RateLimited => Outcome::RateLimited,
+                Reachability::AccessDenied => Outcome::Authentication,
+                _ => Outcome::Unavailable,
+            },
+            started,
+        );
     }
     let snapshot = read(auth).await?;
     if snapshot["scope_token"] != id.to_string() {

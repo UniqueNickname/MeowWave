@@ -103,7 +103,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
             };
             let existing: bool = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM catalog_external_ids
-                 WHERE entity_kind = 'release' AND external_id = ?)",
+                 WHERE provider='musicbrainz' AND entity_kind='release' AND external_id=? AND verified=1)",
             )
             .bind(edition.to_string())
             .fetch_one(&catalog.database)
@@ -124,6 +124,26 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
                     break;
                 }
             };
+            // The search result names a lead, not permission to attach an
+            // unrelated edition. The fetched authority must credit this artist.
+            if !release
+                .artist_credit
+                .iter()
+                .any(|credit| credit.artist.id == artist)
+                && !release
+                    .media
+                    .iter()
+                    .flat_map(|disc| &disc.tracks)
+                    .any(|track| {
+                        track
+                            .artist_credit
+                            .iter()
+                            .chain(&track.recording.artist_credit)
+                            .any(|credit| credit.artist.id == artist)
+                    })
+            {
+                continue;
+            }
             let mut release = release;
             let Some(group) = release
                 .release_group
@@ -142,16 +162,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
             group.first_release_date = Some(first.clone());
             let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
             match release_import::import(&mut tx, &release).await {
-                Ok(_) => {
-                    sqlx::query(
-                        "UPDATE release_groups SET first_date = ?1, date_precision = 'day'
-                         WHERE id = (SELECT release_group_id FROM catalog_external_ids
-                             WHERE provider = 'musicbrainz' AND entity_kind = 'release_group' AND external_id = ?2)
-                           AND (first_date IS NULL OR first_date > ?1)",
-                    )
-                    .bind(first).bind(result.group.id.to_string()).execute(&mut *tx).await?;
-                    tx.commit().await?;
-                }
+                Ok(_) => tx.commit().await?,
                 Err(AuthFailure::Validation) => tx.rollback().await?,
                 Err(error) => return Err(error),
             }
@@ -200,26 +211,4 @@ fn choose_edition(result: &ReleaseGroupResult, from: Date, today: Date) -> Optio
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn prefers_an_official_original_edition() {
-        let group = serde_json::from_value(serde_json::json!({
-            "id": Uuid::new_v4(), "title": "Original", "primary-type": "EP",
-            "first-release-date": "2026-12-11",
-            "releases": [
-                {"id": Uuid::new_v4(), "date": "2026-12-11", "status": "Bootleg"},
-                {"id": Uuid::new_v4(), "date": "2026-12-12", "status": "Official"},
-                {"id": Uuid::nil(), "date": "2026-12-11", "status": "Official"}
-            ],
-        }))
-        .unwrap();
-        let from = "2026-12-06".parse().unwrap();
-        let today = "2026-12-12".parse().unwrap();
-        assert_eq!(
-            choose_edition(&group, from, today),
-            Some(("2026-12-11".into(), Uuid::nil()))
-        );
-    }
-}
+mod tests;

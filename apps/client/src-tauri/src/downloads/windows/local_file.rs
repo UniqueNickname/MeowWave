@@ -23,6 +23,7 @@ pub(super) fn begin_job(
     ignore_duration: bool,
 ) -> Result<super::JobRun, AudioError> {
     let job = Arc::new(Job {
+        statistics_id: uuid::Uuid::new_v4(),
         scope,
         byte_budget,
         automatic,

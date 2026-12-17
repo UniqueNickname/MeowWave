@@ -12,6 +12,8 @@ use crate::{
     metadata::{Artist, ArtistCredit, Recording, Release},
 };
 
+pub(super) mod gaps;
+
 #[derive(Clone, Copy)]
 enum Kind {
     Artist,
@@ -179,6 +181,7 @@ pub(super) async fn recording(
     now: i64,
 ) -> Result<String, AuthFailure> {
     if let Some(id) = existing(db, Kind::Recording, value.id).await? {
+        gaps::recording(db, &id, value, now).await?;
         return Ok(resolve_track(db, &id)
             .await?
             .ok_or(AuthFailure::TrackNotFound)?
@@ -247,9 +250,6 @@ pub(super) async fn import(
     db: &mut SqliteConnection,
     value: &Release,
 ) -> Result<Uuid, AuthFailure> {
-    if let Some(id) = existing(db, Kind::Release, value.id).await? {
-        return Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable);
-    }
     label(&value.title)?;
     validate_credits(&value.artist_credit)?;
     let group = value
@@ -286,7 +286,12 @@ pub(super) async fn import(
         }
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    if let Some(id) = existing(db, Kind::Release, value.id).await? {
+        gaps::release(db, &id, value, now).await?;
+        return Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable);
+    }
     let group_id = if let Some(id) = existing(db, Kind::Group, group.id).await? {
+        gaps::group_date(db, &id, group.first_release_date.as_deref(), now).await?;
         id
     } else {
         let id = Uuid::new_v4().to_string();
@@ -330,10 +335,23 @@ pub(super) async fn import(
     .await?;
     identify(db, Kind::Release, value.id, &key).await?;
     evidence(db, Kind::Release, &key, "metadata", json!({"mbid":value.id,"title":value.title,"date":value.date,"credits":value.artist_credit}), now).await?;
-    for (position, credit) in (1_i64..).zip(&value.artist_credit) {
+    write_release_credits(db, &key, &value.artist_credit, now).await?;
+    write_tracks(db, &key, value, now).await?;
+    super::release_sync::publish(db, &key, now).await?;
+    publish_placements(db, &key, now).await?;
+    Ok(id)
+}
+
+async fn write_release_credits(
+    db: &mut SqliteConnection,
+    id: &str,
+    credits: &[ArtistCredit],
+    now: i64,
+) -> Result<(), AuthFailure> {
+    for (position, credit) in (1_i64..).zip(credits) {
         let artist_id = artist(db, &credit.artist, now).await?;
         sqlx::query("INSERT INTO release_credits VALUES (?,?,?,?,?)")
-            .bind(&key)
+            .bind(id)
             .bind(position)
             .bind(artist_id)
             .bind(&credit.name)
@@ -341,18 +359,27 @@ pub(super) async fn import(
             .execute(&mut *db)
             .await?;
     }
+    Ok(())
+}
+
+async fn write_tracks(
+    db: &mut SqliteConnection,
+    id: &str,
+    value: &Release,
+    now: i64,
+) -> Result<(), AuthFailure> {
     for medium in &value.media {
         for track in &medium.tracks {
             let recording_id = recording(db, &track.recording, &track.artist_credit, now).await?;
             sqlx::query("INSERT INTO release_tracks VALUES (?,?,?,?)")
-                .bind(&key)
+                .bind(id)
                 .bind(i64::from(medium.position))
                 .bind(i64::from(track.position))
                 .bind(recording_id)
                 .execute(&mut *db)
                 .await?;
             sqlx::query("INSERT INTO release_track_metadata VALUES (?,?,?,?,?,?)")
-                .bind(&key)
+                .bind(id)
                 .bind(i64::from(medium.position))
                 .bind(i64::from(track.position))
                 .bind(track.id.to_string())
@@ -362,16 +389,23 @@ pub(super) async fn import(
                 .await?;
         }
     }
-    super::release_sync::publish(db, &key, now).await?;
+    Ok(())
+}
+
+async fn publish_placements(
+    db: &mut SqliteConnection,
+    id: &str,
+    now: i64,
+) -> Result<(), AuthFailure> {
     let recordings: Vec<String> =
         sqlx::query_scalar("SELECT DISTINCT recording_id FROM release_tracks WHERE release_id=?")
-            .bind(&key)
+            .bind(id)
             .fetch_all(&mut *db)
             .await?;
     for recording in recordings {
         super::projection::publish_update(db, &recording, now).await?;
     }
-    Ok(id)
+    Ok(())
 }
 
 #[cfg(test)]
