@@ -114,6 +114,7 @@ describe('metadata-first discovery', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_discovery') return catalog
       if (command === 'discovery_artwork') return thumbnail
+      if (command === 'music_source_settings') return { policy: { playback: {}, download: { soundcloud: { enabled: true, priority: 0 } } } }
       if (command === 'search_music') {
         const { provider } = args as { provider: string }
         if (provider === 'soundcloud') return [
@@ -151,7 +152,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#player-download')?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>('#player-download')!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({
-      provider: 'youtube', externalId: 'abcdefghijk', action: 'download', metadata: expect.objectContaining({ album: album.title }),
+      provider: 'soundcloud', externalId: '101', action: 'download', metadata: expect.objectContaining({ album: album.title }),
     })))
   })
 

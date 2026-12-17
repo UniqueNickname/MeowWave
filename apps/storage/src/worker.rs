@@ -3,6 +3,7 @@ mod artwork;
 pub(crate) mod failure;
 mod fallback;
 mod media;
+mod source_statistics;
 mod sources;
 
 use std::{future::Future, sync::Arc, time::Duration};
@@ -215,8 +216,11 @@ impl Storage {
                 .await?;
                 return Ok(());
             }
+            let mut samples = source_statistics::Samples::default();
             let acquisition = async {
-                let acquired = sources::acquire(self, &target, acquisition_budget, writer).await?;
+                let acquired =
+                    sources::acquire(self, &target, acquisition_budget, writer, &mut samples)
+                        .await?;
                 let mut placement = target.placement.clone();
                 let images = if artwork {
                     Vec::new()
@@ -232,6 +236,7 @@ impl Storage {
             let (acquired, placement, images) = match acquired {
                 Ok(acquired) => acquired,
                 Err(error) => {
+                    samples.report(client, credentials, &lease).await;
                     report_job_failure(client, credentials, &lease, &job, &target, error).await?;
                     return Ok(());
                 }
@@ -251,9 +256,12 @@ impl Storage {
             })
             .await?
             {
+                samples.invalidate_success();
+                samples.report(client, credentials, &lease).await;
                 report_job_failure(client, credentials, &lease, &job, &target, error).await?;
                 return Ok(());
             }
+            samples.report(client, credentials, &lease).await;
             let payload = json!({
                 "lease": lease,
                 "digest": acquired.digest,
