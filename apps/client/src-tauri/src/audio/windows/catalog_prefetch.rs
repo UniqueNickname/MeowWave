@@ -1,9 +1,10 @@
 //! Sequential source-only preparation. Never send a native playback request.
+use crate::library::local_profile::profile_scope;
 use meowwave_native_music::source_resolution::{find_source_with_plan, SearchPlan, SearchPolicy};
 
 use super::{AudioError, AudioService, AuthClient, Uuid};
-use crate::auth::catalog::{
-    external::{load_playback_sources, profile_scope, SourceInput},
+use crate::library::catalog::{
+    external::{load_playback_sources, SourceInput},
     prefetched_sources, storage, verified_sources,
 };
 
@@ -33,7 +34,7 @@ pub(in crate::audio) async fn prefetch_catalog_source(
             return Ok(false);
         }
         let mut profile =
-            crate::auth::local_audio::LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+            crate::library::local_audio::LocalAudioProfile::open(auth, Some(&scope.path)).await?;
         if profile.device != scope.device {
             return Ok(false);
         }
@@ -109,7 +110,7 @@ pub(in crate::audio) async fn prefetch_catalog_source(
         target.title.clone(),
         target.duration_ms,
     );
-    let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
+    let aliases = crate::library::catalog::metadata::playback_aliases(auth, &target)
         .await
         .unwrap_or_default();
     if !current() || profile_scope(auth).await.ok().as_ref() != Some(&scope) {

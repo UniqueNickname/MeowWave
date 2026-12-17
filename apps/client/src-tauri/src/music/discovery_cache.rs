@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::auth::catalog::external::ProfileScope;
+use crate::library::local_profile::ProfileScope;
 
 use super::{ExternalTrack, MusicProvider, MusicSearchProvider};
 

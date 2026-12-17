@@ -1,8 +1,7 @@
 use super::*;
 use crate::audio::journal::SourceRef;
-use crate::auth::catalog::external::{
-    hold_profile_scope, profile_scope, ProfileScope, ResolvedSource, SourceInput,
-};
+use crate::library::catalog::external::{ResolvedSource, SourceInput};
+use crate::library::local_profile::{hold_profile_scope, profile_scope, ProfileScope};
 use tauri::{AppHandle, Manager};
 
 // Save the verified identity before returning to the UI. The existing durable
@@ -14,7 +13,7 @@ pub(super) async fn remember_playable(
     observed: Option<u64>,
     app: Option<&AppHandle>,
 ) {
-    use crate::auth::catalog::verified_sources;
+    use crate::library::catalog::verified_sources;
     if let Err(error) = verified_sources::remember(auth, &resolved, observed).await {
         eprintln!("meowwave: could not remember playable source: {error:?}");
         return;
@@ -68,7 +67,7 @@ pub(in crate::audio) async fn open_external(
             .and_then(Option::as_ref)
             .filter(|snapshot| snapshot.error.is_none())
         {
-            let _ = crate::auth::catalog::observations::enqueue(
+            let _ = crate::library::catalog::observations::enqueue(
                 auth,
                 &scope,
                 provider,
@@ -155,7 +154,7 @@ pub(super) async fn open_provider_audio(
     // Never wait for a metadata network request before opening audio.
     // Unknown sources journal locally until their canonical ID is confirmed.
     if recording.is_some() {
-        crate::auth::sync_snapshot::open_database(&scope.path)
+        crate::library::profile_db::open_database(&scope.path)
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
     }

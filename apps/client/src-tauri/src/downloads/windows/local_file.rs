@@ -8,7 +8,7 @@ use std::{
 use tauri::{AppHandle, Manager};
 
 use super::*;
-use crate::auth::catalog::file_import::{self, FileRecording};
+use crate::library::catalog::file_import::{self, FileRecording};
 
 mod review_audio;
 mod vk_audio;
@@ -55,9 +55,13 @@ pub(in crate::downloads) async fn enqueue(
     let Some(path) = pick(app).await? else {
         return Ok(None);
     };
-    let operation =
-        crate::auth::local_audio::local_file_queue::enqueue(auth, &original_scope, request, &path)
-            .await?;
+    let operation = crate::library::local_audio::local_file_queue::enqueue(
+        auth,
+        &original_scope,
+        request,
+        &path,
+    )
+    .await?;
     Ok(Some(operation))
 }
 
@@ -71,14 +75,14 @@ pub(in crate::downloads) async fn enqueue_vk(
     }
     let scope = scope(auth).await?;
     vk_audio::api_key()?;
-    crate::auth::local_audio::local_file_queue::enqueue_vk(auth, &scope, request, id).await
+    crate::library::local_audio::local_file_queue::enqueue_vk(auth, &scope, request, id).await
 }
 
 pub(super) async fn process_next(
     service: &DownloadService,
     auth: &AuthClient,
 ) -> Result<bool, AudioError> {
-    use crate::auth::local_audio::local_file_queue;
+    use crate::library::local_audio::local_file_queue;
     let Ok(_lease) = service.maintenance.try_lock() else {
         return Ok(true);
     };
@@ -115,7 +119,7 @@ pub(super) async fn process_next(
             let directory = profile.managed_directory()?;
             fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
             let budget =
-                crate::auth::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2;
+                crate::library::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2;
             (directory, budget)
         };
         let job = begin_job(service, scope.clone(), target.id, budget, false, false)?;
@@ -161,7 +165,7 @@ async fn pick(app: &AppHandle) -> Result<Option<PathBuf>, AudioError> {
                 .hwnd()
                 .map_err(|_| AudioError::AudioUnavailable)
                 .and_then(|handle| {
-                    crate::auth::collection_files::pick_file(
+                    crate::library::collection_files::pick_file(
                         handle,
                         "Audio files\0*.m4a;*.mp3;*.flac;*.wav\0\0",
                     )

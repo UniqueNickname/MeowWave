@@ -6,7 +6,7 @@ use tauri::Manager;
 use tauri::State;
 use tokio::sync::{Mutex, Semaphore};
 
-use crate::auth::{catalog::external::profile_scope, AuthClient};
+use crate::{auth::AuthClient, library::local_profile::profile_scope};
 
 mod discovery_cache;
 

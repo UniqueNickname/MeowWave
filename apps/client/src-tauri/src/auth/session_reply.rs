@@ -5,7 +5,7 @@ use zeroize::Zeroizing;
 use super::{api::valid_token, AuthError, OfflineAccess, Session, SessionReply};
 
 impl SessionReply {
-    pub(super) fn into_session(
+    pub(crate) fn into_session(
         self,
         origin: Url,
         device: Uuid,

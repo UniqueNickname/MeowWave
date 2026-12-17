@@ -35,7 +35,7 @@
 
 ## Состояние реализации
 
-Серверные model/claims и продление/завершение аренды реализованы в [embedding_analysis](../apps/server/src/catalog/embedding_analysis.rs); срок аренды 90 секунд, fence защищает от устаревшего завершения. [Windows worker](../apps/client/src-tauri/src/auth/local_audio/analysis.rs) выбирает готовые локальные файлы, сверяет пакет и digest, хранит состояние в локальной БД и ограничивает время выполнения 300 секундами. Проверки [аренды](../apps/server/tests/catalog_embeddings/leases.rs) и [runtime](../apps/client/src-tauri/src/auth/local_audio/analysis/runtime.rs) существуют; установка конкретного пакета, фактическое выполнение на устройстве, измерение качества и ресурсов остаются критериями AC-27. Android runtime не реализован.
+Серверные model/claims и продление/завершение аренды реализованы в [embedding_analysis](../apps/server/src/catalog/embedding_analysis.rs); срок аренды 90 секунд, fence защищает от устаревшего завершения. [Windows worker](../apps/client/src-tauri/src/library/local_audio/analysis.rs) выбирает готовые локальные файлы, сверяет пакет и digest, хранит состояние в локальной БД и ограничивает время выполнения 300 секундами. Проверки [аренды](../apps/server/tests/catalog_embeddings/leases.rs) и [runtime](../apps/client/src-tauri/src/library/local_audio/analysis/runtime.rs) существуют; установка конкретного пакета, фактическое выполнение на устройстве, измерение качества и ресурсов остаются критериями AC-27. Android runtime не реализован.
 
 Проверка SHA-256 исходного аудио не ограничена 40 МиБ. Ограничения пакета модели, памяти процесса и времени inference не изменяются; исходное аудио не перекодируется.
 

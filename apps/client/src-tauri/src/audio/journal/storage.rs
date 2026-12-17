@@ -20,7 +20,7 @@ pub(super) async fn save(target: &Target, event: &Event) -> Result<(), ()> {
     if let Some(source) = &target.source {
         // First audible event is also a durable observation. This recovers
         // from a transient failure to enqueue immediately after native open.
-        crate::auth::catalog::observations::insert(
+        crate::library::catalog::observations::insert(
             &mut tx,
             target.device,
             source.provider,
