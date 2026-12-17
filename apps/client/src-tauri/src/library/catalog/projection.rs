@@ -45,7 +45,7 @@ pub(super) async fn attach(
     Ok(())
 }
 
-async fn read_hints(
+pub(crate) async fn read_hints(
     db: &mut SqliteConnection,
     device: Uuid,
     ids: &[Uuid],
@@ -177,19 +177,48 @@ async fn read_batch_with_state(
     .map_err(|_| AuthError::SyncStorageUnavailable)?;
     let mut result = HashMap::new();
     for (requested, payload) in rows {
-        let recording: Recording =
-            serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;
-        result.insert(requested, CatalogEntry::from(recording));
-    }
-    for id in ids {
-        let id = id.to_string();
-        if result.contains_key(&id) {
-            continue;
+        match serde_json::from_str::<Recording>(&payload) {
+            Ok(recording) => {
+                result.insert(requested, CatalogEntry::from(recording));
+            }
+            // The download list can still display an old/corrupt catalog
+            // entry using its managed payload, observation or on-disk title.
+            Err(_) if !include_state => {}
+            Err(_) => return Err(AuthError::SyncStorageUnavailable),
         }
-        if let Some(payload) = observation_recording(db, device, &id).await? {
-            let recording: Recording =
-                serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;
-            result.insert(id, CatalogEntry::from(recording));
+    }
+    let missing: Vec<_> = ids
+        .iter()
+        .map(Uuid::to_string)
+        .filter(|id| !result.contains_key(id))
+        .collect();
+    if !missing.is_empty() {
+        let fallback: Vec<(String, String)> = sqlx::query_as(
+            "WITH requested(id) AS (SELECT value FROM json_each(?2)),
+             candidates AS (
+               SELECT r.id, coalesce(
+                 (SELECT catalog_payload FROM managed_audio WHERE recording_id=r.id),
+                 (SELECT json_object('id',recording_id,'title',json_extract(payload,'$.title'),
+                     'artists',json('[]'),'version_kind','unknown',
+                     'duration_ms',coalesce(observed_duration_ms,json_extract(payload,'$.duration_ms')))
+                  FROM provider_observations WHERE device_id=?1 AND recording_id=r.id
+                  ORDER BY operation_id LIMIT 1)) AS payload
+               FROM requested r
+             ) SELECT id,payload FROM candidates WHERE payload IS NOT NULL",
+        )
+        .bind(device.to_string())
+        .bind(json!(missing).to_string())
+        .fetch_all(&mut *db)
+        .await
+        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        for (id, payload) in fallback {
+            match serde_json::from_str::<Recording>(&payload) {
+                Ok(recording) => {
+                    result.insert(id, CatalogEntry::from(recording));
+                }
+                Err(_) if !include_state => {}
+                Err(_) => return Err(AuthError::SyncStorageUnavailable),
+            }
         }
     }
     let (keys, mut entries): (Vec<_>, Vec<_>) = result.into_iter().unzip();
@@ -207,6 +236,23 @@ async fn read_batch_with_state(
             _ => None,
         })
         .collect())
+}
+
+/// Bounded presentation read without personal state or extra per-track IPC.
+#[cfg(windows)]
+pub(crate) async fn read_display_batch(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    ids: &[Uuid],
+) -> Result<HashMap<String, Value>, AuthError> {
+    read_batch_with_state(db, device, ids, false)
+        .await
+        .map(|records| {
+            records
+                .into_iter()
+                .filter_map(|(id, record)| Some((id, serde_json::to_value(record).ok()?)))
+                .collect()
+        })
 }
 
 /// Return the same hydrated presentation to native downloads and artwork.

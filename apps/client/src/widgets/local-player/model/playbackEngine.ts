@@ -2,11 +2,11 @@ import type { AudioAction, AudioSnapshot, PlatformAdapter } from '../../../share
 import { createPlatformAdapter, openManagedAudio } from '../../../shared/platform'
 import { createPlaybackStop, openPlaybackAudio } from './openPlaybackAudio'
 
-/** Native transport contract: snapshots include track generation, state and consumed media commands. */
+/** Native transport contract: snapshots include track generation, state and replayable media commands. */
 export interface PlaybackEngine {
   available: () => Promise<boolean>
   control: (action: AudioAction) => Promise<AudioSnapshot>
-  stop: () => Promise<AudioSnapshot>
+  stop: (mediaFrom?: string) => Promise<AudioSnapshot>
   openRecording: (recordingId?: string) => Promise<AudioSnapshot | null>
   openManaged: typeof openManagedAudio
   openTrack: typeof openPlaybackAudio

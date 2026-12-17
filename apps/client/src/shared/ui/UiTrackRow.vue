@@ -51,15 +51,23 @@ watch(() => props.artwork, () => { failed.value = false })
       </span>
       <div :class="$style.details">
         <strong :title="title"><slot name="title">{{ title }}</slot></strong>
-        <div :class="$style.subtitle" :title="subtitle"><slot name="subtitle">{{ subtitle }}</slot></div>
+        <div :class="$style.subtitle" :title="subtitle">
+          <slot name="subtitle">
+            {{ subtitle }}
+          </slot>
+        </div>
         <slot name="details" />
       </div>
     </div>
     <span v-if="!compact" :class="$style.album" :title="album"><slot name="album">{{ album || '—' }}</slot></span>
     <span v-if="showAdded && !compact" :class="$style.added">{{ addedAt || '—' }}</span>
     <span v-if="!compact" :class="$style.duration">{{ duration || '—' }}</span>
-    <div v-if="$slots.actions" :class="$style.actions"><slot name="actions" /></div>
-    <div v-if="$slots.feedback" :class="$style.feedback"><slot name="feedback" /></div>
+    <div v-if="$slots.actions" :class="$style.actions">
+      <slot name="actions" />
+    </div>
+    <div v-if="$slots.feedback" :class="$style.feedback">
+      <slot name="feedback" />
+    </div>
   </div>
 </template>
 
