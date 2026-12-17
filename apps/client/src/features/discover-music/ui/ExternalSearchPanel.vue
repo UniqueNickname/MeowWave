@@ -10,13 +10,15 @@ import { PlaybackLikeButton, TrackMenuButton, trackMenuTarget } from '../../../e
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { TrackDownloadButton } from '../../manage-downloads'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { discoveryProviders } from '../model/resolveDiscoveryTrack'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 
 const props = defineProps<{ query: string; revision: number; audioBusy: boolean; activeTrackKey?: string; playing?: boolean; downloadItems?: DownloadItem[]; queuedDownloads?: QueuedDownload[]; downloadBusy?: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
 const emit = defineEmits<{ playContext: [tracks: PlaybackTrack[], index: number]; saved: []; removeDownload: [item: DownloadItem]; matches: [recordings: CatalogTrack[]] }>()
+defineSlots<{
+  'track-download': (props: { model: { title: string; downloaded: boolean; downloading?: boolean; disabled?: boolean }; download: () => void }) => unknown
+}>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
 const loading = ref(false)
@@ -316,9 +318,11 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
                   <Heart :size="18" aria-hidden="true" />
                 </UiIconButton>
               </PlaybackLikeButton>
-              <TrackDownloadButton
-                compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"
-                :disabled="downloaded(track) ? audioBusy || downloadBusy : !track.duration_ms" @download="download(track)"
+              <slot
+                name="track-download"
+                :model="{ title: track.title, downloaded: Boolean(downloaded(track)), downloading: pending(track),
+                          disabled: downloaded(track) ? audioBusy || downloadBusy : !track.duration_ms }"
+                :download="() => download(track)"
               />
               <TrackMenuButton :target="trackMenuTarget({ kind: 'external', track })" />
               <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">

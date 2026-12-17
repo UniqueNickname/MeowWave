@@ -110,14 +110,18 @@ async function play(item: ListeningCollection) {
 
 <template>
   <div v-if="full || cards.length || loading" :class="{ [$style.page]: full }" :aria-busy="loading || pending">
-    <p v-if="full && cached">{{ t('catalogCached') }}</p>
+    <p v-if="full && cached">
+      {{ t('catalogCached') }}
+    </p>
     <component
       :is="full ? UiMediaGrid : UiMediaSlider"
       :title="title"
       v-bind="full ? { count: cards.length } : { previousLabel: t('carouselPrevious'), nextLabel: t('carouselNext') }"
     >
       <template v-if="!full && cards.length" #header-actions>
-        <UiButton variant="ghost" @click="$emit('showAll', view)">{{ t('recommendationShowAll') }}</UiButton>
+        <UiButton variant="ghost" @click="$emit('showAll', view)">
+          {{ t('recommendationShowAll') }}
+        </UiButton>
       </template>
       <template v-for="item in cards" :key="`${item.kind}:${item.identity_key ?? item.id}`">
         <CatalogMediaCard
@@ -134,7 +138,9 @@ async function play(item: ListeningCollection) {
           v-else-if="item.kind === 'liked'" :title="t('libraryLikedTracks')" fallback-gradient
           :play-label="canPlay ? t('collectionPlay') : undefined" @open="open(item)" @play="play(item)"
         >
-          <template #fallback><Heart :size="36" aria-hidden="true" /></template>
+          <template #fallback>
+            <Heart :size="36" aria-hidden="true" />
+          </template>
         </UiAlbumCard>
         <RadioStationCard
           v-else-if="item.station" :station="item.station" :enabled="radioEnabled" separate-open
@@ -156,14 +162,22 @@ async function play(item: ListeningCollection) {
           :artwork="playlistArtwork?.(item.id)" :play-label="canPlay ? t('collectionPlay') : undefined"
           @open="open(item)" @play="play(item)"
         >
-          <template #fallback><ListMusic :size="30" aria-hidden="true" /></template>
+          <template #fallback>
+            <ListMusic :size="30" aria-hidden="true" />
+          </template>
         </UiAlbumCard>
       </template>
       <UiSkeleton v-if="loading && !cards.length" shape="square" />
     </component>
-    <p v-if="full && !loading && !failed && !cards.length">{{ t('historyEmptyCollections') }}</p>
-    <UiButton v-if="full && failed" variant="ghost" :disabled="loading" @click="load(true)">{{ t('authRetry') }}</UiButton>
-    <UiButton v-else-if="full && cursor" variant="ghost" :disabled="loading" @click="load()">{{ t('recommendationMore') }}</UiButton>
+    <p v-if="full && !loading && !failed && !cards.length">
+      {{ t('historyEmptyCollections') }}
+    </p>
+    <UiButton v-if="full && failed" variant="ghost" :disabled="loading" @click="load(true)">
+      {{ t('authRetry') }}
+    </UiButton>
+    <UiButton v-else-if="full && cursor" variant="ghost" :disabled="loading" @click="load()">
+      {{ t('recommendationMore') }}
+    </UiButton>
   </div>
 </template>
 

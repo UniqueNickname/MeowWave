@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/graphify-refresh-main.yml'
+      - '.github/scripts/refresh-graphify-main.sh'
       # Refresh after updating the canonical implementation snapshot as well.
       - 'docs/IMPLEMENTATION_PROGRESS.md'
   workflow_dispatch:
@@ -29,23 +30,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/graphify"
           "$RUNNER_TEMP/graphify/bin/python" -m pip install graphifyy==0.9.128
           echo "$RUNNER_TEMP/graphify/bin" >> "$GITHUB_PATH"
-      - name: Refresh graph
-        run: |
-          graphify update .
-          python3 -c 'import json; d=json.load(open("graphify-out/graph.json")); print("Nodes:",len(d["nodes"]),"Edges:",len(d.get("links",d.get("edges",[]))))'
-          git diff --stat -- graphify-out
-      - name: Commit tracked graph artifacts
+      - name: Refresh and publish tracked graph artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          git add -u -- graphify-out
-          if git diff --cached --quiet; then
-            echo "Graph already current"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(graphify): refresh main knowledge graph"
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
+        run: bash .github/scripts/refresh-graphify-main.sh
