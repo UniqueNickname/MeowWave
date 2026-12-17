@@ -23,22 +23,36 @@ export interface DiscoveryDestination { kind: 'discovery'; scope: 'artist' | 're
 export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination | DiscoveryDestination
 export type LocalCatalogView = Exclude<CatalogView, DiscoveryDestination> | { kind: 'saved_albums' }
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
+export type LocalCatalogHit = components['schemas']['LocalCatalogHit']
+export type SnapshotStatus = 'ready' | 'disabled' | 'unavailable'
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
   | { kind: 'artist'; artist: Artist }
   | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string; release_date?: string; discovery_id?: string; discovery_artwork?: string; saved_at?: string } }
 
-interface CatalogPage {
-  items: CatalogEntry[]
+export type CatalogSearchEntry = CatalogEntry | { kind: 'catalog_only'; entry: LocalCatalogHit }
+
+interface CatalogPage<T> {
+  items: T[]
   next_cursor: string | null
   release?: Extract<CatalogEntry, { kind: 'release' }>['release']
   cached: boolean
   likes_pending?: boolean
+  snapshot_status?: SnapshotStatus
 }
 
-export function readCatalogPage(view: LocalCatalogView, cursor: string | null, localOnly = false, signal?: AbortSignal): Promise<CatalogPage> {
+export function readCatalogPage(view: LocalCatalogView, cursor: string | null, localOnly = false, signal?: AbortSignal): Promise<CatalogPage<CatalogEntry>> {
   const request = 'id' in view ? { kind: view.kind, id: view.id } : view
   return invokeCollectionRead('catalog_page', { view: request, cursor, ...(localOnly ? { localOnly } : {}) }, signal)
+}
+
+
+export function readCatalogSearchPage(view: Extract<CatalogView, { kind: 'search' }>, cursor: string | null, localOnly = false, signal?: AbortSignal): Promise<CatalogPage<CatalogSearchEntry>> {
+  return invokeCollectionRead('catalog_page', { view: { ...view, seed: true }, cursor, ...(localOnly ? { localOnly } : {}) }, signal)
+}
+
+export function resolveLocalRecording(externalId: string, intent: 'like' | 'playlist' | 'download' | 'history'): Promise<CatalogTrack> {
+  return invoke('resolve_local_recording', { externalId, intent })
 }
 
 export function readCatalogMetadata(recordingIds: string[]): Promise<Record<string, CatalogTrack>> {
