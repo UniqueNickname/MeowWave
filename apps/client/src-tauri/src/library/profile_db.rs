@@ -38,7 +38,7 @@ pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
         eprintln!("meowwave: profile database connection failed: {error}");
         AuthError::SyncStorageUnavailable
     })?;
-    migration_compat::reconcile_lyrics_version(&mut database)
+    migration_compat::reconcile(&mut database)
         .await
         .map_err(|error| {
             eprintln!("meowwave: profile migration reconciliation failed: {error}");
