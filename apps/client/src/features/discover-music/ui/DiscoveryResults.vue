@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem, MetadataCandidate } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
@@ -13,7 +13,6 @@ import { discoverCatalog } from '../../../shared/platform'
 import { readDiscoveryRecording } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { CollectionDownloadButton, CollectionTrackActions } from '../../manage-downloads'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -51,6 +50,21 @@ const props = defineProps<{
   downloadBusy?: boolean
 }>()
 const emit = defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; more: []; moreMetadata: []; retryMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
+defineSlots<{
+  'artist-actions': () => unknown
+  'album-actions': () => unknown
+  'local-tracks': (props: { play: (index: number) => void }) => unknown
+  'album-download': (props: {
+    model: { title: string; complete: boolean; count: number; total?: number; active?: boolean; downloading: boolean; disabled: boolean }
+    download: () => void
+    cancel: () => void
+  }) => unknown
+  'track-actions': (props: {
+    target: TrackMenuTarget
+    state?: { downloaded: boolean; pending?: boolean; disabled?: boolean }
+    download: () => void
+  }) => unknown
+}>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { artwork } = useDiscoveryArtwork(() => props.result)
 const headerArtwork = computed(() => {
@@ -347,11 +361,11 @@ async function like(track: DiscoveryTrack) {
       :busy="audioBusy || loading || collectionBusy || Boolean(busy)" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')"
     >
       <slot name="album-actions" />
-      <CollectionDownloadButton
-        v-if="sourcePlayback && tracks.length" :title="destination.title" :complete="albumDownloaded" :count="albumDownloadCount" :total="albumTrackTotal"
-        :active="albumDownloads?.active(`discovery-album:${destination.id}`)"
-        :downloading="collectionBusy" :disabled="audioBusy || loading || Boolean(busy)"
-        @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`discovery-album:${destination.id}`)"
+      <slot
+        v-if="sourcePlayback && tracks.length" name="album-download"
+        :model="{ title: destination.title, complete: albumDownloaded, count: albumDownloadCount, total: albumTrackTotal,
+                  active: albumDownloads?.active(`discovery-album:${destination.id}`), downloading: collectionBusy, disabled: audioBusy || loading || Boolean(busy) }"
+        :download="() => albumAction('download')" :cancel="() => albumDownloads?.cancelCollection(`discovery-album:${destination?.id}`)"
       />
     </UiCollectionActions>
     <template v-if="tracks.length || metadataTracks.length || (search && localTracks.length)">
@@ -371,10 +385,10 @@ async function like(track: DiscoveryTrack) {
               <UiIconButton v-if="sourcePlayback" compact :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || savedLike(track.id)?.conflict || (isLiked(track.id) && !savedLike(track.id))" @click="like(track)">
                 <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
               </UiIconButton>
-              <CollectionTrackActions
-                :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })"
-                :download="sourcePlayback ? { downloaded: Boolean(downloaded(track)), pending: pending(track), disabled: Boolean(downloaded(track)) && (audioBusy || downloadBusy) } : undefined"
-                @download="download(track)"
+              <slot
+                name="track-actions" :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })"
+                :state="sourcePlayback ? { downloaded: Boolean(downloaded(track)), pending: pending(track), disabled: Boolean(downloaded(track)) && (audioBusy || downloadBusy) } : undefined"
+                :download="() => download(track)"
               />
             </template>
           </UiTrackRow>
