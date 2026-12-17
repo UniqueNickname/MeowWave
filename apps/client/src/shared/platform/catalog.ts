@@ -1,6 +1,7 @@
 import type { components } from '@meowwave/api-client'
 import type { ExternalTrack } from './music'
 import { isTauri } from '@tauri-apps/api/core'
+import { invokeCollectionRead } from './collectionRead'
 import { invoke } from './invoke'
 
 export type CatalogArtist = Pick<components['schemas']['Artist'], 'id' | 'name' | 'discovery_id' | 'artwork'>
@@ -35,9 +36,9 @@ interface CatalogPage {
   likes_pending?: boolean
 }
 
-export function readCatalogPage(view: LocalCatalogView, cursor: string | null, localOnly = false): Promise<CatalogPage> {
+export function readCatalogPage(view: LocalCatalogView, cursor: string | null, localOnly = false, signal?: AbortSignal): Promise<CatalogPage> {
   const request = 'id' in view ? { kind: view.kind, id: view.id } : view
-  return invoke('catalog_page', { view: request, cursor, ...(localOnly ? { localOnly } : {}) })
+  return invokeCollectionRead('catalog_page', { view: request, cursor, ...(localOnly ? { localOnly } : {}) }, signal)
 }
 
 export function readCatalogMetadata(recordingIds: string[]): Promise<Record<string, CatalogTrack>> {

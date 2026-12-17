@@ -1,5 +1,14 @@
 use super::*;
 
+async fn read_page(
+    state: &AuthClient,
+    view: CatalogView,
+    cursor: Option<&str>,
+) -> Result<CatalogPage<CatalogEntry>, AuthError> {
+    let ticket = state.collection_reads.start(None)?;
+    read_page_cancellable(state, view, cursor, &ticket).await
+}
+
 #[test]
 fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
     use crate::{

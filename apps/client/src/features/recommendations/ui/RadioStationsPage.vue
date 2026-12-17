@@ -54,7 +54,9 @@ void load(true)
     <UiButton v-if="failed || (!homeOnly && cursor)" variant="ghost" :disabled="loading" @click="load(failed && !items.length)">
       {{ t(failed ? 'authRetry' : 'recommendationMore') }}
     </UiButton>
-    <p v-else-if="!loading && !visibleStations.length">{{ t('recommendationEmptyRadio') }}</p>
+    <p v-else-if="!loading && !visibleStations.length">
+      {{ t('recommendationEmptyRadio') }}
+    </p>
   </div>
 </template>
 

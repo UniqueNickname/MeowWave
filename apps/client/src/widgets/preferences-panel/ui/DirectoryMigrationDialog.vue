@@ -52,11 +52,15 @@ function close() {
         </p>
       </template>
       <template v-else>
-        <p role="status">{{ state === 'error' ? error : t(state === 'warning' ? 'autoDownloadMigrationWarningDescription' : 'autoDownloadMigrationDoneDescription') }}</p>
+        <p role="status">
+          {{ state === 'error' ? error : t(state === 'warning' ? 'autoDownloadMigrationWarningDescription' : 'autoDownloadMigrationDoneDescription') }}
+        </p>
         <code>{{ state === 'error' ? source : target }}</code>
         <code v-if="state === 'warning'">{{ source }}</code>
         <div :class="$style.actions">
-          <UiButton id="close-directory-migration" variant="primary" autofocus @click="modal?.dismiss()">{{ t('close') }}</UiButton>
+          <UiButton id="close-directory-migration" variant="primary" autofocus @click="modal?.dismiss()">
+            {{ t('close') }}
+          </UiButton>
         </div>
       </template>
     </div>

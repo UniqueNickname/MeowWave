@@ -12,14 +12,14 @@ import { useI18n } from 'vue-i18n'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
 import { provideDiscoveryCredits, providePlaybackLikes, usePlaybackQueue } from '../../../entities/playback-queue'
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
-import { DownloadsPanel } from '../../../features/manage-downloads'
+import { DownloadsPanel, provideDownloadInventory } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
-import { collectionListeningContext } from '../../../shared/platform'
+import { collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
-import { PlaybackSession } from '../../../widgets/local-player'
+import { LocalPlayer, PlaybackSession } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
@@ -46,17 +46,28 @@ const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refr
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
+const downloadsSupported = ref(false)
+const platform = usePlatformAdapter()
+const inventory = provideDownloadInventory(() => JSON.stringify([session.serverUrl.value, account.id, account.status]))
+let workspaceClosed = false
+onMounted(async () => {
+  const capabilities = await platform.capabilities().catch(() => undefined)
+  if (workspaceClosed || !capabilities?.downloads) return
+  downloadsSupported.value = true
+  inventory.start()
+})
+onUnmounted(() => { workspaceClosed = true })
 const player = shallowRef<PlaybackSessionView>()
 const albumDownloads = provideAlbumDownloadQueue(
   () => JSON.stringify([session.serverUrl.value, account.id, account.status]),
-  () => player.value?.queuedDownloads ?? [],
-  () => player.value?.downloadItems ?? [],
-  () => player.value?.downloading ?? false,
+  () => inventory.queuedDownloads.value,
+  () => inventory.downloadItems.value,
+  () => inventory.downloading.value,
   (recording, manual) => player.value?.completeDownload(recording, manual),
 )
 const albumRows = albumDownloads.rows
 const pendingDownloadIds = computed(() => new Set([
-  ...(player.value?.pendingIds ?? []),
+  ...inventory.pendingIds.value,
   ...albumRows.value.flatMap(row => row.recording_id && row.phase !== 'retry' ? [row.recording_id] : []),
 ]))
 provideDiscoveryCredits()
@@ -218,10 +229,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 </script>
 
 <template>
+  <PlaybackSession
+    v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])"
+    :profile="JSON.stringify([session.serverUrl.value, account.id])" :queue-items="queueItems" :library-revision="libraryRevision"
+    @available="localPlayer = $event" @model="player = $event"
+  />
   <WorkspaceLayout :compact="libraryCompact" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
     <template #topbar>
       <WorkspaceTopbar
-        ref="topbar" v-model="query" :active="account.status === 'active'" :local-player="localPlayer" :section="section" :home-active="route.path === '/'" :library-active="route.path.startsWith('/library/')"
+        ref="topbar" v-model="query" :active="account.status === 'active'" :downloads-supported="downloadsSupported" :section="section" :home-active="route.path === '/'" :library-active="route.path.startsWith('/library/')"
         :can-back="canBack" :can-forward="canForward" :username="account.username" :account-busy="session.busy.value"
         @navigate="$emit('navigate', $event)" @logout="session.logout" @home="openHome" @search="search" @back="navigateHistory(-1)" @forward="navigateHistory(1)"
       />
@@ -258,7 +274,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         v-if="homeVisible" :visible="true" :thematic-only="route.name === 'thematic-list'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
         :username="account.username" :playlist-artwork="libraryPlaylistArtwork"
         :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
-        :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
+        :downloaded="inventory.downloadedIds.value" :active-recording="player?.activeRecordingId" :playing="player?.playing"
         :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
         @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openView" @radio="startRadio"
         @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
@@ -275,7 +291,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <RecommendationCollectionPage
       v-if="recommendationRoute && account.status === 'active'" :id="recommendationRoute.id"
       :key="route.fullPath" :kind="recommendationRoute.kind" :offline="account.network_reauth_required"
-      :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="player?.downloadedIds ?? new Set<string>()" :pending="pendingDownloadIds"
+      :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value" :pending="pendingDownloadIds"
       :active-recording="player?.activeRecordingId" :playing="player?.playing" :like-state="likeState"
       @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
       @open="openCatalog" @download="recording => player?.downloadRecording(recording)" @like="toggleLike"
@@ -286,7 +302,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :key="JSON.stringify([session.serverUrl.value, account.id, account.status, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"
       :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
       :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
-      :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
+      :downloaded-ids="inventory.downloadedIds.value" :pending-ids="pendingDownloadIds" :download-items="inventory.downloadItems.value"
       :like-state="likeState" :like-saving="likeSaving"
       @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, collectionListeningContext('playlist', selectedPlaylist?.id))" @download="recording => player?.downloadRecording(recording)"
       @collection-subtitle="collectionSubtitle = $event" @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist" @open="openCatalog"
@@ -304,20 +320,20 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       v-else-if="(section === 'history' || section === 'frequent') && account.status === 'active'" full
       :view="section === 'history' ? 'collections' : 'frequent'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
       :username="account.username" :playlist-artwork="libraryPlaylistArtwork" :offline="account.network_reauth_required"
-      :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="player?.downloadedIds ?? new Set<string>()"
+      :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value"
       @open="openView" @playlist="openPlaylist" @radio="startRadio" @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
     />
     <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && !hasActiveRadioView(radioStation))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" @open="startRadio" />
     <RadioPage
       v-else-if="section === 'radio'" :station="radioStation"
       :requested-title="radioRoute?.title" :can-start="Boolean(radioRoute && localPlayer && !account.network_reauth_required)"
-      :downloads="player?.downloadItems"
+      :downloads="inventory.downloadItems.value"
       :playing="player?.playing"
       :waiting="Boolean(player?.busy || player?.phase)" @start="radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title, false)"
       @home="openHome" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
     />
     <DownloadsPanel
-      v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"
+      v-else-if="section === 'downloads' && downloadsSupported" :audio-busy="!localPlayer || (player?.busy ?? false)"
       :history-profile="JSON.stringify([session.serverUrl.value, account.id])"
       :album-queue="albumRows" :collections="albumDownloads.collectionRows.value" :discard-album="albumDownloads.discard" :can-retry-youtube="albumDownloads.canRetryYoutube" :retry-youtube="albumDownloads.retryYoutube" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
       :playing="player?.playing" @retry-album="albumDownloads.retry" @cancel-collection="albumDownloads.cancelCollection" @play="item => player?.openManagedTrack(item)"
@@ -342,8 +358,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
       :source-playback="localPlayer"
       :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
-      :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
-      :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
+      :downloaded-ids="inventory.downloadedIds.value" :pending-ids="pendingDownloadIds" :download-items="inventory.downloadItems.value"
+      :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="inventory.queuedDownloads.value"
       :audio-resolving="Boolean(player?.phase)"
       @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
       @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="updateCollectionSubtitle" @collection-artwork="rememberDiscoveryArtwork"
@@ -361,7 +377,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <TrackActionDialog
       v-if="trackMenu.target.value" :key="trackMenu.serial.value" :target="trackMenu.target.value" :mode="trackMenu.mode.value"
       :playlists="playlistCards" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"
-      :download-items="player?.downloadItems ?? []" :radio-enabled="localPlayer && !account.network_reauth_required" :can-manual-download="canManualDownload"
+      :download-items="inventory.downloadItems.value" :radio-enabled="localPlayer && !account.network_reauth_required" :can-manual-download="canManualDownload"
       @close="trackMenu.close"
       @open="trackMenu.navigate" @queue="trackMenu.queue" @playlist="trackMenu.playlist"
       @radio="startTrackRadio" @manual-download="openManualDownload"
@@ -376,7 +392,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :save-failed="saveFailed"
         :local-audio="localPlayer"
         :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"
-        :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems" :download-busy="player?.downloading"
+        :downloaded-ids="inventory.downloadedIds.value" :pending-ids="pendingDownloadIds" :download-items="inventory.downloadItems.value" :download-busy="player?.downloading"
         :like-state="likeState" :like-saving="likeSaving" @like="toggleLike"
         @download="recording => player?.downloadRecording(recording)"
         @close="rightPanel = null" @seek="player?.seekLyrics($event)" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
@@ -390,10 +406,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </div>
     </template>
     <template #player>
-      <PlaybackSession
-        v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
-        :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" :library-revision="libraryRevision" @toggle-like="toggleLike"
-        @toggle-panel="rightPanel = rightPanel === $event ? null : $event" @available="localPlayer = $event" @model="player = $event"
+      <LocalPlayer
+        v-if="player && account.status === 'active'" v-model:expanded="player.expanded"
+        :controller="player.presentation.controller" :downloads="player.presentation.downloads" :panel="rightPanel"
+        :like-state="likeState" :like-saving="likeSaving" :like-error="likeError"
+        @toggle-like="toggleLike" @toggle-panel="rightPanel = rightPanel === $event ? null : $event"
       />
     </template>
   </WorkspaceLayout>
