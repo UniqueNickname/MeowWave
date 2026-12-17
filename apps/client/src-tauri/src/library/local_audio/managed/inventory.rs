@@ -172,7 +172,8 @@ pub(crate) async fn read(
         None
     };
     let token = revision(&mut tx).await?;
-    let list = if known != Some(token.as_str()) || reconcile || preview {
+    let changed = known != Some(token.as_str());
+    let list = if changed || reconcile {
         assets(
             &mut tx,
             if preview && !reconcile {
@@ -185,7 +186,7 @@ pub(crate) async fn read(
     } else {
         Vec::new()
     };
-    let preview_total = if preview && !reconcile {
+    let preview_total = if changed && preview && !reconcile {
         Some(
             sqlx::query_scalar("SELECT count(*) FROM managed_audio")
                 .fetch_one(&mut *tx)
@@ -197,7 +198,7 @@ pub(crate) async fn read(
     };
     let (registry, to_check) = if reconcile {
         (None, list)
-    } else if known != Some(token.as_str()) || preview {
+    } else if changed {
         let registry = display::assemble(&mut tx, scope.device, list, preview).await?;
         (Some(registry), Vec::new())
     } else {

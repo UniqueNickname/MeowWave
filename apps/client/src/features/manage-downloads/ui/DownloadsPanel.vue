@@ -26,7 +26,7 @@ function selectTab(name: typeof tabs[number]) {
   tab.value = name
 }
 const inventory = useProvidedDownloadInventory()
-const { items, status, queuedDownloads: queue, loaded, listComplete, checked, unavailable, error: inventoryError, jobsError } = inventory
+const { items, status, queuedDownloads: queue, loaded, listComplete, availability, error: inventoryError, jobsError } = inventory
 const actionError = ref(false)
 const error = computed(() => inventoryError.value || jobsError.value || actionError.value)
 function trackKeys(row: QueuedDownload) {
@@ -50,7 +50,9 @@ const jobs = computed(() => {
 })
 const history = useDownloadHistory(() => props.historyProfile)
 const visibleItems = computed(() => history.visibleSaved(items.value))
-const pending = computed(() => history.visibleJobs(jobs.value).filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
+const pending = computed(() => history.visibleJobs(jobs.value).filter(item =>
+  (!item.recording_id || item.error || !inventory.downloadedIds.value.has(item.recording_id))
+  && (!item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase))))
 const statusTrack = computed(() => jobs.value.find(item => item.recording_id === status.value?.recording_id)
   ?? items.value.find(item => item.recording_id === status.value?.recording_id))
 const visibleStatus = computed(() => {
@@ -120,11 +122,6 @@ const savedPages = useDownloadPages(visibleItems, inventory.savedPage)
 inventory.priority(() => tab.value === 'audio' ? savedPages.rows.value.map(item => item.recording_id) : [])
 const queuePages = useDownloadPages(pending, inventory.queuePage)
 const collectionsPages = useDownloadPages(computed(() => props.collections ?? []), inventory.collectionsPage)
-function availability(id: string) {
-  if (inventory.downloadedIds.value.has(id)) return 'ready'
-  if (inventory.priorityChecked.value.has(id)) return 'missing'
-  return !checked.value || !unavailable.value ? 'checking' : unavailable.value.has(id) ? 'missing' : 'ready'
-}
 async function cancel() {
   if (!status.value) return
   try {

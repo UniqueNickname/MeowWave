@@ -2,15 +2,15 @@ import type { DownloadItem } from '../../../shared/platform'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { readPriorityDownloadedTracks } from '../../../shared/platform/downloads'
 
-const LIMIT = 64
+export const PRIORITY_DOWNLOAD_LIMIT = 64
 const CHECK_INTERVAL = 30_000
 
 /** Independent of the full-library scan; never assert presence from the registry alone. */
-export function usePriorityDownloadPresence(online: () => boolean) {
+export function usePriorityDownloadPresence(online: () => boolean, onProof: (rows: DownloadItem[], ids: ReadonlySet<string>) => void) {
   const interests = shallowRef(new Map<symbol, string[]>())
   const checked = shallowRef(new Set<string>())
   const available = shallowRef<DownloadItem[]>([])
-  const requested = computed(() => [...new Set([...interests.value.values()].flat())].slice(0, LIMIT))
+  const requested = computed(() => [...new Set([...interests.value.values()].flat())].slice(0, PRIORITY_DOWNLOAD_LIMIT))
   let sequence = 0
   let pending = false
   let busy = false
@@ -37,6 +37,7 @@ export function usePriorityDownloadPresence(online: () => boolean) {
       if (disposed || generation !== sequence || !Array.isArray(snapshot.items)) return
       available.value = snapshot.items.filter(item => expected.has(item.recording_id))
       checked.value = expected
+      onProof(available.value, expected)
     }).catch(() => {
       if (generation !== sequence || disposed) return
       // Keep the full scan as fallback, but do not publish failed reads as proof.
@@ -63,7 +64,7 @@ export function usePriorityDownloadPresence(online: () => boolean) {
 
   function register(ids: () => string[]) {
     const key = Symbol('collection download presence')
-    watch(() => ids().slice(0, LIMIT).join(','), (value) => {
+    watch(() => ids().slice(0, PRIORITY_DOWNLOAD_LIMIT).join(','), (value) => {
       const next = new Map(interests.value)
       if (value) next.set(key, value.split(','))
       else next.delete(key)
