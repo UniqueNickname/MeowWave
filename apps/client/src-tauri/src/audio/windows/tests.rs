@@ -9,7 +9,9 @@ use super::*;
 #[test]
 fn stopping_invalidates_a_file_picker_completion() {
     let mut engine = Engine::new();
-    engine.handle(Request::Control(Action::Stop)).unwrap();
+    engine
+        .handle(Request::Control(Action::Stop { media_from: None }))
+        .unwrap();
     let opened = engine
         .handle(Request::Open {
             path: vec![],
@@ -27,8 +29,14 @@ fn stopping_invalidates_a_file_picker_completion() {
 fn a_new_selection_invalidates_an_older_external_open() {
     tauri::async_runtime::block_on(async {
         let service = AudioService::new().unwrap();
-        let first = service.control(Action::Stop).await.unwrap();
-        let second = service.control(Action::Stop).await.unwrap();
+        let first = service
+            .control(Action::Stop { media_from: None })
+            .await
+            .unwrap();
+        let second = service
+            .control(Action::Stop { media_from: None })
+            .await
+            .unwrap();
         let directory = tempfile::tempdir().unwrap();
         let result = service
             .request(Request::OpenExternal {
@@ -108,7 +116,10 @@ fn winrt_plays_pauses_and_seeks_a_local_wav() {
         audio.control(Action::Play).await.unwrap();
         let deadline = Instant::now() + Duration::from_secs(8);
         loop {
-            let state = audio.control(Action::Snapshot).await.unwrap();
+            let state = audio
+                .control(Action::Snapshot { media_ack: None })
+                .await
+                .unwrap();
             assert!(state.error.is_none(), "{state:?}");
             if state.state == PlaybackState::Playing && state.position_ms > 100 {
                 assert_eq!(state.duration_ms, Some(5000));
@@ -124,7 +135,10 @@ fn winrt_plays_pauses_and_seeks_a_local_wav() {
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(4);
         loop {
-            let state = audio.control(Action::Snapshot).await.unwrap();
+            let state = audio
+                .control(Action::Snapshot { media_ack: None })
+                .await
+                .unwrap();
             if state.state == PlaybackState::Paused && (1900..=2100).contains(&state.position_ms) {
                 assert_eq!(state.volume, 0.0);
                 break;
@@ -133,7 +147,11 @@ fn winrt_plays_pauses_and_seeks_a_local_wav() {
             thread::sleep(Duration::from_millis(40));
         }
         assert_eq!(
-            audio.control(Action::Stop).await.unwrap().state,
+            audio
+                .control(Action::Stop { media_from: None })
+                .await
+                .unwrap()
+                .state,
             PlaybackState::Idle
         );
         let (kind, played_ms, recording): (String, i64, String) = sqlx::query_as(

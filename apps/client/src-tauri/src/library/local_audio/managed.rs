@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use sqlx::Connection;
 
-mod inventory;
+pub(crate) mod inventory;
 mod placement;
 
 use placement::display_name;
@@ -145,120 +145,18 @@ impl LocalAudioProfile<'_> {
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)
     }
 
+    #[cfg(test)]
     pub(crate) async fn managed_list(&mut self) -> Result<Vec<ManagedAudio>, AudioError> {
         let directory = self.managed_directory()?;
-        let assets: Vec<ManagedAudio> = sqlx::query_as(
-            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path
-             FROM managed_audio ORDER BY saved_at DESC, recording_id",
-        )
-        .fetch_all(&mut self.database)
-        .await
-        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let assets = inventory::assets(&mut self.database, -1).await?;
         tauri::async_runtime::spawn_blocking(move || {
             assets
                 .into_iter()
-                .filter(|asset| {
-                    let Ok(path) = asset_path(&directory, &asset.extension, &asset.relative_path)
-                    else {
-                        return false;
-                    };
-                    fs::symlink_metadata(path).is_ok_and(|metadata| {
-                        metadata.is_file()
-                            && metadata.file_attributes() & 0x400 == 0
-                            && metadata.len() == asset.size_bytes as u64
-                    })
-                })
+                .filter(|asset| inventory::present(&directory, asset))
                 .collect()
         })
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)
-    }
-
-    pub(crate) async fn download_display(&mut self, recording: &str) -> DownloadDisplay {
-        use crate::library::catalog::display_metadata;
-        let hint = display_metadata::read(&mut self.database, self.device, recording)
-            .await
-            .ok()
-            .flatten();
-        let current = crate::library::catalog::projection::read_display(
-            &mut self.database,
-            self.device,
-            recording,
-        )
-        .await
-        .unwrap_or_default();
-        let value = |key: &str| current["metadata"][key].as_str().map(str::to_owned);
-        let placement = display_metadata::cached_placement(&mut self.database, recording)
-            .await
-            .ok()
-            .flatten();
-        let title = current["title"]
-            .as_str()
-            .map(str::to_owned)
-            .or_else(|| hint.as_ref().map(|value| value.title.clone()));
-        let names = current["artists"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|artist| artist["name"].as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let artist = (!names.is_empty())
-            .then_some(names)
-            .or_else(|| value("artist_label"))
-            .or_else(|| hint.as_ref().map(|value| value.artist.clone()));
-        let album = value("album_title")
-            .or_else(|| placement.as_ref().map(|(_, title)| title.clone()))
-            .or_else(|| hint.as_ref().and_then(|value| value.album.clone()));
-        let discovery_track_id = value("discovery_id")
-            .or_else(|| hint.as_ref().and_then(|value| value.discovery_id.clone()));
-        let discovery_artist_id = current["artists"][0]["discovery_id"]
-            .as_str()
-            .map(str::to_owned)
-            .or_else(|| value("discovery_artist_id"))
-            .or_else(|| hint.as_ref().and_then(|value| value.artist_id.clone()));
-        let discovery_album_id = value("discovery_album_id");
-        let artist_artwork_url = current["artists"][0]["artwork"]
-            .as_str()
-            .map(str::to_owned)
-            .or_else(|| {
-                hint.as_ref()
-                    .and_then(|value| value.artist_artwork_url.clone())
-            });
-        let artwork_key = value("artwork_url")
-            .or_else(|| value("release_id"))
-            .or_else(|| placement.map(|(id, _)| id))
-            .or_else(|| hint.and_then(|value| value.artwork_url));
-        let recovery_query = if artist.is_none()
-            || album.is_none()
-            || artwork_key.is_none()
-            || discovery_artist_id.is_none()
-            || discovery_album_id.is_none()
-        {
-            display_metadata::recovery_query(&mut self.database, self.device, recording)
-                .await
-                .ok()
-                .flatten()
-        } else {
-            None
-        };
-        let identity_keys =
-            display_metadata::identity_keys(&mut self.database, self.device, recording)
-                .await
-                .unwrap_or_default();
-        DownloadDisplay {
-            identity_keys,
-            discovery_track_id,
-            discovery_artist_id,
-            discovery_album_id,
-            title,
-            artist,
-            version_kind: current["version_kind"].as_str().map(str::to_owned),
-            album,
-            artwork_key,
-            artist_artwork_url,
-            recovery_query,
-        }
     }
 
     pub(crate) async fn verified_managed(

@@ -199,11 +199,17 @@ async function save() {
   <div :class="$style.page">
     <UiSkeleton v-if="loading" />
     <template v-else-if="failed">
-      <p role="alert">{{ t('recommendationLoadError') }}</p>
-      <UiButton variant="ghost" @click="load">{{ t('authRetry') }}</UiButton>
+      <p role="alert">
+        {{ t('recommendationLoadError') }}
+      </p>
+      <UiButton variant="ghost" @click="load">
+        {{ t('authRetry') }}
+      </UiButton>
     </template>
     <template v-else-if="snapshot">
-      <p v-if="cached">{{ t('catalogCached') }}</p>
+      <p v-if="cached">
+        {{ t('catalogCached') }}
+      </p>
       <UiCollectionActions
         :playable="sourcePlayback && (kind === 'weekly_releases' ? releases.length > 0 : playable.length > 0)"
         :busy="busy || preparing" @play="play"
@@ -224,8 +230,12 @@ async function save() {
           <h2>{{ t('recommendationSavePlaylist') }}</h2>
           <UiField id="recommendation-playlist-name" v-model="saveTitle" :label="t('playlistName')" :max-length="200" :disabled="saving || Boolean(operation)" required />
           <div :class="$style.actions">
-            <UiButton type="submit" :disabled="saving || !saveTitle.trim()">{{ t('playlistSave') }}</UiButton>
-            <UiButton variant="ghost" :disabled="saving" @click="closeSave">{{ t('playlistCancel') }}</UiButton>
+            <UiButton type="submit" :disabled="saving || !saveTitle.trim()">
+              {{ t('playlistSave') }}
+            </UiButton>
+            <UiButton variant="ghost" :disabled="saving" @click="closeSave">
+              {{ t('playlistCancel') }}
+            </UiButton>
           </div>
         </form>
       </UiModal>
@@ -233,8 +243,12 @@ async function save() {
         <UiMediaGrid v-if="releases.length" :title="title" :count="releases.length">
           <CatalogMediaCard v-for="release in releases.slice(0, visibleReleases)" :key="release.id" :entry="{ kind: 'release', release }" release-date @open="$emit('open', $event)" />
         </UiMediaGrid>
-        <p v-else>{{ t('recommendationEmptyWeekly') }}</p>
-        <UiButton v-if="visibleReleases < releases.length" variant="ghost" @click="visibleReleases += 50">{{ t('recommendationMore') }}</UiButton>
+        <p v-else>
+          {{ t('recommendationEmptyWeekly') }}
+        </p>
+        <UiButton v-if="visibleReleases < releases.length" variant="ghost" @click="visibleReleases += 50">
+          {{ t('recommendationMore') }}
+        </UiButton>
       </template>
       <RecommendationMix
         v-else-if="recordings.length" :tracks="recordings" :downloaded="downloaded" :pending="pending" :offline="cached" :enabled="sourcePlayback"
@@ -242,7 +256,9 @@ async function save() {
         @play="(tracks, index) => $emit('play', tracks, index, undefined, context)" @open="$emit('open', $event)"
         @download="$emit('download', $event)" @like="$emit('like', $event)"
       />
-      <p v-else>{{ t('recommendationEmptyCollection') }}</p>
+      <p v-else>
+        {{ t('recommendationEmptyCollection') }}
+      </p>
     </template>
   </div>
 </template>
