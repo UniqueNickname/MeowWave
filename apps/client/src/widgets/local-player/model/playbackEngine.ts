@@ -1,5 +1,5 @@
-import type { AudioAction, AudioSnapshot } from '../../../shared/platform'
-import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio } from '../../../shared/platform'
+import type { AudioAction, AudioSnapshot, PlatformAdapter } from '../../../shared/platform'
+import { createPlatformAdapter, openManagedAudio } from '../../../shared/platform'
 import { createPlaybackStop, openPlaybackAudio } from './openPlaybackAudio'
 
 /** Native transport contract: snapshots include track generation, state and consumed media commands. */
@@ -7,17 +7,17 @@ export interface PlaybackEngine {
   available: () => Promise<boolean>
   control: (action: AudioAction) => Promise<AudioSnapshot>
   stop: () => Promise<AudioSnapshot>
-  openRecording: typeof openAudioFile
+  openRecording: (recordingId?: string) => Promise<AudioSnapshot | null>
   openManaged: typeof openManagedAudio
   openTrack: typeof openPlaybackAudio
 }
 
-export function createPlaybackEngine(): PlaybackEngine {
+export function createPlaybackEngine(platform: PlatformAdapter = createPlatformAdapter()): PlaybackEngine {
   return {
-    available: async () => (await getNativeRuntime())?.platform === 'windows',
-    control: controlAudio,
+    available: async () => (await platform.capabilities()).playback,
+    control: async action => (await platform.service('playback')).control(action),
     stop: createPlaybackStop(),
-    openRecording: openAudioFile,
+    openRecording: async id => (await platform.service('playback')).openRecording(id),
     openManaged: openManagedAudio,
     openTrack: openPlaybackAudio,
   }

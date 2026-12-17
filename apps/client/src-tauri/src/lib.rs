@@ -8,10 +8,24 @@ mod lyrics;
 mod music;
 
 #[derive(Serialize)]
+struct RuntimeCapabilities {
+    playback: bool,
+    media_session: bool,
+    managed_storage: bool,
+    storage_access_framework: bool,
+    secure_credentials: bool,
+    notifications: bool,
+    downloads: bool,
+    background_tasks: bool,
+    background_playback: bool,
+}
+
+#[derive(Serialize)]
 struct RuntimeInfo {
     platform: &'static str,
     architecture: &'static str,
     version: &'static str,
+    capabilities: RuntimeCapabilities,
 }
 
 #[tauri::command]
@@ -20,6 +34,17 @@ fn native_runtime() -> RuntimeInfo {
         platform: std::env::consts::OS,
         architecture: std::env::consts::ARCH,
         version: env!("CARGO_PKG_VERSION"),
+        capabilities: RuntimeCapabilities {
+            playback: cfg!(windows),
+            media_session: cfg!(windows),
+            managed_storage: cfg!(windows),
+            storage_access_framework: false,
+            secure_credentials: cfg!(windows),
+            notifications: false,
+            downloads: cfg!(windows),
+            background_tasks: false,
+            background_playback: false,
+        },
     }
 }
 
