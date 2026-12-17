@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, DiscoveryDestination } from '../../../shared/platform'
 import { Heart } from '@lucide/vue'
@@ -7,7 +7,6 @@ import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks, trackMenuTarget } from '../../../entities/playback-queue'
 import { UiIconButton, UiTrackList } from '../../../shared/ui'
-import { CollectionTrackActions } from '../../manage-downloads'
 
 const props = defineProps<{
   tracks: CatalogTrack[]
@@ -23,8 +22,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   play: [tracks: PlaybackTrack[], index: number]
   like: [track: CatalogTrack]
-  download: [track: CatalogTrack]
   open: [destination: CatalogDestination | DiscoveryDestination]
+}>()
+defineSlots<{
+  'track-actions': (props: { track: CatalogTrack; target: TrackMenuTarget; state?: { downloaded: boolean; pending?: boolean; disabled: boolean } }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
@@ -55,10 +56,9 @@ function play(id: string) {
           >
             <Heart :size="18" aria-hidden="true" :fill="likeState(track)?.active ? 'currentColor' : 'none'" />
           </UiIconButton>
-          <CollectionTrackActions
-            :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })"
-            :download="enabled ? { downloaded: downloaded.has(track.id), pending: pending?.has(track.id), disabled: offline && !downloaded.has(track.id) || downloaded.has(track.id) && busy } : undefined"
-            @download="$emit('download', track)"
+          <slot
+            name="track-actions" :track="track" :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })"
+            :state="enabled ? { downloaded: downloaded.has(track.id), pending: pending?.has(track.id), disabled: offline && !downloaded.has(track.id) || downloaded.has(track.id) && busy } : undefined"
           />
         </template>
       </CatalogRow>

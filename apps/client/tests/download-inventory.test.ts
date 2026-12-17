@@ -1,0 +1,141 @@
+import type { DownloadInventorySnapshot, DownloadItem } from '../src/shared/platform/downloads'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { effectScope, ref } from 'vue'
+import { useDownloadInventory } from '../src/features/manage-downloads'
+
+const native = vi.hoisted(() => ({
+  inventory: vi.fn(),
+  status: vi.fn(),
+  queue: vi.fn(),
+  discover: vi.fn(),
+}))
+vi.mock('../src/shared/platform/downloads', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/shared/platform/downloads')>(),
+  readDownloadInventorySnapshot: native.inventory,
+  readDownloadQueue: native.queue,
+}))
+vi.mock('../src/shared/platform', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/shared/platform')>(),
+  readDownloadStatus: native.status,
+  discoverCatalog: native.discover,
+}))
+
+const track: DownloadItem = {
+  title: 'Present song', recording_id: 'present', artist: 'Band', album: 'Album',
+  size_bytes: 1024, duration_ms: 90_000, artwork_key: 'cover',
+  discovery_artist_id: 'artist', discovery_album_id: 'album',
+}
+const later = <T>() => {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => { resolve = done })
+  return { promise, resolve }
+}
+
+function setup() {
+  vi.useFakeTimers()
+  native.inventory.mockReset()
+  native.status.mockReset().mockResolvedValue(null)
+  native.queue.mockReset().mockResolvedValue([{
+    operation_id: 'queued', recording_id: 'pending', title: 'Pending file', phase: 'queued',
+  }])
+  native.discover.mockReset().mockResolvedValue(undefined)
+  const profile = ref('first')
+  const scope = effectScope()
+  const inventory = scope.run(() => useDownloadInventory(() => profile.value))!
+  return { profile, scope, inventory }
+}
+
+afterEach(() => vi.useRealTimers())
+
+describe('profile download inventory', () => {
+  it('publishes queue before the registry and never marks an unchecked row as available', async () => {
+    const { inventory, scope } = setup()
+    const preview = later<DownloadInventorySnapshot>()
+    const registry = later<DownloadInventorySnapshot>()
+    const presence = later<DownloadInventorySnapshot>()
+    native.inventory.mockReturnValueOnce(preview.promise).mockReturnValueOnce(registry.promise).mockReturnValueOnce(presence.promise)
+    try {
+      inventory.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.queuedDownloads.value).toHaveLength(1)
+      expect(inventory.loaded.value).toBe(false)
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(native.inventory).toHaveBeenCalledTimes(1)
+      expect(native.inventory).toHaveBeenLastCalledWith(undefined, false, true)
+      preview.resolve({ revision: 'a', preview_total: 5000, items: [track] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.items.value).toEqual([track])
+      expect(inventory.listComplete.value).toBe(false)
+      expect(inventory.previewTotal.value).toBe(5000)
+      registry.resolve({ revision: 'a', items: [track] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.items.value).toEqual([track])
+      expect(inventory.listComplete.value).toBe(true)
+      expect(inventory.checked.value).toBe(false)
+      expect(inventory.downloadedIds.value.size).toBe(0)
+      expect(native.inventory).toHaveBeenLastCalledWith('a', true)
+
+      presence.resolve({ revision: 'a', unavailable_ids: [] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(true)
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('uses only cheap revision probes while stable, then catches a removed file without retransmitting metadata', async () => {
+    const { inventory, scope } = setup()
+    let onDisk = true
+    native.inventory.mockImplementation(async (known, reconcile) => {
+      if (reconcile) return { revision: 'same', unavailable_ids: onDisk ? [] : [track.recording_id] }
+      return known === 'same' ? { revision: 'same' } : { revision: 'same', items: [track] }
+    })
+    try {
+      inventory.start()
+      await vi.advanceTimersByTimeAsync(0)
+      const rows = inventory.items.value
+      expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(true)
+      await vi.advanceTimersByTimeAsync(28_000)
+      expect(native.inventory.mock.calls.filter(([, check]) => check)).toHaveLength(1)
+      expect(inventory.items.value).toBe(rows)
+      onDisk = false
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(native.inventory.mock.calls.filter(([, check]) => check)).toHaveLength(2)
+      expect(inventory.items.value).toBe(rows)
+      expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(false)
+      expect(inventory.unavailable.value?.has(track.recording_id)).toBe(true)
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('rejects stale results after profile switching or mutation invalidation', async () => {
+    const { inventory, profile, scope } = setup()
+    const before = later<DownloadInventorySnapshot>()
+    const current = { ...track, recording_id: 'only-second' }
+    native.inventory.mockReturnValueOnce(before.promise)
+    native.inventory.mockImplementation(async (_known, reconcile) => reconcile
+      ? { revision: 'second', unavailable_ids: [] }
+      : { revision: 'second', items: [current] })
+    try {
+      inventory.start()
+      profile.value = 'second'
+      before.resolve({ revision: 'first', items: [track] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.downloadItems.value).toEqual([current])
+      expect(inventory.items.value.some(item => item.recording_id === track.recording_id)).toBe(false)
+      const delayed = later<DownloadInventorySnapshot>()
+      native.inventory.mockReturnValueOnce(delayed.promise)
+      void inventory.refresh()
+      inventory.removed(current.recording_id)
+      native.inventory.mockImplementation(async (_known, reconcile) => reconcile
+        ? { revision: 'third', unavailable_ids: [] }
+        : { revision: 'third', items: [] })
+      delayed.resolve({ revision: 'second', items: [current] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.items.value).toEqual([])
+    } finally {
+      scope.stop()
+    }
+  })
+})

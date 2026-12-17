@@ -136,15 +136,47 @@ impl ReadProfile {
         limit: usize,
         make_request: impl Fn(Url) -> RequestBuilder,
     ) -> Result<T, AuthError> {
+        let ticket = state.collection_reads.start(None)?;
+        self.request_sync_read(state, path, limit, make_request, &ticket)
+            .await
+    }
+
+    pub(crate) async fn request_collection<T: DeserializeOwned>(
+        &mut self,
+        state: &AuthClient,
+        path: &str,
+        limit: usize,
+        make_request: impl Fn(Url) -> RequestBuilder,
+        ticket: &super::collection_reads::ReadTicket<'_>,
+    ) -> Result<T, AuthError> {
+        self.request_sync_read(state, path, limit, make_request, ticket)
+            .await
+            .map_err(AuthError::without_retry_after)
+    }
+
+    async fn request_sync_read<T: DeserializeOwned>(
+        &mut self,
+        state: &AuthClient,
+        path: &str,
+        limit: usize,
+        make_request: impl Fn(Url) -> RequestBuilder,
+        ticket: &super::collection_reads::ReadTicket<'_>,
+    ) -> Result<T, AuthError> {
         let url = endpoint(&self.origin, path)?;
-        let result = send_json_with_retry_after(
-            make_request(url.clone()).bearer_auth(self.access.as_str()),
-            limit,
-        )
-        .await;
+        let result = ticket
+            .http(send_json_with_retry_after(
+                make_request(url.clone()).bearer_auth(self.access.as_str()),
+                limit,
+            ))
+            .await;
         let result = if matches!(&result, Err(AuthError::AuthSessionExpired)) {
+            ticket.check()?;
             self.refresh(state).await?;
-            send_json_with_retry_after(make_request(url).bearer_auth(self.access.as_str()), limit)
+            ticket
+                .http(send_json_with_retry_after(
+                    make_request(url).bearer_auth(self.access.as_str()),
+                    limit,
+                ))
                 .await
         } else {
             result
@@ -154,6 +186,7 @@ impl ReadProfile {
             .as_mut()
             .filter(|session| self.matches(session))
             .ok_or(AuthError::AuthSessionExpired)?;
+        ticket.check()?;
         self.finish(session, state, result)
     }
 

@@ -1,6 +1,7 @@
+import type { CollectionCache } from '../../../shared/collections'
 import type { DiscoveryRequest, DiscoveryResult } from '../../../shared/platform'
 import { onScopeDispose, ref, watch } from 'vue'
-import { createRequestScope, readLocalSnapshot, rememberBounded, sameSnapshot, walkPages } from '../../../shared/collections'
+import { collectionReadKey, collectionReads, createRequestScope, enforceCollectionSize, isCollectionLimit, readLocalSnapshot, sameSnapshot, walkPages } from '../../../shared/collections'
 import { discoverCatalog, isSessionInvalidated } from '../../../shared/platform'
 
 function mergeById<T extends { id: string }>(previous: T[], next: T[]) {
@@ -17,31 +18,36 @@ export function mergeDiscoveryPages(previous: DiscoveryResult, next: DiscoveryRe
   }
 }
 
-export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined, revision: () => number, snapshots?: () => Map<string, DiscoveryResult>) {
+export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined, revision: () => number, snapshots?: () => CollectionCache<string, DiscoveryResult>) {
   const result = ref<DiscoveryResult>()
   const loading = ref(false)
   const checkingLocal = ref(false)
   const failed = ref(false)
+  const limited = ref(false)
   const scope = createRequestScope()
 
   onScopeDispose(() => { scope.invalidate() })
 
   async function readPages(current: DiscoveryRequest, offset: number, attempt: number, base?: DiscoveryResult, localOnly = false) {
     let combined = base
-    await walkPages(offset, async (next) => {
-      const page = await discoverCatalog({ ...current, offset: next }, localOnly)
+    const owner = snapshots?.() ?? scope
+    await walkPages(offset, async (next, signal) => {
+      const page = await collectionReads.read(native => discoverCatalog({ ...current, offset: next }, localOnly, native), {
+        signal, key: collectionReadKey(owner, 'discovery', revision(), current, next, localOnly),
+      })
       if (!page || !Array.isArray(page.tracks) || !Array.isArray(page.artists) || !Array.isArray(page.albums)) throw new Error('Invalid catalog response')
       if (page.next_offset === next) throw new Error('Repeated discovery offset')
       if (localOnly && page.partial) throw new Error('Incomplete local discovery page')
       combined = combined ? mergeDiscoveryPages(combined, page) : page
+      enforceCollectionSize(combined.tracks.length + combined.albums.length + combined.artists.length)
       return current.scope === 'release' ? page.next_offset ?? null : null
-    }, { active: () => scope.active(attempt), repeatedMessage: 'Repeated discovery offset' })
+    }, { active: () => scope.active(attempt), signal: scope.signal(attempt), repeatedMessage: 'Repeated discovery offset' })
     return combined
   }
 
-  function remember(cache: Map<string, DiscoveryResult> | undefined, key: string, value: DiscoveryResult) {
+  function remember(cache: CollectionCache<string, DiscoveryResult> | undefined, key: string, value: DiscoveryResult) {
     if (!cache || value.partial || value.next_offset != null || !value.tracks.length) return
-    rememberBounded(cache, key, value)
+    cache.set(key, value)
   }
 
   async function load(more = false) {
@@ -57,6 +63,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     if (saved && !result.value) result.value = saved
     loading.value = !release || !result.value
     failed.value = false
+    limited.value = false
     try {
       if (release && !result.value) {
         checkingLocal.value = true
@@ -81,6 +88,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
         cache?.clear()
         result.value = undefined
       }
+      if (isCollectionLimit(reason)) limited.value = true
       if (!release || !result.value) failed.value = true
     } finally {
       if (scope.active(attempt)) {
@@ -94,10 +102,11 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     scope.invalidate()
     if (next[0] !== previous?.[0] || next[2] !== previous?.[2]) result.value = undefined
     failed.value = false
+    limited.value = false
     loading.value = false
     checkingLocal.value = false
     if (request()) void load()
   }, { immediate: true, flush: 'sync' })
 
-  return { result, loading, checkingLocal, failed, load }
+  return { result, loading, checkingLocal, failed, limited, load }
 }
