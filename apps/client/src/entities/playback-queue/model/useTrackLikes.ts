@@ -104,7 +104,7 @@ export function useTrackLikes(revision: () => number, profile: () => string = ()
     return states.get(track.id) ?? (profileChanged.value ? undefined : track.like)
   }
 
-  function changed(track: CatalogTrack, state: LikeState) {
+  function changed(track: Pick<CatalogTrack, 'id'>, state: LikeState) {
     boundedSet(states, track.id, state)
     boundedSet(localWrites, track.id, revision())
     // In-flight reads must not replace a just-written local operation.

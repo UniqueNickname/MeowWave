@@ -71,6 +71,7 @@ export type NativeCommand =
   | 'playlist_rename'
   | 'playlist_rename_conflicts'
   | 'publish_external_recording'
+  | 'queue_discovery_like'
   | 'recommendation_cached'
   | 'recommendations'
   | 'remember_discovery_source'

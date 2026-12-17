@@ -144,3 +144,66 @@ async fn batched_discovery_reuses_canonical_projection_and_preserves_uncertainty
         .await
         .is_err());
 }
+
+#[tokio::test]
+async fn downloaded_discovery_can_queue_explicit_like_before_snapshot_without_search() {
+    use super::discovery_state::queue_like;
+    let root = tempfile::tempdir().unwrap();
+    let mut db = crate::library::profile_db::open_database(&root.path().join("profile.sqlite"))
+        .await
+        .unwrap();
+    let device = Uuid::new_v4();
+    let other_device = Uuid::new_v4();
+    let canonical = Uuid::new_v4();
+    for (owner, key) in [(device, "123"), (other_device, "124")] {
+        sqlx::query(
+            "INSERT INTO provider_observations
+             (device_id,provider,external_key,operation_id,payload,recording_id,display_metadata)
+             VALUES (?,'soundcloud',?,?,?,?,'{\"discovery_id\":\"123\"}')",
+        )
+        .bind(owner.to_string())
+        .bind(key)
+        .bind(Uuid::new_v4().to_string())
+        .bind(serde_json::json!({"title":"A locally saved track"}).to_string())
+        .bind(canonical.to_string())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    }
+    assert_eq!(
+        queue_like(&mut db, device, "123".into()).await.unwrap(),
+        Some(canonical)
+    );
+    let intents = |rows: Vec<(String, Option<String>)>| {
+        rows.into_iter()
+            .collect::<std::collections::HashMap<_, _>>()
+    };
+    let query = "SELECT device_id,like_op FROM provider_observations";
+    let first = intents(sqlx::query_as(query).fetch_all(&mut db).await.unwrap());
+    assert!(first[&device.to_string()].is_some());
+    assert!(first[&other_device.to_string()].is_none());
+    assert_eq!(
+        queue_like(&mut db, device, "123".into()).await.unwrap(),
+        Some(canonical)
+    );
+    assert_eq!(
+        intents(sqlx::query_as(query).fetch_all(&mut db).await.unwrap()),
+        first
+    );
+    assert_eq!(
+        queue_like(&mut db, device, "125".into()).await.unwrap(),
+        None
+    );
+
+    let conflict = Uuid::new_v4();
+    sqlx::query("INSERT INTO cached_entities VALUES ('recording',?,1,'{\"metadata\":{\"discovery_id\":\"123\"}}')")
+        .bind(conflict.to_string()).execute(&mut db).await.unwrap();
+    assert_eq!(
+        queue_like(&mut db, device, "123".into()).await,
+        Err(AuthError::SyncConflict)
+    );
+    assert_eq!(
+        intents(sqlx::query_as(query).fetch_all(&mut db).await.unwrap()),
+        first
+    );
+}

@@ -10,6 +10,7 @@ import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { discoverCatalog } from '../../../shared/platform'
+import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
@@ -138,7 +139,7 @@ function likeDisabled(id: string) {
   if (!likes?.discoveryFresh(id) || likes.discoveryPublicationPending(id)) return true
   const state = likes?.discoveryLike(id)
   if (state) return state.conflict || !knownRecording(id)
-  return likes?.discoveryState(id)?.kind !== 'missing'
+  return likes.discoveryState(id)?.kind === 'ambiguous'
 }
 
 const credits = useVisibleDiscoveryCredits(() => discoveryRoot.value, () => visibleTracks.value)
@@ -277,22 +278,29 @@ async function like(track: DiscoveryTrack) {
   if (busy.value || !props.sourcePlayback || props.likeSaving) return false
   if (likeDisabled(track.id)) return false
   const recording = knownRecording(track.id)
-  if (recording) {
+  if (recording && likes?.discoveryLike(track.id)) {
     emit('toggleLike', recording)
     return true
   }
   const attempt = generation
-  const current = () => attempt === generation
+  const owner = likes?.profile()
+  const current = () => attempt === generation && owner === likes?.profile()
   busy.value = track.id
   try {
-    const success = await submitDiscoveryAction(track, 'like', current)
+    const local = likes?.discoveryState(track.id)?.kind === 'missing' ? null : await queueDiscoveryLike(track.id)
+    if (!current()) return false
+    const success = local || await submitDiscoveryAction(track, 'like', current)
     if (!current()) return false
     if (!success) notify.error(t('discoveryNoAudio'))
     else {
+      if (local) likes?.changed({ id: local }, { active: true, pending: true, conflict: false })
       likes?.discoveryPublished(track.id)
       emit('saved')
     }
     return Boolean(success)
+  } catch (reason) {
+    if (current()) notify.error(t(reason === 'OUTBOX_CONFLICT' ? 'likeNeedsReview' : 'likeSaveFailed'))
+    return false
   } finally {
     if (current()) {
       busy.value = undefined

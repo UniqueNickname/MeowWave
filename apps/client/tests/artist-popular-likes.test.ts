@@ -80,3 +80,43 @@ it('restores saved likes for popular tracks and albums without resolving audio',
   expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
   expect(invoke).not.toHaveBeenCalledWith('request_external_action', expect.anything())
 })
+
+it('can like the downloaded tracks of a Discovery album before their like projection arrives', async () => {
+  const artist = { id: '123', name: 'Band', artwork: null }
+  const album = { id: '456', title: 'Downloaded album', artist, artwork: null, release_type: 'album' }
+  const tracks: DiscoveryTrack[] = Array.from({ length: 8 }, (_, index) => ({
+    id: String(900 + index), title: `Track ${index + 1}`, artist, album, duration_ms: 180000, explicit: false,
+  }))
+  const catalog: DiscoveryResult = { artists: [artist], albums: [album], tracks, partial: false, next_offset: null }
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const canonical = (id: string) => `${recording.recording.id.slice(0, -3)}${id}`
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'catalog_discovery') return catalog
+    if (command === 'download_list') return tracks.map(track => ({
+      recording_id: canonical(track.id), discovery_track_id: track.id, title: track.title,
+      duration_ms: track.duration_ms, size_bytes: 4096,
+    }))
+    if (command === 'discovery_track_states') {
+      const { discoveryIds } = args as { discoveryIds: string[] }
+      return Object.fromEntries(discoveryIds.map(id => [id, {
+        kind: 'known',
+        recording: { ...recording.recording, id: canonical(id), ...(Number(id) >= 906 ? { like: { active: false, pending: false, conflict: false } } : {}) },
+      }]))
+    }
+    if (command === 'queue_discovery_like') return canonical((args as { discoveryId: string }).discoveryId)
+    return fallback(command, args)
+  })
+
+  await signIn()
+  await getRouter().push({ name: 'discovery-release', params: { id: album.id }, query: { title: album.title } })
+  const heart = (index: number) => mount.querySelector<HTMLButtonElement>(`[data-discovery-track="${900 + index}"] [aria-label="Like Track ${index + 1}"]`)
+  await vi.waitFor(() => expect(heart(7)?.getAttribute('aria-pressed')).toBe('false'))
+  expect(heart(0)?.getAttribute('aria-pressed')).toBeNull()
+  for (let index = 0; index < tracks.length; index++) expect(heart(index)?.disabled).toBe(false)
+  heart(0)!.click()
+  await vi.waitFor(() => expect(heart(0)?.getAttribute('aria-pressed')).toBe('true'))
+  expect(invoke).toHaveBeenCalledWith('queue_discovery_like', { discoveryId: '900' })
+  expect(invoke).not.toHaveBeenCalledWith('set_liked', expect.anything())
+  expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+  expect(invoke).not.toHaveBeenCalledWith('request_external_action', expect.anything())
+})

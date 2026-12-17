@@ -22,6 +22,7 @@ fn main() {
             "catalog_page",
             "catalog_metadata",
             "discovery_track_states",
+            "queue_discovery_like",
             "recommendations",
             "recommendation_cached",
             "catalog_discovery",

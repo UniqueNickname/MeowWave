@@ -60,6 +60,10 @@ export function readDiscoveryTrackStates(discoveryIds: string[]): Promise<Record
   return invoke('discovery_track_states', { discoveryIds })
 }
 
+export function queueDiscoveryLike(discoveryId: string): Promise<string | null> {
+  return invoke('queue_discovery_like', { discoveryId })
+}
+
 export function readDiscoveryRecording(discoveryId: string): Promise<CatalogTrack | null> {
   return invoke('player_recording', { discoveryId })
 }

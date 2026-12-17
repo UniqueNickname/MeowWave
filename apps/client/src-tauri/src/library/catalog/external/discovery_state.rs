@@ -111,6 +111,79 @@ pub(super) async fn discovery_recording_id(
     )
 }
 
+/// Save an explicit like for a uniquely identified Discovery recording without
+/// searching audio. Observations keep the intent until the canonical snapshot
+/// contains the recording and the user's likes.
+#[tauri::command]
+pub(crate) async fn queue_discovery_like(
+    state: State<'_, AuthClient>,
+    discovery_id: String,
+) -> Result<Option<Uuid>, AuthError> {
+    let current = state.lock_session().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let mut db = open_offline_database(&state, session).await?;
+    let queued = queue_like(&mut db, session.device, discovery_id).await?;
+    #[cfg(windows)]
+    if queued.is_some() {
+        state.wake.notice(crate::profile_work::wake::Lane::Reports);
+    }
+    Ok(queued)
+}
+
+pub(super) async fn queue_like(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    discovery_id: String,
+) -> Result<Option<Uuid>, AuthError> {
+    let unavailable = |_| AuthError::SyncStorageUnavailable;
+    let mut tx = db
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(unavailable)?;
+    let ids = exact_ids(&mut tx, device, &[discovery_id]).await?;
+    let Some(identity) = ids.values().next() else {
+        return Ok(None);
+    };
+    let Identity::Known(canonical) = identity else {
+        return Err(AuthError::SyncConflict);
+    };
+    let canonical = *canonical;
+    let operation = Uuid::new_v4();
+    let queued = match crate::library::likes::enqueue_in_transaction(
+        &mut tx, canonical, operation, true,
+    )
+    .await
+    {
+        Ok(()) => true,
+        Err(AuthError::SyncConflict) => {
+            // The read model can know a saved recording before its catalog/like
+            // snapshot arrives. Reuse only an observation of the same canonical
+            // recording, including old IDs, and only on this device/profile.
+            sqlx::query(
+                "WITH RECURSIVE aliases(id) AS (
+                   SELECT ?1 UNION SELECT r.entity_id FROM aliases a JOIN cached_entities r
+                     ON r.kind='recording_redirect' AND json_extract(r.payload,'$.recording_id')=a.id
+                 )
+                 UPDATE provider_observations SET like_op=coalesce(like_op,?2)
+                 WHERE operation_id=(
+                   SELECT p.operation_id FROM provider_observations p JOIN aliases a ON a.id=p.recording_id
+                   WHERE p.device_id=?3 ORDER BY p.like_op IS NULL,p.operation_id LIMIT 1
+                 )",
+            )
+            .bind(canonical.to_string())
+            .bind(operation.to_string())
+            .bind(device.to_string())
+            .execute(&mut *tx)
+            .await
+            .map_err(unavailable)?
+            .rows_affected() == 1
+        }
+        Err(error) => return Err(error),
+    };
+    tx.commit().await.map_err(unavailable)?;
+    Ok(queued.then_some(canonical))
+}
+
 /// Resolve exact aliases and attach the same local projection as the catalog.
 #[tauri::command]
 pub(crate) async fn discovery_track_states(
