@@ -325,6 +325,7 @@
   "collectionPlaylist": "Playlist",
   "collectionPlay": "Play in order",
   "collectionShuffle": "Shuffle play",
+  "collectionLimitReached": "This collection exceeds the safe loading limit. Try a smaller collection.",
   "collectionDuration": "{hours} h {minutes} min",
   "collectionReleases": "Releases: {count}",
   "playlistCover": "Change cover",

@@ -1,24 +1,25 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { CollectionCache } from '../../../shared/collections'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogTrack, DiscoveryDestination, DownloadItem, Playlist, PlaylistItem } from '../../../shared/platform'
+import type { CatalogDestination, CatalogTrack, DiscoveryDestination, DownloadItem, Playlist } from '../../../shared/platform'
 import type { PlaylistCollection } from '../model/playlistCollection'
 import { Ellipsis, Image as ImageIcon, Pencil, Trash2 } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks } from '../../../entities/playback-queue'
-import { readLocalSnapshot, rememberBounded, sameSnapshot } from '../../../shared/collections'
-import { editPlaylist, isSessionInvalidated, movePlaylistItem, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
+import { editPlaylist, movePlaylistItem, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiModal, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { playlistDuration, playlistPlayback, readPlaylistCollection } from '../model/playlistCollection'
+import { playlistDuration, playlistPlayback } from '../model/playlistCollection'
+import { usePlaylistContents } from '../model/usePlaylistContents'
 import PlaylistCoverPicker from './PlaylistCoverPicker.vue'
 import PlaylistDownloadAction from './PlaylistDownloadAction.vue'
 import PlaylistTrackActions from './PlaylistTrackActions.vue'
 
 const props = defineProps<{
   playlistId: string
-  snapshotCache: Map<string, PlaylistCollection>
+  snapshotCache: CollectionCache<string, PlaylistCollection>
   sourcePlayback: boolean
   audioBusy: boolean
   downloadBusy: boolean
@@ -35,24 +36,22 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; open: [destination: CatalogDestination | DiscoveryDestination]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const items = ref<PlaylistItem[]>([])
-const cached = ref(false)
-const changesPending = ref(false)
-const version = ref<number | null>(null)
-const loading = ref(false)
-const checkingLocal = ref(false)
-const refreshing = ref(false)
-const error = ref<keyof Messages>()
 const editError = ref<keyof Messages>()
 const editing = ref(false)
+const { items, playlist, cached, changesPending, version, loading, checkingLocal, refreshing, error, load } = usePlaylistContents({
+  id: () => props.playlistId,
+  cache: () => props.snapshotCache,
+  revision: () => props.libraryRevision,
+  editing: () => editing.value,
+  refreshed: card => emit('refreshed', card),
+  expired: () => emit('expired'),
+})
 const editDisabled = computed(() => loading.value || refreshing.value || editing.value || Boolean(error.value))
-const playlist = ref<Playlist>()
 const optionsOpen = ref(false)
 const playingCollection = ref(false)
 const coverOpen = ref(false)
 let disposed = false
 
-const snapshots = props.snapshotCache
 const complete = computed(() => playlist.value && items.value.length === playlist.value.item_count ? items.value : undefined)
 
 function completeItems() {
@@ -103,7 +102,6 @@ const deleteForm = ref<HTMLFormElement>()
 const deleteTrigger = ref<InstanceType<typeof UiButton>>()
 let deleteOperation: { version: number; id: string } | undefined
 let renameOperation: { body: string; version: number; id: string } | undefined
-let loadedRevision = props.libraryRevision
 const pending = new Map<string, { key: string, version: number, cached: boolean }>()
 
 function openOptions() {
@@ -169,58 +167,6 @@ async function playAll(shuffled: boolean) {
     if (!disposed) notify.error(t('playlistLoadError'))
   } finally {
     playingCollection.value = false
-  }
-}
-
-function applyPage(page: PlaylistCollection) {
-  if (!sameSnapshot(items.value, page.items)) items.value = page.items
-  cached.value = page.cached === true
-  changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions || page.pending_moves)
-  version.value = page.playlist.revision
-  playlist.value = page.playlist
-  rememberBounded(snapshots, props.playlistId, page)
-  emit('refreshed', page.playlist)
-}
-
-async function load(preferLocal = false) {
-  if (loading.value || refreshing.value) return
-  const id = props.playlistId
-  const active = () => !disposed && props.playlistId === id && props.snapshotCache === snapshots
-  loading.value = !playlist.value
-  refreshing.value = Boolean(playlist.value)
-  error.value = undefined
-  try {
-    if (preferLocal) {
-      checkingLocal.value = true
-      const local = await readLocalSnapshot(() => readPlaylistCollection(id, active, true), active)
-      if (!active()) return
-      checkingLocal.value = false
-      if (local) {
-        applyPage(local)
-        loading.value = false
-        if (!navigator.onLine) return
-        refreshing.value = true
-      }
-    }
-    const page = await readPlaylistCollection(id, active)
-    if (active()) applyPage(page)
-  } catch (reason) {
-    if (!active()) return
-    if (reason === 'PLAYLIST_NOT_FOUND' || isSessionInvalidated(reason)) {
-      snapshots.delete(props.playlistId)
-      playlist.value = undefined
-      items.value = []
-    }
-    if (!playlist.value || !preferLocal || reason === 'SYNC_CONFLICT') {
-      error.value = reason === 'SYNC_CONFLICT' ? 'playlistChanged' : 'playlistLoadError'
-    }
-    if (requiresProfileRefresh(reason)) emit('expired')
-  } finally {
-    if (active()) {
-      checkingLocal.value = false
-      loading.value = false
-      refreshing.value = false
-    }
   }
 }
 
@@ -314,12 +260,6 @@ async function removePlaylist() {
   }
 }
 
-watch([() => props.libraryRevision, loading, refreshing, editing], ([revision, reading, updating, writing]) => {
-  if (reading || updating || writing || loadedRevision === revision) return
-  loadedRevision = revision
-  if (playlist.value?.metadata_status) void load()
-})
-
 function move(index: number, direction: -1 | 1) {
   const item = items.value[index]
   const neighbor = items.value[index + direction]
@@ -361,11 +301,6 @@ async function edit(itemId: string, anchor?: string | null) {
   }
 }
 
-onMounted(() => {
-  const saved = snapshots.get(props.playlistId)
-  if (saved) applyPage(saved)
-  void load(true)
-})
 onUnmounted(() => { disposed = true })
 </script>
 

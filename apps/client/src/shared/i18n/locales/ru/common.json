@@ -325,6 +325,7 @@
   "collectionPlaylist": "Плейлист",
   "collectionPlay": "Воспроизвести по порядку",
   "collectionShuffle": "Воспроизвести в случайном порядке",
+  "collectionLimitReached": "Коллекция превышает безопасный лимит загрузки. Откройте коллекцию поменьше.",
   "collectionDuration": "{hours} ч {minutes} мин",
   "collectionReleases": "Релизов: {count}",
   "playlistCover": "Сменить обложку",

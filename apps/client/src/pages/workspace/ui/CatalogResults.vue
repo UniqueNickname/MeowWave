@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { CollectionCache } from '../../../shared/collections'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DiscoveryResult, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Music2, Radio } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
 import { CollectionDownloadButton } from '../../../features/manage-downloads'
+import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
 import { useDiscoveryArtistCatalog } from '../model/useDiscoveryArtistCatalog'
@@ -20,7 +22,7 @@ import SavedAlbumButton from './SavedAlbumButton.vue'
 
 const props = defineProps<{
   view: CatalogView
-  discoverySnapshots: Map<string, DiscoveryResult>
+  discoverySnapshots: CollectionCache<string, DiscoveryResult>
   items: CatalogEntry[]
   cursor: string | null
   cached: boolean
@@ -56,7 +58,7 @@ const externalQuery = computed(() => props.sourcePlayback && props.view.kind ===
 const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view.kind === 'search'
   ? { q: props.view.query }
   : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id } : undefined)
-const { result: discovery, loading: discoveryLoading, checkingLocal: discoveryCheckingLocal, failed: discoveryFailed, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision, () => props.discoverySnapshots)
+const { result: discovery, loading: discoveryLoading, checkingLocal: discoveryCheckingLocal, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision, () => props.discoverySnapshots)
 const discoveryArtistEntries = useDiscoveryArtistCatalog(() => props.view, () => props.libraryRevision)
 const discoveryAlbum = computed(() => {
   const view = props.view
@@ -105,6 +107,10 @@ const visibleTracks = computed(() => props.view.kind === 'artist'
   ? artistTracks.value.slice(0, expanded.value ? 10 : 5)
   : trackEntries.value)
 const collectionBusy = ref(false)
+let playbackRead: AbortController | undefined
+function stopPlaybackRead() { playbackRead?.abort() }
+watch(() => props.view, stopPlaybackRead, { flush: 'sync' })
+onScopeDispose(stopPlaybackRead)
 const albumTracks = computed(() => trackEntries.value.map(item => item.recording))
 const albumDownloadCount = computed(() => albumTracks.value.filter(track => props.downloadedIds?.has(track.id)).length)
 const albumTrackTotal = computed(() => props.cursor || props.loading || props.error ? undefined : albumTracks.value.length)
@@ -139,27 +145,29 @@ async function albumAction(action: 'download' | 'play' | 'shuffle') {
   try {
     if (action === 'download') {
       const entries = (tracks: CatalogTrack[]) => tracks.map(track => ({ kind: 'catalog' as const, track, album: view.title }))
-      await albumDownloads?.enqueuePages(entries(list), props.cursor, async (cursor) => {
-        const page = await readCatalogPage(view, cursor)
+      await albumDownloads?.enqueuePages(entries(list), props.cursor, async (cursor, signal) => {
+        const page = await collectionReads.read(native => readCatalogPage(view, cursor, false, native), { signal })
         return { entries: entries(page.items.flatMap(item => item.kind === 'recording' ? [item.recording] : [])), next: page.next_cursor }
-      }, () => notify.error(t('catalogUnavailable')), { id: `album:${view.id}`, title: view.title })
+      }, reason => notify.error(t(isCollectionLimit(reason) ? 'collectionLimitReached' : 'catalogUnavailable')), { id: `album:${view.id}`, title: view.title })
       return
     }
-    let next = props.cursor
-    const seen = new Set<string>()
-    while (next) {
-      if (seen.has(next)) throw new Error('Repeated album cursor')
-      seen.add(next)
-      const page = await readCatalogPage(view, next)
-      if (props.view !== view) return
-      list.push(...page.items.flatMap(item => item.kind === 'recording' ? [item.recording] : []))
-      next = page.next_cursor
+    const control = new AbortController()
+    playbackRead = control
+    if (props.cursor !== null) {
+      await walkPages<string | null>(props.cursor, async (next, signal) => {
+        const page = await collectionReads.read(native => readCatalogPage(view, next, false, native), { signal })
+        const additions = page.items.flatMap(item => item.kind === 'recording' ? [item.recording] : [])
+        enforceCollectionSize(list.length + additions.length)
+        list.push(...additions)
+        return page.next_cursor
+      }, { signal: control.signal, active: () => props.view === view })
     }
     if (props.view !== view || !list.length) return
     emit('playContext', catalogPlaybackTracks(list), 0, action === 'shuffle')
-  } catch {
-    notify.error(t('catalogUnavailable'))
+  } catch (reason) {
+    if (!playbackRead?.signal.aborted && props.view === view) notify.error(t(isCollectionLimit(reason) ? 'collectionLimitReached' : 'catalogUnavailable'))
   } finally {
+    playbackRead = undefined
     collectionBusy.value = false
   }
 }
@@ -179,6 +187,9 @@ const filters = [
 
 <template>
   <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading">
+    <p v-if="discoveryLimited" role="status">
+      {{ t('collectionLimitReached') }}
+    </p>
     <div v-if="view.kind === 'search'" :class="$style.filters" role="group" :aria-label="t('catalogFilter')">
       <UiButton
         v-for="filter in filters"
