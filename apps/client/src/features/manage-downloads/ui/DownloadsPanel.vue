@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem } from '../../../shared/platform'
-import type { QueuedDownload } from '../../../shared/platform/downloads'
+import type { DownloadStatus, QueuedDownload } from '../../../shared/platform/downloads'
 import { ArrowDownToLine, CircleCheck, Link2, RotateCw, Trash2, X } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -177,6 +177,12 @@ function provider(item?: QueuedDownload | DownloadItem) {
   const key = item && 'source_key' in item ? item.source_key?.split(':')[1] : undefined
   return key ? providers[key] : undefined
 }
+function attemptLabel(job: DownloadStatus) {
+  const attempt = job.attempt
+  const value = attempt?.kind === 'provider' ? t(`sources.names.${attempt.provider}`)
+    : attempt ? t(`fileSource.delivery.${attempt.kind}`) : undefined
+  return value ? t('fileSource.active', { source: value }) : undefined
+}
 function reason(code: string) {
   return reasons[code] ? t(reasons[code]) : t('downloadErrorCode', { code })
 }
@@ -239,7 +245,8 @@ onScopeDispose(() => { disposed = true })
               :artwork-key="statusTrack?.artwork_key" :recording-id="visibleStatus.recording_id" :duration-ms="statusTrack?.duration_ms"
               :status="t(`download_${visibleStatus.phase}`)" :tone="visibleStatus.error ? 'error' : 'active'" role="status"
             >
-              <span v-if="provider(statusTrack)">{{ provider(statusTrack) }}</span>
+              <span v-if="attemptLabel(visibleStatus)">{{ attemptLabel(visibleStatus) }}</span>
+              <span v-else-if="provider(statusTrack)">{{ t('fileSource.planned', { source: provider(statusTrack) }) }}</span>
               <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
               <progress v-if="visibleStatus.phase === 'downloading'" :class="$style.progress" :aria-label="t('download_downloading')" />
               <template v-if="visibleStatus.error" #feedback>
@@ -273,7 +280,7 @@ onScopeDispose(() => { disposed = true })
               :artwork-key="item.artwork_key" :recording-id="item.recording_id" :duration-ms="item.duration_ms" :status="t(`download_${item.phase}`)"
               :tone="item.error ? 'error' : item.phase === 'resolving' ? 'active' : undefined"
             >
-              <span v-if="provider(item)">{{ provider(item) }}</span>
+              <span v-if="provider(item)">{{ t('fileSource.planned', { source: provider(item) }) }}</span>
               <template v-if="item.error" #feedback>
                 <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
               </template>

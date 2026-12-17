@@ -310,7 +310,12 @@ pub(super) async fn run(
                 .await
                 .map_err(|_| AudioError::AudioProfileUnavailable)?,
         );
-        job.advance(Phase::Downloading)?;
+        job.attempt(
+            Phase::Downloading,
+            Some(DownloadAttempt::Provider {
+                provider: meowwave_native_music::provider_registry::ProviderId::VkMusic,
+            }),
+        )?;
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
         }

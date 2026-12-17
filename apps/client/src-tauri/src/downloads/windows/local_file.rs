@@ -32,6 +32,7 @@ pub(super) fn begin_job(
             phase: Phase::Resolving,
             bytes: 0,
             error: None,
+            attempt: None,
         }),
     });
     {
@@ -200,7 +201,7 @@ async fn run_file(
     }
     let expected =
         expected_duration(target.duration_ms, None).ok_or(AudioError::DownloadIdentityMismatch)?;
-    job.advance(Phase::Downloading)?;
+    job.attempt(Phase::Downloading, Some(DownloadAttempt::LocalImport))?;
     let worker = job.clone();
     let directory = directory.to_owned();
     let (staging, audio) =

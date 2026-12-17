@@ -1,5 +1,5 @@
 use super::*;
-use crate::downloads::models::DownloadInventorySnapshot;
+use crate::downloads::{file_details::FileDetails, models::DownloadInventorySnapshot};
 use crate::library::local_audio::managed::{
     inventory::{self, Inventory},
     DownloadDisplay, ManagedAudio,
@@ -64,6 +64,7 @@ pub(crate) async fn revision(auth: &AuthClient) -> Result<String, AudioError> {
 
 fn item(asset: ManagedAudio, display: DownloadDisplay) -> DownloadItem {
     DownloadItem {
+        file_details: FileDetails::from_stored_json(asset.provenance.as_deref()),
         recording_id: asset.recording_id,
         title: display.title.unwrap_or(asset.title),
         size_bytes: asset.size_bytes,

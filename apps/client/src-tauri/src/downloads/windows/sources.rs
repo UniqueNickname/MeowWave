@@ -262,7 +262,12 @@ pub(super) async fn download(
             (profile.managed_directory()?, expected)
         };
         std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        job.advance(Phase::Downloading)?;
+        job.attempt(
+            Phase::Downloading,
+            Some(DownloadAttempt::Provider {
+                provider: resolved.source.provider.definition().id,
+            }),
+        )?;
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
         }

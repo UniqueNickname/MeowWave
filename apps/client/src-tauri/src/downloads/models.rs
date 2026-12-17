@@ -2,6 +2,9 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::audio::AudioError;
+use meowwave_native_music::provider_registry::ProviderId;
+
+use super::file_details::FileDetails;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -15,12 +18,22 @@ pub(super) enum Phase {
     Failed,
 }
 
+#[derive(Clone, Copy, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(super) enum DownloadAttempt {
+    Provider { provider: ProviderId },
+    Storage,
+    LocalImport,
+}
+
 #[derive(Clone, Serialize)]
 pub(crate) struct DownloadStatus {
     pub(super) recording_id: Uuid,
     pub(super) phase: Phase,
     pub(super) bytes: u64,
     pub(super) error: Option<AudioError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) attempt: Option<DownloadAttempt>,
 }
 
 #[derive(Serialize)]
@@ -40,6 +53,8 @@ pub(crate) struct DownloadItem {
     pub(super) discovery_track_id: Option<String>,
     pub(super) discovery_artist_id: Option<String>,
     pub(super) discovery_album_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) file_details: Option<FileDetails>,
 }
 
 #[derive(Serialize)]

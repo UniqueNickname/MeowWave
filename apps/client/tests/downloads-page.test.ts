@@ -9,9 +9,17 @@ it('shows actionable download errors beside the affected track and the timestamp
   const artwork = 'https://cdn-images.dzcdn.net/images/cover/abc/250x250.jpg'
   let dismissed = false
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_status') return {
+      recording_id: 'active', phase: 'downloading', bytes: 20, error: null,
+      attempt: { kind: 'provider', provider: 'soundcloud' },
+    }
     if (command === 'download_list') return [{
       recording_id: 'saved', title: 'Saved track', artist: 'Example artist', album: 'Example album',
       size_bytes: 1048576, duration_ms: 90000, saved_at: 1700000000,
+      file_details: {
+        delivery: 'direct', origin: { provider: 'youtube', method: 'provider_download', confidence: 'verified_descriptor', source_url: null },
+        audio: null,
+      },
     }]
     if (command === 'download_discard') {
       dismissed = true
@@ -37,8 +45,23 @@ it('shows actionable download errors beside the affected track and the timestamp
     expect(row()?.textContent).toContain('Audio duration does not match the recording metadata.')
     expect(row()?.querySelector('img')).not.toBeNull()
     expect([...panel()!.querySelectorAll('li')].find(item => item.textContent?.includes('Saved track'))?.textContent).toContain('1:30')
+    expect(panel()?.querySelector('#download-queue-list')?.textContent).toContain('Current attempt: SoundCloud')
+    expect(panel()?.querySelector('#download-saved-list')?.textContent).toContain('File source: YouTube')
+    expect(panel()?.querySelector('#download-saved-list')?.textContent).not.toContain('Current attempt')
     expect(panel()?.querySelector('time')?.dateTime).toBe('2023-11-14T22:13:20.000Z')
   })
+  const menu = panel()?.querySelector<HTMLButtonElement>('#download-saved-list button[aria-haspopup="dialog"]')
+  expect(menu).toBeDefined()
+  menu!.click()
+  const details = () => [...document.querySelectorAll<HTMLDetailsElement>('dialog[open] details')]
+    .find(item => item.querySelector('summary')?.textContent?.includes('Downloaded file details'))
+  await vi.waitFor(() => expect(details()).toBeDefined())
+  details()?.querySelector('summary')?.click()
+  expect(details()?.open).toBe(true)
+  expect(details()?.textContent).toContain('Direct download')
+  expect(details()?.textContent).not.toContain('SoundCloud')
+  document.querySelector<HTMLButtonElement>('dialog[open] button[aria-label="Close"]')?.click()
+
   row()?.querySelector<HTMLButtonElement>('[aria-label="Retry download"]')?.click()
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_retry', { operationId: 'needs-retry' }))
   row()?.querySelector<HTMLButtonElement>('[aria-label="Remove task"]')?.click()

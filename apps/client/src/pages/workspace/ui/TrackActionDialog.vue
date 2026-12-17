@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
 import { downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
+import { DownloadFileDetails } from '../../../features/manage-downloads'
 import { checkMusicSource, discoverCatalog, publishExternalRecording } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
@@ -23,7 +24,10 @@ const contributors = ref<TrackDestination[]>()
 const credits = useDiscoveryCredits()
 const discoveryAlbum = ref<TrackDestination>()
 const localDownload = computed(() => {
-  const id = resolved.value?.id ?? props.target.recordingId
+  const requested = props.target.recordingId
+  const exactFile = requested && props.downloadItems.find(item => item.recording_id === requested)
+  if (exactFile) return exactFile
+  const id = resolved.value?.id
   if (id) return props.downloadItems.find(item => item.recording_id === id)
   const value = props.target.track
   if (value?.kind !== 'discovery') return undefined
@@ -276,6 +280,9 @@ onUnmounted(() => {
         </p>
       </template>
     </div>
+    <div v-if="!choosing && mode === 'actions' && localDownload" :class="$style.file">
+      <DownloadFileDetails :item="localDownload" />
+    </div>
   </UiModal>
 </template>
 
@@ -288,6 +295,10 @@ onUnmounted(() => {
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
   border-block-end: 1px solid var(--color-panel-border);
+}
+
+.file {
+  padding: var(--space-sm) var(--space-md) var(--space-md);
 }
 
 .header strong {

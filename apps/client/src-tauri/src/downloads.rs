@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use uuid::Uuid;
 
+mod file_details;
 pub(crate) mod local_file;
 mod models;
 #[cfg(windows)]

@@ -952,6 +952,39 @@
   "importJobSkipped": "Skipped",
   "importJobDuplicate": "Duplicate in source collection",
   "importJobSkippedCount": "Skipped ({count})",
+  "fileSource": {
+    "title": "Downloaded file details",
+    "original": "Original source",
+    "receivedVia": "Received via",
+    "unknown": "Unknown",
+    "reported": "Reported by a client",
+    "address": "Public source address",
+    "copy": "Copy source address",
+    "copied": "Source address copied.",
+    "copyFailed": "Could not copy automatically. Select the address and copy it manually.",
+    "format": "Measured format",
+    "bitrate": "Bitrate",
+    "sampleRate": "Sample rate",
+    "kbps": "{value} kbps",
+    "khz": "{value} kHz",
+    "noMeasurements": "No measured audio characteristics are available.",
+    "methodLabel": "Method",
+    "active": "Current attempt: {source}",
+    "planned": "Planned source: {source}",
+    "saved": "File source: {source}",
+    "delivery": {
+      "direct": "Direct download",
+      "storage": "Shared Storage",
+      "local_import": "Local import",
+      "manual": "Manual acquisition",
+      "client_fallback": "Client fallback"
+    },
+    "method": {
+      "provider_download": "Provider download",
+      "manual_selection": "Manual selection",
+      "manual_edit": "Manual edit"
+    }
+  },
   "sources": {
     "title": "Music sources",
     "directoryDescription": "Provider access, order, and connection diagnostics",

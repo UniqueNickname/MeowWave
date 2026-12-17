@@ -1,12 +1,36 @@
 import type { AudioSnapshot, CollectionListeningContext } from './audio'
+import type { MusicProvider } from './music'
 import { Channel } from '@tauri-apps/api/core'
 import { invoke } from './invoke'
 
 export type DownloadPhase = 'resolving' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
 
+export type DownloadProvider = MusicProvider | 'vk_music'
+
+export type DownloadAttempt =
+  | { kind: 'provider'; provider: DownloadProvider }
+  | { kind: 'storage' | 'local_import' }
+
+export interface DownloadFileDetails {
+  delivery: 'direct' | 'storage' | 'local_import' | 'manual' | 'client_fallback'
+  origin: {
+    provider: DownloadProvider
+    method: 'provider_download' | 'manual_selection' | 'manual_edit'
+    confidence: 'verified_descriptor' | 'client_reported'
+    source_url: string | null
+  } | null
+  audio: {
+    container: string
+    codec: string
+    bitrate: number | null
+    sample_rate: number | null
+  } | null
+}
+
 export interface DownloadStatus {
   recording_id: string
   phase: DownloadPhase
+  attempt?: DownloadAttempt
   bytes: number
   error: string | null
 }
@@ -27,6 +51,7 @@ export interface DownloadItem {
   discovery_track_id?: string | null
   discovery_artist_id?: string | null
   discovery_album_id?: string | null
+  file_details?: DownloadFileDetails | null
 }
 
 export function startDownload(recordingId: string, youtubeId?: string, ignoreDuration = false): Promise<void> {
