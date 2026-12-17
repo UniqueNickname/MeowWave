@@ -68,7 +68,9 @@ watch(() => props.revision, () => { void load() }, { immediate: true })
       </li>
     </ul>
   </section>
-  <p v-if="grid && !loading && !failed && !visible.length">{{ t('libraryNoItems') }}</p>
+  <p v-if="grid && !loading && !failed && !visible.length">
+    {{ t('libraryNoItems') }}
+  </p>
   <UiButton v-if="failed && !compact" variant="ghost" @click="load">
     {{ t('authRetry') }}
   </UiButton>
