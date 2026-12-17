@@ -105,6 +105,13 @@ pub fn observe_vk_response(host: &str, role: DomainRole) {
     }
 }
 
+pub fn observe_endpoint_check(provider: crate::MusicProvider, host: &str) {
+    let definition = provider.definition();
+    if definition.check_host == Some(host) {
+        record(definition.id, DomainRole::Connectivity, host);
+    }
+}
+
 pub fn observed_domains() -> Vec<DomainObservation> {
     OBSERVED.lock().map_or_else(
         |_| Vec::new(),

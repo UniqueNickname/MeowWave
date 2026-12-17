@@ -13,6 +13,7 @@ const sectionPaths: Record<WorkspaceSection, string> = {
   'library-artists': '/library/artists',
   'settings': '/settings',
   'general-settings': '/settings/general',
+  'source-settings': '/settings/sources',
   'storage-settings': '/settings/storage',
   'account': '/settings/account',
   'import': '/settings/transfer',

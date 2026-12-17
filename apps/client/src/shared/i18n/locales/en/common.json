@@ -951,5 +951,95 @@
   "importJobReviewHeading": "Matching results",
   "importJobSkipped": "Skipped",
   "importJobDuplicate": "Duplicate in source collection",
-  "importJobSkippedCount": "Skipped ({count})"
+  "importJobSkippedCount": "Skipped ({count})",
+  "sources": {
+    "title": "Music sources",
+    "directoryDescription": "Provider access, order, and connection diagnostics",
+    "description": "These choices apply to this profile on this device. Local files and available shared Storage are still tried first.",
+    "loading": "Loading sources…",
+    "retry": "Try again",
+    "error": "Could not read or update source settings. Try again.",
+    "profileChanged": "The active profile changed. Reopen this page before making changes.",
+    "cooldown": "Wait a few seconds before checking again. Checks are limited.",
+    "checkDisabled": "This source is disabled. Save an enabled setting before checking it.",
+    "unsupported": "Not supported",
+    "storageSeparate": "Shared Storage has a separate node policy. This page does not change it; configure descriptor sources through the node configuration.",
+    "invalid": "The saved settings could not be read. Automatic external sources are paused until you save a valid policy.",
+    "empty": "No music sources were reported for this platform.",
+    "runtime": "Runtime: {value}",
+    "existingOnly": "Used for existing descriptors and explicit searches; not added to automatic search.",
+    "manualOnly": "Manual selection only; not used for automatic playback or downloads.",
+    "position": "Priority {position}",
+    "moved": "Moved to position {position}.",
+    "up": "Move {source} up for {mode}",
+    "down": "Move {source} down for {mode}",
+    "domains": "Domains and observations",
+    "declared": "Declared endpoints",
+    "declaredNote": "Known endpoints and restricted patterns, not a complete list of network traffic.",
+    "noDomains": "No endpoints declared.",
+    "observed": "Observed hosts",
+    "noObservation": "No recent observations.",
+    "check": "Check connection",
+    "checking": "Checking…",
+    "checkNote": "One HTTPS check of a fixed endpoint; it does not verify that audio can be played.",
+    "lastError": "Last search error: {reason}",
+    "defaults": "Use defaults",
+    "save": "Save changes",
+    "saved": "Source settings saved.",
+    "names": {
+      "youtube": "YouTube",
+      "soundcloud": "SoundCloud",
+      "hitmos_fm": "Hitmos FM",
+      "vk_music": "VK Music"
+    },
+    "platforms": {
+      "windows": "Windows client",
+      "storage": "Shared Storage node",
+      "android": "Android"
+    },
+    "actions": {
+      "playback": "Playback",
+      "download": "Downloads"
+    },
+    "runtimes": {
+      "native": "Native adapter",
+      "yt_dlp": "yt-dlp",
+      "browser": "Browser"
+    },
+    "roles": {
+      "search": "Search",
+      "stream": "Playback",
+      "download": "Download",
+      "manual": "Manual",
+      "descriptor": "Descriptor",
+      "media": "Audio",
+      "manual_api": "Manual API",
+      "connectivity": "Connection check"
+    },
+    "admission": {
+      "existing_target": "Known endpoint",
+      "existing_restricted_pattern": "Restricted host pattern"
+    },
+    "coverage": {
+      "partial": "Partial observations; not a network audit.",
+      "unknown": "Adapter traffic is not reliably observable."
+    },
+    "probe": {
+      "reachable": "Endpoint responded",
+      "access_denied": "Endpoint denied access",
+      "rate_limited": "Endpoint rate-limited the check",
+      "http_error": "Endpoint returned an HTTP error",
+      "timeout": "Connection timed out",
+      "network_error": "Could not connect"
+    },
+    "errors": {
+      "PROVIDER_UNAVAILABLE": "Source unavailable",
+      "PROVIDER_AUTHENTICATION_REQUIRED": "Source requires sign-in",
+      "PROVIDER_TIMEOUT": "Source timed out",
+      "PROVIDER_FAILED": "Source request failed",
+      "INVALID_QUERY": "Invalid search",
+      "DISCOVERY_BUSY": "Source busy",
+      "AUTH_REQUIRED": "Profile unavailable"
+    }
+  }
 }

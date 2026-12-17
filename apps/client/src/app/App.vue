@@ -10,10 +10,10 @@ import { useAccountSession } from '../features/account-session'
 import { useLibrarySync } from '../features/library-sync'
 import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
-import { SettingsPage, StorageSettingsPage } from '../pages/settings'
+import { SettingsPage, SourceSettingsPage, StorageSettingsPage } from '../pages/settings'
 import { routeSection, sectionLocation, WorkspacePage } from '../pages/workspace'
 import { applyLocale } from '../shared/i18n'
-import { isNativeApp, providePlatformAdapter } from '../shared/platform'
+import { createPlatformAdapter, isNativeApp, providePlatformAdapter } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
 import { UiButton, UiNotifications } from '../shared/ui'
 import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
@@ -22,7 +22,14 @@ import { PreferencesPanel } from '../widgets/preferences-panel'
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const theme = ref<Theme>(getInitialTheme())
 const nativeApp = isNativeApp()
-providePlatformAdapter()
+const platform = createPlatformAdapter()
+providePlatformAdapter(platform)
+const supportsSourceSettings = ref<boolean>()
+if (nativeApp) {
+  void platform.capabilities().then(capability => {
+    supportsSourceSettings.value = capability.playback && capability.downloads
+  }, () => { supportsSourceSettings.value = false })
+}
 const session = useAccountSession()
 const { account } = session
 const importJobs = provideImportJobs()
@@ -38,8 +45,10 @@ const router = useRouter()
 const route = useRoute()
 const section = computed(() => routeSection(route))
 const canManageStorage = computed(() => account.value?.status === 'active' && account.value.role === 'admin')
-const settingsChild = computed(() => ['general-settings', 'storage-settings', 'account', 'import'].includes(section.value))
+const canManageSources = computed(() => account.value?.status === 'active' && supportsSourceSettings.value === true)
+const settingsChild = computed(() => ['general-settings', 'source-settings', 'storage-settings', 'account', 'import'].includes(section.value))
 function allowed(next: WorkspaceSection): WorkspaceSection {
+  if (next === 'source-settings' && (account.value?.status !== 'active' || supportsSourceSettings.value === false)) return 'settings'
   if (next === 'storage-settings' && !canManageStorage.value) return 'settings'
   if (next === 'import' && account.value?.status !== 'active') return 'settings'
   return next
@@ -59,6 +68,7 @@ watch(section, async () => {
   await nextTick()
   document.querySelector<HTMLElement>('#workspace-heading, #standalone-settings-heading')?.focus({ preventScroll: true })
 })
+watch(supportsSourceSettings, enforceSection)
 watch(account, (current, previous) => {
   if (!current && previous) navigate('catalog', true)
   else if (current) enforceSection()
@@ -104,11 +114,15 @@ watchSyncEffect(() => applyTheme(theme.value))
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('settings') }}
       </UiButton>
       <SettingsPage
-        v-if="section === 'settings'" :can-import="account.status === 'active'" :can-storage="canManageStorage" can-account
-        @open-general="navigate('general-settings')" @open-storage="navigate('storage-settings')"
+        v-if="section === 'settings'" :can-import="account.status === 'active'" :can-sources="canManageSources" :can-storage="canManageStorage" can-account
+        @open-general="navigate('general-settings')" @open-sources="navigate('source-settings')" @open-storage="navigate('storage-settings')"
         @open-import="navigate('import')" @open-account="navigate('account')"
       />
       <PreferencesPanel v-else-if="section === 'general-settings'" v-model="theme" />
+      <SourceSettingsPage
+        v-else-if="section === 'source-settings' && canManageSources"
+        :can-storage="canManageStorage" @open-storage="navigate('storage-settings')"
+      />
       <StorageSettingsPage v-else-if="section === 'storage-settings' && canManageStorage" :key="account.id" @expired="session.loadProfile" />
       <ImportPanel v-else-if="section === 'import' && account.status === 'active'" />
       <AccountPage

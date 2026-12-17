@@ -1,7 +1,7 @@
 //! Device settings live beside the matching offline profile, never on Server.
 use std::{
     fs,
-    io::{self, Read},
+    io::{self, Read, Write},
     path::Path,
 };
 
@@ -12,15 +12,60 @@ use crate::library::local_profile::ProfileScope;
 const MAX_BYTES: u64 = 4096;
 
 pub(crate) async fn load(scope: &ProfileScope) -> DeviceSourcePolicies {
-    let path = scope
-        .path
-        .with_file_name(format!("audio-sources-{}.json", scope.device));
-    tauri::async_runtime::spawn_blocking(move || read(&path))
+    let path = settings_path(scope);
+    tauri::async_runtime::spawn_blocking(move || read(&path).0)
         .await
         .unwrap_or_else(|_| DeviceSourcePolicies::unavailable())
 }
 
-fn read(path: &Path) -> DeviceSourcePolicies {
+fn settings_path(scope: &ProfileScope) -> std::path::PathBuf {
+    scope
+        .path
+        .with_file_name(format!("audio-sources-{}.json", scope.device))
+}
+
+pub(super) async fn read_status(scope: &ProfileScope) -> (DeviceSourcePolicies, bool) {
+    let path = settings_path(scope);
+    tauri::async_runtime::spawn_blocking(move || read(&path))
+        .await
+        .unwrap_or_else(|_| (DeviceSourcePolicies::unavailable(), true))
+}
+
+pub(super) async fn save(
+    scope: &ProfileScope,
+    policy: DeviceSourcePolicies,
+) -> Result<(), &'static str> {
+    let path = settings_path(scope);
+    tauri::async_runtime::spawn_blocking(move || write(&path, &policy))
+        .await
+        .map_err(|_| "SOURCE_SETTINGS_IO")?
+        .map_err(|_| "SOURCE_SETTINGS_IO")
+}
+
+fn write(path: &Path, policy: &DeviceSourcePolicies) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("missing profile directory"))?;
+    fs::create_dir_all(parent)?;
+    match fs::symlink_metadata(path) {
+        Ok(meta) if !meta.is_file() || is_reparse_point(&meta) => {
+            return Err(io::Error::other("invalid settings destination"));
+        }
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let bytes = serde_json::to_vec(policy)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(io::Error::other("settings size limit"));
+    }
+    let mut part = tempfile::NamedTempFile::new_in(parent)?;
+    part.write_all(&bytes)?;
+    part.as_file().sync_all()?;
+    part.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+fn read(path: &Path) -> (DeviceSourcePolicies, bool) {
     let file = match fs::symlink_metadata(path) {
         Ok(metadata)
             if metadata.is_file()
@@ -45,16 +90,19 @@ fn read(path: &Path) -> DeviceSourcePolicies {
                 })
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return DeviceSourcePolicies::default();
+            return (DeviceSourcePolicies::default(), false);
         }
-        _ => return DeviceSourcePolicies::unavailable(),
+        _ => return (DeviceSourcePolicies::unavailable(), true),
     };
     let mut bytes = Vec::new();
     let read = file.and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes));
     if read.is_err() || bytes.len() as u64 > MAX_BYTES {
-        return DeviceSourcePolicies::unavailable();
+        return (DeviceSourcePolicies::unavailable(), true);
     }
-    serde_json::from_slice(&bytes).unwrap_or_else(|_| DeviceSourcePolicies::unavailable())
+    serde_json::from_slice(&bytes).map_or_else(
+        |_| (DeviceSourcePolicies::unavailable(), true),
+        |value| (value, false),
+    )
 }
 
 fn is_reparse_point(metadata: &fs::Metadata) -> bool {
@@ -68,14 +116,58 @@ mod tests {
     use meowwave_native_music::MusicProvider;
 
     #[test]
+    fn saved_policy_replaces_atomically_and_is_scoped_to_device_and_profile() {
+        let folder = tempfile::tempdir().unwrap();
+        let scope = ProfileScope {
+            path: folder.path().join("profile/sync.sqlite"),
+            device: uuid::Uuid::new_v4(),
+        };
+        let other_device = ProfileScope {
+            device: uuid::Uuid::new_v4(),
+            ..scope.clone()
+        };
+        let other_profile = ProfileScope {
+            path: folder.path().join("other/sync.sqlite"),
+            ..scope.clone()
+        };
+        let policy = serde_json::from_str(
+            r#"{"playback":{"youtube":{"enabled":false}},"download":{"youtube":{"priority":2}}}"#,
+        )
+        .unwrap();
+        write(&settings_path(&scope), &policy).unwrap();
+        assert!(!read(&settings_path(&scope))
+            .0
+            .playback
+            .enabled(MusicProvider::Youtube));
+        assert_eq!(
+            read(&settings_path(&scope))
+                .0
+                .download
+                .priority(MusicProvider::Youtube),
+            2
+        );
+        for excluded in [other_device, other_profile] {
+            assert!(read(&settings_path(&excluded))
+                .0
+                .playback
+                .enabled(MusicProvider::Youtube));
+        }
+        write(&settings_path(&scope), &DeviceSourcePolicies::default()).unwrap();
+        assert!(read(&settings_path(&scope))
+            .0
+            .playback
+            .enabled(MusicProvider::Youtube));
+    }
+
+    #[test]
     fn missing_defaults_and_invalid_configuration_does_not_enable_network() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("device.json");
-        assert!(read(&path).playback.enabled(MusicProvider::Youtube));
+        assert!(read(&path).0.playback.enabled(MusicProvider::Youtube));
         fs::write(&path, r#"{"playback":{"youtube":{"enabled":false}}}"#).unwrap();
-        assert!(!read(&path).playback.enabled(MusicProvider::Youtube));
-        assert!(read(&path).download.enabled(MusicProvider::Youtube));
+        assert!(!read(&path).0.playback.enabled(MusicProvider::Youtube));
+        assert!(read(&path).0.download.enabled(MusicProvider::Youtube));
         fs::write(&path, vec![b' '; MAX_BYTES as usize + 1]).unwrap();
-        assert!(!read(&path).download.enabled(MusicProvider::Youtube));
+        assert!(!read(&path).0.download.enabled(MusicProvider::Youtube));
     }
 }

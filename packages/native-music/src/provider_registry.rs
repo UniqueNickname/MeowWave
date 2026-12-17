@@ -46,6 +46,7 @@ pub enum DomainRole {
     Descriptor,
     Media,
     ManualApi,
+    Connectivity,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -82,6 +83,9 @@ pub struct Provider {
     pub declared_domains: &'static [DeclaredDomain],
     pub observation_coverage: ObservationCoverage,
     pub default_automatic: bool,
+    /// Fixed HTTPS origin for an explicit connection check; never a user URL.
+    #[serde(skip)]
+    pub check_host: Option<&'static str>,
 }
 
 impl Provider {
@@ -134,6 +138,12 @@ pub fn vk_media_host(host: &str) -> bool {
     })
 }
 
+pub const CATALOG_INITIAL_SEARCH: [MusicSearchProvider; 3] = [
+    MusicSearchProvider::Soundcloud,
+    MusicSearchProvider::YoutubeMusic,
+    MusicSearchProvider::Youtube,
+];
+
 pub static REGISTRY: &[Provider] = &[
     Provider {
         id: ProviderId::Youtube,
@@ -159,6 +169,7 @@ pub static REGISTRY: &[Provider] = &[
         ],
         observation_coverage: ObservationCoverage::Unknown,
         default_automatic: true,
+        check_host: Some("www.youtube.com"),
     },
     Provider {
         id: ProviderId::Soundcloud,
@@ -172,6 +183,7 @@ pub static REGISTRY: &[Provider] = &[
         declared_domains: &[target("api.soundcloud.com", DomainRole::Descriptor)],
         observation_coverage: ObservationCoverage::Unknown,
         default_automatic: true,
+        check_host: Some("api.soundcloud.com"),
     },
     Provider {
         id: ProviderId::HitmosFm,
@@ -189,6 +201,7 @@ pub static REGISTRY: &[Provider] = &[
         ],
         observation_coverage: ObservationCoverage::Partial,
         default_automatic: false,
+        check_host: Some(HITMOS_PAGE_HOST),
     },
     Provider {
         id: ProviderId::VkMusic,
@@ -208,6 +221,7 @@ pub static REGISTRY: &[Provider] = &[
         ],
         observation_coverage: ObservationCoverage::Partial,
         default_automatic: false,
+        check_host: None,
     },
 ];
 
