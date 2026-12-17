@@ -30,6 +30,8 @@ watch([() => props.station.seed_id, () => props.station.seed_kind, () => props.s
     :play-label="enabled ? t('recommendationStartRadio') : undefined"
     @open="separateOpen ? $emit('open') : $emit('play')" @play="$emit('play')"
   >
-    <template #fallback><Radio :size="30" aria-hidden="true" /></template>
+    <template #fallback>
+      <Radio :size="30" aria-hidden="true" />
+    </template>
   </component>
 </template>

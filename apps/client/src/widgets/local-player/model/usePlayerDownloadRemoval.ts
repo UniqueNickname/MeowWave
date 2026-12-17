@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
+import type { useDownloadInventory } from '../../../features/manage-downloads'
 import type { Messages } from '../../../shared/i18n'
-import type { useDownloadInventory } from './useDownloadInventory'
 import { ref } from 'vue'
 import { removeDownload } from '../../../shared/platform'
 
