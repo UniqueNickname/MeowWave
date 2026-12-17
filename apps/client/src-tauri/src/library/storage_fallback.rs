@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use meowwave_native_music::audio_provenance::ORIGIN_HEADER;
 use reqwest::{header, Client, StatusCode, Url};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -103,6 +104,7 @@ struct LocalCopy {
     size: i64,
     digest: String,
     duration_ms: i64,
+    origin_header: Option<String>,
 }
 
 struct Payload {
@@ -110,6 +112,7 @@ struct Payload {
     size: i64,
     digest: String,
     duration_ms: i64,
+    origin_header: Option<String>,
 }
 
 impl From<LocalCopy> for Payload {
@@ -119,6 +122,7 @@ impl From<LocalCopy> for Payload {
             size: copy.size,
             digest: copy.digest,
             duration_ms: copy.duration_ms,
+            origin_header: copy.origin_header,
         }
     }
 }
@@ -137,17 +141,19 @@ async fn send(http: &Client, grant: Grant, copy: Payload) -> Option<StatusCode> 
     {
         return None;
     }
-    let response = http
+    let request = http
         .put(endpoint)
         .bearer_auth(ticket.as_str())
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header(header::CONTENT_LENGTH, copy.size)
         .header("x-meowwave-sha256", copy.digest)
         .header("x-meowwave-duration-ms", copy.duration_ms)
-        .body(copy.body)
-        .send()
-        .await
-        .ok()?;
+        .body(copy.body);
+    let request = match copy.origin_header.filter(|_| grant.release_id.is_none()) {
+        Some(origin) => request.header(ORIGIN_HEADER, origin),
+        None => request,
+    };
+    let response = request.send().await.ok()?;
     Some(response.status())
 }
 
@@ -291,6 +297,7 @@ async fn audio_copy(
                     size: asset.size_bytes,
                     digest: hex_digest(&asset.sha256)?,
                     duration_ms: asset.duration_ms,
+                    origin_header: asset.origin_header(),
                 })
             })
             .or_else(|| linked.iter().find_map(|path| legacy::prepare(path)))

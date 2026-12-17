@@ -1,4 +1,5 @@
 use meowwave_native_music::{
+    audio_provenance::{AudioOrigin, AudioProvenance, Delivery, Method},
     search_trace::{self, SearchTrace},
     source_resolution::{
         new_source, ObservedCandidates, SearchPlan, SearchPolicy, CANDIDATES_PER_QUERY,
@@ -8,15 +9,20 @@ use meowwave_native_music::{
 use super::*;
 use crate::{
     library::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput},
+    library::local_audio::managed::CommitOrigin,
     music::MusicError,
 };
 
 pub(super) async fn acquire(
     auth: &AuthClient,
     job: &Arc<Job>,
-    sources: Vec<ResolvedSource>,
+    mut sources: Vec<ResolvedSource>,
     search: Option<PlaybackSearch>,
 ) -> Result<(), AudioError> {
+    let policy = crate::music::provider_policy::load(&job.scope)
+        .await
+        .download;
+    policy.order(&mut sources, |resolved| resolved.source.provider);
     let trace = search
         .as_ref()
         .and_then(|target| {
@@ -42,7 +48,7 @@ pub(super) async fn acquire(
         ));
     }
     let mut review_found = false;
-    let mut last_error = match download(auth, job, sources).await {
+    let mut last_error = match download(auth, job, sources, false).await {
         Ok(()) => return Ok(()),
         Err(error) if retry_source(error) => error,
         Err(error) => return Err(error),
@@ -63,7 +69,8 @@ pub(super) async fn acquire(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Download,
-    );
+    )
+    .with_provider_policy(&policy);
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();
     let mut authentication_required =
@@ -151,7 +158,7 @@ pub(super) async fn acquire(
         if candidates.is_empty() {
             continue;
         }
-        match download(auth, job, candidates).await {
+        match download(auth, job, candidates, false).await {
             Ok(()) => return Ok(()),
             Err(error) if retry_source(error) => {
                 authentication_required |=
@@ -211,6 +218,7 @@ pub(super) async fn download(
     auth: &AuthClient,
     job: &Arc<Job>,
     sources: Vec<ResolvedSource>,
+    manual: bool,
 ) -> Result<(), AudioError> {
     let mut last_error = AudioError::ExternalSourceMissing;
     let mut duration_mismatch = false;
@@ -364,7 +372,26 @@ pub(super) async fn download(
                 &prepared.path,
                 duration,
                 &metadata,
-                registered.then_some(resolved.source.clone()),
+                CommitOrigin {
+                    source_report: registered.then_some(resolved.source.clone()),
+                    provenance: AudioProvenance::new(
+                        if manual {
+                            Delivery::Manual
+                        } else {
+                            Delivery::Direct
+                        },
+                        AudioOrigin::descriptor(
+                            resolved.source.provider,
+                            &resolved.source.external_key,
+                            if manual {
+                                Method::ManualSelection
+                            } else {
+                                Method::ProviderDownload
+                            },
+                            None,
+                        ),
+                    ),
+                },
             )
             .await?;
         if let Some(trace) = &trace {

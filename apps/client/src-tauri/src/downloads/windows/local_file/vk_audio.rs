@@ -1,13 +1,17 @@
 //! Caller-directed Crawlora resolution; no VK session or catalog provider.
 use std::time::Duration;
 
+use meowwave_native_music::audio_provenance::{AudioOrigin, AudioProvenance, Delivery};
+use meowwave_native_music::provider_registry::{
+    diagnostics::observe_vk_response, vk_media_host, DomainRole, VK_MANUAL_API_HOST,
+};
 use reqwest::{header::HeaderValue, redirect::Policy, Client, Response};
 use serde::Deserialize;
 use url::Url;
 
 use super::*;
 
-const API: &str = "https://api.crawlora.net/api/v1/vk/music/tracks";
+const API_PATH: &str = "/api/v1/vk/music/tracks";
 const API_LIMIT: usize = 512 * 1024;
 
 #[derive(Deserialize)]
@@ -37,16 +41,7 @@ struct Stream {
 
 fn media_url(value: &str) -> Option<Url> {
     let url = Url::parse(value).ok()?;
-    let trusted = url.host_str().is_some_and(|host| {
-        ["vkuseraudio.net", "userapi.com", "vkuser.net", "okcdn.ru"]
-            .into_iter()
-            .any(|domain| {
-                host == domain
-                    || host
-                        .strip_suffix(domain)
-                        .is_some_and(|prefix| prefix.ends_with('.'))
-            })
-    });
+    let trusted = url.host_str().is_some_and(vk_media_host);
     (url.scheme() == "https"
         && trusted
         && url.username().is_empty()
@@ -155,7 +150,8 @@ async fn resolve(job: &Job, id: &str) -> Result<Vec<(&'static str, Url)>, AudioE
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|_| AudioError::CrawloraUnavailable)?;
-    let mut url = Url::parse(API).map_err(|_| AudioError::CrawloraUnavailable)?;
+    let mut url = Url::parse(&format!("https://{VK_MANUAL_API_HOST}{API_PATH}"))
+        .map_err(|_| AudioError::CrawloraUnavailable)?;
     url.query_pairs_mut().append_pair("audios", id);
     let mut response = client
         .get(url)
@@ -170,6 +166,9 @@ async fn resolve(job: &Job, id: &str) -> Result<Vec<(&'static str, Url)>, AudioE
             );
             AudioError::CrawloraUnavailable
         })?;
+    if let Some(host) = response.url().host_str() {
+        observe_vk_response(host, DomainRole::ManualApi);
+    }
     let status = response.status().as_u16();
     eprintln!("meowwave: Crawlora HTTP {status}");
     if status != 200 {
@@ -223,6 +222,9 @@ async fn transfer(
         );
         AudioError::ExternalAudioUnavailable
     })?;
+    if let Some(host) = response.url().host_str() {
+        observe_vk_response(host, DomainRole::Media);
+    }
     let status = response.status().as_u16();
     eprintln!("meowwave: VK {extension} HTTP {status}");
     if status != 200 {
@@ -317,7 +319,17 @@ pub(super) async fn run(
         let audio = staging.path().join(format!("audio.{extension}"));
         let result = async {
             transfer(&client, url, &audio, extension, job).await?;
-            verify_and_commit(auth, job, target, &audio, expected).await
+            let origin = crate::downloads::local_file::vk_audio_identity(id)
+                .and_then(|(owner, track)| AudioOrigin::manual_vk(owner, track));
+            verify_and_commit(
+                auth,
+                job,
+                target,
+                &audio,
+                expected,
+                CommitOrigin::new(AudioProvenance::new(Delivery::Manual, origin)),
+            )
+            .await
         }
         .await;
         match result {

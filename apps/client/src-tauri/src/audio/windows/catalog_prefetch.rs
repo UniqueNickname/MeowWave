@@ -46,16 +46,21 @@ pub(in crate::audio) async fn prefetch_catalog_source(
             return Ok(current());
         }
     }
+    let policy = crate::music::provider_policy::load(&scope).await.playback;
     if storage::has_available(auth, recording).await
-        || verified_sources::read(&scope, recording).await.is_some()
-        || prefetched_sources::read(&scope, recording).await.is_some()
+        || verified_sources::read(&scope, recording)
+            .await
+            .is_some_and(|source| policy.enabled(source.source.provider))
+        || prefetched_sources::read(&scope, recording)
+            .await
+            .is_some_and(|source| policy.enabled(source.source.provider))
     {
         return Ok(current());
     }
     if !current() {
         return Ok(false);
     }
-    let (sources, target) = load_playback_sources(auth, recording)
+    let (mut sources, target) = load_playback_sources(auth, recording)
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?;
     if !current() || profile_scope(auth).await.ok().as_ref() != Some(&scope) {
@@ -63,6 +68,7 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     }
     // A catalog descriptor is not proof of availability. Probe known sources
     // before searching, so stale entries cannot suppress queue preparation.
+    policy.order(&mut sources, |resolved| resolved.source.provider);
     let worker_epoch = epoch.clone();
     let available = tauri::async_runtime::spawn_blocking(move || {
         sources.into_iter().find(|resolved| {
@@ -125,7 +131,8 @@ pub(in crate::audio) async fn prefetch_catalog_source(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Prefetch,
-    );
+    )
+    .with_provider_policy(&policy);
     let worker_epoch = epoch.clone();
     let trace = meowwave_native_music::search_trace::SearchTrace::new(
         &target.scope.path,
