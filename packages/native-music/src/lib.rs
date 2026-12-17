@@ -5,12 +5,13 @@ mod hitmos;
 pub mod lyrics;
 pub mod matching;
 pub mod media_layout;
+pub mod provider_registry;
 pub mod search_trace;
 pub mod source_assessment;
 pub mod source_resolution;
 mod ytdlp;
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MusicProvider {
     Youtube,
