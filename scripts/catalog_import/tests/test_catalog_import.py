@@ -50,6 +50,33 @@ class CatalogImport(unittest.TestCase):
     def db_path(self, value):
         return self.output / f"catalog-{value['snapshot_id']}.sqlite"
 
+    def test_cli_reads_only_catalog_settings_from_windows_dotenv(self):
+        self.fixture()
+        env_file = self.root / ".env"
+        env_file.write_bytes((
+            '\ufeff MEOWWAVE_CATALOG_ALLOW_LOCAL_IMPORT = "1" # test permission\r\n'
+            f'MEOWWAVE_EMBEAT_PATH="{self.source.as_posix()}"\r\n'
+            f'MEOWWAVE_CATALOG_PATH={self.output.as_posix()} # separate output\r\n'
+            'MEOWWAVE_DB_PATH=unused-user-database.sqlite\r\n'
+        ).encode("utf-8"))
+        env = {key: value for key, value in os.environ.items() if not
+               key.startswith(("MEOWWAVE_CATALOG_", "MEOWWAVE_EMBEAT_"))}
+        cli = [sys.executable, str(SCRIPT / "import_catalog.py")]
+
+        no_permission = subprocess.run([*cli, "setup"], env={
+            **env, "MEOWWAVE_CATALOG_ALLOW_LOCAL_IMPORT": "0",
+        }, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(no_permission.returncode, 1)
+        self.assertIn("CATALOG_RIGHTS", no_permission.stderr)
+        self.assertFalse(self.output.exists())
+
+        ready = subprocess.run([*cli, "setup"], env=env, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(ready.returncode, 0, ready.stderr)
+        status = subprocess.run([*cli, "status"], env=env, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertEqual(json.loads(status.stdout)["state"], "ready")
+        self.assertFalse((self.root / "unused-user-database.sqlite").exists())
+
     def test_counters_identity_and_features_on_three_shards(self):
         self.fixture()
         m = self.build()
