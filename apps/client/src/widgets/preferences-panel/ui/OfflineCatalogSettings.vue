@@ -95,24 +95,29 @@ async function change(mode: 'choose' | 'disconnect' | 'restore') {
   display: grid;
   gap: var(--space-sm);
 }
+
 .panel h2 {
   @include type.text-style(section);
 }
+
 .panel h2,
 .panel p,
 .details,
 .details dd {
   margin: 0;
 }
+
 .description,
 .details dt {
   color: var(--color-text-secondary);
 }
+
 .details {
   display: grid;
   gap: var(--space-xs);
   overflow-wrap: anywhere;
 }
+
 .actions {
   display: flex;
   flex-wrap: wrap;
