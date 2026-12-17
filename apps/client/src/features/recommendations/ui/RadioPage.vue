@@ -62,7 +62,9 @@ function download(item: ContextItem) {
     </template>
     <section v-else :class="$style.now">
       <p>{{ requestedTitle || t('radioIdle') }}</p>
-      <UiButton v-if="canStart" @click="$emit('start')">{{ t('recommendationStartRadio') }}</UiButton>
+      <UiButton v-if="canStart" @click="$emit('start')">
+        {{ t('recommendationStartRadio') }}
+      </UiButton>
       <UiButton variant="ghost" @click="$emit('home')">
         {{ t('home') }}
       </UiButton>

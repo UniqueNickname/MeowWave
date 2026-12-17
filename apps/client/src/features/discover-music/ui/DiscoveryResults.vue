@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem, MetadataCandidate } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
@@ -7,12 +7,12 @@ import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
-import { catalogPlaybackTracks, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
+import { catalogPlaybackTracks, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
+import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { discoverCatalog } from '../../../shared/platform'
-import { readDiscoveryRecording } from '../../../shared/platform/catalog'
+import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { CollectionDownloadButton, CollectionTrackActions } from '../../manage-downloads'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -35,7 +35,6 @@ const props = defineProps<{
   destination?: DiscoveryDestination
   revision: number
   libraryRevision?: number
-  likeState: (track: CatalogTrack) => CatalogTrack['like']
   likeSaving: boolean
   localTracks: CatalogTrack[]
   audioBusy: boolean
@@ -50,13 +49,34 @@ const props = defineProps<{
   downloadBusy?: boolean
 }>()
 const emit = defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; more: []; moreMetadata: []; retryMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
+defineSlots<{
+  'artist-actions': () => unknown
+  'album-actions': () => unknown
+  'local-tracks': (props: { play: (index: number) => void }) => unknown
+  'album-download': (props: {
+    model: { title: string; complete: boolean; count: number; total?: number; active?: boolean; downloading: boolean; disabled: boolean }
+    download: () => void
+    cancel: () => void
+  }) => unknown
+  'track-actions': (props: {
+    target: TrackMenuTarget
+    state?: { downloaded: boolean; pending?: boolean; disabled?: boolean }
+    download: () => void
+  }) => unknown
+}>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { artwork } = useDiscoveryArtwork(() => props.result)
+const artistHero = computed(() => {
+  const destination = props.destination
+  return destination?.scope === 'artist'
+    ? props.result.artists.find(artist => artist.id === destination.id)?.artwork ?? destination.artwork
+    : undefined
+})
+const { artwork, settledArtwork } = useDiscoveryArtwork(() => props.result, () => artistHero.value)
 const headerArtwork = computed(() => {
   const destination = props.destination
   if (!destination) return undefined
   if (destination.scope === 'artist') {
-    return artwork(props.result.artists.find(artist => artist.id === destination.id)?.artwork)
+    return settledArtwork(artistHero.value)
   }
   const album = props.result.albums.find(album => album.id === destination.id)
     ?? props.result.tracks.find(track => track.album?.id === destination.id)?.album
@@ -67,20 +87,19 @@ watch([() => props.destination?.scope, () => props.destination?.id, headerArtwor
 }, { immediate: true })
 const busy = ref<string>()
 const discoveryRoot = ref<HTMLElement>()
-const liked = ref<Set<string>>(new Set())
-const knownRecordings = ref<Record<string, CatalogTrack>>({})
+const likes = usePlaybackLikes()?.trackLikes
 const collectionBusy = ref(false)
 const albumDownloads = useAlbumDownloadQueue()
 let generation = 0
+let collectionPlaybackRead: AbortController | undefined
 
-watch([() => props.revision, () => props.destination?.scope, () => props.destination?.id], () => {
+watch([() => props.revision, () => props.destination?.scope, () => props.destination?.id, () => likes?.profile()], () => {
   generation++
+  collectionPlaybackRead?.abort()
   collectionBusy.value = false
   busy.value = undefined
-  liked.value = new Set()
-  knownRecordings.value = {}
 })
-onScopeDispose(() => { generation++ })
+onScopeDispose(() => { generation++; collectionPlaybackRead?.abort() })
 
 const artistPage = computed(() => props.destination?.scope === 'artist')
 const discography = computed(() => artistPage.value || props.localArtist)
@@ -108,47 +127,27 @@ const tracks = computed(() => {
   return props.result.tracks.filter(track => !props.localTracks.some(local => matchesLocalRecording(track, local)))
 })
 
-// Collection order comes from the provider, but likes belong to the local profile.
-const collectionTrackIds = computed(() => [...new Set(tracks.value.map(track => track.id))])
-watch([() => props.destination?.scope, () => props.destination?.id, () => props.revision, () => props.libraryRevision, collectionTrackIds], async (_, __, onCleanup) => {
-  let current = true
-  onCleanup(() => { current = false })
-  const ids = collectionTrackIds.value
-  const records = Object.fromEntries(ids.flatMap(id => knownRecordings.value[id] ? [[id, knownRecordings.value[id]]] : []))
-  knownRecordings.value = { ...records }
-  // Limit outstanding local IPC calls even for long, multi-disc releases.
-  for (let offset = 0; offset < ids.length; offset += 10) {
-    if (!current) return
-    const states = await Promise.all(ids.slice(offset, offset + 10).map(async (id) => {
-      try {
-        return [id, await readDiscoveryRecording(id)] as const
-      } catch {
-        return [id, undefined] as const
-      }
-    }))
-    if (!current) return
-    for (const [id, recording] of states) {
-      if (recording) {
-        records[id] = recording
-        if (recording.like?.active) liked.value.delete(id)
-      } else if (recording === null) {
-        delete records[id]
-      }
-    }
-    knownRecordings.value = { ...records }
-  }
+const visibleTracks = computed(() => artistPage.value && !expanded.value ? tracks.value.slice(0, 5) : tracks.value)
+watch([visibleTracks, () => props.libraryRevision, () => likes?.profile()], ([rows]) => {
+  likes?.loadDiscovery(rows.map(track => track.id))
 }, { immediate: true })
 
-function savedLike(id: string) {
-  const recording = knownRecordings.value[id]
-  return recording ? props.likeState(recording) : undefined
+function knownRecording(id: string) {
+  const match = likes?.discoveryState(id)
+  return match?.kind === 'known' ? match.recording : undefined
 }
 
 function isLiked(id: string) {
-  return Boolean(savedLike(id)?.active || liked.value.has(id))
+  return likes?.discoveryLike(id)?.active
 }
 
-const visibleTracks = computed(() => artistPage.value && !expanded.value ? tracks.value.slice(0, 5) : tracks.value)
+function likeDisabled(id: string) {
+  if (!likes?.discoveryFresh(id) || likes.discoveryPublicationPending(id)) return true
+  const state = likes?.discoveryLike(id)
+  if (state) return state.conflict || !knownRecording(id)
+  return likes.discoveryState(id)?.kind === 'ambiguous'
+}
+
 const credits = useVisibleDiscoveryCredits(() => discoveryRoot.value, () => visibleTracks.value)
 const unifiedAlbums = computed(() => [
   ...localAlbums.value.map(entry => ({ kind: 'local' as const, id: entry.release.id, title: entry.release.title, type: entry.release.type, date: entry.release.release_date, entry })),
@@ -175,15 +174,17 @@ function releaseSubtitle(album: { type?: string | null; date?: string | null }) 
 }
 
 function downloaded(track: DiscoveryTrack) {
-  const recordingId = knownRecordings.value[track.id]?.id
+  const recordingId = knownRecording(track.id)?.id
   return props.downloadItems?.find(item => item.discovery_track_id === track.id || item.identity_keys?.includes(`discovery:${track.id}`)
-    || item.recording_id === recordingId
+    || (recordingId !== undefined && item.recording_id === recordingId)
     || props.localTracks.some(local => local.id === item.recording_id && matchesLocalRecording(track, local)))
 }
 
 function pending(track: DiscoveryTrack) {
+  const recordingId = knownRecording(track.id)?.id
   return albumDownloads?.pending({ kind: 'discovery', track })
-    || props.queuedDownloads?.some(item => isPendingDownload(item) && item.discovery_id === track.id)
+    || props.queuedDownloads?.some(item => isPendingDownload(item)
+      && (item.discovery_id === track.id || (recordingId !== undefined && item.recording_id === recordingId)))
 }
 
 function download(track: DiscoveryTrack) {
@@ -226,31 +227,37 @@ async function albumAction(action: 'play' | 'shuffle' | 'download') {
       const entries = (rows: DiscoveryTrack[]) => rows.filter(track => !downloaded(track))
         .map(track => ({ kind: 'discovery' as const, track }))
       if (props.result.partial) notify.error(t('discoveryPartial'))
-      await albumDownloads?.enqueuePages(entries(tracks.value), props.result.next_offset, async (offset) => {
-        const page = await discoverCatalog({ scope: 'release', id: destination.id, offset })
+      await albumDownloads?.enqueuePages(entries(tracks.value), props.result.next_offset, async (offset, signal) => {
+        const page = await collectionReads.read(native => discoverCatalog({ scope: 'release', id: destination.id, offset }, false, native), { signal })
         if (page.partial && generation === attempt) notify.error(t('discoveryPartial'))
         return { entries: page.tracks.map(track => ({ kind: 'discovery' as const, track })), next: page.next_offset }
-      }, () => notify.error(t('catalogUnavailable')), { id: `discovery-album:${destination.id}`, title: destination.title })
+      }, reason => notify.error(t(isCollectionLimit(reason) ? 'collectionLimitReached' : 'catalogUnavailable')), { id: `discovery-album:${destination.id}`, title: destination.title })
       return
     }
     const list = [...tracks.value]
-    const seen = new Set<number>()
-    let next = props.result.next_offset
-    while (next !== null) {
-      if (seen.has(next)) throw new Error('Repeated discovery offset')
-      seen.add(next)
-      const page = await discoverCatalog({ scope: 'release', id: destination.id, offset: next })
-      if (attempt !== generation) return
-      list.push(...page.tracks)
-      next = page.next_offset
+    const control = new AbortController()
+    collectionPlaybackRead = control
+    if (props.result.next_offset !== null) {
+      await walkPages<number | null>(props.result.next_offset, async (offset, signal) => {
+        if (offset === null) return null
+        const page = await collectionReads.read(native => discoverCatalog({ scope: 'release', id: destination.id, offset }, false, native), { signal })
+        if (page.partial) throw new Error('Incomplete release')
+        enforceCollectionSize(list.length + page.tracks.length)
+        list.push(...page.tracks)
+        return page.next_offset
+      }, { signal: control.signal, active: () => attempt === generation, repeatedMessage: 'Repeated discovery offset' })
     }
+    if (attempt !== generation) return
     if (list.length) {
       emit('playContext', list.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, action === 'shuffle')
     }
-  } catch {
-    if (attempt === generation) notify.error(t('catalogUnavailable'))
+  } catch (reason) {
+    if (attempt === generation) notify.error(t(isCollectionLimit(reason) ? 'collectionLimitReached' : 'catalogUnavailable'))
   } finally {
-    if (attempt === generation) collectionBusy.value = false
+    if (attempt === generation) {
+      collectionPlaybackRead = undefined
+      collectionBusy.value = false
+    }
   }
 }
 
@@ -275,24 +282,31 @@ function playLocal(index: number) {
 
 async function like(track: DiscoveryTrack) {
   if (busy.value || !props.sourcePlayback || props.likeSaving) return false
-  const recording = knownRecordings.value[track.id]
-  if (recording && savedLike(track.id)) {
-    if (!savedLike(track.id)?.conflict) emit('toggleLike', recording)
+  if (likeDisabled(track.id)) return false
+  const recording = knownRecording(track.id)
+  if (recording && likes?.discoveryLike(track.id)) {
+    emit('toggleLike', recording)
     return true
   }
-  if (isLiked(track.id)) return false
   const attempt = generation
-  const current = () => attempt === generation
+  const owner = likes?.profile()
+  const current = () => attempt === generation && owner === likes?.profile()
   busy.value = track.id
   try {
-    const success = await submitDiscoveryAction(track, 'like', current)
+    const local = likes?.discoveryState(track.id)?.kind === 'missing' ? null : await queueDiscoveryLike(track.id)
+    if (!current()) return false
+    const success = local || await submitDiscoveryAction(track, 'like', current)
     if (!current()) return false
     if (!success) notify.error(t('discoveryNoAudio'))
     else {
-      liked.value.add(track.id)
+      if (local) likes?.changed({ id: local }, { active: true, pending: true, conflict: false })
+      likes?.discoveryPublished(track.id)
       emit('saved')
     }
     return Boolean(success)
+  } catch (reason) {
+    if (current()) notify.error(t(reason === 'OUTBOX_CONFLICT' ? 'likeNeedsReview' : 'likeSaveFailed'))
+    return false
   } finally {
     if (current()) {
       busy.value = undefined
@@ -338,11 +352,11 @@ async function like(track: DiscoveryTrack) {
       :busy="audioBusy || loading || collectionBusy || Boolean(busy)" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')"
     >
       <slot name="album-actions" />
-      <CollectionDownloadButton
-        v-if="sourcePlayback && tracks.length" :title="destination.title" :complete="albumDownloaded" :count="albumDownloadCount" :total="albumTrackTotal"
-        :active="albumDownloads?.active(`discovery-album:${destination.id}`)"
-        :downloading="collectionBusy" :disabled="audioBusy || loading || Boolean(busy)"
-        @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`discovery-album:${destination.id}`)"
+      <slot
+        v-if="sourcePlayback && tracks.length" name="album-download"
+        :model="{ title: destination.title, complete: albumDownloaded, count: albumDownloadCount, total: albumTrackTotal,
+                  active: albumDownloads?.active(`discovery-album:${destination.id}`), downloading: collectionBusy, disabled: audioBusy || loading || Boolean(busy) }"
+        :download="() => albumAction('download')" :cancel="() => albumDownloads?.cancelCollection(`discovery-album:${destination?.id}`)"
       />
     </UiCollectionActions>
     <template v-if="tracks.length || metadataTracks.length || (search && localTracks.length)">
@@ -359,13 +373,13 @@ async function like(track: DiscoveryTrack) {
             @play="play(index)"
           >
             <template #actions>
-              <UiIconButton v-if="sourcePlayback" compact :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || savedLike(track.id)?.conflict || (isLiked(track.id) && !savedLike(track.id))" @click="like(track)">
+              <UiIconButton v-if="sourcePlayback" compact :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :busy="likes?.discoveryLookupPending(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || likeDisabled(track.id)" @click="like(track)">
                 <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
               </UiIconButton>
-              <CollectionTrackActions
-                :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })"
-                :download="sourcePlayback ? { downloaded: Boolean(downloaded(track)), pending: pending(track), disabled: Boolean(downloaded(track)) && (audioBusy || downloadBusy) } : undefined"
-                @download="download(track)"
+              <slot
+                name="track-actions" :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })"
+                :state="sourcePlayback ? { downloaded: Boolean(downloaded(track)), pending: pending(track), disabled: Boolean(downloaded(track)) && (audioBusy || downloadBusy) } : undefined"
+                :download="() => download(track)"
               />
             </template>
           </UiTrackRow>
