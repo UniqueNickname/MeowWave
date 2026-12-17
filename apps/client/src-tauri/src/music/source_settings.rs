@@ -6,6 +6,8 @@ use tauri::State;
 use crate::auth::AuthClient;
 
 #[cfg(windows)]
+pub(crate) mod statistics;
+#[cfg(windows)]
 mod windows;
 
 #[tauri::command]
@@ -59,3 +61,19 @@ pub(crate) async fn probe_music_source_settings(
 
 #[cfg(windows)]
 pub(super) use windows::{note_search_error, register_profile};
+
+#[tauri::command]
+pub(crate) async fn music_source_statistics(
+    auth: State<'_, AuthClient>,
+    scope_token: String,
+) -> Result<Value, &'static str> {
+    #[cfg(windows)]
+    {
+        windows::statistics(&auth, &scope_token).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, scope_token);
+        Err("SOURCE_SETTINGS_UNSUPPORTED")
+    }
+}

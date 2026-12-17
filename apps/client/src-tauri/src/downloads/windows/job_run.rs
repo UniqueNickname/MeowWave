@@ -102,6 +102,7 @@ mod tests {
     #[test]
     fn dropping_a_run_cancels_producer_without_forgetting_the_active_lease() {
         let job = Arc::new(Job {
+            statistics_id: uuid::Uuid::new_v4(),
             scope: super::super::ProfileScope {
                 path: "local-test.sqlite".into(),
                 device: uuid::Uuid::new_v4(),
