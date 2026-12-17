@@ -10,6 +10,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 pub(crate) mod api;
+pub(crate) mod collection_reads;
 mod device;
 pub(crate) mod devices;
 #[cfg(test)]
@@ -185,6 +186,7 @@ pub(crate) struct Session {
 
 pub(crate) struct AuthClient {
     pub(crate) http: Client,
+    pub(crate) collection_reads: collection_reads::CollectionReads,
     pub(crate) data_root: PathBuf,
     session: Mutex<Option<Session>>,
     pub(crate) work: crate::profile_work::ProfileWork,
@@ -200,6 +202,7 @@ impl AuthClient {
         let unreadable = saved.is_err();
         Ok(Self {
             http: api::client()?,
+            collection_reads: Default::default(),
             data_root,
             session: Mutex::new(saved.ok().flatten()),
             work: Default::default(),

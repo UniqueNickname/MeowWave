@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { UiDropdownMenu, UiField, UiIconButton } from '../../../shared/ui'
 import { isLibrarySection, isSettingsSection } from '../model/section'
 
-const props = defineProps<{ active: boolean; localPlayer: boolean; section: WorkspaceSection; homeActive?: boolean; libraryActive?: boolean; canBack: boolean; canForward: boolean; username: string; accountBusy: boolean }>()
+const props = defineProps<{ active: boolean; downloadsSupported: boolean; section: WorkspaceSection; homeActive?: boolean; libraryActive?: boolean; canBack: boolean; canForward: boolean; username: string; accountBusy: boolean }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection]; home: []; search: []; back: []; forward: []; logout: [] }>()
 const query = defineModel<string>({ required: true })
 const searchField = ref<InstanceType<typeof UiField>>()
@@ -53,7 +53,7 @@ function accountAction(id: string) {
       <UiIconButton id="open-radio" :label="t('radioTitle')" :aria-current="section === 'radio' ? 'page' : undefined" @click="$emit('navigate', 'radio')">
         <Radio :size="19" aria-hidden="true" />
       </UiIconButton>
-      <UiIconButton v-if="localPlayer" id="open-downloads" :label="t('downloadsTitle')" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
+      <UiIconButton v-if="downloadsSupported" id="open-downloads" :label="t('downloadsTitle')" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
         <Download :size="19" aria-hidden="true" />
       </UiIconButton>
     </form>
