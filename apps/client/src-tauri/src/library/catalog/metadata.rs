@@ -141,7 +141,9 @@ pub(crate) async fn catalog_discovery(
     state: State<'_, AuthClient>,
     request: DiscoveryRequest,
     local_only: Option<bool>,
+    request_id: Option<uuid::Uuid>,
 ) -> Result<Value, AuthError> {
+    let ticket = state.collection_reads.start(request_id)?;
     let scope = match request.scope.as_deref() {
         None | Some("all") => "all",
         Some("artist") => "artist",
@@ -151,7 +153,7 @@ pub(crate) async fn catalog_discovery(
         _ => "invalid",
     };
     if local_only == Some(true) {
-        return discover(&state, request, false, scope, true).await;
+        return discover(&state, request, false, scope, true, &ticket).await;
     }
     let started = std::time::Instant::now();
     let debug = std::env::var("MEOWWAVE_METADATA_DEBUG")
@@ -159,7 +161,7 @@ pub(crate) async fn catalog_discovery(
     if debug {
         eprintln!("meowwave: metadata scope={scope} stage=start");
     }
-    let result = discover(&state, request, debug, scope, false).await;
+    let result = discover(&state, request, debug, scope, false, &ticket).await;
     if let Err(error) = &result {
         eprintln!(
             "meowwave: metadata scope={scope} stage=failed code={} elapsed_ms={}",
@@ -181,6 +183,7 @@ async fn discover(
     debug: bool,
     kind: &str,
     local_only: bool,
+    ticket: &crate::auth::collection_reads::ReadTicket<'_>,
 ) -> Result<Value, AuthError> {
     let (origin, account, device, access) = credentials(state).await?;
     let mut url = endpoint(&origin, "v1/catalog/discovery")?;
@@ -215,11 +218,12 @@ async fn discover(
             .ok_or(AuthError::ServerUnreachable)?;
         return serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable);
     }
-    let result: Value = send_json_bounded(
-        state.http.get(url.clone()).bearer_auth(access.as_str()),
-        2 * 1024 * 1024,
-    )
-    .await?;
+    let result: Value = ticket
+        .http(send_json_bounded(
+            state.http.get(url.clone()).bearer_auth(access.as_str()),
+            2 * 1024 * 1024,
+        ))
+        .await?;
     if debug {
         eprintln!("meowwave: metadata scope={kind} stage=http_response");
     }
@@ -228,6 +232,7 @@ async fn discover(
         path: crate::library::profile_db::profile_path(&state.data_root, &origin, account),
         device,
     };
+    ticket.check()?;
     // Optional presentation recovery must not prevent metadata search.
     let _ = super::display_metadata::recover_search(&scope, state, &result).await;
     if kind == "release" && result.get("partial").and_then(Value::as_bool) == Some(false) {
@@ -273,6 +278,7 @@ pub(crate) async fn playback_aliases(
     if crate::library::local_profile::profile_scope(state).await? != target.scope {
         return Err(AuthError::AuthSessionExpired);
     }
+    let ticket = state.collection_reads.start(None)?;
     let id = match target
         .discovery_id
         .as_deref()
@@ -296,6 +302,7 @@ pub(crate) async fn playback_aliases(
                 false,
                 "recording",
                 false,
+                &ticket,
             )
             .await?;
             let Some(id) = exact_discovery_id(&result, target) else {
@@ -318,6 +325,7 @@ pub(crate) async fn playback_aliases(
         false,
         "recording_aliases",
         false,
+        &ticket,
     )
     .await?;
     if crate::library::local_profile::profile_scope(state).await? != target.scope {
