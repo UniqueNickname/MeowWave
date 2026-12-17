@@ -7,6 +7,8 @@ defineEmits<{ open: []; play: [] }>()
 
 <template>
   <UiMediaCard v-bind="$props" shape="square" @open="$emit('open')" @play="$emit('play')">
-    <template v-if="$slots.fallback" #fallback><slot name="fallback" /></template>
+    <template v-if="$slots.fallback" #fallback>
+      <slot name="fallback" />
+    </template>
   </UiMediaCard>
 </template>

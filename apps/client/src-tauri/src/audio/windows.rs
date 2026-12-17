@@ -187,6 +187,10 @@ impl AudioService {
             .ok_or(AudioError::AudioUnavailable)
     }
 
+    pub(crate) async fn end_session(&self) {
+        let _ = self.control(Action::Stop { media_from: None }).await;
+    }
+
     pub(crate) async fn checkpoint(&self) {
         let _ = self.request(Request::Checkpoint).await;
     }

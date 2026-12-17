@@ -4,7 +4,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick } from 'vue'
 import { usePlaybackContext } from '../src/entities/playback-queue'
-import { openPlaybackAudio } from '../src/widgets/local-player/model/openPlaybackAudio'
+import { createPlatformAdapter } from '../src/shared/platform'
+import { createPlaybackEngine } from '../src/widgets/local-player/model/playbackEngine'
 import { useQueueSourcePrefetch } from '../src/widgets/local-player/model/useQueueSourcePrefetch'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -16,6 +17,7 @@ const entry: PlaybackTrack = {
   track: { id: '123', title: recording.title, artist: { id: '1', name: 'ATLUS Sound Team', artwork: null },
     album: null, duration_ms: 182000, explicit: false },
 }
+const engine = createPlaybackEngine(createPlatformAdapter(async () => ({ platform: 'windows', architecture: 'x86_64', version: 'test' })))
 const opened: AudioSnapshot = { title: recording.title, state: 'playing', position_ms: 0, duration_ms: 182000, can_seek: true, volume: 1 }
 const options = () => ({ generation: 1, current: () => true, phase: vi.fn(), source: vi.fn() })
 
@@ -31,7 +33,7 @@ beforeEach(() => {
 
 describe('known discovery playback', () => {
   it('opens known catalog audio before provider search even without an inventory snapshot', async () => {
-    expect(await openPlaybackAudio(entry, options())).toEqual(opened)
+    expect(await engine.openTrack(entry, options())).toEqual(opened)
     expect(invoke).toHaveBeenCalledWith('player_recording', { discoveryId: '123' })
     expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: id, generation: 1 })
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
@@ -39,7 +41,7 @@ describe('known discovery playback', () => {
   })
 
   it('checks Storage after the saved local file fails', async () => {
-    expect(await openPlaybackAudio(entry, { ...options(), savedId: id })).toEqual(opened)
+    expect(await engine.openTrack(entry, { ...options(), savedId: id })).toEqual(opened)
     expect(invoke).toHaveBeenCalledWith('audio_open_managed', { recordingId: id, generation: 1 })
     expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: id, generation: 1 })
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
@@ -51,7 +53,7 @@ describe('known discovery playback', () => {
       scope.run(() => {
         const playback = usePlaybackContext(() => [])
         playback.begin([{ kind: 'catalog', recording: { ...recording, id: 'first', version_kind: 'original' } }, entry], 0)
-        useQueueSourcePrefetch(playback, () => ({ profile: 'one', generation: 1, downloaded: new Set(), downloads: [] }))
+        useQueueSourcePrefetch(playback, () => ({ profile: 'one', generation: 1, downloaded: new Set(), downloads: [] }), engine.prepare)
       })
       await nextTick()
       await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_prefetch_catalog_source', { recordingId: id, generation: 1, allowSearch: false }))
