@@ -58,7 +58,9 @@ watch(() => props.title, (title) => {
               <slot name="transport" />
               <slot v-if="expanded" name="menu" />
             </template>
-            <template #progress><slot name="progress" /></template>
+            <template #progress>
+              <slot name="progress" />
+            </template>
             <template #actions>
               <slot v-if="!expanded" name="download" />
               <slot name="actions" />

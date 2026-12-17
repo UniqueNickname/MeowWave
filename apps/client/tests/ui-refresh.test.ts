@@ -180,7 +180,7 @@ describe('refreshed workspace', () => {
     await nextTick()
     mount.querySelector<HTMLButtonElement>(album)!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe('Moon Album'))
-    expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'release', id: release.release.id }, cursor: null })
+    expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'release', id: release.release.id }, cursor: null, requestId: expect.any(String) })
     mount.querySelector<HTMLButtonElement>('#open-library')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#library-albums-card button')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#library-albums-card button')!.click()

@@ -19,8 +19,12 @@ function keep() {
     ref="modal" :dismissible="!busy" aria-labelledby="remove-download-title"
     aria-describedby="remove-download-description" @close="keep"
   >
-    <h2 id="remove-download-title">{{ t('downloadRemoveTitle') }}</h2>
-    <p id="remove-download-description">{{ t('downloadRemoveDescription', { title }) }}</p>
+    <h2 id="remove-download-title">
+      {{ t('downloadRemoveTitle') }}
+    </h2>
+    <p id="remove-download-description">
+      {{ t('downloadRemoveDescription', { title }) }}
+    </p>
     <div :class="$style.actions">
       <UiButton id="keep-download" autofocus :disabled="busy" @click="modal?.dismiss()">
         {{ t('downloadKeep') }}

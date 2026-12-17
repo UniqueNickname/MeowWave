@@ -1,18 +1,13 @@
 import type { CatalogEntry, CatalogView, LocalCatalogView } from '../../../shared/platform'
 import { ref, watch } from 'vue'
+import { collectionReads, enforceCollectionSize, walkPages } from '../../../shared/collections'
 import { readCatalogPage } from '../../../shared/platform'
 
-async function* catalogPages(view: LocalCatalogView, current: () => boolean) {
-  let cursor: string | null = null
-  const seen = new Set<string>()
-  do {
-    const page = await readCatalogPage(view, cursor)
-    if (!current()) return
-    yield page.items
-    cursor = page.next_cursor
-    if (cursor && seen.has(cursor)) return
-    if (cursor) seen.add(cursor)
-  } while (cursor && current())
+function catalogPages(view: LocalCatalogView, signal: AbortSignal, visit: (entries: CatalogEntry[]) => boolean) {
+  return walkPages<string | null>(null, async (cursor, pageSignal) => {
+    const page = await collectionReads.read(native => readCatalogPage(view, cursor, false, native), { signal: pageSignal })
+    return visit(page.items) ? page.next_cursor : null
+  }, { signal })
 }
 
 export function useDiscoveryArtistCatalog(view: () => CatalogView, revision: () => number | undefined) {
@@ -20,21 +15,26 @@ export function useDiscoveryArtistCatalog(view: () => CatalogView, revision: () 
   watch([view, revision], async ([destination], _, onCleanup) => {
     entries.value = []
     if (destination.kind !== 'discovery' || destination.scope !== 'artist') return
-    let current = true
-    const isCurrent = () => current
-    onCleanup(() => { current = false })
+    const control = new AbortController()
+    onCleanup(() => control.abort())
     try {
       const search = { kind: 'search', query: destination.title, filter: 'artist' } as const
-      for await (const results of catalogPages(search, isCurrent)) {
+      let matched: { id: string; title: string } | undefined
+      await catalogPages(search, control.signal, (results) => {
         const match = results.find(entry => entry.kind === 'artist' && entry.artist.discovery_id === destination.id)
-        if (match?.kind !== 'artist') continue
-        const releases: CatalogEntry[] = []
-        for await (const page of catalogPages({ kind: 'artist', id: match.artist.id, title: match.artist.name }, isCurrent)) {
-          releases.push(...page.filter(entry => entry.kind === 'release'))
-        }
-        if (current) entries.value = releases
-        return
-      }
+        if (match?.kind !== 'artist') return true
+        matched = { id: match.artist.id, title: match.artist.name }
+        return false
+      })
+      if (!matched || control.signal.aborted) return
+      const releases: CatalogEntry[] = []
+      await catalogPages({ kind: 'artist', id: matched.id, title: matched.title }, control.signal, (page) => {
+        const additions = page.filter(entry => entry.kind === 'release')
+        enforceCollectionSize(releases.length + additions.length)
+        releases.push(...additions)
+        return true
+      })
+      if (!control.signal.aborted) entries.value = releases
     } catch {
       // Discovery remains usable if the catalog is unavailable.
     }
