@@ -17,6 +17,7 @@ mod lyrics;
 mod media;
 mod nodes;
 mod plan;
+mod provenance;
 mod queue;
 mod queue_admin;
 mod read;

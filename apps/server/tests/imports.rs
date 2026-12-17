@@ -472,3 +472,6 @@ async fn preview_validation_and_unknown_recording_resolution_fail() {
 
 #[path = "imports/matching.rs"]
 mod matching;
+
+#[path = "imports/external_ids.rs"]
+mod external_ids;

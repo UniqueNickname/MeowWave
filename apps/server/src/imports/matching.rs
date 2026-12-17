@@ -63,10 +63,18 @@ pub(super) fn fingerprint(source: &str, item: &ImportItem) -> Option<String> {
     artists.sort();
     artists.dedup();
     let duration = item.duration_ms.unwrap_or_default();
-    Some(format!(
+    let base = format!(
         "key\u{1f}{title}\u{1f}{}\u{1f}{duration}",
         artists.join("\u{1e}")
-    ))
+    );
+    match (&item.isrc, &item.version_kind) {
+        (None, None) => Some(base),
+        (isrc, version) => Some(format!(
+            "{base}\u{1f}{}\u{1f}{}",
+            isrc.as_deref().unwrap_or_default(),
+            version.as_deref().unwrap_or_default()
+        )),
+    }
 }
 
 const CANDIDATE_LIMIT: i64 = 25;
@@ -119,18 +127,26 @@ pub(super) async fn match_item(
     .fetch_all(&mut *database)
     .await?;
 
+    let truncated = ids.len() == CANDIDATE_LIMIT as usize;
     let mut strong: Vec<(i64, String)> = Vec::new();
     let mut weak: Vec<(i64, String)> = Vec::new();
+    let mut verified: Vec<String> = Vec::new();
+    let spotify = item
+        .provider_ref
+        .as_deref()
+        .and_then(crate::catalog::external_ids::spotify_uri)
+        .is_some();
     for id in ids {
-        let Some(record): Option<(String, i64, Option<i64>)> =
-            sqlx::query_as("SELECT sort_key, added_at, duration_ms FROM recordings WHERE id = ?")
-                .bind(&id)
-                .fetch_optional(&mut *database)
-                .await?
+        let Some(record): Option<(String, i64, Option<i64>, String)> = sqlx::query_as(
+            "SELECT sort_key, added_at, duration_ms, version_kind FROM recordings WHERE id = ?",
+        )
+        .bind(&id)
+        .fetch_optional(&mut *database)
+        .await?
         else {
             continue;
         };
-        let (sort_key, added_at, duration_ms) = record;
+        let (sort_key, added_at, duration_ms, version_kind) = record;
         let credit_keys: BTreeSet<String> = sqlx::query_scalar(
             "SELECT a.sort_key FROM recording_credits c
              JOIN artists a ON a.id = c.artist_id WHERE c.recording_id = ?1
@@ -159,6 +175,22 @@ pub(super) async fn match_item(
             }
             _ => true,
         };
+        if let Some(isrc) = item.isrc.as_deref() {
+            if title_exact
+                && !artist_keys.is_empty()
+                && item
+                    .version_kind
+                    .as_deref()
+                    .is_some_and(|kind| kind == version_kind && kind != "unknown")
+                && item
+                    .duration_ms
+                    .zip(duration_ms)
+                    .is_some_and(|(wanted, actual)| (wanted - actual).abs() <= 5_000)
+                && super::external_ids::has_isrc(database, &id, isrc).await?
+            {
+                verified.push(id.clone());
+            }
+        }
         let score = added_at;
         if title_exact && !artist_keys.is_empty() && duration_ok {
             strong.push((score, id));
@@ -167,7 +199,16 @@ pub(super) async fn match_item(
         }
     }
 
-    if strong.len() == 1 {
+    // An ISRC can be reused on different versions. A bounded or ambiguous
+    // candidate scan never elevates it, nor does an unknown Spotify ID.
+    if verified.len() == 1 && !truncated {
+        return Ok(MatchOutcome {
+            state: ItemState::Exact,
+            recording_id: verified.pop(),
+            ..MatchOutcome::default()
+        });
+    }
+    if strong.len() == 1 && item.isrc.is_none() && !spotify {
         let (_, id) = strong.remove(0);
         return Ok(MatchOutcome {
             state: ItemState::Exact,

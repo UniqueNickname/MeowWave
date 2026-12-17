@@ -16,7 +16,20 @@ async fn repeated_release_import_preserves_shared_recording_and_disc_positions()
     })).unwrap();
     let mut tx = database.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let first = import(&mut tx, &release).await.unwrap();
+    let spotify = "AbC123AbC123AbC123AbCZ";
+    release.media[0].tracks[0].recording.relations = serde_json::from_value(json!([
+        {"type":"free streaming","url":{"resource":format!("https://open.spotify.com/track/{spotify}?si=ignored")}},
+        {"type":"streaming","url":{"resource":"https://open.spotify.com/album/AbC123AbC123AbC123AbCZ"}},
+        {"type":"performance","recording":{"id":Uuid::new_v4()}}
+    ])).unwrap();
     assert_eq!(import(&mut tx, &release).await.unwrap(), first);
+    let stored: (String, i64) = sqlx::query_as(
+        "SELECT external_id,verified FROM catalog_external_ids WHERE provider='spotify'",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(stored, (spotify.to_owned(), 1));
     release.id = Uuid::new_v4();
     let second = import(&mut tx, &release).await.unwrap();
     assert_ne!(first, second);

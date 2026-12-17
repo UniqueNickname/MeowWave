@@ -3443,6 +3443,12 @@
       "summary": "Взять задачу резервной передачи"
       "description": "Credential узла и короткоживущий ticket клиента; проверка устройства, политики, поколения, fence, digest и размера. Для обложки duration_ms равен 0, для аудио — измеренной длительности."
       "security": [{"storageNodeToken":[]}]
+      "parameters":
+        - "name": "X-MeowWave-Audio-Origin"
+          "in": "header"
+          "required": false
+          "description": "Необязательный компактный ASCII JSON AudioOrigin (до 768 байт), только для аудио. Полученная от клиента запись помечается client_reported, проверяется и привязывается к fence, digest и размеру; некорректное значение не меняет авторизацию и игнорируется."
+          "schema": {"type":"string","maxLength":768}
       "requestBody":
         "required": true
         "content":
@@ -4637,6 +4643,15 @@
         "provider_ref":
           "type": "string"
           "maxLength": 512
+        "isrc":
+          "type": "string"
+          "maxLength": 20
+          "description": "Optional track ISRC; automatic resolution additionally requires an unambiguous version, matching artists, and duration."
+        "version_kind":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 64
+          "description": "Optional recording version from the import; unknown does not prove an ISRC match."
         "recording_id":
           "type": "string"
           "format": "uuid"
@@ -5508,7 +5523,9 @@
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
-    "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
+    "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","vk_music"]},"external_key":{"type":"string","maxLength":41},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
+    "MeasuredAudio": {"type":"object","additionalProperties":false,"properties":{"container":{"type":"string","maxLength":32},"codec":{"type":"string","maxLength":32},"bitrate":{"type":["integer","null"],"minimum":1},"sample_rate":{"type":["integer","null"],"minimum":1}},"required":["container","codec"]}
+    "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"origin":{"oneOf":[{"$ref":"#/components/schemas/AudioOrigin"},{"type":"null"}]},"measured_audio":{"oneOf":[{"$ref":"#/components/schemas/MeasuredAudio"},{"type":"null"}]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
     "StorageFallbackNextInput": {"type":"object","additionalProperties":false,"properties":{"after_job":{"type":"string","maxLength":64},"unavailable_job":{"type":["string","null"],"maxLength":64}},"required":["after_job"]}
     "StorageFallbackGrant": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"},"recording_id":{"type":"string","format":"uuid"},"release_id":{"type":["string","null"]},"endpoint":{"type":"string"},"ticket":{"type":"string"}},"required":["job_id","recording_id","release_id","endpoint","ticket"]}

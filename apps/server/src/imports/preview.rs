@@ -7,7 +7,7 @@ pub(super) async fn create_preview(
     input: Result<Json<PreviewInput>, JsonRejection>,
 ) -> Result<Response, AuthFailure> {
     local_peer(peer)?;
-    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let Json(mut input) = input.map_err(|_| AuthFailure::Validation)?;
     let source = ImportSource::parse(&input.source).ok_or(AuthFailure::Validation)?;
     if input.items.is_empty()
         || input.items.len() > MAX_ITEMS
@@ -22,6 +22,9 @@ pub(super) async fn create_preview(
         .all(|item| line_ids.insert(&item.line_id))
     {
         return Err(AuthFailure::Validation);
+    }
+    for item in &mut input.items {
+        external_ids::normalize(item);
     }
     let checksum = hex_digest(
         &serde_json::to_vec(&StoredSnapshot {
@@ -149,6 +152,9 @@ async fn linked_or_matched(
     source: ImportSource,
     item: &ImportItem,
 ) -> Result<MatchOutcome, AuthFailure> {
+    if let Some(outcome) = external_ids::match_spotify(database, user_id, item).await? {
+        return Ok(outcome);
+    }
     if let Some(reference) = item.provider_ref.as_deref() {
         let linked: Option<String> = sqlx::query_scalar(
             "SELECT recording_id FROM import_links

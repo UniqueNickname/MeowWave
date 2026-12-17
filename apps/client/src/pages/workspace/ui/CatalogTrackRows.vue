@@ -5,10 +5,10 @@ import { Heart } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { trackMenuTarget } from '../../../entities/playback-queue'
-import { CollectionTrackActions } from '../../../features/manage-downloads'
+import { CollectionTrackActions, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { UiIconButton } from '../../../shared/ui'
 
-defineProps<{
+const props = defineProps<{
   visibleTracks: Extract<CatalogEntry, { kind: 'recording' }>[]
   album?: string
   destination?: CatalogDestination
@@ -27,6 +27,7 @@ defineProps<{
   matchedIds: ReadonlySet<string>
 }>()
 defineEmits<{ play: [index: number]; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; toggleLike: [recording: CatalogTrack]; download: [recording: CatalogTrack] }>()
+usePriorityDownloadRows(() => props.sourcePlayback ? props.visibleTracks.map(item => item.recording.id) : [])
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 

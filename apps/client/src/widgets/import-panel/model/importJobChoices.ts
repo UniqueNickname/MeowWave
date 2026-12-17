@@ -1,6 +1,7 @@
 import type { CatalogTrack, ImportItemInput } from '../../../shared/platform'
 import type { ImportLookupRow } from './importJobTypes'
 import type { BlockedProviders, MissingChoice } from './missingLookup'
+import { requiresVerifiedImportIdentity } from '../../../features/import-collection'
 import { checkMusicSource, importMetadataRelease, publishExternalRecording, readCatalogPage } from '../../../shared/platform'
 import { importDiscoveryRecording } from '../../../shared/platform/discovery'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
@@ -13,7 +14,7 @@ function nameKey(value: string) {
 }
 
 export function suggestedChoice(row: ImportLookupRow, item: ImportItemInput, album?: string) {
-  if (row.recordingId || row.pending || row.failed || row.partial) return undefined
+  if (row.recordingId || row.pending || row.failed || row.partial || requiresVerifiedImportIdentity(item)) return undefined
   const groups = groupMissingChoices(row.choices, album)
   const candidates = album ? groups.filter(group => group.matchesAlbum) : groups
   const choice = candidates[0]?.choice
@@ -25,7 +26,7 @@ export function suggestedChoice(row: ImportLookupRow, item: ImportItemInput, alb
 }
 
 export function suggestedLocalChoice(item: ImportItemInput, candidates: CatalogTrack[], album?: string) {
-  if (!album && !item.duration_ms) return undefined
+  if ((!album && !item.duration_ms) || requiresVerifiedImportIdentity(item)) return undefined
   const matching = candidates.filter(candidate => {
     const candidateAlbum = candidate.metadata?.album_title ?? ''
     return (candidate.version_kind === 'original' || candidate.version_kind === 'unknown')
