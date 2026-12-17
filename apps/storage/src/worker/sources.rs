@@ -325,6 +325,28 @@ mod tests {
         assert!(verified_bytes(&path, size - 1).await.is_err());
     }
 
+    #[tokio::test]
+    async fn desktop_only_source_does_not_start_storage_transfer() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = Storage::open(root.path(), 1024, 0).await.unwrap();
+        let writer = Arc::new(storage.write_slot.clone().try_acquire_owned().unwrap());
+        let target: Target = serde_json::from_value(serde_json::json!({
+            "kind": "audio",
+            "title": "Synthetic recording",
+            "duration_ms": 1000,
+            "sources": [{"id":"source","provider":"vk","external_key":"1_2","observed_duration_ms":1000}],
+        }))
+        .unwrap();
+        let result = acquire(&storage, &target, 1024, &writer, &mut Samples::default()).await;
+        assert!(matches!(result, Err(Failure::SourceUnavailable)));
+        assert_eq!(
+            std::fs::read_dir(root.path().join("temporary"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
     #[test]
     fn artwork_redirects_are_restricted() {
         for url in [

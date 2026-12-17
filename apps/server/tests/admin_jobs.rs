@@ -171,3 +171,6 @@ mod storage_fallback;
 
 #[path = "admin_jobs/source_statistics.rs"]
 mod source_statistics;
+
+#[path = "admin_jobs/storage_acquisition.rs"]
+mod storage_acquisition;
