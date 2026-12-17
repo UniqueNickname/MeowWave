@@ -20,7 +20,7 @@ use super::{resolve_track, Catalog, Track};
 use crate::auth::{local_peer, require_active, AuthFailure};
 
 mod canonical;
-mod snapshot;
+pub(super) mod snapshot;
 
 const MAX_BATCH: usize = 16;
 
@@ -108,6 +108,22 @@ pub(super) fn valid_external_id(id: &str) -> bool {
     id.len() == 22 && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
+impl Runtime {
+    pub(super) async fn open_snapshot_for_search(&self) -> Option<snapshot::Snapshot> {
+        snapshot::Snapshot::open(self.snapshot_root.as_deref()?).await
+    }
+
+    pub(super) fn has_snapshot_configuration(&self) -> bool {
+        self.snapshot_root.is_some()
+    }
+
+    pub(super) fn search_permit(&self) -> Result<tokio::sync::SemaphorePermit<'_>, AuthFailure> {
+        self.snapshot_readers
+            .try_acquire()
+            .map_err(|_| AuthFailure::Unavailable)
+    }
+}
+
 fn configured_root() -> Option<PathBuf> {
     // Separate, explicit opt-in for serving to authenticated MeowWave peers.
     // Permitting a local build alone does not grant distribution rights.
@@ -136,6 +152,14 @@ impl Default for Runtime {
 }
 
 impl Runtime {
+    #[cfg(test)]
+    pub(in crate::catalog) fn for_snapshot_test(root: PathBuf) -> Self {
+        Self {
+            snapshot_root: Some(root),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn configured() -> Self {
         Self {
             snapshot_root: configured_root(),

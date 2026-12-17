@@ -83,6 +83,7 @@ export type NativeCommand =
   | 'request_external_action'
   | 'request_external_playlist'
   | 'resolve_like'
+  | 'resolve_local_recording'
   | 'resolve_playlist_creation'
   | 'resolve_playlist_removal'
   | 'resolve_playlist_rename'

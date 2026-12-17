@@ -510,9 +510,9 @@
     "get":
       "operationId": "searchCatalog"
       "summary": "Поиск в каталоге и разрешённых метаданных"
-      "description": "Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. Внешние провайдеры пока недоступны."
+      "description": "Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. При local=true добавляются результаты разрешённого локального снимка; без настройки обычная выдача сохранена. Сервер не обращается к внешним провайдерам."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"q","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["recording","artist","release"]}},{"name":"external","in":"query","required":false,"schema":{"type":"boolean"}}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"q","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["recording","artist","release"]}},{"name":"external","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"local","in":"query","required":false,"schema":{"type":"boolean","default":false}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -528,6 +528,7 @@
                       "$ref": "#/components/schemas/SearchItem"
                   "has_more":
                     "type": "boolean"
+                  "snapshot_status": {"type":"string","enum":["ready","disabled","unavailable"]}
                   "next_cursor":
                     "type": "string"
                     "maxLength": 4096
@@ -537,6 +538,8 @@
           "$ref": "#/components/responses/Error401"
         "403":
           "$ref": "#/components/responses/Error403"
+        "410":
+          "$ref": "#/components/responses/Error410"
         "429":
           "$ref": "#/components/responses/Error429"
         "503":
@@ -4615,14 +4618,27 @@
       "properties":
         "kind":
           "type": "string"
-          "enum": ["recording","artist","release"]
+          "enum": ["recording","artist","release","catalog_only"]
         "recording":
           "$ref": "#/components/schemas/Track"
         "artist":
           "$ref": "#/components/schemas/Artist"
         "release":
           "$ref": "#/components/schemas/Release"
+        "entry":
+          "$ref": "#/components/schemas/LocalCatalogHit"
       "required": ["kind"]
+    "LocalCatalogHit":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["entity", "external_id", "title", "artist", "album", "duration_ms"]
+      "properties":
+        "entity": {"type":"string","enum":["recording","artist","release"]}
+        "external_id": {"type":"string","pattern":"^[A-Za-z0-9]{22}$"}
+        "title": {"type":"string"}
+        "artist": {"type":["string","null"]}
+        "album": {"type":["string","null"]}
+        "duration_ms": {"type":["integer","null"]}
     "Source":
       "type": "object"
       "additionalProperties": false

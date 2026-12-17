@@ -24,7 +24,9 @@ use super::{
     Artist, Catalog, RecordingRow, Track, SELECT_TRACK,
 };
 
-#[derive(Deserialize, Serialize)]
+mod local;
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum SearchKind {
     Artist,
@@ -50,9 +52,10 @@ pub(super) struct SearchQuery {
     cursor: Option<String>,
     limit: Option<u16>,
     external: Option<bool>,
+    local: Option<bool>,
 }
 
-#[derive(Deserialize, Serialize, sqlx::FromRow)]
+#[derive(Clone, Deserialize, Serialize, sqlx::FromRow)]
 struct Hit {
     priority: i64,
     kind: String,
@@ -65,6 +68,7 @@ enum SearchItem {
     Artist { artist: Artist },
     Recording { recording: Track },
     Release { release: Release },
+    CatalogOnly { entry: local::SeedHit },
 }
 
 #[derive(Serialize)]
@@ -73,6 +77,8 @@ struct SearchPage {
     has_more: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     next_cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snapshot_status: Option<&'static str>,
 }
 
 pub(super) async fn search_catalog(
@@ -91,6 +97,21 @@ pub(super) async fn search_catalog(
     let kind = query.kind.as_ref().map(SearchKind::as_str);
     let mut transaction = catalog.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
+    if query.local == Some(true)
+        && (catalog.local_identity.has_snapshot_configuration() || local::is_exact(&query.q))
+    {
+        let page = local::search(
+            &catalog,
+            &mut transaction,
+            &account.user_id,
+            query,
+            &search,
+            limit,
+        )
+        .await?;
+        transaction.commit().await?;
+        return Ok(([(header::CACHE_CONTROL, "no-store")], Json(page)).into_response());
+    }
     let context = serde_json::json!([
         "search/v1",
         account.user_id,
@@ -157,6 +178,7 @@ pub(super) async fn search_catalog(
             items,
             has_more,
             next_cursor,
+            snapshot_status: (query.local == Some(true)).then_some("disabled"),
         }),
     )
         .into_response())

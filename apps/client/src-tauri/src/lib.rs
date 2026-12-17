@@ -163,6 +163,7 @@ pub fn run() {
             library::playlists::outbox::playlist_rename_conflicts,
             library::playlists::outbox::resolve_playlist_rename,
             library::catalog::external::publish_external_recording,
+            library::catalog::resolve_local::resolve_local_recording,
             downloads::request_external_action,
             downloads::request_external_playlist,
             library::catalog::external::lookup_music_sources,

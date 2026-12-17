@@ -69,6 +69,7 @@
     "allow-playlist-rename-conflicts",
     "allow-resolve-playlist-rename",
     "allow-publish-external-recording",
+    "allow-resolve-local-recording",
     "allow-request-external-action",
     "allow-request-external-playlist",
     "allow-lookup-music-sources",
