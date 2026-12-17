@@ -14,9 +14,13 @@ use crate::{
 pub(super) async fn acquire(
     auth: &AuthClient,
     job: &Arc<Job>,
-    sources: Vec<ResolvedSource>,
+    mut sources: Vec<ResolvedSource>,
     search: Option<PlaybackSearch>,
 ) -> Result<(), AudioError> {
+    let policy = crate::music::provider_policy::load(&job.scope)
+        .await
+        .download;
+    policy.order(&mut sources, |resolved| resolved.source.provider);
     let trace = search
         .as_ref()
         .and_then(|target| {
@@ -63,7 +67,8 @@ pub(super) async fn acquire(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Download,
-    );
+    )
+    .with_provider_policy(&policy);
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();
     let mut authentication_required =
