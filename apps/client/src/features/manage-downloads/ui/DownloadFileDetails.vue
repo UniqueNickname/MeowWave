@@ -12,6 +12,7 @@ const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
 const details = computed(() => props.item.file_details)
 const format = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }))
 const sourceUrl = computed(() => publicSourceAddress(details.value?.origin))
+const provider = computed(() => details.value?.origin?.provider ?? details.value?.legacy_provider)
 
 async function copy() {
   if (!sourceUrl.value) return
@@ -30,13 +31,13 @@ async function copy() {
       <div>
         <dt>{{ t('fileSource.original') }}</dt>
         <dd>
-          {{ details?.origin ? t(`sources.names.${details.origin.provider}`) : t('fileSource.unknown') }}
+          {{ provider ? t(`sources.names.${provider}`) : t('fileSource.unknown') }}
           <span v-if="details?.origin?.confidence === 'client_reported'">{{ t('fileSource.reported') }}</span>
         </dd>
       </div>
       <div>
         <dt>{{ t('fileSource.receivedVia') }}</dt>
-        <dd>{{ details ? t(`fileSource.delivery.${details.delivery}`) : t('fileSource.unknown') }}</dd>
+        <dd>{{ details?.delivery ? t(`fileSource.delivery.${details.delivery}`) : t('fileSource.unknown') }}</dd>
       </div>
       <div v-if="details?.origin">
         <dt>{{ t('fileSource.methodLabel') }}</dt>
