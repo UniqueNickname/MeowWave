@@ -39,12 +39,15 @@ function fixture() {
       return unlisten
     }),
     sources: {
+      readMusicSources: vi.fn<PlaybackTransport['sources']['readMusicSources']>(async () => ({
+        scope_token: 'test', invalid_policy: false, providers: [], observed_domains: [], policy: { playback: {}, download: {} },
+      })),
       discoverCatalog: vi.fn(async () => ({ artists: [], albums: [], tracks: [], partial: false, next_offset: null })),
       matchDiscoveryCandidates: vi.fn(async () => [source]),
       readDiscoverySource: vi.fn(async () => null),
       rememberDiscoverySource: vi.fn(async () => {}),
       reportMusicResolution: vi.fn(async () => {}),
-      searchMusic: vi.fn(async () => [source]),
+      searchMusic: vi.fn<PlaybackTransport['sources']['searchMusic']>(async () => [source]),
       readTracePreference: vi.fn(async () => ({ enabled: false })),
       writeTrace: vi.fn(async () => {}),
     },
@@ -94,6 +97,28 @@ describe('injected playback transport', () => {
     expect(playback.openExternal).toHaveBeenCalledOnce()
     expect(invoke).not.toHaveBeenCalled()
     expect(listen).not.toHaveBeenCalled()
+  })
+
+  it('rechecks playback settings before prefetch and opening a previously prepared source', async () => {
+    const { engine, playback } = fixture()
+    const youtube: ExternalTrack = { ...source, provider: 'youtube', external_id: 'abcdefghijk' }
+    playback.sources.readMusicSources.mockResolvedValue({
+      scope_token: 'test',
+      invalid_policy: false,
+      providers: [],
+      observed_domains: [],
+      policy: {
+        playback: { youtube: { enabled: true, priority: 0 }, soundcloud: { enabled: false, priority: 1 } },
+        download: { youtube: { enabled: false, priority: 1 }, soundcloud: { enabled: true, priority: 0 } },
+      },
+    })
+    playback.sources.matchDiscoveryCandidates.mockResolvedValue([youtube])
+    playback.sources.searchMusic.mockResolvedValue([youtube])
+    await expect(engine.prepare(discovery, 8, context.current)).resolves.toEqual(youtube)
+    expect(playback.checkSource).toHaveBeenCalledExactlyOnceWith(youtube, false, undefined)
+    await expect(engine.openTrack(discovery, { ...context, preparedSource: source })).resolves.toBe(snapshot)
+    expect(playback.openExternal).toHaveBeenCalledExactlyOnceWith(youtube, 8, undefined)
+    expect(playback.sources.searchMusic.mock.calls.every(([provider]) => provider === 'youtube_music')).toBe(true)
   })
 
   it('blocks new profile opens behind an in-flight stop from the previous owner', async () => {
