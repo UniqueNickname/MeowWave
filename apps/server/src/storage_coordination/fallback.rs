@@ -303,9 +303,10 @@ async fn claim(
     .fetch_one(&mut *tx)
     .await?;
     sqlx::query(
-        "INSERT INTO storage_client_upload_leases (job_id,fence,digest,size_bytes,duration_ms)
-         VALUES (?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET fence=excluded.fence,
-         digest=excluded.digest,size_bytes=excluded.size_bytes,duration_ms=excluded.duration_ms",
+        "INSERT INTO storage_client_upload_leases (job_id,fence,digest,size_bytes,duration_ms,audio_origin)
+         VALUES (?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET fence=excluded.fence,
+         digest=excluded.digest,size_bytes=excluded.size_bytes,duration_ms=excluded.duration_ms,
+         audio_origin=excluded.audio_origin",
     )
     .bind(&candidate.job_id)
     .bind(fence)
@@ -314,6 +315,7 @@ async fn claim(
     // Artwork has no duration. The existing positive-duration lease column
     // uses 1 as a sentinel for artwork jobs (whose kind is separately fenced).
     .bind(input.duration_ms.max(1))
+    .bind(super::provenance::claim_origin(&headers, artwork, now))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
