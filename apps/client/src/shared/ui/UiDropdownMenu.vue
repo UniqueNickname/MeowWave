@@ -98,7 +98,7 @@ onBeforeUnmount(detach)
 <template>
   <div :class="$style.dropdown">
     <button
-      ref="trigger" :id="triggerId" type="button" :class="[$style.trigger, { [$style.full]: fullSize }]"
+      :id="triggerId" ref="trigger" type="button" :class="[$style.trigger, { [$style.full]: fullSize }]"
       :aria-label="label" :title="label" :aria-current="current ? 'page' : undefined" aria-haspopup="menu" :aria-expanded="open" :aria-controls="open ? id : undefined"
       @click="show" @keydown.down.prevent="show"
     >

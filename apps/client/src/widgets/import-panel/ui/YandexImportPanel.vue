@@ -279,7 +279,9 @@ onBeforeUnmount(() => {
       </div>
     </UiPanel>
     <section v-if="snapshot" ref="previewSection" :class="$style.group" aria-labelledby="import-snapshot-heading">
-      <h2 id="import-snapshot-heading">{{ t('importYandexPreview') }}</h2>
+      <h2 id="import-snapshot-heading">
+        {{ t('importYandexPreview') }}
+      </h2>
       <p>{{ t('importYandexSnapshot', { title: isLikes ? t('importYandexLikes') : snapshot.title, count: items.length, omitted: snapshot.omitted }) }}</p>
       <p v-if="!items.length">
         {{ t('importErrorEmpty') }}
@@ -289,7 +291,9 @@ onBeforeUnmount(() => {
     <template v-if="login">
       <section :class="$style.group" aria-labelledby="import-personal-heading">
         <div :class="$style['group-heading']">
-          <h2 id="import-personal-heading">{{ t('importYandexPersonal') }}</h2>
+          <h2 id="import-personal-heading">
+            {{ t('importYandexPersonal') }}
+          </h2>
           <p>{{ t('importYandexPersonalHint') }}</p>
         </div>
         <div :class="$style.grid">
@@ -305,7 +309,9 @@ onBeforeUnmount(() => {
       </section>
       <section :class="$style.group" aria-labelledby="import-playlists-heading">
         <div :class="$style['group-heading']">
-          <h2 id="import-playlists-heading">{{ t('importYandexPlaylists') }}</h2>
+          <h2 id="import-playlists-heading">
+            {{ t('importYandexPlaylists') }}
+          </h2>
           <p>{{ t('importYandexPlaylistsCount', { count: playlists.length }) }}</p>
         </div>
         <div v-if="playlists.length" :class="$style.grid">
@@ -316,7 +322,9 @@ onBeforeUnmount(() => {
             @open="loadCollection(item.id)"
           />
         </div>
-        <p v-else-if="!busy">{{ t('importYandexNoPlaylists') }}</p>
+        <p v-else-if="!busy">
+          {{ t('importYandexNoPlaylists') }}
+        </p>
       </section>
       <YandexSavedPanel :key="login" />
     </template>

@@ -87,7 +87,9 @@ function submitPasted() {
       <template v-else>
         <UiPanel :class="$style.panel" aria-labelledby="import-file-heading">
           <div :class="$style.header">
-            <h2 id="import-file-heading">{{ t('importFileHeading') }}</h2>
+            <h2 id="import-file-heading">
+              {{ t('importFileHeading') }}
+            </h2>
             <p>{{ t('importFileHint') }}</p>
           </div>
           <UiFileUpload
@@ -112,10 +114,14 @@ function submitPasted() {
         <UiPanel v-if="preview" :class="$style.panel" aria-labelledby="import-file-preview-heading">
           <div :class="$style['preview-heading']">
             <div :class="$style.header">
-              <h2 id="import-file-preview-heading">{{ t('importFilePreview') }}</h2>
+              <h2 id="import-file-preview-heading">
+                {{ t('importFilePreview') }}
+              </h2>
               <p>{{ playlistTitle }} · {{ preview.format.toUpperCase() }} · {{ preview.encoding.toUpperCase() }}</p>
             </div>
-            <UiButton variant="ghost" :disabled="busy" @click="clear">{{ t('importClear') }}</UiButton>
+            <UiButton variant="ghost" :disabled="busy" @click="clear">
+              {{ t('importClear') }}
+            </UiButton>
           </div>
           <dl :class="$style.summary">
             <div>

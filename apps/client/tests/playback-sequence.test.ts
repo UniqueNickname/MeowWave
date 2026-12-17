@@ -59,4 +59,64 @@ describe('session playback ordering', () => {
       scope.stop()
     }
   })
+
+  it('projects a stable shuffled round and handles priority, moves and repeats', () => {
+    const scope = effectScope()
+    try {
+      const items = ref(Array.from({ length: 11 }, (_, index) => item(String(index))))
+      const sequence = scope.run(() => usePlaybackSequence(() => items.value, () => 0.2))!
+      sequence.start('0')
+      sequence.markPlayed('0')
+      sequence.toggleShuffle()
+      const projected = () => sequence.displayItems.value.map(entry => entry.id)
+      const nextId = () => sequence.nextItem.value?.id
+      const initial = projected()
+      expect(initial[0]).toBe('0')
+      expect(projected()).toEqual(initial)
+      expect(projected()).not.toEqual(items.value.map(entry => entry.id))
+      sequence.move(initial[2]!, -1)
+      expect(sequence.nextItem.value?.id).toBe(initial[2])
+      sequence.prioritize(initial[3]!)
+      expect(sequence.nextItem.value?.id).toBe(initial[3])
+      const expected = projected().slice(1)
+      const actual = []
+      while (sequence.nextItem.value) {
+        const next = sequence.nextItem.value.id
+        actual.push(next)
+        sequence.select(next)
+        sequence.markPlayed(next)
+      }
+      expect(actual).toEqual(expected)
+      expect(new Set(actual).size).toBe(10)
+      sequence.cycleRepeat()
+      expect(projected()[0]).toBe(sequence.currentId.value)
+      expect(projected()[1]).toBe(nextId())
+      sequence.cycleRepeat()
+      expect(sequence.repeat.value).toBe('one')
+      expect(sequence.nextItem.value).toBeUndefined()
+      sequence.toggleShuffle()
+      expect(projected()).toEqual(items.value.map(entry => entry.id))
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('removes failed entries from the effective order without changing stored rows', () => {
+    const scope = effectScope()
+    try {
+      const items = ref([item('a'), item('b'), item('c')])
+      const sequence = scope.run(() => usePlaybackSequence(() => items.value))!
+      sequence.start('a')
+      sequence.select('b')
+      sequence.skip('b')
+      expect(sequence.nextItem.value?.id).toBe('c')
+      expect(sequence.previousItem.value?.id).toBe('a')
+      expect(sequence.displayItems.value.map(entry => entry.id)).toEqual(['a', 'c'])
+      expect(items.value.map(entry => entry.id)).toEqual(['a', 'b', 'c'])
+      sequence.start('b')
+      expect(sequence.displayItems.value.map(entry => entry.id)).toEqual(['a', 'b', 'c'])
+    } finally {
+      scope.stop()
+    }
+  })
 })

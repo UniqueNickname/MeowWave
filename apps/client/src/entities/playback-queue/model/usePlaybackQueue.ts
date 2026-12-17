@@ -1,5 +1,4 @@
 import type { CatalogTrack } from '../../../shared/platform'
-import type { TrackMetadataStore } from '../../catalog-entry'
 import { computed, ref, watch } from 'vue'
 import { readPreference, writePreference } from '../../../shared/preferences'
 
@@ -41,7 +40,15 @@ function readQueue(key: string): QueueItem[] {
   }
 }
 
-export function usePlaybackQueue(scope: () => { serverUrl: string; userId: string }, metadata?: TrackMetadataStore) {
+// The workspace supplies the current projection while the queue keeps its offline fallback.
+interface QueueRecordingProjection {
+  revision: () => number
+  resolve: (fallback: CatalogTrack) => CatalogTrack
+  remember: (fallback: CatalogTrack) => void
+  refresh: (recordingId: string) => void
+}
+
+export function usePlaybackQueue(scope: () => { serverUrl: string; userId: string }, metadata?: QueueRecordingProjection) {
   const key = computed(() => {
     const { serverUrl, userId } = scope()
     return `meowwave.queue.v1.${JSON.stringify([serverUrl.trim().replace(trailingSlashes, ''), userId])}`

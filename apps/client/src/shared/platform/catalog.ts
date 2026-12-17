@@ -1,6 +1,7 @@
 import type { components } from '@meowwave/api-client'
 import type { ExternalTrack } from './music'
 import { isTauri } from '@tauri-apps/api/core'
+import { invokeCollectionRead } from './collectionRead'
 import { invoke } from './invoke'
 
 export type CatalogArtist = Pick<components['schemas']['Artist'], 'id' | 'name' | 'discovery_id' | 'artwork'>
@@ -18,7 +19,7 @@ export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' |
 
 export type CatalogFilter = 'recording' | 'artist' | 'release'
 export interface CatalogDestination { kind: 'artist' | 'release'; id: string; title: string; groupId?: string; artist?: string; artistCredits?: CatalogArtist[]; year?: string }
-export interface DiscoveryDestination { kind: 'discovery'; scope: 'artist' | 'release'; id: string; title: string; artwork?: string | null }
+export interface DiscoveryDestination { kind: 'discovery'; scope: 'artist' | 'release'; id: string; title: string; artwork?: string | null; artworkResolved?: boolean }
 export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination | DiscoveryDestination
 export type LocalCatalogView = Exclude<CatalogView, DiscoveryDestination> | { kind: 'saved_albums' }
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
@@ -35,9 +36,9 @@ interface CatalogPage {
   likes_pending?: boolean
 }
 
-export function readCatalogPage(view: LocalCatalogView, cursor: string | null, localOnly = false): Promise<CatalogPage> {
+export function readCatalogPage(view: LocalCatalogView, cursor: string | null, localOnly = false, signal?: AbortSignal): Promise<CatalogPage> {
   const request = 'id' in view ? { kind: view.kind, id: view.id } : view
-  return invoke('catalog_page', { view: request, cursor, ...(localOnly ? { localOnly } : {}) })
+  return invokeCollectionRead('catalog_page', { view: request, cursor, ...(localOnly ? { localOnly } : {}) }, signal)
 }
 
 export function readCatalogMetadata(recordingIds: string[]): Promise<Record<string, CatalogTrack>> {
@@ -49,6 +50,18 @@ export function readPlayerRecording(recordingId?: string, source?: ExternalTrack
     recordingId,
     source: source ? { provider: source.provider, external_key: source.external_id } : undefined,
   })
+}
+
+export type DiscoveryTrackState =
+  | { kind: 'known'; recording: CatalogTrack }
+  | { kind: 'missing' | 'ambiguous' | 'unavailable' }
+
+export function readDiscoveryTrackStates(discoveryIds: string[]): Promise<Record<string, DiscoveryTrackState>> {
+  return invoke('discovery_track_states', { discoveryIds })
+}
+
+export function queueDiscoveryLike(discoveryId: string): Promise<string | null> {
+  return invoke('queue_discovery_like', { discoveryId })
 }
 
 export function readDiscoveryRecording(discoveryId: string): Promise<CatalogTrack | null> {
