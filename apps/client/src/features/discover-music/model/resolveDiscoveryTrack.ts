@@ -1,9 +1,7 @@
-import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
+import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider,PlaybackSources } from '../../../shared/platform'
 import type { MusicTraceTrack } from '../../../shared/platform/music'
 import type { MusicSearchTrace } from './musicSearchTrace'
-import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
-import { discoverCatalog, matchDiscoveryCandidates } from '../../../shared/platform/discovery'
-import { reportMusicResolution } from '../../../shared/platform/music'
+import { nativePlaybackSources  } from '../../../shared/platform'
 import { createMusicSearchTrace, traceErrorCode } from './musicSearchTrace'
 import { isTitleOnlyRelease, resolveAlbumSource } from './resolveAlbumSource'
 import { queueSearch } from './searchQueue'
@@ -29,6 +27,7 @@ export async function resolveDiscoveryTrack(
   onSearch?: () => void,
   onCandidates?: (evidence: DiscoveryTrack, candidates: ExternalTrack[]) => Promise<void>,
   acceptPreview?: (candidate: ExternalTrack) => Promise<boolean>,
+  sources: PlaybackSources = nativePlaybackSources,
 ): Promise<boolean> {
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
@@ -47,7 +46,7 @@ export async function resolveDiscoveryTrack(
     // Merge small batches through the same native ranking; IPC accepts 32 rows.
     for (let offset = 0; offset < available.length; offset += 24) {
       if (!isCurrent()) return false
-      const matches = await matchDiscoveryCandidates(previewEvidence, [...ranked, ...available.slice(offset, offset + 24)], true).catch(() => ranked)
+      const matches = await sources.matchDiscoveryCandidates(previewEvidence, [...ranked, ...available.slice(offset, offset + 24)], true).catch(() => ranked)
       const unique = new Map<string, ExternalTrack>()
       for (const candidate of matches) {
         const key = `${candidate.provider}:${candidate.external_id}`
@@ -80,17 +79,17 @@ export async function resolveDiscoveryTrack(
     })
     if (trace) await trace.report({ stage: 'candidate_outcome', ...source, accepted, error_code: errorCode ?? (accepted ? undefined : 'CANDIDATE_NOT_ACCEPTED') })
     if (!accepted) return false
-    if (isCurrent()) await rememberDiscoverySource(evidence, candidate).catch((error: unknown) => {
+    if (isCurrent()) await sources.rememberDiscoverySource(evidence, candidate).catch((error: unknown) => {
       console.warn('[music] could not persist resolved source', track.id, error)
     })
     return isCurrent()
   }
 
-  const hint = await readDiscoverySource(track).catch((error: unknown) => {
+  const hint = await sources.readDiscoverySource(track).catch((error: unknown) => {
     console.warn('[music] source hint unavailable', error)
     return null
   })
-  trace = await createMusicSearchTrace(track)
+  trace = await createMusicSearchTrace(track, sources)
   if (trace) {
     await trace.report({ stage: 'started' })
     await trace.report({ stage: 'hint', found: Boolean(hint) })
@@ -100,7 +99,7 @@ export async function resolveDiscoveryTrack(
     if (hint && await tryCandidate(hint)) return true
     if (!isCurrent()) return false
     onSearch?.()
-    const result = await discoverCatalog({ scope: 'recording_aliases', id: track.id, offset: 0 }).catch(() => undefined)
+    const result = await sources.discoverCatalog({ scope: 'recording_aliases', id: track.id, offset: 0 }).catch(() => undefined)
     if (!isCurrent()) return false
     const exact = result?.tracks?.find(item => item.id === track.id)
     const aliases = exact && Math.abs(exact.duration_ms - track.duration_ms) <= 5000
@@ -110,7 +109,7 @@ export async function resolveDiscoveryTrack(
     previewEvidence = evidence
     if (trace) await trace.report({ stage: 'aliases', count: aliases.length })
     if (aliases.length) {
-      const alternateHint = await readDiscoverySource(evidence).catch(() => null)
+      const alternateHint = await sources.readDiscoverySource(evidence).catch(() => null)
       if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
     }
     const expectedTitles = [...new Set([track.title, ...aliases.map(alias => alias.title)])]
@@ -121,7 +120,7 @@ export async function resolveDiscoveryTrack(
       if (searched.has(key)) return false
       searched.add(key)
       onSearch?.()
-      const candidates = await queueSearch(provider, query, isCurrent, generation, trace?.track, expectedTitles).catch((error: unknown) => {
+      const candidates = await queueSearch(provider, query, isCurrent, generation, trace?.track, expectedTitles, sources.searchMusic).catch((error: unknown) => {
         console.warn('[music] provider search failed', provider, error)
         authenticationRequired ||= traceErrorCode(error) === 'PROVIDER_AUTHENTICATION_REQUIRED'
         return undefined
@@ -137,18 +136,18 @@ export async function resolveDiscoveryTrack(
       collectPreview(fresh)
       await onCandidates?.(target, fresh)
       if (!isCurrent()) return false
-      const matches = await matchDiscoveryCandidates(target, fresh).catch((error: unknown) => {
+      const matches = await sources.matchDiscoveryCandidates(target, fresh).catch((error: unknown) => {
         console.warn('[music] native candidate matching failed', error)
         return []
       })
       for (const candidate of matches) {
         if (!isCurrent()) return false
         if (await tryCandidate(candidate, target)) {
-          await reportMusicResolution(provider, candidates.length, matches.length, true).catch(() => {})
+          await sources.reportMusicResolution(provider, candidates.length, matches.length, true).catch(() => {})
           return true
         }
       }
-      await reportMusicResolution(provider, candidates.length, matches.length, false).catch(() => {})
+      await sources.reportMusicResolution(provider, candidates.length, matches.length, false).catch(() => {})
       return false
     }
 
@@ -171,7 +170,7 @@ export async function resolveDiscoveryTrack(
       const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
       if (releaseQuery !== query && await search('youtube', releaseQuery)) return true
     }
-    if (!aliases.length) return resolveAlbumSource(track, tryCandidate, isCurrent, generation, trace, collectPreview)
+    if (!aliases.length) return resolveAlbumSource(track, tryCandidate, isCurrent, generation, trace, collectPreview, sources)
 
     // Keep the display title, source identity and duration unchanged. Try the
     // verified alternate titles first on international music/video providers.
@@ -212,7 +211,7 @@ export async function resolveDiscoveryTrack(
         }
       }
     }
-    if (await resolveAlbumSource(evidence, tryCandidate, isCurrent, generation, trace, collectPreview)) return true
+    if (await resolveAlbumSource(evidence, tryCandidate, isCurrent, generation, trace, collectPreview, sources)) return true
     console.warn('[music] all alternate searches exhausted', track.id)
     return false
   }
