@@ -89,7 +89,9 @@ async function attachFile(vkId?: string) {
 <template>
   <UiModal ref="modal" aria-labelledby="manual-youtube-title" :dismissible="!busy" @close="emit('close')">
     <div :class="$style.form">
-      <h2 id="manual-youtube-title">{{ t('downloadManualSource') }}</h2>
+      <h2 id="manual-youtube-title">
+        {{ t('downloadManualSource') }}
+      </h2>
       <div :class="$style.tabs" role="tablist" :aria-label="t('downloadManualSource')" @keydown="navigateTabs">
         <UiButton
           id="manual-source-link-tab" role="tab" aria-controls="manual-source-link-panel"
@@ -121,8 +123,12 @@ async function attachFile(vkId?: string) {
           {{ t(error) }}
         </p>
         <div :class="$style.actions">
-          <UiButton :disabled="busy" @click="modal?.dismiss()">{{ t('downloadManualYoutubeCancel') }}</UiButton>
-          <UiButton id="confirm-manual-youtube" type="submit" variant="primary" :disabled="busy">{{ t('downloadManualYoutubeSubmit') }}</UiButton>
+          <UiButton :disabled="busy" @click="modal?.dismiss()">
+            {{ t('downloadManualYoutubeCancel') }}
+          </UiButton>
+          <UiButton id="confirm-manual-youtube" type="submit" variant="primary" :disabled="busy">
+            {{ t('downloadManualYoutubeSubmit') }}
+          </UiButton>
         </div>
       </form>
       <div
@@ -139,7 +145,9 @@ async function attachFile(vkId?: string) {
           {{ t(error) }}
         </p>
         <div :class="$style.actions">
-          <UiButton :disabled="busy" @click="modal?.dismiss()">{{ t('downloadManualYoutubeCancel') }}</UiButton>
+          <UiButton :disabled="busy" @click="modal?.dismiss()">
+            {{ t('downloadManualYoutubeCancel') }}
+          </UiButton>
         </div>
       </div>
     </div>

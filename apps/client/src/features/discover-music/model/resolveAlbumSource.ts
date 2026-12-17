@@ -1,6 +1,5 @@
-import type { DiscoveryTrack, ExternalTrack } from '../../../shared/platform'
+import type { DiscoveryTrack, ExternalTrack, PlaybackSources  } from '../../../shared/platform'
 import type { MusicSearchTrace } from './musicSearchTrace'
-import { discoverCatalog, matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 import { queueSearch } from './searchQueue'
 
 type Alias = NonNullable<DiscoveryTrack['search_aliases']>[number]
@@ -90,9 +89,10 @@ export async function resolveAlbumSource(
   track: DiscoveryTrack,
   accept: (candidate: ExternalTrack, evidence: DiscoveryTrack) => Promise<boolean>,
   isCurrent: () => boolean,
-  generation?: number,
-  trace?: MusicSearchTrace,
-  onCandidates?: (candidates: ExternalTrack[]) => void,
+  generation: number | undefined,
+  trace: MusicSearchTrace | undefined,
+  onCandidates: ((candidates: ExternalTrack[]) => void) | undefined,
+  sources: PlaybackSources,
 ): Promise<boolean> {
   const album = track.album
   if (!album || !isCurrent()) return false
@@ -102,7 +102,7 @@ export async function resolveAlbumSource(
     if (!isCurrent()) return false
     if (isTitleOnlyRelease(track.title, name) || track.search_aliases?.some(alias => isTitleOnlyRelease(alias.title, name))) continue
     const query = Array.from(name).slice(0, 200).join('')
-    const candidates = await queueSearch('youtube_music_album', query, isCurrent, generation, trace?.track).catch((error: unknown) => {
+    const candidates = await queueSearch('youtube_music_album', query, isCurrent, generation, trace?.track, undefined, sources.searchMusic).catch((error: unknown) => {
       console.warn('[music] official album lookup failed', error)
       return undefined
     })
@@ -113,13 +113,13 @@ export async function resolveAlbumSource(
     // cannot be verified. The native matcher receives at most 32 rows.
     for (let offset = 0; offset < candidates.length; offset += 32) {
       if (!isCurrent()) return false
-      const matches = await matchDiscoveryCandidates(track, candidates.slice(offset, offset + 32)).catch(() => [])
+      const matches = await sources.matchDiscoveryCandidates(track, candidates.slice(offset, offset + 32)).catch(() => [])
       for (const candidate of matches) {
         if (await accept(candidate, track)) return true
       }
     }
     if (!reference) {
-      const result = await discoverCatalog({ scope: 'release', id: album.id, offset: 0 }).catch(() => undefined)
+      const result = await sources.discoverCatalog({ scope: 'release', id: album.id, offset: 0 }).catch(() => undefined)
       if (!isCurrent()) return false
       if (!result || result.partial || result.next_offset != null
         || !result.albums?.some(item => item.id === album.id)) {
@@ -136,7 +136,7 @@ export async function resolveAlbumSource(
       continue
     }
     const evidence = { ...track, search_aliases: [match.alias, ...(track.search_aliases ?? [])].slice(0, 6) }
-    const matches = await matchDiscoveryCandidates(evidence, [match.candidate]).catch(() => [])
+    const matches = await sources.matchDiscoveryCandidates(evidence, [match.candidate]).catch(() => [])
     for (const candidate of matches) {
       if (await accept(candidate, evidence)) return true
     }

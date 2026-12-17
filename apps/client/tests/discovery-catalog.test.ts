@@ -293,7 +293,7 @@ describe('metadata-first discovery', () => {
     await search()
     mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Band"])')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(artist.name))
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 } }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 }, requestId: expect.any(String) }))
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.parentElement?.textContent).toContain('Releases: 19'))
     expect(mount.querySelector('#workspace-heading')?.parentElement?.textContent).not.toContain('fans')
     const headerImage = () => mount.querySelector('#workspace-heading')?.closest('header')?.querySelector('img')?.getAttribute('src')
@@ -301,7 +301,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery button:has([title="Example Album"])')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Album"])')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(album.title))
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'release', id: album.id, offset: 0 } }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'release', id: album.id, offset: 0 }, requestId: expect.any(String) }))
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.parentElement?.textContent).toContain('2021'))
     expect(mount.querySelector('#catalog-discovery [aria-label="Play in order"]')).not.toBeNull()
     expect(mount.querySelector('#catalog-discovery [aria-label="Shuffle play"]')).not.toBeNull()
@@ -320,7 +320,7 @@ describe('metadata-first discovery', () => {
     vi.mocked(invoke).mockClear()
     headerArtist.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(artist.name))
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 } }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 }, requestId: expect.any(String) }))
   })
 
   it('likes an external album, opens it from the library and removes it again', async () => {
@@ -423,7 +423,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(guest()).toBeDefined())
     guest()!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(second.name))
-    expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: second.id, offset: 0 } })
+    expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: second.id, offset: 0 }, requestId: expect.any(String) })
   })
 
   it('uses the saved discovery identity for incomplete downloaded catalog rows and player navigation', async () => {
@@ -453,7 +453,7 @@ describe('metadata-first discovery', () => {
     const albumButton = () => Array.from(mount.querySelectorAll<HTMLButtonElement>('dialog [role="menuitem"]')).find(button => button.textContent?.trim() === 'Go to album')
     await vi.waitFor(() => expect(albumButton()).toBeDefined())
     albumButton()!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'release', id: album.id, offset: 0 } }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'release', id: album.id, offset: 0 }, requestId: expect.any(String) }))
     mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
     const play = `main section[aria-label="Recently added to the catalog"] button[aria-label="Play ${track.title}"]`
     await vi.waitFor(() => {
@@ -465,7 +465,7 @@ describe('metadata-first discovery', () => {
     const artistButton = `#local-player button[title="${artist.name}"]`
     await vi.waitFor(() => expect(mount.querySelector(artistButton)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(artistButton)!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 } }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 }, requestId: expect.any(String) }))
     expect(vi.mocked(invoke).mock.calls.filter(([name, args]) =>
       name === 'catalog_discovery' && (args as { request?: { q?: string } })?.request?.q)).toHaveLength(0)
   })

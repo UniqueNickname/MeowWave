@@ -1,6 +1,6 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { useDownloadInventory } from '../../../features/manage-downloads'
 import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/platform'
-import type { useDownloadInventory } from './useDownloadInventory'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useTrackMetadata } from '../../../entities/catalog-entry'
 import { requestExternalAction } from '../../../shared/platform'
