@@ -7,6 +7,7 @@ use super::catalog::Recording;
 use super::{AuthClient, AuthError};
 
 mod cache;
+mod items_online;
 pub(crate) mod outbox;
 
 const RESPONSE_LIMIT: usize = 512 * 1024;
@@ -121,7 +122,9 @@ pub(crate) async fn playlist_items(
     version: Option<i64>,
     cursor: Option<String>,
     local_only: Option<bool>,
+    request_id: Option<Uuid>,
 ) -> Result<PlaylistContents, AuthError> {
+    let ticket = state.collection_reads.start(request_id)?;
     if cursor.as_ref().is_some_and(|cursor| cursor.len() > 4096) {
         return Err(AuthError::ValidationFailed);
     }
@@ -137,12 +140,13 @@ pub(crate) async fn playlist_items(
     }
     let mut profile = super::api::ReadProfile::new(session);
     drop(current);
-    let online = read_items(
+    let online = items_online::read_items(
         &state,
         &mut profile,
         playlist_id,
         version,
         cursor.as_deref(),
+        &ticket,
     )
     .await;
     let current = state.lock_session().await;
@@ -150,46 +154,11 @@ pub(crate) async fn playlist_items(
         .as_ref()
         .filter(|session| profile.matches(session))
         .ok_or(AuthError::AuthSessionExpired)?;
+    ticket.check()?;
     if cursor.is_none() && cache::can_fallback(&online) {
         return cache::items(&state, session, playlist_id, version, None).await;
     }
     online
-}
-
-async fn read_items(
-    state: &AuthClient,
-    profile: &mut super::api::ReadProfile,
-    playlist_id: Uuid,
-    version: Option<i64>,
-    cursor: Option<&str>,
-) -> Result<PlaylistContents, AuthError> {
-    let path = format!("{PATH}/{playlist_id}");
-    let playlist: Playlist = profile
-        .request(state, &path, RESPONSE_LIMIT, |url| state.http.get(url))
-        .await?;
-    let version = version.unwrap_or(playlist.revision);
-    let page = profile
-        .request(
-            state,
-            &format!("{PATH}/{playlist_id}/items"),
-            RESPONSE_LIMIT,
-            |mut url| {
-                url.query_pairs_mut()
-                    .append_pair("version", &version.to_string())
-                    .append_pair("limit", "50");
-                if let Some(cursor) = cursor {
-                    url.query_pairs_mut().append_pair("cursor", cursor);
-                }
-                state.http.get(url)
-            },
-        )
-        .await?;
-    Ok(PlaylistContents {
-        playlist,
-        page,
-        cached: false,
-        pending_moves: false,
-    })
 }
 
 pub(super) async fn read_versioned_items(
