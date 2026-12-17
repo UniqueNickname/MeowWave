@@ -53,6 +53,10 @@ beforeEach(async () => {
       const files = await vi.mocked(invoke)('download_list')
       const items = Array.isArray(files) ? files : []
       const revision = JSON.stringify(items)
+      if (args && 'recordingIds' in args && Array.isArray(args.recordingIds)) {
+        const ids = new Set(args.recordingIds)
+        return { revision, items: items.filter(item => ids.has(item.recording_id)) }
+      }
       if (args && 'preview' in args && args.preview) return { revision, items: items.slice(0, 40), preview_total: items.length }
       if (args && 'reconcile' in args && args.reconcile) return { revision, unavailable_ids: [] }
       return args && 'knownRevision' in args && args.knownRevision === revision ? { revision } : { revision, items }

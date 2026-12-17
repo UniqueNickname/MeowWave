@@ -1,0 +1,124 @@
+//! Presentation only: expose validated data for the exact managed asset.
+use meowwave_native_music::{
+    audio_provenance::{AudioOrigin, AudioProvenance, Confidence, Delivery, MeasuredAudio, Method},
+    provider_registry::ProviderId,
+};
+use serde::Serialize;
+
+#[derive(Serialize)]
+pub(super) struct FileDetails {
+    delivery: Delivery,
+    origin: Option<OriginDetails>,
+    audio: Option<MeasuredAudio>,
+}
+
+#[derive(Serialize)]
+struct OriginDetails {
+    provider: ProviderId,
+    method: Method,
+    confidence: Confidence,
+    source_url: Option<String>,
+}
+
+impl FileDetails {
+    pub(super) fn from_stored_json(value: Option<&str>) -> Option<Self> {
+        let stored = serde_json::from_str::<AudioProvenance>(value?).ok()?;
+        Some(Self {
+            delivery: stored.downloaded_via,
+            origin: stored
+                .origin
+                .and_then(AudioOrigin::validated)
+                .map(|origin| OriginDetails {
+                    provider: origin.provider,
+                    method: origin.method,
+                    confidence: origin.confidence,
+                    source_url: if origin.confidence == Confidence::VerifiedDescriptor {
+                        origin.canonical_url
+                    } else {
+                        None
+                    },
+                }),
+            audio: stored.measured_audio.and_then(MeasuredAudio::validated),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use meowwave_native_music::MusicProvider;
+    use serde_json::{json, Value};
+
+    fn display(value: &Value) -> Value {
+        serde_json::to_value(FileDetails::from_stored_json(Some(&value.to_string()))).unwrap()
+    }
+
+    #[test]
+    fn projects_exact_validated_origin_and_independent_delivery() {
+        let origin = AudioOrigin::descriptor(
+            MusicProvider::Youtube,
+            "dQw4w9WgXcQ",
+            Method::ProviderDownload,
+            None,
+        )
+        .unwrap();
+        let stored = AudioProvenance::new(Delivery::Storage, Some(origin.clone()))
+            .with_measured_audio(Some(MeasuredAudio {
+                container: "flac".into(),
+                codec: "flac".into(),
+                bitrate: Some(710000),
+                sample_rate: Some(44100),
+            }));
+        let details = display(&json!(stored));
+        assert_eq!(details["delivery"], "storage");
+        assert_eq!(details["origin"]["provider"], "youtube");
+        assert_eq!(
+            details["origin"]["source_url"],
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        );
+        assert_eq!(details["audio"]["bitrate"], 710000);
+        assert!(details["origin"].get("external_key").is_none());
+        assert_eq!(
+            display(&json!(AudioProvenance::new(Delivery::Direct, Some(origin))))["delivery"],
+            "direct"
+        );
+        let manual = display(&json!(AudioProvenance::new(
+            Delivery::Manual,
+            AudioOrigin::manual_vk(-1, 7)
+        )));
+        assert_eq!(manual["origin"]["method"], "manual_selection");
+        assert!(manual["origin"]["source_url"].is_null());
+        let local = display(&json!(AudioProvenance::unknown()));
+        assert_eq!(local["delivery"], "local_import");
+        assert!(local["origin"].is_null());
+        assert!(FileDetails::from_stored_json(None).is_none());
+    }
+
+    #[test]
+    fn drops_signed_links_invalid_measurements_and_client_reported_links() {
+        let mut origin = AudioOrigin::descriptor(
+            MusicProvider::Youtube,
+            "dQw4w9WgXcQ",
+            Method::ProviderDownload,
+            None,
+        )
+        .unwrap()
+        .as_client_report(1);
+        let report = display(&json!(AudioProvenance::new(
+            Delivery::Storage,
+            Some(origin.clone())
+        )));
+        assert_eq!(report["origin"]["confidence"], "client_reported");
+        assert!(report["origin"]["source_url"].is_null());
+        origin.canonical_url =
+            Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ&sig=private".into());
+        let invalid = display(&json!({
+            "downloaded_via": "direct", "origin": origin,
+            "measured_audio": { "container": "mp3", "codec": "mp3", "bitrate": -1, "sample_rate": 44100 },
+        }));
+        assert_eq!(
+            invalid,
+            json!({ "delivery": "direct", "origin": null, "audio": null })
+        );
+    }
+}

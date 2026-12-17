@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem } from '../../../shared/platform'
-import type { QueuedDownload } from '../../../shared/platform/downloads'
+import type { DownloadStatus, QueuedDownload } from '../../../shared/platform/downloads'
 import { ArrowDownToLine, CircleCheck, Link2, RotateCw, Trash2, X } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -26,7 +26,7 @@ function selectTab(name: typeof tabs[number]) {
   tab.value = name
 }
 const inventory = useProvidedDownloadInventory()
-const { items, status, queuedDownloads: queue, loaded, listComplete, checked, unavailable, error: inventoryError, jobsError } = inventory
+const { items, status, queuedDownloads: queue, loaded, listComplete, availability, error: inventoryError, jobsError } = inventory
 const actionError = ref(false)
 const error = computed(() => inventoryError.value || jobsError.value || actionError.value)
 function trackKeys(row: QueuedDownload) {
@@ -50,7 +50,9 @@ const jobs = computed(() => {
 })
 const history = useDownloadHistory(() => props.historyProfile)
 const visibleItems = computed(() => history.visibleSaved(items.value))
-const pending = computed(() => history.visibleJobs(jobs.value).filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
+const pending = computed(() => history.visibleJobs(jobs.value).filter(item =>
+  (!item.recording_id || item.error || !inventory.downloadedIds.value.has(item.recording_id))
+  && (!item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase))))
 const statusTrack = computed(() => jobs.value.find(item => item.recording_id === status.value?.recording_id)
   ?? items.value.find(item => item.recording_id === status.value?.recording_id))
 const visibleStatus = computed(() => {
@@ -117,11 +119,9 @@ function refresh() {
   return Promise.all([inventory.refresh(true), inventory.refreshJobs()])
 }
 const savedPages = useDownloadPages(visibleItems, inventory.savedPage)
+inventory.priority(() => tab.value === 'audio' ? savedPages.rows.value.map(item => item.recording_id) : [])
 const queuePages = useDownloadPages(pending, inventory.queuePage)
 const collectionsPages = useDownloadPages(computed(() => props.collections ?? []), inventory.collectionsPage)
-function availability(id: string) {
-  return !checked.value || !unavailable.value ? 'checking' : unavailable.value.has(id) ? 'missing' : 'ready'
-}
 async function cancel() {
   if (!status.value) return
   try {
@@ -177,6 +177,12 @@ function provider(item?: QueuedDownload | DownloadItem) {
   const key = item && 'source_key' in item ? item.source_key?.split(':')[1] : undefined
   return key ? providers[key] : undefined
 }
+function attemptLabel(job: DownloadStatus) {
+  const attempt = job.attempt
+  const value = attempt?.kind === 'provider' ? t(`sources.names.${attempt.provider}`)
+    : attempt ? t(`fileSource.delivery.${attempt.kind}`) : undefined
+  return value ? t('fileSource.active', { source: value }) : undefined
+}
 function reason(code: string) {
   return reasons[code] ? t(reasons[code]) : t('downloadErrorCode', { code })
 }
@@ -206,7 +212,7 @@ onScopeDispose(() => { disposed = true })
         </UiButton>
       </div>
 
-      <p v-if="loaded && !checked && visibleItems.length" role="status">
+      <p v-if="loaded && savedPages.rows.value.some(item => availability(item.recording_id) === 'checking')" role="status">
         {{ t(error ? 'downloadsInventoryStale' : 'downloadsInventoryChecking') }}
       </p>
 
@@ -239,7 +245,8 @@ onScopeDispose(() => { disposed = true })
               :artwork-key="statusTrack?.artwork_key" :recording-id="visibleStatus.recording_id" :duration-ms="statusTrack?.duration_ms"
               :status="t(`download_${visibleStatus.phase}`)" :tone="visibleStatus.error ? 'error' : 'active'" role="status"
             >
-              <span v-if="provider(statusTrack)">{{ provider(statusTrack) }}</span>
+              <span v-if="attemptLabel(visibleStatus)">{{ attemptLabel(visibleStatus) }}</span>
+              <span v-else-if="provider(statusTrack)">{{ t('fileSource.planned', { source: provider(statusTrack) }) }}</span>
               <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
               <progress v-if="visibleStatus.phase === 'downloading'" :class="$style.progress" :aria-label="t('download_downloading')" />
               <template v-if="visibleStatus.error" #feedback>
@@ -271,9 +278,9 @@ onScopeDispose(() => { disposed = true })
             <DownloadRow
               :title="item.title" :artist="item.artist" :album="item.album"
               :artwork-key="item.artwork_key" :recording-id="item.recording_id" :duration-ms="item.duration_ms" :status="t(`download_${item.phase}`)"
-              :tone="item.error ? 'error' : item.phase === 'resolving' ? 'active' : undefined"
+              :tone="item.error ? 'error' : ['resolving', 'committing'].includes(item.phase) ? 'active' : undefined"
             >
-              <span v-if="provider(item)">{{ provider(item) }}</span>
+              <span v-if="provider(item)">{{ t('fileSource.planned', { source: provider(item) }) }}</span>
               <template v-if="item.error" #feedback>
                 <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
               </template>
@@ -284,7 +291,7 @@ onScopeDispose(() => { disposed = true })
                 <UiIconButton v-if="canManual(item)" compact :label="t(['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED'].includes(item.error ?? '') ? 'downloadReviewSources' : 'downloadManualSource')" @click="manualTarget = item">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
+                <UiIconButton v-if="!['resolving', 'committing'].includes(item.phase)" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
                   <Trash2 :size="17" aria-hidden="true" />
                 </UiIconButton>
               </template>
