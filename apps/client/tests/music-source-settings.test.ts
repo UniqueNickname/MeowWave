@@ -67,7 +67,22 @@ describe('music source settings', () => {
     expect(mount.textContent).toContain('fixture.example')
     expect(mount.textContent).toContain('observed.example')
     expect(mount.textContent).toContain('Adapter traffic is not reliably observable')
-    await click('#source-youtube-playback-up')
+    const domains = Array.from(mount.querySelectorAll<HTMLDetailsElement>('details'))
+      .find(item => item.querySelector('summary')?.textContent?.includes('Domains and observations'))!
+    expect(domains.open).toBe(false)
+    domains.querySelector('summary')!.click()
+    expect(domains.open).toBe(true)
+    expect(invoke).not.toHaveBeenCalledWith('probe_music_source_settings', expect.anything())
+
+    const order = (mode: string) => Array.from(mount.querySelectorAll(`#sources-${mode}-title + ol [role="switch"]`), node => node.id)
+    expect(order('playback')).toEqual(['source-soundcloud-playback', 'source-youtube-playback'])
+    expect(order('download')).toEqual(['source-soundcloud-download', 'source-youtube-download'])
+    const move = mount.querySelector<HTMLButtonElement>('#source-youtube-playback-up')!
+    move.focus()
+    move.click()
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('source-youtube-playback'))
+    expect(order('playback')).toEqual(['source-youtube-playback', 'source-soundcloud-playback'])
+    expect(order('download')).toEqual(['source-soundcloud-download', 'source-youtube-download'])
     await click('#source-soundcloud-download')
     await click('#save-music-sources')
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_music_source_settings', {
