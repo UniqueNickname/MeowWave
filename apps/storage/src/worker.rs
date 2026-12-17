@@ -65,15 +65,30 @@ async fn post<T: DeserializeOwned>(
     action: &str,
     input: &impl Serialize,
 ) -> Result<T> {
+    post_with_origin(client, credentials, action, input, None).await
+}
+
+async fn post_with_origin<T: DeserializeOwned>(
+    client: &Client,
+    credentials: &Credentials,
+    action: &str,
+    input: &impl Serialize,
+    origin: Option<&str>,
+) -> Result<T> {
     let endpoint =
         server_origin(&credentials.server)?.join(&format!("/v1/storage/jobs/{action}"))?;
-    let response = client
+    let request = client
         .post(endpoint)
         .bearer_auth(&credentials.credential)
-        .json(input)
-        .send()
-        .await
-        .map_err(|_| Failure::Network)?;
+        .json(input);
+    let request = match origin {
+        Some(value) => request.header(
+            meowwave_native_music::audio_provenance::ORIGIN_HEADER,
+            value,
+        ),
+        None => request,
+    };
+    let response = request.send().await.map_err(|_| Failure::Network)?;
     if !response.status().is_success() {
         return Err(match response.status().as_u16() {
             401 | 403 | 409 => Failure::Cancelled,

@@ -77,7 +77,11 @@ pub(in crate::audio) async fn open_catalog_source(
         }
         // Storage is authoritative when its copy is available. Reuse the last
         // successful external descriptor only if shared playback cannot open.
-        if let Some(resolved) = verified_sources::read(&scope, recording).await {
+        let policy = crate::music::provider_policy::load(&scope).await.playback;
+        if let Some(resolved) = verified_sources::read(&scope, recording)
+            .await
+            .filter(|source| policy.enabled(source.source.provider))
+        {
             seen.insert((
                 resolved.source.provider.as_str(),
                 resolved.source.external_key.clone(),
@@ -87,7 +91,10 @@ pub(in crate::audio) async fn open_catalog_source(
                 result => return result,
             }
         }
-        if let Some(resolved) = prefetched_sources::read(&scope, recording).await {
+        if let Some(resolved) = prefetched_sources::read(&scope, recording)
+            .await
+            .filter(|source| policy.enabled(source.source.provider))
+        {
             if seen.insert((
                 resolved.source.provider.as_str(),
                 resolved.source.external_key.clone(),
@@ -106,9 +113,10 @@ pub(in crate::audio) async fn open_catalog_source(
                 }
             }
         }
-        let (sources, search) = load_playback_sources(auth, recording)
+        let (mut sources, search) = load_playback_sources(auth, recording)
             .await
             .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        policy.order(&mut sources, |resolved| resolved.source.provider);
         for resolved in sources {
             if !seen.insert((
                 resolved.source.provider.as_str(),

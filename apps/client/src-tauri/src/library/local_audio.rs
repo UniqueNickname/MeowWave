@@ -303,6 +303,10 @@ mod tests {
             drop(expired_profile);
             assert_eq!(std::fs::read(&file).unwrap(), b"fixture");
 
+            use crate::music::MusicProvider;
+            use meowwave_native_music::audio_provenance::{
+                AudioOrigin, AudioProvenance, Delivery, Method,
+            };
             let mut profile = LocalAudioProfile::open(&restarted, None).await.unwrap();
             let managed = profile
                 .commit_managed(
@@ -311,11 +315,24 @@ mod tests {
                     &file,
                     1000,
                     &layout::Metadata::default(),
-                    None,
+                    managed::CommitOrigin::new(AudioProvenance::new(
+                        Delivery::Direct,
+                        AudioOrigin::descriptor(
+                            MusicProvider::Youtube,
+                            "ABCDEFGHIJK",
+                            Method::ProviderDownload,
+                            None,
+                        ),
+                    )),
                 )
                 .await
                 .unwrap();
             assert_eq!(managed.size_bytes, 7);
+            let original = managed.provenance.clone();
+            let stored_origin: AudioProvenance =
+                serde_json::from_str(original.as_deref().unwrap()).unwrap();
+            assert_eq!(stored_origin.downloaded_via, Delivery::Direct);
+            assert_eq!(stored_origin.origin.unwrap().external_key, "ABCDEFGHIJK");
             drop(profile);
             let mut reopened = LocalAudioProfile::open(&restarted, None).await.unwrap();
             let (_, stored) = reopened.verified_managed(recording).await.unwrap().unwrap();
@@ -346,11 +363,20 @@ mod tests {
                     &file,
                     1000,
                     &layout::Metadata::default(),
-                    None,
+                    managed::CommitOrigin::new(AudioProvenance::new(
+                        Delivery::Storage,
+                        AudioOrigin::descriptor(
+                            MusicProvider::Soundcloud,
+                            "123",
+                            Method::ProviderDownload,
+                            None,
+                        ),
+                    )),
                 )
                 .await
                 .unwrap();
-            let (_, redownloaded) = reopened.verified_managed(recording).await.unwrap().unwrap();
+            let (copy, redownloaded) = reopened.verified_managed(recording).await.unwrap().unwrap();
+            assert_eq!(copy.provenance, original);
             assert_eq!(redownloaded, stored);
             std::fs::write(&stored, b"damaged").unwrap();
             assert!(reopened
@@ -358,7 +384,24 @@ mod tests {
                 .await
                 .unwrap()
                 .is_none());
-            assert_eq!(std::fs::read(file).unwrap(), b"fixture");
+            assert_eq!(std::fs::read(&file).unwrap(), b"fixture");
+            let alternate = file.with_file_name("new-bytes.wav");
+            std::fs::write(&alternate, b"other audio").unwrap();
+            let replaced = reopened
+                .commit_managed(
+                    recording,
+                    "Managed fixture".into(),
+                    &alternate,
+                    1000,
+                    &layout::Metadata::default(),
+                    managed::CommitOrigin::new(AudioProvenance::new(Delivery::LocalImport, None)),
+                )
+                .await
+                .unwrap();
+            assert_ne!(replaced.sha256, managed.sha256);
+            let new_origin: AudioProvenance =
+                serde_json::from_str(replaced.provenance.as_deref().unwrap()).unwrap();
+            assert_eq!(new_origin, AudioProvenance::unknown());
             drop(reopened);
 
             // A broken profile database must not prevent temporary playback

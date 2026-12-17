@@ -276,7 +276,7 @@ async fn run(
                 &shared.audio.path,
                 shared.duration_ms,
                 &metadata,
-                None,
+                crate::library::local_audio::managed::CommitOrigin::new(shared.provenance),
             )
             .await?;
         return Ok(());
@@ -286,7 +286,7 @@ async fn run(
         let source = crate::library::catalog::external::manual_youtube_source(auth, recording, id)
             .await
             .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-        return sources::download(auth, job, vec![source]).await;
+        return sources::download(auth, job, vec![source], true).await;
     }
     let (sources, search) = load_playback_sources(auth, recording).await.map_err(|_| {
         eprintln!("meowwave: catalog source resolution failed");

@@ -47,6 +47,11 @@ pub(super) async fn open_discovered(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Playback,
+    )
+    .with_provider_policy(
+        &crate::music::provider_policy::load(&target.scope)
+            .await
+            .playback,
     );
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();

@@ -9,6 +9,8 @@ use tokio::sync::{Mutex, Semaphore};
 use crate::{auth::AuthClient, library::local_profile::profile_scope};
 
 mod discovery_cache;
+#[cfg(windows)]
+pub(crate) mod provider_policy;
 
 const FOREGROUND_WAIT: Duration = Duration::from_secs(35);
 pub(crate) mod search_trace;

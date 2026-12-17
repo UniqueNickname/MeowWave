@@ -227,6 +227,10 @@ async fn issue_for(
         .bind(now - TTL_MS)
         .fetch_optional(&mut *tx)
         .await?;
+    let (origin, measured_audio) = match candidate.as_ref().filter(|_| !artwork) {
+        Some(candidate) => super::provenance::read_asset(&mut tx, &candidate.asset_id).await?,
+        None => (None, None),
+    };
     tx.commit().await?;
     let Some(candidate) = candidate else {
         return Ok(respond(StatusCode::OK, Some(json!({"grant": null}))));
@@ -262,6 +266,8 @@ async fn issue_for(
             "size_bytes": claims.size_bytes,
             "mime_type": claims.mime_type,
             "duration_ms": candidate.duration_ms,
+            "origin": origin,
+            "measured_audio": measured_audio,
             "expires_at_ms": claims.expires_at_ms
         }})),
     ))
