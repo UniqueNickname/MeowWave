@@ -75,6 +75,8 @@ pub(crate) struct ManagedAudio {
     pub(crate) relative_path: String,
     #[serde(skip)]
     pub(crate) provenance: Option<String>,
+    #[serde(skip)]
+    pub(crate) legacy_source_provider: Option<String>,
 }
 
 impl ManagedAudio {
@@ -168,7 +170,7 @@ impl LocalAudioProfile<'_> {
         recording: Uuid,
     ) -> Result<Option<ManagedAudio>, AudioError> {
         sqlx::query_as(
-            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance
+            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance, legacy_source_provider
              FROM managed_audio WHERE recording_id = ?",
         )
         .bind(recording.to_string())
@@ -325,7 +327,8 @@ impl LocalAudioProfile<'_> {
                 origin.observed_at_ms.get_or_insert(saved_at * 1000);
             }
         }
-        let provenance = if let Some(old) = previous.as_ref().filter(|old| old.sha256 == sha256) {
+        let same_file = previous.as_ref().filter(|old| old.sha256 == sha256);
+        let provenance = if let Some(old) = same_file.filter(|old| old.provenance.is_some()) {
             old.provenance.clone()
         } else {
             Some(
@@ -344,6 +347,7 @@ impl LocalAudioProfile<'_> {
             extension,
             relative_path: relative,
             provenance,
+            legacy_source_provider: same_file.and_then(|old| old.legacy_source_provider.clone()),
         };
         part.persist_noclobber(&destination)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
@@ -398,7 +402,9 @@ impl LocalAudioProfile<'_> {
              title=excluded.title, size_bytes=excluded.size_bytes, sha256=excluded.sha256,
              duration_ms=excluded.duration_ms, saved_at=excluded.saved_at, extension=excluded.extension,
              relative_path=excluded.relative_path, catalog_payload=excluded.catalog_payload,
-             provenance=CASE WHEN managed_audio.sha256=excluded.sha256 THEN managed_audio.provenance ELSE excluded.provenance END",
+             provenance=CASE WHEN managed_audio.sha256=excluded.sha256
+                THEN coalesce(managed_audio.provenance,excluded.provenance) ELSE excluded.provenance END,
+             legacy_source_provider=CASE WHEN managed_audio.sha256=excluded.sha256 THEN managed_audio.legacy_source_provider END",
         )
         .bind(&asset.recording_id)
         .bind(&asset.asset_id)

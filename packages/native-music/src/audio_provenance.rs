@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{provider_registry::ProviderId, MusicProvider};
 
+pub const LOCAL_FILE_HEADER: &str = "x-meowwave-audio-local-file";
 pub const ORIGIN_HEADER: &str = "x-meowwave-audio-origin";
 pub const MAX_ORIGIN_BYTES: usize = 768;
 
@@ -134,6 +135,8 @@ pub struct AudioProvenance {
     pub origin: Option<AudioOrigin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measured_audio: Option<MeasuredAudio>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_file: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -168,6 +171,7 @@ impl AudioProvenance {
             downloaded_via,
             origin: origin.and_then(AudioOrigin::validated),
             measured_audio: None,
+            local_file: false,
         }
     }
 
