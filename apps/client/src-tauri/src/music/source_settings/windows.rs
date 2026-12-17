@@ -139,13 +139,10 @@ pub(super) async fn read(auth: &AuthClient) -> Result<Value, &'static str> {
 
 pub(super) async fn statistics(auth: &AuthClient, expected: &str) -> Result<Value, &'static str> {
     let scope = checked_scope(auth, Some(expected)).await?;
-    let _lease = hold_profile_scope(auth, &scope)
-        .await
-        .map_err(|_| "SOURCE_SETTINGS_PROFILE")?;
     let mut database = crate::library::profile_db::open_database(&scope.path)
         .await
         .map_err(|_| "SOURCE_SETTINGS_IO")?;
-    super::statistics::snapshot(&mut database, &scope).await
+    super::statistics::snapshot(auth, &mut database, &scope).await
 }
 
 pub(super) async fn save(

@@ -12,7 +12,8 @@ export type DownloadAttempt =
   | { kind: 'storage' | 'local_import' }
 
 export interface DownloadFileDetails {
-  delivery: 'direct' | 'storage' | 'local_import' | 'manual' | 'client_fallback'
+  delivery: 'direct' | 'storage' | 'local_import' | 'manual' | 'client_fallback' | null
+  legacy_provider?: 'youtube' | 'soundcloud' | 'hitmos_fm'
   origin: {
     provider: DownloadProvider
     method: 'provider_download' | 'manual_selection' | 'manual_edit'

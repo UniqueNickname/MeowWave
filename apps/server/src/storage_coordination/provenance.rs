@@ -1,7 +1,8 @@
 //! Metadata for exact asset bytes, independent of latest playable sources.
 use meowwave_native_music::{
     audio_provenance::{
-        AudioOrigin, AudioProvenance, Delivery, MeasuredAudio, Method, ORIGIN_HEADER,
+        AudioOrigin, AudioProvenance, Delivery, MeasuredAudio, Method, LOCAL_FILE_HEADER,
+        ORIGIN_HEADER,
     },
     MusicProvider,
 };
@@ -23,6 +24,14 @@ pub(super) fn claim_origin(
     origin.as_client_report(received_at_ms).header_value()
 }
 
+pub(super) fn claim_local_file(headers: &axum::http::HeaderMap, artwork: bool) -> bool {
+    let values = headers.get_all(LOCAL_FILE_HEADER);
+    let mut values = values.iter();
+    !artwork
+        && values.next().is_some_and(|value| value.as_bytes() == b"1")
+        && values.next().is_none()
+}
+
 pub(super) async fn publication(
     tx: &mut Transaction<'_, Sqlite>,
     source_id: Option<&str>,
@@ -30,14 +39,15 @@ pub(super) async fn publication(
     digest: &str,
     size: i64,
 ) -> Result<String, AuthFailure> {
-    let (delivery, origin) = if let Some(id) = source_id {
+    let (delivery, origin, local_file) = if let Some(id) = source_id {
         (
             Delivery::Direct,
             descriptor(tx, id, crate::auth::now_ms()).await?,
+            false,
         )
     } else {
-        let header: Option<String> = sqlx::query_scalar(
-            "SELECT audio_origin FROM storage_client_upload_leases
+        let claim: Option<(Option<String>, bool)> = sqlx::query_as(
+            "SELECT audio_origin,local_file FROM storage_client_upload_leases
              WHERE job_id=? AND fence=? AND digest=? AND size_bytes=?",
         )
         .bind(&lease.job_id)
@@ -45,15 +55,17 @@ pub(super) async fn publication(
         .bind(digest)
         .bind(size)
         .fetch_optional(&mut **tx)
-        .await?
-        .flatten();
+        .await?;
+        let (header, local_file) = claim.unwrap_or_default();
         (
             Delivery::ClientFallback,
             header.as_deref().and_then(AudioOrigin::from_header),
+            local_file,
         )
     };
-    serde_json::to_string(&AudioProvenance::new(delivery, origin))
-        .map_err(|_| AuthFailure::Unavailable)
+    let mut value = AudioProvenance::new(delivery, origin);
+    value.local_file = local_file && value.origin.is_none();
+    serde_json::to_string(&value).map_err(|_| AuthFailure::Unavailable)
 }
 
 async fn descriptor(
@@ -126,6 +138,17 @@ pub(super) async fn read_asset(
 mod tests {
     use super::*;
     use meowwave_native_music::audio_provenance::Confidence;
+
+    #[test]
+    fn local_file_header_is_audio_only_and_rejects_duplicate_values() {
+        let mut headers = axum::http::HeaderMap::new();
+        assert!(!claim_local_file(&headers, false));
+        headers.append(LOCAL_FILE_HEADER, "1".parse().unwrap());
+        assert!(claim_local_file(&headers, false));
+        assert!(!claim_local_file(&headers, true));
+        headers.append(LOCAL_FILE_HEADER, "1".parse().unwrap());
+        assert!(!claim_local_file(&headers, false));
+    }
 
     #[test]
     fn client_assertion_never_becomes_verified_and_ignores_artwork() {
