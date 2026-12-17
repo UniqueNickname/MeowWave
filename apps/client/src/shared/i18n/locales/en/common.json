@@ -427,6 +427,8 @@
   "downloadSpotiConfirmationRequired": "SpotiDownloader needs a manual check. Select an audio source to continue.",
   "downloadManualSpotiSearch": "Search Spotify for this track",
   "downloadManualSpotiSearchFailed": "Could not open Spotify search.",
+  "downloadManualSpotiUntrustedOrigin": "The site tried to download from an external host. MeowWave did not accept that file.",
+  "downloadManualSpotiNoFile": "No complete MP3 came back from the download window. Try the Download MP3 button again.",
   "downloadManualSpotiTab": "SpotiDownloader",
   "downloadManualSpotiDescription": "MeowWave opens a separate window. Complete the CAPTCHA there and download one MP3. MeowWave then verifies and imports it.",
   "downloadManualSpotiUrl": "Spotify track URL",

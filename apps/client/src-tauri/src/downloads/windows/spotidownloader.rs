@@ -1,6 +1,7 @@
 //! One explicitly opened, unprivileged provider window; no challenge automation.
 use std::{
     fs,
+    io::Read,
     os::windows::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -9,7 +10,7 @@ use std::{
 
 use tauri::{
     webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewWindowBuilder},
-    AppHandle, Url, WebviewUrl, WindowEvent,
+    AppHandle, Manager, Url, WebviewUrl, WindowEvent,
 };
 use tokio::sync::{oneshot, Semaphore};
 use uuid::Uuid;
@@ -44,10 +45,51 @@ pub(in crate::downloads) fn canonical_track(raw: &str) -> Option<String> {
     .then(|| format!("https://open.spotify.com/track/{id}"))
 }
 
+fn provider_https(url: &Url) -> bool {
+    url.host_str().is_some_and(|host| {
+        (host == HOST
+            || host
+                .strip_suffix(HOST)
+                .is_some_and(|prefix| prefix.ends_with('.')))
+            && https_host(url, host)
+    })
+}
+
 fn from_provider(url: &Url) -> bool {
-    https_host(url, HOST)
+    provider_https(url)
         || (url.scheme() == "blob"
-            && Url::parse(url.path()).is_ok_and(|inner| https_host(&inner, HOST)))
+            && Url::parse(url.path()).is_ok_and(|inner| provider_https(&inner)))
+}
+
+fn suggested_mp3(path: &Path) -> bool {
+    path.extension().is_none_or(|ext| {
+        ext.eq_ignore_ascii_case("mp3")
+            || ext.eq_ignore_ascii_case("bin")
+            || ext.eq_ignore_ascii_case("download")
+    })
+}
+
+fn matching_capture(actual: Option<&Path>, staged: &Path) -> bool {
+    actual.is_some_and(|actual| {
+        actual == staged
+            || match (actual.canonicalize(), staged.canonicalize()) {
+                (Ok(actual), Ok(staged)) => actual == staged,
+                _ => false,
+            }
+    })
+}
+
+fn safe_host(url: &Url) -> String {
+    let host = url.host_str().map(str::to_owned).or_else(|| {
+        (url.scheme() == "blob")
+            .then(|| Url::parse(url.path()).ok())
+            .flatten()
+            .and_then(|inner| inner.host_str().map(str::to_owned))
+    });
+    host.as_deref()
+        .filter(|host| host.len() <= 128)
+        .unwrap_or("(guest)")
+        .to_owned()
 }
 
 fn provider_page(url: &Url) -> bool {
@@ -123,6 +165,14 @@ pub(in crate::downloads) async fn enqueue(
     if !(1..=MAX_BYTES).contains(&metadata.len()) {
         return Err(AudioError::AudioFormatUnsupported);
     }
+    // Chromium may suggest a generic filename; only accept MP3 bytes.
+    let mut header = [0; 16];
+    let count = fs::File::open(&audio)
+        .and_then(|mut file| file.read(&mut header))
+        .map_err(|_| AudioError::AudioFormatUnsupported)?;
+    if !super::local_file::signature("mp3", &header[..count]) {
+        return Err(AudioError::AudioFormatUnsupported);
+    }
     if !enabled(scope).await {
         return Err(AudioError::ExternalProviderUnavailable);
     }
@@ -174,56 +224,96 @@ async fn capture(
     let completion: Completion = Arc::new(Mutex::new(Some(sender)));
     let download_complete = completion.clone();
     let destination = audio.to_path_buf();
-    let requested = std::sync::atomic::AtomicBool::new(false);
-    let window = WebviewWindowBuilder::new(
-        app,
-        format!("spoti-audio-{}", Uuid::new_v4()),
-        WebviewUrl::External(address),
-    )
-    .title("MeowWave · SpotiDownloader")
-    .inner_size(900.0, 720.0)
-    .incognito(true)
-    .on_navigation(provider_page)
-    .on_new_window(|_, _| NewWindowResponse::Deny)
-    .on_page_load(move |window, payload| {
-        if payload.event() == PageLoadEvent::Finished && provider_page(payload.url()) {
-            let _ = window.eval(&prefill);
-        }
-    })
-    .on_download(move |_, event| match event {
-        DownloadEvent::Requested {
-            url,
-            destination: path,
-        } => {
-            if !from_provider(&url)
-                || !path
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("mp3"))
-                || requested.swap(true, std::sync::atomic::Ordering::AcqRel)
-            {
-                return false;
+    let requested = Mutex::new(None::<Url>);
+    let label = format!("spoti-audio-{}", Uuid::new_v4());
+    let popup_app = app.clone();
+    let popup_label = label.clone();
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(address))
+        .title("MeowWave · SpotiDownloader")
+        .inner_size(900.0, 720.0)
+        .incognito(true)
+        .on_navigation(|url| {
+            let allowed = from_provider(url);
+            if !allowed {
+                eprintln!("meowwave: spoti navigation blocked host={}", safe_host(url));
             }
-            *path = destination.clone();
-            true
-        }
-        DownloadEvent::Finished { url, path, success } => {
-            if requested.load(std::sync::atomic::Ordering::Acquire) {
-                let result = if from_provider(&url)
-                    && success
-                    && path.as_deref() == Some(destination.as_path())
-                {
-                    Ok(true)
-                } else {
-                    Err(AudioError::ExternalProviderUnavailable)
+            allowed
+        })
+        .on_new_window(move |url, _| {
+            // Keep ordinary first-party download links in the same captured window.
+            // Ad popups, third-party hosts and schemes never become attached windows.
+            if from_provider(&url) {
+                let app = popup_app.clone();
+                let label = popup_label.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(window) = app.get_webview_window(&label) {
+                        eprintln!("meowwave: spoti first-party popup routed to download window");
+                        let _ = window.navigate(url);
+                    }
+                });
+            } else {
+                eprintln!("meowwave: spoti popup blocked host={}", safe_host(&url));
+            }
+            NewWindowResponse::Deny
+        })
+        .on_page_load(move |window, payload| {
+            if payload.event() == PageLoadEvent::Finished && provider_page(payload.url()) {
+                let _ = window.eval(&prefill);
+            }
+        })
+        .on_download(move |_, event| match event {
+            DownloadEvent::Requested {
+                url,
+                destination: path,
+            } => {
+                let Ok(mut accepted) = requested.lock() else {
+                    return false;
                 };
-                finish(&download_complete, result);
+                if accepted.is_some() {
+                    return false;
+                }
+                if !from_provider(&url) {
+                    eprintln!(
+                        "meowwave: spoti download rejected origin host={}",
+                        safe_host(&url)
+                    );
+                    finish(
+                        &download_complete,
+                        Err(AudioError::DownloadSpotiUntrustedOrigin),
+                    );
+                    return false;
+                }
+                if !suggested_mp3(path) {
+                    eprintln!("meowwave: spoti download rejected suggested type");
+                    finish(&download_complete, Err(AudioError::AudioFormatUnsupported));
+                    return false;
+                }
+                *accepted = Some(url);
+                *path = destination.clone();
+                eprintln!("meowwave: spoti download started");
+                true
             }
-            true
-        }
-        _ => false,
-    })
-    .build()
-    .map_err(|_| AudioError::ExternalProviderUnavailable)?;
+            DownloadEvent::Finished { url, path, success } => {
+                let accepted = requested
+                    .lock()
+                    .ok()
+                    .is_some_and(|entry| entry.as_ref() == Some(&url));
+                if accepted {
+                    let result = if success && matching_capture(path.as_deref(), &destination) {
+                        eprintln!("meowwave: spoti download completed");
+                        Ok(true)
+                    } else {
+                        eprintln!("meowwave: spoti download did not complete to staging");
+                        Err(AudioError::DownloadSpotiNoFile)
+                    };
+                    finish(&download_complete, result);
+                }
+                true
+            }
+            _ => false,
+        })
+        .build()
+        .map_err(|_| AudioError::ExternalProviderUnavailable)?;
     window.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed) {
             finish(&completion, Ok(false));
@@ -251,7 +341,10 @@ async fn capture(
     };
     let result = tokio::time::timeout(WINDOW_TIMEOUT, wait)
         .await
-        .unwrap_or(Err(AudioError::ExternalProviderUnavailable));
+        .unwrap_or_else(|_| {
+            eprintln!("meowwave: spoti window timed out without a verified download");
+            Err(AudioError::DownloadSpotiNoFile)
+        });
     let _ = window.destroy();
     result
 }
@@ -278,6 +371,30 @@ mod tests {
     }
 
     #[test]
+    fn generic_name_is_allowed_but_cover_zip_and_executable_are_rejected() {
+        for name in ["download", "song.MP3", "file.bin", "incomplete.download"] {
+            assert!(suggested_mp3(Path::new(name)));
+        }
+        for name in [
+            "cover.webp",
+            "cover.jpg",
+            "album.zip",
+            "track.exe",
+            "track.mp3.exe",
+        ] {
+            assert!(!suggested_mp3(Path::new(name)));
+        }
+        assert!(!matching_capture(
+            Some(Path::new("elsewhere.mp3")),
+            Path::new("track.mp3")
+        ));
+        assert!(matching_capture(
+            Some(Path::new("track.mp3")),
+            Path::new("track.mp3")
+        ));
+    }
+
+    #[test]
     fn downloaded_bytes_must_come_from_the_provider_origin() {
         assert!(from_provider(
             &Url::parse("blob:https://spotidownloader.com/e").unwrap()
@@ -285,7 +402,17 @@ mod tests {
         assert!(from_provider(
             &Url::parse("https://spotidownloader.com/media.mp3").unwrap()
         ));
+        assert!(from_provider(
+            &Url::parse("https://cdn.spotidownloader.com/download?id=opaque").unwrap()
+        ));
+        assert!(from_provider(
+            &Url::parse("blob:https://www.spotidownloader.com/e").unwrap()
+        ));
+        assert!(!provider_page(
+            &Url::parse("https://spotidownloader.com/download/track").unwrap()
+        ));
         for url in [
+            "https://untrusted-spotidownloader.com/a.mp3",
             "https://spotidownloader.com.evil.example/a.mp3",
             "http://spotidownloader.com/a.mp3",
             "blob:https://open.spotify.com/a",

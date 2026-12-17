@@ -427,6 +427,8 @@
   "downloadSpotiConfirmationRequired": "SpotiDownloader требует ручной проверки. Чтобы продолжить, укажи источник аудио.",
   "downloadManualSpotiSearch": "Найти этот трек в Spotify",
   "downloadManualSpotiSearchFailed": "Не удалось открыть поиск Spotify.",
+  "downloadManualSpotiUntrustedOrigin": "Сайт попытался скачать файл с постороннего домена. MeowWave не принял этот файл.",
+  "downloadManualSpotiNoFile": "Окно не передало полный MP3. Попробуй снова нажать Download MP3.",
   "downloadManualSpotiTab": "SpotiDownloader",
   "downloadManualSpotiDescription": "MeowWave откроет отдельное окно. Пройди CAPTCHA и скачай один MP3. Приложение проверит и импортирует файл.",
   "downloadManualSpotiUrl": "Ссылка на трек Spotify",

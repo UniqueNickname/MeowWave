@@ -33,6 +33,8 @@ pub(crate) enum AudioError {
     DownloadIdentityMismatch,
     DownloadSourceReviewRequired,
     DownloadSpotiConfirmationRequired,
+    DownloadSpotiUntrustedOrigin,
+    DownloadSpotiNoFile,
     DownloadTrailingSilenceNotFound,
     FfmpegUnavailable,
     DownloadDirectoryInvalid,

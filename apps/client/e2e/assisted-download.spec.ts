@@ -3,7 +3,10 @@ import { expect, test } from '@playwright/test'
 test('assisted source requires confirmation and hands the exact download off to the queue', async ({ page }) => {
   const track = 'https://open.spotify.com/track/0123456789AbCdEfGhIjKl'
   const calls: unknown[] = []
-  await page.exposeFunction('captureNativeRequest', (args: unknown) => calls.push(args))
+  await page.exposeFunction('captureNativeRequest', (args: unknown) => {
+    calls.push(args)
+    return calls.length > 1
+  })
   await page.addInitScript((knownTrack) => {
     const failed = { operation_id: 'fixture', recording_id: 'fixture-track', title: 'Fixture track', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' }
     Reflect.set(window, 'isTauri', true)
@@ -22,8 +25,8 @@ test('assisted source requires confirmation and hands the exact download off to 
         }
         if (command === 'download_spotify_reference' && args?.recordingId === 'fixture-track') return knownTrack
         if (command === 'download_import_file') {
-          await Reflect.get(window, 'captureNativeRequest')(args)
-          return 'local-file:captured'
+          if (await Reflect.get(window, 'captureNativeRequest')(args)) return 'local-file:captured'
+          return Promise.reject(new Error('DOWNLOAD_SPOTI_NO_FILE'))
         }
         return null
       },
@@ -46,5 +49,10 @@ test('assisted source requires confirmation and hands the exact download off to 
     await page.getByRole('dialog').screenshot({ path: `${process.env.MEOWWAVE_UI_REVIEW_DIR}/assisted-download.png` })
   }
   await page.locator('#confirm-manual-spoti').click()
-  await expect.poll(() => calls).toMatchObject([{ spotifyUrl: track, allowSpotifySave: true, request: { recording_id: 'fixture-track' } }])
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('No complete MP3 came back from the download window. Try the Download MP3 button again.')
+  await expect(page.locator('#confirm-manual-spoti')).toBeEnabled()
+  await page.locator('#confirm-manual-spoti').click()
+  await expect.poll(() => calls).toHaveLength(2)
+  for (const call of calls) expect(call).toMatchObject({ spotifyUrl: track, allowSpotifySave: true, request: { recording_id: 'fixture-track' } })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })

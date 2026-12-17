@@ -129,11 +129,14 @@ async function attachFile(vkId?: string, spotiUrl?: string) {
       DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
       AUDIO_FORMAT_UNSUPPORTED: 'audioFormatUnsupported',
       DOWNLOAD_BUSY: 'downloadBusy',
+      DOWNLOAD_SPOTI_UNTRUSTED_ORIGIN: 'downloadManualSpotiUntrustedOrigin',
+      DOWNLOAD_SPOTI_NO_FILE: 'downloadManualSpotiNoFile',
       AUDIO_PROFILE_UNAVAILABLE: 'audioProfileUnavailable',
       AUDIO_LINK_STORAGE_UNAVAILABLE: 'audioLinkStorageUnavailable',
     }
     const fallback = vkId ? 'downloadManualVkFailed' : spotiUrl ? 'downloadManualSpotiFailed' : 'downloadManualFileFailed'
-    error.value = typeof reason === 'string' ? errors[reason] ?? fallback : fallback
+    const code = typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : undefined
+    error.value = code ? errors[code] ?? fallback : fallback
   } finally {
     importing.value = false
   }
