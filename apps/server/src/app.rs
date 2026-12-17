@@ -20,11 +20,9 @@ pub async fn auth_router_with_scheduler(
     database: SqlitePool,
     signing_key_path: &Path,
     config: ServerConfig,
-) -> io::Result<(Router, tokio::task::JoinHandle<()>)> {
+) -> io::Result<(Router, crate::Scheduler)> {
     let (router, catalog) = build_router(database.clone(), signing_key_path, true).await?;
-    let task = tokio::spawn(crate::scheduler::run_with_catalog(
-        database, config, catalog,
-    ));
+    let task = crate::scheduler::start(database, config, catalog);
     Ok((router, task))
 }
 

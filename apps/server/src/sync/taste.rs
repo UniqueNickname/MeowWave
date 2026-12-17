@@ -12,6 +12,7 @@ pub(super) use artist_feedback::{
 };
 pub(super) use feedback::{record_less_like_this, undo_less_like_this};
 use inputs::read_inputs;
+pub(crate) use jobs::poll as poll_taste_refresh;
 pub use jobs::run_taste_refresh;
 
 const DAY_MS: i64 = 86_400_000;

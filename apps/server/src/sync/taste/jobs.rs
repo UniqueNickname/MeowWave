@@ -30,7 +30,7 @@ fn clock() -> Result<i64, sqlx::Error> {
     now_ms().ok_or_else(|| sqlx::Error::Protocol("Clock is out of range".into()))
 }
 
-async fn poll(database: &SqlitePool) -> Result<(), sqlx::Error> {
+pub(crate) async fn poll(database: &SqlitePool) -> Result<(), sqlx::Error> {
     enqueue(database, clock()?).await?;
     for _ in 0..8 {
         let Some(job) = claim(database, clock()?).await? else {

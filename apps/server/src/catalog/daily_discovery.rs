@@ -36,11 +36,10 @@ async fn reserve(db: &SqlitePool, now: i64) -> Result<Option<String>, sqlx::Erro
     Ok((result.rows_affected() == 1).then_some(slots.daily))
 }
 
-pub(crate) async fn prepare(catalog: &Catalog) -> Result<(), AuthFailure> {
+pub(crate) async fn prepare(catalog: &Catalog, now: i64) -> Result<(), AuthFailure> {
     if catalog.metadata.is_none() && catalog.discovery.is_none() {
         return Ok(());
     }
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let Some(slot) = reserve(&catalog.database, now).await? else {
         return Ok(());
     };
@@ -84,9 +83,8 @@ mod tests {
     #[tokio::test]
     async fn reservations_survive_restart_and_advance_only_with_the_slot() {
         let directory = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&directory.path().join("daily.sqlite"))
-            .await
-            .unwrap();
+        let path = directory.path().join("daily.sqlite");
+        let db = crate::open_database(&path).await.unwrap();
         crate::auth::bootstrap_admin(&db, "Owner", "password-for-daily-test")
             .await
             .unwrap();
@@ -96,8 +94,12 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
-        let first = reserve(&db, now).await.unwrap();
-        assert!(first.is_some());
+        let (first, second) = tokio::join!(reserve(&db, now), reserve(&db, now));
+        assert_ne!(first.unwrap().is_some(), second.unwrap().is_some());
+        db.close().await;
+        let db = crate::open_database(&path).await.unwrap();
+        // Even without finished_at (interruption after reservation), do not
+        // call providers again for this daily slot after a restart.
         assert_eq!(reserve(&db, now).await.unwrap(), None);
         let next = {
             let mut connection = db.acquire().await.unwrap();
