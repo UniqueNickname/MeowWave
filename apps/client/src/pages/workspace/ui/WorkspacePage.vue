@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
 import { provideDiscoveryCredits, providePlaybackLikes, usePlaybackQueue } from '../../../entities/playback-queue'
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
-import { DownloadsPanel, provideDownloadInventory } from '../../../features/manage-downloads'
+import { CollectionTrackActions, DownloadsPanel, provideDownloadInventory } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
@@ -31,6 +31,7 @@ import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import LibraryBrowse from './LibraryBrowse.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
+import RecommendationDownloadActions from './RecommendationDownloadActions.vue'
 import TrackActionDialog from './TrackActionDialog.vue'
 import WorkspaceHeading from './WorkspaceHeading.vue'
 import WorkspaceLayout from './WorkspaceLayout.vue'
@@ -294,9 +295,16 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value" :pending="pendingDownloadIds"
       :active-recording="player?.activeRecordingId" :playing="player?.playing" :like-state="likeState"
       @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
-      @open="openCatalog" @download="recording => player?.downloadRecording(recording)" @like="toggleLike"
+      @open="openCatalog" @like="toggleLike"
       @saved="playlist => { openPlaylist(playlist); void playlists.load(true); void updateLibrary().catch(() => undefined) }"
-    />
+    >
+      <template #collection-download="{ title, tracks, count, offline }">
+        <RecommendationDownloadActions :snapshot-id="recommendationRoute.id" :title="title" :tracks="tracks" :count="count" :offline="offline" />
+      </template>
+      <template #track-actions="{ track, target, state }">
+        <CollectionTrackActions :target="target" :download="state" @download="player?.downloadRecording(track)" />
+      </template>
+    </RecommendationCollectionPage>
     <PlaylistTracks
       v-else-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
       :key="JSON.stringify([session.serverUrl.value, account.id, account.status, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"

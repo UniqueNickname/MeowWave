@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, CollectionListeningContext, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { CollectionSnapshot, SnapshotKind } from '../model/collectionSnapshot'
@@ -11,8 +11,6 @@ import { catalogPlaybackTracks } from '../../../entities/playback-queue'
 import { collectionListeningContext } from '../../../shared/platform'
 import { saveRecommendationPlaylist } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiIconButton, UiMediaGrid, UiModal, UiSkeleton } from '../../../shared/ui'
-import { useAlbumDownloadQueue } from '../../discover-music'
-import { CollectionDownloadButton } from '../../manage-downloads'
 import { readCollectionSnapshot, weeklyRecordings } from '../model/collectionSnapshot'
 import { mixArtists, mixCounts } from '../model/dailyMixSummary'
 import { thematicArtwork } from '../model/thematicArtwork'
@@ -39,10 +37,12 @@ const emit = defineEmits<{
   open: [destination: CatalogDestination | DiscoveryDestination]
   saved: [playlist: Playlist]
   like: [track: CatalogTrack]
-  download: [track: CatalogTrack]
+}>()
+defineSlots<{
+  'collection-download': (props: { title: string; tracks: CatalogTrack[]; count: number; offline: boolean }) => unknown
+  'track-actions': (props: { track: CatalogTrack; target: TrackMenuTarget; state?: { downloaded: boolean; pending?: boolean; disabled: boolean } }) => unknown
 }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const queue = useAlbumDownloadQueue()
 const snapshot = ref<CollectionSnapshot>()
 const loading = ref(false)
 const failed = ref(false)
@@ -79,9 +79,7 @@ const releases = computed(() => {
   })
 })
 const playable = computed(() => recordings.value.filter(track => !cached.value || props.downloaded.has(track.id)))
-const entries = computed(() => recordings.value.map(track => ({ kind: 'catalog' as const, track, album: track.metadata?.album_title })))
 const downloadedCount = computed(() => recordings.value.filter(track => props.downloaded.has(track.id)).length)
-const complete = computed(() => recordings.value.length > 0 && downloadedCount.value === recordings.value.length)
 const context = computed(() => collectionListeningContext(props.kind === 'daily_mix' ? 'mix' : props.kind === 'weekly_releases' ? 'weekly' : 'thematic', props.id))
 const artwork = computed(() => props.kind === 'thematic' && snapshot.value?.collection
   ? thematicArtwork(snapshot.value.collection.template_id ?? props.id) : undefined)
@@ -144,11 +142,6 @@ async function play(shuffled = false) {
   } finally {
     if (current()) preparing.value = false
   }
-}
-
-function downloadAll() {
-  if (!queue || cached.value || complete.value || queue.active(`snapshot:${props.id}`) || !entries.value.length) return
-  void queue.enqueuePages(entries.value, null, async () => ({ entries: [], next: null }), () => notify.error(t('recommendationLoadError')), { id: `snapshot:${props.id}`, title: title.value })
 }
 
 function showSave() {
@@ -215,11 +208,7 @@ async function save() {
         :busy="busy || preparing" @play="play"
       >
         <template v-if="kind !== 'weekly_releases' && recordings.length">
-          <CollectionDownloadButton
-            v-if="sourcePlayback && queue" :title="title" :complete="complete"
-            :active="queue.active(`snapshot:${id}`)" :disabled="cached" :count="downloadedCount" :total="recordings.length"
-            @download="downloadAll" @cancel="queue.cancelCollection(`snapshot:${id}`)"
-          />
+          <slot v-if="sourcePlayback" name="collection-download" :title="title" :tracks="recordings" :count="downloadedCount" :offline="cached" />
           <UiIconButton ref="saveTrigger" :label="t('recommendationSavePlaylist')" :disabled="cached || saving || Boolean(saved)" @click="showSave">
             <Ellipsis :size="22" aria-hidden="true" />
           </UiIconButton>
@@ -254,8 +243,12 @@ async function save() {
         v-else-if="recordings.length" :tracks="recordings" :downloaded="downloaded" :pending="pending" :offline="cached" :enabled="sourcePlayback"
         :busy="busy" :active-recording="activeRecording" :playing="playing" :like-state="likeState"
         @play="(tracks, index) => $emit('play', tracks, index, undefined, context)" @open="$emit('open', $event)"
-        @download="$emit('download', $event)" @like="$emit('like', $event)"
-      />
+        @like="$emit('like', $event)"
+      >
+        <template #track-actions="row">
+          <slot name="track-actions" v-bind="row" />
+        </template>
+      </RecommendationMix>
       <p v-else>
         {{ t('recommendationEmptyCollection') }}
       </p>

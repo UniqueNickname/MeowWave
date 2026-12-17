@@ -61,6 +61,9 @@ const album = computed<TrackDestination | undefined>(() => {
     return { kind: 'release', id: savedRelease.release_id, title: savedRelease.album_title }
   }
   if (props.target.album) return props.target.album
+  const original = props.target.track
+  const originalAlbum = original?.kind === 'catalog' ? trackAlbumDestination(original.recording) : undefined
+  if (originalAlbum) return originalAlbum
   if (value?.kind === 'discovery' && value.track.album) {
     const item = value.track.album
     return { kind: 'discovery', scope: 'release', id: item.id, title: item.title, artwork: item.artwork }

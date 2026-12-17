@@ -10,7 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { artistDestination, CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
-import { CollectionDownloadButton } from '../../../features/manage-downloads'
+import { CollectionDownloadButton, CollectionTrackActions, TrackDownloadButton } from '../../../features/manage-downloads'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
@@ -305,6 +305,12 @@ const filters = [
           :key="view.id" :group-id="view.id" discovery :library-revision="libraryRevision" @changed="$emit('albumChanged')"
         />
       </template>
+      <template #album-download="{ model, download, cancel }">
+        <CollectionDownloadButton v-bind="model" @download="download" @cancel="cancel" />
+      </template>
+      <template #track-actions="{ target, state, download }">
+        <CollectionTrackActions :target="target" :download="state" @download="download" />
+      </template>
     </DiscoveryResults>
     <p v-if="discoveryLoading && !discoveryCheckingLocal && !discovery" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
@@ -355,7 +361,11 @@ const filters = [
       @matches="matched = $event" @remove-download="$emit('removeDownload', $event)"
       @play-context="(tracks, index) => $emit('playContext', tracks, index)"
       @saved="$emit('published')"
-    />
+    >
+      <template #track-download="{ model, download }">
+        <TrackDownloadButton v-bind="model" compact @download="download" />
+      </template>
+    </ExternalSearchPanel>
   </section>
 </template>
 
