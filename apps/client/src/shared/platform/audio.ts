@@ -13,10 +13,19 @@ export function collectionListeningContext(kind: CollectionListeningContext['kin
 }
 
 export type AudioAction =
-  | { kind: 'snapshot' | 'play' | 'pause' | 'stop' }
+  | { kind: 'snapshot'; media_ack?: MediaAck }
+  | { kind: 'stop'; media_from?: string }
+  | { kind: 'play' | 'pause' }
   | { kind: 'seek'; position_ms: number }
   | { kind: 'volume'; value: number }
   | { kind: 'metadata'; generation: number; title: string; artist: string; album: string }
+
+export interface MediaAck {
+  queue_id: string
+  through: number
+}
+
+type MediaCommand = 'next' | 'previous'
 
 export interface AudioSnapshot {
   generation?: number
@@ -27,7 +36,10 @@ export interface AudioSnapshot {
   can_seek: boolean
   volume: number
   error?: string | null
-  media_command?: 'next' | 'previous'
+  track_id?: string
+  media_events?: { queue_id: string; events: { sequence: number; command: MediaCommand }[]; dropped: number }
+  /** Older bundled/native bridge and test fixtures. */
+  media_command?: MediaCommand
 }
 
 export function openAudioFile(recordingId?: string): Promise<AudioSnapshot | null> {

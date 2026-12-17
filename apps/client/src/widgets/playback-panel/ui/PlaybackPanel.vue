@@ -83,7 +83,9 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
               </UiTrackRow>
             </li>
           </UiTrackList>
-          <h3 v-if="items.length">{{ t('queueManual') }}</h3>
+          <h3 v-if="items.length">
+            {{ t('queueManual') }}
+          </h3>
         </template>
         <UiTrackList v-if="items.length" compact>
           <li v-for="(item, index) in items" :key="item.id">
@@ -100,12 +102,14 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
                   :downloading="pendingIds?.has(item.recording.id)" :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
                   @download="$emit('download', item.recording)"
                 />
-                <TrackMenuButton :target="{ ...trackMenuTarget({ kind: 'catalog', recording: item.recording }), queueActions: [
-                  { kind: 'open', label: t('audioOpenRecording', { title: item.recording.title }), disabled: !localAudio || audioBusy, run: () => emit('openRecording', item.id) },
-                  { kind: 'up', label: t('queueMoveUp', { title: item.recording.title }), disabled: index === 0, run: () => emit('move', item.id, -1) },
-                  { kind: 'down', label: t('queueMoveDown', { title: item.recording.title }), disabled: index === items.length - 1, run: () => emit('move', item.id, 1) },
-                  { kind: 'remove', label: t('queueRemove', { title: item.recording.title }), run: () => emit('remove', item.id) },
-                ] }" />
+                <TrackMenuButton
+                  :target="{ ...trackMenuTarget({ kind: 'catalog', recording: item.recording }), queueActions: [
+                    { kind: 'open', label: t('audioOpenRecording', { title: item.recording.title }), disabled: !localAudio || audioBusy, run: () => emit('openRecording', item.id) },
+                    { kind: 'up', label: t('queueMoveUp', { title: item.recording.title }), disabled: index === 0, run: () => emit('move', item.id, -1) },
+                    { kind: 'down', label: t('queueMoveDown', { title: item.recording.title }), disabled: index === items.length - 1, run: () => emit('move', item.id, 1) },
+                    { kind: 'remove', label: t('queueRemove', { title: item.recording.title }), run: () => emit('remove', item.id) },
+                  ] }"
+                />
               </template>
             </CatalogRow>
           </li>

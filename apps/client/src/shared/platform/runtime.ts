@@ -2,10 +2,13 @@ import type { InjectionKey } from 'vue'
 import type { PlatformServices } from './services'
 import { isTauri } from '@tauri-apps/api/core'
 import { inject, provide, ref } from 'vue'
-import { controlAudio, openAudioFile } from './audio'
+import { controlAudio, observeAudioResolution, openAudioFile } from './audio'
 import { connectAccount, logoutAccount, readAccount } from './auth'
-import { cancelDownload, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
+import { readDiscoveryRecording } from './catalog'
+import { cancelDownload, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
 import { invoke } from './invoke'
+import { checkMusicSource, openCatalogSource, openExternalAudio, prefetchCatalogSource } from './music'
+import { nativePlaybackSources } from './playbackSources'
 import { requirePlatformService } from './services'
 
 export interface PlatformCapabilities {
@@ -57,7 +60,7 @@ export async function getNativeRuntime(): Promise<RuntimeInfo | null> {
   }
 }
 
-export function platformCapabilities(runtime: RuntimeInfo | null): Readonly<PlatformCapabilities> {
+function reportedCapabilities(runtime: RuntimeInfo | null): Readonly<PlatformCapabilities> {
   // New bridges advertise each feature. Only the old Windows bridge is known to
   // implement the legacy baseline. Partial payloads never inherit capabilities.
   if (!runtime?.capabilities) return runtime?.platform === 'windows' ? legacyWindows : unavailable
@@ -75,21 +78,48 @@ export function platformCapabilities(runtime: RuntimeInfo | null): Readonly<Plat
   })
 }
 
-type BoundService = 'playback' | 'managedStorage' | 'secureCredentials' | 'downloads'
+type BoundService = keyof PlatformServices
 
 const serviceCapability = {
   playback: 'playback',
   managedStorage: 'managed_storage',
   secureCredentials: 'secure_credentials',
   downloads: 'downloads',
+  mediaSession: 'media_session',
+  fileAccess: 'storage_access_framework',
+  notifications: 'notifications',
+  background: 'background_tasks',
 } as const satisfies Record<BoundService, keyof PlatformCapabilities>
 
 type ServiceBindings = Partial<PlatformServices>
 const nativeBindings: ServiceBindings = {
-  playback: { control: controlAudio, openRecording: openAudioFile },
+  playback: {
+    control: controlAudio,
+    openRecording: openAudioFile,
+    openManaged: openManagedAudio,
+    openCatalog: openCatalogSource,
+    openExternal: openExternalAudio,
+    prepareCatalog: prefetchCatalogSource,
+    checkSource: checkMusicSource,
+    readDiscoveryRecording,
+    observeResolution: observeAudioResolution,
+    sources: nativePlaybackSources,
+  },
   managedStorage: { list: readDownloads, remove: removeDownload },
   secureCredentials: { connect: connectAccount, profile: readAccount, logout: logoutAccount },
   downloads: { start: startDownload, cancel: cancelDownload, status: readDownloadStatus },
+}
+
+/** Only advertised services with actual bindings are available to callers. */
+export function platformCapabilities(runtime: RuntimeInfo | null, services = nativeBindings): Readonly<PlatformCapabilities> {
+  const flags = { ...reportedCapabilities(runtime) }
+  for (const key of Object.keys(serviceCapability) as BoundService[]) {
+    const flag = serviceCapability[key]
+    flags[flag] &&= services[key] !== undefined
+  }
+  // A future adapter must provide both the transport and its system session.
+  flags.background_playback &&= flags.playback && flags.media_session
+  return Object.freeze(flags)
 }
 
 export interface PlatformAdapter {
@@ -98,9 +128,11 @@ export interface PlatformAdapter {
 }
 
 export function createPlatformAdapter(readRuntime = getNativeRuntime, bindings = nativeBindings): PlatformAdapter {
+  // Snapshot the bindings so cached flags and later service lookup cannot diverge.
+  const services: ServiceBindings = { ...bindings }
   let known: Promise<Readonly<PlatformCapabilities>> | undefined
   function capabilities() {
-    return known ??= readRuntime().then(platformCapabilities).catch((error: unknown) => {
+    return known ??= readRuntime().then(runtime => platformCapabilities(runtime, services)).catch((error: unknown) => {
       known = undefined
       throw error
     })
@@ -109,7 +141,7 @@ export function createPlatformAdapter(readRuntime = getNativeRuntime, bindings =
   return {
     capabilities,
     async service<K extends BoundService>(key: K) {
-      return requirePlatformService<PlatformServices[K]>((await capabilities())[serviceCapability[key]] ? bindings[key] : undefined)
+      return requirePlatformService<PlatformServices[K]>((await capabilities())[serviceCapability[key]] ? services[key] : undefined)
     },
   }
 }

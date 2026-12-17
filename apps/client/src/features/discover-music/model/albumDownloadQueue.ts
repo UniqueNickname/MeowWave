@@ -1,7 +1,8 @@
 import type { InjectionKey } from 'vue'
 import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
-import { computed, inject, onScopeDispose, provide, reactive, watch } from 'vue'
+import { computed, inject, onScopeDispose, provide, reactive, shallowReactive, watch } from 'vue'
+import { enforceCollectionSize, walkPages } from '../../../shared/collections'
 import { discardDownload, isDownloadSourceError, isPendingDownload, readDownloadQueue, startDownload } from '../../../shared/platform/downloads'
 import { submitDiscoveryAction, submitManualYoutubeDownload } from './submitDiscoveryAction'
 
@@ -41,7 +42,7 @@ export function provideAlbumDownloadQueue(
 ) {
   const jobs = reactive(new Map<string, Job>())
   const collections = reactive(new Map<string, CollectionRequest>())
-  const fetching = reactive(new Map<string, symbol>())
+  const fetching = shallowReactive(new Map<string, AbortController>())
   let generation = 0
   let running = false
   let busyRetry: ReturnType<typeof setTimeout> | undefined
@@ -50,6 +51,7 @@ export function provideAlbumDownloadQueue(
     generation++
     jobs.clear()
     collections.clear()
+    for (const request of fetching.values()) request.abort()
     fetching.clear()
     clearTimeout(busyRetry)
     busyRetry = undefined
@@ -110,38 +112,40 @@ export function provideAlbumDownloadQueue(
   async function enqueuePages<Cursor extends string | number>(
     entries: Track[],
     cursor: Cursor | null,
-    load: (cursor: Cursor) => Promise<{ entries: Track[]; next: Cursor | null }>,
-    unavailable: () => void,
+    load: (cursor: Cursor, signal: AbortSignal) => Promise<{ entries: Track[]; next: Cursor | null }>,
+    unavailable: (reason?: unknown) => void,
     collection: CollectionRequest,
   ) {
     const attempt = generation
     if (fetching.has(collection.id)) return
-    const request = Symbol(collection.id)
+    const request = new AbortController()
     collections.set(collection.id, collection)
     fetching.set(collection.id, request)
     const current = () => attempt === generation && fetching.get(collection.id) === request
-    const seen = new Set<Cursor>()
     const tracks = new Set<string>()
     function addPage(page: Track[]) {
-      enqueue(page.filter((entry) => {
+      const unique = page.filter((entry) => {
         const key = jobId(entry)
         if (tracks.has(key)) return false
         tracks.add(key)
         return true
-      }), collection.id)
+      })
+      enforceCollectionSize(tracks.size)
+      enqueue(unique, collection.id)
     }
-    addPage(entries)
     try {
-      while (cursor !== null) {
-        if (seen.has(cursor)) throw new Error('Repeated album page')
-        seen.add(cursor)
-        const page = await load(cursor)
-        if (!current()) return
-        addPage(page.entries)
-        cursor = page.next
+      addPage(entries)
+      if (cursor !== null) {
+        await walkPages<Cursor | null>(cursor, async (next, signal) => {
+          if (next === null) return null
+          const page = await load(next, signal)
+          if (!current() || signal.aborted) return null
+          addPage(page.entries)
+          return page.next
+        }, { active: current, signal: request.signal, repeatedMessage: 'Repeated album page' })
       }
-    } catch {
-      if (current()) unavailable()
+    } catch (reason) {
+      if (current()) unavailable(reason)
     } finally {
       if (current()) fetching.delete(collection.id)
     }
@@ -295,6 +299,7 @@ export function provideAlbumDownloadQueue(
   }
 
   function cancelCollection(id: string) {
+    fetching.get(id)?.abort()
     fetching.delete(id)
     collections.delete(id)
     for (const [key, job] of jobs) {

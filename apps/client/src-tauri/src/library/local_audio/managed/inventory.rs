@@ -1,22 +1,156 @@
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use sqlx::{Connection, SqliteConnection};
 
 use super::*;
+use crate::library::{
+    local_profile::{hold_profile_scope, profile_scope},
+    profile_db, AuthClient,
+};
 
-impl LocalAudioProfile<'_> {
-    pub(crate) async fn inventory_revision(&mut self) -> Result<String, AudioError> {
-        let ids: Vec<(String, String)> = sqlx::query_as(
-            "SELECT recording_id, asset_id FROM managed_audio ORDER BY recording_id",
-        )
-        .fetch_all(&mut self.database)
-        .await
-        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        let mut hash = Sha256::new();
-        for (recording, asset) in ids {
-            hash.update(recording.as_bytes());
-            hash.update([0]);
-            hash.update(asset.as_bytes());
-            hash.update([0]);
-        }
-        Ok(URL_SAFE_NO_PAD.encode(hash.finalize()))
-    }
+mod display;
+
+const PREVIEW_LIMIT: i64 = 40;
+const ERROR: AudioError = AudioError::AudioLinkStorageUnavailable;
+
+pub(crate) struct Inventory {
+    pub(crate) revision: String,
+    pub(crate) registry: Option<Vec<(ManagedAudio, DownloadDisplay)>>,
+    pub(crate) unavailable_ids: Option<Vec<String>>,
+    pub(crate) preview_total: Option<i64>,
 }
+
+pub(crate) async fn revision(db: &mut SqliteConnection) -> Result<String, AudioError> {
+    sqlx::query_scalar("SELECT token FROM download_inventory_stamp WHERE singleton=1")
+        .fetch_one(db)
+        .await
+        .map_err(|_| ERROR)
+}
+
+pub(crate) async fn assets(
+    db: &mut SqliteConnection,
+    limit: i64,
+) -> Result<Vec<ManagedAudio>, AudioError> {
+    sqlx::query_as(
+        "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path
+         FROM managed_audio ORDER BY saved_at DESC, recording_id LIMIT ?",
+    )
+    .bind(limit)
+    .fetch_all(db)
+    .await
+    .map_err(|_| ERROR)
+}
+
+pub(super) fn present(directory: &Path, asset: &ManagedAudio) -> bool {
+    let Ok(path) = asset_path(directory, &asset.extension, &asset.relative_path) else {
+        return false;
+    };
+    let Ok(metadata) = fs::symlink_metadata(&path) else {
+        return false;
+    };
+    if !metadata.is_file()
+        || metadata.file_attributes() & 0x400 != 0
+        || metadata.len() != asset.size_bytes as u64
+    {
+        return false;
+    }
+    // Commits verify the hash before storing the managed asset. Recheck the
+    // digest off-thread if the file was modified after commit, or the
+    // timestamp cannot be read. The audio-open path always verifies again.
+    let changed = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .is_none_or(|time| time.as_secs() > asset.saved_at.max(0) as u64);
+    !changed
+        || digest(&path).is_ok_and(|(size, sum)| size == asset.size_bytes && sum == asset.sha256)
+}
+
+pub(crate) async fn read(
+    auth: &AuthClient,
+    known: Option<&str>,
+    reconcile: bool,
+    preview: bool,
+) -> Result<Inventory, AudioError> {
+    let scope = profile_scope(auth)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    let mut db = profile_db::open_database(&scope.path)
+        .await
+        .map_err(|_| ERROR)?;
+    // All registry and metadata reads see the same SQLite snapshot. The
+    // session is verified before publication, never held while touching audio.
+    let mut tx = db.begin().await.map_err(|_| ERROR)?;
+    let directory = if reconcile {
+        let (root, legacy) = super::super::directory::read_root(&mut tx, &scope.path).await?;
+        Some(super::super::directory::managed_path(
+            &scope.path,
+            root.as_deref(),
+            legacy,
+        )?)
+    } else {
+        None
+    };
+    let token = revision(&mut tx).await?;
+    let list = if known != Some(token.as_str()) || reconcile || preview {
+        assets(
+            &mut tx,
+            if preview && !reconcile {
+                PREVIEW_LIMIT
+            } else {
+                -1
+            },
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
+    let preview_total = if preview && !reconcile {
+        Some(
+            sqlx::query_scalar("SELECT count(*) FROM managed_audio")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|_| ERROR)?,
+        )
+    } else {
+        None
+    };
+    let (registry, to_check) = if reconcile {
+        (None, list)
+    } else if known != Some(token.as_str()) || preview {
+        let registry = display::assemble(&mut tx, scope.device, list, preview).await?;
+        (Some(registry), Vec::new())
+    } else {
+        (None, Vec::new())
+    };
+    tx.commit().await.map_err(|_| ERROR)?;
+    let unavailable_ids = if let Some(directory) = directory {
+        Some(
+            tauri::async_runtime::spawn_blocking(move || {
+                to_check
+                    .into_iter()
+                    .filter_map(|asset| {
+                        (!present(&directory, &asset)).then_some(asset.recording_id)
+                    })
+                    .collect()
+            })
+            .await
+            .map_err(|_| ERROR)?,
+        )
+    } else {
+        None
+    };
+    let _lease = hold_profile_scope(auth, &scope)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    if revision(&mut db).await? != token {
+        return Err(ERROR);
+    }
+    Ok(Inventory {
+        revision: token,
+        registry,
+        unavailable_ids,
+        preview_total,
+    })
+}
+
+#[cfg(test)]
+mod tests;

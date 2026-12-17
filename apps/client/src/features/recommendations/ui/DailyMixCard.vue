@@ -27,7 +27,7 @@ const title = computed(() => {
 
 <template>
   <button type="button" :class="$style.card" @click="$emit('open')">
-    <DailyMixCollage compact :id="collection.id" :collection="collection" :tracks="tracks" />
+    <DailyMixCollage :id="collection.id" compact :collection="collection" :tracks="tracks" />
     <span :class="$style.info">
       <span :class="$style.label">{{ t('recommendationDailyMix') }}</span>
       <strong>{{ title }}</strong>
