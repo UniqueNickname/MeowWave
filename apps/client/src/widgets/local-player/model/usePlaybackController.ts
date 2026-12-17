@@ -122,7 +122,7 @@ export function usePlaybackController(
     read: media_ack => engine.control({ kind: 'snapshot', ...(media_ack ? { media_ack } : {}) }),
     publish: next => { snapshot.value = next },
     repeat: () => repeat.value, play: () => apply({ kind: 'play' }),
-    next: (ended, current) => radio.next(ended, item => playContextItem(item, ended ? 'ended' : 'command'), current),
+    next: (ended, current) => advance(ended, current, ended ? 'ended' : 'command'),
     previous: current => previousTrack(current),
     failed: reason => { error.value = message(reason) },
     overflow: () => options.failed('audioMediaCommandOverflow'),
@@ -216,6 +216,7 @@ export function usePlaybackController(
       if (!current()) return false
       if (next?.title && !next.error && next.state !== 'error') {
         events.accept(next)
+        sequence.markPlayed(item.id)
         return true
       }
       error.value = next?.error ? message(next.error) : 'musicPlaybackUnavailable'
@@ -260,13 +261,58 @@ export function usePlaybackController(
   function playQueueItem(id: string) {
     if (busy.value || disposed) return
     if (activeQueueId.value === id && toggleCurrent()) return
-    playback.leave(id)
+    if (contextItems.value.length) playback.leave(id)
     const item = playback.items.value.find(item => item.id === id)
     if (item) return playContextItem(item)
   }
 
+  async function advance(ended = false, current = () => true, media?: 'ended' | 'command') {
+    if (disposed || busy.value || !current()) return false
+    if (radio.active.value) return radio.next(ended, item => playContextItem(item, media), current)
+    const owner = options.profile()
+    const attempted = new Set<string>()
+    let request = generation
+    const valid = () => !disposed && options.profile() === owner && generation === request && current()
+    while (valid() && nextItem.value && !attempted.has(nextItem.value.id)) {
+      const item = nextItem.value
+      attempted.add(item.id)
+      const opened = playContextItem(item, media)
+      if (generation !== request + 1) return false
+      request = generation
+      if (await opened) return true
+      if (!valid()) return false
+      sequence.skip(item.id)
+      // In normal manual playback the failed row stays selected so the user
+      // can retry or choose a local file, as before. Next still moves past it.
+      if (!ended && !shuffle.value) return false
+    }
+    return false
+  }
+
   function nextTrack() {
-    if (!disposed) void radio.next()
+    return advance()
+  }
+
+  const displayedContext = computed(() => {
+    if (!contextItems.value.length) return []
+    if (!radio.active.value) return sequence.displayItems.value
+    const { played, current, upcoming } = radio.view.value
+    return [...played, ...(current ? [current] : []), ...upcoming]
+  })
+  const displayedManual = computed(() => {
+    const entries = options.queueItems()
+    if (contextItems.value.length || !shuffle.value) return entries
+    const byId = new Map(entries.map(item => [item.id, item]))
+    return sequence.displayItems.value.flatMap(({ id }) => {
+      const item = byId.get(id)
+      return item ? [item] : []
+    })
+  })
+
+  function moveShuffledManual(id: string, direction: -1 | 1) {
+    if (!shuffle.value || contextItems.value.length) return false
+    sequence.move(id, direction)
+    return true
   }
 
   function previousTrack(current?: () => boolean) {
@@ -328,7 +374,7 @@ export function usePlaybackController(
 
   return {
     supported, snapshot, busy, phase, playbackStatus, playing, activeRecordingId, activeQueueId, activeTrackKey,
-    contextItems, recentTracks, currentRecording, currentMenuTarget, artistLabel, artwork, actions, lyricsWorkspace,
+    contextItems, displayedContext, displayedManual, moveShuffledManual, recentTracks, currentRecording, currentMenuTarget, artistLabel, artwork, actions, lyricsWorkspace,
     shuffle, repeat, nextItem, previousItem, radioActive: radio.active, radioView: radio.view, radioCanNext: radio.canNext,
     apply, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext,
     playContextItem: (item: ContextItem) => playContextItem(item), playQueueItem,

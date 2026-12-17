@@ -105,3 +105,5 @@ Client и Storage используют общий чистый модуль `nat
 ### Архитектурный аудит 06: контроллер воспроизведения
 
 Профильный PlaybackController отделён от LocalPlayer, единая очередь и нативный контракт Windows сохранены; загрузки имеют отдельную модель, диспетчеризация не читает DOM. [Архитектура](FRONTEND_ARCHITECTURE.md), [контракт](AUDIO_ENGINE.md), [контроллер без UI](../apps/client/tests/playback-controller.test.ts) и [регрессия событий](../apps/client/tests/playback-events.test.ts). Автономный нативный сервис и проверка на устройствах остаются отдельными этапами. Обновление среза запускает штатный Refresh Graphify on main после слияния; CI требует подтверждения.
+
+- [Task #99](https://github.com/UniqueNickname/MeowWave/pull/99): панель очереди показывает тот же порядок, который используют Next и автопереход. Нативная ручная проверка Windows отдельно.

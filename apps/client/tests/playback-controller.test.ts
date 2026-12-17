@@ -224,4 +224,61 @@ describe('profile playback controller without a player component', () => {
       if (!unmounted) app.unmount()
     }
   })
+
+  it('uses the displayed order for both manual and native-ended transitions', async () => {
+    vi.useFakeTimers()
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.2)
+    const { controller, app, openTrack, setNative } = harness()
+    try {
+      await controller.start()
+      const album = Array.from({ length: 11 }, (_, index): PlaybackTrack => ({
+        kind: 'external', track: { provider: 'soundcloud', external_id: String(index), title: `Song ${index}`, channel: null, duration_ms: 5000 },
+      }))
+      await controller.playContext(album, 0)
+      const active = controller.activeQueueId.value
+      controller.toggleShuffle()
+      const display = () => controller.displayedContext.value.map(item => item.track.kind === 'external' && item.track.track.title)
+      const expected = display()
+      expect(expected).not.toEqual(album.map(entry => entry.kind === 'external' && entry.track.title))
+      expect(controller.activeQueueId.value).toBe(active)
+      expect(openTrack).toHaveBeenCalledTimes(1)
+      for (let step = 1; step < expected.length; step++) {
+        if (step % 2 === 1) await controller.nextTrack()
+        else {
+          setNative({ state: 'ended' })
+          await vi.advanceTimersByTimeAsync(400)
+        }
+        expect(controller.snapshot.value?.title).toBe(expected[step])
+        expect(display()).toEqual(expected)
+      }
+      expect(openTrack.mock.calls.map(([entry]) => entry.kind === 'external' && entry.track.title)).toEqual(expected)
+      expect(await controller.nextTrack()).toBe(false)
+      controller.toggleShuffle()
+      expect(display()).toEqual(album.map(entry => entry.kind === 'external' && entry.track.title))
+    } finally {
+      await controller.endSession()
+      app.unmount()
+      random.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('continues to an available item when a queued track cannot be opened', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.9)
+    const { controller, app, openTrack } = harness()
+    try {
+      await controller.start()
+      const third: PlaybackTrack = { kind: 'external', track: { provider: 'soundcloud', external_id: '3', title: 'Third', channel: null, duration_ms: 5000 } }
+      await controller.playContext([...tracks, third], 0)
+      controller.toggleShuffle()
+      openTrack.mockResolvedValueOnce(null)
+      expect(await controller.nextTrack()).toBe(true)
+      expect(controller.snapshot.value?.title).toBe('Third')
+      expect(controller.displayedContext.value.map(item => item.track.kind === 'external' && item.track.track.title)).toEqual(['First', 'Third'])
+    } finally {
+      await controller.endSession()
+      app.unmount()
+      random.mockRestore()
+    }
+  })
 })
