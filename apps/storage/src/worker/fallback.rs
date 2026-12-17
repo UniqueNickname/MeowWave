@@ -7,7 +7,7 @@ use axum::{
     http::{header, HeaderMap, StatusCode},
 };
 use futures_util::StreamExt;
-use meowwave_native_music::audio_provenance::{AudioOrigin, ORIGIN_HEADER};
+use meowwave_native_music::audio_provenance::{AudioOrigin, LOCAL_FILE_HEADER, ORIGIN_HEADER};
 use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -126,6 +126,7 @@ impl Storage {
             &json!({"generation":credentials.generation,"ticket":ticket,
                 "digest":digest,"size_bytes":size,"duration_ms":duration}),
             origin.as_deref(),
+            duration > 0 && single_header(&headers, LOCAL_FILE_HEADER) == Some("1"),
         )
         .await
         else {

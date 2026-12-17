@@ -7,7 +7,7 @@ use std::{
 
 use meowwave_native_music::{MusicError, MusicProvider};
 use serde::Serialize;
-use sqlx::SqliteConnection;
+use sqlx::{Connection, SqliteConnection};
 use uuid::Uuid;
 
 use super::windows::token;
@@ -212,6 +212,8 @@ async fn inventory(db: &mut SqliteConnection) -> Result<Vec<InventoryRow>, sqlx:
                 THEN json_extract(provenance,'$.origin.provider')
              WHEN json_extract(provenance,'$.downloaded_via')='manual' THEN 'manual'
              WHEN json_extract(provenance,'$.downloaded_via')='local_import' THEN 'import'
+             WHEN legacy_source_provider IS NOT NULL THEN legacy_source_provider
+             WHEN provenance IS NULL AND catalog_payload IS NOT NULL THEN 'import'
              ELSE 'unknown' END AS origin,
              count(*) AS files, sum(size_bytes) AS bytes
          FROM managed_audio GROUP BY origin ORDER BY files DESC, origin",
@@ -221,10 +223,40 @@ async fn inventory(db: &mut SqliteConnection) -> Result<Vec<InventoryRow>, sqlx:
 }
 
 pub(super) async fn snapshot(
+    auth: &crate::auth::AuthClient,
     db: &mut SqliteConnection,
     scope: &ProfileScope,
 ) -> Result<serde_json::Value, &'static str> {
-    let files = inventory(db).await.map_err(|_| "SOURCE_SETTINGS_IO")?;
+    let unavailable = |_| "SOURCE_SETTINGS_IO";
+    let mut snapshot = db.begin().await.map_err(unavailable)?;
+    let mut files = inventory(&mut snapshot).await.map_err(unavailable)?;
+    let linked = crate::library::local_audio::linked_inventory::LinkedInventory::read(
+        &mut snapshot,
+        &scope.path,
+    )
+    .await
+    .map_err(|_| "SOURCE_SETTINGS_IO")?;
+    snapshot.commit().await.map_err(unavailable)?;
+    let (linked_files, linked_bytes) =
+        tauri::async_runtime::spawn_blocking(move || linked.totals())
+            .await
+            .map_err(|_| "SOURCE_SETTINGS_IO")?;
+    if linked_files > 0 {
+        if let Some(import) = files.iter_mut().find(|row| row.origin == "import") {
+            import.files = import.files.saturating_add(linked_files);
+            import.bytes = import.bytes.saturating_add(linked_bytes);
+        } else {
+            files.push(InventoryRow {
+                origin: "import".to_owned(),
+                files: linked_files,
+                bytes: linked_bytes,
+            });
+        }
+        files.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| a.origin.cmp(&b.origin)));
+    }
+    let _lease = crate::library::local_profile::hold_profile_scope(auth, scope)
+        .await
+        .map_err(|_| "SOURCE_SETTINGS_PROFILE")?;
     let mut history = STATE.lock().map_err(|_| "SOURCE_SETTINGS_IO")?;
     history.select(token(scope));
     Ok(serde_json::json!({
@@ -238,7 +270,6 @@ pub(super) async fn snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqlx::Connection;
 
     #[test]
     fn counts_terminal_operations_not_retries_and_discards_old_or_other_profile_events() {
@@ -281,14 +312,21 @@ mod tests {
     async fn inventory_is_grouped_by_origin_and_preserves_unknown_files() {
         let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
         sqlx::raw_sql(
-            "CREATE TABLE managed_audio (size_bytes INTEGER NOT NULL, provenance TEXT);
-             INSERT INTO managed_audio VALUES (20,NULL), (5,'{\"downloaded_via\":\"manual\"}'),
-             (10,'{\"downloaded_via\":\"local_import\"}'), (40,'{\"origin\":{\"provider\":\"youtube\"},\"downloaded_via\":\"storage\"}');
+            "CREATE TABLE managed_audio (size_bytes INTEGER NOT NULL, provenance TEXT, legacy_source_provider TEXT, catalog_payload TEXT);
+             INSERT INTO managed_audio VALUES (20,NULL,NULL,NULL), (5,'{\"downloaded_via\":\"manual\"}',NULL,NULL),
+             (10,'{\"downloaded_via\":\"local_import\"}',NULL,NULL), (40,'{\"origin\":{\"provider\":\"youtube\"},\"downloaded_via\":\"storage\"}',NULL,NULL),
+             (60,NULL,NULL,'{}'), (25,NULL,'soundcloud',NULL);
              WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<10000)
-             INSERT INTO managed_audio SELECT 10,NULL FROM n;",
+             INSERT INTO managed_audio SELECT 10,NULL,NULL,NULL FROM n;",
         ).execute(&mut db).await.unwrap();
         let grouped = inventory(&mut db).await.unwrap();
-        assert_eq!(grouped.len(), 4);
+        assert_eq!(grouped.len(), 5);
+        assert!(grouped
+            .iter()
+            .any(|row| row.origin == "import" && row.files == 2 && row.bytes == 70));
+        assert!(grouped
+            .iter()
+            .any(|row| row.origin == "soundcloud" && row.files == 1 && row.bytes == 25));
         assert_eq!(
             (
                 grouped[0].origin.as_str(),
@@ -302,3 +340,6 @@ mod tests {
             .any(|row| row.origin == "youtube" && row.bytes == 40));
     }
 }
+
+#[cfg(test)]
+mod migration_tests;
