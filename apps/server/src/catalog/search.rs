@@ -24,6 +24,7 @@ use super::{
     Artist, Catalog, RecordingRow, Track, SELECT_TRACK,
 };
 
+pub(super) mod entity;
 mod local;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -79,6 +80,8 @@ struct SearchPage {
     next_cursor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     snapshot_status: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    catalog_entity: Option<local::SeedHit>,
 }
 
 pub(super) async fn search_catalog(
@@ -179,6 +182,7 @@ pub(super) async fn search_catalog(
             has_more,
             next_cursor,
             snapshot_status: (query.local == Some(true)).then_some("disabled"),
+            catalog_entity: None,
         }),
     )
         .into_response())

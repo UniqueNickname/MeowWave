@@ -230,6 +230,7 @@ pub(crate) fn router(
             axum::routing::post(metadata_api::import_release),
         )
         .route("/v1/catalog/search", get(search::search_catalog))
+        .route("/v1/catalog/local/{kind}/{id}", get(search::entity::read))
         .merge(local_identity::routes())
         .route("/v1/catalog/sources/lookup", get(sources::lookup))
         .route(

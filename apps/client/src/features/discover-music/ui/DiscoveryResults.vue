@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogFilter, CatalogSearchEntry, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem, MetadataCandidate } from '../../../shared/platform'
+import type { CatalogFilter, CatalogNavigationDestination, CatalogSearchEntry, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem, MetadataCandidate } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
-import { discoverCatalog } from '../../../shared/platform'
+import { discoverCatalog, localCatalogDestination  } from '../../../shared/platform'
 import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
@@ -49,7 +49,7 @@ const props = defineProps<{
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; more: []; moreMetadata: []; retryMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
+const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; retryMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 defineSlots<{
   'artist-actions': () => unknown
   'album-actions': () => unknown
@@ -348,7 +348,7 @@ async function like(track: DiscoveryTrack) {
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
       <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" @open="$emit('open', $event)" />
-      <UiArtistCard v-for="entry in seedArtists" :key="`seed:${entry.external_id}`" :title="entry.title" :interactive="false" />
+      <UiArtistCard v-for="entry in seedArtists" :key="`seed:${entry.external_id}`" :title="entry.title" @open="$emit('open', localCatalogDestination(entry))" />
       <UiArtistCard
         v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)"
         @open="$emit('open', { kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artwork(artist.artwork) })"
@@ -359,7 +359,7 @@ async function like(track: DiscoveryTrack) {
       v-if="search && (!filter || filter === 'release') && (unifiedAlbums.length || seedAlbums.length)"
       :title="t('catalogReleases')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
-      <UiAlbumCard v-for="entry in seedAlbums" :key="`seed:${entry.external_id}`" :title="entry.title" :interactive="false" />
+      <UiAlbumCard v-for="entry in seedAlbums" :key="`seed:${entry.external_id}`" :title="entry.title" :subtitle="entry.year?.toString()" @open="$emit('open', localCatalogDestination(entry))" />
       <template v-for="entry in unifiedAlbums" :key="`${entry.kind}:${entry.id}`">
         <CatalogMediaCard v-if="entry.kind === 'local'" :entry="entry.entry" @open="$emit('open', $event)" />
         <UiAlbumCard
