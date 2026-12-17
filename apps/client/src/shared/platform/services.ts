@@ -1,11 +1,27 @@
-import type { controlAudio, openAudioFile } from './audio'
+import type { controlAudio, observeAudioResolution, openAudioFile } from './audio'
 import type { connectAccount, logoutAccount, readAccount } from './auth'
-import type { cancelDownload, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
+import type { readDiscoveryRecording } from './catalog'
+import type { cancelDownload, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
 import type { pickCollectionFile, PickedCollectionFile } from './files'
+import type { checkMusicSource, openCatalogSource, openExternalAudio, prefetchCatalogSource } from './music'
+import type { PlaybackSources } from './playbackSources'
 
 /** Platform-owned behavior; consumers must not infer availability from OS labels. */
+export interface PlaybackTransport {
+  control: typeof controlAudio
+  openRecording: typeof openAudioFile
+  openManaged: typeof openManagedAudio
+  openCatalog: typeof openCatalogSource
+  openExternal: typeof openExternalAudio
+  prepareCatalog: typeof prefetchCatalogSource
+  checkSource: typeof checkMusicSource
+  readDiscoveryRecording: typeof readDiscoveryRecording
+  observeResolution: typeof observeAudioResolution
+  sources: PlaybackSources
+}
+
 export interface PlatformServices {
-  playback: { control: typeof controlAudio; openRecording: typeof openAudioFile }
+  playback: PlaybackTransport
   mediaSession: {
     publish: (track: { generation: number; title: string; artist: string; album: string }) => Promise<void>
     subscribe: (onAction: (action: 'play' | 'pause' | 'next' | 'previous') => void) => Promise<() => void>

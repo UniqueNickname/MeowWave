@@ -371,3 +371,42 @@ it('queues an explicit VK source on the failed-download page without starting pr
   expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
   expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
 })
+
+it('bounds mounted rows and restores the saved page without reading the full inventory again', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const files = Array.from({ length: 1_000 }, (_, i) => ({
+    recording_id: `fixture-${i}`, title: `Fixture track ${i}`,
+    size_bytes: 1024, duration_ms: 90_000, saved_at: 1700000000 + i,
+  }))
+  const full = vi.fn()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_inventory_snapshot') {
+      const options = args as { preview?: boolean; knownRevision?: string; reconcile?: boolean }
+      if (options.preview) return { revision: 'stable', items: files.slice(0, 40), preview_total: files.length }
+      if (options.reconcile) return { revision: 'stable', unavailable_ids: [] }
+      if (options.knownRevision === 'stable') return { revision: 'stable' }
+      full()
+      return { revision: 'stable', items: files }
+    }
+    if (command === 'download_queue') return []
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const rows = () => [...mount.querySelectorAll('#download-saved-list li')]
+  await vi.waitFor(() => expect(rows()[0]?.textContent).toContain('Fixture track 0'))
+  expect(rows().length).toBeLessThanOrEqual(36)
+  expect(full).toHaveBeenCalledTimes(1)
+  const next = [...mount.querySelectorAll<HTMLButtonElement>('#downloads-panel button')].find(button => button.textContent?.trim() === 'Next page')!
+  next.focus()
+  next.click()
+  await vi.waitFor(() => expect(rows()[0]?.textContent).not.toContain('Fixture track 0'))
+  const pageStart = rows()[0]?.querySelector('strong')?.textContent
+  expect(document.activeElement).toBe(next)
+  mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
+  await vi.waitFor(() => expect(rows()).toHaveLength(0))
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  await vi.waitFor(() => expect(rows()[0]?.querySelector('strong')?.textContent).toBe(pageStart))
+  expect(full).toHaveBeenCalledTimes(1)
+})

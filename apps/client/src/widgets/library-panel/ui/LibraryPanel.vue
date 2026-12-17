@@ -66,7 +66,9 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
         v-if="active" id="library-search" v-model="search" type="search"
         :label="t('librarySearchItems')" :max-length="200" inline-label
       >
-        <template #icon><Search :size="16" /></template>
+        <template #icon>
+          <Search :size="16" />
+        </template>
       </UiField>
     </div>
     <div id="library-content" :class="[$style.content, { [$style.rail]: compact }]">
