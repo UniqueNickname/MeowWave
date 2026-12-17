@@ -2621,6 +2621,11 @@ export interface components {
             disc?: number;
             position?: number;
             track_number?: string;
+            /**
+             * Format: uri
+             * @description Каноническая ссылка на одну подтверждённую запись Spotify, если известна общему каталогу; только в ответе getRecording.
+             */
+            spotify_url?: string;
             metadata?: components["schemas"]["TrackMetadata"];
         };
         Release: {

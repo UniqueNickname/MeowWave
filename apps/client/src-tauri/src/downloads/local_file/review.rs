@@ -187,7 +187,7 @@ fn review_url(video_id: &str, candidates: &[ReviewCandidate]) -> Result<String, 
 }
 
 #[cfg(windows)]
-fn open_review_url(url: &str) -> Result<(), AudioError> {
+pub(super) fn open_review_url(url: &str) -> Result<(), AudioError> {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::{
         System::Com::{

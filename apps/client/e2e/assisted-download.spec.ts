@@ -4,7 +4,7 @@ test('assisted source requires confirmation and hands the exact download off to 
   const track = 'https://open.spotify.com/track/0123456789AbCdEfGhIjKl'
   const calls: unknown[] = []
   await page.exposeFunction('captureNativeRequest', (args: unknown) => calls.push(args))
-  await page.addInitScript(() => {
+  await page.addInitScript((knownTrack) => {
     const failed = { operation_id: 'fixture', recording_id: 'fixture-track', title: 'Fixture track', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' }
     Reflect.set(window, 'isTauri', true)
     Reflect.set(window, '__TAURI_INTERNALS__', {
@@ -20,6 +20,7 @@ test('assisted source requires confirmation and hands the exact download off to 
           policy: { playback: {}, download: { spotidownloader: { enabled: true, priority: 0 } } },
           providers: [{ definition: { id: 'spotidownloader', source: null, windows: ['download'] } }],
         }
+        if (command === 'download_spotify_reference' && args?.recordingId === 'fixture-track') return knownTrack
         if (command === 'download_import_file') {
           await Reflect.get(window, 'captureNativeRequest')(args)
           return 'local-file:captured'
@@ -27,7 +28,7 @@ test('assisted source requires confirmation and hands the exact download off to 
         return null
       },
     })
-  })
+  }, track)
   await page.setViewportSize({ width: 800, height: 700 })
   await page.goto('/')
   await page.locator('#auth-username').fill('Listener')
@@ -36,7 +37,7 @@ test('assisted source requires confirmation and hands the exact download off to 
   await page.locator('#open-downloads').click()
   await page.getByRole('button', { name: 'Select audio source' }).click()
   await page.getByRole('tab', { name: 'SpotiDownloader' }).click()
-  await page.locator('#manual-spoti-url').fill(track)
+  await expect(page.locator('#manual-spoti-url')).toHaveValue(track)
   await expect(page.locator('#confirm-manual-spoti')).toBeDisabled()
   expect(calls).toHaveLength(0)
   await page.locator('#manual-spoti-permission').check()

@@ -5,10 +5,7 @@ use std::{
 };
 
 use axum::{
-    extract::{
-        rejection::{PathRejection, QueryRejection},
-        ConnectInfo, DefaultBodyLimit, Path, Query, State,
-    },
+    extract::{rejection::QueryRejection, ConnectInfo, DefaultBodyLimit, Query, State},
     http::{header, HeaderMap},
     response::{IntoResponse, Response},
     routing::{get, put},
@@ -234,7 +231,10 @@ pub(crate) fn router(
             "/v1/catalog/recordings",
             get(list_recordings).post(proposals::propose_recording),
         )
-        .route("/v1/catalog/recordings/{recording_id}", get(get_recording))
+        .route(
+            "/v1/catalog/recordings/{recording_id}",
+            get(external_ids::get_recording),
+        )
         .route(
             "/v1/catalog/recordings/{recording_id}/sources",
             get(sources::list),
@@ -350,6 +350,8 @@ pub(crate) struct Track {
     #[serde(skip_serializing_if = "Option::is_none")]
     track_number: Option<String>,
     metadata: projection::TrackMetadata,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spotify_url: Option<String>,
 }
 
 impl TryFrom<RecordingRow> for Track {
@@ -368,6 +370,7 @@ impl TryFrom<RecordingRow> for Track {
             position: None,
             track_number: None,
             metadata: serde_json::from_str(&row.metadata).map_err(|_| AuthFailure::Unavailable)?,
+            spotify_url: None,
         })
     }
 }
@@ -459,23 +462,6 @@ pub(crate) fn search_key(value: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-async fn get_recording(
-    ConnectInfo(source): ConnectInfo<SocketAddr>,
-    State(catalog): State<Arc<Catalog>>,
-    headers: HeaderMap,
-    path: Result<Path<Uuid>, PathRejection>,
-) -> Result<Response, AuthFailure> {
-    local_peer(source)?;
-    let Path(recording_id) = path.map_err(|_| AuthFailure::Validation)?;
-    let mut transaction = catalog.database.begin().await?;
-    require_active(&mut *transaction, &headers).await?;
-    let track = resolve_track(&mut transaction, &recording_id.to_string())
-        .await?
-        .ok_or(AuthFailure::TrackNotFound)?;
-    transaction.commit().await?;
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(track)).into_response())
 }
 
 pub(crate) async fn resolve_track(

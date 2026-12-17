@@ -84,6 +84,7 @@
     "allow-remember-discovery-source",
     "allow-download-start",
     "allow-download-import-file",
+    "allow-download-spotify-reference",
     "allow-download-review-candidates",
     "allow-download-review-open",
     "allow-download-review-decide",

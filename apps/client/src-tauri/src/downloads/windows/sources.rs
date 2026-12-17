@@ -23,6 +23,20 @@ pub(super) async fn acquire(
         .await
         .download;
     policy.order(&mut sources, |resolved| resolved.source.provider);
+    let assisted = policy.spotidownloader().filter(|choice| choice.enabled);
+    let before_assisted = |provider| {
+        assisted.is_none_or(|choice| {
+            policy.priority(provider) <= choice.priority.map_or(256, u16::from)
+        })
+    };
+    sources.retain(|source| before_assisted(source.source.provider));
+    let may_search = meowwave_native_music::provider_registry::CATALOG_INITIAL_SEARCH
+        .iter()
+        .map(|surface| surface.source())
+        .any(|provider| policy.search_enabled(provider) && before_assisted(provider));
+    if assisted.is_some() && sources.is_empty() && !may_search {
+        return Err(AudioError::DownloadSpotiConfirmationRequired);
+    }
     let trace = search
         .as_ref()
         .and_then(|target| {
@@ -54,8 +68,12 @@ pub(super) async fn acquire(
         Err(error) => return Err(error),
     };
     review_found |= last_error == AudioError::DownloadSourceReviewRequired;
-    let Some(target) = search else {
-        return Err(last_error);
+    let Some(target) = search.filter(|_| may_search) else {
+        return Err(if assisted.is_some() {
+            AudioError::DownloadSpotiConfirmationRequired
+        } else {
+            last_error
+        });
     };
     let aliases = crate::library::catalog::metadata::playback_aliases(auth, &target)
         .await
@@ -75,7 +93,12 @@ pub(super) async fn acquire(
     let mut observed = ObservedCandidates::default();
     let mut authentication_required =
         last_error == AudioError::ExternalProviderAuthenticationRequired;
-    for (provider, query) in plan.queries().iter().cloned() {
+    for (provider, query) in plan
+        .queries()
+        .iter()
+        .filter(|(surface, _)| before_assisted(surface.source()))
+        .cloned()
+    {
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
         }
@@ -174,7 +197,9 @@ pub(super) async fn acquire(
     if !job.progress(0) {
         return Err(AudioError::DownloadCanceled);
     }
-    let error = if authentication_required {
+    let error = if assisted.is_some() {
+        AudioError::DownloadSpotiConfirmationRequired
+    } else if authentication_required {
         AudioError::ExternalProviderAuthenticationRequired
     } else if last_error == AudioError::DownloadIdentityMismatch {
         AudioError::DownloadIdentityMismatch

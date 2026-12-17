@@ -36,6 +36,7 @@ export type NativeCommand =
   | 'download_review_candidates'
   | 'download_review_decide'
   | 'download_review_open'
+  | 'download_spotify_reference'
   | 'download_start'
   | 'download_status'
   | 'embedding_analysis_status'

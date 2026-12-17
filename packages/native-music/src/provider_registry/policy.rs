@@ -72,7 +72,7 @@ impl ProviderPolicy {
             .copied()
     }
 
-    pub(crate) fn search_enabled(&self, provider: MusicProvider) -> bool {
+    pub fn search_enabled(&self, provider: MusicProvider) -> bool {
         let definition = provider.definition();
         self.enabled(provider)
             && definition.default_automatic

@@ -4376,6 +4376,10 @@
           "type": "integer"
         "track_number":
           "type": "string"
+        "spotify_url":
+          "type": "string"
+          "format": "uri"
+          "description": "Каноническая ссылка на одну подтверждённую запись Spotify, если известна общему каталогу; только в ответе getRecording."
         "metadata":
           "$ref": "#/components/schemas/TrackMetadata"
       "required": ["id","title","artists","version_kind","added_at"]

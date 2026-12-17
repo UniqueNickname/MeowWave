@@ -74,6 +74,14 @@ export function importDownloadFile(item: QueuedDownload, vkAudioId?: string, spo
   })
 }
 
+export function readDownloadSpotifyReference(recordingId: string): Promise<string | null> {
+  return invoke('download_spotify_reference', { recordingId })
+}
+
+export function openDownloadSpotifySearch(query: string): Promise<null> {
+  return invoke('download_spotify_reference', { query })
+}
+
 export function readDownloadStatus(): Promise<DownloadStatus | null> {
   return invoke('download_status')
 }

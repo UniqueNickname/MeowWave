@@ -1,11 +1,18 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, net::SocketAddr, sync::Arc};
+
+use axum::{
+    extract::{rejection::PathRejection, ConnectInfo, Path, State},
+    http::{header, HeaderMap},
+    response::{IntoResponse, Response},
+    Json,
+};
 
 use reqwest::Url;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-use super::resolve_track;
-use crate::auth::AuthFailure;
+use super::{resolve_track, Catalog};
+use crate::auth::{local_peer, require_active, AuthFailure};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct SpotifyTrackId<'a>(&'a str);
@@ -82,6 +89,45 @@ pub(crate) async fn lookup_spotify(
             }
         }
         None => Lookup::Unknown,
+    })
+}
+
+pub(super) async fn get_recording(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Path(recording_id) = path.map_err(|_| AuthFailure::Validation)?;
+    let mut transaction = catalog.database.begin().await?;
+    require_active(&mut *transaction, &headers).await?;
+    let mut track = resolve_track(&mut transaction, &recording_id.to_string())
+        .await?
+        .ok_or(AuthFailure::TrackNotFound)?;
+    track.spotify_url = verified_spotify_track(&mut transaction, track.id).await?;
+    transaction.commit().await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(track)).into_response())
+}
+
+async fn verified_spotify_track(
+    db: &mut SqliteConnection,
+    canonical: Uuid,
+) -> Result<Option<String>, AuthFailure> {
+    let candidates: Vec<(String, bool)> = sqlx::query_as(
+        "WITH RECURSIVE linked(id) AS (
+          SELECT ? UNION SELECT r.id FROM recordings r JOIN linked l ON r.merged_to=l.id
+         )
+         SELECT external_id,verified FROM catalog_external_ids x
+         JOIN linked l ON l.id=x.recording_id
+         WHERE provider='spotify' AND entity_kind='recording' LIMIT 2",
+    )
+    .bind(canonical.to_string())
+    .fetch_all(db)
+    .await?;
+    Ok(match candidates.as_slice() {
+        [(key, true)] if valid_id(key) => Some(format!("https://open.spotify.com/track/{key}")),
+        _ => None,
     })
 }
 
@@ -178,11 +224,19 @@ mod tests {
         assert!(
             matches!(lookup_spotify(&mut db, SpotifyTrackId(ID)).await.unwrap(), Lookup::Known(id) if id == first)
         );
+        assert_eq!(
+            verified_spotify_track(&mut db, first)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(url.as_str())
+        );
         observe_spotify_urls(&mut db, &second.to_string(), [url.as_str()])
             .await
             .unwrap();
         assert!(
             matches!(lookup_spotify(&mut db, SpotifyTrackId(ID)).await.unwrap(), Lookup::Conflict(Some(id)) if id == first)
         );
+        assert_eq!(verified_spotify_track(&mut db, first).await.unwrap(), None);
     }
 }

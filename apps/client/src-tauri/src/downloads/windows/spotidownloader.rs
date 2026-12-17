@@ -35,7 +35,7 @@ fn https_host(url: &Url, host: &str) -> bool {
         && url.password().is_none()
 }
 
-fn canonical_track(raw: &str) -> Option<String> {
+pub(in crate::downloads) fn canonical_track(raw: &str) -> Option<String> {
     let url = Url::parse(raw).ok()?;
     let id = url.path().strip_prefix("/track/")?;
     (https_host(&url, "open.spotify.com")

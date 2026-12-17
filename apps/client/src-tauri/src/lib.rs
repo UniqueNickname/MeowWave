@@ -178,6 +178,7 @@ pub fn run() {
             music::source_hints::remember_discovery_source,
             downloads::download_start,
             downloads::local_file::download_import_file,
+            downloads::local_file::download_spotify_reference,
             downloads::local_file::review::download_review_candidates,
             downloads::local_file::review::download_review_open,
             downloads::local_file::review::download_review_decide,

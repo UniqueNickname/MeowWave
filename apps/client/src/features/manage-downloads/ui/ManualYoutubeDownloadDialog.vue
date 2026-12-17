@@ -4,6 +4,8 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readMusicSources } from '../../../shared/platform'
+import { readDiscoveryRecording } from '../../../shared/platform/catalog'
+import { openDownloadSpotifySearch, readDownloadSpotifyReference } from '../../../shared/platform/downloads'
 import { UiButton, UiField, UiFileUpload, UiModal } from '../../../shared/ui'
 import { vkAudioId } from '../model/vkAudioId'
 import { youtubeVideoId } from '../model/youtubeVideoId'
@@ -25,6 +27,13 @@ const tabs = computed<SourceTab[]>(() => {
   return spotiPreference.value.first ? ['spoti', 'link', 'file'] : ['link', 'spoti', 'file']
 })
 const tabText = { link: 'downloadManualLinkTab', file: 'downloadManualFileTab', spoti: 'downloadManualSpotiTab' } as const
+const ignoreDuration = ref(false)
+const error = ref<keyof Messages>()
+const importing = ref(false)
+const reviewing = ref(false)
+const busy = computed(() => importing.value || reviewing.value)
+const modal = ref<InstanceType<typeof UiModal>>()
+
 onMounted(async () => {
   try {
     const { policy, providers } = await readMusicSources()
@@ -38,14 +47,15 @@ onMounted(async () => {
     const first = (spoti.priority ?? 256) < best
     spotiPreference.value = { enabled: true, first }
     if (first && !tabTouched && !url.value && !ignoreDuration.value && !busy.value) source.value = 'spoti'
+    const operation = props.item.operation_id
+    const discoveryId = props.item.discovery_id
+    const recordingId = props.item.recording_id ?? (discoveryId ? (await readDiscoveryRecording(discoveryId).catch(() => null))?.id : null)
+    if (recordingId) {
+      const stored = await readDownloadSpotifyReference(recordingId).catch(() => null)
+      if (stored && props.item.operation_id === operation && !spotifyUrl.value && !busy.value) spotifyUrl.value = stored
+    }
   } catch { /* A missing native settings capability leaves the opt-in hidden. */ }
 })
-const ignoreDuration = ref(false)
-const error = ref<keyof Messages>()
-const importing = ref(false)
-const reviewing = ref(false)
-const busy = computed(() => importing.value || reviewing.value)
-const modal = ref<InstanceType<typeof UiModal>>()
 
 function selectTab(tab: SourceTab) {
   tabTouched = true
@@ -90,6 +100,13 @@ function submit() {
     return
   }
   emit('close')
+}
+
+async function searchSpotify() {
+  if (busy.value) return
+  const query = Array.from([props.item.artist, props.item.title, props.item.album].filter(Boolean).join(' ')).slice(0, 300).join('')
+  error.value = undefined
+  await openDownloadSpotifySearch(query).catch(() => { error.value = 'downloadManualSpotiSearchFailed' })
 }
 
 function submitSpoti() {
@@ -169,6 +186,11 @@ async function attachFile(vkId?: string, spotiUrl?: string) {
       >
         <p>{{ t('downloadManualSpotiDescription') }}</p>
         <UiField id="manual-spoti-url" v-model="spotifyUrl" :label="t('downloadManualSpotiUrl')" type="url" required :max-length="2048" :disabled="busy" />
+        <div v-if="!spotifyUrl.trim()" :class="$style.actions">
+          <UiButton id="manual-spoti-search" :disabled="busy" @click="searchSpotify">
+            {{ t('downloadManualSpotiSearch') }}
+          </UiButton>
+        </div>
         <label :class="$style.checkbox">
           <input id="manual-spoti-permission" v-model="allowSave" type="checkbox" :disabled="busy">
           {{ t('downloadManualSpotiPermission') }}

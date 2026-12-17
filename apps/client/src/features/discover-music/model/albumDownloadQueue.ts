@@ -204,7 +204,7 @@ export function provideAlbumDownloadQueue(
       } else if (reason === 'DOWNLOAD_CANCELED') {
         jobs.delete(id)
       } else {
-        job.error = reason instanceof Error && ['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'].includes(reason.message) ? reason.message
+        job.error = reason instanceof Error && ['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'DOWNLOAD_SPOTI_CONFIRMATION_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'].includes(reason.message) ? reason.message
           : job.youtubeId && reason === 'VALIDATION_FAILED' ? 'DOWNLOAD_IDENTITY_MISMATCH'
           : job.youtubeId && reason === 'SERVICE_UNAVAILABLE' ? 'EXTERNAL_PROVIDER_UNAVAILABLE'
             : typeof reason === 'string' ? reason : 'EXTERNAL_AUDIO_UNAVAILABLE'
