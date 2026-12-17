@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { DownloadItem, DownloadStatus } from '../../../shared/platform'
+import type { DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { ArrowDownToLine, CircleCheck, Link2, RotateCw, Trash2, X } from '@lucide/vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
-import { discoverCatalog } from '../../../shared/platform/discovery'
-import { discardDownload, importDownloadFile, readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
+import { cancelDownload } from '../../../shared/platform'
+import { discardDownload, importDownloadFile, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
+import { useProvidedDownloadInventory } from '../model/useDownloadInventory'
+import { useDownloadPages } from '../model/useDownloadPages'
+import DownloadPageControls from './DownloadPageControls.vue'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 import DownloadWorkPanel from './DownloadWorkPanel.vue'
@@ -23,18 +25,28 @@ const tab = ref<typeof tabs[number]>('audio')
 function selectTab(name: typeof tabs[number]) {
   tab.value = name
 }
-const items = ref<DownloadItem[]>([])
-const status = ref<DownloadStatus | null>(null)
-const queue = ref<QueuedDownload[]>([])
-function sameTrack(a: QueuedDownload, b: QueuedDownload) {
-  return (a.recording_id && a.recording_id === b.recording_id) || (a.discovery_id && a.discovery_id === b.discovery_id)
+const inventory = useProvidedDownloadInventory()
+const { items, status, queuedDownloads: queue, loaded, listComplete, checked, unavailable, error: inventoryError, jobsError } = inventory
+const actionError = ref(false)
+const error = computed(() => inventoryError.value || jobsError.value || actionError.value)
+function trackKeys(row: QueuedDownload) {
+  return [
+    ...(row.recording_id ? [`recording:${row.recording_id}`] : []),
+    ...(row.discovery_id ? [`discovery:${row.discovery_id}`] : []),
+  ]
 }
 const jobs = computed(() => {
   const files = queue.value.filter(row => row.source_key?.startsWith('local-file'))
-  const album = (props.albumQueue ?? []).filter(row => !files.some(file => sameTrack(row, file))
-    && (row.phase !== 'syncing' || !queue.value.some(item => sameTrack(row, item) && row.source_key === item.source_key)))
-  return [...files, ...album, ...queue.value.filter(item => !item.source_key?.startsWith('local-file')
-    && !files.some(file => sameTrack(file, item)) && !album.some(row => sameTrack(row, item)))]
+  const fileKeys = new Set(files.flatMap(trackKeys))
+  const queuedKeys = new Set(queue.value.flatMap(row => trackKeys(row).map(key => JSON.stringify([key, row.source_key]))))
+  const album = (props.albumQueue ?? []).filter(row => {
+    const keys = trackKeys(row)
+    return !keys.some(key => fileKeys.has(key)) && (row.phase !== 'syncing'
+      || !keys.some(key => queuedKeys.has(JSON.stringify([key, row.source_key]))))
+  })
+  const suppressed = new Set([...fileKeys, ...album.flatMap(trackKeys)])
+  return [...files, ...album, ...queue.value.filter(row => !row.source_key?.startsWith('local-file')
+    && !trackKeys(row).some(key => suppressed.has(key)))]
 })
 const history = useDownloadHistory(() => props.historyProfile)
 const visibleItems = computed(() => history.visibleSaved(items.value))
@@ -48,9 +60,7 @@ const visibleStatus = computed(() => {
   return job
 })
 const failedCount = computed(() => pending.value.filter(item => item.error).length + (visibleStatus.value?.error ? 1 : 0))
-const canClearHistory = computed(() => visibleItems.value.length > 0 || failedCount.value > 0 || visibleStatus.value?.phase === 'canceled' || visibleStatus.value?.phase === 'failed')
-const error = ref(false)
-const loaded = ref(false)
+const canClearHistory = computed(() => listComplete.value && (visibleItems.value.length > 0 || failedCount.value > 0 || visibleStatus.value?.phase === 'canceled' || visibleStatus.value?.phase === 'failed'))
 const retrying = ref<string>()
 const discarding = ref<string>()
 const manualTarget = ref<QueuedDownload>()
@@ -79,7 +89,6 @@ function submitManualSource(id: string, ignoreDuration: boolean) {
   return accepted
 }
 let disposed = false
-let queueRevision = 0
 async function submitManualFile(vkId?: string) {
   const live = liveManualTarget()
   if (!live || !canManual(live)) throw new Error('stale')
@@ -90,73 +99,36 @@ async function submitManualFile(vkId?: string) {
   return true
 }
 function acknowledge(live: QueuedDownload, operation: string, sourceKey: string) {
-  queueRevision++
-  queue.value = [{ ...live, operation_id: operation, source_key: sourceKey, phase: 'queued', error: null },
-    ...queue.value.filter(row => !row.source_key?.startsWith('local-file') || !sameTrack(row, live))]
+  inventory.acknowledge({ ...live, operation_id: operation, source_key: sourceKey, phase: 'queued', error: null })
   notify.success(t(sourceKey === 'local-file' ? 'downloadManualFileQueued' : 'downloadReviewQueued'))
-  void refresh()
 }
 function reviewQueued(operation: string) {
   if (manualTarget.value) acknowledge(manualTarget.value, operation, 'local-file:youtube')
   manualTarget.value = undefined
 }
-const recovered = new Set<string>()
-let recovering = false
-let timer: ReturnType<typeof setInterval> | undefined
-let refreshing = false
-watch(() => props.albumQueue, () => {
-  if (loaded.value && !refreshing) history.observe(items.value, jobs.value, status.value)
-})
+watch([items, jobs, status, listComplete, () => props.historyProfile], () => {
+  if (listComplete.value) history.observe(items.value, jobs.value, status.value)
+}, { immediate: true })
 function clearHistory() {
   if (!history.clear(items.value, jobs.value, status.value)) notify.error(t('downloadsClearHistoryFailed'))
 }
-
-// Older downloads may have only the exact source hint. Recover their display
-// data without opening audio, and never retry the same item on every poll.
-async function recoverMetadata() {
-  if (recovering || disposed) return
-  const item = items.value.find(item => item.recovery_query && !recovered.has(item.recording_id))
-  if (!item?.recovery_query) return
-  recovered.add(item.recording_id)
-  recovering = true
-  try {
-    await discoverCatalog({ q: item.recovery_query, scope: 'recording' })
-  } catch {
-    // Optional metadata can be recovered when the search is available again.
-  } finally {
-    recovering = false
-  }
+function refresh() {
+  actionError.value = false
+  return Promise.all([inventory.refresh(true), inventory.refreshJobs()])
 }
-async function refresh() {
-  if (refreshing) return
-  refreshing = true
-  const revision = queueRevision
-  try {
-    const queued = await readDownloadQueue()
-    const [next, job] = await Promise.all([readDownloads(), readDownloadStatus()])
-    if (!disposed && revision === queueRevision) {
-      items.value = next ?? []
-      status.value = job
-      queue.value = queued ?? []
-      error.value = false
-      loaded.value = true
-      history.observe(items.value, jobs.value, status.value)
-      void recoverMetadata()
-    }
-  } catch {
-    if (!disposed && revision === queueRevision) error.value = true
-  } finally {
-    refreshing = false
-    if (!disposed && revision !== queueRevision) void refresh()
-  }
+const savedPages = useDownloadPages(visibleItems, inventory.savedPage)
+const queuePages = useDownloadPages(pending, inventory.queuePage)
+const collectionsPages = useDownloadPages(computed(() => props.collections ?? []), inventory.collectionsPage)
+function availability(id: string) {
+  return !checked.value || !unavailable.value ? 'checking' : unavailable.value.has(id) ? 'missing' : 'ready'
 }
 async function cancel() {
   if (!status.value) return
   try {
     await cancelDownload(status.value.recording_id)
-    await refresh()
+    await inventory.refreshJobs()
   } catch {
-    if (!disposed) error.value = true
+    if (!disposed) actionError.value = true
   }
 }
 async function retry(item?: QueuedDownload) {
@@ -174,7 +146,7 @@ async function retry(item?: QueuedDownload) {
     notify.error(t('downloadListFailed'))
   } finally {
     retrying.value = undefined
-    await refresh()
+    await inventory.refreshJobs()
   }
 }
 async function discard(item?: QueuedDownload) {
@@ -192,7 +164,7 @@ async function discard(item?: QueuedDownload) {
     notify.error(t('downloadDiscardFailed'))
   } finally {
     discarding.value = undefined
-    await refresh()
+    await inventory.refreshJobs()
   }
 }
 function size(bytes: number) {
@@ -208,14 +180,7 @@ function provider(item?: QueuedDownload | DownloadItem) {
 function reason(code: string) {
   return reasons[code] ? t(reasons[code]) : t('downloadErrorCode', { code })
 }
-onMounted(() => {
-  void refresh()
-  timer = setInterval(refresh, 1500)
-})
-onUnmounted(() => {
-  disposed = true
-  clearInterval(timer)
-})
+onScopeDispose(() => { disposed = true })
 </script>
 
 <template>
@@ -241,13 +206,21 @@ onUnmounted(() => {
         </UiButton>
       </div>
 
-      <section v-if="collections?.length" :class="$style.group" :aria-label="t('collectionDownloadManage')">
-        <div v-for="collection in collections" :key="collection.id" :class="$style['group-header']">
+      <p v-if="loaded && !checked && visibleItems.length" role="status">
+        {{ t(error ? 'downloadsInventoryStale' : 'downloadsInventoryChecking') }}
+      </p>
+
+      <section v-if="collections?.length" id="download-collections-list" :class="$style.group" :aria-label="t('collectionDownloadManage')">
+        <div v-for="collection in collectionsPages.rows.value" :key="collection.id" :class="$style['group-header']">
           <span>{{ collection.title }} · {{ t('collectionDownloadTasks', { count: collection.count }) }}</span>
           <UiButton variant="ghost" @click="emit('cancelCollection', collection.id)">
             {{ t('collectionDownloadCancel') }}
           </UiButton>
         </div>
+        <DownloadPageControls
+          :page="collectionsPages.page.value" :count="collectionsPages.count.value" controls="download-collections-list"
+          :label="t('collectionDownloadManage')" @move="collectionsPages.move"
+        />
       </section>
 
       <section v-if="pending.length || visibleStatus" aria-labelledby="download-queue-heading" :class="$style.group">
@@ -259,7 +232,7 @@ onUnmounted(() => {
           <span :class="$style.count">{{ pending.length + Number(!!visibleStatus) }}</span>
           <span v-if="failedCount" :class="$style['problem-count']">{{ t('downloadsErrorCount', { count: failedCount }) }}</span>
         </header>
-        <ul :class="$style.items">
+        <ul id="download-queue-list" :class="$style.items">
           <li v-if="visibleStatus">
             <DownloadRow
               :title="statusTrack?.title ?? t('downloadsCurrent')" :artist="statusTrack?.artist" :album="statusTrack?.album"
@@ -294,7 +267,7 @@ onUnmounted(() => {
               </template>
             </DownloadRow>
           </li>
-          <li v-for="item in pending" :key="item.operation_id">
+          <li v-for="item in queuePages.rows.value" :key="item.operation_id">
             <DownloadRow
               :title="item.title" :artist="item.artist" :album="item.album"
               :artwork-key="item.artwork_key" :recording-id="item.recording_id" :duration-ms="item.duration_ms" :status="t(`download_${item.phase}`)"
@@ -318,6 +291,10 @@ onUnmounted(() => {
             </DownloadRow>
           </li>
         </ul>
+        <DownloadPageControls
+          :page="queuePages.page.value" :count="queuePages.count.value" controls="download-queue-list"
+          :label="t('downloadsQueue')" @move="queuePages.move"
+        />
       </section>
 
       <section v-if="visibleItems.length" aria-labelledby="download-saved-heading" :class="$style.group">
@@ -326,21 +303,25 @@ onUnmounted(() => {
           <h2 id="download-saved-heading">
             {{ t('downloadsSaved') }}
           </h2>
-          <span :class="$style.count">{{ visibleItems.length }}</span>
+          <span v-if="listComplete" :class="$style.count">{{ visibleItems.length }}</span>
         </header>
-        <ul :class="$style.items">
-          <li v-for="item in visibleItems" :key="item.recording_id">
+        <ul id="download-saved-list" :class="$style.items">
+          <li v-for="item in savedPages.rows.value" :key="item.recording_id">
             <DownloadTrackRow
               :item="item" :active="activeRecordingId === item.recording_id" :playing="playing"
-              :audio-busy="audioBusy" :download-busy="downloadBusy" @play="emit('play', item)" @remove="emit('remove', item)"
+              :audio-busy="audioBusy" :download-busy="downloadBusy" :availability="availability(item.recording_id)" @play="emit('play', item)" @remove="emit('remove', item)"
             />
           </li>
         </ul>
+        <DownloadPageControls
+          :page="savedPages.page.value" :count="savedPages.count.value" controls="download-saved-list"
+          :label="t('downloadsSaved')" @move="savedPages.move"
+        />
       </section>
 
       <div v-if="!error && !visibleItems.length && !pending.length && !visibleStatus && !collections?.length" :class="$style.empty">
         <ArrowDownToLine :size="29" aria-hidden="true" />
-        <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
+        <p>{{ t(loaded && listComplete ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
       </div>
     </template>
     <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :item="manualTarget" :submit-source="submitManualSource" :submit-file="submitManualFile" @queued="reviewQueued" @close="manualTarget = undefined" />

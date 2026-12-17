@@ -91,6 +91,7 @@
     "allow-download-cancel",
     "allow-download-list",
     "allow-download-inventory-revision",
+    "allow-download-inventory-snapshot",
     "allow-download-remove",
     "allow-download-queue",
     "allow-download-retry",

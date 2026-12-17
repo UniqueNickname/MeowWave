@@ -185,6 +185,7 @@ pub fn run() {
             downloads::download_cancel,
             downloads::download_list,
             downloads::download_inventory_revision,
+            downloads::download_inventory_snapshot,
             downloads::download_remove,
             downloads::download_queue,
             downloads::download_retry,

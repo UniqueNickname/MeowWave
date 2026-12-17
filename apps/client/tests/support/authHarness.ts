@@ -47,6 +47,16 @@ beforeEach(async () => {
   localStorage.clear()
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_inventory_snapshot') {
+      // Preserve the test's local-file fixtures while modelling the real
+      // IPC's unchanged-revision and separate availability responses.
+      const files = await vi.mocked(invoke)('download_list')
+      const items = Array.isArray(files) ? files : []
+      const revision = JSON.stringify(items)
+      if (args && 'preview' in args && args.preview) return { revision, items: items.slice(0, 40), preview_total: items.length }
+      if (args && 'reconcile' in args && args.reconcile) return { revision, unavailable_ids: [] }
+      return args && 'knownRevision' in args && args.knownRevision === revision ? { revision } : { revision, items }
+    }
     if (command === 'import_jobs') return { scope: 'test-profile', jobs: [] }
     if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
     if (command === 'auth_connect') return user

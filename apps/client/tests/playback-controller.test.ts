@@ -4,8 +4,8 @@ import type { PlaybackEngine } from '../src/widgets/local-player/model/playbackE
 import type { PlaybackController } from '../src/widgets/local-player/model/usePlaybackController'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
+import { useDownloadInventory } from '../src/features/manage-downloads'
 import { isPlaybackBlocked, setPlaybackBlocked } from '../src/shared/ui/playbackBlocking'
-import { useDownloadInventory } from '../src/widgets/local-player/model/useDownloadInventory'
 import { usePlaybackController } from '../src/widgets/local-player/model/usePlaybackController'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => null), isTauri: () => true }))
