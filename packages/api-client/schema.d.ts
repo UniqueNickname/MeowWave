@@ -384,6 +384,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/identity/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Разрешить канонические и локальные ссылки на записи
+         * @description Preview только читает. Like, playlist, download и history разрешают ленивую материализацию идентичности, не выполняя само действие. Повтор возвращает текущий канонический UUID с редиректом. При отсутствии снимка разрешаются уже известные ссылки. Только при явном разрешении оператора читается локальный снимок; Spotify ID не является источником аудио.
+         */
+        post: operations["resolveCatalogRecordingRefs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/recordings": {
         parameters: {
             query?: never;
@@ -2648,6 +2668,40 @@ export interface components {
             discovery_id?: string;
             artwork_url?: string;
         };
+        CatalogRecordingRef: {
+            /** @constant */
+            kind: "canonical";
+            /** Format: uuid */
+            recording_id: string;
+        } | {
+            /** @constant */
+            kind: "catalog";
+            /** @constant */
+            namespace: "spotify";
+            external_id: string;
+        };
+        CatalogRecordingResolution: {
+            ref: components["schemas"]["CatalogRecordingRef"];
+            /** @constant */
+            status: "canonical";
+            recording: components["schemas"]["Track"];
+            revision: number;
+            provisional: boolean;
+        } | {
+            ref: components["schemas"]["CatalogRecordingRef"];
+            /** @constant */
+            status: "catalog_only";
+            snapshot_id: string;
+            title: string;
+            artist: string | null;
+            album: string | null;
+            duration_ms: number | null;
+            explicit: boolean | null;
+        } | {
+            ref: components["schemas"]["CatalogRecordingRef"];
+            /** @enum {string} */
+            status: "ambiguous" | "missing" | "snapshot_unavailable";
+        };
         Track: {
             /** Format: uuid */
             id: string;
@@ -4509,6 +4563,44 @@ export interface operations {
                         items: components["schemas"]["SearchItem"][];
                         has_more: boolean;
                         next_cursor?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    resolveCatalogRecordingRefs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    refs: components["schemas"]["CatalogRecordingRef"][];
+                    /**
+                     * @default preview
+                     * @enum {string}
+                     */
+                    intent?: "preview" | "like" | "playlist" | "download" | "history";
+                };
+            };
+        };
+        responses: {
+            /** @description Один результат на входную ссылку, в исходном порядке. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["CatalogRecordingResolution"][];
                     };
                 };
             };

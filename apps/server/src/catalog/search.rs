@@ -1,3 +1,5 @@
+use icu_casemap::CaseMapper;
+use icu_normalizer::ComposingNormalizer;
 use std::{collections::HashMap, net::SocketAddr, sync::Arc};
 
 use axum::{
@@ -19,7 +21,7 @@ use crate::auth::{local_peer, open_sealed, require_active, seal, AuthFailure};
 
 use super::{
     releases::{Release, ReleaseRow, SELECT_RELEASE},
-    search_key, Artist, Catalog, RecordingRow, Track, SELECT_TRACK,
+    Artist, Catalog, RecordingRow, Track, SELECT_TRACK,
 };
 
 #[derive(Deserialize, Serialize)]
@@ -279,4 +281,15 @@ async fn load_items(
             }
         })
         .collect()
+}
+
+pub(crate) fn search_key(value: &str) -> String {
+    let normalizer = ComposingNormalizer::new_nfkc();
+    let normalized = normalizer.normalize(value);
+    let folded = CaseMapper::new().fold_string(&normalized);
+    normalizer
+        .normalize(&folded)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
