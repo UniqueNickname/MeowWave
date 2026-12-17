@@ -421,10 +421,14 @@ onUnmounted(() => { disposed = true })
           <UiButton id="playlist-delete" ref="deleteTrigger" variant="ghost" :disabled="editDisabled" @click="showDelete">
             <Trash2 :size="18" aria-hidden="true" /> {{ t('playlistDelete') }}
           </UiButton>
-          <UiButton variant="ghost" @click="closeOptions">{{ t('playlistCancel') }}</UiButton>
+          <UiButton variant="ghost" @click="closeOptions">
+            {{ t('playlistCancel') }}
+          </UiButton>
         </div>
       </template>
-      <p v-if="editError" role="alert">{{ t(editError) }}</p>
+      <p v-if="editError" role="alert">
+        {{ t(editError) }}
+      </p>
     </UiModal>
     <p v-if="cached && !refreshing" role="status">
       {{ t('playlistCached') }}

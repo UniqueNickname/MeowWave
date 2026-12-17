@@ -136,12 +136,18 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
     <UiButton v-if="more" variant="ghost" :disabled="busy" @click="loadMore">
       {{ t('catalogMore') }}
     </UiButton>
-    <p v-if="artistReleases && !busy && !failed && !releases.length">{{ t('catalogNoMatches') }}</p>
+    <p v-if="artistReleases && !busy && !failed && !releases.length">
+      {{ t('catalogNoMatches') }}
+    </p>
     <form :class="$style.direct" @submit.prevent="openLink">
       <UiField id="metadata-release-link" v-model="directLink" :label="t('metadataReleaseLink')" :disabled="importing" placeholder="https://musicbrainz.org/release/…" />
-      <UiButton type="submit" :disabled="importing || !directLink.trim()">{{ t('metadataOpenOfficialRelease') }}</UiButton>
+      <UiButton type="submit" :disabled="importing || !directLink.trim()">
+        {{ t('metadataOpenOfficialRelease') }}
+      </UiButton>
     </form>
-    <p v-if="invalidLink" role="alert">{{ t('metadataInvalidReleaseLink') }}</p>
+    <p v-if="invalidLink" role="alert">
+      {{ t('metadataInvalidReleaseLink') }}
+    </p>
     <p v-if="importFailed" role="alert">
       {{ t('musicPublishFailed') }}
     </p>

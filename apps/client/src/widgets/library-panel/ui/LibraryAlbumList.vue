@@ -54,7 +54,9 @@ watch([() => props.query, () => props.compact, () => props.grid, hasMore, loadin
       </li>
     </ul>
   </section>
-  <p v-if="grid && !loading && !failed && !visible.length">{{ t('libraryNoItems') }}</p>
+  <p v-if="grid && !loading && !failed && !visible.length">
+    {{ t('libraryNoItems') }}
+  </p>
   <UiButton v-if="(hasMore || failed) && !compact" variant="ghost" :disabled="loading" @click="load(failed)">
     {{ t(failed ? 'authRetry' : 'catalogMore') }}
   </UiButton>

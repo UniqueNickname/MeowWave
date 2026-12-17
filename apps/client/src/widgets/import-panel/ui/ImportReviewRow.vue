@@ -37,16 +37,24 @@ function duration(ms?: number) {
       </div>
       <span :class="[$style.status, { [$style.ready]: entry.state === 'resolved' }]">{{ t(status) }}</span>
     </div>
-    <p v-if="entry.lookup?.partial && entry.state !== 'resolved'">{{ t('importLookupPartial') }}</p>
-    <p v-if="entry.lookup?.failed && entry.state !== 'skipped'" role="alert">{{ t('importExternalFailed') }}</p>
-    <p v-if="entry.automatic && entry.lookup?.pending">{{ t('importJobAutomaticPending') }}</p>
+    <p v-if="entry.lookup?.partial && entry.state !== 'resolved'">
+      {{ t('importLookupPartial') }}
+    </p>
+    <p v-if="entry.lookup?.failed && entry.state !== 'skipped'" role="alert">
+      {{ t('importExternalFailed') }}
+    </p>
+    <p v-if="entry.automatic && entry.lookup?.pending">
+      {{ t('importJobAutomaticPending') }}
+    </p>
     <details v-if="entry.candidates.length && entry.state !== 'pending'" :class="$style.options" :open="entry.state === 'found'">
       <summary>{{ t('importJobAlternative', { count: entry.candidates.length }) }}</summary>
       <ImportCandidateCard
         v-for="candidate in entry.candidates" :key="candidate.key" :candidate="candidate"
         :disabled="disabled" :recommended="albumMatches === 1" @choose="$emit('choose', candidate)"
       />
-      <UiButton v-if="entry.state !== 'skipped'" variant="ghost" :disabled="disabled" @click="$emit('skip')">{{ t('importSkip') }}</UiButton>
+      <UiButton v-if="entry.state !== 'skipped'" variant="ghost" :disabled="disabled" @click="$emit('skip')">
+        {{ t('importSkip') }}
+      </UiButton>
     </details>
   </article>
 </template>

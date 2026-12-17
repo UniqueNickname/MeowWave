@@ -23,20 +23,32 @@ function submit() {
 
 <template>
   <form :class="$style.picker" :aria-label="title" :aria-busy="busy" @submit.prevent="submit">
-    <h2 :class="$style.heading">{{ title }}</h2>
+    <h2 :class="$style.heading">
+      {{ title }}
+    </h2>
     <div v-if="items.length" :class="$style.grid">
       <UiAlbumCard
         v-for="item in items" :key="item.id" :title="item.title" :subtitle="item.subtitle" :artwork="item.artwork"
         :pressed="selected === item.id" :disabled="busy" @open="selected = item.id"
       >
-        <template v-if="$slots.fallback" #fallback><slot name="fallback" /></template>
+        <template v-if="$slots.fallback" #fallback>
+          <slot name="fallback" />
+        </template>
       </UiAlbumCard>
     </div>
-    <p v-else role="status">{{ emptyLabel }}</p>
-    <p v-if="error" :class="$style.error" role="alert">{{ error }}</p>
+    <p v-else role="status">
+      {{ emptyLabel }}
+    </p>
+    <p v-if="error" :class="$style.error" role="alert">
+      {{ error }}
+    </p>
     <div :class="$style.actions">
-      <UiButton variant="ghost" :disabled="busy" @click="$emit('cancel')">{{ cancelLabel }}</UiButton>
-      <UiButton type="submit" variant="primary" :disabled="!canSubmit">{{ submitLabel }}</UiButton>
+      <UiButton variant="ghost" :disabled="busy" @click="$emit('cancel')">
+        {{ cancelLabel }}
+      </UiButton>
+      <UiButton type="submit" variant="primary" :disabled="!canSubmit">
+        {{ submitLabel }}
+      </UiButton>
     </div>
   </form>
 </template>
