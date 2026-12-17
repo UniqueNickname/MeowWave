@@ -506,6 +506,32 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/recordings/{recording_id}/metadata/refresh":
+    "post":
+      "operationId": "requestCatalogRecordingMetadataRefresh"
+      "summary": "Поставить точечное уточнение записи в существующую очередь"
+      "description": "Разрешает канонический UUID, в том числе через редирект, и возвращает состояние очереди. Повтор не сбрасывает активную проверку и задержку провайдера. Описательные совпадения остаются на проверке; подтверждённый MusicBrainz ID позволяет заполнить отсутствующие поля без подмены известных. Аудио не запрашивается."
+      "security": [{"deviceToken":[]}]
+      "parameters":
+        - {"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+      "responses":
+        "202":
+          "description": "Состояние принятого или уже обработанного запроса; сроки представлены в Unix-миллисекундах."
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["status","next_attempt_at","observed_at"]
+                "properties":
+                  "status": {"type":"string","enum":["pending","review","unmatched","failed","verified"]}
+                  "next_attempt_at": {"type":"integer"}
+                  "observed_at": {"type":["integer","null"]}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "404": {"$ref":"#/components/responses/Error404"}
+        "429": {"$ref":"#/components/responses/Error429"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/catalog/search":
     "get":
       "operationId": "searchCatalog"

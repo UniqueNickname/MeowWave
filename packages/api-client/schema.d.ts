@@ -364,6 +364,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/recordings/{recording_id}/metadata/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Поставить точечное уточнение записи в существующую очередь
+         * @description Разрешает канонический UUID, в том числе через редирект, и возвращает состояние очереди. Повтор не сбрасывает активную проверку и задержку провайдера. Описательные совпадения остаются на проверке; подтверждённый MusicBrainz ID позволяет заполнить отсутствующие поля без подмены известных. Аудио не запрашивается.
+         */
+        post: operations["requestCatalogRecordingMetadataRefresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/search": {
         parameters: {
             query?: never;
@@ -4560,6 +4580,39 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         release_id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    requestCatalogRecordingMetadataRefresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состояние принятого или уже обработанного запроса; сроки представлены в Unix-миллисекундах. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "pending" | "review" | "unmatched" | "failed" | "verified";
+                        next_attempt_at: number;
+                        observed_at: number | null;
                     };
                 };
             };

@@ -33,18 +33,62 @@ struct Pending {
     revision: i64,
     attempt: i64,
     artists: String,
+    mbid: Option<String>,
 }
 
-pub(super) async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
-    let provider = catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)?;
-    if !provider.ready_for_background() {
-        return Ok(());
+const LEASE_MS: i64 = 120_000;
+const DEFER_MS: i64 = 60_000;
+const EXPLICIT_COOLDOWN_MS: i64 = 3_600_000;
+
+#[derive(serde::Serialize, sqlx::FromRow)]
+pub(super) struct RefreshState {
+    status: String,
+    next_attempt_at: i64,
+    observed_at: Option<i64>,
+}
+
+pub(super) async fn request(
+    db: &mut SqliteConnection,
+    id: &str,
+    now: i64,
+) -> Result<RefreshState, AuthFailure> {
+    // A terminal job may be requested again after its cooldown or after new
+    // evidence changes the revision. Pending jobs are never reset by clicks.
+    sqlx::query(
+        "INSERT INTO metadata_enrichment(recording_id,status,attempt,next_attempt_at,observed_revision)
+         SELECT id,'pending',0,?2,revision FROM recordings WHERE id=?1 AND merged_to IS NULL
+         ON CONFLICT(recording_id) DO UPDATE SET status='pending',attempt=0,
+             candidates=NULL,next_attempt_at=excluded.next_attempt_at,
+             observed_revision=excluded.observed_revision
+         WHERE metadata_enrichment.status<>'pending'
+           AND (coalesce(metadata_enrichment.observed_at,0)<=?3
+                OR metadata_enrichment.observed_revision<>excluded.observed_revision)",
+    ).bind(id).bind(now).bind(now.saturating_sub(EXPLICIT_COOLDOWN_MS)).execute(&mut *db).await?;
+    sqlx::query_as(
+        "SELECT status,next_attempt_at,observed_at FROM metadata_enrichment WHERE recording_id=?",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?
+    .ok_or(AuthFailure::TrackNotFound)
+}
+
+pub(crate) async fn poll(catalog: &Catalog) {
+    // The existing maintenance worker calls this after the local maintenance
+    // pass. A stalled provider must not hold the worker or a DB transaction.
+    let result = tokio::time::timeout(std::time::Duration::from_secs(25), process(catalog)).await;
+    if !matches!(result, Ok(Ok(()))) {
+        eprintln!("Catalog enrichment deferred: bounded worker pass did not complete");
     }
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+}
+
+async fn claim(catalog: &Catalog, now: i64) -> Result<Option<(Pending, i64)>, AuthFailure> {
     let pending: Option<Pending> = sqlx::query_as(
         "SELECT r.id,r.title,r.duration_ms,r.version_kind,r.revision,q.attempt,
             (SELECT json_group_array(a.name ORDER BY c.position) FROM recording_credits c
-             JOIN artists a ON a.id=c.artist_id WHERE c.recording_id=r.id) AS artists
+             JOIN artists a ON a.id=c.artist_id WHERE c.recording_id=r.id) AS artists,
+            (SELECT e.external_id FROM catalog_external_ids e WHERE e.recording_id=r.id
+             AND e.provider='musicbrainz' AND e.entity_kind='recording' AND e.verified=1) AS mbid
          FROM metadata_enrichment q JOIN recordings r ON r.id=q.recording_id
          WHERE q.status='pending' AND q.next_attempt_at<=? AND r.merged_to IS NULL
          ORDER BY q.next_attempt_at,r.id LIMIT 1",
@@ -53,8 +97,59 @@ pub(super) async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
     .fetch_optional(&catalog.database)
     .await?;
     let Some(pending) = pending else {
+        return Ok(None);
+    };
+    let lease = now.saturating_add(LEASE_MS);
+    let grabbed = sqlx::query(
+        "UPDATE metadata_enrichment SET next_attempt_at=?1,observed_revision=?3
+         WHERE recording_id=?2 AND status='pending' AND next_attempt_at<=?4 AND attempt=?5
+           AND EXISTS(SELECT 1 FROM recordings WHERE id=?2 AND revision=?3 AND merged_to IS NULL)",
+    )
+    .bind(lease)
+    .bind(&pending.id)
+    .bind(pending.revision)
+    .bind(now)
+    .bind(pending.attempt)
+    .execute(&catalog.database)
+    .await?
+    .rows_affected();
+    Ok((grabbed == 1).then_some((pending, lease)))
+}
+
+async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
+    let Some(provider) = catalog
+        .metadata
+        .as_ref()
+        .filter(|p| p.ready_for_background())
+    else {
         return Ok(());
     };
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let Some((pending, lease)) = claim(catalog, now).await? else {
+        return Ok(());
+    };
+    if let Some(mbid) = pending.mbid.as_ref() {
+        let id = uuid::Uuid::parse_str(mbid).map_err(|_| AuthFailure::Unavailable)?;
+        return match provider.recording(id).await {
+            Ok(result) if !result.stale => match result.data {
+                Some(value) => {
+                    finish(
+                        catalog,
+                        &pending,
+                        lease,
+                        "verified",
+                        None,
+                        Some(value),
+                        true,
+                    )
+                    .await
+                }
+                None => finish(catalog, &pending, lease, "unmatched", None, None, true).await,
+            },
+            Ok(_) => defer(catalog, &pending, lease).await,
+            Err(error) => failure(catalog, &pending, lease, error).await,
+        };
+    }
     let artists: Vec<String> =
         serde_json::from_str(&pending.artists).map_err(|_| AuthFailure::Unavailable)?;
     let title = resolver::title_key(&pending.title);
@@ -97,69 +192,89 @@ pub(super) async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
                 ("review", Some(payload))
             }
         }
-        Ok(_) => return Ok(()),
-        Err(
-            crate::metadata::MetadataError::Busy
-            | crate::metadata::MetadataError::RateLimited
-            | crate::metadata::MetadataError::Unavailable,
-        ) => return Ok(()),
-        Err(crate::metadata::MetadataError::Invalid) => ("unmatched", None),
-        _ if pending.attempt >= 7 => ("failed", None),
-        _ => ("pending", None),
+        Ok(_) => return defer(catalog, &pending, lease).await,
+        Err(error) => return failure(catalog, &pending, lease, error).await,
     };
+    finish(catalog, &pending, lease, status, candidates, None, true).await
+}
+
+async fn failure(
+    catalog: &Catalog,
+    pending: &Pending,
+    lease: i64,
+    error: crate::metadata::MetadataError,
+) -> Result<(), AuthFailure> {
+    use crate::metadata::MetadataError;
+    match error {
+        MetadataError::Busy | MetadataError::RateLimited | MetadataError::Unavailable => {
+            defer(catalog, pending, lease).await
+        }
+        MetadataError::Invalid => {
+            finish(catalog, pending, lease, "unmatched", None, None, true).await
+        }
+        _ => {
+            finish(
+                catalog,
+                pending,
+                lease,
+                if pending.attempt >= 7 {
+                    "failed"
+                } else {
+                    "pending"
+                },
+                None,
+                None,
+                true,
+            )
+            .await
+        }
+    }
+}
+
+async fn defer(catalog: &Catalog, pending: &Pending, lease: i64) -> Result<(), AuthFailure> {
+    finish(catalog, pending, lease, "pending", None, None, false).await
+}
+
+async fn finish(
+    catalog: &Catalog,
+    pending: &Pending,
+    lease: i64,
+    status: &str,
+    candidates: Option<String>,
+    exact: Option<crate::metadata::Recording>,
+    attempted: bool,
+) -> Result<(), AuthFailure> {
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let next = now.saturating_add(60_000_i64 * (1_i64 << pending.attempt.clamp(0, 7)));
-    // Revision and merge guard: never apply evidence to a changed recording.
-    sqlx::query(
-        "UPDATE metadata_enrichment SET status=?, candidates=?, attempt=attempt+1,
-        observed_at=?, next_attempt_at=?, observed_revision=?
-        WHERE recording_id=? AND status='pending' AND attempt=?
-        AND EXISTS (SELECT 1 FROM recordings WHERE id=? AND revision=? AND merged_to IS NULL)",
+    let next = now.saturating_add(DEFER_MS * (1_i64 << pending.attempt.clamp(0, 7)));
+    let mut db = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    let won = sqlx::query(
+        "UPDATE metadata_enrichment SET status=?1,candidates=?2,attempt=attempt+?3,
+           observed_at=CASE WHEN ?3=1 THEN ?4 ELSE observed_at END, next_attempt_at=?5
+         WHERE recording_id=?6 AND status='pending' AND attempt=?7 AND next_attempt_at=?8
+           AND EXISTS(SELECT 1 FROM recordings WHERE id=?6 AND revision=?9 AND merged_to IS NULL)",
     )
     .bind(status)
     .bind(candidates)
+    .bind(i64::from(attempted))
     .bind(now)
     .bind(next)
-    .bind(pending.revision)
     .bind(&pending.id)
     .bind(pending.attempt)
-    .bind(&pending.id)
+    .bind(lease)
     .bind(pending.revision)
-    .execute(&catalog.database)
-    .await?;
+    .execute(&mut *db)
+    .await?
+    .rows_affected();
+    if won == 1 {
+        if let Some(exact) = exact {
+            super::release_import::gaps::recording(&mut db, &pending.id, &exact, now).await?;
+            sqlx::query("UPDATE metadata_enrichment SET observed_revision=(SELECT revision FROM recordings WHERE id=?1) WHERE recording_id=?1")
+                .bind(&pending.id).execute(&mut *db).await?;
+        }
+    }
+    db.commit().await?;
     Ok(())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn queue_is_idempotent_and_does_not_modify_recording() {
-        let dir = tempfile::tempdir().unwrap();
-        let db = crate::open_database(&dir.path().join("test.sqlite"))
-            .await
-            .unwrap();
-        let mut tx = db.begin().await.unwrap();
-        sqlx::query(
-            "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
-            VALUES ('track','Track','track','unknown',0,1)",
-        )
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-        enqueue(&mut tx, "track").await.unwrap();
-        enqueue(&mut tx, "track").await.unwrap();
-        let row: (i64, String) =
-            sqlx::query_as("SELECT count(*),min(status) FROM metadata_enrichment")
-                .fetch_one(&mut *tx)
-                .await
-                .unwrap();
-        assert_eq!(row, (1, "pending".to_owned()));
-        let title: String = sqlx::query_scalar("SELECT title FROM recordings WHERE id='track'")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-        assert_eq!(title, "Track");
-    }
-}
+mod tests;
