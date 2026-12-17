@@ -245,4 +245,66 @@ describe('track transition', () => {
       toast.mockRestore()
     }
   })
+
+  it('shows the actual shuffled next tracks in the right panel without changing the album order', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.2)
+    const artist = tracks[0].artist
+    const release = { id: '83', title: 'Shuffle Fixture', artist, artwork: null }
+    const albumTracks = Array.from({ length: 11 }, (_, index) => ({
+      ...tracks[0], id: String(100 + index), title: `Shuffle song ${index}`, album: release,
+    }))
+    let current = idle
+    let generation = 0
+    const played: string[] = []
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return { artists: [], albums: [release], tracks: albumTracks, partial: false, next_offset: null }
+      if (command === 'download_list') return albumTracks.map(t => ({
+        recording_id: `saved-${t.id}`, title: t.title, size_bytes: 4096,
+        duration_ms: t.duration_ms, discovery_track_id: t.id,
+      }))
+      if (command === 'audio_control') {
+        if ((args as { action: { kind: string } }).action.kind === 'stop') current = { ...idle, generation: ++generation }
+        return current
+      }
+      if (command === 'audio_open_managed') {
+        const track = albumTracks.find(track => `saved-${track.id}` === (args as { recordingId: string }).recordingId)!
+        played.push(track.id)
+        current = { ...audio(track.title, track.duration_ms), generation, track_id: `instance-${generation}` }
+        return current
+      }
+      return fallback(command, args)
+    })
+    try {
+      await signIn()
+      enter('#catalog-query', 'shuffle')
+      submit('#catalog-search')
+      const album = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Shuffle Fixture"])')
+      await vi.waitFor(() => expect(album()).not.toBeNull())
+      album()!.click()
+      const start = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play in order"]')
+      await vi.waitFor(() => expect(start()?.disabled).toBe(false))
+      start()!.click()
+      await vi.waitFor(() => expect(played).toEqual(['100']))
+      mount.querySelector<HTMLButtonElement>('#toggle-playback-panel')!.click()
+      const order = (selector: string) => Array.from(mount.querySelectorAll(selector), row => row.getAttribute('data-discovery-track'))
+      const queued = () => order('#playback-context [data-discovery-track]')
+      const original = albumTracks.map(track => track.id)
+      await vi.waitFor(() => expect(queued()).toEqual(original))
+      mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Shuffle"]')!.click()
+      await vi.waitFor(() => expect(queued()).not.toEqual(original))
+      const forecast = queued()
+      expect(forecast[0]).toBe('100')
+      expect(played).toEqual(['100'])
+      expect(order('#catalog-discovery [data-discovery-track]')).toEqual(original)
+      const next = () => mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Next track"]')
+      await vi.waitFor(() => expect(next()?.disabled).toBe(false))
+      next()!.click()
+      await vi.waitFor(() => expect(played).toEqual(forecast.slice(0, 2)))
+      expect(queued()).toEqual(forecast)
+      await vi.waitFor(() => expect(mount.querySelector('#playback-context [aria-current="true"]')?.getAttribute('data-discovery-track')).toBe(forecast[1]))
+    } finally {
+      random.mockRestore()
+    }
+  })
 })

@@ -41,3 +41,14 @@ pub(crate) struct DownloadItem {
     pub(super) discovery_artist_id: Option<String>,
     pub(super) discovery_album_id: Option<String>,
 }
+
+#[derive(Serialize)]
+pub(crate) struct DownloadInventorySnapshot {
+    pub(super) revision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) items: Option<Vec<DownloadItem>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) unavailable_ids: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) preview_total: Option<i64>,
+}

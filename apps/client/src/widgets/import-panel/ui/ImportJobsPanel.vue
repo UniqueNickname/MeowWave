@@ -18,15 +18,23 @@ const statusKeys: Record<ImportJobPhase, keyof Messages> = {
 <template>
   <UiPanel :class="$style.panel" aria-labelledby="import-jobs-heading">
     <div :class="$style.heading">
-      <h2 id="import-jobs-heading">{{ t('importJobsHeading') }}</h2>
+      <h2 id="import-jobs-heading">
+        {{ t('importJobsHeading') }}
+      </h2>
       <p>{{ t('importJobsHint') }}</p>
     </div>
-    <p v-if="loading" role="status">{{ t('importWorking') }}</p>
+    <p v-if="loading" role="status">
+      {{ t('importWorking') }}
+    </p>
     <div v-if="storageFailed" role="alert">
       <p>{{ t('importJobStorageFailed') }}</p>
-      <UiButton @click="manager.retryStorage()">{{ t('importJobRetryStorage') }}</UiButton>
+      <UiButton @click="manager.retryStorage()">
+        {{ t('importJobRetryStorage') }}
+      </UiButton>
     </div>
-    <p v-if="jobs.length >= 8">{{ t('importJobLimit') }}</p>
+    <p v-if="jobs.length >= 8">
+      {{ t('importJobLimit') }}
+    </p>
     <article v-for="job in jobs" :key="job.id" :class="$style.job">
       <div :class="$style.heading">
         <strong>{{ job.title }}</strong>

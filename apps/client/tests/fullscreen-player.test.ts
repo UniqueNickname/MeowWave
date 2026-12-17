@@ -59,6 +59,8 @@ describe('fullscreen player', () => {
   it('shares playback and lyrics between the normal and expanded presentation', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     let position = 1000
+    let nativeVolume = 0.6
+    let releaseVolume: (() => void) | undefined
     const local = { title: 'Moonlit.wav', state: 'paused', duration_ms: 9000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       const likeableRecording = { ...recording.recording, like: { active: false, pending: false, conflict: false } }
@@ -66,9 +68,13 @@ describe('fullscreen player', () => {
       if (command === 'player_recording') return likeableRecording
       if (command === 'audio_open') return { ...local, position_ms: position }
       if (command === 'audio_control') {
-        const { action } = args as { action: { kind: string; position_ms?: number } }
+        const { action } = args as { action: { kind: string; position_ms?: number; value?: number } }
         if (action.kind === 'seek' && action.position_ms != null) position = action.position_ms
-        return { ...local, position_ms: position }
+        if (action.kind === 'volume' && action.value !== undefined) {
+          if (!releaseVolume) await new Promise<void>(resolve => { releaseVolume = resolve })
+          nativeVolume = action.value
+        }
+        return { ...local, position_ms: position, volume: nativeVolume }
       }
       if (command === 'lyrics_resolve') {
         return { text: { format: 'lrc', offset_ms: 0, lines: [
@@ -90,8 +96,21 @@ describe('fullscreen player', () => {
     await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel [aria-current="true"]')?.textContent).toContain('Fixture verse'))
     await vi.waitFor(() => expect(mount.querySelector('#player-download')).not.toBeNull())
     const normalDownload = mount.querySelector('#player-download')!
-    const normalVolume = mount.querySelector('#audio-volume')!
+    const normalVolume = mount.querySelector<HTMLInputElement>('#audio-volume')!
     expect(normalDownload.compareDocumentPosition(normalVolume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    normalVolume.value = '34'
+    normalVolume.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(releaseVolume).toBeTypeOf('function'))
+    expect(invoke).toHaveBeenCalledWith('audio_control', { action: { kind: 'volume', value: 0.34 } })
+    normalVolume.value = '0'
+    normalVolume.dispatchEvent(new Event('input'))
+    normalVolume.dispatchEvent(new Event('pointercancel'))
+    await new Promise(resolve => setTimeout(resolve, 440))
+    expect(normalVolume.value).toBe('0')
+    expect(nativeVolume).toBe(0.6)
+    releaseVolume!()
+    await vi.waitFor(() => expect(nativeVolume).toBe(0))
+
     const artworkButton = mount.querySelector<HTMLButtonElement>('#player-artwork')!
     await vi.waitFor(() => expect(mount.querySelector('#player-like')).not.toBeNull())
     const normalLike = mount.querySelector('#player-like')!
@@ -110,7 +129,8 @@ describe('fullscreen player', () => {
     expect(fullLike.nextElementSibling).toBe(shuffle)
     expect(repeat.nextElementSibling).toBe(fullMenu)
     expect(mount.querySelectorAll('#player-like')).toHaveLength(1)
-    const fullVolume = mount.querySelector('#fullscreen-player #audio-volume')!
+    const fullVolume = mount.querySelector<HTMLInputElement>('#fullscreen-player #audio-volume')!
+    expect(fullVolume.value).toBe('0')
     const fullDownload = mount.querySelector('#fullscreen-player #player-download')!
     expect(fullVolume.compareDocumentPosition(fullDownload) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(mount.querySelectorAll('#player-download')).toHaveLength(1)

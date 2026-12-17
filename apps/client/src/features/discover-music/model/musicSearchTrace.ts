@@ -1,6 +1,6 @@
-import type { DiscoveryTrack } from '../../../shared/platform'
+import type { DiscoveryTrack, PlaybackSources  } from '../../../shared/platform'
 import type { MusicProvider, MusicTraceTrack } from '../../../shared/platform/music'
-import { invoke } from '../../../shared/platform'
+import { nativePlaybackSources } from '../../../shared/platform'
 
 interface Source { provider: MusicProvider; external_id: string }
 const errorCodePattern = /^[A-Z0-9_]{1,64}$/
@@ -19,15 +19,15 @@ export interface MusicSearchTrace {
   report: (event: TraceEvent) => Promise<void>
 }
 
-export async function createMusicSearchTrace(track: DiscoveryTrack): Promise<MusicSearchTrace | undefined> {
-  const setting = await invoke<{ enabled: boolean }>('music_search_trace').catch(() => undefined)
+export async function createMusicSearchTrace(track: DiscoveryTrack, sources: PlaybackSources = nativePlaybackSources): Promise<MusicSearchTrace | undefined> {
+  const setting = await sources.readTracePreference().catch(() => undefined)
   if (setting?.enabled !== true) return
   const target: MusicTraceTrack = { title: track.title, artist: track.artist.name, duration_ms: track.duration_ms }
   return {
     track: target,
     async report(event) {
       // Diagnostics must never turn a valid source into a failed download.
-      await invoke('music_search_trace', { track: target, event }).catch(() => {})
+      await sources.writeTrace(target, event).catch(() => {})
     },
   }
 }
