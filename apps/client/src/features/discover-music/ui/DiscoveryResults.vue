@@ -65,12 +65,18 @@ defineSlots<{
   }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { artwork } = useDiscoveryArtwork(() => props.result)
+const artistHero = computed(() => {
+  const destination = props.destination
+  return destination?.scope === 'artist'
+    ? props.result.artists.find(artist => artist.id === destination.id)?.artwork ?? destination.artwork
+    : undefined
+})
+const { artwork, settledArtwork } = useDiscoveryArtwork(() => props.result, () => artistHero.value)
 const headerArtwork = computed(() => {
   const destination = props.destination
   if (!destination) return undefined
   if (destination.scope === 'artist') {
-    return artwork(props.result.artists.find(artist => artist.id === destination.id)?.artwork)
+    return settledArtwork(artistHero.value)
   }
   const album = props.result.albums.find(album => album.id === destination.id)
     ?? props.result.tracks.find(track => track.album?.id === destination.id)?.album

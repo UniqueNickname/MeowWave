@@ -161,7 +161,11 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     if (current.kind !== 'discovery' || viewKey(current) !== viewKey(destination) || !artwork) return
     if (current.artwork?.startsWith('data:image/') && !artwork.startsWith('data:image/')) return
     cacheDiscoveryArtwork(current, artwork)
-    if (current.artwork !== artwork) view.value = { ...current, artwork }
+    if (current.scope === 'artist') {
+      if (current.artwork !== artwork || !current.artworkResolved) view.value = { ...current, artwork, artworkResolved: true }
+    } else if (current.artwork !== artwork) {
+      view.value = { ...current, artwork }
+    }
   }
 
   function show(next: CatalogView) {
