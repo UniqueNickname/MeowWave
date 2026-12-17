@@ -124,6 +124,51 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     )
     .await;
     assert!(second["job"].is_null());
+    let source_stats = "/v1/storage/jobs/source-statistics";
+    let mut sample = json!({
+        "job_id": id, "generation": 1, "fence": 1,
+        "samples": [{"provider":"youtube","outcome":"timeout","elapsed_ms":50}],
+    });
+    for _ in 0..2 {
+        let (status, _) = call_key(
+            &router,
+            Method::POST,
+            source_stats,
+            Some(credential),
+            None,
+            Some(&sample),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    sample["fence"] = json!(2);
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        source_stats,
+        Some(credential),
+        None,
+        Some(&sample),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, stats) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/source-statistics",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(stats["operations"]["youtube"]["download"]["attempts"], 1);
+    assert_eq!(
+        stats["operations"]["youtube"]["download"]["last_error"],
+        "timeout"
+    );
+    assert!(!stats.to_string().contains(id));
+
     let mut lease = json!({"job_id": id, "generation": 1, "policy_revision": 4, "fence": 1});
     let (status, _) = call_key(
         &router,

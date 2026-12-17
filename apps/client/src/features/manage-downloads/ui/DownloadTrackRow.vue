@@ -18,7 +18,8 @@ const label = computed(() => props.availability === 'ready' ? 'download_ready'
   : props.availability === 'missing' ? 'deviceFileMissing' : 'downloadsInventoryChecking')
 const sourceLabel = computed(() => {
   const details = props.item.file_details
-  if (details?.origin) return t(`sources.names.${details.origin.provider}`)
+  const provider = details?.origin?.provider ?? details?.legacy_provider
+  if (provider) return t(`sources.names.${provider}`)
   if (details?.delivery === 'local_import') return t('fileSource.delivery.local_import')
   return t('fileSource.unknown')
 })

@@ -103,6 +103,36 @@ describe('music source settings', () => {
     expect(mount.querySelector('#source-youtube-playback')?.getAttribute('aria-checked')).toBe('true')
   })
 
+  it('loads bounded source statistics only when opened and keeps an unknown denominator distinct', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'music_source_settings') return fixture()
+      if (command === 'music_source_statistics') return {
+        files: [{ origin: 'unknown', files: 2, bytes: 1500 }],
+        window_hours: 24, event_limit: 2048,
+        operations: { youtube: { download: {
+          outcomes: { canceled: 1 }, attempts: 0, successes: 0, failures: 0, samples: 0,
+          mean_ms: null, last_error: null, last_error_at_ms: null,
+        } } },
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await openSources()
+    expect(invoke).not.toHaveBeenCalledWith('music_source_statistics', expect.anything())
+    await click('#source-statistics summary')
+    const panel = () => mount.querySelector('#source-statistics')
+    await vi.waitFor(() => expect(panel()?.textContent).toContain('Unknown origin'))
+    expect(panel()?.textContent).toContain('100%')
+    expect(panel()?.textContent).toContain('Canceled: 1')
+    expect(panel()?.textContent).toMatch(/Success rate\s*—/)
+    expect(invoke).toHaveBeenCalledWith('music_source_statistics', { scopeToken: 'local-profile-fixture' })
+    expect(invoke).not.toHaveBeenCalledWith('storage_admin_source_statistics')
+    await click('#refresh-source-statistics')
+    await vi.waitFor(() => expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'music_source_statistics')).toHaveLength(2))
+    expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+  })
+
   it('checks an allowed source only on click and renders stable error labels, not raw errors', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const state = fixture()

@@ -1,10 +1,17 @@
 //! Read local configuration before the async runtime starts. Explicit process
 //! variables win; never print values, credentials, or the contents of .env.
-use std::{env, io, path::Path};
+use std::{
+    env,
+    fs::File,
+    io::{self, BufRead, BufReader},
+    path::Path,
+};
 
 const SERVER_KEYS: &[&str] = &[
     "MEOWWAVE_DB_PATH",
     "MEOWWAVE_BIND",
+    "MEOWWAVE_CATALOG_PATH",
+    "MEOWWAVE_CATALOG_SERVE_LOCAL",
     "MEOWWAVE_DEEZER_ENABLED",
     "MEOWWAVE_METADATA_DEBUG",
     "MEOWWAVE_MUSICBRAINZ_CONTACT",
@@ -19,8 +26,13 @@ fn entries(path: &Path) -> io::Result<Vec<(String, String)>> {
     if !path.try_exists()? {
         return Ok(Vec::new());
     }
-    let input =
-        dotenvy::from_path_iter(path).map_err(|_| io::Error::other("Could not read .env"))?;
+    // dotenvy's iterator does not remove a BOM (its environment-mutating load does).
+    let mut reader =
+        BufReader::new(File::open(path).map_err(|_| io::Error::other("Could not read .env"))?);
+    if reader.fill_buf()?.starts_with(&[0xef, 0xbb, 0xbf]) {
+        reader.consume(3);
+    }
+    let input = dotenvy::from_read_iter(reader);
     input
         .map(|entry| entry.map_err(|_| io::Error::other("Invalid .env syntax")))
         .filter(|entry| match entry {
@@ -66,6 +78,27 @@ mod tests {
                 ),
                 ("MEOWWAVE_DEEZER_ENABLED".into(), "true".into()),
                 ("MEOWWAVE_SHARED_LYRICS_ENABLED".into(), "1".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn server_catalog_keys_support_windows_env_without_import_permission() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".env");
+        std::fs::write(
+            &path,
+            "\u{feff}MEOWWAVE_CATALOG_PATH=\"D:/MeowWave Catalog\"\r\n\
+             MEOWWAVE_CATALOG_SERVE_LOCAL=1 # intentional test setting\r\n\
+             MEOWWAVE_EMBEAT_PATH=C:/fixture\r\n\
+             MEOWWAVE_CATALOG_ALLOW_LOCAL_IMPORT=1\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            entries(&path).unwrap(),
+            vec![
+                ("MEOWWAVE_CATALOG_PATH".into(), "D:/MeowWave Catalog".into()),
+                ("MEOWWAVE_CATALOG_SERVE_LOCAL".into(), "1".into()),
             ]
         );
     }

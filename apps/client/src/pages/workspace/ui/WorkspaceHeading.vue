@@ -21,8 +21,8 @@ onMounted(() => {
 })
 onUnmounted(() => clearInterval(greetingTimer))
 defineExpose({ focus: () => heading.value?.focus({ preventScroll: true }) })
-const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'discovery'].includes(props.view.kind)))
-const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist')))
+const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'discovery', 'local_entity'].includes(props.view.kind)))
+const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || ((props.view.kind === 'discovery' || props.view.kind === 'local_entity') && props.view.scope === 'artist')))
 const title = computed(() => {
   if (props.titleOverride) return props.titleOverride
   if (props.section === 'source-settings') return t('sources.title')
@@ -45,11 +45,12 @@ const label = computed(() => {
   if (props.playlist) return t('collectionPlaylist')
   if (artist.value) return t('catalogArtist')
   if (props.view.kind === 'release' || props.view.kind === 'discovery') return t('trackListAlbum')
+  if (props.view.kind === 'local_entity') return t(props.view.scope === 'release' ? 'trackListAlbum' : 'catalogRecordings')
   return t('library')
 })
 const subtitle = computed(() => {
   if (props.section !== 'catalog') return undefined
-  if (!props.playlist) return props.collectionSubtitle
+  if (!props.playlist) return props.view.kind === 'local_entity' ? props.view.year : props.collectionSubtitle
   return [props.username, props.collectionSubtitle || t('playlistItemCount', { count: props.playlist.item_count })].filter(Boolean).join(' · ')
 })
 const albumArtists = computed(() => props.section === 'catalog' && !props.playlist

@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 
 pub mod audio_provenance;
+#[cfg(feature = "catalog-snapshot")]
+pub mod catalog_snapshot;
 mod hitmos;
 pub mod lyrics;
 pub mod matching;
@@ -10,6 +12,7 @@ pub mod provider_registry;
 pub mod search_trace;
 pub mod source_assessment;
 pub mod source_resolution;
+pub mod source_statistics;
 mod ytdlp;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
