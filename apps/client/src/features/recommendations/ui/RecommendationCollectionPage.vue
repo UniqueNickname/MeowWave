@@ -27,6 +27,7 @@ const props = defineProps<{
   sourcePlayback: boolean
   busy: boolean
   downloaded: ReadonlySet<string>
+  prioritizeDownloads?: (resolve: () => string[]) => void
   pending?: ReadonlySet<string>
   activeRecording?: string
   playing?: boolean
@@ -78,6 +79,7 @@ const releases = computed(() => {
     return [release]
   })
 })
+props.prioritizeDownloads?.(() => props.sourcePlayback ? recordings.value.map(track => track.id) : [])
 const playable = computed(() => recordings.value.filter(track => !cached.value || props.downloaded.has(track.id)))
 const downloadedCount = computed(() => recordings.value.filter(track => props.downloaded.has(track.id)).length)
 const context = computed(() => collectionListeningContext(props.kind === 'daily_mix' ? 'mix' : props.kind === 'weekly_releases' ? 'weekly' : 'thematic', props.id))

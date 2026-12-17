@@ -1,4 +1,4 @@
-export { provideDownloadInventory, useDownloadInventory, useProvidedDownloadInventory } from './model/useDownloadInventory'
+export { provideDownloadInventory, useDownloadInventory, usePriorityDownloadRows, useProvidedDownloadInventory } from './model/useDownloadInventory'
 export { default as AlbumDownloadBadge } from './ui/AlbumDownloadBadge.vue'
 export { default as CollectionDownloadButton } from './ui/CollectionDownloadButton.vue'
 export { default as CollectionTrackActions } from './ui/CollectionTrackActions.vue'

@@ -39,6 +39,7 @@ pub(crate) struct DownloadStatus {
 #[derive(Serialize)]
 pub(crate) struct DownloadItem {
     pub(super) recording_id: String,
+    pub(super) asset_id: String,
     pub(super) title: String,
     pub(super) size_bytes: i64,
     pub(super) duration_ms: i64,

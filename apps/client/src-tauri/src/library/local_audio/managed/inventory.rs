@@ -1,4 +1,4 @@
-use sqlx::{Connection, SqliteConnection};
+use sqlx::{Connection, QueryBuilder, Sqlite, SqliteConnection};
 
 use super::*;
 use crate::library::{
@@ -37,6 +37,73 @@ pub(crate) async fn assets(
     .fetch_all(db)
     .await
     .map_err(|_| ERROR)
+}
+
+const PRIORITY_LIMIT: usize = 64;
+
+async fn priority_assets(
+    db: &mut SqliteConnection,
+    ids: &[Uuid],
+) -> Result<Vec<ManagedAudio>, AudioError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut query = QueryBuilder::<Sqlite>::new(
+        "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance
+         FROM managed_audio WHERE recording_id IN (",
+    );
+    let mut binds = query.separated(", ");
+    for id in ids.iter().take(PRIORITY_LIMIT) {
+        binds.push_bind(id.to_string());
+    }
+    binds.push_unseparated(")");
+    query
+        .build_query_as()
+        .fetch_all(db)
+        .await
+        .map_err(|_| ERROR)
+}
+
+pub(crate) async fn read_priority(
+    auth: &AuthClient,
+    ids: &[Uuid],
+) -> Result<Inventory, AudioError> {
+    if ids.len() > PRIORITY_LIMIT {
+        return Err(ERROR);
+    }
+    let scope = profile_scope(auth)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    let mut db = profile_db::open_database(&scope.path)
+        .await
+        .map_err(|_| ERROR)?;
+    let mut tx = db.begin().await.map_err(|_| ERROR)?;
+    let token = revision(&mut tx).await?;
+    let (root, legacy) = super::super::directory::read_root(&mut tx, &scope.path).await?;
+    let directory = super::super::directory::managed_path(&scope.path, root.as_deref(), legacy)?;
+    let rows = priority_assets(&mut tx, ids).await?;
+    // Only enrich confirmed rows, using the same batched projection as the registry.
+    let available = tauri::async_runtime::spawn_blocking(move || {
+        rows.into_iter()
+            .filter(|asset| present(&directory, asset))
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|_| ERROR)?;
+    let rows = display::assemble(&mut tx, scope.device, available, true).await?;
+    tx.commit().await.map_err(|_| ERROR)?;
+    let _lease = hold_profile_scope(auth, &scope)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    if revision(&mut db).await? != token {
+        return Err(ERROR);
+    }
+    Ok(Inventory {
+        revision: token,
+        registry: Some(rows),
+        unavailable_ids: None,
+        preview_total: None,
+    })
 }
 
 pub(super) fn present(directory: &Path, asset: &ManagedAudio) -> bool {

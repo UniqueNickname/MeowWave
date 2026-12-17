@@ -5,6 +5,7 @@ import { computed, inject, onScopeDispose, provide, ref, shallowRef, watch } fro
 import { downloadDiscoveryId } from '../../../entities/playback-queue'
 import { discoverCatalog, readDownloadStatus } from '../../../shared/platform'
 import { isPendingDownload, readDownloadInventorySnapshot, readDownloadQueue } from '../../../shared/platform/downloads'
+import { usePriorityDownloadPresence } from './usePriorityDownloadPresence'
 
 const STABLE_RECONCILE_MS = 30_000
 const ACTIVE_PHASES = new Set(['resolving', 'downloading', 'verifying', 'committing'])
@@ -26,9 +27,13 @@ export function useDownloadInventory(profile = () => '') {
   const jobsError = ref(false)
   const checked = ref(false)
   const unavailable = shallowRef<ReadonlySet<string> | undefined>()
+  let started = false
+  const priority = usePriorityDownloadPresence(() => started)
   const downloadItems = computed(() => {
     const missing = unavailable.value
-    return checked.value && missing ? items.value.filter(item => !missing.has(item.recording_id)) : []
+    const full = checked.value && missing ? items.value.filter(item => !missing.has(item.recording_id)) : []
+    if (!priority.checked.value.size) return full
+    return [...full.filter(item => !priority.checked.value.has(item.recording_id)), ...priority.available.value]
   })
   const downloadedIds = computed(() => new Set(downloadItems.value.map(item => item.recording_id)))
   const queuedIds = computed(() => queuedDownloads.value.flatMap(item => isPendingDownload(item) && item.recording_id ? [item.recording_id] : []))
@@ -58,6 +63,7 @@ export function useDownloadInventory(profile = () => '') {
     stamp = undefined
     lastPresence = 0
     items.value = []
+    priority.forget()
     checked.value = false
     unavailable.value = undefined
     queuedDownloads.value = []
@@ -124,6 +130,7 @@ export function useDownloadInventory(profile = () => '') {
         if (!current()) return
         if (Array.isArray(next.items)) {
           items.value = next.items
+          priority.reconcileRegistry(next.items)
           recoverable = next.items.filter(item => (downloadDiscoveryId(item) || item.recovery_query)
             && (!item.artist || !item.discovery_artist_id || !item.album || !item.discovery_album_id || item.artist_artwork_url === null))
           recoverIndex = 0
@@ -187,6 +194,7 @@ export function useDownloadInventory(profile = () => '') {
         jobsError.value = next.status === 'rejected' || queue.status === 'rejected'
         const commit = status.value
         if (commit?.phase === 'ready' && (previous?.phase !== 'ready' || previous.recording_id !== commit.recording_id)) {
+          priority.refresh(true)
           void refresh(true)
         }
       } finally {
@@ -210,17 +218,25 @@ export function useDownloadInventory(profile = () => '') {
   }
 
   function poll() {
+    priority.refresh()
     void refresh()
     void refreshJobs()
   }
   function start() {
     if (timer || disposed) return
+    started = true
     poll()
     timer = setInterval(poll, 2000)
   }
-  function complete(_id: string) { void refresh(true); void refreshJobs() }
+  function complete(_id: string) {
+    priority.refresh(true)
+    void refresh(true)
+    void refreshJobs()
+  }
   function removed(id: string) {
     items.value = items.value.filter(item => item.recording_id !== id)
+    priority.forget(id)
+    priority.refresh(true)
     void refresh(true)
     void refreshJobs()
   }
@@ -231,7 +247,7 @@ export function useDownloadInventory(profile = () => '') {
   })
   return {
     items, downloadedIds, downloadItems, queuedDownloads, status, manualId, pendingIds, downloading,
-    loaded, listComplete, previewTotal, checked, refreshing, error, jobsError, unavailable, savedPage, queuePage, collectionsPage, start, complete, removed, refresh, refreshJobs, acknowledge,
+    loaded, listComplete, previewTotal, checked, refreshing, error, jobsError, unavailable, savedPage, queuePage, collectionsPage, start, complete, removed, refresh, refreshJobs, acknowledge, priority: priority.register,
   }
 }
 
@@ -248,4 +264,11 @@ export function useProvidedDownloadInventory(): DownloadInventory {
   const inventory = inject(key)
   if (!inventory) throw new Error('Download inventory needs a profile owner')
   return inventory
+}
+
+
+/** Register one visible collection batch for the lifetime of its component. */
+export function usePriorityDownloadRows(resolve: (registry: DownloadItem[]) => string[]) {
+  const inventory = inject(key)
+  if (inventory) inventory.priority(() => resolve(inventory.items.value))
 }

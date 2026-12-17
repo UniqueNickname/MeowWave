@@ -141,6 +141,7 @@ pub(crate) async fn download_inventory_snapshot(
     known_revision: Option<String>,
     reconcile: Option<bool>,
     preview: Option<bool>,
+    recording_ids: Option<Vec<Uuid>>,
 ) -> Result<models::DownloadInventorySnapshot, AudioError> {
     #[cfg(windows)]
     {
@@ -149,12 +150,13 @@ pub(crate) async fn download_inventory_snapshot(
             known_revision.as_deref(),
             reconcile.unwrap_or_default(),
             preview.unwrap_or_default(),
+            recording_ids.as_deref(),
         )
         .await
     }
     #[cfg(not(windows))]
     {
-        let _ = (auth, known_revision, reconcile, preview);
+        let _ = (auth, known_revision, reconcile, preview, recording_ids);
         Err(AudioError::AudioUnavailable)
     }
 }

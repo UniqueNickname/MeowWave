@@ -37,6 +37,7 @@ export interface DownloadStatus {
 
 export interface DownloadItem {
   recording_id: string
+  asset_id?: string
   title: string
   size_bytes: number
   duration_ms: number
@@ -105,6 +106,10 @@ export function readDownloadInventorySnapshot(knownRevision?: string, reconcile 
     ...(reconcile ? { reconcile } : {}),
     ...(preview ? { preview } : {}),
   })
+}
+
+export function readPriorityDownloadedTracks(recordingIds: string[]): Promise<DownloadInventorySnapshot> {
+  return invoke('download_inventory_snapshot', { recordingIds })
 }
 
 export function openManagedAudio(recordingId: string, generation?: number, context?: CollectionListeningContext): Promise<AudioSnapshot | null> {
