@@ -91,11 +91,11 @@ function submitManualSource(id: string, ignoreDuration: boolean) {
   return accepted
 }
 let disposed = false
-async function submitManualFile(vkId?: string) {
+async function submitManualFile(vkId?: string, spotifyUrl?: string) {
   const live = liveManualTarget()
   if (!live || !canManual(live)) throw new Error('stale')
   const profile = props.historyProfile
-  const operation = await importDownloadFile(live, vkId)
+  const operation = await importDownloadFile(live, vkId, spotifyUrl)
   if (!operation || profile !== props.historyProfile || disposed) return false
   acknowledge(live, operation, vkId ? 'local-file:vk' : 'local-file')
   return true

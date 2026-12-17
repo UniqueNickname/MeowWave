@@ -57,10 +57,20 @@ pub(crate) async fn download_import_file(
     auth: State<'_, AuthClient>,
     request: FileImportRequest,
     vk_audio_id: Option<String>,
+    spotify_url: Option<String>,
+    allow_spotify_save: Option<bool>,
 ) -> Result<Option<String>, AudioError> {
     #[cfg(windows)]
     {
-        let result = if let Some(id) = vk_audio_id {
+        let result = if let Some(url) = spotify_url {
+            if vk_audio_id.is_some() || allow_spotify_save != Some(true) {
+                return Err(AudioError::ExternalSourceMissing);
+            }
+            let scope = crate::library::local_profile::profile_scope(&auth)
+                .await
+                .map_err(|_| AudioError::AudioProfileUnavailable)?;
+            super::windows::spotidownloader::enqueue(&app, &auth, &scope, request, &url).await
+        } else if let Some(id) = vk_audio_id {
             super::windows::local_file::enqueue_vk(&auth, request, &id)
                 .await
                 .map(Some)
@@ -74,7 +84,14 @@ pub(crate) async fn download_import_file(
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, auth, request, vk_audio_id);
+        let _ = (
+            app,
+            auth,
+            request,
+            vk_audio_id,
+            spotify_url,
+            allow_spotify_save,
+        );
         Err(AudioError::AudioUnavailable)
     }
 }

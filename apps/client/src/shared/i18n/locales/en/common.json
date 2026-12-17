@@ -424,6 +424,14 @@
   "downloadManualFileFailed": "Could not attach the audio file. Check file and catalog availability.",
   "downloadManualYoutube": "Download from YouTube link",
   "downloadManualYoutubeDescription": "Select the audio for “{title}”. Confirm that this is the same recording and that you have permission to download it. Duration is checked by default.",
+  "downloadManualSpotiTab": "SpotiDownloader",
+  "downloadManualSpotiDescription": "MeowWave opens a separate window. Complete the CAPTCHA there and download one MP3. MeowWave then verifies and imports it.",
+  "downloadManualSpotiUrl": "Spotify track URL",
+  "downloadManualSpotiPermission": "I have permission to save this track.",
+  "downloadManualSpotiWaiting": "Waiting for the download in the separate window. Close that window to cancel.",
+  "downloadManualSpotiOpen": "Open download window",
+  "downloadManualSpotiInvalid": "Enter a link to a single Spotify track.",
+  "downloadManualSpotiFailed": "Could not receive an MP3 from the download window.",
   "downloadManualYoutubeUrl": "YouTube or VK Music track URL",
   "downloadManualVkFailed": "Could not queue the VK track.",
   "crawloraKeyRequired": "Crawlora API key is not configured on this Windows client. Contact the administrator.",
@@ -997,6 +1005,7 @@
     "providerTitle": "Sources and diagnostics",
     "platformSupport": "Platform support",
     "automatic": "Available for automatic search.",
+    "spotiManual": "Manual CAPTCHA; never runs in the background",
     "limitedLabel": "Known matches only",
     "notChecked": "Connection not checked yet",
     "loading": "Loading sources…",
@@ -1033,7 +1042,8 @@
       "youtube": "YouTube",
       "soundcloud": "SoundCloud",
       "hitmos_fm": "Hitmos FM",
-      "vk_music": "VK Music"
+      "vk_music": "VK Music",
+      "spotidownloader": "SpotiDownloader"
     },
     "platforms": {
       "windows": "Windows client",

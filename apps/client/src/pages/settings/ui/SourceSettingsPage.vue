@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { MusicProvider, SourceAction, SourcePolicies, SourceSettingsRow, SourceSettingsSnapshot } from '../../../shared/platform'
+import type { MusicProvider, SourceAction, SourcePolicies, SourcePolicyId, SourceSettingsRow, SourceSettingsSnapshot } from '../../../shared/platform'
 import { HardDrive, SlidersHorizontal } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -75,14 +75,14 @@ async function load() {
   }
 }
 
-function toggle(source: MusicProvider, action: SourceAction, enabled: boolean) {
+function toggle(source: SourcePolicyId, action: SourceAction, enabled: boolean) {
   draft.value = { ...draft.value, [action]: {
     ...draft.value[action], [source]: { ...choice(draft.value, source, action), enabled },
   } }
   report('')
 }
 
-function move(source: MusicProvider, action: SourceAction, direction: -1 | 1) {
+function move(source: SourcePolicyId, action: SourceAction, direction: -1 | 1) {
   draft.value = moveSource(rows.value, draft.value, action, source, direction)
   report(t('sources.moved', { position: orders.value[action].indexOf(source) + 1 }))
 }

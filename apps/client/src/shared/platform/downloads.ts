@@ -59,9 +59,10 @@ export function startDownload(recordingId: string, youtubeId?: string, ignoreDur
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }
 
-export function importDownloadFile(item: QueuedDownload, vkAudioId?: string): Promise<string | null> {
+export function importDownloadFile(item: QueuedDownload, vkAudioId?: string, spotifyUrl?: string): Promise<string | null> {
   return invoke('download_import_file', {
     ...(vkAudioId ? { vkAudioId } : {}),
+    ...(spotifyUrl ? { spotifyUrl, allowSpotifySave: true } : {}),
     request: {
       recording_id: item.recording_id,
       discovery_id: item.discovery_id ?? null,

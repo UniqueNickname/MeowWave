@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { MusicProvider, SourceAction, SourcePolicies } from '../../../shared/platform'
+import type { SourceAction, SourcePolicies, SourcePolicyId } from '../../../shared/platform'
 import { ArrowDown, ArrowUp, Download, Headphones } from '@lucide/vue'
 import { nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -9,18 +9,18 @@ import { choice } from '../model/musicSourceOrder'
 
 const props = defineProps<{
   action: SourceAction
-  order: MusicProvider[]
-  limited: MusicProvider[]
+  order: SourcePolicyId[]
+  limited: SourcePolicyId[]
   policy: SourcePolicies
   disabled: boolean
 }>()
 const emit = defineEmits<{
-  toggle: [source: MusicProvider, enabled: boolean]
-  move: [source: MusicProvider, direction: -1 | 1]
+  toggle: [source: SourcePolicyId, enabled: boolean]
+  move: [source: SourcePolicyId, direction: -1 | 1]
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
-async function move(event: MouseEvent, source: MusicProvider, direction: -1 | 1) {
+async function move(event: MouseEvent, source: SourcePolicyId, direction: -1 | 1) {
   const button = event.currentTarget as HTMLButtonElement
   const toggle = button.closest('li')?.querySelector<HTMLButtonElement>('[role="switch"]')
   const hadFocus = button === document.activeElement
@@ -31,7 +31,7 @@ async function move(event: MouseEvent, source: MusicProvider, direction: -1 | 1)
   }
 }
 
-function moveLabel(direction: 'up' | 'down', source: MusicProvider) {
+function moveLabel(direction: 'up' | 'down', source: SourcePolicyId) {
   return t(`sources.${direction}`, {
     source: t(`sources.names.${source}`),
     mode: t(`sources.actions.${props.action}`),
@@ -50,7 +50,8 @@ function moveLabel(direction: 'up' | 'down', source: MusicProvider) {
         <span :class="$style.rank" :aria-label="t('sources.position', { position: index + 1 })">{{ index + 1 }}</span>
         <div :class="$style.name">
           <span>{{ t(`sources.names.${source}`) }}</span>
-          <span v-if="limited.includes(source)" :class="$style.note">{{ t('sources.limitedLabel') }}</span>
+          <span v-if="source === 'spotidownloader'" :class="$style.note">{{ t('sources.spotiManual') }}</span>
+          <span v-else-if="limited.includes(source)" :class="$style.note">{{ t('sources.limitedLabel') }}</span>
         </div>
         <UiSwitch
           :id="`source-${source}-${action}`"

@@ -23,9 +23,23 @@ impl Default for ProviderChoice {
     }
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum AssistedProvider {
+    #[serde(rename = "spotidownloader")]
+    SpotiDownloader,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(untagged)]
+enum PolicyKey {
+    Standard(MusicProvider),
+    Assisted(AssistedProvider),
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(transparent)]
-pub struct ProviderPolicy(BTreeMap<MusicProvider, ProviderChoice>);
+pub struct ProviderPolicy(BTreeMap<PolicyKey, ProviderChoice>);
 
 impl ProviderPolicy {
     pub fn unavailable() -> Self {
@@ -35,7 +49,7 @@ impl ProviderPolicy {
                 .filter_map(|provider| provider.source)
                 .map(|provider| {
                     (
-                        provider,
+                        PolicyKey::Standard(provider),
                         ProviderChoice {
                             enabled: false,
                             priority: None,
@@ -47,7 +61,15 @@ impl ProviderPolicy {
     }
 
     pub fn enabled(&self, provider: MusicProvider) -> bool {
-        self.0.get(&provider).is_none_or(|choice| choice.enabled)
+        self.0
+            .get(&PolicyKey::Standard(provider))
+            .is_none_or(|choice| choice.enabled)
+    }
+
+    pub fn spotidownloader(&self) -> Option<ProviderChoice> {
+        self.0
+            .get(&PolicyKey::Assisted(AssistedProvider::SpotiDownloader))
+            .copied()
     }
 
     pub(crate) fn search_enabled(&self, provider: MusicProvider) -> bool {
@@ -59,7 +81,7 @@ impl ProviderPolicy {
 
     pub fn priority(&self, provider: MusicProvider) -> u16 {
         self.0
-            .get(&provider)
+            .get(&PolicyKey::Standard(provider))
             .and_then(|choice| choice.priority)
             .map_or(256, u16::from)
     }
@@ -107,6 +129,21 @@ mod tests {
         assert!(config.download.enabled(MusicProvider::Soundcloud));
         assert_eq!(config.download.priority(MusicProvider::Youtube), 1);
         assert!(config.playback.enabled(MusicProvider::HitmosFm));
+        assert_eq!(config.download.spotidownloader(), None);
+        let manual: DeviceSourcePolicies = serde_json::from_str(
+            r#"{"download":{"spotidownloader":{"enabled":true,"priority":2},"youtube":{"priority":1}}}"#
+        ).unwrap();
+        assert_eq!(
+            manual.download.spotidownloader(),
+            Some(ProviderChoice {
+                enabled: true,
+                priority: Some(2)
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(&manual).unwrap()["download"]["spotidownloader"]["priority"],
+            2
+        );
         assert!(!config.playback.search_enabled(MusicProvider::HitmosFm));
         assert!(StorageSourcePolicy::default()
             .descriptors

@@ -44,6 +44,98 @@ pub(crate) async fn enqueue(
     insert(&mut profile.database, scope.device, request, source, None).await
 }
 
+pub(crate) async fn enqueue_browser_capture(
+    auth: &AuthClient,
+    scope: &ProfileScope,
+    request: FileImportRequest,
+    path: &Path,
+) -> Result<(String, bool), AudioError> {
+    validate_target(&request)?;
+    let source = path.to_str().ok_or(AudioError::AudioFormatUnsupported)?;
+    let mut profile = scoped(auth, scope).await?;
+    let operation = insert(&mut profile.database, scope.device, request, source, None).await?;
+    let selected: Option<String> = sqlx::query_scalar(
+        "SELECT source_path FROM local_file_queue WHERE operation_id=? AND device_id=?",
+    )
+    .bind(&operation)
+    .bind(scope.device.to_string())
+    .fetch_optional(&mut profile.database)
+    .await
+    .map_err(storage_error)?;
+    Ok((operation, selected.as_deref() == Some(source)))
+}
+
+/// Only clean the app's captured single-file directory, never a picked user's file.
+pub(super) fn clean_browser_capture(scope: &ProfileScope, original: &str) {
+    use std::os::windows::fs::MetadataExt;
+    let path = Path::new(original);
+    let Some(parent) = path.parent() else { return };
+    let Some(root) = scope
+        .path
+        .parent()
+        .map(|p| p.join(format!("browser-audio-{}", scope.device)))
+    else {
+        return;
+    };
+    if parent.parent() != Some(root.as_path())
+        || !parent
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| {
+                n.strip_prefix("session-")
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric()))
+            })
+        || path.file_name().and_then(|n| n.to_str()) != Some("track.mp3")
+        || [&root as &Path, parent].into_iter().any(|p| {
+            std::fs::symlink_metadata(p)
+                .map_or(true, |m| !m.is_dir() || m.file_attributes() & 0x400 != 0)
+        })
+    {
+        return;
+    }
+    let _ = std::fs::remove_file(path);
+    let _ = std::fs::remove_dir(parent);
+}
+
+pub(crate) async fn sweep_browser_captures(
+    auth: &AuthClient,
+    scope: &ProfileScope,
+    root: Option<&Path>,
+) -> Result<(), AudioError> {
+    use std::{collections::HashSet, os::windows::fs::MetadataExt, time::Duration};
+    let Some(root) = root else { return Ok(()) };
+    if std::fs::symlink_metadata(root)
+        .map_or(true, |m| !m.is_dir() || m.file_attributes() & 0x400 != 0)
+    {
+        return Ok(());
+    }
+    let mut profile = scoped(auth, scope).await?;
+    let paths: Vec<String> =
+        sqlx::query_scalar("SELECT source_path FROM local_file_queue WHERE device_id=?")
+            .bind(scope.device.to_string())
+            .fetch_all(&mut profile.database)
+            .await
+            .map_err(storage_error)?;
+    let paths: HashSet<_> = paths.into_iter().collect();
+    if let Ok(entries) = std::fs::read_dir(root) {
+        for entry in entries.flatten().take(256) {
+            let stale = entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|m| m.elapsed().ok())
+                .is_some_and(|age| age > Duration::from_secs(15 * 60));
+            let file = entry.path().join("track.mp3");
+            if stale && file.to_str().is_some_and(|p| !paths.contains(p)) {
+                if let Some(file) = file.to_str() {
+                    clean_browser_capture(scope, file);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate_target(request: &FileImportRequest) -> Result<(), AudioError> {
     if request.recording_id.is_none()
         && !request.discovery_id.as_deref().is_some_and(|id| {
@@ -251,7 +343,11 @@ pub(crate) async fn finish(
         .await
         .map_err(storage_error)?;
     }
-    tx.commit().await.map_err(storage_error)
+    tx.commit().await.map_err(storage_error)?;
+    if matches!(result, Ok(()) | Err(AudioError::DownloadCanceled)) {
+        clean_browser_capture(scope, &selection.source_path);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

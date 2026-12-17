@@ -42,9 +42,9 @@ function submitSource(id: string, ignoreDuration: boolean) {
   return true
 }
 
-async function submitFile(vkId?: string) {
+async function submitFile(vkId?: string, spotifyUrl?: string) {
   if (!props.allowed || disposed || !queue?.canChooseManualSource(entry.value)) throw new Error('stale')
-  const operation = await importDownloadFile(item.value, vkId)
+  const operation = await importDownloadFile(item.value, vkId, spotifyUrl)
   if (!operation || disposed || !props.allowed) return false
   notify.success(t(vkId ? 'downloadReviewQueued' : 'downloadManualFileQueued'))
   return true
