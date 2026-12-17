@@ -110,7 +110,7 @@ pub(crate) async fn download_list(
 ) -> Result<Vec<DownloadItem>, AudioError> {
     #[cfg(windows)]
     {
-        windows::list(&auth).await
+        windows::inventory::list(&auth).await
     }
     #[cfg(not(windows))]
     {
@@ -125,12 +125,36 @@ pub(crate) async fn download_inventory_revision(
 ) -> Result<String, AudioError> {
     #[cfg(windows)]
     {
-        windows::inventory_revision(&auth).await
+        windows::inventory::revision(&auth).await
     }
     #[cfg(not(windows))]
     {
         let _ = auth;
         Ok(String::new())
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn download_inventory_snapshot(
+    auth: State<'_, AuthClient>,
+    known_revision: Option<String>,
+    reconcile: Option<bool>,
+    preview: Option<bool>,
+) -> Result<models::DownloadInventorySnapshot, AudioError> {
+    #[cfg(windows)]
+    {
+        windows::inventory::snapshot(
+            &auth,
+            known_revision.as_deref(),
+            reconcile.unwrap_or_default(),
+            preview.unwrap_or_default(),
+        )
+        .await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, known_revision, reconcile, preview);
+        Err(AudioError::AudioUnavailable)
     }
 }
 
