@@ -2,35 +2,74 @@ use super::*;
 
 const LIMIT: usize = 50;
 
+const DOWNLOADED_ALBUMS: &str = "WITH RECURSIVE ready(id) AS (
+    SELECT recording_id FROM managed_audio
+    UNION
+    SELECT json_extract(r.payload,'$.recording_id')
+      FROM ready JOIN cached_entities r ON r.kind='recording_redirect' AND r.entity_id=ready.id
+     WHERE json_type(r.payload,'$.recording_id')='text'
+    UNION
+    SELECT r.entity_id FROM ready JOIN cached_entities r
+      ON r.kind='recording_redirect' AND json_extract(r.payload,'$.recording_id')=ready.id
+), evidence(release_id, album_id, track_id) AS MATERIALIZED (
+    SELECT json_extract(catalog_payload,'$.metadata.release_id'),
+           json_extract(catalog_payload,'$.metadata.discovery_album_id'),
+           json_extract(catalog_payload,'$.metadata.discovery_id')
+      FROM managed_audio WHERE catalog_payload IS NOT NULL
+    UNION
+    SELECT json_extract(r.payload,'$.metadata.release_id'),
+           json_extract(r.payload,'$.metadata.discovery_album_id'),
+           json_extract(r.payload,'$.metadata.discovery_id')
+      FROM ready JOIN cached_entities r ON r.kind='recording' AND r.entity_id=ready.id
+    UNION
+    SELECT NULL, json_extract(o.display_metadata,'$.album_id'),
+           json_extract(o.display_metadata,'$.discovery_id')
+      FROM ready JOIN provider_observations o ON o.device_id=?4 AND o.recording_id=ready.id
+     WHERE o.display_metadata IS NOT NULL
+), candidates AS MATERIALIZED (
+    SELECT r.entity_id, json_extract(r.payload,'$.release') AS body,
+           coalesce(json_extract(r.payload,'$.release.group_id'),r.entity_id) AS family,
+           CASE
+             WHEN EXISTS (
+                SELECT 1 FROM json_each(r.payload,'$.tracks') t JOIN ready
+                  ON ready.id=CASE WHEN t.type='object' THEN json_extract(t.value,'$.recording_id') END
+             ) THEN 1
+             WHEN EXISTS (
+                SELECT 1 FROM evidence e WHERE e.release_id=r.entity_id
+                  OR e.album_id=json_extract(r.payload,'$.release.discovery_id')
+             ) THEN 2
+             WHEN EXISTS (
+                SELECT 1 FROM json_each(r.payload,'$.tracks') t JOIN cached_entities c
+                  ON c.kind='recording'
+                  AND c.entity_id=CASE WHEN t.type='object' THEN json_extract(t.value,'$.recording_id') END
+                JOIN evidence e ON e.track_id=json_extract(c.payload,'$.metadata.discovery_id')
+             ) THEN 3
+           END AS rank
+      FROM cached_entities r WHERE r.kind='release'
+       AND json_extract(r.payload,'$.release.type')='album'
+       AND EXISTS(SELECT 1 FROM json_each(r.payload,'$.release.artists') credit
+                  WHERE credit.type='object' AND json_extract(credit.value,'$.discovery_id')=?1)
+), editions AS (
+    SELECT entity_id,body,row_number() OVER(PARTITION BY family ORDER BY rank,entity_id) AS edition
+      FROM candidates WHERE rank IS NOT NULL
+)
+SELECT entity_id,body FROM editions WHERE edition=1 AND entity_id>?2 ORDER BY entity_id LIMIT ?3";
+
 async fn albums(
     db: &mut SqliteConnection,
     artist: &str,
     after: &str,
+    device: Uuid,
 ) -> Result<Vec<(String, String)>, sqlx::Error> {
-    // Match exact artist credits and exact recording placements. Saving or liking
-    // an album is independent of whether the device has any of its audio.
-    sqlx::query_as(
-        "WITH RECURSIVE ready(id) AS (
-           SELECT recording_id FROM managed_audio
-           UNION
-           SELECT json_extract(r.payload,'$.recording_id')
-             FROM ready JOIN cached_entities r ON r.kind='recording_redirect' AND r.entity_id=ready.id
-             WHERE json_type(r.payload,'$.recording_id')='text'
-         )
-         SELECT r.entity_id, json_extract(r.payload,'$.release')
-         FROM cached_entities r WHERE r.kind='release' AND r.entity_id > ?2
-           AND json_extract(r.payload,'$.release.type')='album'
-           AND EXISTS(SELECT 1 FROM json_each(r.payload,'$.release.artists') credit
-                      WHERE credit.type='object' AND json_extract(credit.value,'$.discovery_id')=?1)
-           AND EXISTS(SELECT 1 FROM json_each(r.payload,'$.tracks') track JOIN ready
-                      ON ready.id=CASE WHEN track.type='object' THEN json_extract(track.value,'$.recording_id') END)
-         ORDER BY r.entity_id LIMIT ?3",
-    )
-    .bind(artist)
-    .bind(after)
-    .bind((LIMIT + 1) as i64)
-    .fetch_all(db)
-    .await
+    // A saved album is not necessarily downloaded. File-backed canonical links,
+    // redirect aliases and exact Deezer IDs are evidence; display names are not.
+    sqlx::query_as(DOWNLOADED_ALBUMS)
+        .bind(artist)
+        .bind(after)
+        .bind((LIMIT + 1) as i64)
+        .bind(device.to_string())
+        .fetch_all(db)
+        .await
 }
 
 pub(super) async fn page(
@@ -53,7 +92,7 @@ pub(super) async fn page(
         .transpose()?
         .unwrap_or("");
     let mut db = open_offline_database(state, session).await?;
-    let mut rows = albums(&mut db, artist, after)
+    let mut rows = albums(&mut db, artist, after, session.device)
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
     let more = rows.len() > LIMIT;
@@ -83,35 +122,4 @@ pub(super) async fn page(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn includes_partial_unliked_albums_but_not_other_artists_or_unavailable_albums() {
-        let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-        sqlx::raw_sql(
-            "CREATE TABLE managed_audio (recording_id TEXT PRIMARY KEY);
-             CREATE TABLE cached_entities (kind TEXT, entity_id TEXT, payload TEXT, PRIMARY KEY(kind, entity_id));
-             INSERT INTO managed_audio VALUES ('old-track');
-             INSERT INTO cached_entities VALUES ('recording_redirect','old-track','{\"recording_id\":\"ready\"}');
-             INSERT INTO cached_entities VALUES ('save_album','no-download','{\"active\":true}');
-             INSERT INTO cached_entities VALUES ('release','partial','{\"release\":{\"type\":\"album\",\"artists\":[{\"name\":\"Becko\",\"discovery_id\":\"123\"}]},\"tracks\":[{\"recording_id\":\"missing\"},{\"recording_id\":\"ready\"}]}');
-             INSERT INTO cached_entities VALUES ('release','no-download','{\"release\":{\"type\":\"album\",\"artists\":[{\"name\":\"Becko\",\"discovery_id\":\"123\"}]},\"tracks\":[{\"recording_id\":\"missing\"}]}');
-             INSERT INTO cached_entities VALUES ('release','namesake','{\"release\":{\"type\":\"album\",\"artists\":[{\"name\":\"Becko\",\"discovery_id\":\"456\"}]},\"tracks\":[{\"recording_id\":\"ready\"}]}');",
-        )
-        .execute(&mut db)
-        .await
-        .unwrap();
-        let result = albums(&mut db, "123", "").await.unwrap();
-        assert_eq!(
-            result.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(),
-            ["partial"]
-        );
-        assert!(albums(&mut db, "123", "partial").await.unwrap().is_empty());
-        sqlx::query("DELETE FROM managed_audio")
-            .execute(&mut db)
-            .await
-            .unwrap();
-        assert!(albums(&mut db, "123", "").await.unwrap().is_empty());
-    }
-}
+mod tests;

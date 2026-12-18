@@ -61,6 +61,7 @@ test('switches the device snapshot and browses without server reads or unresolve
             return {
               cached: true, next_cursor: null, items: [
                 { kind: 'release', release: saved },
+                { kind: 'release', release: { ...saved, id: 'second-download', title: 'Other downloaded album' } },
                 { kind: 'release', release: { ...saved, id: 'other', title: 'Unrelated cover', artists: [{ id: 'other-artist', discovery_id: '876' }] } },
               ],
             }
@@ -148,6 +149,7 @@ test('switches the device snapshot and browses without server reads or unresolve
   await expect(page.getByRole('button', { name: 'Enable track actions via server' })).toHaveCount(0)
   const cached = page.getByRole('button', { name: /Saved with cover/ })
   await expect(cached.locator('img')).toHaveAttribute('src', /^data:image/)
+  await expect(page.getByRole('button', { name: /Other downloaded album/ })).toBeVisible()
   await expect(page.locator('header').filter({ has: page.locator('#workspace-heading') }).locator('img')).toHaveAttribute('src', /^data:image/)
   await expect(page.getByText('Unrelated cover', { exact: true })).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('linked-offline-artist-light.png') })
