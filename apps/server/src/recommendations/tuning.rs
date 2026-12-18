@@ -94,8 +94,10 @@ mod tests {
 
     #[test]
     fn tuning_cannot_weaken_similarity_admission_or_control_embeddings() {
-        let mut change = Tuning::default();
-        change.daily_tag_match_percent = 7;
+        let mut change = Tuning {
+            daily_tag_match_percent: 7,
+            ..Tuning::default()
+        };
         assert!(change.validate().is_err());
         change.daily_tag_match_percent = 11;
         change.thematic.novelty_percent = 126;
