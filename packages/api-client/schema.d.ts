@@ -3035,7 +3035,7 @@ export interface components {
         };
         PlaybackContext: {
             /** @enum {string} */
-            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "queue";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "acoustic" | "queue";
             /** Format: uuid */
             id?: string;
         };
@@ -3100,7 +3100,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic" | "acoustic";
             /** Format: date-time */
             last_played_at: string;
             identity_key?: string;
@@ -3115,7 +3115,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "daily_mix" | "weekly_releases" | "thematic";
+            kind: "daily_mix" | "weekly_releases" | "thematic" | "acoustic";
             slot: string;
             /** Format: date-time */
             published_at: string;
@@ -3123,6 +3123,8 @@ export interface components {
             state: "ready" | "partial" | "stale";
             config_version: string;
             template_id?: string;
+            /** Format: uuid */
+            series_id?: string;
             title_vars?: {
                 [key: string]: unknown;
             };
@@ -3432,7 +3434,7 @@ export interface components {
         };
         JobInput: {
             /** @enum {string} */
-            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "radio_snapshots" | "thematic" | "listening_aggregate" | "taste_refresh";
+            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "radio_snapshots" | "thematic" | "acoustic" | "listening_aggregate" | "taste_refresh";
             /** Format: uuid */
             user_id?: string;
             /**
@@ -6000,7 +6002,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
-                kind?: "daily_mix" | "weekly_releases" | "thematic";
+                kind?: "daily_mix" | "weekly_releases" | "thematic" | "acoustic";
             };
             header?: never;
             path?: never;

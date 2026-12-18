@@ -42,6 +42,8 @@
   "recommendationReleaseCount": "Релизов: {count}",
   "recommendationWeekly": "Новинки недели",
   "recommendationStations": "Радиостанции",
+  "recommendationAcoustic": "Миксы по звучанию",
+  "recommendationAcousticMix": "Твой микс {number}",
   "recommendationThematic": "Подборки для вас",
   "thematicDecade2010s": "Музыка 2010-х",
   "thematicDecade2020s": "Музыка 2020-х",

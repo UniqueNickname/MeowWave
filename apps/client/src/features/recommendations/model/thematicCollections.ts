@@ -38,6 +38,11 @@ export function thematicTitleKey(collection: RecommendationCollection): keyof Me
   return typeof title === 'string' && Object.hasOwn(titleKeys, title) ? titleKeys[title]! : 'recommendationThematic'
 }
 
+export function acousticMixNumber(collection?: RecommendationCollection): number | undefined {
+  const number = collection?.title_vars?.mix_number
+  return typeof number === 'number' && Number.isSafeInteger(number) && number > 0 ? number : undefined
+}
+
 export function latestThematicCollections(items: readonly RecommendationCollection[]): RecommendationCollection[] {
   const valid = items.filter(item => item.kind === 'thematic' && (item.state === 'ready' || item.state === 'partial'))
   const slot = valid[0]?.slot

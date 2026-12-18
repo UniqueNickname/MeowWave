@@ -44,6 +44,7 @@ pub(crate) async fn prepare_daily(
         "new_count": mix.len() - familiar_count,
     });
     Ok(Some(PreparedRun {
+        series_id: None,
         kind: "daily_mix",
         slot: slot.into(),
         template_id: None,

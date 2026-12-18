@@ -284,6 +284,7 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
         Vec::new()
     } else {
         vec![PreparedRun {
+            series_id: None,
             kind: "radio_seeds",
             slot: archive_slot,
             template_id: None,

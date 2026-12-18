@@ -4,10 +4,11 @@ use sqlx::{SqliteConnection, SqlitePool};
 use super::calendar::{mechanism, Calendar};
 use super::queue;
 
-pub(super) const KINDS: [&str; 5] = [
+pub(super) const KINDS: [&str; 6] = [
     "daily_mix",
     "weekly_releases",
     "thematic",
+    "acoustic",
     "radio_recording",
     "radio_artist",
 ];
@@ -76,6 +77,10 @@ async fn admit(
          FROM users u JOIN recommendation_readiness r ON r.id=u.id
          WHERE u.status='active'
          AND (?1 IN ('radio_recording','radio_artist') OR r.has_signals OR r.created_at<=?4-86400000)
+         AND (?1<>'acoustic' OR EXISTS(SELECT 1 FROM taste_profiles t
+                      WHERE t.user_id=u.id AND json_array_length(t.profile,'$.models')>0)
+                   OR EXISTS(SELECT 1 FROM recommendation_acoustic_series a
+                      WHERE a.user_id=u.id AND a.active_slot IS NOT NULL))
          AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.kind=?1 AND j.scope=u.id AND j.slot>=?2
                         AND (j.status='succeeded' OR (j.slot=?2 AND NOT (j.status='superseded'
                            AND coalesce(j.error_code,'')='SCHEDULE_CHANGED'))))
@@ -83,7 +88,7 @@ async fn admit(
              SELECT 1 FROM jobs old WHERE old.kind='radio_seeds' AND old.scope=u.id
                AND old.slot>=?2 AND old.status='succeeded'
          ))
-         AND (?1 NOT IN ('daily_mix','weekly_releases','thematic') OR NOT EXISTS (
+         AND (?1 NOT IN ('daily_mix','weekly_releases','thematic','acoustic') OR NOT EXISTS (
              SELECT 1 FROM recommendation_runs w WHERE w.user_id=u.id AND w.kind=?1
              AND (w.slot>=?2 OR (?1 IN ('daily_mix','weekly_releases') AND NOT ?5 AND w.published_at>=?6))
          ))

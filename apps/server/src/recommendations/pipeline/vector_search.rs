@@ -125,7 +125,7 @@ impl Prepared {
         }
     }
 
-    fn max_cosine(&mut self, blob: &[u8]) -> Option<f64> {
+    fn cosine_scores<'a>(&'a mut self, blob: &[u8]) -> Option<impl Iterator<Item = f64> + use<'a>> {
         if blob.len() != self.dimension * 4 || self.unit_centroids.is_empty() {
             return None;
         }
@@ -139,19 +139,37 @@ impl Prepared {
         if !sum.is_finite() || sum == 0.0 {
             return None;
         }
-        let best = self
-            .unit_centroids
-            .iter()
-            .map(|centroid| {
-                centroid
-                    .iter()
-                    .zip(&self.scratch)
-                    .map(|(x, y)| x * y)
-                    .sum::<f64>()
-            })
-            .reduce(f64::max)?;
-        Some((best / sum.sqrt()).clamp(-1.0, 1.0))
+        let norm = sum.sqrt();
+        let scratch = &self.scratch;
+        Some(self.unit_centroids.iter().map(move |centroid| {
+            let dot = centroid
+                .iter()
+                .zip(scratch)
+                .map(|(x, y)| x * y)
+                .sum::<f64>();
+            (dot / norm).clamp(-1.0, 1.0)
+        }))
     }
+}
+
+pub(in crate::recommendations::pipeline) async fn nearest_per_direction(
+    db: &mut SqliteConnection,
+    profile: &ModelProfile,
+    user: &str,
+) -> Result<Vec<Vec<String>>, AuthFailure> {
+    let _permit = SCAN_SLOT
+        .try_acquire()
+        .map_err(|_| AuthFailure::Unavailable)?;
+    scan(
+        db,
+        profile,
+        &HashSet::new(),
+        Some(user),
+        Instant::now() + SEARCH_TIME,
+        true,
+    )
+    .await?
+    .map_err(|_| AuthFailure::Unavailable)
 }
 
 pub(super) async fn exact(
@@ -161,12 +179,35 @@ pub(super) async fn exact(
     user: Option<&str>,
     deadline: Instant,
 ) -> Result<Nearest, AuthFailure> {
+    Ok(
+        match scan(db, profile, excluded, user, deadline, false).await? {
+            Ok(mut groups) => Nearest::Complete(groups.pop().unwrap_or_default()),
+            Err(reason) => Nearest::Fallback(reason),
+        },
+    )
+}
+
+async fn scan(
+    db: &mut SqliteConnection,
+    profile: &ModelProfile,
+    excluded: &HashSet<&str>,
+    user: Option<&str>,
+    deadline: Instant,
+    per_direction: bool,
+) -> Result<Result<Vec<Vec<String>>, FallbackReason>, AuthFailure> {
     let mut prepared = Prepared::new(profile);
-    let mut heap = BinaryHeap::<Hit>::with_capacity(TOP_K);
+    let count = if per_direction {
+        prepared.unit_centroids.len()
+    } else {
+        1
+    };
+    let mut groups = (0..count)
+        .map(|_| BinaryHeap::<Hit>::with_capacity(TOP_K))
+        .collect::<Vec<_>>();
     let mut after = String::new();
     loop {
         if Instant::now() >= deadline {
-            return Ok(Nearest::Fallback(FallbackReason::Deadline));
+            return Ok(Err(FallbackReason::Deadline));
         }
         let page = sqlx::query_as(PAGE_SQL)
             .bind(&profile.model)
@@ -177,7 +218,7 @@ pub(super) async fn exact(
             .bind(EMBEDDING_BLOCK as i64)
             .fetch_all(&mut *db);
         let Ok(rows) = timeout_at(deadline, page).await else {
-            return Ok(Nearest::Fallback(FallbackReason::Deadline));
+            return Ok(Err(FallbackReason::Deadline));
         };
         let rows: Vec<(String, Option<Vec<u8>>)> = rows?;
         let last = rows.len() < EMBEDDING_BLOCK;
@@ -186,39 +227,61 @@ pub(super) async fn exact(
         }
         for (id, blob) in rows {
             if Instant::now() >= deadline {
-                return Ok(Nearest::Fallback(FallbackReason::Deadline));
+                return Ok(Err(FallbackReason::Deadline));
             }
             if excluded.contains(id.as_str()) {
                 continue;
             }
-            let Some(score) = blob.as_deref().and_then(|data| prepared.max_cosine(data)) else {
+            let Some(scores) = blob
+                .as_deref()
+                .and_then(|data| prepared.cosine_scores(data))
+            else {
                 continue;
             };
-            if score <= 0.0 {
-                continue;
-            }
-            let hit = Hit { score, id };
-            if heap.len() < TOP_K {
-                heap.push(hit);
-            } else if let Some(mut worst) = heap.peek_mut() {
-                if hit < *worst {
-                    *worst = hit;
+            if per_direction {
+                for (group, score) in groups.iter_mut().zip(scores) {
+                    admit(group, &id, score);
                 }
+            } else if let Some(best) = scores.reduce(f64::max) {
+                admit(&mut groups[0], &id, best);
             }
         }
         if last {
             if Instant::now() >= deadline {
-                return Ok(Nearest::Fallback(FallbackReason::Deadline));
+                return Ok(Err(FallbackReason::Deadline));
             }
-            return Ok(Nearest::Complete(
-                heap.into_sorted_vec()
-                    .into_iter()
-                    .map(|hit| hit.id)
-                    .collect(),
-            ));
+            return Ok(Ok(groups
+                .into_iter()
+                .map(|heap| {
+                    heap.into_sorted_vec()
+                        .into_iter()
+                        .map(|hit| hit.id)
+                        .collect()
+                })
+                .collect()));
         }
         // Cancellation of the caller drops the future and its scan permit.
         tokio::task::yield_now().await;
+    }
+}
+
+fn admit(heap: &mut BinaryHeap<Hit>, id: &str, score: f64) {
+    if score > 0.0 {
+        let competitive = heap.len() < TOP_K
+            || heap.peek().is_some_and(|last| {
+                score > last.score || (score == last.score && id < last.id.as_str())
+            });
+        if competitive {
+            let hit = Hit {
+                score,
+                id: id.into(),
+            };
+            if heap.len() < TOP_K {
+                heap.push(hit);
+            } else if let Some(mut worst) = heap.peek_mut() {
+                *worst = hit;
+            }
+        }
     }
 }
 

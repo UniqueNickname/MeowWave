@@ -149,6 +149,7 @@ pub(crate) async fn prepare_weekly(
         _ => "ready",
     };
     Ok(Some(PreparedRun {
+        series_id: None,
         kind: "weekly_releases",
         slot: slot.into(),
         template_id: None,

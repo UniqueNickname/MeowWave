@@ -1843,7 +1843,7 @@
       "summary": "Опубликованные персональные подборки"
       "description": "Доступ в пределах описанного сценария."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["daily_mix","weekly_releases","thematic"]}}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["daily_mix","weekly_releases","thematic","acoustic"]}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -5235,7 +5235,7 @@
       "properties":
         "kind":
           "type": "string"
-          "enum": ["track","album","artist","liked","playlist","wave","radio","mix","weekly","thematic","queue"]
+          "enum": ["track","album","artist","liked","playlist","wave","radio","mix","weekly","thematic","acoustic","queue"]
         "id":
           "type": "string"
           "format": "uuid"
@@ -5383,7 +5383,7 @@
           "format": "uuid"
         "kind":
           "type": "string"
-          "enum": ["track","album","artist","liked","playlist","radio","mix","weekly","thematic"]
+          "enum": ["track","album","artist","liked","playlist","radio","mix","weekly","thematic","acoustic"]
         "last_played_at":
           "type": "string"
           "format": "date-time"
@@ -5412,7 +5412,7 @@
           "format": "uuid"
         "kind":
           "type": "string"
-          "enum": ["daily_mix","weekly_releases","thematic"]
+          "enum": ["daily_mix","weekly_releases","thematic","acoustic"]
         "slot":
           "type": "string"
         "published_at":
@@ -5425,6 +5425,9 @@
           "type": "string"
         "template_id":
           "type": "string"
+        "series_id":
+          "type": "string"
+          "format": "uuid"
         "title_vars":
           "type": "object"
           "additionalProperties": true
@@ -5801,7 +5804,7 @@
       "properties":
         "kind":
           "type": "string"
-          "enum": ["daily_mix","weekly_releases","radio_seeds","radio_snapshots","thematic","listening_aggregate","taste_refresh"]
+          "enum": ["daily_mix","weekly_releases","radio_seeds","radio_snapshots","thematic","acoustic","listening_aggregate","taste_refresh"]
         "user_id":
           "type": "string"
           "format": "uuid"

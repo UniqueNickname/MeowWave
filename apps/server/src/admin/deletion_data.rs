@@ -56,7 +56,7 @@ const PURGE_STATEMENTS: &[&str] = &[
     "UPDATE admin_action_receipts SET sealed_response = NULL WHERE target_id = ?1
         OR target_id IN (SELECT id FROM devices WHERE user_id = ?1)
         OR target_id IN (SELECT id FROM jobs WHERE scope = ?1
-            AND kind IN ('taste_refresh', 'daily_mix', 'weekly_releases', 'thematic', 'radio_seeds'))",
+            AND kind IN ('taste_refresh', 'daily_mix', 'weekly_releases', 'thematic', 'acoustic', 'radio_seeds'))",
     "DELETE FROM admin_action_receipts WHERE actor_id = ?1",
     "DELETE FROM import_receipts WHERE user_id = ?1",
     "DELETE FROM import_links WHERE user_id = ?1",
@@ -86,6 +86,7 @@ const PURGE_STATEMENTS: &[&str] = &[
     "DELETE FROM recommendation_streams WHERE user_id = ?1",
     "DELETE FROM radio_stations WHERE user_id = ?1",
     "DELETE FROM recommendation_runs WHERE user_id = ?1",
+    "DELETE FROM recommendation_acoustic_series WHERE user_id = ?1",
     "DELETE FROM recommendation_issuances WHERE user_id = ?1",
     "DELETE FROM device_availability WHERE user_id = ?1",
     "UPDATE jobs SET status = 'queued', lease_until = NULL
@@ -98,7 +99,7 @@ const PURGE_STATEMENTS: &[&str] = &[
     "DELETE FROM embedding_receipts WHERE user_id = ?1",
     "DELETE FROM change_log WHERE audience_id = ?1",
     "DELETE FROM jobs WHERE scope = ?1
-        AND kind IN ('taste_refresh', 'daily_mix', 'weekly_releases', 'thematic', 'radio_seeds')",
+        AND kind IN ('taste_refresh', 'daily_mix', 'weekly_releases', 'thematic', 'acoustic', 'radio_seeds')",
     "UPDATE metadata_evidence SET locked_by = NULL WHERE locked_by = ?1",
     "UPDATE embeddings SET updated_by = NULL WHERE updated_by = ?1",
     "UPDATE audit_log SET actor_id = NULL WHERE actor_id = ?1",

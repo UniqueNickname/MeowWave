@@ -415,3 +415,81 @@ async fn collection_list_uses_latest_but_preserves_original_direct_snapshot() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn acoustic_copy_survives_series_retirement() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let series = Uuid::new_v4().to_string();
+    let run = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO recommendation_acoustic_series VALUES (?1,?2,1,'2026-12-18',1)")
+        .bind(&owner)
+        .bind(&series)
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO recommendation_runs
+         (id,user_id,kind,slot,series_id,config_version,state,published_at)
+         VALUES (?1,?2,'acoustic','2026-12-18',?3,'fixture','partial',1)",
+    )
+    .bind(&run)
+    .bind(&owner)
+    .bind(&series)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO recommendation_run_items(run_id,position,recording_id) VALUES (?1,0,?2)",
+    )
+    .bind(&run)
+    .bind(REC_FRESH_ONE)
+    .execute(&database)
+    .await
+    .unwrap();
+    let visible = collections(&router, &token, "?kind=acoustic").await;
+    assert_eq!(visible["items"][0]["series_id"], series);
+    let path = format!("/v1/me/recommendations/collections/{run}/playlist");
+    let request = Uuid::new_v4();
+    let payload = json!({"title":"Cool mix"});
+    let (status, playlist) = call(
+        &router,
+        Method::POST,
+        &path,
+        Some(&token),
+        Some(request),
+        Some(payload.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{playlist}");
+
+    sqlx::query("UPDATE recommendation_acoustic_series SET active_slot=NULL, active_revision=NULL")
+        .execute(&database)
+        .await
+        .unwrap();
+    assert_eq!(
+        collections(&router, &token, "?kind=acoustic").await["items"],
+        json!([])
+    );
+    let (_, replay) = call(
+        &router,
+        Method::POST,
+        &path,
+        Some(&token),
+        Some(request),
+        Some(payload),
+    )
+    .await;
+    assert_eq!(replay, playlist);
+    let saved: String =
+        sqlx::query_scalar("SELECT recording_id FROM playlist_items WHERE playlist_id=?")
+            .bind(playlist["id"].as_str().unwrap())
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(saved, REC_FRESH_ONE);
+}

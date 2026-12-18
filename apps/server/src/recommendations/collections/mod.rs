@@ -1,3 +1,4 @@
+mod acoustic;
 mod daily;
 mod handlers;
 mod save;
@@ -51,6 +52,14 @@ async fn ensure_runs_with_mode(
 ) -> Result<(), AuthFailure> {
     let user = &account.user_id;
     let slots = current_slots(transaction, now).await?;
+    if matches!(kind, Some(CollectionKind::Acoustic)) {
+        return if scheduled {
+            acoustic::refresh(transaction, user, &slots.acoustic, now, revision).await
+        } else {
+            // The Home request must never scan embeddings on the foreground.
+            Ok(())
+        };
+    }
     let daily = slots.daily;
     let weekly = slots.weekly;
     let thematic = slots.thematic;

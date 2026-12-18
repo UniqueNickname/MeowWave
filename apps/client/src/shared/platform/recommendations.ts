@@ -16,7 +16,7 @@ export interface RecommendationPage<Item> {
   cached?: boolean
 }
 
-export function readRecommendationCollections(kind: 'daily_mix' | 'weekly_releases' | 'thematic', cacheOnly = false): Promise<RecommendationPage<RecommendationCollection>> {
+export function readRecommendationCollections(kind: RecommendationCollection['kind'], cacheOnly = false): Promise<RecommendationPage<RecommendationCollection>> {
   return invoke(cacheOnly ? 'recommendation_cached' : 'recommendations', { action: { operation: 'collections', kind } })
 }
 

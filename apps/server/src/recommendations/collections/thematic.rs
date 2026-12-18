@@ -220,6 +220,7 @@ pub(crate) async fn prepare_thematic(
         "decade": template.predicate.decade.map(|decade| decade.to_string()).unwrap_or_default(),
     });
     Ok(Some(PreparedRun {
+        series_id: None,
         kind: "thematic",
         slot: slot.into(),
         template_id: Some(template.id.clone()),

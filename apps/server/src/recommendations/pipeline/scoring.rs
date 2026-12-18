@@ -116,6 +116,18 @@ impl Pool {
         }
     }
 
+    pub(in crate::recommendations) fn acoustic_penalty(&self, candidate: &Candidate) -> f64 {
+        self.penalty(candidate)
+    }
+
+    pub(in crate::recommendations) fn acoustic_novelty(
+        &self,
+        candidate: &Candidate,
+        now: i64,
+    ) -> f64 {
+        self.novelty(&candidate.id, now)
+    }
+
     fn novelty(&self, id: &str, now: i64) -> f64 {
         let base = match self.last_attempt.get(id) {
             Some(at) => (now - at).div_euclid(DAY_MS) as f64 / 30.0,

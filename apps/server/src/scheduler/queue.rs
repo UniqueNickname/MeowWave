@@ -30,12 +30,12 @@ const CLAIM_SNAPSHOTS: &str =
        last_started_at=?1, lease_until=?2, finished_at=NULL
      WHERE id=(
        SELECT j.id FROM jobs j JOIN users u ON u.id=j.scope CROSS JOIN recommendation_dispatch d
-       WHERE j.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds','radio_recording','radio_artist','radio_snapshots')
+       WHERE j.kind IN ('daily_mix','weekly_releases','thematic','acoustic','radio_seeds','radio_recording','radio_artist','radio_snapshots')
          AND u.status='active' AND d.available_at<=?1
          AND NOT EXISTS (SELECT 1 FROM jobs prep WHERE prep.kind='recommendation_prepare'
                          AND prep.status='running' AND prep.lease_until>?1)
          AND (SELECT count(*) FROM jobs live WHERE live.status='running' AND live.lease_until>?1
-             AND live.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds',
+             AND live.kind IN ('daily_mix','weekly_releases','thematic','acoustic','radio_seeds',
                                'radio_recording','radio_artist','radio_snapshots')) < d.max_concurrent
          AND NOT EXISTS (
              SELECT 1 FROM jobs live WHERE live.status='running' AND live.lease_until>?1
@@ -59,7 +59,7 @@ const CLAIM_GLOBAL: &str =
        WHERE j.kind = ?3 AND (?3<>'recommendation_prepare'
          OR ((SELECT available_at FROM recommendation_dispatch WHERE id=1)<=?1 AND NOT EXISTS (
           SELECT 1 FROM jobs live WHERE live.status='running' AND live.lease_until>?1
-            AND live.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds',
+            AND live.kind IN ('daily_mix','weekly_releases','thematic','acoustic','radio_seeds',
                               'radio_recording','radio_artist','radio_snapshots','recommendation_prepare')
          )))
          AND ((j.status IN ('queued', 'retry') AND j.next_attempt_at <= ?1)

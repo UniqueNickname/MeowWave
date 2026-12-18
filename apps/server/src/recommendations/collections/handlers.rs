@@ -34,6 +34,7 @@ pub(crate) type CollectionRow = (
     Option<String>,
     Option<String>,
     String,
+    Option<String>,
 );
 
 #[derive(sqlx::FromRow)]
@@ -106,9 +107,15 @@ async fn collections_attempt(
             .unwrap_or((i64::MAX, String::new()));
     let kind = kind.map(CollectionKind::as_str);
     let mut rows: Vec<CollectionRow> = sqlx::query_as(
-        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version, series_id
              FROM recommendation_current_runs
              WHERE user_id = ? AND kind <> 'radio_seeds' AND (kind = ? OR ? IS NULL) AND (published_at, id) < (?, ?)
+               AND (? IS NOT 'acoustic' OR EXISTS (
+                 SELECT 1 FROM recommendation_acoustic_series a
+                 WHERE a.user_id=recommendation_current_runs.user_id
+                 AND a.id=recommendation_current_runs.series_id
+                 AND a.active_slot=recommendation_current_runs.slot
+                 AND a.active_revision=recommendation_current_runs.generation_revision))
              ORDER BY published_at DESC, id DESC LIMIT ?",
     )
     .bind(&account.user_id)
@@ -137,11 +144,15 @@ async fn collections_attempt(
 }
 
 fn collection_json(row: CollectionRow) -> Result<Value, AuthFailure> {
-    let (id, kind, slot, state, published_at, template_id, title_vars, config_version) = row;
+    let (id, kind, slot, state, published_at, template_id, title_vars, config_version, series_id) =
+        row;
     let mut item = json!({
         "id": id, "kind": kind, "slot": slot, "state": state,
         "published_at": iso_time(published_at)?, "config_version": config_version,
     });
+    if let Some(series_id) = series_id {
+        item["series_id"] = json!(series_id);
+    }
     if let Some(template_id) = template_id {
         item["template_id"] = json!(template_id);
     }
@@ -158,7 +169,7 @@ pub(crate) async fn read_collection_metadata(
     id: &str,
 ) -> Result<Option<Value>, AuthFailure> {
     let row: Option<CollectionRow> = sqlx::query_as(
-        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version, series_id
          FROM recommendation_runs WHERE id = ? AND user_id = ? AND kind <> 'radio_seeds'",
     )
     .bind(id)
@@ -186,7 +197,7 @@ pub(crate) async fn list_collection_items(
     let mut transaction = state.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
     let row: CollectionRow = sqlx::query_as(
-        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version, series_id
          FROM recommendation_runs WHERE id = ? AND user_id = ? AND kind <> 'radio_seeds'",
     )
     .bind(&collection_id)

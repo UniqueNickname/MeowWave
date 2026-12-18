@@ -66,6 +66,7 @@ pub(super) async fn collection_page(
                      WHEN 'mix' THEN 'daily_mix'
                      WHEN 'weekly' THEN 'weekly_releases'
                      WHEN 'thematic' THEN coalesce(run.template_id, run.id)
+                     WHEN 'acoustic' THEN run.series_id
                      ELSE json_extract(p.context, '$.id') END AS identity_key,
                    p.started_at, p.listened_ms
             FROM playback_attempts p
@@ -73,7 +74,7 @@ pub(super) async fn collection_page(
               ON run.id = json_extract(p.context, '$.id') AND run.user_id = p.user_id
              AND run.kind = CASE json_extract(p.context, '$.kind')
                   WHEN 'mix' THEN 'daily_mix' WHEN 'weekly' THEN 'weekly_releases'
-                  WHEN 'thematic' THEN 'thematic' END
+                  WHEN 'thematic' THEN 'thematic' WHEN 'acoustic' THEN 'acoustic' END
             WHERE p.user_id = ?1 AND p.qualified AND p.started_at <= ?3
               AND (NOT ?2 OR p.started_at >= ?3 - 2592000000)
               AND (json_extract(p.context, '$.kind') IN ('album', 'artist', 'liked', 'playlist', 'radio')
@@ -120,7 +121,7 @@ pub(super) async fn collection_page(
              AND t.merged_to IS NULL
          WHERE (p.id IS NOT NULL OR r.id IS NOT NULL OR a.id IS NOT NULL OR t.id IS NOT NULL
                 OR ca.id IS NOT NULL OR (g.kind = 'liked' AND g.entity_id = ?1)
-                OR g.kind IN ('mix', 'weekly', 'thematic'))
+                OR g.kind IN ('mix', 'weekly', 'thematic', 'acoustic'))
            AND (g.rank, g.last_played_at, g.kind, g.entity_id) < (?4, ?5, ?6, ?7)
          ORDER BY g.rank DESC, g.last_played_at DESC, g.kind DESC, g.entity_id DESC
          LIMIT ?8",
@@ -193,7 +194,7 @@ pub(super) async fn collection_page(
                 item["playlist_title"] =
                     json!(row.playlist_title.ok_or(AuthFailure::Unavailable)?);
             }
-            "mix" | "weekly" | "thematic" => {
+            "mix" | "weekly" | "thematic" | "acoustic" => {
                 let collection =
                     crate::recommendations::read_collection_metadata(db, owner, &row.entity_id)
                         .await?;

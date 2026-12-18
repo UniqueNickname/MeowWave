@@ -96,6 +96,66 @@ pub(super) async fn control_scores(
         .unwrap_or(Ok(None))
 }
 
+pub(in crate::recommendations) struct AcousticReference {
+    pub(in crate::recommendations) id: String,
+    profile: ModelProfile,
+}
+
+impl AcousticReference {
+    pub(super) fn into_profile(self) -> ModelProfile {
+        self.profile
+    }
+}
+
+pub(in crate::recommendations) async fn acoustic_references(
+    db: &mut SqliteConnection,
+    owner: &str,
+    now: i64,
+) -> Result<Option<Vec<(AcousticReference, Vec<String>)>>, AuthFailure> {
+    let Some(models) = crate::sync::taste_collection_models(db, owner, now).await? else {
+        return Ok(None);
+    };
+    // Only one validated model/revision for an entire publication. A
+    // metadata centroid or a second embedding space never fills this pool.
+    let Some(model) = models.first() else {
+        return Ok(Some(Vec::new()));
+    };
+    let mut directions = model.collection_directions().collect::<Vec<_>>();
+    directions.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(b.0)));
+    let profile = ModelProfile {
+        model: model.model.clone(),
+        version: model.version.clone(),
+        dim: model.dim,
+        centroids: directions.iter().map(|d| d.1.to_vec()).collect(),
+    };
+    let groups = vector_search::nearest_per_direction(db, &profile, owner).await?;
+    // Valid profile directions are unit vectors; a corrupt vector must not
+    // shift a different group's results onto a personal mix.
+    if groups.len() != directions.len() {
+        return Err(AuthFailure::Unavailable);
+    }
+    Ok(Some(
+        directions
+            .into_iter()
+            .zip(groups)
+            .map(|((id, centroid, _), candidates)| {
+                (
+                    AcousticReference {
+                        id: id.into(),
+                        profile: ModelProfile {
+                            model: profile.model.clone(),
+                            version: profile.version.clone(),
+                            dim: profile.dim,
+                            centroids: vec![centroid.to_vec()],
+                        },
+                    },
+                    candidates,
+                )
+            })
+            .collect(),
+    ))
+}
+
 pub(super) async fn taste_profiles(
     db: &mut SqliteConnection,
     user: &str,

@@ -22,6 +22,7 @@ pub(crate) enum CollectionKind {
     DailyMix,
     WeeklyReleases,
     Thematic,
+    Acoustic,
 }
 
 #[derive(Deserialize)]
@@ -114,6 +115,7 @@ impl Request {
                     CollectionKind::DailyMix => ("daily_mix", "3"),
                     CollectionKind::WeeklyReleases => ("weekly_releases", "3"),
                     CollectionKind::Thematic => ("thematic", "6"),
+                    CollectionKind::Acoustic => ("acoustic", "5"),
                 };
                 query.push(("kind", kind.to_owned()));
                 query.push(("limit", limit.to_owned()));
