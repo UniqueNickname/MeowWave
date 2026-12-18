@@ -255,3 +255,42 @@ async fn exact_refresh_survives_provider_failure_and_uses_cached_fresh_payload()
     assert!(cached.data.is_some());
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+#[ignore = "opt-in synthetic enrichment benchmark; no provider contact"]
+async fn benchmark_enrichment_local_path() {
+    use std::time::Instant;
+    let (_dir, catalog) = catalog().await;
+    let now = now_ms().unwrap();
+    let mut times = Vec::new();
+    for i in 0..100 {
+        let id = format!("fixture-{i}");
+        sqlx::query(
+            "INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision)
+             VALUES (?,'Fixture','fixture','unknown',0,1)",
+        )
+        .bind(&id)
+        .execute(&catalog.database)
+        .await
+        .unwrap();
+
+        let start = Instant::now();
+        let mut tx = catalog
+            .database
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .unwrap();
+        assert_eq!(request(&mut tx, &id, now).await.unwrap().status, "pending");
+        tx.commit().await.unwrap();
+        let (work, lease) = claim(&catalog, now).await.unwrap().unwrap();
+        finish(&catalog, &work, lease, "unmatched", None, None, true)
+            .await
+            .unwrap();
+        times.push(start.elapsed().as_micros());
+    }
+    times.sort_unstable();
+    println!(
+        "enrichment_local_p50_us={} enrichment_local_p95_us={}",
+        times[49], times[94]
+    );
+}

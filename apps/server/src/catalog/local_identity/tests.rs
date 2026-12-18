@@ -355,3 +355,38 @@ async fn recommendation_links_abstain_on_provisional_and_conflicting_ids() {
         Err(meowwave_native_music::catalog_snapshot::signals::SignalError::Limit)
     ));
 }
+
+#[tokio::test]
+#[ignore = "opt-in synthetic identity benchmark"]
+async fn benchmark_identity_materialization() {
+    use std::time::Instant;
+    let (_root, db) = database().await;
+    let mut first = Vec::new();
+    let mut rewrites = Vec::new();
+    for i in 0..100 {
+        let external_id = format!("z{i:021}");
+        let start = Instant::now();
+        let sample = Seed::Found {
+            row: snapshot::Row {
+                title: format!("Fixture {i}"),
+                isrc: Some(format!("XXZZZ{i:07}")),
+                ..row()
+            },
+            unique_isrc: true,
+        };
+        let canonical_id = uuid(resolve(&db, &external_id, sample, true).await);
+        first.push(start.elapsed().as_micros());
+        let start = Instant::now();
+        assert_eq!(
+            uuid(resolve(&db, &external_id, Seed::Unavailable, true).await),
+            canonical_id
+        );
+        rewrites.push(start.elapsed().as_micros());
+    }
+    first.sort_unstable();
+    rewrites.sort_unstable();
+    println!(
+        "identity_create_p50_us={} identity_create_p95_us={} identity_retry_p50_us={} identity_retry_p95_us={}",
+        first[49], first[94], rewrites[49], rewrites[94]
+    );
+}

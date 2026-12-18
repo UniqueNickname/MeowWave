@@ -232,3 +232,100 @@ async fn mixed_pages_deduplicate_verified_redirects_and_do_not_write() {
         .unwrap();
     assert_eq!(count, 2);
 }
+
+#[tokio::test]
+async fn occupied_snapshot_readers_keep_canonical_search_working() {
+    let root = tempfile::tempdir().unwrap();
+    fixture(root.path(), 'a').await;
+    let db = crate::open_database(&root.path().join("main.sqlite"))
+        .await
+        .unwrap();
+    let (router, mut catalog) =
+        super::super::super::router(db.clone(), XChaCha20Poly1305::new(&[1; 32].into()));
+    drop(router);
+    Arc::get_mut(&mut catalog).unwrap().local_identity =
+        super::super::super::local_identity::Runtime::for_snapshot_test(root.path().to_owned());
+    let canonical_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision)
+         VALUES (?,'Café Local','cafe local','unknown',0,1)",
+    )
+    .bind(canonical_id.to_string())
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let permits: Vec<_> = (0..4)
+        .map(|_| catalog.local_identity.search_permit().unwrap())
+        .collect();
+    assert!(catalog.local_identity.search_permit().is_err());
+    let busy = read(&catalog, "cafe", Some(SearchKind::Recording), 20, None)
+        .await
+        .unwrap();
+    assert_eq!(busy.snapshot_status, Some("unavailable"));
+    assert!(matches!(
+        busy.items.as_slice(),
+        [SearchItem::Recording { recording }] if recording.id == canonical_id
+    ));
+    drop(permits);
+
+    let ready = read(&catalog, "cafe", Some(SearchKind::Recording), 20, None)
+        .await
+        .unwrap();
+    assert_eq!(ready.snapshot_status, Some("ready"));
+    assert!(ready
+        .items
+        .iter()
+        .any(|i| matches!(i, SearchItem::CatalogOnly { entry } if entry.external_id == REF_TRACK)));
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM recordings")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[tokio::test]
+async fn snapshot_artist_search_keeps_the_provider_identity_and_does_not_switch_discographies() {
+    let root = tempfile::tempdir().unwrap();
+    fixture(root.path(), 'd').await;
+    let db = crate::open_database(&root.path().join("main.sqlite"))
+        .await
+        .unwrap();
+    let (router, mut catalog) =
+        super::super::super::router(db.clone(), XChaCha20Poly1305::new(&[1; 32].into()));
+    drop(router);
+    Arc::get_mut(&mut catalog).unwrap().local_identity =
+        super::super::super::local_identity::Runtime::for_snapshot_test(root.path().to_owned());
+    let canonical = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO artists(id,name,sort_key,created_at) VALUES (?,'東京奏者','東京奏者',0)",
+    )
+    .bind(&canonical)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO discovery_artist_identities(discovery_id,artist_id) VALUES ('123',?)")
+        .bind(&canonical)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO local_catalog_artist_ids VALUES ('spotify',?,?)")
+        .bind(REF_ARTIST)
+        .bind(&canonical)
+        .execute(&db)
+        .await
+        .unwrap();
+
+    for query in ["東京奏者", REF_ARTIST] {
+        let found = read(&catalog, query, Some(SearchKind::Artist), 10, None)
+            .await
+            .unwrap();
+        assert!(
+            matches!(found.items.first(), Some(SearchItem::CatalogOnly { entry })
+            if entry.entity=="artist" && entry.external_id==REF_ARTIST)
+        );
+        if query == REF_ARTIST {
+            assert_eq!(found.items.len(), 1);
+        }
+    }
+}

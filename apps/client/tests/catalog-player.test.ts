@@ -401,7 +401,7 @@ describe('catalog and playback', () => {
     expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
   })
 
-  it('labels cached recordings and restarts paging when the local copy changes', async () => {
+  it('shows cached recordings without a technical notice and restarts paging when they change', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const latest = { ...recording, recording: { ...recording.recording, id: 'latest', title: 'Moon at Dawn' } }
     let updated = false
@@ -420,8 +420,8 @@ describe('catalog and playback', () => {
     })
     await signIn()
     await openCatalogLibrary()
-    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Showing the local copy.'))
-    expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal')
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal'))
+    expect(mount.querySelector('main')?.textContent).not.toContain('Showing the local copy.')
     mount.querySelector<HTMLButtonElement>('#catalog-more')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon at Dawn'))
     expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
