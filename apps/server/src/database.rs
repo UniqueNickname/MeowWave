@@ -97,4 +97,62 @@ mod tests {
             .unwrap()
             .is_empty());
     }
+
+    #[tokio::test]
+    async fn fixed_radio_migration_preserves_legacy_station_stream_and_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("legacy-radio.sqlite");
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(sqlite_options(&path))
+            .await
+            .unwrap();
+        let previous = Migrator {
+            migrations: Cow::Owned(
+                MIGRATIONS
+                    .iter()
+                    .filter(|m| m.version < 108)
+                    .cloned()
+                    .collect(),
+            ),
+            ..Migrator::DEFAULT
+        };
+        previous.run(&db).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO users VALUES ('user','User','user','hash','user','active',1,0,0);
+             INSERT INTO devices(id,user_id,name,platform,last_seen) VALUES ('device','user','Device','windows',0);
+             INSERT INTO radio_stations (id,user_id,source,seed_kind,seed_id,config_version,created_at,updated_at)
+               VALUES ('station','user','user','recording','song','legacy',1,2);
+             INSERT INTO radio_station_items VALUES ('station',0,'song');
+             INSERT INTO recommendation_streams
+               (id,user_id,device_id,station_id,kind,config_version,revision,issued,last_activity_at,expires_at)
+               VALUES ('stream','user','device','station','radio','legacy',2,'[\"song\"]',1,100);
+             INSERT INTO recommendation_stream_batches(stream_id,revision,response,created_at)
+               VALUES ('stream',2,'{\"legacy\":true}',1);",
+        ).execute(&db).await.unwrap();
+        db.close().await;
+        let db = open_database(&path).await.unwrap();
+        let row: (String,i64,String,Option<i64>,String,String) = sqlx::query_as(
+            "SELECT r.source,s.revision,s.issued,s.radio_snapshot_revision,b.response,i.recording_id
+             FROM recommendation_streams s JOIN radio_stations r ON r.id=s.station_id
+             JOIN recommendation_stream_batches b ON b.stream_id=s.id
+             JOIN radio_station_items i ON i.station_id=r.id",
+        ).fetch_one(&db).await.unwrap();
+        assert_eq!(
+            row,
+            (
+                "user".into(),
+                2,
+                r#"["song"]"#.into(),
+                None,
+                r#"{"legacy":true}"#.into(),
+                "song".into()
+            )
+        );
+        assert!(sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(&db)
+            .await
+            .unwrap()
+            .is_empty());
+    }
 }

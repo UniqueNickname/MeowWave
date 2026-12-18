@@ -10,6 +10,7 @@ export interface RadioView {
   title?: string
   seedKind?: RadioLaunchSeed
   seedId?: string
+  fixedSnapshot?: boolean
   status: 'idle' | 'starting' | 'ready' | 'refilling' | 'ended' | 'error'
   current?: ContextItem
   played: ContextItem[]
@@ -27,6 +28,7 @@ export function useRadioPlayback(
 ) {
   let generation = 0
   let selection = 0
+  const fixed = ref(false)
   const station = shallowRef<{ id: string; stationId?: string; revision: number; context: number; operationId?: string }>()
   const launch = shallowRef<{ kind: RadioLaunchSeed; id: string; title?: string }>()
   const status = ref<RadioView['status']>('idle')
@@ -42,6 +44,7 @@ export function useRadioPlayback(
     generation++
     selection++
     station.value = undefined
+    fixed.value = false
     launch.value = undefined
     status.value = 'idle'
     exhausted.value = false
@@ -68,6 +71,7 @@ export function useRadioPlayback(
     title: launch.value?.title,
     seedKind: launch.value?.kind,
     seedId: launch.value?.id,
+    fixedSnapshot: fixed.value,
     status: status.value,
     current: displayed.value,
     played: played.value.filter(item => item.id !== displayed.value?.id),
@@ -164,7 +168,7 @@ export function useRadioPlayback(
     return false
   }
 
-  async function start(kind: RadioLaunchSeed, id: string, title?: string) {
+  async function start(kind: RadioLaunchSeed, id: string, title?: string, refresh?: boolean) {
     stop()
     launch.value = { kind, id, title }
     status.value = 'starting'
@@ -176,9 +180,15 @@ export function useRadioPlayback(
         if (token !== generation || previous !== revision.value) return
         kind = 'artist'
       }
-      const batch = await startRecommendationRadio(kind, id, crypto.randomUUID())
+      const operation = crypto.randomUUID()
+      const batch = refresh
+        ? await startRecommendationRadio(kind, id, operation, true)
+        : await startRecommendationRadio(kind, id, operation)
       if (token !== generation || previous !== revision.value) return
-      const tracks = recommendationTracks(batch.items)
+      fixed.value = batch.snapshot_revision !== undefined
+      exhausted.value = fixed.value
+      const tracks = recommendationTracks(batch.items).map(track =>
+        batch.cached && track.kind === 'catalog' ? { ...track, localOnly: true, searchUnregistered: false } : track)
       if (!tracks.length) {
         status.value = 'ended'
         return
@@ -201,7 +211,10 @@ export function useRadioPlayback(
 
   function retry() {
     if (status.value !== 'error' && status.value !== 'ended') return
-    if (current()) {
+    if (fixed.value && launch.value) {
+      const { kind, id, title } = launch.value
+      void start(kind, id, title, !current())
+    } else if (current()) {
       exhausted.value = false
       status.value = 'ready'
       if (audible.value) void fill()

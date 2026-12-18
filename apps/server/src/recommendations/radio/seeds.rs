@@ -304,10 +304,10 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
                 .execute(&mut *transaction)
                 .await?;
             sqlx::query(
-                "DELETE FROM radio_stations WHERE id=? AND source='daily'
-                 AND NOT EXISTS(SELECT 1 FROM recommendation_streams WHERE station_id=?)",
+                "DELETE FROM radio_stations WHERE id=?1 AND source='daily'
+                 AND NOT EXISTS(SELECT 1 FROM recommendation_streams WHERE station_id=?1)
+                 AND NOT EXISTS(SELECT 1 FROM radio_station_snapshots WHERE station_id=?1)",
             )
-            .bind(id)
             .bind(id)
             .execute(&mut *transaction)
             .await?;

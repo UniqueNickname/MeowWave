@@ -28,3 +28,6 @@ mod wave;
 
 #[path = "recommendations/relevance.rs"]
 mod relevance;
+
+#[path = "recommendations/fixed_radio.rs"]
+mod fixed_radio;

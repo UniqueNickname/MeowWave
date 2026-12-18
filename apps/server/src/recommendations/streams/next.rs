@@ -2,8 +2,7 @@ use super::wave::wave_batch;
 use crate::auth::{idempotency_key, local_peer, now_ms, require_active, AuthFailure};
 use crate::recommendations::config::SESSION_TTL_MS;
 use crate::recommendations::issuances::record_issuances;
-use crate::recommendations::models::{SeedKind, StreamNext};
-use crate::recommendations::radio::{radio_batch, RadioBatch};
+use crate::recommendations::models::StreamNext;
 use crate::recommendations::responses::{batch_json, batch_state, response};
 use crate::recommendations::snapshot_retry::retry_snapshot;
 use crate::recommendations::streams::receipts::{find_stream_receipt, persist_batch};
@@ -22,6 +21,16 @@ use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use uuid::Uuid;
+
+#[derive(sqlx::FromRow)]
+struct StreamRow {
+    station_id: Option<String>,
+    kind: String,
+    revision: i64,
+    issued: String,
+    expires_at: i64,
+    radio_snapshot_revision: Option<i64>,
+}
 
 pub(crate) async fn next_batch(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
@@ -64,8 +73,8 @@ async fn next_attempt(
         transaction.commit().await?;
         return Ok(response(StatusCode::OK, body));
     }
-    let stream: Option<(Option<String>, String, i64, String, i64)> = sqlx::query_as(
-        "SELECT station_id, kind, revision, issued, expires_at FROM recommendation_streams
+    let stream: Option<StreamRow> = sqlx::query_as(
+        "SELECT station_id,kind,revision,issued,expires_at,radio_snapshot_revision FROM recommendation_streams
          WHERE id = ? AND user_id = ? AND device_id = ?",
     )
     .bind(stream_id)
@@ -73,7 +82,15 @@ async fn next_attempt(
     .bind(&account.device_id)
     .fetch_optional(&mut *transaction)
     .await?;
-    let Some((station_id, kind, revision, issued, expires_at)) = stream else {
+    let Some(StreamRow {
+        station_id,
+        kind,
+        revision,
+        issued: saved_history,
+        expires_at,
+        radio_snapshot_revision,
+    }) = stream
+    else {
         return Err(AuthFailure::RecommendationStreamNotFound);
     };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -88,46 +105,22 @@ async fn next_attempt(
         return Err(AuthFailure::SyncConflict);
     }
     let mut issued: HashSet<String> =
-        serde_json::from_str(&issued).map_err(|_| AuthFailure::Unavailable)?;
+        serde_json::from_str(&saved_history).map_err(|_| AuthFailure::Unavailable)?;
     let wanted = usize::from(input.count);
-    let items = if let Some(station_id) = &station_id {
-        let (seed_kind, seed_id): (String, String) =
-            sqlx::query_as("SELECT seed_kind, seed_id FROM radio_stations WHERE id = ?")
-                .bind(station_id)
-                .fetch_one(&mut *transaction)
-                .await?;
-        let kind = SeedKind::from_storage(&seed_kind);
-        let seed_id = match kind {
-            SeedKind::Artist => seed_id,
-            SeedKind::Recording => crate::catalog::resolve_track(&mut transaction, &seed_id)
-                .await?
-                .ok_or(AuthFailure::TrackNotFound)?
-                .id
-                .to_string(),
-        };
-        radio_batch(
-            &mut transaction,
-            RadioBatch {
-                user: &account.user_id,
-                device: Some(&account.device_id),
-                kind,
-                seed: &seed_id,
-                seen: &issued,
-                opening: false,
-                limit: wanted,
-                now,
-            },
-        )
-        .await?
+    let (items, evidence) = if kind == "radio" {
+        // Old clients can still ask for a next batch, but a fixed radio has
+        // already delivered its entire queue. Keep existing issued history.
+        (Vec::new(), serde_json::json!({"kind":"fixed_radio_end"}))
     } else {
-        wave_batch(&mut transaction, &account, wanted, &issued, now).await?
+        let items = wave_batch(&mut transaction, &account, wanted, &issued, now).await?;
+        let evidence = crate::recommendations::generation::stream_evidence(
+            &mut transaction,
+            &account.user_id,
+            &items,
+        )
+        .await?;
+        (items, evidence)
     };
-    let evidence = crate::recommendations::generation::stream_evidence(
-        &mut transaction,
-        &account.user_id,
-        &items,
-    )
-    .await?;
     record_issuances(
         &mut transaction,
         &account.user_id,
@@ -144,7 +137,9 @@ async fn next_attempt(
         .checked_add(SESSION_TTL_MS)
         .ok_or(AuthFailure::Unavailable)?;
     issued.extend(items.iter().map(|item| item.id.clone()));
-    let issued_json = {
+    let issued_json = if kind == "radio" {
+        saved_history
+    } else {
         let mut ordered: Vec<&String> = issued.iter().collect();
         ordered.sort();
         serde_json::to_string(&ordered).map_err(|_| AuthFailure::Unavailable)?
@@ -160,6 +155,9 @@ async fn next_attempt(
     .await?;
     if let Some(station_id) = station_id {
         body["station_id"] = serde_json::json!(station_id);
+    }
+    if let Some(snapshot) = radio_snapshot_revision {
+        body["snapshot_revision"] = serde_json::json!(snapshot);
     }
     sqlx::query(
         "UPDATE recommendation_streams

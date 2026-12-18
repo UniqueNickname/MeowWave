@@ -3158,6 +3158,8 @@ export interface components {
             seed_id?: string;
             seed_discovery_id?: string;
             seed_artist?: string;
+            /** @description Build a new revision of the owner’s station; unavailable for wave. */
+            refresh_radio?: boolean;
         };
         AnalysisModel: {
             id: string;
@@ -3184,6 +3186,9 @@ export interface components {
             id: string;
             /** Format: uuid */
             station_id?: string;
+            /** @description Radio only. The initial response contains the complete fixed queue. */
+            snapshot_revision?: number;
+            target_size?: number;
             revision: number;
             /** @enum {string} */
             state: "ready" | "partial" | "exhausted";

@@ -23,14 +23,14 @@ async fn add_vector(db: &SqlitePool, id: &str, seed: &str, x: f32, y: f32) {
     .bind(id).bind(vector(x, y)).bind(seed).execute(db).await.unwrap();
 }
 
-async fn radio(router: &axum::Router, token: &str, seed: &str) -> Value {
+async fn radio(router: &axum::Router, token: &str, seed: &str, refresh: bool) -> Value {
     let (status, batch) = call(
         router,
         Method::POST,
         "/v1/me/recommendations/streams",
         Some(token),
         Some(Uuid::new_v4()),
-        Some(json!({"kind": "radio", "seed_kind": "recording", "seed_id": seed})),
+        Some(json!({"kind": "radio", "seed_kind": "recording", "seed_id": seed, "refresh_radio": refresh})),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{batch}");
@@ -87,7 +87,7 @@ async fn acoustic_neighbor_beats_favorite_ballad_and_fallback_never_undoes_exclu
             .unwrap();
     }
     // Make the tag match available to the otherwise independent fallback.
-    let first = radio(&router, &token, &seed).await;
+    let first = radio(&router, &token, &seed, false).await;
     let items = first["items"].as_array().unwrap();
     assert_eq!(items[0]["recording_id"], seed);
     assert_eq!(items[1]["recording_id"], match_audio, "{first}");
@@ -112,7 +112,10 @@ async fn acoustic_neighbor_beats_favorite_ballad_and_fallback_never_undoes_exclu
     .execute(&db)
     .await
     .unwrap();
-    let second = radio(&router, &token, &seed).await;
+    let unchanged = radio(&router, &token, &seed, false).await;
+    assert_eq!(unchanged["items"], first["items"]);
+    let second = radio(&router, &token, &seed, true).await;
+    assert_eq!(second["snapshot_revision"], 2);
     let items = second["items"].as_array().unwrap();
     assert!(items.iter().all(|x| x["recording_id"] != match_audio
         && x["recording_id"] != match_tag

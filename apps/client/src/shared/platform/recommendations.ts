@@ -4,8 +4,8 @@ import { invoke } from './invoke'
 
 export type RecommendationCollection = components['schemas']['Collection']
 export type RecommendationItem = components['schemas']['CollectionItem']
-export type RecommendationStation = components['schemas']['Station']
-export type RecommendationStream = components['schemas']['StreamBatch']
+export type RecommendationStation = components['schemas']['Station'] & { offline_playable?: boolean }
+export type RecommendationStream = components['schemas']['StreamBatch'] & { cached?: boolean }
 export type RecommendationSeed = RecommendationStation['seed_kind']
 export type RadioLaunchSeed = RecommendationSeed | 'discovery_artist'
 
@@ -39,9 +39,9 @@ export async function prepareDiscoveryRadioArtist(providerId: string): Promise<s
   return artist.id
 }
 
-export function startRecommendationRadio(seedKind: RecommendationSeed, seedId: string, operationId: string): Promise<RecommendationStream> {
+export function startRecommendationRadio(seedKind: RecommendationSeed, seedId: string, operationId: string, refresh?: boolean): Promise<RecommendationStream> {
   return invoke('recommendations', {
-    action: { operation: 'start', seed_kind: seedKind, seed_id: seedId, operation_id: operationId },
+    action: { operation: 'start', seed_kind: seedKind, seed_id: seedId, operation_id: operationId, ...(refresh ? { refresh_radio: true } : {}) },
   })
 }
 

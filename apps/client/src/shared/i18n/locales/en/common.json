@@ -28,6 +28,7 @@
   "radioRefilling": "Finding the next tracks…",
   "radioEnded": "The station queue has ended.",
   "radioRetry": "Try again",
+  "radioReplay": "Play again",
   "radioFindMore": "Find more tracks",
   "radioIdle": "Start radio from a track or artist on Home or in the catalog.",
   "recommendationDailyMix": "Daily Mix",

@@ -139,12 +139,25 @@ pub(super) async fn stream_evidence(
     owner: &str,
     items: &[super::Candidate],
 ) -> Result<Value, AuthFailure> {
+    item_evidence(db, owner, items, true).await
+}
+
+pub(super) async fn item_evidence(
+    db: &mut SqliteConnection,
+    owner: &str,
+    items: &[super::Candidate],
+    probe_catalog: bool,
+) -> Result<Value, AuthFailure> {
     if items.len() > 50 {
         return Err(AuthFailure::Unavailable);
     }
     let profile = profile_revision(db, owner).await?;
     let revision = release_revision(db).await?;
-    let catalog = catalog_evidence(db, items.iter().map(|item| item.id.clone()).collect()).await;
+    let catalog = if probe_catalog {
+        catalog_evidence(db, items.iter().map(|item| item.id.clone()).collect()).await
+    } else {
+        json!({"status":"deferred_to_scheduled_archive"})
+    };
     Ok(json!({
         "profile_version": profile,
         "config_version": super::CONFIG_VERSION,
