@@ -227,6 +227,8 @@ async fn connecting_storage_recovers_local_library_without_repeating_every_heart
          (id, recording_id, sha256, size_bytes, container, codec, duration_ms, verification_state)
          VALUES ('old-asset', 'track', lower(hex(zeroblob(32))), 3, 'm4a', 'aac', 1000, 'verified'),
                 ('healthy-asset', 'healthy', lower(hex(zeroblob(32))), 3, 'm4a', 'aac', 1000, 'verified');
+         INSERT INTO storage_asset_permissions VALUES ('old-asset','audio','synthetic rights',1),
+                ('healthy-asset','audio','synthetic rights',1);
          INSERT INTO storage_objects (node_id, object_key, size_bytes, generation, status, verified_at)
          VALUES ('old', lower(hex(zeroblob(32))), 3, 1, 'ready', 1),
                 ('healthy-node', lower(hex(zeroblob(32))), 3, 1, 'ready', 1);
