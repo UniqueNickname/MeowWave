@@ -30,11 +30,11 @@ pub(super) fn router() -> Router<Arc<StorageState>> {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Lease {
+pub(super) struct Lease {
     generation: i64,
     policy_revision: i64,
-    job_id: String,
-    fence: i64,
+    pub(super) job_id: String,
+    pub(super) fence: i64,
 }
 
 #[derive(sqlx::FromRow)]
@@ -308,11 +308,19 @@ async fn save_asset(
             {
                 return Err(AuthFailure::Validation);
             }
+            let provenance = super::provenance::publication(
+                tx,
+                source_id.as_deref(),
+                &input.lease,
+                &input.digest,
+                input.size_bytes,
+            )
+            .await?;
             let id: String = sqlx::query_scalar(
                 "INSERT INTO audio_assets
                  (id, recording_id, originating_source_id, sha256, size_bytes, container,
-                  codec, bitrate, sample_rate, duration_ms, verification_state)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified')
+                  codec, bitrate, sample_rate, duration_ms, verification_state, provenance)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', ?)
                  ON CONFLICT(recording_id, sha256) DO UPDATE SET verification_state = 'verified'
                  WHERE audio_assets.size_bytes = excluded.size_bytes
                    AND audio_assets.container = excluded.container AND audio_assets.codec = excluded.codec
@@ -329,6 +337,7 @@ async fn save_asset(
             .bind(bitrate)
             .bind(sample_rate)
             .bind(duration_ms)
+            .bind(provenance)
             .fetch_optional(&mut **tx)
             .await?
             .ok_or(AuthFailure::SyncConflict)?;
