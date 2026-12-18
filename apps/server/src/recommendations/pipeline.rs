@@ -21,6 +21,7 @@ mod embedding_scoring;
 mod history;
 mod radio;
 mod ranking;
+mod relevance;
 mod scoring;
 mod tags;
 mod templates;
@@ -33,12 +34,13 @@ pub(crate) use candidates::{build_pool, build_radio_pool, build_thematic_pool};
 pub(crate) use dates::{date_string, days_from_date, decade_of};
 pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
 pub(crate) use ranking::{diversify_after, diversify_more, seed_hash, soft_candidates, Limits};
+pub(crate) use relevance::Calibration;
+pub(crate) use scoring::PersonalPolicy;
 pub(crate) use templates::{matches, template_match, templates};
 
-pub(crate) const CONFIG_VERSION: &str = "recommendations-v4";
+pub(crate) const CONFIG_VERSION: &str = "recommendations-v5";
 use crate::sync::TASTE_CONFIG_VERSION;
 pub(crate) const DAY_MS: i64 = 86_400_000;
-pub(crate) const DAILY_TARGET: usize = 50;
 pub(crate) const DAILY_MINIMUM: usize = 12;
 pub(crate) const WEEKLY_TARGET: usize = 10;
 pub(crate) const TEMPLATE_LIMIT: usize = 6;
@@ -119,3 +121,6 @@ pub(crate) struct Predicate {
 pub(crate) fn score_cmp(left: &f64, right: &f64) -> Ordering {
     right.total_cmp(left)
 }
+
+#[cfg(test)]
+mod relevance_tests;

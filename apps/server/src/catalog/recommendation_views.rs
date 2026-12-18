@@ -77,8 +77,11 @@ pub(crate) async fn recommendation_display(
     let rows: Vec<RecommendationDisplay> = sqlx::query_as(
         "SELECT p.recording_id,
                 json_extract(p.metadata, '$.album_title') AS album_title,
-                json_extract(p.metadata, '$.artwork_url') AS artwork_url
-         FROM json_each(?) j JOIN catalog_track_metadata p ON p.recording_id=j.value",
+                coalesce(nullif(json_extract(p.metadata, '$.artwork_url'), ''), a.artwork)
+                AS artwork_url
+         FROM json_each(?) j JOIN catalog_track_metadata p ON p.recording_id=j.value
+         LEFT JOIN discovery_album_identities a
+                ON a.discovery_id=json_extract(p.metadata, '$.discovery_album_id')",
     )
     .bind(ids_json)
     .fetch_all(db)
@@ -88,4 +91,43 @@ pub(crate) async fn recommendation_display(
         .filter(|row| row.album_title.is_some() || row.artwork_url.is_some())
         .map(|row| (row.recording_id.clone(), row))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::Connection;
+
+    #[tokio::test]
+    async fn reuses_only_the_cover_linked_by_exact_provider_album_id() {
+        let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE catalog_track_metadata(recording_id TEXT, metadata TEXT);
+             CREATE TABLE discovery_album_identities(discovery_id TEXT, artwork TEXT);
+             INSERT INTO discovery_album_identities VALUES
+                 ('42', 'https://cdn-images.dzcdn.net/images/cover/exact.jpg');
+             INSERT INTO catalog_track_metadata VALUES
+                 ('late-track', '{\"discovery_album_id\":\"42\",\"album_title\":\"Same name\"}'),
+                 ('other-track', '{\"discovery_album_id\":\"43\",\"album_title\":\"Same name\"}'),
+                 ('known-track', '{\"discovery_album_id\":\"42\",\"artwork_url\":\"https://cdn-images.dzcdn.net/images/cover/known.jpg\"}');",
+        )
+        .execute(&mut db)
+        .await
+        .unwrap();
+        let display =
+            recommendation_display(&mut db, r#"["late-track","other-track","known-track"]"#)
+                .await
+                .unwrap();
+        assert!(display["late-track"]
+            .artwork_url
+            .as_ref()
+            .unwrap()
+            .ends_with("/exact.jpg"));
+        assert!(display["other-track"].artwork_url.is_none());
+        assert!(display["known-track"]
+            .artwork_url
+            .as_ref()
+            .unwrap()
+            .ends_with("/known.jpg"));
+    }
 }

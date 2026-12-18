@@ -60,6 +60,44 @@ function setup(unavailable: string[] = []) {
 describe('recommendation radio', () => {
   beforeEach(() => vi.resetAllMocks())
 
+  it('shows preparation immediately and ignores an older seed resolved after a new station starts', async () => {
+    const { radio, dispose } = setup()
+    let resolveSeed!: (id: string) => void
+    const prepare = new Promise<string>((resolve) => { resolveSeed = resolve })
+    vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('new', 1, ['new-song']), snapshot_revision: 1 })
+    try {
+      const pending = radio.startPrepared('Pending song', () => prepare)
+      expect(radio.view.value).toMatchObject({ title: 'Pending song', status: 'starting' })
+      expect(radio.view.value.seedId).toBeUndefined()
+      expect(startRecommendationRadio).not.toHaveBeenCalled()
+      await radio.start('recording', 'new-seed', 'New station')
+      resolveSeed('old-seed')
+      await pending
+      expect(startRecommendationRadio).toHaveBeenCalledExactlyOnceWith('recording', 'new-seed', expect.any(String))
+      expect(radio.view.value.seedId).toBe('new-seed')
+    } finally {
+      dispose()
+    }
+  })
+
+  it('can retry failed metadata resolution without leaving the station view', async () => {
+    const { radio, dispose } = setup()
+    const prepare = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValue('resolved')
+    vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('stream', 1, ['resolved']), snapshot_revision: 1 })
+    try {
+      await radio.startPrepared('Pending song', prepare)
+      expect(radio.view.value.status).toBe('error')
+      expect(startRecommendationRadio).not.toHaveBeenCalled()
+      radio.retry()
+      expect(radio.view.value.status).toBe('starting')
+      await vi.waitFor(() => expect(radio.view.value.snapshot?.rows).toHaveLength(1))
+      expect(prepare).toHaveBeenCalledTimes(2)
+      expect(startRecommendationRadio).toHaveBeenCalledExactlyOnceWith('recording', 'resolved', expect.any(String))
+    } finally {
+      dispose()
+    }
+  })
+
   it('keeps the stable station identity in the initial and refilled playback items', async () => {
     const stationId = 'a56edc81-c41c-4c7e-a5c5-c28de980176a'
     vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('stream-one', 1, ['a', 'b', 'c']), station_id: stationId })
@@ -69,6 +107,45 @@ describe('recommendation radio', () => {
       await radio.start('artist', 'artist-one')
       await vi.waitFor(() => expect(playback.context.value).toHaveLength(5))
       for (const { track } of playback.context.value) expect(track.listeningContext).toEqual({ kind: 'radio', id: stationId })
+    } finally {
+      dispose()
+    }
+  })
+
+  it('plays a fixed snapshot to its end without asking the server for another batch', async () => {
+    vi.mocked(startRecommendationRadio).mockResolvedValue({
+      ...batch('fixed-station', 1, ['a', 'b', 'c']),
+      snapshot_revision: 7,
+      target_size: 50,
+      state: 'partial',
+    })
+    const { radio, dispose } = setup()
+    await radio.start('recording', 'seed')
+    expect(await radio.next(true)).toBe(true)
+    expect(await radio.next(true)).toBe(true)
+    expect(await radio.next(true)).toBe(false)
+    expect(radio.view.value.status).toBe('ended')
+    expect(nextRecommendationRadio).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('retains the complete fixed station after skips and replays without fetching another snapshot', async () => {
+    const ids = Array.from({ length: 50 }, (_, index) => `track-${index}`)
+    vi.mocked(startRecommendationRadio).mockResolvedValue({
+      ...batch('fixed-station', 1, ids),
+      snapshot_revision: 7,
+      target_size: 50,
+    })
+    const { radio, keys, dispose } = setup([ids[0]!])
+    try {
+      await radio.start('artist', 'seed')
+      expect(radio.view.value.snapshot?.rows).toHaveLength(50)
+      expect(radio.view.value.current?.track).toMatchObject({ recording: { id: ids[1] } })
+      await radio.replay(true)
+      expect(keys()).toEqual(ids)
+      expect(radio.view.value.snapshot?.rows.map(({ track }) => track.kind === 'catalog' && track.recording.id)).toEqual(ids)
+      expect(startRecommendationRadio).toHaveBeenCalledTimes(1)
+      expect(nextRecommendationRadio).not.toHaveBeenCalled()
     } finally {
       dispose()
     }
@@ -218,7 +295,7 @@ describe('recommendation radio', () => {
         expect(element.textContent).toContain(metadata)
       }
       await vi.waitFor(() => expect(element.querySelector('img')?.getAttribute('src')).toBe(cover))
-      expect(readDiscoveryArtwork).toHaveBeenCalledExactlyOnceWith(coverUrl)
+      expect(readDiscoveryArtwork).toHaveBeenCalledExactlyOnceWith(coverUrl, false)
       station.value.played = [played]
       await nextTick()
       const sections = [...element.querySelectorAll('#radio-page section')]

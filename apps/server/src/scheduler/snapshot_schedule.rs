@@ -1,0 +1,144 @@
+//! Bounded admission of the latest calendar slot; no backlog per missed date.
+use sqlx::{SqliteConnection, SqlitePool};
+
+use super::calendar::{mechanism, Calendar};
+use super::queue;
+
+pub(super) const KINDS: [&str; 5] = [
+    "daily_mix",
+    "weekly_releases",
+    "thematic",
+    "radio_recording",
+    "radio_artist",
+];
+
+pub(super) async fn legacy_radio_auto(
+    db: &mut SqliteConnection,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    // Already queued combined jobs from an older application are recognized
+    // while migrating, but new automatic jobs always have independent kinds.
+    Ok(mechanism(&mut *db, "radio_recording", now).await?.enabled
+        && mechanism(db, "radio_artist", now).await?.enabled)
+}
+
+pub(super) async fn enqueue(
+    database: &SqlitePool,
+    now: i64,
+    started_at: i64,
+) -> Result<(), sqlx::Error> {
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
+    for kind in KINDS {
+        let calendar = mechanism(&mut tx, kind, now).await?;
+        coalesce(&mut tx, kind, &calendar, now).await?;
+        if calendar.enabled {
+            admit(&mut tx, kind, &calendar, now, started_at).await?;
+        }
+    }
+    super::radio::admit(&mut tx, now).await?;
+    tx.commit().await
+}
+
+async fn coalesce(
+    db: &mut SqliteConnection,
+    kind: &str,
+    calendar: &Calendar,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE jobs SET status='superseded', lease_until=NULL, finished_at=?3,
+            pending_rerun=0, error_code='SCHEDULE_CHANGED'
+         WHERE kind=?1 AND (slot<>?2 OR (NOT ?4 AND manual_priority=0))
+           AND id IN (SELECT id FROM jobs WHERE kind=?1
+             AND (slot<>?2 OR (NOT ?4 AND manual_priority=0))
+             AND (status IN ('queued','retry') OR (status='running' AND lease_until<=?3))
+             ORDER BY next_attempt_at,id LIMIT 128)",
+    )
+    .bind(kind)
+    .bind(&calendar.slot.date)
+    .bind(now)
+    .bind(calendar.enabled)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+async fn admit(
+    db: &mut SqliteConnection,
+    kind: &str,
+    calendar: &Calendar,
+    now: i64,
+    started_at: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO jobs (id,kind,scope,slot,status,scheduled_at,next_attempt_at,enqueued_at)
+         SELECT lower(hex(randomblob(16))), ?1, u.id, ?2, 'queued', ?3, ?4, ?4
+         FROM users u JOIN recommendation_readiness r ON r.id=u.id
+         WHERE u.status='active'
+         AND (?1 IN ('radio_recording','radio_artist') OR r.has_signals OR r.created_at<=?4-86400000)
+         AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.kind=?1 AND j.scope=u.id AND j.slot>=?2
+                        AND (j.status='succeeded' OR (j.slot=?2 AND NOT (j.status='superseded'
+                           AND coalesce(j.error_code,'')='SCHEDULE_CHANGED'))))
+         AND (?1 NOT IN ('radio_recording','radio_artist') OR NOT EXISTS (
+             SELECT 1 FROM jobs old WHERE old.kind='radio_seeds' AND old.scope=u.id
+               AND old.slot>=?2 AND old.status='succeeded'
+         ))
+         AND (?1 NOT IN ('daily_mix','weekly_releases','thematic') OR NOT EXISTS (
+             SELECT 1 FROM recommendation_runs w WHERE w.user_id=u.id AND w.kind=?1
+             AND (w.slot>=?2 OR (?1 IN ('daily_mix','weekly_releases') AND NOT ?5 AND w.published_at>=?6))
+         ))
+         ORDER BY u.id LIMIT max(0,64-(SELECT count(*) FROM jobs q
+            WHERE q.kind=?1 AND q.slot=?2 AND q.status IN ('queued','retry','running')))
+         ON CONFLICT(kind,scope,slot) DO UPDATE SET status='queued', next_attempt_at=excluded.next_attempt_at,
+            scheduled_at=excluded.scheduled_at,enqueued_at=excluded.enqueued_at,attempt=0,
+            finished_at=NULL,error_code=NULL
+         WHERE jobs.status='superseded' AND jobs.error_code='SCHEDULE_CHANGED' ",
+    )
+    .bind(kind)
+    .bind(&calendar.slot.date)
+    .bind(calendar.slot.starts)
+    .bind(now)
+    .bind(calendar.slot.starts > started_at)
+    .bind(started_at - 86_400_000)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub(super) async fn dispatch(
+    database: &SqlitePool,
+    now: impl Fn() -> Result<i64, sqlx::Error>,
+) -> Result<(), sqlx::Error> {
+    let workers: i64 =
+        sqlx::query_scalar("SELECT max_concurrent FROM recommendation_dispatch WHERE id=1")
+            .fetch_one(database)
+            .await?;
+    if workers == 2 {
+        let (left, right) = tokio::join!(batch(database, &now, 2), batch(database, &now, 2));
+        left?;
+        right
+    } else {
+        batch(database, &now, 4).await
+    }
+}
+
+async fn batch(
+    database: &SqlitePool,
+    now: &impl Fn() -> Result<i64, sqlx::Error>,
+    limit: u8,
+) -> Result<(), sqlx::Error> {
+    for _ in 0..limit {
+        let Some(job) = queue::claim(database, now()?).await? else {
+            break;
+        };
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(25),
+            super::recommendations::process_at(database, &job, now),
+        )
+        .await;
+        if !matches!(result, Ok(Ok(()))) {
+            queue::retry(database, &job, now()?, queue::SNAPSHOT_ERROR).await?;
+        }
+    }
+    Ok(())
+}
