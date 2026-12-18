@@ -123,6 +123,7 @@ async fn collections_attempt(
     .bind(kind)
     .bind(before)
     .bind(&before_id)
+    .bind(kind)
     .bind(i64::from(limit) + 1)
     .fetch_all(&mut *transaction)
     .await?;
