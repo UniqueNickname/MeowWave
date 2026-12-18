@@ -48,7 +48,10 @@ for (const { theme, width, online } of [
           if (name === 'catalog_metadata') return Object.fromEntries(tracks
             .filter(track => (args?.recordingIds as string[] | undefined)?.includes(track.id))
             .map(track => [track.id, { ...track, like: { active: false, pending: false, conflict: false } }]))
-          if (name === 'discovery_artwork') return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+          if (name === 'discovery_artwork') {
+            await Reflect.get(window, 'fixedRadioOperation')(`cover:${args?.url}`)
+            return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+          }
           if (name === 'download_queue') return []
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (name === 'audio_open_catalog_source' || name === 'audio_prefetch_catalog_source') {
@@ -71,6 +74,9 @@ for (const { theme, width, online } of [
                 position, recording, recording_id: recording.id, provider_source_ids: [], scoring_source: { kind: 'metadata' },
                 ...(position === 1 && online ? {
                   release: { id: artistId, title: 'Album fixture', discovery_artwork: 'https://cdn-images.dzcdn.net/images/cover/fixture/100x100.jpg' },
+                } : {}),
+                ...(position === 47 && online ? {
+                  display: { album_title: 'Late cover fixture', artwork_url: 'https://cdn-images.dzcdn.net/images/cover/later/100x100.jpg' },
                 } : {}),
               })),
             }
@@ -102,7 +108,12 @@ for (const { theme, width, online } of [
     }
     await page.screenshot({ path: info.outputPath(`fixed-radio-${theme}-${online ? 'online' : 'offline'}.png`) })
     if (online) {
-      await expect(page.locator('#radio-page li')).toHaveCount(50)
+      const rows = page.locator('#radio-page li')
+      await expect(rows).toHaveCount(50)
+      await rows.nth(47).scrollIntoViewIfNeeded()
+      await expect(rows.nth(47).locator('img')).toBeVisible()
+      expect(operations).toContain('cover:https://cdn-images.dzcdn.net/images/cover/later/100x100.jpg')
+      await page.screenshot({ path: info.outputPath('fixed-radio-late-cover.png') })
       await page.getByRole('button', { name: 'Save as playlist' }).click()
       await expect.poll(() => operations.includes('save_radio')).toBe(true)
     } else {
