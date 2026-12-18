@@ -88,12 +88,11 @@ pub(crate) async fn recommendation_admin_jobs(
                     &state,
                     "v1/admin/recommendation-diagnostics/history",
                     64 * 1024,
-                    |url| {
-                        let request = state.http.get(url);
-                        match &cursor {
-                            Some(value) => request.query(&[("cursor", value)]),
-                            None => request,
+                    |mut url| {
+                        if let Some(cursor) = cursor.as_deref() {
+                            url.query_pairs_mut().append_pair("cursor", cursor);
                         }
+                        state.http.get(url)
                     },
                 )
                 .await;
