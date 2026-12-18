@@ -11,6 +11,8 @@
 //! thematic templates, date conversion and history queries are separate.
 //! Keep the existing pipeline API here; open the relevant submodule for edits.
 
+use crate::auth::AuthFailure;
+use sqlx::SqliteConnection;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
@@ -135,3 +137,19 @@ pub(crate) fn score_cmp(left: &f64, right: &f64) -> Ordering {
 
 #[cfg(test)]
 mod relevance_tests;
+
+pub(in crate::recommendations) async fn load_wave_references(
+    db: &mut SqliteConnection,
+    owner: &str,
+    now: i64,
+    ids: &[String],
+) -> Result<Vec<Candidate>, AuthFailure> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut items = load_specialized_candidates(db, owner, ids).await?;
+    let profiles = embedding_scoring::taste_profiles(db, owner, now).await?;
+    embedding_scoring::apply(db, &mut items, &profiles).await?;
+    tags::apply(db, &mut items).await?;
+    Ok(items)
+}

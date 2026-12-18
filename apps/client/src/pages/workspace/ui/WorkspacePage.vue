@@ -175,6 +175,15 @@ function startRadio(kind: RadioLaunchSeed, id: string, title?: string, navigate 
   if (navigate) void nextTick(() => mainScroll.value?.querySelector<HTMLElement>('#workspace-heading')?.focus({ preventScroll: true }))
 }
 
+function startWave(navigate = true) {
+  if (!localPlayer.value || !player.value || account.network_reauth_required) return
+  rightPanel.value = null
+  closePlaylistPicker()
+  if (navigate) void router.push({ name: 'wave' })
+  void player.value.startWave(t('recommendationWave'))
+  if (navigate) void nextTick(() => mainScroll.value?.querySelector<HTMLElement>('#workspace-heading')?.focus({ preventScroll: true }))
+}
+
 const trackMenu = useWorkspaceTrackMenu({
   openCatalog, pickPlaylist,
   enqueue: (track, next) => {
@@ -295,7 +304,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
         :downloaded="inventory.downloadedIds.value" :active-recording="player?.activeRecordingId" :playing="player?.playing"
         :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
-        @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openView" @radio="startRadio"
+        @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openView" @radio="startRadio" @wave="startWave()"
         @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
         @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-themes="router.push({ name: 'thematic-list' })" @all-radio="router.push({ name: 'radio-list' })"
       >
@@ -349,15 +358,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value"
       @open="openView" @playlist="openPlaylist" @radio="startRadio" @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
     />
-    <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && !hasActiveRadioView(radioStation))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" :offline-enabled="localPlayer" @open="startRadio" />
+    <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && (!hasActiveRadioView(radioStation) || radioStation?.seedKind === 'wave'))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" :offline-enabled="localPlayer" @open="startRadio" />
     <RadioPage
-      v-else-if="section === 'radio'" :station="radioStation"
-      :requested-title="radioRoute?.title ?? (route.name === 'radio-preparing' && typeof route.query.title === 'string' ? route.query.title : undefined)" :can-start="Boolean(radioRoute && localPlayer && (!account.network_reauth_required || radioRoute.kind !== 'discovery_artist'))"
+      v-else-if="section === 'radio'" :station="route.name === 'wave' ? (radioStation?.seedKind === 'wave' ? radioStation : undefined) : radioStation" :wave="route.name === 'wave'"
+      :requested-title="route.name === 'wave' ? t('recommendationWave') : radioRoute?.title ?? (route.name === 'radio-preparing' && typeof route.query.title === 'string' ? route.query.title : undefined)" :can-start="(route.name === 'wave' && localPlayer && !account.network_reauth_required) || Boolean(radioRoute && localPlayer && (!account.network_reauth_required || radioRoute.kind !== 'discovery_artist'))"
       :downloads="inventory.downloadItems.value" :downloaded="inventory.downloadedIds.value" :pending="pendingDownloadIds"
       :prioritize-downloads="usePriorityDownloadRows"
       :profile="JSON.stringify([session.serverUrl.value, account.id])" :offline="account.network_reauth_required"
       :playing="player?.playing"
-      :waiting="Boolean(player?.busy || player?.phase)" @start="radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title, false)"
+      :waiting="Boolean(player?.busy || player?.phase)" @start="route.name === 'wave' ? startWave(false) : radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title, false)"
       @home="openHome" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
       @replay="(shuffled, offline) => player?.replayRadio(shuffled, offline ? inventory.downloadedIds.value : undefined)"
       @saved="playlist => { openPlaylist(playlist); void playlists.load(true); void updateLibrary().catch(() => undefined) }"

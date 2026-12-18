@@ -86,6 +86,9 @@ pub(crate) enum Action {
         operation_id: Uuid,
         refresh_radio: Option<bool>,
     },
+    StartWave {
+        operation_id: Uuid,
+    },
     Next {
         stream_id: Uuid,
         revision: i64,
@@ -199,6 +202,12 @@ impl Request {
                     data["refresh_radio"] = json!(true);
                 }
                 body = Some(data);
+                format!("{BASE}/streams")
+            }
+            Action::StartWave { operation_id: id } => {
+                method = Method::POST;
+                operation_id = Some(id);
+                body = Some(json!({"kind": "wave"}));
                 format!("{BASE}/streams")
             }
             Action::Next {

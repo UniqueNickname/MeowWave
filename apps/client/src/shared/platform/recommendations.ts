@@ -49,6 +49,10 @@ export function startRecommendationRadio(seedKind: RecommendationSeed, seedId: s
   })
 }
 
+export function startRecommendationWave(operationId: string): Promise<RecommendationStream> {
+  return invoke('recommendations', { action: { operation: 'start_wave', operation_id: operationId } })
+}
+
 export function nextRecommendationRadio(streamId: string, revision: number, operationId: string): Promise<RecommendationStream> {
   return invoke('recommendations', {
     action: { operation: 'next', stream_id: streamId, revision, operation_id: operationId },

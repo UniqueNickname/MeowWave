@@ -73,6 +73,9 @@ pub(crate) enum ListeningContext {
     Thematic {
         id: uuid::Uuid,
     },
+    Wave {
+        id: uuid::Uuid,
+    },
     Acoustic {
         id: uuid::Uuid,
     },

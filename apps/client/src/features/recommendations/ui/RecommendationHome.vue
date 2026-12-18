@@ -40,6 +40,7 @@ const emit = defineEmits<{
   collection: [collection: RecommendationCollection]
   allThemes: []
   allRadio: []
+  wave: []
   open: [destination: CatalogView]
   like: [track: CatalogTrack]
   download: [track: CatalogTrack]
@@ -80,6 +81,11 @@ function canPlayTheme(theme: ThematicCollection) {
     </p>
   </div>
   <div v-show="!thematicOnly">
+    <div v-if="visible && native && sourcePlayback && !offline" :class="$style.wave">
+      <UiButton @click="$emit('wave')">
+        {{ t('recommendationWave') }}
+      </UiButton>
+    </div>
     <section v-if="visible && native && (loading || daily)" :class="$style.mix" :aria-busy="loading">
       <UiSkeleton v-if="loading && !daily" />
       <DailyMixCard v-else-if="daily" :collection="daily" :tracks="recordings" @open="$emit('collection', daily)" />
@@ -146,6 +152,11 @@ function canPlayTheme(theme: ThematicCollection) {
 <style module lang="scss">
 .shelf {
   padding-inline: var(--space-md);
+}
+
+.wave {
+  padding-inline: var(--space-md);
+  margin-block: var(--space-md);
 }
 
 .mix {

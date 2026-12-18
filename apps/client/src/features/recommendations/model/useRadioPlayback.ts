@@ -3,12 +3,14 @@ import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { playbackTrackKey } from '../../../entities/playback-queue'
 import { collectionListeningContext } from '../../../shared/platform/audio'
-import { nextRecommendationRadio, prepareDiscoveryRadioArtist, startRecommendationRadio } from '../../../shared/platform/recommendations'
+import { nextRecommendationRadio, prepareDiscoveryRadioArtist, startRecommendationRadio, startRecommendationWave } from '../../../shared/platform/recommendations'
 import { recommendationTracks } from './tracks'
+
+type SessionSeed = RadioLaunchSeed | 'wave'
 
 export interface RadioView {
   title?: string
-  seedKind?: RadioLaunchSeed
+  seedKind?: SessionSeed
   seedId?: string
   fixedSnapshot?: boolean
   snapshot?: { rows: ContextItem[]; revision: number; target: number; updatedAt?: string; cached: boolean; stationId?: string }
@@ -30,8 +32,8 @@ export function useRadioPlayback(
   let generation = 0
   let selection = 0
   const fixed = ref(false)
-  const station = shallowRef<{ id: string; stationId?: string; revision: number; context: number; operationId?: string }>()
-  const launch = shallowRef<{ kind: RadioLaunchSeed; id: string; title?: string; prepare?: () => Promise<string> }>()
+  const station = shallowRef<{ id: string; stationId?: string; revision: number; context: number; wave: boolean; operationId?: string }>()
+  const launch = shallowRef<{ kind: SessionSeed; id: string; title?: string; prepare?: () => Promise<string> }>()
   const fixedView = shallowRef<RadioView['snapshot']>()
   const status = ref<RadioView['status']>('idle')
   const exhausted = ref(false)
@@ -81,12 +83,13 @@ export function useRadioPlayback(
     upcoming: upcoming.value,
   }))
   const active = computed(() => Boolean(current()))
-  const canNext = computed(() => Boolean(upcoming.value.length || (active.value && !exhausted.value && status.value !== 'error')))
+  const canNext = computed(() => Boolean(upcoming.value.length || (current()?.wave && !exhausted.value && status.value !== 'error')))
 
   function finishTrack() {
     const item = audible.value
     if (!item) return
-    played.value = [...played.value.filter(entry => entry.id !== item.id), item]
+    const recent = [...played.value.filter(entry => entry.id !== item.id), item]
+    played.value = current()?.wave ? recent.slice(-30) : recent
     audible.value = undefined
   }
 
@@ -96,7 +99,7 @@ export function useRadioPlayback(
 
   function fill(): Promise<void> | undefined {
     const active = current()
-    if (!active || exhausted.value || status.value === 'error') return undefined
+    if (!active?.wave || exhausted.value || status.value === 'error') return undefined
     if (refill) return refill
     const token = generation
     active.operationId ??= crypto.randomUUID()
@@ -109,7 +112,7 @@ export function useRadioPlayback(
       const tracks = recommendationTracks(batch.items).filter(track => !queued.has(playbackTrackKey(track)))
       exhausted.value = batch.state !== 'ready' || tracks.length === 0
       status.value = 'ready'
-      const listeningContext = collectionListeningContext('radio', active.stationId)
+      const listeningContext = collectionListeningContext('wave', active.id)
       for (const track of tracks) playback.enqueue(listeningContext ? { ...track, listeningContext } : track, false)
       settle()
     }).catch(() => {
@@ -175,7 +178,7 @@ export function useRadioPlayback(
     return false
   }
 
-  async function start(kind: RadioLaunchSeed, id: string, title?: string, refresh?: boolean, prepare?: () => Promise<string>) {
+  async function start(kind: SessionSeed, id: string, title?: string, refresh?: boolean, prepare?: () => Promise<string>) {
     stop()
     launch.value = { kind, id, title, prepare }
     status.value = 'starting'
@@ -193,12 +196,14 @@ export function useRadioPlayback(
         kind = 'artist'
       }
       const operation = crypto.randomUUID()
-      const batch = refresh
+      const batch = kind === 'wave'
+        ? await startRecommendationWave(operation)
+        : refresh
         ? await startRecommendationRadio(kind, id, operation, true)
         : await startRecommendationRadio(kind, id, operation)
       if (token !== generation || previous !== revision.value) return
       fixed.value = batch.snapshot_revision !== undefined
-      exhausted.value = fixed.value
+      exhausted.value = kind !== 'wave' || batch.state === 'exhausted'
       const tracks = recommendationTracks(batch.items).map((track) => {
         if (track.kind !== 'catalog' || !fixed.value) return track
         return {
@@ -206,7 +211,7 @@ export function useRadioPlayback(
           ...(batch.cached ? { localOnly: true, searchUnregistered: false } : {}),
         }
       })
-      const listeningContext = collectionListeningContext('radio', batch.station_id)
+      const listeningContext = kind === 'wave' ? collectionListeningContext('wave', batch.id) : collectionListeningContext('radio', batch.station_id)
       const entries = listeningContext ? tracks.map(track => ({ ...track, listeningContext })) : tracks
       const first = entries.length ? playback.begin(entries, 0) : undefined
       if (batch.snapshot_revision !== undefined) {
@@ -225,7 +230,7 @@ export function useRadioPlayback(
       }
       if (sequence.shuffle.value) sequence.toggleShuffle()
       sequence.repeat.value = 'off'
-      station.value = { id: batch.id, stationId: batch.station_id, revision: batch.revision, context: revision.value }
+      station.value = { id: batch.id, stationId: batch.station_id, revision: batch.revision, context: revision.value, wave: kind === 'wave' }
       status.value = 'ready'
       await play(first)
     } catch {
@@ -275,6 +280,8 @@ export function useRadioPlayback(
       const { kind, id, title } = launch.value
       if (current()) void replay(false)
       else void start(kind, id, title)
+    } else if (status.value === 'ended' && launch.value?.kind === 'wave') {
+      void start('wave', '', launch.value.title)
     } else if (current()) {
       exhausted.value = false
       status.value = 'ready'
@@ -291,5 +298,7 @@ export function useRadioPlayback(
   })
   onScopeDispose(stop)
 
-  return { start, startPrepared, stop, next, play, replay, retry, view, active, canNext }
+  const startWave = (title: string) => start('wave', '', title)
+
+  return { start, startWave, startPrepared, stop, next, play, replay, retry, view, active, canNext }
 }

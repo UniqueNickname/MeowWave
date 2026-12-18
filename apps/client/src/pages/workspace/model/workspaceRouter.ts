@@ -41,6 +41,7 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       record('search', '/search', 'catalog'),
       record('thematic-list', '/recommendations/thematic', 'catalog'),
       record('radio-list', '/recommendations/radio', 'radio'),
+      record('wave', '/wave', 'radio'),
       record('radio-preparing', '/radio/preparing', 'radio'),
       record('radio-seed', '/radio/:kind(artist|recording|discovery_artist)/:id', 'radio'),
       record('daily-current', '/recommendations/daily', 'catalog'),
