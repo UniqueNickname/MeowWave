@@ -313,7 +313,7 @@ async fn build(
              FROM recordings r
              WHERE r.merged_to IS NULL AND r.id IN ({placeholders})"
         )));
-        query = query.bind(user).bind(user);
+        query = query.bind(!templates.is_empty()).bind(user).bind(user);
         for id in chunk {
             query = query.bind(id);
         }
