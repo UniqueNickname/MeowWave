@@ -21,7 +21,6 @@
   "playlistAddedAt": "Date added",
   "radioTitle": "Radio",
   "radioTracks": "Station tracks",
-  "radioSnapshotUpdated": "Updated {date}",
   "radioSnapshotOffline": "Offline: {count} of {total} tracks saved on this device.",
   "radioSnapshotPartial": "{count} of {total} tracks. The station didn’t find enough good matches.",
   "radioNowPlaying": "Now playing",

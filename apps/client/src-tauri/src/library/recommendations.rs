@@ -8,6 +8,7 @@ use zeroize::Zeroizing;
 use super::{api::send_json_bounded, endpoint, send_empty, AuthClient, AuthError, Session};
 
 mod cache;
+mod radio_likes;
 mod seed_hint;
 
 use cache::{read_cache, write_cache};
@@ -384,6 +385,13 @@ pub(crate) async fn recommendations(
         Ok(payload) => {
             if radio.is_none() || payload["snapshot_revision"].as_i64().is_some_and(|r| r > 0) {
                 let _ = write_cache(&state, session, key, &payload).await;
+                if radio.is_some() {
+                    if let Ok(mut db) =
+                        crate::library::profile_db::open_offline_database(&state, session).await
+                    {
+                        let _ = radio_likes::seed(&mut db, &payload).await;
+                    }
+                }
             }
             Ok(payload)
         }

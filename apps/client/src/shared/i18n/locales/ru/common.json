@@ -21,7 +21,6 @@
   "playlistAddedAt": "Добавлено",
   "radioTitle": "Радио",
   "radioTracks": "Треки станции",
-  "radioSnapshotUpdated": "Обновлено {date}",
   "radioSnapshotOffline": "Офлайн: на устройстве сохранено {count} из {total}.",
   "radioSnapshotPartial": "Треков: {count} из {total}. Подходящих записей больше не нашлось.",
   "radioNowPlaying": "Сейчас играет",

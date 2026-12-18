@@ -90,6 +90,35 @@ async fn full_snapshot_is_shared_across_devices_and_keeps_active_queue_pinned() 
         "/v1/me/recommendations/radios/{}/snapshots/1/playlist",
         first["station_id"].as_str().unwrap()
     );
+    // Like state follows the account, not the frozen request receipt.
+    let first_id = ordered.first().unwrap();
+    assert_eq!(first["radio_likes"][first_id]["active"], false);
+    let (liked, response) = call(
+        &router,
+        Method::PUT,
+        &format!("/v1/me/likes/{first_id}"),
+        Some(&a),
+        Some(Uuid::new_v4()),
+        Some(json!({"active":true,"base_version":0})),
+    )
+    .await;
+    assert_eq!(liked, StatusCode::OK, "{response}");
+    let replay = start(&router, &a, first_key, &payload).await;
+    let mut frozen = replay.clone();
+    frozen["radio_likes"] = first["radio_likes"].clone();
+    assert_eq!(
+        frozen, first,
+        "only the account's live like state may differ across a replay"
+    );
+    assert_eq!(replay["radio_likes"][first_id]["active"], true);
+    assert_eq!(replay["radio_likes"][first_id]["version"], 1);
+    assert!(
+        replay["radio_likes"][first_id]["recording_revision"]
+            .as_i64()
+            .unwrap()
+            >= 1
+    );
+
     let save_key = Uuid::new_v4();
     let save = json!({"title":"Fixed radio copy"});
     let (status, playlist) = call(
@@ -114,6 +143,10 @@ async fn full_snapshot_is_shared_across_devices_and_keeps_active_queue_pinned() 
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(replayed["id"], playlist["id"]);
     assert_eq!(playlist["item_count"], 50);
+    assert_eq!(
+        playlist["revision"], 2,
+        "the full copy publishes one populated revision"
+    );
     let copied: Vec<String> = sqlx::query_scalar(
         "SELECT recording_id FROM playlist_items WHERE playlist_id=? ORDER BY order_key",
     )
@@ -169,7 +202,7 @@ async fn full_snapshot_is_shared_across_devices_and_keeps_active_queue_pinned() 
     .await
     .unwrap();
     assert_eq!(saved_again, ordered);
-    assert_eq!(start(&router, &a, first_key, &payload).await, first);
+    assert_eq!(start(&router, &a, first_key, &payload).await, replay);
 }
 
 #[tokio::test]

@@ -257,7 +257,7 @@ describe('recommendation radio', () => {
         expect(element.textContent).toContain(metadata)
       }
       await vi.waitFor(() => expect(element.querySelector('img')?.getAttribute('src')).toBe(cover))
-      expect(readDiscoveryArtwork).toHaveBeenCalledExactlyOnceWith(coverUrl)
+      expect(readDiscoveryArtwork).toHaveBeenCalledExactlyOnceWith(coverUrl, false)
       station.value.played = [played]
       await nextTick()
       const sections = [...element.querySelectorAll('#radio-page section')]

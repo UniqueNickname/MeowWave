@@ -45,6 +45,10 @@ for (const { theme, width, online } of [
               items: [{ recording_id: tracks[0]?.id, title: tracks[0]?.title, duration_ms: 120_000, size_bytes: 4_000 }],
             }
           }
+          if (name === 'catalog_metadata') return Object.fromEntries(tracks
+            .filter(track => (args?.recordingIds as string[] | undefined)?.includes(track.id))
+            .map(track => [track.id, { ...track, like: { active: false, pending: false, conflict: false } }]))
+          if (name === 'discovery_artwork') return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
           if (name === 'download_queue') return []
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (name === 'audio_open_catalog_source' || name === 'audio_prefetch_catalog_source') {
@@ -65,6 +69,9 @@ for (const { theme, width, online } of [
               target_size: 50, snapshot_updated_at: '2026-12-18T06:00:00Z', state: online ? 'ready' : 'partial', cached: !online,
               items: tracks.map((recording, position) => ({
                 position, recording, recording_id: recording.id, provider_source_ids: [], scoring_source: { kind: 'metadata' },
+                ...(position === 1 && online ? {
+                  release: { id: artistId, title: 'Album fixture', discovery_artwork: 'https://cdn-images.dzcdn.net/images/cover/fixture/100x100.jpg' },
+                } : {}),
               })),
             }
             if (action.operation === 'save_radio') return {
@@ -87,8 +94,12 @@ for (const { theme, width, online } of [
     await page.getByRole('button', { name: /Fixture Station/ }).first().click()
     await expect(page.locator('#radio-page').getByRole('heading', { name: 'Station tracks' })).toBeVisible()
     await expect(page.locator('#radio-page').getByText('Second synthetic track')).toBeVisible()
-    await expect(page.locator('#radio-page').getByText(/Updated/)).toBeVisible()
+    await expect(page.locator('#radio-page').getByText(/Updated/)).toHaveCount(0)
     await expect.poll(() => operations.filter(operation => operation === 'presence_batch').length).toBe(1)
+    if (online) {
+      await expect(page.locator('#radio-page').getByRole('button', { name: 'Like Second synthetic track' })).toBeEnabled()
+      await expect(page.locator('#radio-page li').nth(1).locator('img')).toBeVisible()
+    }
     await page.screenshot({ path: info.outputPath(`fixed-radio-${theme}-${online ? 'online' : 'offline'}.png`) })
     if (online) {
       await expect(page.locator('#radio-page li')).toHaveCount(50)

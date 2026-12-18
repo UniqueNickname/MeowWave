@@ -21,7 +21,10 @@ fn select_cover(evidence: &Evidence, tracks: &[DiscoveryTrack]) -> Option<String
     let [artist] = artists.as_slice() else {
         return None;
     };
-    if !matches!(evidence.version_kind.as_str(), "original" | "unknown") {
+    if !matches!(
+        evidence.version_kind.as_str(),
+        "master" | "original" | "unknown"
+    ) {
         return None;
     }
     let duration = u64::try_from(evidence.duration_ms).ok()?;
@@ -73,7 +76,10 @@ pub(super) async fn recording_cover(
     let [artist] = artists.as_slice() else {
         return Ok(response(None, headers));
     };
-    if !matches!(evidence.version_kind.as_str(), "original" | "unknown") {
+    if !matches!(
+        evidence.version_kind.as_str(),
+        "master" | "original" | "unknown"
+    ) {
         return Ok(response(None, headers));
     }
     catalog

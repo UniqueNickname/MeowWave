@@ -21,7 +21,7 @@ defineSlots<{
   'collection-download': (props: { id: string; title: string; tracks: CatalogTrack[]; count: number; offline: boolean }) => unknown
   'track-actions': (props: { track: CatalogTrack; target: TrackMenuTarget; state: { downloaded: boolean; pending: boolean; disabled: boolean } }) => unknown
 }>()
-const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const snapshot = computed(() => props.station?.snapshot)
 const offline = computed(() => props.offline || snapshot.value?.cached || false)
 const title = computed(() => props.station?.title ?? props.requestedTitle ?? t('radioTitle'))
@@ -29,10 +29,6 @@ const recordings = computed(() => snapshot.value?.rows.flatMap(({ track }) => tr
 props.prioritizeDownloads?.(() => recordings.value.map(track => track.id))
 const localCount = computed(() => recordings.value.filter(track => props.downloaded?.has(track.id)).length)
 const playable = computed(() => offline.value ? localCount.value > 0 : recordings.value.length > 0)
-const updated = computed(() => {
-  const date = new Date(snapshot.value?.updatedAt ?? '')
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
-})
 const saving = ref(false)
 const saved = ref(false)
 let operationId: string | undefined
@@ -110,9 +106,6 @@ function download(item: ContextItem) {
         </UiIconButton>
       </UiCollectionActions>
       <h2>{{ t('radioTracks') }}</h2>
-      <p v-if="updated" :class="$style.empty">
-        {{ t('radioSnapshotUpdated', { date: updated }) }}
-      </p>
       <p v-if="offline" role="status" :class="$style.empty">
         {{ t('radioSnapshotOffline', { count: localCount, total: recordings.length }) }}
       </p>
