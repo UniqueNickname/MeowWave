@@ -131,5 +131,10 @@ async fn scheduled_publication_follows_catalog_preparation_and_aggregate_reconci
     .await
     .unwrap();
     assert!(dirty_days(&db).await.is_empty());
+    // Five mechanisms can be due together, but the pass admits at most
+    // four calculations. Drain once more without changing either dependency.
+    crate::scheduler::poll_snapshots(&db, now, async |_| {})
+        .await
+        .unwrap();
     assert_eq!(job_status(&db, "daily_mix").await.0, "succeeded");
 }

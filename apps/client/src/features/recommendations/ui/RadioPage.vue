@@ -16,6 +16,9 @@ const groups = computed(() => ([
   { label: 'radioUpcoming', rows: props.station?.upcoming ?? [] },
   { label: 'radioPlayed', rows: props.station?.played ?? [] },
 ] as const).filter(group => group.label === 'radioUpcoming' || group.rows.length > 0))
+const endedLabel = computed(() => !props.station?.fixedSnapshot
+  ? 'radioFindMore'
+  : props.station.played.length > 0 ? 'radioReplay' : 'radioRetry')
 const downloads = computed(() => new Map(props.downloads?.map(item => [item.recording_id, item])))
 
 function download(item: ContextItem) {
@@ -39,7 +42,7 @@ function download(item: ContextItem) {
         </UiTrackList>
         <div v-if="station.status === 'ended' || station.status === 'error'" :class="$style.controls">
           <UiButton variant="ghost" @click="$emit('retry')">
-            {{ t(station.status === 'ended' ? 'radioFindMore' : 'radioRetry') }}
+            {{ t(station.status === 'ended' ? endedLabel : 'radioRetry') }}
           </UiButton>
         </div>
       </section>

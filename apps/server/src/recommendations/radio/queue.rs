@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use sqlx::SqliteConnection;
 
@@ -8,71 +8,76 @@ use crate::recommendations::config::{
 };
 use crate::recommendations::models::SeedKind;
 use crate::recommendations::pipeline::{self, diversify_after, Limits};
-use crate::recommendations::selection::{familiar_quota, interleave, score_map};
+use crate::recommendations::selection::{familiar_quota, interleave, jitter};
 use crate::recommendations::Candidate;
 
-pub(crate) struct RadioBatch<'a> {
-    pub(crate) user: &'a str,
-    pub(crate) device: Option<&'a str>,
-    pub(crate) kind: SeedKind,
-    pub(crate) seed: &'a str,
-    pub(crate) opening: bool,
-    pub(crate) seen: &'a HashSet<String>,
-    pub(crate) limit: usize,
-    pub(crate) now: i64,
-}
-
-pub(crate) async fn radio_batch(
+pub(super) async fn select(
     db: &mut SqliteConnection,
-    request: RadioBatch<'_>,
+    user: &str,
+    kind: SeedKind,
+    seed: &str,
+    limit: usize,
+    now: i64,
 ) -> Result<Vec<Candidate>, AuthFailure> {
-    let pool = pipeline::build_radio_pool(
-        db,
-        request.user,
-        request.device,
-        request.now,
-        request.kind,
-        request.seed,
-    )
-    .await?;
-    let history = if request.seen.is_empty() {
-        HashSet::new()
-    } else {
-        canonical_history(db, request.seen).await?
-    };
-    let candidates: Vec<_> = pool
-        .candidates
+    // A station is shared by its owner's devices. The local availability of
+    // the device opening it cannot change the station's membership or order.
+    let pool = pipeline::build_radio_pool(db, user, None, now, kind, seed, &HashSet::new()).await?;
+    let candidates = &pool.candidates;
+    let calibration = pool.station_calibration(candidates);
+    let scores: HashMap<_, _> = candidates
         .iter()
-        .filter(|c| !request.seen.contains(&c.id) && !history.contains(&c.id))
-        .cloned()
+        .filter_map(|candidate| {
+            let relevance = pool.radio_relevance(candidate, &calibration)?;
+            Some((
+                candidate.id.clone(),
+                pool.station_score(candidate, now, relevance) + jitter(user, seed, candidate),
+            ))
+        })
         .collect();
-    let mut heard = pipeline::recently_heard(db, request.user, RADIO_HEARD_MS, request.now).await?;
-    let mut relaxed =
-        pipeline::recently_heard(db, request.user, RADIO_HEARD_RELAX_MS, request.now).await?;
+    let has_acoustic = candidates.iter().any(|candidate| {
+        candidate.id != seed
+            && scores.contains_key(&candidate.id)
+            && calibration.supported(candidate)
+    });
+    // Hard relevance exclusions are applied before either relaxation, quota
+    // or diversity. None of those steps can reintroduce excluded candidates.
+    let admissible: Vec<_> = candidates
+        .iter()
+        .filter(|c| scores.contains_key(&c.id))
+        .map(|c| {
+            let mut candidate = c.clone();
+            if !calibration.supported(c) && c.id != seed {
+                pool.explain_radio_fallback(&mut candidate);
+            }
+            candidate
+        })
+        .collect();
+    let mut heard = pipeline::recently_heard(db, user, RADIO_HEARD_MS, now).await?;
+    let mut relaxed = pipeline::recently_heard(db, user, RADIO_HEARD_RELAX_MS, now).await?;
     let mut prefix = Vec::new();
-    if matches!(request.kind, SeedKind::Recording) && request.opening {
-        heard.remove(request.seed);
-        relaxed.remove(request.seed);
-        if let Some(seed) = candidates.iter().find(|c| c.id == request.seed) {
+    if matches!(kind, SeedKind::Recording) {
+        heard.remove(seed);
+        relaxed.remove(seed);
+        if let Some(seed) = candidates.iter().find(|c| c.id == seed) {
             prefix.push(seed.clone());
         }
     }
-    let mut eligible = pipeline::soft_candidates(&candidates, &heard, &relaxed, request.limit);
-    let scores = score_map(&pool, &eligible, request.user, request.seed, request.now);
+    let mut eligible = pipeline::soft_candidates(&admissible, &heard, &relaxed, limit);
     let limits = Limits {
         artist: PER_ARTIST,
         release: PER_RELEASE,
         work: PER_WORK,
     };
-    let known_goal = familiar_quota(request.limit, RADIO_FAMILIAR_PCT);
-    if request.opening {
+    let known_goal = familiar_quota(limit, RADIO_FAMILIAR_PCT);
+    {
         let (main, other): (Vec<_>, Vec<_>) =
             eligible.into_iter().partition(|c| pool.is_seed_artist(c));
-        if matches!(request.kind, SeedKind::Artist) {
-            let opening_pair = diversify_after(main.clone(), &scores, 2, limits, &prefix);
+        if matches!(kind, SeedKind::Artist) {
+            let opening_pair =
+                diversify_after(main.clone(), &scores, limit.min(2), limits, &prefix);
             prefix.extend(opening_pair);
         }
-        let max_main: usize = if matches!(request.kind, SeedKind::Artist) {
+        let max_main: usize = if matches!(kind, SeedKind::Artist) {
             3
         } else {
             2
@@ -80,7 +85,7 @@ pub(crate) async fn radio_batch(
         let main_in_prefix = prefix.iter().filter(|c| pool.is_seed_artist(c)).count();
         let main_limit = max_main
             .saturating_sub(main_in_prefix)
-            .max(request.limit.saturating_sub(other.len() + prefix.len()));
+            .max(limit.saturating_sub(other.len() + prefix.len()));
         let other_known = other.iter().chain(&prefix).filter(|c| c.familiar).count();
         let reserve = known_goal.saturating_sub(other_known).min(main_limit);
         let mut more = diversify_after(
@@ -101,7 +106,7 @@ pub(crate) async fn radio_batch(
         eligible = other.into_iter().chain(more).collect();
     }
     let used_known = prefix.iter().filter(|c| c.familiar).count();
-    let wanted = request.limit - prefix.len();
+    let wanted = limit - prefix.len();
     let known_limit = known_goal.saturating_sub(used_known).min(wanted);
     let (known, fresh): (Vec<_>, Vec<_>) = eligible.into_iter().partition(|c| c.familiar);
     let picked_known = diversify_after(known.clone(), &scores, known_limit, limits, &prefix);
@@ -111,7 +116,7 @@ pub(crate) async fn radio_batch(
     let mut picked_fresh = diversify_after(
         fresh.iter().filter(|c| !c.downloaded).cloned().collect(),
         &scores,
-        request.limit - selected.len(),
+        limit - selected.len(),
         limits,
         &selected,
     );
@@ -119,7 +124,7 @@ pub(crate) async fn radio_batch(
     picked_fresh.extend(diversify_after(
         fresh,
         &scores,
-        request.limit - previous.len(),
+        limit - previous.len(),
         limits,
         &previous,
     ));
@@ -128,43 +133,40 @@ pub(crate) async fn radio_batch(
     picked_known.extend(diversify_after(
         known,
         &scores,
-        request.limit - selected.len(),
+        limit - selected.len(),
         limits,
         &selected,
     ));
-    prefix.extend(interleave(
-        picked_known,
-        picked_fresh,
-        100 - RADIO_FAMILIAR_PCT,
-    ));
-    // Do not turn a seed-specific station into the same generic library
-    // shuffle when its external and related candidates run out.
-    eprintln!(
-        "Recommendation radio: seed={}, candidates={}, selected={}, not_downloaded={}",
-        request.seed,
-        candidates.len(),
-        prefix.len(),
-        prefix
-            .iter()
-            .filter(|candidate| !candidate.downloaded)
-            .count()
-    );
+    let tail = interleave(picked_known, picked_fresh, 100 - RADIO_FAMILIAR_PCT);
+    if has_acoustic {
+        push_coherent(&mut prefix, tail, &scores);
+    } else {
+        prefix.extend(tail);
+    }
     Ok(prefix)
 }
 
-async fn canonical_history(
-    db: &mut SqliteConnection,
-    seen: &HashSet<String>,
-) -> Result<HashSet<String>, AuthFailure> {
-    let ids = serde_json::to_string(seen).map_err(|_| AuthFailure::Unavailable)?;
-    let canonical: Vec<String> = sqlx::query_scalar(
-        "WITH RECURSIVE resolved(id) AS (
-            SELECT value FROM json_each(?)
-            UNION
-            SELECT r.merged_to FROM recordings r JOIN resolved c ON c.id = r.id WHERE r.merged_to IS NOT NULL
-         )
-         SELECT id FROM resolved",
-    )
-    .bind(ids).fetch_all(db).await?;
-    Ok(canonical.into_iter().collect())
+fn push_coherent(
+    prefix: &mut Vec<Candidate>,
+    mut tail: Vec<Candidate>,
+    scores: &HashMap<String, f64>,
+) {
+    while !tail.is_empty() {
+        let adjusted = |candidate: &Candidate| {
+            let transition = prefix
+                .last()
+                .map_or(0.0, |last| pipeline::Pool::similarity(last, candidate));
+            scores.get(&candidate.id).copied().unwrap_or(0.0) + 0.07 * transition
+        };
+        let best = tail
+            .iter()
+            .enumerate()
+            .max_by(|(_, a), (_, b)| {
+                adjusted(a)
+                    .total_cmp(&adjusted(b))
+                    .then_with(|| b.id.cmp(&a.id))
+            })
+            .map_or(0, |(i, _)| i);
+        prefix.push(tail.remove(best));
+    }
 }

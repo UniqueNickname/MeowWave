@@ -74,6 +74,23 @@ describe('recommendation radio', () => {
     }
   })
 
+  it('plays a fixed snapshot to its end without asking the server for another batch', async () => {
+    vi.mocked(startRecommendationRadio).mockResolvedValue({
+      ...batch('fixed-station', 1, ['a', 'b', 'c']),
+      snapshot_revision: 7,
+      target_size: 50,
+      state: 'partial',
+    })
+    const { radio, dispose } = setup()
+    await radio.start('recording', 'seed')
+    expect(await radio.next(true)).toBe(true)
+    expect(await radio.next(true)).toBe(true)
+    expect(await radio.next(true)).toBe(false)
+    expect(radio.view.value.status).toBe('ended')
+    expect(nextRecommendationRadio).not.toHaveBeenCalled()
+    dispose()
+  })
+
   it('refills once when fewer than three tracks remain', async () => {
     vi.mocked(startRecommendationRadio).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
     vi.mocked(nextRecommendationRadio).mockResolvedValue(batch('station-one', 2, ['d', 'e', 'f', 'g', 'h']))

@@ -1,0 +1,171 @@
+//! Shared, bounded run evidence. Optional catalog observations are read-only
+//! and deliberately do not affect ranking or create catalog identities.
+use std::collections::{BTreeSet, HashSet};
+use std::time::Duration;
+
+use meowwave_native_music::catalog_snapshot::{
+    signals::{CandidateLimit, RecordingRef, SignalProvider, SnapshotSignals, MAX_FEATURE_BATCH},
+    Snapshot,
+};
+use serde_json::{json, Value};
+use sqlx::SqliteConnection;
+use tokio::sync::Semaphore;
+use uuid::Uuid;
+
+use super::pipeline::ScoringSource;
+use crate::auth::AuthFailure;
+
+static PROBES: Semaphore = Semaphore::const_new(2);
+const CATALOG_BUDGET: Duration = Duration::from_millis(350);
+const CANDIDATES_PER_GENERATION: usize = 64;
+
+pub(super) fn model_spaces<'a>(
+    sources: impl IntoIterator<Item = &'a ScoringSource>,
+) -> Vec<(&'a str, &'a str)> {
+    sources
+        .into_iter()
+        .filter_map(|source| match source {
+            ScoringSource::Embedding { model_id, version } => {
+                Some((model_id.as_str(), version.as_str()))
+            }
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+pub(super) async fn catalog_evidence(db: &mut SqliteConnection, ids: Vec<String>) -> Value {
+    let Some(root) = crate::catalog::recommendation_snapshot_root() else {
+        return json!({"status": "no_signals"});
+    };
+    let Ok(_permit) = PROBES.try_acquire() else {
+        return json!({"status": "unavailable"});
+    };
+    let mut seen = HashSet::new();
+    let ids: Vec<_> = ids
+        .into_iter()
+        .take(1_000)
+        .filter_map(|id| id.parse::<Uuid>().ok())
+        .filter(|id| seen.insert(*id))
+        .take(MAX_FEATURE_BATCH)
+        .collect();
+    let work = async {
+        let mut snapshot = Snapshot::open(&root).await?;
+        let generation = snapshot.id.clone();
+        let links = crate::catalog::verified_recommendation_links(db, &ids)
+            .await
+            .ok()?;
+        let values: Vec<_> = ids.iter().map(Uuid::to_string).collect();
+        let evidence = inspect(&mut snapshot, &values, &links).await;
+        Some(evidence.unwrap_or_else(|| json!({"status": "unavailable", "generation": generation})))
+    };
+    match tokio::time::timeout(CATALOG_BUDGET, work).await {
+        Ok(Some(value)) => value,
+        _ => json!({"status": "unavailable"}),
+    }
+}
+
+async fn inspect(
+    snapshot: &mut Snapshot,
+    ids: &[String],
+    links: &std::collections::BTreeMap<String, String>,
+) -> Option<Value> {
+    let generation = snapshot.id.clone();
+    let refs: Vec<_> = ids
+        .iter()
+        .take(MAX_FEATURE_BATCH)
+        .map(|id| RecordingRef::canonical(id))
+        .collect();
+    let mut reader = SnapshotSignals::new(snapshot, |id| links.get(id).map(String::as_str));
+    let features = reader.features(&refs).await.ok()?;
+    let candidates = if let Some(seed) = refs.iter().find(|item| match item {
+        RecordingRef::Canonical(id) => links.contains_key(*id),
+        _ => false,
+    }) {
+        reader
+            .candidates(*seed, CandidateLimit::new(CANDIDATES_PER_GENERATION).ok()?)
+            .await
+            .ok()?
+    } else {
+        Vec::new()
+    };
+    if features
+        .iter()
+        .flatten()
+        .any(|f| f.provenance.dataset_revision != generation)
+        || candidates
+            .iter()
+            .any(|c| c.provenance.dataset_revision != generation)
+    {
+        return None;
+    }
+    let present = features.iter().flatten().count();
+    Some(json!({
+        "status": if links.is_empty() { "missing_link" } else if present == 0 { "missing_features" } else { "observed" },
+        "generation": generation,
+        "requested": refs.len(),
+        "verified_links": links.len(),
+        "feature_rows": present,
+        "artist_context_rows": candidates.len(),
+    }))
+}
+
+pub(super) async fn release_revision(db: &mut SqliteConnection) -> Result<i64, AuthFailure> {
+    Ok(
+        sqlx::query_scalar(
+            "SELECT revision FROM recommendation_release_revision WHERE singleton=1",
+        )
+        .fetch_one(db)
+        .await?,
+    )
+}
+
+pub(super) async fn profile_revision(
+    db: &mut SqliteConnection,
+    owner: &str,
+) -> Result<Option<i64>, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT version FROM taste_profiles WHERE user_id=? AND config_version IN (?, 'listening-v2')",
+    )
+    .bind(owner)
+    .bind(crate::sync::TASTE_CONFIG_VERSION)
+    .fetch_optional(db)
+    .await?)
+}
+
+pub(super) async fn stream_evidence(
+    db: &mut SqliteConnection,
+    owner: &str,
+    items: &[super::Candidate],
+) -> Result<Value, AuthFailure> {
+    item_evidence(db, owner, items, true).await
+}
+
+pub(super) async fn item_evidence(
+    db: &mut SqliteConnection,
+    owner: &str,
+    items: &[super::Candidate],
+    probe_catalog: bool,
+) -> Result<Value, AuthFailure> {
+    if items.len() > 50 {
+        return Err(AuthFailure::Unavailable);
+    }
+    let profile = profile_revision(db, owner).await?;
+    let revision = release_revision(db).await?;
+    let catalog = if probe_catalog {
+        catalog_evidence(db, items.iter().map(|item| item.id.clone()).collect()).await
+    } else {
+        json!({"status":"deferred_to_scheduled_archive"})
+    };
+    Ok(json!({
+        "profile_version": profile,
+        "config_version": super::CONFIG_VERSION,
+        "release_catalog_revision": revision,
+        "model_spaces": model_spaces(items.iter().map(|item| &item.scoring_source)),
+        "catalog": catalog,
+    }))
+}
+
+#[cfg(test)]
+mod tests;

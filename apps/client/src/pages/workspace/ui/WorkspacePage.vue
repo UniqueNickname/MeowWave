@@ -250,7 +250,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined" :playlist-artwork="libraryPlaylistArtwork"
         :selected-liked="section === 'catalog' && !selectedPlaylist && view.kind === 'liked'"
         :selected-album-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release')) ? view.id : undefined"
-        :selected-artist-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')) ? view.id : undefined"
+        :selected-artist-id="section === 'catalog' && !selectedPlaylist
+          ? view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist') ? view.id
+            : view.kind === 'local_entity' ? view.linkedArtist?.id : undefined : undefined"
         @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
       />
     </template>
@@ -331,10 +333,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value"
       @open="openView" @playlist="openPlaylist" @radio="startRadio" @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
     />
-    <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && !hasActiveRadioView(radioStation))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" @open="startRadio" />
+    <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && !hasActiveRadioView(radioStation))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" :offline-enabled="localPlayer" @open="startRadio" />
     <RadioPage
       v-else-if="section === 'radio'" :station="radioStation"
-      :requested-title="radioRoute?.title" :can-start="Boolean(radioRoute && localPlayer && !account.network_reauth_required)"
+      :requested-title="radioRoute?.title" :can-start="Boolean(radioRoute && localPlayer && (!account.network_reauth_required || radioRoute.kind !== 'discovery_artist'))"
       :downloads="inventory.downloadItems.value"
       :playing="player?.playing"
       :waiting="Boolean(player?.busy || player?.phase)" @start="radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title, false)"
