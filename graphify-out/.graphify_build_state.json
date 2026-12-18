@@ -1,1 +1,17 @@
-{"ambiguous_scale": "", "code_only": false, "epoch": "v0.9.128-s65-g65ae2ecd6b46", "excludes": [], "follow_symlinks": false, "full_clean": true, "gitignore": true, "graph_mtime_ns": 1797577982080341349, "graph_size": 14961799, "html_present": true, "no_cluster": false, "rcfile": "", "scan_digest": "d62b90bfda149e23363e68c8ac81817d", "scan_root": ".", "viz_node_limit": ""}
+{
+  "ambiguous_scale": "",
+  "code_only": false,
+  "epoch": "v0.9.128-s65-g65ae2ecd6b46",
+  "excludes": [],
+  "follow_symlinks": false,
+  "full_clean": true,
+  "gitignore": true,
+  "graph_mtime_ns": 1797580356203775891,
+  "graph_size": 14994997,
+  "html_present": true,
+  "no_cluster": false,
+  "rcfile": "",
+  "scan_digest": "4bb3dadca92a1590a74abf16333a78e9",
+  "scan_root": ".",
+  "viz_node_limit": ""
+}
