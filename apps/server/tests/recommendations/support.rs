@@ -17,6 +17,12 @@ use std::path::Path;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+// Every fixture has its own SQLite database, but production deliberately has
+// one process-wide vector scan slot. Isolate generation requests from other
+// test fixtures, not the actual retrieval or its assertions. Contention is
+// tested explicitly in the vector search unit tests.
+static RECOMMENDATION_REQUESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 pub(super) const PASSWORD: &str = "a synthetic account password";
 pub(super) async fn setup(path: &Path) -> (SqlitePool, Router) {
     let database = open_database(&path.join("server.sqlite")).await.unwrap();
@@ -55,6 +61,11 @@ pub(super) async fn call(
     key: Option<Uuid>,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
+    let _recommendation_request = if path.starts_with("/v1/me/recommendations/") {
+        Some(RECOMMENDATION_REQUESTS.lock().await)
+    } else {
+        None
+    };
     let mut builder = Request::builder()
         .method(method)
         .uri(path)

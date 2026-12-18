@@ -15,7 +15,7 @@ async fn drain(database: &sqlx::SqlitePool, config: &ServerConfig) {
         poll(database, config).await.unwrap();
         let pending: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM jobs WHERE kind IN
-             ('daily_mix','weekly_releases','thematic','radio_seeds')
+             ('daily_mix','weekly_releases','thematic','radio_seeds','radio_recording','radio_artist')
              AND status IN ('queued','retry') AND next_attempt_at <= ?)",
         )
         .bind(clock().unwrap())
@@ -353,28 +353,29 @@ async fn radio_seeds_without_history_and_stale_slot() {
         .await
         .unwrap();
     add_user(&database, "carol").await;
-    let now = clock().unwrap();
-    let slots = {
-        let mut connection = database.acquire().await.unwrap();
-        current_slots(&mut connection, now).await.unwrap()
-    };
-    // Устаревший слот закрывается как superseded, текущий — без семян:
-    // карусель пуста, доступен ручной старт (docs/RADIO.md).
+    // Old combined work is retired; each real mechanism publishes its own
+    // current slot, even when there is no seed because history is empty.
     add_job(&database, "radio_seeds", "carol", "2000-01-01").await;
     let config = ServerConfig::from_env().unwrap();
     drain(&database, &config).await;
-    let statuses: Vec<(String, String)> =
-        sqlx::query_as("SELECT slot, status FROM jobs WHERE kind = 'radio_seeds' ORDER BY slot")
-            .fetch_all(&database)
-            .await
-            .unwrap();
-    assert_eq!(
-        statuses,
-        [
-            ("2000-01-01".into(), "superseded".into()),
-            (slots.daily, "succeeded".into())
-        ]
-    );
+    assert_eq!(job_status(&database, "radio_seeds").await.0, "superseded");
+    for kind in ["radio_recording", "radio_artist"] {
+        let (slot, status): (String, String) =
+            sqlx::query_as("SELECT slot,status FROM jobs WHERE kind=? AND scope='carol'")
+                .bind(kind)
+                .fetch_one(&database)
+                .await
+                .unwrap();
+        let now = clock().unwrap();
+        let due = crate::scheduler::calendar::mechanism(
+            &mut database.acquire().await.unwrap(),
+            kind,
+            now,
+        )
+        .await
+        .unwrap();
+        assert_eq!((slot, status), (due.slot.date, "succeeded".into()));
+    }
     assert!(daily_seed_rows(&database).await.is_empty());
 }
 
@@ -405,6 +406,7 @@ async fn catalog_pass_crossing_local_five_cannot_publish_the_unprepared_slot() {
             t.set(five);
         },
         || Ok(t.get()),
+        false,
     )
     .await
     .unwrap();
@@ -419,6 +421,7 @@ async fn catalog_pass_crossing_local_five_cannot_publish_the_unprepared_slot() {
         five - 20_000,
         async |now| assert_eq!(now, five),
         || Ok(t.get()),
+        false,
     )
     .await
     .unwrap();

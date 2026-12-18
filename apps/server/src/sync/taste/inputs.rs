@@ -95,7 +95,11 @@ impl Inputs {
         let day = now.div_euclid(DAY_MS);
         let short = self.build_horizon(&self.short, day, 14.0);
         let long = self.build_horizon(&self.long, day, 90.0);
-        Horizons { short, long }
+        Horizons {
+            short,
+            long,
+            models: Vec::new(),
+        }
     }
 
     fn build_horizon(&self, days: &[DailySignal], today: i64, half_life_days: f64) -> Horizon {
@@ -181,6 +185,7 @@ fn normalize(masses: BTreeMap<String, Mass>) -> Vec<WeightedEntity> {
                 0.0
             },
             negative: -(-mass.negative / 3.0).exp_m1(),
+            mass: mass.positive,
         })
         .collect();
     entities.sort_by(|left, right| {

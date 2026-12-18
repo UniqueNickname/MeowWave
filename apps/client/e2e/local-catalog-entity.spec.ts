@@ -8,9 +8,11 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await page.addInitScript(() => {
     localStorage.setItem('meowwave.theme', 'dark')
     const artist = { entity: 'artist', external_id: 'AAAAAAAAAAAAAAAAAAAAA1', title: 'Fixture Artist', artist: null, album: null, duration_ms: null }
+    const homonym = { ...artist, external_id: 'AAAAAAAAAAAAAAAAAAAAA2' }
     const album = { entity: 'release', external_id: 'BBBBBBBBBBBBBBBBBBBBB1', title: 'Same Edition', year: 2020, artist: null, album: null, duration_ms: null }
     const other = { ...album, external_id: 'BBBBBBBBBBBBBBBBBBBBB2', year: undefined }
     const track = { entity: 'recording', external_id: 'CCCCCCCCCCCCCCCCCCCCC1', title: 'Fixture Track', artist: artist.title, artist_ref: artist.external_id, album: album.title, album_ref: album.external_id, duration_ms: 90000, year: 2020 }
+    const foreign = { ...track, title: 'Unrelated release track', external_id: 'CCCCCCCCCCCCCCCCCCCCC3', artist_ref: homonym.external_id }
     const nextTrack = { ...track, external_id: 'CCCCCCCCCCCCCCCCCCCCC2', title: 'Second Track' }
     const profile = { id: 'b6f128db-af80-46c9-b3c1-8c72dd31bb30', username: 'Listener', role: 'user', status: 'active', version: 1 }
     const playlist = { id: 'b6f128db-af80-46c9-b3c1-8c72dd31bb31', title: 'My fixture list', revision: 1, item_count: 0 }
@@ -21,7 +23,7 @@ test('local catalog entity pages preserve editions, unknown positions and cached
     Reflect.set(window, 'isTauri', true)
     Reflect.set(window, '__TAURI_INTERNALS__', {
       async invoke(command: string, args?: Record<string, unknown>) {
-        if (['catalog_page', 'discover_catalog', 'metadata_search', 'resolve_local_recording', 'set_liked', 'playlist_insert', 'catalog_artwork'].includes(command)) {
+        if (['catalog_page', 'discover_catalog', 'catalog_discovery', 'metadata_search', 'resolve_local_recording', 'set_liked', 'playlist_insert', 'catalog_artwork'].includes(command)) {
           await Reflect.get(window, 'recordCatalogCall')(command, args)
         }
         switch (command) {
@@ -40,8 +42,11 @@ test('local catalog entity pages preserve editions, unknown positions and cached
           case 'catalog_page': {
             const view = args?.view as { kind: string; scope?: string; id?: string }
             const cached = Boolean(args?.localOnly)
-            if (view.kind === 'search') return { items: cached ? [] : [wrap(artist)], next_cursor: null, cached, snapshot_status: 'ready' }
+            if (view.kind === 'search') return { items: cached ? [] : [wrap(artist), wrap(homonym)], next_cursor: null, cached, snapshot_status: 'ready' }
             if (view.kind !== 'local_entity') return { items: [], next_cursor: null }
+            if (view.scope === 'artist' && view.id === homonym.external_id) return {
+              catalog_entity: homonym, items: [wrap(foreign)], cached, next_cursor: null, snapshot_status: 'ready',
+            }
             if (view.scope === 'artist') return {
               catalog_entity: artist,
               items: args?.cursor ? [wrap(other), { kind: 'recording', recording: known }] : [wrap(album), wrap(track)],
@@ -69,9 +74,13 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await page.locator('#auth-password').press('Enter')
   await page.locator('#catalog-query').fill('Fixture Artist')
   await page.locator('#catalog-query').press('Enter')
-  await page.getByRole('button', { name: 'Fixture Artist', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Fixture Artist …AAAAAAA[12] · Local catalog/ })).toHaveCount(2)
+  await page.screenshot({ path: test.info().outputPath('same-name-artists-dark.png') })
+  await page.getByRole('button', { name: /Fixture Artist …AAAAAAA1 · Local catalog/ }).click()
   await expect(page.locator('#workspace-heading')).toHaveText('Fixture Artist')
-  await expect(page.getByText(/not a complete discography/)).toBeVisible()
+  await expect(page.getByText(/not a complete discography/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Check metadata online' })).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('local-artist-dark.png') })
   await expect(page.getByRole('button', { name: /Same Edition/ })).toHaveCount(1)
   await page.locator('#catalog-more').click()
   await expect(page.getByText('Second Track', { exact: true })).toBeVisible()
@@ -79,14 +88,14 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await expect(page.getByRole('button', { name: /Same Edition/ })).toHaveCount(2)
   await page.getByRole('button', { name: /Same Edition/ }).first().click()
   await expect(page.locator('#workspace-heading')).toHaveText('Same Edition')
-  await expect(page.getByText(/Official track and disc numbers are unknown/)).toBeVisible()
+  await expect(page.getByText(/Official track and disc numbers are unknown/)).toHaveCount(0)
   await expect(page.getByText('2020', { exact: true })).toBeVisible()
   await expect(page.getByText('Second Track', { exact: true })).toHaveCount(0)
   const row = page.locator('[data-catalog-seed-track]')
   await expect(row.getByText('—', { exact: true }).first()).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.screenshot({ path: test.info().outputPath('local-album-dark.png') })
-  expect(calls.filter(call => call.command === 'metadata_search' || call.command === 'discover_catalog')).toEqual([])
+  expect(calls.filter(call => ['metadata_search', 'discover_catalog', 'catalog_discovery'].includes(call.command))).toEqual([])
 
   await row.getByRole('button', { name: 'Track details: Fixture Track' }).click()
   await expect(page.locator('#workspace-heading')).toHaveText('Fixture Track')
@@ -100,7 +109,10 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false)
   const beforeOffline = calls.length
   await page.getByRole('button', { name: 'Same Edition', exact: true }).click()
-  await expect(page.getByText('Showing the local copy.')).toBeVisible()
+  await expect(page.locator('#workspace-heading')).toHaveText('Same Edition')
+  await expect(row.getByText('Fixture Track', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Official track and disc numbers are unknown/)).toHaveCount(0)
+  await expect(page.getByText('Showing the local copy.')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Check metadata online' })).toHaveCount(0)
   expect(calls.slice(beforeOffline).filter(call => call.command === 'catalog_page').map(call => call.args?.localOnly)).toEqual([true])
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
@@ -123,4 +135,19 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await expect.poll(() => calls.find(call => call.command === 'set_liked')?.args)
     .toMatchObject({ recordingId: 'b6f128db-af80-46c9-b3c1-8c72dd31bb32', active: true })
   expect(calls.filter(call => call.command === 'resolve_local_recording').map(call => call.args?.intent)).toEqual(['playlist', 'like'])
+  const prior = calls.length
+  await page.locator('#catalog-query').fill('https://open.spotify.com/artist/AAAAAAAAAAAAAAAAAAAAA2?si=fixture')
+  await page.locator('#catalog-query').press('Enter')
+  await expect(page.getByText('Unrelated release track', { exact: true })).toBeVisible()
+  await expect(page.getByText('Fixture Track', { exact: true })).toHaveCount(0)
+  // A delayed refresh of the previous track after the like is unrelated to this navigation.
+  const artistReads = calls.slice(prior).filter(call => call.command === 'catalog_page').map(call => call.args?.view)
+    .filter((view) => {
+      const target = view as { kind?: string; scope?: string } | undefined
+      return target?.kind === 'search' || target?.scope === 'artist'
+    })
+  expect(artistReads.length).toBeGreaterThan(0)
+  for (const view of artistReads) expect(view).toEqual({ kind: 'local_entity', scope: 'artist', id: 'AAAAAAAAAAAAAAAAAAAAA2' })
+  expect(calls.slice(prior).some(call => ['metadata_search', 'discover_catalog', 'catalog_discovery'].includes(call.command))).toBe(false)
+
 })
