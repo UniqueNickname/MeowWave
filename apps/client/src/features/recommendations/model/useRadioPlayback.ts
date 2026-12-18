@@ -1,5 +1,6 @@
 import type { ContextItem, usePlaybackContext } from '../../../entities/playback-queue'
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
+import type { RadioPreviewSelection } from './useRadioPreview'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { playbackTrackKey } from '../../../entities/playback-queue'
 import { collectionListeningContext } from '../../../shared/platform/audio'
@@ -178,7 +179,7 @@ export function useRadioPlayback(
     return false
   }
 
-  async function start(kind: SessionSeed, id: string, title?: string, refresh?: boolean, prepare?: () => Promise<string>) {
+  async function start(kind: SessionSeed, id: string, title?: string, refresh?: boolean, prepare?: () => Promise<string>, preview?: RadioPreviewSelection) {
     stop()
     launch.value = { kind, id, title, prepare }
     status.value = 'starting'
@@ -190,17 +191,17 @@ export function useRadioPlayback(
         if (token !== generation || previous !== revision.value) return
         launch.value = { kind, id, title }
       }
-      if (kind === 'discovery_artist') {
+      if (kind === 'discovery_artist' && !preview) {
         id = await prepareDiscoveryRadioArtist(id)
         if (token !== generation || previous !== revision.value) return
         kind = 'artist'
       }
       const operation = crypto.randomUUID()
-      const batch = kind === 'wave'
+      const batch = preview?.batch ?? (kind === 'wave'
         ? await startRecommendationWave(operation)
         : refresh
-        ? await startRecommendationRadio(kind, id, operation, true)
-        : await startRecommendationRadio(kind, id, operation)
+        ? await startRecommendationRadio(kind === 'discovery_artist' ? 'artist' : kind, id, operation, true)
+        : await startRecommendationRadio(kind === 'discovery_artist' ? 'artist' : kind, id, operation))
       if (token !== generation || previous !== revision.value) return
       fixed.value = batch.snapshot_revision !== undefined
       exhausted.value = kind !== 'wave' || batch.state === 'exhausted'
@@ -208,12 +209,15 @@ export function useRadioPlayback(
         if (track.kind !== 'catalog' || !fixed.value) return track
         return {
           ...track, deferSourceSearch: true,
-          ...(batch.cached ? { localOnly: true, searchUnregistered: false } : {}),
+          ...(batch.cached || preview?.available ? { localOnly: true, searchUnregistered: false } : {}),
         }
       })
       const listeningContext = kind === 'wave' ? collectionListeningContext('wave', batch.id) : collectionListeningContext('radio', batch.station_id)
       const entries = listeningContext ? tracks.map(track => ({ ...track, listeningContext })) : tracks
-      const first = entries.length ? playback.begin(entries, 0) : undefined
+      const eligible = entries.flatMap((track, index) => !preview?.available
+        || (track.kind === 'catalog' && preview.available.has(track.recording.id)) ? [index] : [])
+      const index = preview?.index ?? eligible[preview?.shuffled ? Math.floor(Math.random() * eligible.length) : 0]
+      const first = index !== undefined && eligible.includes(index) ? playback.begin(entries, index) : undefined
       if (batch.snapshot_revision !== undefined) {
         fixedView.value = {
           rows: [...context.value].slice(0, entries.length),
@@ -228,7 +232,8 @@ export function useRadioPlayback(
         status.value = 'ended'
         return
       }
-      if (sequence.shuffle.value) sequence.toggleShuffle()
+      if (sequence.shuffle.value !== Boolean(preview?.shuffled)) sequence.toggleShuffle()
+      if (preview?.available) skipped.value = new Set(context.value.filter((_, i) => !eligible.includes(i)).map(row => row.id))
       sequence.repeat.value = 'off'
       station.value = { id: batch.id, stationId: batch.station_id, revision: batch.revision, context: revision.value, wave: kind === 'wave' }
       status.value = 'ready'

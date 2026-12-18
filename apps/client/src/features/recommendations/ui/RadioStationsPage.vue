@@ -47,7 +47,8 @@ void load(true)
     <UiMediaGrid :title="t('recommendationStations')" :count="visibleStations.length">
       <RadioStationCard
         v-for="station in visibleStations" :key="station.id" :station="station" :enabled="cached ? Boolean(props.offlineEnabled && station.offline_playable) : props.enabled"
-        @play="$emit('open', station.seed_kind, station.seed_id, station.title, true)"
+        separate-open @open="$emit('open', station.seed_kind, station.seed_id, station.title)"
+        @play="$emit('open', station.seed_kind, station.seed_id, station.title, false)"
       />
       <UiSkeleton v-if="loading && !visibleStations.length" shape="square" />
     </UiMediaGrid>

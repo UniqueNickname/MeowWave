@@ -210,7 +210,7 @@ onUnmounted(() => {
           <component :is="{ open: FolderOpen, up: ChevronUp, down: ChevronDown, remove: X }[action.kind]" :size="20" aria-hidden="true" /> {{ action.label }}
         </button>
         <button v-if="!localOnly && radioEnabled && (recordingId || track)" type="button" role="menuitem" :disabled="busy" @click="radio">
-          <Radio :size="20" aria-hidden="true" /> {{ t('recommendationStartRadio') }}
+          <Radio :size="20" aria-hidden="true" /> {{ t('recommendationOpenRadio') }}
         </button>
         <button v-if="!localOnly && radioEnabled && recordingId" type="button" role="menuitem" :disabled="busy" @click="$emit('lessLike', recordingId)">
           <ThumbsDown :size="20" aria-hidden="true" /> {{ t('recommendationLessLike') }}
