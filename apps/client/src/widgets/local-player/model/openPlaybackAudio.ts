@@ -1,6 +1,6 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AudioSnapshot, ExternalTrack, PlaybackTransport } from '../../../shared/platform'
-import { resolveDiscoveryTrack } from '../../../features/discover-music'
+import { readDiscoverySourceOrder, resolveOrderedDiscoveryTrack } from '../../../features/discover-music'
 
 export type PlaybackPhase = 'searching' | 'opening'
 
@@ -33,6 +33,7 @@ export async function openPlaybackAudio(
   if (!current()) return null
   if (entry.kind === 'catalog') {
     phase('opening')
+    if (entry.localOnly) return transport.openManaged(entry.recording.id, generation, entry.listeningContext)
     const unlisten = await Promise.resolve().then(() => transport.observeResolution((nativeGeneration, nativePhase) => {
       if (current() && nativeGeneration === generation) phase(nativePhase)
     })).catch(() => undefined)
@@ -82,7 +83,9 @@ export async function openPlaybackAudio(
       if (current() && !snapshot) phase('searching')
     }
   }
-  if (options.preparedSource && await accept(options.preparedSource).catch(() => false)) return snapshot
+  const order = await readDiscoverySourceOrder('playback', transport.sources)
+  if (options.preparedSource && order[0]?.allows(options.preparedSource.provider)
+    && await accept(options.preparedSource).catch(() => false)) return snapshot
   if (!current()) return null
   async function acceptPreview(candidate: ExternalTrack) {
     if (!current() || candidate.duration_ms == null || entry.kind !== 'discovery') return false
@@ -99,8 +102,8 @@ export async function openPlaybackAudio(
       if (current() && !snapshot) phase('searching')
     }
   }
-  const success = await resolveDiscoveryTrack(
-    entry.track, accept, current, generation, () => { if (current()) phase('searching') }, undefined, acceptPreview, transport.sources,
+  const success = await resolveOrderedDiscoveryTrack(
+    order, entry.track, accept, current, generation, () => { if (current()) phase('searching') }, undefined, acceptPreview, transport.sources,
   )
   return success ? snapshot : null
 }

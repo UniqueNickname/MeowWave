@@ -122,6 +122,34 @@ pub(super) async fn import_release(
         .into_response())
 }
 
+/// Queue a bounded refresh without calling a provider in the HTTP request.
+pub(super) async fn refresh_recording(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(id) = path.map_err(|_| AuthFailure::Validation)?;
+    charge_import(&catalog, source, &headers).await?;
+    if catalog.metadata.is_none() {
+        return Err(AuthFailure::Unavailable);
+    }
+    let now = crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?;
+    let mut db = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    require_active(&mut *db, &headers).await?;
+    let track = super::resolve_track(&mut db, &id.to_string())
+        .await?
+        .ok_or(AuthFailure::TrackNotFound)?;
+    let state = super::enrichment::request(&mut db, &track.id.to_string(), now).await?;
+    db.commit().await?;
+    Ok((
+        axum::http::StatusCode::ACCEPTED,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(state),
+    )
+        .into_response())
+}
+
 /// External catalog candidates are not canonical records and carry no audio URLs.
 pub(super) async fn discover(
     ConnectInfo(source): ConnectInfo<SocketAddr>,

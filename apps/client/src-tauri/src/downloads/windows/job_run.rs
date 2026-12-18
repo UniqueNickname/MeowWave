@@ -1,4 +1,4 @@
-use super::{lock, running, Arc, AudioError, Job, LocalAudioProfile, Path, Phase};
+use super::{lock, running, Arc, AudioError, DownloadAttempt, Job, LocalAudioProfile, Path, Phase};
 
 // The durable queue stays pending if a profile switch drops the future.
 // Its in-memory transfer must still stop and release the active slot.
@@ -29,6 +29,21 @@ impl Job {
             return Err(AudioError::DownloadCanceled);
         }
         state.phase = phase;
+        Ok(())
+    }
+
+    pub(super) fn attempt(
+        &self,
+        phase: Phase,
+        attempt: Option<DownloadAttempt>,
+    ) -> Result<(), AudioError> {
+        let mut state = lock(&self.state)?;
+        if state.phase == Phase::Canceled {
+            return Err(AudioError::DownloadCanceled);
+        }
+        state.phase = phase;
+        state.attempt = attempt;
+        state.bytes = 0;
         Ok(())
     }
 
@@ -87,6 +102,7 @@ mod tests {
     #[test]
     fn dropping_a_run_cancels_producer_without_forgetting_the_active_lease() {
         let job = Arc::new(Job {
+            statistics_id: uuid::Uuid::new_v4(),
             scope: super::super::ProfileScope {
                 path: "local-test.sqlite".into(),
                 device: uuid::Uuid::new_v4(),
@@ -96,6 +112,7 @@ mod tests {
                 phase: Phase::Downloading,
                 bytes: 0,
                 error: None,
+                attempt: None,
             }),
             byte_budget: 100,
             automatic: false,
