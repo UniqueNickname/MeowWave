@@ -30,9 +30,11 @@ export function useRecommendationHome(
   watch(scope, (identity, _, onCleanup) => {
     let active = true
     let refresh: ReturnType<typeof setInterval> | undefined
+    let stopActivation: (() => void) | undefined
     onCleanup(() => {
       active = false
       clearInterval(refresh)
+      stopActivation?.()
     })
     daily.value = undefined
     weekly.value = undefined
@@ -63,7 +65,7 @@ export function useRecommendationHome(
           (id, home, cursor) => readRecommendationItems(id, home, cursor, cacheOnly))
         if (!active || !snapshot) return
         const published = snapshot.collection ?? current
-        if (daily.value?.id === published.id && daily.value.published_at > published.published_at) return
+        if (daily.value && new Date(daily.value.published_at).getTime() > new Date(published.published_at).getTime()) return
         daily.value = published
         mix.value = snapshot.items
         mixCached.value = snapshot.cached
@@ -131,6 +133,9 @@ export function useRecommendationHome(
       prime(cache => shelves('forgotten', cache)),
     ]).then(() => {
       if (active) loading.value = false
+    })
+    stopActivation = watch(canRefresh, (foreground) => {
+      if (foreground && active && !loading.value) void collection('daily_mix').catch(() => undefined)
     })
     let refreshing = false
     refresh = setInterval(async () => {

@@ -1586,6 +1586,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/recommendation-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Текущие и недавние ручные пересборки своего профиля */
+        get: operations["listRecommendationJobs"];
+        put?: never;
+        /** Поместить пересборку своего профиля в общую очередь */
+        post: operations["enqueueRecommendationJobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отменить ручную пересборку до публикации */
+        post: operations["cancelRecommendationJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Повторить неудачную или отменённую задачу своего профиля */
+        post: operations["retryRecommendationJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/recommendation-settings": {
         parameters: {
             query?: never;
@@ -3509,6 +3561,49 @@ export interface components {
             /** Format: date-time */
             next_attempt_at: string;
             error_code?: string;
+        };
+        RecommendationJobInput: {
+            /** @enum {string} */
+            target: "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten" | "radio_station" | "all_radio" | "all_periodic";
+            /**
+             * Format: uuid
+             * @description Обязателен только для radio_station.
+             */
+            station_id?: string;
+            /** @description Обязательное true для all_radio и all_periodic. */
+            confirm_bulk?: boolean;
+        };
+        RecommendationJob: {
+            id: string;
+            kind: string;
+            scope: string;
+            slot: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "retry" | "succeeded" | "failed" | "superseded" | "cancelling" | "cancelled";
+            attempt: number;
+            /** Format: date-time */
+            next_attempt_at: string;
+            revision: number;
+            pending_rerun: boolean;
+            /** Format: date-time */
+            enqueued_at?: string;
+            /** Format: date-time */
+            last_started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            error_code?: string;
+            /**
+             * Format: uuid
+             * @description Опубликованный результат именно этого успешного запуска для Микса дня или Новинок недели.
+             */
+            collection_id?: string;
+            progress?: {
+                finished: number;
+                dispatched: number;
+            };
+        };
+        RecommendationJobList: {
+            items: components["schemas"]["RecommendationJob"][];
         };
         JobInput: {
             /** @enum {string} */
@@ -7046,6 +7141,115 @@ export interface operations {
             409: components["responses"]["Error409"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
+        };
+    };
+    listRecommendationJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Только администратор. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationJobList"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+        };
+    };
+    enqueueRecommendationJobs: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationJobInput"];
+            };
+        };
+        responses: {
+            /** @description Поставлено в очередь или объединено с текущей задачей. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationJobList"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+        };
+    };
+    cancelRecommendationJob: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Задача отменена или ожидает окончания текущей попытки. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationJob"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+        };
+    };
+    retryRecommendationJob: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Новая попытка ждёт в общей очереди. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationJob"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
         };
     };
     readRecommendationSettings: {

@@ -25,7 +25,7 @@ mod responses;
 mod selection;
 pub(crate) mod settings;
 mod slots;
-mod snapshot_retry;
+pub(crate) mod snapshot_retry;
 mod streams;
 
 pub(crate) use pipeline::{Candidate, CONFIG_VERSION};
@@ -36,7 +36,9 @@ use streams::{next_batch, start_stream};
 
 #[cfg(test)]
 pub(crate) use collections::ensure_runs;
-pub(crate) use collections::{ensure_scheduled_runs, read_collection_metadata};
+pub(crate) use collections::{
+    ensure_scheduled_runs, prepare_scheduled_standard, read_collection_metadata,
+};
 pub(crate) use models::{CollectionKind, SeedKind};
 #[cfg(test)]
 pub(crate) use radio::refresh_radio_seeds;

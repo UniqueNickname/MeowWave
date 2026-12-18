@@ -116,3 +116,104 @@ async fn manual_revision_preserves_original_items_and_fences_stale_workers() {
         0
     );
 }
+
+#[tokio::test]
+async fn manual_mix_publishes_once_despite_concurrent_catalog_writes() {
+    standard_generation(false, false).await;
+}
+
+#[tokio::test]
+async fn manual_mix_does_not_publish_after_cancellation_during_calculation() {
+    standard_generation(true, false).await;
+}
+
+#[tokio::test]
+async fn manual_mix_rejects_newly_excluded_selected_artist() {
+    standard_generation(false, true).await;
+}
+
+async fn standard_generation(cancel: bool, exclude: bool) {
+    let temp = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&temp.path().join("manual-race.sqlite"))
+        .await
+        .unwrap();
+    let now = clock().unwrap();
+    add_user(&db, "alice").await;
+    sqlx::raw_sql(
+        "INSERT INTO recordings(id,title,sort_key,duration_ms,version_kind,added_at,revision)
+         VALUES ('track','Fixture track','fixture track',180000,'master',0,1);
+         INSERT INTO artists(id,name,sort_key,created_at) VALUES ('artist','Fixture artist','fixture artist',0);
+         INSERT INTO recording_credits(recording_id,position,artist_id,role)
+         VALUES ('track',1,'artist','credited');
+         INSERT INTO likes (user_id,entity_id,active,version,changed_at)
+         VALUES ('alice','track',1,1,0);",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let slot = {
+        let mut conn = db.acquire().await.unwrap();
+        current_slots(&mut conn, now).await.unwrap().daily
+    };
+    add_job(&db, "daily_mix", "alice", &slot).await;
+    sqlx::query("UPDATE jobs SET manual_priority=1,generation_revision=2,next_attempt_at=0 WHERE kind='daily_mix'")
+        .execute(&db).await.unwrap();
+    let job = queue::claim(&db, now).await.unwrap().unwrap();
+    let writer = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with((*db.connect_options()).clone())
+        .await
+        .unwrap();
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let result = recommendations::process_collection_at(&db, &job, &|| Ok(now), async || {
+        calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // A separate connection updates data on every read attempt. Retrying
+        // the deferred writer would hit SQLITE_BUSY_SNAPSHOT every time.
+        sqlx::query("UPDATE recordings SET revision=revision+1 WHERE id='track'")
+            .execute(&writer)
+            .await
+            .unwrap();
+        if exclude {
+            sqlx::query("INSERT INTO disliked_artists VALUES ('alice','artist')")
+                .execute(&writer)
+                .await
+                .unwrap();
+        }
+        if cancel {
+            sqlx::query("UPDATE jobs SET cancellation_requested_at=? WHERE id=?")
+                .bind(now)
+                .bind(&job.id)
+                .execute(&writer)
+                .await
+                .unwrap();
+        }
+    })
+    .await;
+    if exclude {
+        assert!(matches!(
+            result,
+            Err(crate::auth::AuthFailure::SyncConflict)
+        ));
+    } else {
+        result.unwrap();
+    }
+    assert_eq!(
+        calls.into_inner(),
+        1,
+        "the read phase must not be repeated after a concurrent writer"
+    );
+    if cancel {
+        assert!(queue::finish_cancellation(&db, &job, now).await.unwrap());
+        let result = super::fixtures::job_status(&db, "daily_mix").await;
+        assert_eq!(result, ("superseded".into(), Some("JOB_CANCELLED".into())));
+    } else if !exclude {
+        assert_eq!(
+            super::fixtures::job_status(&db, "daily_mix").await,
+            ("succeeded".into(), None)
+        );
+    }
+    let revisions: Vec<i64> = sqlx::query_scalar(
+        "SELECT generation_revision FROM recommendation_runs WHERE user_id='alice' AND kind='daily_mix'",
+    ).fetch_all(&db).await.unwrap();
+    assert_eq!(revisions, if cancel || exclude { vec![] } else { vec![2] });
+}

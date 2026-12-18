@@ -18,7 +18,8 @@ export { checkMusicSource, type ExternalPublication, type ExternalTrack, lookupM
 export { nativePlaybackSources, type PlaybackSources } from "./playbackSources"
 export { createPlaylist, deletePlaylist, editPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
 export {
-  readRecommendationSettings, type RecommendationGenerationPolicy, type RecommendationRule,
+  changeRecommendationJob, enqueueRecommendationJobs, readRecommendationJobs, readRecommendationSettings,
+  type RecommendationGenerationPolicy, type RecommendationJob, type RecommendationJobInput, type RecommendationRule,
   type RecommendationSettings, type RecommendationSettingsChange, saveRecommendationSettings,
 } from './recommendation-admin'
 export { createPlatformAdapter, getNativeRuntime, type PlatformAdapter, type PlatformCapabilities, platformCapabilities, providePlatformAdapter, type RuntimeInfo, usePlatformAdapter, usePlatformCapabilities } from './runtime'

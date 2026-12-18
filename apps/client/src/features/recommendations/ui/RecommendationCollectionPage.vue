@@ -13,7 +13,7 @@ import { saveRecommendationPlaylist } from '../../../shared/platform/recommendat
 import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiIconButton, UiMediaGrid, UiModal, UiSkeleton } from '../../../shared/ui'
 import { acousticPresentation } from '../model/acousticPresentation'
 import { readCollectionSnapshot, weeklyRecordings } from '../model/collectionSnapshot'
-import { mixArtists, mixCounts } from '../model/dailyMixSummary'
+import { dailyMixWeekday, mixArtists, mixCounts } from '../model/dailyMixSummary'
 import { thematicArtwork } from '../model/thematicArtwork'
 import { collectionArtworkKey, specializedTitleKey, thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
@@ -72,10 +72,8 @@ const title = computed(() => specialized.value ? t(specialized.value) : props.ki
 const heading = computed(() => {
   const collection = snapshot.value?.collection
   if (props.kind !== 'daily_mix' || !collection) return title.value
-  const day = new Date(`${collection.slot}T00:00:00Z`)
-  return Number.isNaN(day.getTime()) ? title.value : t('recommendationMixDay', {
-    day: day.toLocaleDateString(locale.value, { weekday: 'long', timeZone: 'UTC' }),
-  })
+  const day = dailyMixWeekday(collection, locale.value)
+  return day ? t('recommendationMixDay', { day }) : title.value
 })
 const recordings = computed(() => recommendationTracks(snapshot.value?.items ?? []).flatMap(track => track.kind === 'catalog' ? [track.recording] : []))
 const releases = computed(() => weeklyReleaseCards(snapshot.value?.items ?? []))

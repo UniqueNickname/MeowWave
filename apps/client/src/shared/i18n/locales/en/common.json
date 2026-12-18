@@ -1193,6 +1193,52 @@
       "AUTH_REQUIRED": "Profile unavailable"
     }
   },
+  "recManual": {
+    "title": "Manual generation",
+    "help": "Rebuild recommendations for your profile without changing the schedule or your current queue.",
+    "selection": "What to rebuild",
+    "station": "Station",
+    "untitled": "Untitled station",
+    "enqueue": "Queue rebuild",
+    "noStations": "There are no saved stations.",
+    "error": "Could not complete the request. Try again.",
+    "empty": "No manual jobs yet.",
+    "queuedAt": "Queued: {time}.",
+    "startedAt": "Started: {time}.",
+    "finishedAt": "Finished: {time}.",
+    "radioProgress": "Stations finished: {finished} of {dispatched} queued.",
+    "retryAt": "Next attempt: {time}.",
+    "pendingRerun": "Another generation is queued after this attempt.",
+    "busyDatabase": "The library was being updated during generation.",
+    "generationTimeout": "Generation did not finish within the time limit.",
+    "noNewSnapshot": "No new collection was generated. The previous one was kept.",
+    "openCollection": "Open collection",
+    "failedAttempt": "The last attempt did not finish.",
+    "cancelJob": "Cancel job",
+    "confirm": "Confirm bulk rebuild",
+    "confirmBody": "Jobs share the existing worker limit. The last published recommendations stay available.",
+    "target": {
+      "daily_mix": "Daily mix",
+      "weekly_releases": "New this week",
+      "thematic": "Thematic collections",
+      "acoustic": "Sound-based mixes",
+      "discovery": "Discoveries",
+      "forgotten": "Forgotten favourites",
+      "radio_station": "Selected radio station",
+      "all_radio": "All radio stations",
+      "all_periodic": "All scheduled collections"
+    },
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "retry": "Waiting to retry",
+      "succeeded": "Finished",
+      "failed": "Failed",
+      "superseded": "Superseded",
+      "cancelling": "Cancelling",
+      "cancelled": "Cancelled"
+    }
+  },
   "recAdmin": {
     "cancel": "Cancel",
     "title": "Recommendations",

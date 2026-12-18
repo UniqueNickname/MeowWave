@@ -1,6 +1,8 @@
 //! Bounded admission of the latest calendar slot; no backlog per missed date.
 use sqlx::{SqliteConnection, SqlitePool};
 
+use crate::auth::AuthFailure;
+
 use super::calendar::{mechanism, Calendar};
 use super::queue;
 
@@ -54,6 +56,7 @@ async fn coalesce(
          WHERE kind=?1 AND (slot<>?2 OR (NOT ?4 AND manual_priority=0))
            AND id IN (SELECT id FROM jobs WHERE kind=?1
              AND (slot<>?2 OR (NOT ?4 AND manual_priority=0))
+             AND cancellation_requested_at IS NULL
              AND (status IN ('queued','retry') OR (status='running' AND lease_until<=?3))
              ORDER BY next_attempt_at,id LIMIT 128)",
     )
@@ -153,9 +156,21 @@ async fn batch(
             super::recommendations::process_at(database, &job, now),
         )
         .await;
-        if !matches!(result, Ok(Ok(()))) {
-            queue::retry(database, &job, now()?, queue::SNAPSHOT_ERROR).await?;
+        if queue::finish_cancellation(database, &job, now()?).await? {
+            continue;
         }
+        let code = match result {
+            Ok(Ok(())) => continue,
+            Ok(Err(AuthFailure::DatabaseSnapshotBusy)) => "SNAPSHOT_DB_BUSY",
+            Err(_) => "SNAPSHOT_TIMEOUT",
+            Ok(Err(_)) => queue::SNAPSHOT_ERROR,
+        };
+        // Report only a stable category; no user information, SQL or paths.
+        eprintln!(
+            "{}",
+            serde_json::json!({"event":"recommendation_attempt_failed","code":code})
+        );
+        queue::retry(database, &job, now()?, code).await?;
     }
     Ok(())
 }

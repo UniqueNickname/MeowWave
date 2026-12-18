@@ -31,7 +31,7 @@ const CLAIM_SNAPSHOTS: &str =
      WHERE id=(
        SELECT j.id FROM jobs j JOIN users u ON u.id=j.scope CROSS JOIN recommendation_dispatch d
        WHERE j.kind IN ('daily_mix','weekly_releases','thematic','acoustic','discovery','forgotten','radio_seeds','radio_recording','radio_artist','radio_snapshots')
-         AND u.status='active' AND d.available_at<=?1
+         AND u.status='active' AND d.available_at<=?1 AND j.cancellation_requested_at IS NULL
          AND NOT EXISTS (SELECT 1 FROM jobs prep WHERE prep.kind='recommendation_prepare'
                          AND prep.status='running' AND prep.lease_until>?1)
          AND (SELECT count(*) FROM jobs live WHERE live.status='running' AND live.lease_until>?1
@@ -70,6 +70,15 @@ const CLAIM_GLOBAL: &str =
 
 pub(super) async fn claim(database: &SqlitePool, now: i64) -> Result<Option<Claimed>, sqlx::Error> {
     let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
+    // An abandoned cancellation must not become runnable after the lease expires.
+    sqlx::query(
+        "UPDATE jobs SET status='superseded',finished_at=?1,lease_until=NULL,
+                         error_code='JOB_CANCELLED',pending_rerun=0
+         WHERE status='running' AND cancellation_requested_at IS NOT NULL AND lease_until<=?1",
+    )
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
     let job: Option<Claimed> = sqlx::query_as(CLAIM_SNAPSHOTS)
         .bind(now)
         .bind(now + LEASE_MS)
@@ -149,7 +158,8 @@ pub(super) async fn retry(
     let updated = sqlx::query(
         "UPDATE jobs SET status = 'retry', lease_until = NULL, error_code = ?5, finished_at=?3,
            next_attempt_at = ?4 + abs(random() % (?6 / 10 + 1))
-         WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3",
+         WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3
+           AND cancellation_requested_at IS NULL",
     )
     .bind(&job.id)
     .bind(job.fence)
@@ -174,7 +184,8 @@ pub(super) async fn owns_lease(
 ) -> Result<bool, sqlx::Error> {
     let owns: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM jobs
-         WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3)",
+         WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3
+           AND cancellation_requested_at IS NULL)",
     )
     .bind(&job.id)
     .bind(job.fence)
@@ -231,6 +242,30 @@ pub(super) async fn complete(
         release_budget(transaction, job, now).await?;
     }
     Ok(())
+}
+
+pub(super) async fn finish_cancellation(
+    database: &SqlitePool,
+    job: &Claimed,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
+    let result = sqlx::query(
+        "UPDATE jobs SET status='superseded',error_code='JOB_CANCELLED',finished_at=?3,
+                         lease_until=NULL,pending_rerun=0
+         WHERE id=?1 AND fence=?2 AND status='running' AND cancellation_requested_at IS NOT NULL",
+    )
+    .bind(&job.id)
+    .bind(job.fence)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    let cancelled = result.rows_affected() > 0;
+    if cancelled {
+        release_budget(&mut tx, job, now).await?;
+    }
+    tx.commit().await?;
+    Ok(cancelled)
 }
 
 pub(super) async fn continue_at(

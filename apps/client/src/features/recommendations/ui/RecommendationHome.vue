@@ -39,6 +39,7 @@ const emit = defineEmits<{
   playlist: [playlist: Playlist]
   history: [view: ListeningCollectionView]
   collection: [collection: RecommendationCollection]
+  daily: [cachedId: string]
   allRadio: []
   wave: []
   open: [destination: CatalogView]
@@ -89,7 +90,7 @@ function canPlayTheme(theme: ThematicCollection) {
     </div>
     <section v-if="visible && native && (loading || daily)" :class="$style.mix" :aria-busy="loading">
       <UiSkeleton v-if="loading && !daily" />
-      <DailyMixCard v-else-if="daily" :collection="daily" :tracks="recordings" @open="$emit('collection', daily)" />
+      <DailyMixCard v-else-if="daily" :collection="daily" :tracks="recordings" @open="$emit('daily', daily.id)" />
     </section>
     <template v-if="visible && native">
       <CollectionHistoryShelf

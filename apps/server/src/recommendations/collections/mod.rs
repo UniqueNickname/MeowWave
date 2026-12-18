@@ -10,14 +10,14 @@ mod weekly;
 use crate::auth::{ActiveAccount, AuthFailure};
 use crate::recommendations::collections::daily::prepare_daily;
 use crate::recommendations::collections::storage::{
-    daily_due, has_run, publication_inputs, publish,
+    daily_due, has_run, publication_inputs, publish, PreparedRun,
 };
 use crate::recommendations::collections::thematic::{current_themes, prepare_thematic, ThemeInput};
 use crate::recommendations::collections::weekly::prepare_weekly;
 use crate::recommendations::config::ThemeOptions;
 use crate::recommendations::models::CollectionKind;
 use crate::recommendations::pipeline;
-use crate::recommendations::slots::current_slots;
+use crate::recommendations::slots::{current_slots, Slots};
 pub(crate) use handlers::{list_collection_items, list_collections, read_collection_metadata};
 pub(crate) use save::{save_collection, save_radio};
 use sqlx::SqliteConnection;
@@ -72,6 +72,75 @@ async fn ensure_runs_with_mode(
             Ok(())
         };
     }
+    let prepared =
+        prepare_standard(transaction, account, kind, slots, now, scheduled, revision).await?;
+    prepared.publish(transaction, user, revision, now).await
+}
+
+struct PreparedPayload {
+    runs: Vec<PreparedRun>,
+    inputs: (i64, serde_json::Value),
+}
+
+pub(crate) struct PreparedStandard {
+    payload: Option<PreparedPayload>,
+    settings_revision: i64,
+}
+
+impl PreparedStandard {
+    pub(crate) async fn publish_detached(
+        self,
+        transaction: &mut SqliteConnection,
+        user: &str,
+        revision: i64,
+        now: i64,
+    ) -> Result<(), AuthFailure> {
+        if let Some(payload) = &self.payload {
+            let (latest, _) = crate::recommendations::settings::read(transaction).await?;
+            if latest != self.settings_revision
+                || !storage::still_eligible(transaction, user, &payload.runs).await?
+            {
+                return Err(AuthFailure::SyncConflict);
+            }
+        }
+        self.publish(transaction, user, revision, now).await
+    }
+
+    async fn publish(
+        self,
+        transaction: &mut SqliteConnection,
+        user: &str,
+        revision: i64,
+        now: i64,
+    ) -> Result<(), AuthFailure> {
+        if let Some(PreparedPayload { runs, inputs }) = self.payload {
+            publish(transaction, user, revision, now, runs, inputs).await?;
+        }
+        Ok(())
+    }
+}
+
+pub(crate) async fn prepare_scheduled_standard(
+    transaction: &mut SqliteConnection,
+    account: &ActiveAccount,
+    kind: CollectionKind,
+    now: i64,
+    revision: i64,
+) -> Result<PreparedStandard, AuthFailure> {
+    let slots = current_slots(transaction, now).await?;
+    prepare_standard(transaction, account, Some(kind), slots, now, true, revision).await
+}
+
+async fn prepare_standard(
+    transaction: &mut SqliteConnection,
+    account: &ActiveAccount,
+    kind: Option<CollectionKind>,
+    slots: Slots,
+    now: i64,
+    scheduled: bool,
+    revision: i64,
+) -> Result<PreparedStandard, AuthFailure> {
+    let user = &account.user_id;
     let daily = slots.daily;
     let weekly = slots.weekly;
     let thematic = slots.thematic;
@@ -99,7 +168,8 @@ async fn ensure_runs_with_mode(
                 scheduled,
             )
             .await?);
-    let (_, overrides) = crate::recommendations::settings::read(transaction).await?;
+    let (settings_revision, overrides) =
+        crate::recommendations::settings::read(transaction).await?;
     let mut theme_options = ThemeOptions::configured();
     if let Some(policy) = overrides {
         theme_options.count = usize::from(policy.thematic_count);
@@ -136,7 +206,10 @@ async fn ensure_runs_with_mode(
         }
     }
     if !need_daily && !need_weekly && missing_templates.is_empty() {
-        return Ok(());
+        return Ok(PreparedStandard {
+            payload: None,
+            settings_revision,
+        });
     }
     // Prepare both pools before publishing anything in this transaction.
     let daily_pool = if need_daily || need_weekly {
@@ -238,11 +311,19 @@ async fn ensure_runs_with_mode(
             }
         }
     }
-    if prepared.is_empty() {
-        return Ok(());
-    }
-    let inputs = publication_inputs(transaction, &prepared).await?;
-    publish(transaction, user, revision, now, prepared, inputs).await
+    let payload = if prepared.is_empty() {
+        None
+    } else {
+        let inputs = publication_inputs(transaction, &prepared).await?;
+        Some(PreparedPayload {
+            runs: prepared,
+            inputs,
+        })
+    };
+    Ok(PreparedStandard {
+        payload,
+        settings_revision,
+    })
 }
 
 #[cfg(test)]

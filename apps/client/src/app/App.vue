@@ -137,7 +137,7 @@ watchSyncEffect(() => applyTheme(theme.value))
         :can-storage="canManageStorage" @open-storage="navigate('storage-settings')"
       />
       <StorageSettingsPage v-else-if="section === 'storage-settings' && canManageStorage" :key="account.id" @expired="session.loadProfile" />
-      <RecommendationSettingsPage v-else-if="section === 'recommendation-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" />
+      <RecommendationSettingsPage v-else-if="section === 'recommendation-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" @open-collection="(kind, id) => router.push({ name: 'recommendation', params: { kind, id } })" />
       <ImportPanel v-else-if="section === 'import' && account.status === 'active'" />
       <AccountPage
         v-else-if="section === 'account'" :account="account" :session="session"

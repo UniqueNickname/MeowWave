@@ -2768,6 +2768,54 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/recommendation-jobs":
+    get:
+      operationId: listRecommendationJobs
+      summary: "Текущие и недавние ручные пересборки своего профиля"
+      security: [{"deviceToken":[]}]
+      responses:
+        "200": {description: "Только администратор.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJobList"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+    post:
+      operationId: enqueueRecommendationJobs
+      summary: "Поместить пересборку своего профиля в общую очередь"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJobInput"}}}
+      responses:
+        "202": {description: "Поставлено в очередь или объединено с текущей задачей.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJobList"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-jobs/{job_id}/cancel":
+    post:
+      operationId: cancelRecommendationJob
+      summary: "Отменить ручную пересборку до публикации"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: job_id, in: path, required: true, schema: {type: string, format: uuid}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "Задача отменена или ожидает окончания текущей попытки.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJob"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-jobs/{job_id}/retry":
+    post:
+      operationId: retryRecommendationJob
+      summary: "Повторить неудачную или отменённую задачу своего профиля"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: job_id, in: path, required: true, schema: {type: string, format: uuid}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "202": {description: "Новая попытка ждёт в общей очереди.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJob"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
   "/v1/admin/recommendation-settings":
     get:
       operationId: readRecommendationSettings
@@ -5920,6 +5968,38 @@
         "error_code":
           "type": "string"
       "required": ["id","kind","scope","slot","status","attempt","next_attempt_at"]
+    "RecommendationJobInput":
+      type: object
+      additionalProperties: false
+      required: ["target"]
+      properties:
+        target: {type: string, enum: [daily_mix, weekly_releases, thematic, acoustic, discovery, forgotten, radio_station, all_radio, all_periodic]}
+        station_id: {type: string, format: uuid, description: "Обязателен только для radio_station."}
+        confirm_bulk: {type: boolean, description: "Обязательное true для all_radio и all_periodic."}
+    "RecommendationJob":
+      type: object
+      required: [id, kind, scope, slot, status, attempt, next_attempt_at, revision, pending_rerun]
+      properties:
+        id: {type: string}
+        kind: {type: string}
+        scope: {type: string}
+        slot: {type: string}
+        status: {type: string, enum: [queued, running, retry, succeeded, failed, superseded, cancelling, cancelled]}
+        attempt: {type: integer}
+        next_attempt_at: {type: string, format: date-time}
+        revision: {type: integer}
+        pending_rerun: {type: boolean}
+        enqueued_at: {type: string, format: date-time}
+        last_started_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time}
+        error_code: {type: string}
+        collection_id: {type: string, format: uuid, description: "Опубликованный результат именно этого успешного запуска для Микса дня или Новинок недели."}
+        progress: {type: object, required: [finished, dispatched], properties: {finished: {type: integer}, dispatched: {type: integer}}}
+    "RecommendationJobList":
+      type: object
+      required: ["items"]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/RecommendationJob"}}
     "JobInput":
       "type": "object"
       "additionalProperties": false
