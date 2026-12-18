@@ -60,7 +60,7 @@ pub(crate) async fn list_radios(
                         ORDER BY observed_at DESC LIMIT 1)
                 END AS artwork_url
          FROM radio_stations s
-         WHERE user_id = ? AND (updated_at, id) < (?, ?)
+         WHERE user_id = ? AND (source <> 'daily' OR daily_visible=1) AND (updated_at, id) < (?, ?)
          ORDER BY updated_at DESC, id DESC LIMIT ?",
     )
     .bind(&account.user_id)

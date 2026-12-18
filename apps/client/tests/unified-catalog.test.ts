@@ -133,3 +133,36 @@ it('merges all catalog result categories across pages without losing pagination 
   expect(merged.partial).toBe(true)
   expect(merged.next_offset).toBe(50)
 })
+
+it('keeps name-only MusicBrainz releases out of the discography of an identified artist', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const primary = { id: 'identified-artist', name: 'Twin Signal' }
+  const otherCredit = [{ name: 'TWIN SIGNAL', artist: { id: 'other-artist-id', name: 'TWIN SIGNAL' } }]
+  const foreign = {
+    ...original, title: 'Unrelated song',
+    'artist-credit': otherCredit,
+    releases: [{ ...release, title: 'Unrelated single', 'artist-credit': otherCredit }],
+  }
+  const owned = { id: 'owned-release', title: 'Confirmed single', artists: [primary], type: 'single' }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'catalog_page') {
+      const view = (args as { view: { kind: string; id?: string } }).view
+      const items = view.kind === 'search' ? [{ kind: 'artist', artist: primary }]
+        : view.id === primary.id ? [{ kind: 'release', release: owned }] : []
+      return { items, next_cursor: null, snapshot_status: 'ready' }
+    }
+    if (command === 'metadata_search') return { data: { recordings: [foreign], count: 1 }, stale: false }
+    return fallback(command, args)
+  })
+  await signIn()
+  enter('#catalog-query', primary.name)
+  submit('#catalog-search')
+  await vi.waitFor(() => {
+    const card = [...mount.querySelectorAll('button')].find(button => button.textContent?.trim() === primary.name)
+    expect(card).toBeDefined()
+    card!.click()
+  })
+  await vi.waitFor(() => expect(mount.textContent).toContain(owned.title))
+  expect(mount.textContent).not.toContain('Unrelated single')
+  expect(invoke).not.toHaveBeenCalledWith('metadata_search', expect.anything())
+})

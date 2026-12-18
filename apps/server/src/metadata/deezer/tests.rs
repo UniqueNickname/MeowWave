@@ -49,6 +49,38 @@ fn maps_metadata_without_audio_or_foreign_identifiers() {
 }
 
 #[test]
+fn combines_cover_only_for_the_same_provider_edition() {
+    let cover = "https://cdn-images.dzcdn.net/images/cover/example/250x250.jpg";
+    let fallback = super::mapping::album(
+        &serde_json::json!({"id": 42, "title": "Album", "cover": cover}),
+        None,
+    )
+    .unwrap();
+    let mut row = serde_json::json!({
+        "id": 100, "title": "Song", "duration": 180,
+        "artist": {"id":1, "name":"Artist"},
+        "album": {"id":42, "title":"Album"}
+    });
+    assert_eq!(
+        track(&row, Some(&fallback))
+            .unwrap()
+            .album
+            .unwrap()
+            .artwork
+            .as_deref(),
+        Some(cover)
+    );
+
+    row["album"]["id"] = serde_json::json!(43);
+    assert!(track(&row, Some(&fallback))
+        .unwrap()
+        .album
+        .unwrap()
+        .artwork
+        .is_none());
+}
+
+#[test]
 fn validates_queries_and_provider_ids() {
     let query = DiscoveryQuery {
         q: None,

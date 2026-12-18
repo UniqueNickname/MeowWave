@@ -3,11 +3,11 @@ import type { RecommendationStream } from '../src/shared/platform/recommendation
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, effectScope, h, nextTick, ref } from 'vue'
 import { usePlaybackContext } from '../src/entities/playback-queue'
-import { hasActiveRadioView, RadioPage, useRadioPlayback } from '../src/features/recommendations'
+import { hasActiveRadioView, RadioPage, useRadioPlayback, useRadioPreview } from '../src/features/recommendations'
 import { useRecommendationHome } from '../src/features/recommendations/model/useRecommendationHome'
 import { createAppI18n } from '../src/shared/i18n'
 import { readDiscoveryArtwork } from '../src/shared/platform/discovery'
-import { nextRecommendationRadio, prepareDiscoveryRadioArtist, readRecommendationCollections, readRecommendationItems, readRecommendationStations, startRecommendationRadio } from '../src/shared/platform/recommendations'
+import { nextRecommendationRadio, prepareDiscoveryRadioArtist, readRecommendationCollections, readRecommendationItems, readRecommendationStations, startRecommendationRadio, startRecommendationWave } from '../src/shared/platform/recommendations'
 
 vi.mock('../src/shared/platform/recommendations', () => ({
   nextRecommendationRadio: vi.fn(),
@@ -16,6 +16,7 @@ vi.mock('../src/shared/platform/recommendations', () => ({
   readRecommendationItems: vi.fn(),
   readRecommendationStations: vi.fn(),
   startRecommendationRadio: vi.fn(),
+  startRecommendationWave: vi.fn(),
 }))
 
 vi.mock(import('../src/shared/platform/discovery'), async importOriginal => ({
@@ -51,7 +52,7 @@ function setup(unavailable: string[] = []) {
       playback.sequence.select(item.id)
       return item.track.kind !== 'catalog' || !unavailable.includes(item.track.recording.id)
     })
-    return { playback, radio: useRadioPlayback(playback, play, vi.fn()) }
+    return { playback, play, preview: useRadioPreview(), radio: useRadioPlayback(playback, play, vi.fn()) }
   })!
   const keys = () => model.playback.context.value.map(({ track }) => track.kind === 'catalog' && track.recording.id)
   return { ...model, keys, dispose: () => scope.stop() }
@@ -60,25 +61,127 @@ function setup(unavailable: string[] = []) {
 describe('recommendation radio', () => {
   beforeEach(() => vi.resetAllMocks())
 
-  it('keeps the stable station identity in the initial and refilled playback items', async () => {
-    const stationId = 'a56edc81-c41c-4c7e-a5c5-c28de980176a'
-    vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('stream-one', 1, ['a', 'b', 'c']), station_id: stationId })
-    vi.mocked(nextRecommendationRadio).mockResolvedValue({ ...batch('stream-one', 2, ['d', 'e']), station_id: stationId })
+  it('loads another station without touching current radio, then plays a chosen track from that exact preview', async () => {
+    const { radio, preview, keys, play, playback, dispose } = setup()
+    vi.mocked(startRecommendationRadio)
+      .mockResolvedValueOnce({ ...batch('current', 1, ['playing', 'queued']), snapshot_revision: 1 })
+      .mockResolvedValueOnce({ ...batch('preview', 1, ['a', 'b']), snapshot_revision: 4 })
+    try {
+      await radio.start('recording', 'first')
+      const revision = playback.revision.value
+      await preview.open('artist', 'second', 'Second station')
+      expect(preview.view.value?.snapshot?.rows).toHaveLength(2)
+      expect(radio.view.value.seedId).toBe('first')
+      expect(keys()).toEqual(['playing', 'queued'])
+      expect(playback.revision.value).toBe(revision)
+      expect(play).toHaveBeenCalledTimes(1)
+      await radio.start('artist', 'second', 'Second station', undefined, undefined, { batch: preview.batch.value!, index: 1 })
+      expect(keys()).toEqual(['a', 'b'])
+      expect(radio.view.value.current?.track).toMatchObject({ recording: { id: 'b' } })
+      expect(radio.view.value.snapshot?.revision).toBe(4)
+      expect(startRecommendationRadio).toHaveBeenCalledTimes(2)
+      expect(play).toHaveBeenCalledTimes(2)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('shows preparation immediately and ignores an older seed resolved after a new station starts', async () => {
+    const { radio, dispose } = setup()
+    let resolveSeed!: (id: string) => void
+    const prepare = new Promise<string>((resolve) => { resolveSeed = resolve })
+    vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('new', 1, ['new-song']), snapshot_revision: 1 })
+    try {
+      const pending = radio.startPrepared('Pending song', () => prepare)
+      expect(radio.view.value).toMatchObject({ title: 'Pending song', status: 'starting' })
+      expect(radio.view.value.seedId).toBeUndefined()
+      expect(startRecommendationRadio).not.toHaveBeenCalled()
+      await radio.start('recording', 'new-seed', 'New station')
+      resolveSeed('old-seed')
+      await pending
+      expect(startRecommendationRadio).toHaveBeenCalledExactlyOnceWith('recording', 'new-seed', expect.any(String))
+      expect(radio.view.value.seedId).toBe('new-seed')
+    } finally {
+      dispose()
+    }
+  })
+
+  it('can retry failed metadata resolution without leaving the station view', async () => {
+    const { radio, dispose } = setup()
+    const prepare = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValue('resolved')
+    vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('stream', 1, ['resolved']), snapshot_revision: 1 })
+    try {
+      await radio.startPrepared('Pending song', prepare)
+      expect(radio.view.value.status).toBe('error')
+      expect(startRecommendationRadio).not.toHaveBeenCalled()
+      radio.retry()
+      expect(radio.view.value.status).toBe('starting')
+      await vi.waitFor(() => expect(radio.view.value.snapshot?.rows).toHaveLength(1))
+      expect(prepare).toHaveBeenCalledTimes(2)
+      expect(startRecommendationRadio).toHaveBeenCalledExactlyOnceWith('recording', 'resolved', expect.any(String))
+    } finally {
+      dispose()
+    }
+  })
+
+  it('keeps the stable wave identity in initial and refilled listening events', async () => {
+    const streamId = 'a56edc81-c41c-4c7e-a5c5-c28de980176a'
+    vi.mocked(startRecommendationWave).mockResolvedValue(batch(streamId, 1, ['a', 'b', 'c']))
+    vi.mocked(nextRecommendationRadio).mockResolvedValue(batch(streamId, 2, ['d', 'e']))
     const { radio, playback, dispose } = setup()
     try {
-      await radio.start('artist', 'artist-one')
+      await radio.startWave('My Wave')
       await vi.waitFor(() => expect(playback.context.value).toHaveLength(5))
-      for (const { track } of playback.context.value) expect(track.listeningContext).toEqual({ kind: 'radio', id: stationId })
+      for (const { track } of playback.context.value) expect(track.listeningContext).toEqual({ kind: 'wave', id: streamId })
+    } finally {
+      dispose()
+    }
+  })
+
+  it('plays a fixed snapshot to its end without asking the server for another batch', async () => {
+    vi.mocked(startRecommendationRadio).mockResolvedValue({
+      ...batch('fixed-station', 1, ['a', 'b', 'c']),
+      snapshot_revision: 7,
+      target_size: 50,
+      state: 'partial',
+    })
+    const { radio, dispose } = setup()
+    await radio.start('recording', 'seed')
+    expect(await radio.next(true)).toBe(true)
+    expect(await radio.next(true)).toBe(true)
+    expect(await radio.next(true)).toBe(false)
+    expect(radio.view.value.status).toBe('ended')
+    expect(nextRecommendationRadio).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('retains the complete fixed station after skips and replays without fetching another snapshot', async () => {
+    const ids = Array.from({ length: 50 }, (_, index) => `track-${index}`)
+    vi.mocked(startRecommendationRadio).mockResolvedValue({
+      ...batch('fixed-station', 1, ids),
+      snapshot_revision: 7,
+      target_size: 50,
+    })
+    const { radio, keys, dispose } = setup([ids[0]!])
+    try {
+      await radio.start('artist', 'seed')
+      expect(radio.view.value.snapshot?.rows).toHaveLength(50)
+      expect(radio.view.value.current?.track).toMatchObject({ recording: { id: ids[1] } })
+      await radio.replay(true)
+      expect(keys()).toEqual(ids)
+      expect(radio.view.value.snapshot?.rows.map(({ track }) => track.kind === 'catalog' && track.recording.id)).toEqual(ids)
+      expect(startRecommendationRadio).toHaveBeenCalledTimes(1)
+      expect(nextRecommendationRadio).not.toHaveBeenCalled()
     } finally {
       dispose()
     }
   })
 
   it('refills once when fewer than three tracks remain', async () => {
-    vi.mocked(startRecommendationRadio).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
+    vi.mocked(startRecommendationWave).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
     vi.mocked(nextRecommendationRadio).mockResolvedValue(batch('station-one', 2, ['d', 'e', 'f', 'g', 'h']))
     const { radio, keys, dispose } = setup()
-    await radio.start('artist', 'artist-one')
+    await radio.startWave('Station')
     await nextTick()
     expect(nextRecommendationRadio).toHaveBeenCalledExactlyOnceWith('station-one', 1, expect.any(String))
     expect(keys()).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
@@ -86,13 +189,13 @@ describe('recommendation radio', () => {
   })
 
   it('plays the remaining tracks and stops requesting after a partial refill', async () => {
-    vi.mocked(startRecommendationRadio).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
+    vi.mocked(startRecommendationWave).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
     vi.mocked(nextRecommendationRadio).mockResolvedValue({
       ...batch('station-one', 2, ['b', 'd']),
       state: 'partial',
     })
     const { radio, keys, dispose } = setup()
-    await radio.start('recording', 'a')
+    await radio.startWave('Station')
     await nextTick()
     expect(keys()).toEqual(['a', 'b', 'c', 'd'])
     expect(await radio.next()).toBe(true)
@@ -107,10 +210,10 @@ describe('recommendation radio', () => {
   it('discards a late refill after manual playback replaces the context', async () => {
     let resolve!: (batch: RecommendationStream) => void
     const delayed = new Promise<RecommendationStream>(done => { resolve = done })
-    vi.mocked(startRecommendationRadio).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
+    vi.mocked(startRecommendationWave).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
     vi.mocked(nextRecommendationRadio).mockReturnValue(delayed)
     const { radio, playback, keys, dispose } = setup()
-    await radio.start('recording', 'a')
+    await radio.startWave('Station')
     await nextTick()
     playback.begin([{ kind: 'catalog', recording: recording('manual') }], 0)
     resolve(batch('station-one', 2, ['d', 'e', 'f', 'g', 'h']))
@@ -148,7 +251,7 @@ describe('recommendation radio', () => {
   })
 
   it('refills a one-track launch and separates actual plays from unavailable and upcoming tracks', async () => {
-    vi.mocked(startRecommendationRadio).mockResolvedValue({
+    vi.mocked(startRecommendationWave).mockResolvedValue({
       ...batch('station-one', 1, ['seed']),
       state: 'partial',
     })
@@ -157,7 +260,7 @@ describe('recommendation radio', () => {
       state: 'partial',
     })
     const { radio, dispose } = setup(['unavailable'])
-    await radio.start('recording', 'seed', 'Station')
+    await radio.startWave('Station')
     await nextTick()
     expect(radio.view.value.title).toBe('Station')
     expect(radio.view.value.played).toEqual([])
@@ -218,7 +321,7 @@ describe('recommendation radio', () => {
         expect(element.textContent).toContain(metadata)
       }
       await vi.waitFor(() => expect(element.querySelector('img')?.getAttribute('src')).toBe(cover))
-      expect(readDiscoveryArtwork).toHaveBeenCalledExactlyOnceWith(coverUrl)
+      expect(readDiscoveryArtwork).toHaveBeenCalledExactlyOnceWith(coverUrl, false)
       station.value.played = [played]
       await nextTick()
       const sections = [...element.querySelectorAll('#radio-page section')]
