@@ -233,6 +233,12 @@ fn size_limit_migration_preserves_audio_and_dependent_state() {
         previous.close().await.unwrap();
 
         let mut database = open_database(&path).await.unwrap();
+        let unknown: Option<String> =
+            sqlx::query_scalar("SELECT provenance FROM managed_audio WHERE recording_id='old'")
+                .fetch_one(&mut database)
+                .await
+                .unwrap();
+        assert!(unknown.is_none());
         let original: (String, i64, String, String, i64, i64) = sqlx::query_as(
             "SELECT asset_id,size_bytes,extension,relative_path,
                 (SELECT count(*) FROM managed_retention),

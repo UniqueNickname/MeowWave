@@ -232,7 +232,7 @@ async fn observe_download(
     .bind(now)
     .execute(&mut *database)
     .await?;
-    sqlx::query(
+    sqlx::query(concat!(
         "INSERT INTO storage_jobs (id, recording_id, kind, created_at, priority)
          SELECT lower(hex(randomblob(16))), ?1, 'resolve', ?2, 10
          WHERE NOT EXISTS (
@@ -244,11 +244,12 @@ async fn observe_download(
          ) AND NOT EXISTS (
              SELECT 1 FROM audio_assets a JOIN storage_audio_objects l ON l.asset_id = a.id
              JOIN storage_objects o ON (o.node_id, o.object_key) = (l.node_id, l.object_key)
-             JOIN storage_asset_permissions p ON p.asset_id = a.id
              JOIN storage_nodes n ON n.id = o.node_id
-             WHERE n.enabled = 1 AND n.revoked_at IS NULL AND a.recording_id = ?1 AND a.verification_state = 'verified' AND o.status = 'ready'
-         ) ON CONFLICT DO NOTHING",
-    )
+             WHERE a.recording_id = ?1 AND ",
+        include_str!("../storage_coordination/ready_audio.sql"),
+        "
+         ) ON CONFLICT DO NOTHING"
+    ))
     .bind(recording)
     .bind(now)
     .execute(&mut *database)

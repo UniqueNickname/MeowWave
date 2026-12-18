@@ -7,12 +7,12 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { UiTrackRow } from '../../../shared/ui'
+import { UiDisclosure, UiTrackRow } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
 import { useTrackMetadata, useTrackMetadataStore } from '../model/metadataStore'
 import { queueRowArtwork, rowArtworkCache, useRowVisibility } from '../model/rowArtwork'
 
-const props = defineProps<{ entry: CatalogEntry; compact?: boolean; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; addedAt?: number; showAdded?: boolean; album?: string; download?: DownloadItem; discoveryArtwork?: string }>()
+const props = defineProps<{ entry: CatalogEntry; compact?: boolean; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; addedAt?: number; showAdded?: boolean; album?: string; localArtworkOnly?: boolean; hidePlacement?: boolean; download?: DownloadItem; discoveryArtwork?: string }>()
 const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
 const recording = useTrackMetadata(() => props.entry.kind === 'recording' ? props.entry.recording : undefined)
 const artwork = ref<string | null>(null)
@@ -26,7 +26,7 @@ const artworkId = computed(() => props.entry.kind === 'artist' ? props.entry.art
 const artworkUrl = computed(() => props.entry.kind === 'artist' ? props.entry.artist.artwork
   : props.entry.kind === 'release' ? props.entry.release.discovery_artwork
     : props.discoveryArtwork ?? recording.value?.metadata?.artwork_url)
-watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active], ([kind, id, url, scope, shown, playing], previous, onCleanup) => {
+watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active, () => props.localArtworkOnly], ([kind, id, url, scope, shown, playing, localOnly], previous, onCleanup) => {
   const key = JSON.stringify([kind, id, url])
   if (!previous || previous[0] !== kind || previous[1] !== id || previous[2] !== url || previous[3] !== scope) artwork.value = null
   const cache = rowArtworkCache(owner, scope)
@@ -43,15 +43,15 @@ watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active]
   const relevant = () => active && profile() === scope
   async function load() {
     const value = await queueRowArtwork(async () => {
-      const local = kind === 'artist' ? null : await readCatalogArtwork(kind, id).catch(() => null)
-      if (local || !relevant()) return local
+      const local = kind === 'artist' ? null : await (localOnly ? readCatalogArtwork(kind, id, false, true) : readCatalogArtwork(kind, id)).catch(() => null)
+      if (local || localOnly || !relevant()) return local
       return url ? readDiscoveryArtwork(url).catch(() => null) : null
     }, relevant)
     if (!relevant()) return
     if (value) {
       cache.set(key, value)
       artwork.value = value
-    } else if (attempt++ < 2) {
+    } else if (!localOnly && attempt++ < 2) {
       timer = setTimeout(load, 5_000 * attempt)
     }
   }
@@ -71,7 +71,7 @@ const reportState = {
 
 const albumDestination = computed<CatalogDestination | DiscoveryDestination | undefined>(() => {
   const metadata = recording.value?.metadata
-  if (!metadata?.album_title) return undefined
+  if (props.hidePlacement || !metadata?.album_title) return undefined
   if (metadata.release_id) return { kind: 'release', id: metadata.release_id, title: metadata.album_title }
   if (metadata.discovery_album_id) return { kind: 'discovery', scope: 'release', id: metadata.discovery_album_id, title: metadata.album_title }
   return undefined
@@ -105,7 +105,7 @@ function duration(milliseconds: number) {
       </button>
     </template>
     <template #title>
-      <span v-if="recording.disc && recording.position" :class="$style.duration">{{ recording.disc }}.{{ recording.track_number ?? recording.position }} · </span>{{ recording.title }}
+      <span v-if="!hidePlacement && recording.disc && recording.position" :class="$style.duration">{{ recording.disc }}.{{ recording.track_number ?? recording.position }} · </span>{{ recording.title }}
       <span v-if="Object.hasOwn(versions, recording.version_kind)" :class="$style.version">{{ t(versions[recording.version_kind]!) }}</span>
     </template>
     <template #subtitle>
@@ -121,8 +121,7 @@ function duration(milliseconds: number) {
       <span v-else>{{ recording.artists.map(artist => artist.name).join(', ') }}</span>
     </template>
     <template v-if="entry.device_reports?.length" #details>
-      <details :class="$style.reports">
-        <summary>{{ t('deviceFileReports') }}</summary>
+      <UiDisclosure :label="t('deviceFileReports')" :class="$style.reports" compact>
         <dl>
           <div v-for="report in entry.device_reports" :key="report.device_id">
             <dt>{{ report.device_id }}</dt>
@@ -132,7 +131,7 @@ function duration(milliseconds: number) {
             </dd>
           </div>
         </dl>
-      </details>
+      </UiDisclosure>
     </template>
     <template v-if="$slots.actions" #actions>
       <slot name="actions" />
@@ -241,9 +240,6 @@ function duration(milliseconds: number) {
   color: var(--color-text-secondary);
 }
 
-.reports summary {
-  cursor: pointer;
-}
 
 .reports dl {
   display: grid;

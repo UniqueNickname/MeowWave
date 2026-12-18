@@ -48,7 +48,6 @@ pub(crate) async fn prepare(catalog: &Catalog, now: i64) -> Result<(), AuthFailu
     let outcome = tokio::time::timeout(BUDGET, async {
         let _ = super::recommendation_metadata::refresh_relations(catalog).await;
         let _ = super::recommendation_metadata::refresh(catalog).await;
-        let _ = super::enrichment::process(catalog).await;
         for _ in 0..SEED_ROUNDS {
             let (official, discovery) = tokio::join!(
                 super::recommendation_releases::refresh(catalog),

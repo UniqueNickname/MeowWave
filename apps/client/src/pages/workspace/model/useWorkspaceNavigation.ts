@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import type { Account, CatalogDestination, CatalogFilter, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import type { Account, CatalogFilter, CatalogNavigationDestination, CatalogView, Playlist } from '../../../shared/platform'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCurrentRecommendationRoute } from './useCurrentRecommendationRoute'
@@ -72,7 +72,7 @@ export function useWorkspaceNavigation(options: Options) {
     void router.push(target)
   }
 
-  function openCatalog(destination: CatalogDestination | DiscoveryDestination) {
+  function openCatalog(destination: CatalogNavigationDestination) {
     openView(destination)
   }
 

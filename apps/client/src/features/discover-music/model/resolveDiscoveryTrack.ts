@@ -1,7 +1,7 @@
-import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider,PlaybackSources } from '../../../shared/platform'
+import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider, PlaybackSources } from '../../../shared/platform'
 import type { MusicTraceTrack } from '../../../shared/platform/music'
 import type { MusicSearchTrace } from './musicSearchTrace'
-import { nativePlaybackSources  } from '../../../shared/platform'
+import { nativePlaybackSources } from '../../../shared/platform'
 import { createMusicSearchTrace, traceErrorCode } from './musicSearchTrace'
 import { isTitleOnlyRelease, resolveAlbumSource } from './resolveAlbumSource'
 import { queueSearch } from './searchQueue'
@@ -28,6 +28,10 @@ export async function resolveDiscoveryTrack(
   onCandidates?: (evidence: DiscoveryTrack, candidates: ExternalTrack[]) => Promise<void>,
   acceptPreview?: (candidate: ExternalTrack) => Promise<boolean>,
   sources: PlaybackSources = nativePlaybackSources,
+  policy?: {
+    providers: readonly MusicSearchProvider[]
+    allows: (provider: ExternalTrack['provider']) => boolean
+  },
 ): Promise<boolean> {
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
@@ -37,7 +41,7 @@ export async function resolveDiscoveryTrack(
   const previewPool: ExternalTrack[] = []
   let previewEvidence = track
   function collectPreview(candidates: ExternalTrack[]) {
-    if (acceptPreview) previewPool.push(...candidates)
+    if (acceptPreview) previewPool.push(...candidates.filter(candidate => !policy || policy.allows(candidate.provider)))
   }
   async function tryPreviews() {
     if (!acceptPreview || !isCurrent()) return false
@@ -61,7 +65,7 @@ export async function resolveDiscoveryTrack(
     return false
   }
   async function tryCandidate(candidate: ExternalTrack, evidence = track) {
-    if (!isCurrent()) return false
+    if (!isCurrent() || policy && !policy.allows(candidate.provider)) return false
     const key = `${candidate.provider}:${candidate.external_id}`
     const source = { provider: candidate.provider, external_id: candidate.external_id }
     if (seen.has(key)) {
@@ -112,10 +116,11 @@ export async function resolveDiscoveryTrack(
       const alternateHint = await sources.readDiscoverySource(evidence).catch(() => null)
       if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
     }
+    if (policy?.providers.length === 0) return false
     const expectedTitles = [...new Set([track.title, ...aliases.map(alias => alias.title)])]
     const observed = new Set<string>()
     async function search(provider: MusicSearchProvider, query: string, target = evidence) {
-      if (!isCurrent()) return false
+      if (!isCurrent() || policy && !policy.allows(provider === 'youtube_music' || provider === 'youtube_music_album' ? 'youtube' : provider)) return false
       const key = `${provider}:${queryKey(query)}`
       if (searched.has(key)) return false
       searched.add(key)
@@ -133,10 +138,11 @@ export async function resolveDiscoveryTrack(
         observed.add(key)
         return true
       })
-      collectPreview(fresh)
-      await onCandidates?.(target, fresh)
+      const allowed = policy ? fresh.filter(candidate => policy.allows(candidate.provider)) : fresh
+      collectPreview(allowed)
+      await onCandidates?.(target, allowed)
       if (!isCurrent()) return false
-      const matches = await sources.matchDiscoveryCandidates(target, fresh).catch((error: unknown) => {
+      const matches = await sources.matchDiscoveryCandidates(target, allowed).catch((error: unknown) => {
         console.warn('[music] native candidate matching failed', error)
         return []
       })
@@ -151,7 +157,7 @@ export async function resolveDiscoveryTrack(
       return false
     }
 
-    for (const provider of discoveryProviders) {
+    for (const provider of policy?.providers ?? discoveryProviders) {
       if (!isCurrent()) return false
       if (await search(provider, query)) return true
     }
@@ -170,7 +176,7 @@ export async function resolveDiscoveryTrack(
       const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
       if (releaseQuery !== query && await search('youtube', releaseQuery)) return true
     }
-    if (!aliases.length) return resolveAlbumSource(track, tryCandidate, isCurrent, generation, trace, collectPreview, sources)
+    if (!aliases.length) return (!policy || policy.allows('youtube')) && resolveAlbumSource(track, tryCandidate, isCurrent, generation, trace, collectPreview, sources)
 
     // Keep the display title, source identity and duration unchanged. Try the
     // verified alternate titles first on international music/video providers.
@@ -211,7 +217,7 @@ export async function resolveDiscoveryTrack(
         }
       }
     }
-    if (await resolveAlbumSource(evidence, tryCandidate, isCurrent, generation, trace, collectPreview, sources)) return true
+    if ((!policy || policy.allows('youtube')) && await resolveAlbumSource(evidence, tryCandidate, isCurrent, generation, trace, collectPreview, sources)) return true
     console.warn('[music] all alternate searches exhausted', track.id)
     return false
   }
