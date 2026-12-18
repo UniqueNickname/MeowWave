@@ -19,6 +19,8 @@ export type NativeCommand =
   | 'check_music_source'
   | 'collection_cancel_read'
   | 'collection_file_pick'
+  | 'device_catalog_change'
+  | 'device_catalog_status'
   | 'discovery_album_state'
   | 'discovery_artwork'
   | 'discovery_import_recording'

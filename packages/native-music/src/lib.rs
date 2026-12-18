@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 
 pub mod audio_provenance;
+#[cfg(feature = "catalog-snapshot")]
+pub mod catalog_snapshot;
 mod hitmos;
 pub mod lyrics;
 pub mod matching;

@@ -41,6 +41,8 @@ fn main() {
             "catalog_artwork",
             "discovery_artwork",
             "collection_file_pick",
+            "device_catalog_status",
+            "device_catalog_change",
             "yandex_music",
             "import_preview",
             "import_confirm",

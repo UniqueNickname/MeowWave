@@ -15,6 +15,7 @@ use super::{
 };
 
 pub(crate) mod artwork;
+pub(crate) mod device_snapshot;
 pub(crate) mod discovery_albums;
 pub(crate) mod display_metadata;
 pub(crate) mod external;
@@ -86,7 +87,7 @@ pub(crate) enum CatalogView {
     },
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum CatalogFilter {
     Recording,
@@ -199,6 +200,8 @@ pub(crate) struct CatalogPage<T> {
     snapshot_status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     catalog_entity: Option<resolve_local::SeedHit>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    device_snapshot: bool,
 }
 
 #[tauri::command]
@@ -210,6 +213,24 @@ pub(crate) async fn catalog_page(
     request_id: Option<Uuid>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     let ticket = state.collection_reads.start(request_id)?;
+    let device_cursor = cursor
+        .as_deref()
+        .is_some_and(|value| value.starts_with(device_snapshot::CURSOR_PREFIX));
+    if device_cursor || (local_only == Some(true) && cursor.is_none()) {
+        let current = state.lock_session().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        let result = device_snapshot::page(&state, session, &view, cursor.as_deref()).await;
+        ticket.check()?;
+        match result {
+            Ok(Some(page))
+                if page.catalog_entity.is_some() || !page.items.is_empty() || device_cursor =>
+            {
+                return Ok(page)
+            }
+            Err(_) if device_cursor => return Err(AuthError::CursorExpired),
+            _ => {} // An optional/broken/missing snapshot does not replace the profile cache.
+        }
+    }
     if local_only == Some(true) && matches!(view, CatalogView::Search { .. }) {
         let current = state.lock_session().await;
         let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
@@ -319,6 +340,7 @@ async fn cached_recordings(
         likes_pending,
         snapshot_status: None,
         catalog_entity: None,
+        device_snapshot: false,
     })
 }
 

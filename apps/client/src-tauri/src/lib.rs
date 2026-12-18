@@ -140,6 +140,8 @@ pub fn run() {
             library::catalog::artwork::catalog_artwork,
             library::catalog::artwork::discovery::discovery_artwork,
             library::collection_files::collection_file_pick,
+            library::catalog::device_snapshot::device_catalog_status,
+            library::catalog::device_snapshot::device_catalog_change,
             library::yandex::yandex_music,
             library::import_collections::import_preview,
             library::import_collections::import_confirm,

@@ -7,6 +7,7 @@ export type PreparePlaybackSource = (track: PlaybackTrack, generation: number, c
 export async function preparePlaybackSource(transport: PlaybackTransport, track: PlaybackTrack, generation: number, current: () => boolean) {
   if (!current()) return false
   if (track.kind === 'catalog') {
+    if (track.localOnly) return true
     return transport.prepareCatalog(track.recording.id, generation)
   } else if (track.kind === 'discovery') {
     const known = await transport.readDiscoveryRecording(track.track.id).catch(() => null)

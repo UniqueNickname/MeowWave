@@ -33,6 +33,7 @@ export async function openPlaybackAudio(
   if (!current()) return null
   if (entry.kind === 'catalog') {
     phase('opening')
+    if (entry.localOnly) return transport.openManaged(entry.recording.id, generation, entry.listeningContext)
     const unlisten = await Promise.resolve().then(() => transport.observeResolution((nativeGeneration, nativePhase) => {
       if (current() && nativeGeneration === generation) phase(nativePhase)
     })).catch(() => undefined)

@@ -215,5 +215,6 @@ pub(super) async fn page(
         likes_pending: !edits.is_empty(),
         snapshot_status: None,
         catalog_entity: None,
+        device_snapshot: false,
     })
 }

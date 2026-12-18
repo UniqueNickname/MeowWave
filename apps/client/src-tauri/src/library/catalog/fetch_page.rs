@@ -45,6 +45,7 @@ pub(super) async fn fetch_page(
                 likes_pending: false,
                 snapshot_status: None,
                 catalog_entity: None,
+                device_snapshot: false,
             })
         }
         CatalogView::Artist { .. } => {
@@ -62,6 +63,7 @@ pub(super) async fn fetch_page(
                 likes_pending: false,
                 snapshot_status: None,
                 catalog_entity: None,
+                device_snapshot: false,
             })
         }
         CatalogView::Liked | CatalogView::SavedAlbums => Err(AuthError::ValidationFailed),

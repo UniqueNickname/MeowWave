@@ -113,10 +113,11 @@ pub(super) async fn page(
         likes_pending: false,
         snapshot_status: None,
         catalog_entity: None,
+        device_snapshot: false,
     })
 }
 
-fn search_terms(query: &str) -> Option<String> {
+pub(super) fn search_terms(query: &str) -> Option<String> {
     if query.chars().count() > 200 || query.chars().any(char::is_control) {
         return None;
     }

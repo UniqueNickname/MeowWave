@@ -5,21 +5,7 @@ use super::{
     attach_local_info, open_offline_database, AuthClient, AuthError, CatalogEntry, Recording,
 };
 
-#[derive(Deserialize, Serialize)]
-pub(crate) struct SeedHit {
-    entity: String,
-    external_id: String,
-    title: String,
-    artist: Option<String>,
-    album: Option<String>,
-    duration_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    artist_ref: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    album_ref: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    year: Option<u16>,
-}
+pub(crate) use meowwave_native_music::catalog_snapshot::browse::SeedHit;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -81,8 +67,17 @@ pub(crate) async fn resolve_local_recording(
         .ok_or(AuthError::AuthSessionExpired)?;
     match response.items.into_iter().next() {
         Some(ResultItem::Canonical { recording }) => {
+            let recording_id = recording.id.to_string();
             let mut entries = [CatalogEntry::from(*recording)];
             if let Ok(mut db) = open_offline_database(&state, session).await {
+                let _ = sqlx::query(
+                    "INSERT INTO offline_catalog_links VALUES (?,?)
+                   ON CONFLICT(external_id) DO UPDATE SET recording_id=excluded.recording_id",
+                )
+                .bind(&external_id)
+                .bind(recording_id)
+                .execute(&mut db)
+                .await;
                 let _ = attach_local_info(&mut db, session.device, &mut entries).await;
             }
             let [CatalogEntry::Recording { recording, .. }] = entries else {

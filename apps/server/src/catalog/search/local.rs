@@ -7,26 +7,9 @@ use super::*;
 use crate::catalog::local_identity::snapshot::Snapshot;
 
 const PER_KIND: i64 = 80;
-const SEED_CAP: i64 = 64;
 
-#[derive(Clone, Serialize, sqlx::FromRow)]
-pub(in crate::catalog) struct SeedHit {
-    pub(super) entity: String,
-    pub(super) external_id: String,
-    pub(super) title: String,
-    pub(super) artist: Option<String>,
-    pub(super) album: Option<String>,
-    pub(super) duration_ms: Option<i64>,
-    #[sqlx(default)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) artist_ref: Option<String>,
-    #[sqlx(default)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) album_ref: Option<String>,
-    #[sqlx(default)]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) year: Option<i32>,
-}
+pub(in crate::catalog) use browse::SeedHit;
+use meowwave_native_music::catalog_snapshot::browse::{self, EntityKind, ExactSeed};
 
 #[derive(Clone)]
 enum Candidate {
@@ -310,79 +293,22 @@ async fn seed_hits(
     search: &str,
     exact: Option<&Exact<'_>>,
 ) -> Result<Vec<SeedHit>, sqlx::Error> {
-    let mut hits = Vec::new();
-    for current in [
-        SearchKind::Recording,
-        SearchKind::Artist,
-        SearchKind::Release,
-    ] {
-        if kind.is_some_and(|kind| kind.as_str() != current.as_str()) {
-            continue;
-        }
-        let (table, columns) = match current {
-            SearchKind::Recording => (
-                "track",
-                "t.title, t.artist_display AS artist, t.album_display AS album, t.duration_ms, t.release_year AS year",
-            ),
-            SearchKind::Artist => (
-                "artist",
-                "t.title, NULL AS artist, NULL AS album, NULL AS duration_ms",
-            ),
-            SearchKind::Release => (
-                "album",
-                "t.title, NULL AS artist, NULL AS album, NULL AS duration_ms, t.release_year AS year",
-            ),
-        };
-        // All interpolated identifiers and clauses below are enum-selected constants.
-        // MATCH, identifier values and bounds are always parameters.
-        let header = format!(
-            "SELECT '{}' AS entity, t.external_id, {columns} FROM {table} t",
-            current.as_str()
-        );
-        let mut seen = HashSet::new();
-        let exact_clause = match exact {
-            Some(Exact::External(id)) => Some(("t.external_id=?", *id)),
-            Some(Exact::Isrc(isrc)) if table == "track" => Some(("t.isrc=?", isrc.as_str())),
+    let kind = kind.map(|kind| match kind {
+        SearchKind::Recording => EntityKind::Recording,
+        SearchKind::Artist => EntityKind::Artist,
+        SearchKind::Release => EntityKind::Release,
+    });
+    browse::search(
+        &mut db.db,
+        kind,
+        search,
+        match exact {
+            Some(Exact::External(id)) => Some(ExactSeed::External(id)),
+            Some(Exact::Isrc(id)) => Some(ExactSeed::Isrc(id)),
             _ => None,
-        };
-        if let Some((condition, value)) = exact_clause {
-            let rows = sqlx::query_as::<_, SeedHit>(sqlx::AssertSqlSafe(format!(
-                "{header} WHERE {condition} AND t.title IS NOT NULL ORDER BY t.id LIMIT ?"
-            )))
-            .bind(value)
-            .bind(SEED_CAP)
-            .fetch_all(&mut db.db)
-            .await?;
-            for row in rows {
-                if seen.insert(row.external_id.clone()) {
-                    hits.push(row)
-                }
-            }
-        }
-        let sql = format!(
-            "WITH bounded AS MATERIALIZED (
-               SELECT rowid FROM {table}_fts WHERE {table}_fts MATCH ?1 ORDER BY rowid LIMIT ?2
-             )
-             {header} JOIN bounded b ON t.id=b.rowid
-             WHERE t.title IS NOT NULL ORDER BY (t.search_title<>?3),length(t.search_title),t.id",
-        );
-        let plain = search
-            .replace("\"*", "")
-            .replace('"', "")
-            .replace(" AND ", " ");
-        for row in sqlx::query_as::<_, SeedHit>(sqlx::AssertSqlSafe(sql))
-            .bind(search)
-            .bind(SEED_CAP)
-            .bind(plain)
-            .fetch_all(&mut db.db)
-            .await?
-        {
-            if seen.insert(row.external_id.clone()) {
-                hits.push(row)
-            }
-        }
-    }
-    Ok(hits)
+        },
+    )
+    .await
 }
 
 #[cfg(test)]

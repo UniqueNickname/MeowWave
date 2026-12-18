@@ -46,6 +46,8 @@
     "allow-catalog-artwork",
     "allow-discovery-artwork",
     "allow-collection-file-pick",
+    "allow-device-catalog-status",
+    "allow-device-catalog-change",
     "allow-yandex-music",
     "allow-import-preview",
     "allow-import-confirm",

@@ -2,79 +2,17 @@
 use axum::extract::{rejection::PathRejection, Path};
 
 use super::*;
-use crate::catalog::{local_identity::valid_external_id, proposals::valid_label};
+use meowwave_native_music::catalog_snapshot::{
+    browse::{self, BrowseError, EntityKind, Member},
+    valid_external_id,
+};
 use std::collections::HashSet;
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum EntityKind {
-    Artist,
-    Release,
-    Recording,
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(in crate::catalog) struct EntityQuery {
     limit: Option<u16>,
     cursor: Option<String>,
-}
-
-#[derive(sqlx::FromRow)]
-struct Member {
-    id: i64,
-    external_id: String,
-    title: String,
-    artist: Option<String>,
-    artist_ref: Option<String>,
-    album: Option<String>,
-    album_ref: Option<String>,
-    duration_ms: Option<i64>,
-    year: Option<i32>,
-    album_year: Option<i32>,
-}
-
-impl Member {
-    fn album_card(&self) -> Option<local::SeedHit> {
-        valid_hit(local::SeedHit {
-            entity: "release".into(),
-            external_id: self.album_ref.clone()?,
-            title: self.album.clone()?,
-            artist: None,
-            album: None,
-            duration_ms: None,
-            artist_ref: None,
-            album_ref: None,
-            year: self.album_year,
-        })
-    }
-
-    fn hit(self) -> Option<local::SeedHit> {
-        valid_hit(local::SeedHit {
-            entity: "recording".into(),
-            external_id: self.external_id,
-            title: self.title,
-            artist: self.artist,
-            album: self.album,
-            duration_ms: self.duration_ms,
-            artist_ref: self.artist_ref,
-            album_ref: self.album_ref,
-            year: self.year,
-        })
-    }
-}
-
-fn valid_hit(mut hit: local::SeedHit) -> Option<local::SeedHit> {
-    if !valid_external_id(&hit.external_id) || !valid_label(&hit.title, 300) {
-        return None;
-    }
-    hit.artist = hit.artist.filter(|value| valid_label(value, 300));
-    hit.album = hit.album.filter(|value| valid_label(value, 300));
-    hit.artist_ref = hit.artist_ref.filter(|value| valid_external_id(value));
-    hit.album_ref = hit.album_ref.filter(|value| valid_external_id(value));
-    hit.duration_ms = hit.duration_ms.filter(|value| *value > 0);
-    hit.year = hit.year.filter(|value| (1..=9999).contains(value));
-    Some(hit)
 }
 
 pub(in crate::catalog) async fn read(
@@ -188,28 +126,6 @@ pub(in crate::catalog) async fn read(
         .into_response())
 }
 
-impl EntityKind {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Artist => "artist",
-            Self::Release => "release",
-            Self::Recording => "recording",
-        }
-    }
-}
-
-macro_rules! members {
-    ($condition:literal) => {
-        concat!(
-            "SELECT t.id,t.external_id,t.title,t.artist_display AS artist,a.external_id AS artist_ref,
-                    t.album_display AS album,l.external_id AS album_ref,t.duration_ms,t.release_year AS year,l.release_year AS album_year
-             FROM track t LEFT JOIN artist a ON a.id=t.artist_id
-             LEFT JOIN album l ON l.id=t.album_id WHERE ",
-            $condition
-        )
-    };
-}
-
 async fn read_page(
     db: &mut SqliteConnection,
     kind: EntityKind,
@@ -217,67 +133,17 @@ async fn read_page(
     after: Option<i64>,
     limit: u16,
 ) -> Result<(local::SeedHit, Vec<Member>), AuthFailure> {
-    if matches!(kind, EntityKind::Recording) {
-        let sql = members!("t.external_id=?");
-        let row = sqlx::query_as::<_, Member>(sql)
-            .bind(id)
-            .fetch_optional(db)
-            .await?
-            .ok_or(AuthFailure::TrackNotFound)?;
-        // The recording header and playback row use the same typed ref and unknown values.
-        let entity = local::SeedHit {
-            entity: "recording".into(),
-            external_id: row.external_id.clone(),
-            title: row.title.clone(),
-            artist: row.artist.clone(),
-            album: row.album.clone(),
-            duration_ms: row.duration_ms,
-            artist_ref: row.artist_ref.clone(),
-            album_ref: row.album_ref.clone(),
-            year: row.year,
-        };
-        return Ok((
-            valid_hit(entity).ok_or(AuthFailure::TrackNotFound)?,
-            vec![row],
-        ));
-    }
-    let (header_sql, member_sql, missing) = match kind {
-        EntityKind::Artist => (
-            "SELECT id,title,NULL FROM artist WHERE external_id=?",
-            members!("t.artist_id=? AND t.id>? ORDER BY t.id LIMIT ?"),
-            AuthFailure::ArtistNotFound,
-        ),
-        EntityKind::Release => (
-            "SELECT id,title,release_year FROM album WHERE external_id=?",
-            members!("t.album_id=? AND t.id>? ORDER BY t.id LIMIT ?"),
-            AuthFailure::ReleaseNotFound,
-        ),
-        EntityKind::Recording => unreachable!(),
-    };
-    let (key, title, year): (i64, Option<String>, Option<i32>) = sqlx::query_as(header_sql)
-        .bind(id)
-        .fetch_optional(&mut *db)
-        .await?
-        .ok_or(missing)?;
-    let entity = valid_hit(local::SeedHit {
-        entity: kind.name().into(),
-        external_id: id.into(),
-        title: title.unwrap_or_default(),
-        artist: None,
-        album: None,
-        duration_ms: None,
-        artist_ref: None,
-        album_ref: None,
-        year,
-    })
-    .ok_or(AuthFailure::Unavailable)?;
-    let rows = sqlx::query_as::<_, Member>(member_sql)
-        .bind(key)
-        .bind(after.unwrap_or(0))
-        .bind(i64::from(limit) + 1)
-        .fetch_all(db)
-        .await?;
-    Ok((entity, rows))
+    browse::read_page(db, kind, id, after, limit)
+        .await
+        .map_err(|error| match error {
+            BrowseError::Missing => match kind {
+                EntityKind::Artist => AuthFailure::ArtistNotFound,
+                EntityKind::Release => AuthFailure::ReleaseNotFound,
+                EntityKind::Recording => AuthFailure::TrackNotFound,
+            },
+            BrowseError::Database(error) => error.into(),
+            BrowseError::Invalid => AuthFailure::Unavailable,
+        })
 }
 
 #[cfg(test)]
