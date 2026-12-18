@@ -29,7 +29,7 @@ mod artwork;
 pub(crate) mod daily_discovery;
 mod embedding_analysis;
 mod embeddings;
-mod enrichment;
+pub(crate) mod enrichment;
 mod local_identity;
 mod metadata_api;
 mod projection;
@@ -228,6 +228,10 @@ pub(crate) fn router(
         .route(
             "/v1/catalog/metadata/releases/{mbid}/import",
             axum::routing::post(metadata_api::import_release),
+        )
+        .route(
+            "/v1/catalog/recordings/{recording_id}/metadata/refresh",
+            axum::routing::post(metadata_api::refresh_recording),
         )
         .route("/v1/catalog/search", get(search::search_catalog))
         .route("/v1/catalog/local/{kind}/{id}", get(search::entity::read))
