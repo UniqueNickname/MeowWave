@@ -1,10 +1,14 @@
 import { expect, test } from '@playwright/test'
 
-for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light', width: 750 }]) {
-  test(`opens a cached fixed station without replenishing its queue (${theme})`, async ({ page }, info) => {
+for (const { theme, width, online } of [
+  { theme: 'dark', width: 1360, online: false },
+  { theme: 'light', width: 750, online: false },
+  { theme: 'dark', width: 1360, online: true },
+]) {
+  test(`opens a fixed station without replenishing (${theme}, ${online ? 'online' : 'offline'})`, async ({ page }, info) => {
     const operations: string[] = []
     await page.exposeFunction('fixedRadioOperation', (operation: string) => operations.push(operation))
-    await page.addInitScript((theme) => {
+    await page.addInitScript(({ theme, online }) => {
       localStorage.setItem('meowwave.theme', theme)
       const artistId = '00000000-0000-4000-8000-000000000010'
       const stationId = '00000000-0000-4000-8000-000000000020'
@@ -13,9 +17,10 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
         id: stationId, seed_kind: 'artist', seed_id: artistId, title: 'Fixture Station',
         source: 'user', updated_at: '2026-12-18T06:00:00Z', offline_playable: true,
       }
-      const tracks = ['First synthetic track', 'Second synthetic track'].map((title, position) => ({
+      const titles = ['First synthetic track', 'Second synthetic track', ...(online ? Array.from({ length: 48 }, (_, i) => `Synthetic track ${i + 3}`) : [])]
+      const tracks = titles.map((title, position) => ({
         kind: 'recording',
-        id: `00000000-0000-4000-8000-00000000003${position}`,
+        id: `00000000-0000-4000-8000-00000001${String(position).padStart(4, '0')}`,
         title,
         artists: [seed],
         duration_ms: 120_000,
@@ -33,7 +38,13 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
           if (name === 'auth_connect') return { id: 'fixture-user', username: 'Listener', role: 'user', status: 'active', version: 1 }
           if (name === 'followed_artists') return []
           if (name === 'playlist_page' || name === 'catalog_page') return { items: [], next_cursor: null }
-          if (name === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
+          if (name === 'download_inventory_snapshot') {
+            if (args?.recordingIds) await Reflect.get(window, 'fixedRadioOperation')('presence_batch')
+            return {
+              revision: 'fixture', preview_total: 1,
+              items: [{ recording_id: tracks[0]?.id, title: tracks[0]?.title, duration_ms: 120_000, size_bytes: 4_000 }],
+            }
+          }
           if (name === 'download_queue') return []
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (name === 'audio_open_catalog_source' || name === 'audio_prefetch_catalog_source') {
@@ -48,20 +59,23 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
           if (name === 'recommendations' || name === 'recommendation_cached') {
             const action = args?.action as { operation?: string }
             if (action.operation) await Reflect.get(window, 'fixedRadioOperation')(action.operation)
-            if (action.operation === 'radios') return { items: [station], has_more: false, cached: true }
+            if (action.operation === 'radios') return { items: [station], has_more: false, cached: !online }
             if (action.operation === 'start') return {
               id: 'fixture-stream', station_id: stationId, revision: 1, snapshot_revision: 4,
-              target_size: 50, state: 'partial', cached: true,
+              target_size: 50, snapshot_updated_at: '2026-12-18T06:00:00Z', state: online ? 'ready' : 'partial', cached: !online,
               items: tracks.map((recording, position) => ({
                 position, recording, recording_id: recording.id, provider_source_ids: [], scoring_source: { kind: 'metadata' },
               })),
+            }
+            if (action.operation === 'save_radio') return {
+              id: '00000000-0000-4000-8000-000000000050', title: 'Fixture Station', revision: 51, item_count: 50,
             }
             return { items: [], has_more: false }
           }
           return null
         },
       })
-    }, theme)
+    }, { theme, online })
 
     await page.setViewportSize({ width, height: 1000 })
     await page.goto('/')
@@ -71,12 +85,22 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
     await expect(page.locator('#auth-password')).toHaveCount(0)
     await page.evaluate(() => { location.hash = '/radio' })
     await page.getByRole('button', { name: /Fixture Station/ }).first().click()
-    await expect(page.locator('#radio-page').getByRole('heading', { name: 'Up next' })).toBeVisible()
+    await expect(page.locator('#radio-page').getByRole('heading', { name: 'Station tracks' })).toBeVisible()
     await expect(page.locator('#radio-page').getByText('Second synthetic track')).toBeVisible()
+    await expect(page.locator('#radio-page').getByText(/Updated/)).toBeVisible()
+    await expect.poll(() => operations.filter(operation => operation === 'presence_batch').length).toBe(1)
+    await page.screenshot({ path: info.outputPath(`fixed-radio-${theme}-${online ? 'online' : 'offline'}.png`) })
+    if (online) {
+      await expect(page.locator('#radio-page li')).toHaveCount(50)
+      await page.getByRole('button', { name: 'Save as playlist' }).click()
+      await expect.poll(() => operations.includes('save_radio')).toBe(true)
+    } else {
+      await expect(page.locator('#radio-page').getByText(/Offline: 1 of 2/)).toBeVisible()
+      await expect(page.locator('#radio-page').getByRole('button', { name: 'Play Second synthetic track' })).toBeDisabled()
+      expect(operations).not.toContain('audio_open_catalog_source')
+    }
     expect(operations.filter(operation => operation === 'start')).toHaveLength(1)
     expect(operations).not.toContain('next')
-    expect(operations).not.toContain('audio_open_catalog_source')
     expect(operations).not.toContain('audio_prefetch_catalog_source')
-    await page.screenshot({ path: info.outputPath(`fixed-radio-${theme}.png`) })
   })
 }

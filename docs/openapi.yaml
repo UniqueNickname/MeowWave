@@ -1951,6 +1951,46 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/me/recommendations/radios/{station_id}/snapshots/{revision}/playlist":
+    "post":
+      "operationId": "saveRadioPlaylist"
+      "summary": "Сохранить ревизию радиостанции как личный плейлист"
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"station_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"revision","in":"path","required":true,"schema":{"type":"integer","minimum":1}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "properties":
+                "title":
+                  "type": "string"
+                  "minLength": 1
+                  "maxLength": 200
+              "required": ["title"]
+      "responses":
+        "201":
+          "description": "Создано"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Playlist"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/me/recommendations/radios":
     "get":
       "operationId": "getStations"
@@ -5520,6 +5560,10 @@
           "type": "integer"
           "minimum": 1
           "description": "Radio only. The initial response contains the complete fixed queue."
+        "snapshot_updated_at":
+          "type": "string"
+          "format": "date-time"
+          "description": "Publication time of the pinned station revision."
         "target_size":
           "type": "integer"
           "minimum": 1

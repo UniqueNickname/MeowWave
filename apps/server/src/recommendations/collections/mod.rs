@@ -16,7 +16,7 @@ use crate::recommendations::models::CollectionKind;
 use crate::recommendations::pipeline;
 use crate::recommendations::slots::current_slots;
 pub(crate) use handlers::{list_collection_items, list_collections, read_collection_metadata};
-pub(crate) use save::save_collection;
+pub(crate) use save::{save_collection, save_radio};
 use sqlx::SqliteConnection;
 use std::collections::{HashMap, HashSet};
 

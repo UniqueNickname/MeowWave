@@ -9,6 +9,7 @@ use crate::recommendations::{generation, models::SeedKind, responses, Candidate}
 pub(crate) struct Snapshot {
     pub(crate) revision: i64,
     pub(crate) target_size: i64,
+    pub(crate) generated_at: i64,
     items: String,
     evidence: String,
 }
@@ -50,6 +51,7 @@ impl Snapshot {
         station: &str,
         now: i64,
     ) -> Result<Self, AuthFailure> {
+        self.generated_at = now;
         self.revision = sqlx::query_scalar(
             "INSERT INTO radio_station_snapshots
                (station_id,revision,target_size,generated_at,items,evidence)
@@ -92,7 +94,7 @@ pub(crate) async fn latest(
     station: &str,
 ) -> Result<Option<Snapshot>, AuthFailure> {
     Ok(sqlx::query_as(
-        "SELECT revision,target_size,items,evidence FROM radio_station_snapshots
+        "SELECT revision,target_size,generated_at,items,evidence FROM radio_station_snapshots
          WHERE station_id=? ORDER BY revision DESC LIMIT 1",
     )
     .bind(station)
@@ -131,6 +133,7 @@ pub(crate) async fn prepare(
     let data = Snapshot {
         revision: 0,
         target_size,
+        generated_at: now,
         items: serde_json::to_string(&items).map_err(|_| AuthFailure::Unavailable)?,
         evidence: serde_json::to_string(&evidence).map_err(|_| AuthFailure::Unavailable)?,
     };

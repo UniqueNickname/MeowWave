@@ -296,6 +296,7 @@ async fn build_radio(
     body["station_id"] = serde_json::json!(station);
     body["snapshot_revision"] = serde_json::json!(selected.revision);
     body["target_size"] = serde_json::json!(selected.target_size);
+    body["snapshot_updated_at"] = serde_json::json!(crate::auth::iso_time(selected.generated_at)?);
     Ok(Started {
         kind: "radio",
         body,

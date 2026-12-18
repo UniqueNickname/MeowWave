@@ -8,7 +8,7 @@ import { CatalogRow } from '../../../entities/catalog-entry'
 import { PlaybackLikeButton, TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { UiTrackRow } from '../../../shared/ui'
 
-const props = defineProps<{ item: ContextItem; download?: DownloadItem; active?: boolean; playing?: boolean; disabled?: boolean; position?: number }>()
+const props = defineProps<{ item: ContextItem; download?: DownloadItem; active?: boolean; playing?: boolean; disabled?: boolean; position?: number; localArtworkOnly?: boolean }>()
 defineEmits<{ play: [item: ContextItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const track = computed(() => props.item.track)
@@ -31,12 +31,14 @@ const duration = computed(() => {
   <CatalogRow
     v-if="track.kind === 'catalog'" :entry="{ kind: 'recording', recording: track.recording }"
     :album="track.album" :discovery-artwork="track.discoveryArtwork" :download="download"
-    :active="active" :playing="playing" :disabled="disabled" :position="position"
+    :active="active" :playing="playing" :disabled="disabled" :position="position" :local-artwork-only="localArtworkOnly"
     :play-label="t('trackPlay', { title })" @play="$emit('play', item)"
   >
     <template #actions>
       <PlaybackLikeButton :track="track" />
-      <TrackMenuButton :target="trackMenuTarget(track)" />
+      <slot name="track-actions" :track="track" :target="trackMenuTarget(track)">
+        <TrackMenuButton :target="trackMenuTarget(track)" />
+      </slot>
     </template>
   </CatalogRow>
   <UiTrackRow

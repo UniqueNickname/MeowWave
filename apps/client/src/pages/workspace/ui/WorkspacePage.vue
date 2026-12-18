@@ -337,11 +337,22 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <RadioPage
       v-else-if="section === 'radio'" :station="radioStation"
       :requested-title="radioRoute?.title" :can-start="Boolean(radioRoute && localPlayer && (!account.network_reauth_required || radioRoute.kind !== 'discovery_artist'))"
-      :downloads="inventory.downloadItems.value"
+      :downloads="inventory.downloadItems.value" :downloaded="inventory.downloadedIds.value" :pending="pendingDownloadIds"
+      :prioritize-downloads="usePriorityDownloadRows"
+      :profile="JSON.stringify([session.serverUrl.value, account.id])" :offline="account.network_reauth_required"
       :playing="player?.playing"
       :waiting="Boolean(player?.busy || player?.phase)" @start="radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title, false)"
       @home="openHome" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
-    />
+      @replay="(shuffled, offline) => player?.replayRadio(shuffled, offline ? inventory.downloadedIds.value : undefined)"
+      @saved="playlist => { openPlaylist(playlist); void playlists.load(true); void updateLibrary().catch(() => undefined) }"
+    >
+      <template v-if="downloadsSupported" #collection-download="{ id, title, tracks, count, offline }">
+        <RecommendationDownloadActions :snapshot-id="id" :title="title" :tracks="tracks" :count="count" :offline="offline" />
+      </template>
+      <template #track-actions="{ track, target, state }">
+        <CollectionTrackActions :target="target" :download="downloadsSupported ? state : undefined" @download="player?.downloadRecording(track)" />
+      </template>
+    </RadioPage>
     <DownloadsPanel
       v-else-if="section === 'downloads' && downloadsSupported" :audio-busy="!localPlayer || (player?.busy ?? false)"
       :history-profile="JSON.stringify([session.serverUrl.value, account.id])"

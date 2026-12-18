@@ -11,6 +11,7 @@ export interface RadioView {
   seedKind?: RadioLaunchSeed
   seedId?: string
   fixedSnapshot?: boolean
+  snapshot?: { rows: ContextItem[]; revision: number; target: number; updatedAt?: string; cached: boolean; stationId?: string }
   status: 'idle' | 'starting' | 'ready' | 'refilling' | 'ended' | 'error'
   current?: ContextItem
   played: ContextItem[]
@@ -31,6 +32,7 @@ export function useRadioPlayback(
   const fixed = ref(false)
   const station = shallowRef<{ id: string; stationId?: string; revision: number; context: number; operationId?: string }>()
   const launch = shallowRef<{ kind: RadioLaunchSeed; id: string; title?: string }>()
+  const fixedView = shallowRef<RadioView['snapshot']>()
   const status = ref<RadioView['status']>('idle')
   const exhausted = ref(false)
   const played = shallowRef<ContextItem[]>([])
@@ -45,6 +47,7 @@ export function useRadioPlayback(
     selection++
     station.value = undefined
     fixed.value = false
+    fixedView.value = undefined
     launch.value = undefined
     status.value = 'idle'
     exhausted.value = false
@@ -62,9 +65,8 @@ export function useRadioPlayback(
   const displayed = computed(() => preparing.value ?? audible.value)
   const upcoming = computed(() => {
     if (!current()) return []
-    const index = context.value.findIndex(item => item.id === sequence.currentId.value)
     const completed = new Set(played.value.map(item => item.id))
-    return context.value.slice(index + 1).filter(item => !skipped.value.has(item.id)
+    return sequence.upcomingItems.value.filter(item => !skipped.value.has(item.id)
       && !completed.has(item.id) && item.id !== audible.value?.id)
   })
   const view = computed<RadioView>(() => ({
@@ -72,6 +74,7 @@ export function useRadioPlayback(
     seedKind: launch.value?.kind,
     seedId: launch.value?.id,
     fixedSnapshot: fixed.value,
+    snapshot: fixedView.value,
     status: status.value,
     current: displayed.value,
     played: played.value.filter(item => item.id !== displayed.value?.id),
@@ -126,14 +129,18 @@ export function useRadioPlayback(
     if (!active) return open(item)
     const operation = ++selection
     if (audible.value?.id !== item.id) finishTrack()
-    let next: ContextItem | undefined = item
+    const localOnly = item.track.kind === 'catalog' && item.track.localOnly
+    let next: ContextItem | undefined = localOnly ? item : (context.value.find(row => row.id === item.id) ?? item)
     while (next) {
       if (current() !== active || operation !== selection || !isCurrent()) return false
       sequence.select(next.id)
       preparing.value = next
       let playing: boolean
       try {
-        playing = await open(next)
+        const track = next.track
+        playing = await open(localOnly && track.kind === 'catalog'
+          ? { ...next, track: { ...track, localOnly: true, searchUnregistered: false } }
+          : next)
       } finally {
         if (current() === active && operation === selection) preparing.value = undefined
       }
@@ -187,17 +194,32 @@ export function useRadioPlayback(
       if (token !== generation || previous !== revision.value) return
       fixed.value = batch.snapshot_revision !== undefined
       exhausted.value = fixed.value
-      const tracks = recommendationTracks(batch.items).map(track =>
-        batch.cached && track.kind === 'catalog' ? { ...track, localOnly: true, searchUnregistered: false } : track)
-      if (!tracks.length) {
+      const tracks = recommendationTracks(batch.items).map((track) => {
+        if (track.kind !== 'catalog' || !fixed.value) return track
+        return {
+          ...track, deferSourceSearch: true,
+          ...(batch.cached ? { localOnly: true, searchUnregistered: false } : {}),
+        }
+      })
+      const listeningContext = collectionListeningContext('radio', batch.station_id)
+      const entries = listeningContext ? tracks.map(track => ({ ...track, listeningContext })) : tracks
+      const first = entries.length ? playback.begin(entries, 0) : undefined
+      if (batch.snapshot_revision !== undefined) {
+        fixedView.value = {
+          rows: [...context.value].slice(0, entries.length),
+          revision: batch.snapshot_revision,
+          target: batch.target_size ?? entries.length,
+          updatedAt: batch.snapshot_updated_at,
+          cached: batch.cached === true,
+          stationId: batch.station_id,
+        }
+      }
+      if (!first) {
         status.value = 'ended'
         return
       }
       if (sequence.shuffle.value) sequence.toggleShuffle()
       sequence.repeat.value = 'off'
-      const listeningContext = collectionListeningContext('radio', batch.station_id)
-      const first = playback.begin(listeningContext ? tracks.map(track => ({ ...track, listeningContext })) : tracks, 0)
-      if (!first) return
       station.value = { id: batch.id, stationId: batch.station_id, revision: batch.revision, context: revision.value }
       status.value = 'ready'
       await play(first)
@@ -209,11 +231,39 @@ export function useRadioPlayback(
     }
   }
 
+  async function replay(shuffle: boolean, available?: ReadonlySet<string>) {
+    const active = current()
+    const snapshot = fixedView.value
+    if (!active || !snapshot || !snapshot.rows.length) return
+    const playable = snapshot.rows.flatMap(({ track }, index) =>
+      !available || (track.kind === 'catalog' && available.has(track.recording.id)) ? [index] : [])
+    const index = playable[shuffle ? Math.floor(Math.random() * playable.length) : 0]
+    if (index === undefined) return
+    selection++
+    played.value = []
+    audible.value = undefined
+    preparing.value = undefined
+    if (sequence.shuffle.value !== shuffle) sequence.toggleShuffle()
+    const tracks = snapshot.rows.map(({ track }) => available && track.kind === 'catalog'
+      ? { ...track, localOnly: true, searchUnregistered: false }
+      : track)
+    const first = playback.begin(tracks, index)
+    if (!first) return
+    active.context = revision.value
+    fixedView.value = { ...snapshot, rows: snapshot.rows.map((row, offset) => ({ ...row, id: context.value[offset]!.id })) }
+    skipped.value = new Set(available
+      ? context.value.filter(({ track }) => track.kind !== 'catalog' || !available.has(track.recording.id)).map(({ id }) => id)
+      : [])
+    status.value = 'ready'
+    await play(first)
+  }
+
   function retry() {
     if (status.value !== 'error' && status.value !== 'ended') return
     if (fixed.value && launch.value) {
       const { kind, id, title } = launch.value
-      void start(kind, id, title, !current())
+      if (current()) void replay(false)
+      else void start(kind, id, title)
     } else if (current()) {
       exhausted.value = false
       status.value = 'ready'
@@ -230,5 +280,5 @@ export function useRadioPlayback(
   })
   onScopeDispose(stop)
 
-  return { start, stop, next, play, retry, view, active, canNext }
+  return { start, stop, next, play, replay, retry, view, active, canNext }
 }

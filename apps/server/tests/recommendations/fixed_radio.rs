@@ -66,6 +66,8 @@ async fn full_snapshot_is_shared_across_devices_and_keeps_active_queue_pinned() 
     assert_eq!(item_ids(same["items"].as_array().unwrap()), ordered);
     assert_eq!(same["station_id"], first["station_id"]);
     assert_eq!(same["snapshot_revision"], 1);
+    assert!(first["snapshot_updated_at"].is_string());
+    assert_eq!(first["snapshot_updated_at"], same["snapshot_updated_at"]);
 
     sqlx::query("UPDATE radio_snapshot_config SET target_size=5")
         .execute(&db)
@@ -82,6 +84,46 @@ async fn full_snapshot_is_shared_across_devices_and_keeps_active_queue_pinned() 
     assert_eq!(
         retry, first,
         "the original receipt still identifies the old queue"
+    );
+
+    let save_url = format!(
+        "/v1/me/recommendations/radios/{}/snapshots/1/playlist",
+        first["station_id"].as_str().unwrap()
+    );
+    let save_key = Uuid::new_v4();
+    let save = json!({"title":"Fixed radio copy"});
+    let (status, playlist) = call(
+        &router,
+        Method::POST,
+        &save_url,
+        Some(&b),
+        Some(save_key),
+        Some(save.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{playlist}");
+    let (status, replayed) = call(
+        &router,
+        Method::POST,
+        &save_url,
+        Some(&b),
+        Some(save_key),
+        Some(save),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(replayed["id"], playlist["id"]);
+    assert_eq!(playlist["item_count"], 50);
+    let copied: Vec<String> = sqlx::query_scalar(
+        "SELECT recording_id FROM playlist_items WHERE playlist_id=? ORDER BY order_key",
+    )
+    .bind(playlist["id"].as_str().unwrap())
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        copied, ordered,
+        "saving pins the previously opened revision, not the latest one"
     );
 
     let url = format!("{}/{}/next", PATH, first["id"].as_str().unwrap());

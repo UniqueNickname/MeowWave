@@ -53,6 +53,12 @@ pub(crate) enum Action {
         title: String,
         operation_id: Uuid,
     },
+    SaveRadio {
+        station_id: Uuid,
+        revision: i64,
+        title: String,
+        operation_id: Uuid,
+    },
     Radios {
         cursor: Option<String>,
     },
@@ -132,6 +138,17 @@ impl Request {
                 operation_id = Some(id);
                 body = Some(json!({ "title": title }));
                 format!("{BASE}/collections/{collection_id}/playlist")
+            }
+            Action::SaveRadio {
+                station_id,
+                revision,
+                title,
+                operation_id: id,
+            } => {
+                method = Method::POST;
+                operation_id = Some(id);
+                body = Some(json!({ "title": title }));
+                format!("{BASE}/radios/{station_id}/snapshots/{revision}/playlist")
             }
             Action::ListeningCollections { view, cursor } => {
                 let view = match view {

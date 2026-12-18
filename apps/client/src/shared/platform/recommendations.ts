@@ -28,6 +28,10 @@ export function saveRecommendationPlaylist(collectionId: string, title: string, 
   return invoke('recommendations', { action: { operation: 'save_collection', collection_id: collectionId, title, operation_id: operationId } })
 }
 
+export function saveRadioPlaylist(stationId: string, revision: number, title: string, operationId: string): Promise<Playlist> {
+  return invoke('recommendations', { action: { operation: 'save_radio', station_id: stationId, revision, title, operation_id: operationId } })
+}
+
 export function readRecommendationStations(cursor?: string, cacheOnly = false): Promise<RecommendationPage<RecommendationStation>> {
   return invoke(cacheOnly ? 'recommendation_cached' : 'recommendations', { action: { operation: 'radios', cursor } })
 }
