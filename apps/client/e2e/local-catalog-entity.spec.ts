@@ -72,6 +72,8 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await page.getByRole('button', { name: 'Fixture Artist', exact: true }).click()
   await expect(page.locator('#workspace-heading')).toHaveText('Fixture Artist')
   await expect(page.getByText(/not a complete discography/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Check metadata online' })).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('local-artist-dark.png') })
   await expect(page.getByRole('button', { name: /Same Edition/ })).toHaveCount(1)
   await page.locator('#catalog-more').click()
   await expect(page.getByText('Second Track', { exact: true })).toBeVisible()

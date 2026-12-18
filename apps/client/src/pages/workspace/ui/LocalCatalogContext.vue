@@ -43,10 +43,10 @@ function related(kind: 'artist' | 'release', id: string, title: string) {
   <UiMediaSlider v-if="albums.length" :title="t('catalogReleases')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
     <UiAlbumCard v-for="album in albums" :key="album.external_id" :title="album.title" :subtitle="album.year?.toString()" @open="emit('open', localCatalogDestination(album))" />
   </UiMediaSlider>
-  <UiButton v-if="view.display && online && !cached" variant="ghost" :aria-expanded="enrich" @click="enrich = !enrich">
+  <UiButton v-if="view.scope !== 'artist' && view.display && online && !cached" variant="ghost" :aria-expanded="enrich" @click="enrich = !enrich">
     {{ t('catalogLocalCheckMetadata') }}
   </UiButton>
-  <MetadataResults v-if="enrich && online && !cached" :query="view.title" :revision="revision" :artist-releases="view.scope === 'artist'" @open-catalog="emit('open', $event)" />
+  <MetadataResults v-if="view.scope !== 'artist' && enrich && online && !cached" :query="view.title" :revision="revision" @open-catalog="emit('open', $event)" />
 </template>
 
 <style module lang="scss">

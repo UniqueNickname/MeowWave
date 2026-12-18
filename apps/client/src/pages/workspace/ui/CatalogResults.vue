@@ -97,8 +97,9 @@ const discoveryAlbum = computed(() => {
 })
 const rawSearch = ref(false)
 const emptyDiscovery: DiscoveryResult = { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
-const artistCatalog = computed(() => props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist'))
-const unifiedQuery = computed(() => props.view.kind === 'search' ? networkPermitted.value && navigator.onLine ? { title: props.view.query, artist: false } : undefined : artistCatalog.value && 'title' in props.view ? { title: props.view.title, artist: true } : undefined)
+// Text search is an unscoped discovery surface. An artist route already has an
+// identity; an unverified name-only match must not grow that artist's discography.
+const unifiedQuery = computed(() => networkPermitted.value ? searchTerm.value : undefined)
 const { items: metadataItems, loading: metadataLoading, failed: metadataFailed, stale: metadataStale, more: metadataMore, load: loadMetadata } = useUnifiedMetadata(() => unifiedQuery.value, () => props.searchRevision)
 const fallback = computed(() => networkPermitted.value && !discoveryLoading.value && !metadataLoading.value && !metadataItems.value.some(item => item.releases.length) && !props.items.some(item => item.kind === 'recording' || item.kind === 'catalog_only') && (discoveryFailed.value || !discovery.value?.tracks.length))
 const shouldSearchExternal = computed(() => Boolean(externalQuery.value && (fallback.value || rawSearch.value)))

@@ -110,6 +110,31 @@ class CatalogImport(unittest.TestCase):
                                         (row(1)["track_id"],)).fetchone(), (113000,))
         self.assertFalse(Path(str(self.db_path(m)) + "-wal").exists())
 
+    def test_same_artist_name_does_not_merge_distinct_external_ids(self):
+        first = row(101, artist_name="Example Alias", artist_idx=7)
+        second = row(102, artist_name="EXAMPLE ALIAS", artist_idx=7,
+                     track_name=first["track_name"], isrc=first["isrc"])
+        third = row(103, artist_name=first["artist_name"], artist_id=first["artist_id"])
+        missing = row(104, artist_id=None, artist_name=second["artist_name"])
+        three_shards(self.source / "data", [[first], [second], [third, missing]])
+
+        manifest = self.build()
+        with closing(sqlite3.connect(self.db_path(manifest))) as db:
+            joined = db.execute("""
+                SELECT t.external_id, a.external_id, a.search_title
+                FROM track t LEFT JOIN artist a ON a.id=t.artist_id
+                ORDER BY t.external_id
+            """).fetchall()
+            self.assertEqual(joined, [
+                (first["track_id"], first["artist_id"], "example alias"),
+                (second["track_id"], second["artist_id"], "example alias"),
+                (third["track_id"], first["artist_id"], "example alias"),
+                (missing["track_id"], None, None),
+            ])
+            self.assertEqual(db.execute("""
+                SELECT count(*) FROM artist_fts WHERE artist_fts MATCH 'example'
+            """).fetchone(), (2,))
+
     def test_missing_shard_and_wrong_schema_do_not_publish(self):
         self.fixture()
         (self.source / "data" / SHARDS[2]).unlink()
