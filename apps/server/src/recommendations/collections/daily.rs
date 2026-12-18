@@ -162,42 +162,86 @@ fn select(
     let (known, fresh) = selected
         .into_iter()
         .partition(|candidate| candidate.familiar);
-    separate_artists(interleave(known, fresh, 100 - options.familiar_pct))
+    separate_artists(interleave(known, fresh, 100 - options.familiar_pct), |c| {
+        &c.artists
+    })
 }
 
-fn separate_artists(mut candidates: Vec<Candidate>) -> Vec<Candidate> {
-    let mut ordered: Vec<Candidate> = Vec::with_capacity(candidates.len());
+fn separate_artists<T>(mut candidates: Vec<T>, artists: impl Fn(&T) -> &[String]) -> Vec<T> {
+    let mut ordered: Vec<T> = Vec::with_capacity(candidates.len());
+    let compatible = |a: &T, b: &T| !artists(a).iter().any(|artist| artists(b).contains(artist));
     while !candidates.is_empty() {
         let mut counts = HashMap::new();
         for candidate in &candidates {
-            for artist in &candidate.artists {
+            for artist in artists(candidate) {
                 *counts.entry(artist).or_insert(0) += 1;
             }
         }
-        let needs_separator = |candidate: &Candidate| {
-            candidate.artists.iter().any(|artist| {
+        let needs_separator = |candidate: &T| {
+            artists(candidate).iter().any(|artist| {
                 counts.get(artist).copied().unwrap_or_default() * 2 > candidates.len()
             })
         };
-        let mut compatible = candidates.iter().enumerate().filter(|(_, candidate)| {
-            ordered.last().is_none_or(|last| {
-                !candidate
-                    .artists
-                    .iter()
-                    .any(|artist| last.artists.contains(artist))
-            })
+        let mut following = candidates.iter().enumerate().filter(|(_, candidate)| {
+            ordered
+                .last()
+                .is_none_or(|last| compatible(last, candidate))
         });
-        let Some(first) = compatible.next() else {
+        let Some(first) = following.next() else {
             break;
         };
         let next = if needs_separator(first.1) {
             first.0
         } else {
-            compatible
+            following
                 .find(|(_, candidate)| needs_separator(candidate))
                 .map_or(first.0, |(i, _)| i)
         };
         ordered.push(candidates.remove(next));
     }
+    // If the final track blocks both remaining artists, look for legal
+    // slots in the existing sequence before dropping any selected track.
+    // Prefer later slots to preserve the opening order when possible.
+    for candidate in candidates {
+        let slot = (0..=ordered.len()).rev().find(|&index| {
+            (index == 0 || compatible(&ordered[index - 1], &candidate))
+                && ordered
+                    .get(index)
+                    .is_none_or(|next| compatible(&candidate, next))
+        });
+        if let Some(index) = slot {
+            ordered.insert(index, candidate);
+        }
+    }
     ordered
+}
+
+#[cfg(test)]
+mod tests {
+    use super::separate_artists;
+
+    #[test]
+    fn keeps_joint_credits_and_discoveries_when_the_tail_can_be_reordered() {
+        let tracks = |credits: &[&str]| credits.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let ordered = separate_artists(
+            vec![
+                (0, tracks(&["C"]), true),
+                (1, tracks(&["A", "B"]), true),
+                (2, tracks(&["B"]), false),
+                (3, tracks(&["A"]), false),
+            ],
+            |track| &track.1,
+        );
+        assert_eq!(ordered.len(), 4);
+        assert_eq!(ordered.iter().filter(|c| !c.2).count(), 2);
+        assert!(ordered
+            .windows(2)
+            .all(|pair| { pair[0].1.iter().all(|artist| !pair[1].1.contains(artist)) }));
+    }
+
+    #[test]
+    fn does_not_break_artist_separation_when_there_is_no_compatible_slot() {
+        let ordered = separate_artists(vec![vec!["A".to_owned()]; 3], Vec::as_slice);
+        assert_eq!(ordered.len(), 1);
+    }
 }
