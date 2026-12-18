@@ -48,7 +48,14 @@ pub(crate) async fn publish_thematic(
     .collect();
     let published = current_themes(transaction, &account.user_id, slot).await?;
     let reused: HashSet<&str> = published.values().flatten().map(String::as_str).collect();
-    let mut scores = score_map(pool, &matching, &account.user_id, slot, now);
+    let mut scores = score_map(
+        pool,
+        &matching,
+        &account.user_id,
+        slot,
+        now,
+        pipeline::PersonalPolicy::Theme,
+    );
     for candidate in &matching {
         if let Some(score) = scores.get_mut(&candidate.id) {
             *score =

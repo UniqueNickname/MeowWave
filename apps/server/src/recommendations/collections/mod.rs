@@ -116,6 +116,7 @@ async fn ensure_runs_with_mode(
     let Some(pool) = thematic_pool else {
         return Ok(());
     };
+    let calibration = pipeline::Calibration::measure(&pool.candidates, None);
     let mut ranked = missing_templates
         .into_iter()
         .filter_map(|template| {
@@ -129,7 +130,14 @@ async fn ensure_runs_with_mode(
             }
             let affinity = matching
                 .iter()
-                .map(|candidate| pool.score(candidate, now))
+                .map(|candidate| {
+                    pool.personal_score(
+                        candidate,
+                        now,
+                        pipeline::PersonalPolicy::Theme,
+                        &calibration,
+                    )
+                })
                 .sum::<f64>()
                 / matching.len() as f64;
             let coverage = (matching.len() as f64 / template.size as f64).min(1.0);

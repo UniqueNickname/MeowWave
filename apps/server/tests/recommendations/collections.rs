@@ -20,7 +20,7 @@ async fn collections_are_published_once_and_paginated() {
     let first = collections(&router, &token, "").await;
     let daily = kind_of(&first, "daily_mix");
     assert_eq!(daily["state"], json!("partial"));
-    assert_eq!(daily["config_version"], json!("recommendations-v4"));
+    assert_eq!(daily["config_version"], json!("recommendations-v5"));
     Uuid::parse_str(daily["id"].as_str().unwrap()).unwrap();
     let thematic: Vec<&Value> = first["items"]
         .as_array()

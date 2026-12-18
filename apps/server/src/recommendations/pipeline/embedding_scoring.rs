@@ -49,6 +49,53 @@ pub(super) struct ModelProfile {
     centroids: Vec<Vec<f32>>,
 }
 
+pub(super) struct ControlScores {
+    pub(super) model: String,
+    pub(super) version: String,
+    pub(super) scores: Vec<f64>,
+}
+
+pub(super) async fn control_scores(
+    db: &mut SqliteConnection,
+    profile: &ModelProfile,
+    seed: &str,
+) -> Result<Option<ControlScores>, AuthFailure> {
+    let sample = async {
+        // A separate bounded control is not the nearest top-K. In a sparse
+        // catalog it can have no vectors; the policy then abstains.
+        let mut ids = super::discovery::sample(db, 96, 1_000).await?;
+        ids.retain(|id| id != seed);
+        let batch = load_block(db, &ids, &profile.model, &profile.version, profile.dim).await?;
+        let compatible: Vec<_> = ids
+            .into_iter()
+            .filter(|id| batch.contains_key(id))
+            .collect();
+        let source = serde_json::to_string(&compatible).map_err(|_| AuthFailure::Unavailable)?;
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT r.id, coalesce(r.work_id,r.id)
+             FROM json_each(?) j JOIN recordings r ON r.id=j.value AND r.merged_to IS NULL
+             WHERE r.id != ? AND (r.work_id IS NULL OR r.work_id IS NOT (SELECT work_id FROM recordings WHERE id=?))
+             ORDER BY r.id",
+        )
+        .bind(source).bind(seed).bind(seed)
+        .fetch_all(db).await?;
+        let mut works = HashSet::new();
+        let scores = rows
+            .into_iter()
+            .filter(|(_, work)| works.insert(work.clone()))
+            .filter_map(|(id, _)| batch.get(&id).and_then(|v| profile.similarity(v)))
+            .collect();
+        Ok(Some(ControlScores {
+            model: profile.model.clone(),
+            version: profile.version.clone(),
+            scores,
+        }))
+    };
+    tokio::time::timeout(std::time::Duration::from_millis(350), sample)
+        .await
+        .unwrap_or(Ok(None))
+}
+
 pub(super) async fn taste_profiles(
     db: &mut SqliteConnection,
     user: &str,
@@ -114,7 +161,7 @@ fn add_reference(centroids: &mut Vec<Vec<f32>>, vector: Vec<f32>, weight: f32) {
         .filter_map(|(index, centroid)| cosine(centroid, &vector).map(|score| (index, score)))
         .max_by(|(_, a), (_, b)| a.total_cmp(b));
     if let Some((index, score)) = nearest {
-        if score >= 0.65 || centroids.len() >= 5 {
+        if score >= 0.65 {
             for (total, x) in centroids[index].iter_mut().zip(vector) {
                 *total += x * weight;
             }

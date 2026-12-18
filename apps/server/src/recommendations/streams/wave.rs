@@ -30,7 +30,14 @@ pub(super) async fn wave_batch(
         .cloned()
         .collect();
     let eligible = pipeline::soft_candidates(&eligible, &cooldown, &relaxed, wanted);
-    let scores = score_map(&pool, &eligible, user, "wave", now);
+    let scores = score_map(
+        &pool,
+        &eligible,
+        user,
+        "wave",
+        now,
+        pipeline::PersonalPolicy::Wave,
+    );
     let (known, fresh): (Vec<_>, Vec<_>) = eligible.into_iter().partition(|c| c.familiar);
     let limits = Limits {
         artist: PER_ARTIST,

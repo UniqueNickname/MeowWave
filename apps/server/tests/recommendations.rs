@@ -25,3 +25,6 @@ mod taste;
 mod thematic;
 #[path = "recommendations/wave.rs"]
 mod wave;
+
+#[path = "recommendations/relevance.rs"]
+mod relevance;

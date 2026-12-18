@@ -112,7 +112,7 @@ fn candidate(id: String) -> Candidate {
     }
 }
 
-fn rank(candidates: Vec<Candidate>) -> Vec<Candidate> {
+fn rank(mut candidates: Vec<Candidate>, current: bool) -> Vec<Candidate> {
     let pool = Pool {
         candidates: Vec::new(),
         profile_version: None,
@@ -128,13 +128,24 @@ fn rank(candidates: Vec<Candidate>) -> Vec<Candidate> {
             artists: vec!["seed-artist".into()],
             neighbors: HashSet::new(),
             external_tracks: Vec::new(),
+            recording_tags: HashSet::new(),
+            control_scores: None,
             tags: HashMap::from([("example-a".into(), 1.0)]),
         }),
     };
-    let scores = candidates
+    let calibration = pool.station_calibration(&candidates);
+    let scores: HashMap<_, _> = candidates
         .iter()
-        .map(|c| (c.id.clone(), pool.score(c, 0)))
+        .filter_map(|c| {
+            let score = if current {
+                pool.station_score(c, 0, pool.radio_relevance(c, &calibration)?)
+            } else {
+                pool.score(c, 0)
+            };
+            Some((c.id.clone(), score))
+        })
         .collect();
+    candidates.retain(|c| scores.contains_key(&c.id));
     diversify_after(
         candidates,
         &scores,
@@ -225,12 +236,12 @@ async fn quality_baseline_uses_compatible_vectors_and_measures_fallback() {
             };
             let mut pool = ids.iter().cloned().map(candidate).collect::<Vec<_>>();
             apply(&mut db, &mut pool, &reference).await.unwrap();
-            let issued = rank(pool.clone());
+            let issued = rank(pool.clone(), false);
             times.push(start.elapsed().as_secs_f64() * 1000.0);
             // Identical candidate set isolates scoring fallback from retrieval.
             let start = Instant::now();
             let fallback = ids.iter().cloned().map(candidate).collect::<Vec<_>>();
-            let issued_fallback = rank(fallback.clone());
+            let issued_fallback = rank(fallback.clone(), false);
             fallback_times.push(start.elapsed().as_secs_f64() * 1000.0);
             if iteration + 1 == REPEATS {
                 assert!(!ids.is_empty());
@@ -252,6 +263,20 @@ async fn quality_baseline_uses_compatible_vectors_and_measures_fallback() {
                 assert!(fallback.iter().all(|c| c.embedding_cosine.is_none()));
                 assert_eq!(issued.len(), TARGET);
                 assert_eq!(issued_fallback.len(), TARGET);
+                let current = rank(pool.clone(), true);
+                let hits = |items: &[Candidate]| {
+                    items
+                        .iter()
+                        .filter(|c| EARLY.contains(&c.id.as_str()) || LATE.contains(&c.id.as_str()))
+                        .count()
+                };
+                let old_hits = hits(&issued);
+                let current_hits = hits(&current);
+                assert!(
+                    current_hits >= old_hits,
+                    "ranker regression: {old_hits} -> {current_hits}"
+                );
+                println!("ranking comparison: seed={direction}, legacy={old_hits}/{TARGET}, current={current_hits}/{TARGET}, selected={}",current.len());
                 println!(
                     "{}",
                     report(direction, "trusted", &ids, &pool, &issued, &times)

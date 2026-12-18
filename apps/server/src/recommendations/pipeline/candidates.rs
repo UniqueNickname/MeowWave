@@ -99,7 +99,7 @@ async fn build(
     user: &str,
     device: Option<&str>,
     now: i64,
-    radio: Option<super::radio::Neighborhood>,
+    mut radio: Option<super::radio::Neighborhood>,
     templates: &[Template],
     seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
@@ -247,12 +247,12 @@ async fn build(
         targeted.truncate(TOTAL_LIMIT);
         ids = targeted;
     }
-    let embedding_profiles = match &radio {
+    let mut embedding_profiles = match &radio {
         Some(station) => {
             let references = if matches!(station.kind, SeedKind::Recording) {
                 vec![(station.seed_id.clone(), 1.0)]
             } else {
-                super::radio::artist_tracks(database, &station.artists, 3)
+                super::radio::artist_references(database, &station.artists, user)
                     .await?
                     .into_iter()
                     .map(|id| (id, 1.0))
@@ -262,7 +262,16 @@ async fn build(
         }
         None => embedding_scoring::taste_profiles(database, user, now).await?,
     };
+    // One acoustic space per station: an incompatible second model is
+    // ordinary missing evidence, never another cosine on the same scale.
+    if radio.is_some() {
+        embedding_profiles.truncate(1);
+    }
     if let Some(profile) = embedding_profiles.first() {
+        if let Some(station) = radio.as_mut() {
+            station.control_scores =
+                embedding_scoring::control_scores(database, profile, &station.seed_id).await?;
+        }
         embedding_scoring::append_neighbors(database, profile, &mut ids, seen, user, TOTAL_LIMIT)
             .await?;
     }
