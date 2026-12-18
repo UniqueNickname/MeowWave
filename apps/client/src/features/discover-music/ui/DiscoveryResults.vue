@@ -12,7 +12,7 @@ import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } 
 import { discoverCatalog, localCatalogDestination  } from '../../../shared/platform'
 import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
-import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaGridSkeleton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -29,7 +29,6 @@ const props = defineProps<{
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
   metadataFailed?: boolean
-  metadataStale?: boolean
   metadataMore?: boolean
   filter?: CatalogFilter
   destination?: DiscoveryDestination
@@ -41,6 +40,7 @@ const props = defineProps<{
   audioResolving?: boolean
   sourcePlayback: boolean
   loading: boolean
+  releasesLoading?: boolean
   hideTracks?: boolean
   activeTrackKey?: string
   playing?: boolean
@@ -105,6 +105,7 @@ onScopeDispose(() => { generation++; collectionPlaybackRead?.abort() })
 
 const artistPage = computed(() => props.destination?.scope === 'artist')
 const discography = computed(() => artistPage.value || props.localArtist)
+const popularLoading = computed(() => artistPage.value && props.loading && !props.result.tracks.length)
 const seedRows = computed(() => (props.localEntries ?? []).flatMap(entry => entry.kind === 'catalog_only' ? [entry.entry] : []))
 const seedTracks = computed(() => seedRows.value.filter(entry => entry.entity === 'recording'))
 const seedArtists = computed(() => seedRows.value.filter(entry => entry.entity === 'artist'))
@@ -347,10 +348,14 @@ async function like(track: DiscoveryTrack) {
       v-if="search && (!filter || filter === 'artist') && (localArtists.length || seedArtists.length || extraArtists.length || artistLabels.length)"
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
-      <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" @open="$emit('open', $event)" />
-      <UiArtistCard v-for="entry in seedArtists" :key="`seed:${entry.external_id}`" :title="entry.title" @open="$emit('open', localCatalogDestination(entry))" />
       <UiArtistCard
-        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)"
+        v-for="entry in seedArtists" :key="`seed:${entry.external_id}`" :title="entry.title"
+        :subtitle="t('catalogSnapshotArtistRef', { id: entry.external_id.slice(-8) })"
+        @open="$emit('open', localCatalogDestination(entry))"
+      />
+      <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" :artist-subtitle="entry.artist.discovery_id ? 'Deezer' : undefined" @open="$emit('open', $event)" />
+      <UiArtistCard
+        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)" subtitle="Deezer"
         @open="$emit('open', { kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artwork(artist.artwork) })"
       />
       <UiArtistCard v-for="[id, name] in artistLabels" :key="id" :title="name" :interactive="false" />
@@ -387,7 +392,14 @@ async function like(track: DiscoveryTrack) {
         :download="() => albumAction('download')" :cancel="() => albumDownloads?.cancelCollection(`discovery-album:${destination?.id}`)"
       />
     </UiCollectionActions>
-    <template v-if="tracks.length || metadataTracks.length || (search && (localTracks.length || seedTracks.length))">
+    <template v-if="popularLoading">
+      <h2>{{ t('artistPopularTracks') }}</h2>
+      <UiTrackListSkeleton hide-header />
+      <UiButton :class="$style.toggle" variant="ghost" disabled aria-hidden="true">
+        <UiSkeleton :class="$style['toggle-line']" />
+      </UiButton>
+    </template>
+    <template v-else-if="tracks.length || metadataTracks.length || (search && (localTracks.length || seedTracks.length))">
       <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>
       <UiTrackList :hide-header="artistPage">
         <slot name="local-tracks" :play="playLocal" />
@@ -436,6 +448,7 @@ async function like(track: DiscoveryTrack) {
       </UiButton>
     </template>
     <template v-if="discography">
+      <UiMediaGridSkeleton v-if="(loading || releasesLoading) && !unifiedAlbums.length" :title="t('artistAlbums')" />
       <template v-for="group in releaseGroups" :key="group.label">
         <UiMediaGrid v-if="group.items.length" :title="t(group.label)" :count="group.items.length">
           <template v-for="entry in group.items" :key="`${entry.kind}:${entry.id}`">
@@ -452,13 +465,10 @@ async function like(track: DiscoveryTrack) {
     <UiButton v-if="!artistPage && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}
     </UiButton>
-    <p v-if="metadataLoading" role="status">
-      {{ t('catalogLoading') }}
-    </p>
-    <p v-if="metadataStale || metadataFailed || result.partial" role="status">
-      {{ t('discoveryPartial') }}
-    </p>
-    <UiButton v-if="metadataFailed" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">
+    <div v-if="metadataLoading && !metadataItems?.length && !result.artists.length && !result.albums.length && !result.tracks.length && !localEntries?.length" role="status" :aria-label="t('loadingContent')">
+      <UiSkeleton />
+    </div>
+    <UiButton v-if="metadataFailed && !localEntries?.length && !result.artists.length && !result.albums.length && !result.tracks.length" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">
       {{ t('authRetry') }}
     </UiButton>
     <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">
@@ -477,5 +487,10 @@ async function like(track: DiscoveryTrack) {
 
 .toggle {
   justify-self: start;
+}
+
+.toggle-line {
+  inline-size: 5rem;
+  block-size: 0.65em;
 }
 </style>

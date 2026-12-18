@@ -31,6 +31,7 @@ mod embedding_analysis;
 mod embeddings;
 pub(crate) mod enrichment;
 mod local_identity;
+pub(crate) use local_identity::configured_root as recommendation_snapshot_root;
 pub use local_identity::verified_recommendation_links;
 mod metadata_api;
 mod projection;

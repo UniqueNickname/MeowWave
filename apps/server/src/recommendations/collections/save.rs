@@ -72,7 +72,7 @@ pub(crate) async fn save_collection(
         return Ok(response(StatusCode::CREATED, playlist));
     }
     let kind: String =
-        sqlx::query_scalar("SELECT kind FROM recommendation_runs WHERE id = ? AND user_id = ?")
+        sqlx::query_scalar("SELECT kind FROM recommendation_runs WHERE id = ? AND user_id = ? AND kind <> 'radio_seeds'")
             .bind(&collection_id)
             .bind(&account.user_id)
             .fetch_optional(&mut *tx)

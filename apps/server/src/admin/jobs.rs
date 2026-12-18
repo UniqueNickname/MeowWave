@@ -290,10 +290,14 @@ pub(super) async fn create_job(
     }
 
     let row: JobRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
-         VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?5)
+        "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at, generation_revision)
+         VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?5,
+            1 + coalesce((SELECT max(generation_revision) FROM recommendation_runs
+                         WHERE user_id=?3 AND kind=?2 AND slot=?4), 0))
          ON CONFLICT(kind, scope, slot) DO UPDATE SET
-           status = 'queued', scheduled_at = excluded.scheduled_at,
+           status = 'queued', fence = fence + 1,
+           generation_revision = max(jobs.generation_revision, excluded.generation_revision),
+           scheduled_at = excluded.scheduled_at,
            next_attempt_at = excluded.next_attempt_at, attempt = 0,
            error_code = NULL, lease_until = NULL
          RETURNING {cols}",
@@ -346,6 +350,7 @@ pub(super) async fn retry_job(
         .ok_or(AuthFailure::Validation)?
         .to_string();
     let Path(job_id) = path.map_err(|_| AuthFailure::Validation)?;
+    let compact_job_id = job_id.simple().to_string();
     let job_id = job_id.to_string();
     let body = Value::Null;
 
@@ -374,13 +379,19 @@ pub(super) async fn retry_job(
     // попытка начнётся с новым fence при следующем claim (docs/SCHEDULER.md).
     let row: Option<JobRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE jobs SET status = 'queued', fence = fence + 1, attempt = 0,
+           generation_revision = max(jobs.generation_revision,
+              1 + coalesce((SELECT max(r.generation_revision) FROM recommendation_runs r
+                           WHERE r.user_id=jobs.scope AND r.kind=jobs.kind AND r.slot=jobs.slot), 0)),
            scheduled_at = ?2, next_attempt_at = ?2, lease_until = NULL, error_code = NULL
-         WHERE id = ?1
+         WHERE id = (
+            SELECT id FROM jobs WHERE id IN (?1, ?3) ORDER BY (id=?1) DESC LIMIT 1
+         )
          RETURNING {cols}",
         cols = JOB_COLUMNS
     )))
     .bind(&job_id)
     .bind(now)
+    .bind(&compact_job_id)
     .fetch_optional(&mut *transaction)
     .await?;
     let row = row.ok_or(AuthFailure::JobNotFound)?;

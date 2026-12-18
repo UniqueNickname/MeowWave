@@ -15,6 +15,7 @@ pub(super) struct Claimed {
     pub(super) slot: String,
     pub(super) fence: i64,
     pub(super) attempt: i64,
+    pub(super) generation_revision: i64,
 }
 
 // Ошибка снимка, не связанного с бэкапами и агрегатами (поллер подставляет её
@@ -33,7 +34,7 @@ const CLAIM_SNAPSHOTS: &str =
               OR (j.status = 'running' AND j.lease_until <= ?1))
        ORDER BY j.next_attempt_at, j.id LIMIT 1
      )
-     RETURNING id, kind, scope, slot, fence, attempt";
+     RETURNING id, kind, scope, slot, fence, attempt, generation_revision";
 
 // Глобальные задачи (агрегаты, снимки БД): выбор только по kind, scope не проверяется.
 const CLAIM_GLOBAL: &str =
@@ -46,7 +47,7 @@ const CLAIM_GLOBAL: &str =
               OR (j.status = 'running' AND j.lease_until <= ?1))
        ORDER BY j.next_attempt_at, j.id LIMIT 1
      )
-     RETURNING id, kind, scope, slot, fence, attempt";
+     RETURNING id, kind, scope, slot, fence, attempt, generation_revision";
 
 pub(super) async fn claim(database: &SqlitePool, now: i64) -> Result<Option<Claimed>, sqlx::Error> {
     sqlx::query_as(CLAIM_SNAPSHOTS)

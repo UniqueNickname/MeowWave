@@ -8,7 +8,7 @@ use crate::recommendations::config::{
     RADIO_SEEDS_PER_KIND, SEED_HALF_LIFE_DAYS, SEED_LONG_DAYS, SEED_RECENT_DAYS,
 };
 use crate::recommendations::pipeline;
-use crate::recommendations::radio::carousel::rebuild_daily_carousels;
+use crate::recommendations::radio::carousel::{prepare_daily_carousels, publish_daily_carousels};
 use crate::recommendations::radio::signals::{
     artist_score, recording_score, seed_cmp, ArtistSignals, RecordingSignals,
 };
@@ -18,11 +18,38 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use uuid::Uuid;
 
+#[cfg(test)]
 pub(crate) async fn refresh_radio_seeds(
     transaction: &mut SqliteConnection,
     user: &str,
     now: i64,
 ) -> Result<(), AuthFailure> {
+    let slot = crate::recommendations::current_slots(transaction, now)
+        .await?
+        .daily;
+    refresh_scheduled_radio_seeds(transaction, user, &slot, 1, now).await
+}
+
+pub(crate) async fn refresh_scheduled_radio_seeds(
+    transaction: &mut SqliteConnection,
+    user: &str,
+    slot: &str,
+    revision: i64,
+    now: i64,
+) -> Result<(), AuthFailure> {
+    use crate::recommendations::collections::storage::{publication_inputs, publish, PreparedRun};
+    let already: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_runs WHERE user_id=? AND kind='radio_seeds'
+             AND slot=? AND generation_revision=?)",
+    )
+    .bind(user)
+    .bind(slot)
+    .bind(revision)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if already {
+        return Ok(());
+    }
     let today = now.div_euclid(pipeline::DAY_MS);
     let floor = pipeline::date_string(now - SEED_LONG_DAYS * pipeline::DAY_MS);
     // Суточные агрегаты по записям за long-окно.
@@ -224,12 +251,62 @@ pub(crate) async fn refresh_radio_seeds(
                 .map(|id| ("artist".to_string(), id.clone())),
         )
         .collect();
+    let carousels = prepare_daily_carousels(transaction, user, &wanted, now, revision > 1).await?;
+    if revision > 1 && carousels.iter().all(|c| c.items.is_empty()) {
+        return Ok(());
+    }
+    let mut archives = Vec::new();
+    let mut items = Vec::new();
+    for carousel in &carousels {
+        archives.push(serde_json::json!({
+            "seed_kind": carousel.seed_kind, "seed_id": carousel.seed_id,
+            "start": items.len(), "count": carousel.items.len(),
+        }));
+        items.extend(carousel.items.iter().map(|item| {
+            crate::recommendations::collections::storage::RunItem {
+                recording_id: item.recording_id.clone(),
+                release_id: item.release_id.clone(),
+                home_position: None,
+                scoring_source: item.scoring_source.clone(),
+            }
+        }));
+    }
+    let archived = if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![PreparedRun {
+            kind: "radio_seeds",
+            slot: slot.into(),
+            template_id: None,
+            title_vars: Some(serde_json::json!({"carousels": archives})),
+            state: "ready",
+            profile_version: crate::recommendations::generation::profile_revision(
+                transaction,
+                user,
+            )
+            .await?,
+            items,
+        }]
+    };
+    let inputs = if archived.is_empty() {
+        None
+    } else {
+        Some(publication_inputs(transaction, &archived).await?)
+    };
     for (id, seed_kind, seed_id) in &existing {
         if !wanted.contains(&(seed_kind.clone(), seed_id.clone())) {
-            sqlx::query("DELETE FROM radio_stations WHERE id = ?")
+            sqlx::query("UPDATE radio_stations SET daily_visible=0 WHERE id=? AND source='daily'")
                 .bind(id)
                 .execute(&mut *transaction)
                 .await?;
+            sqlx::query(
+                "DELETE FROM radio_stations WHERE id=? AND source='daily'
+                 AND NOT EXISTS(SELECT 1 FROM recommendation_streams WHERE station_id=?)",
+            )
+            .bind(id)
+            .bind(id)
+            .execute(&mut *transaction)
+            .await?;
         }
     }
     for (seed_kind, seed_id) in wanted {
@@ -237,7 +314,8 @@ pub(crate) async fn refresh_radio_seeds(
             "INSERT INTO radio_stations
                (id, user_id, seed_kind, seed_id, config_version, created_at, updated_at, source)
              VALUES (?, ?, ?, ?, ?, ?, ?, 'daily')
-             ON CONFLICT (user_id, seed_kind, seed_id) DO NOTHING",
+             ON CONFLICT (user_id, seed_kind, seed_id) DO UPDATE SET daily_visible=1
+             WHERE radio_stations.source='daily'",
         )
         .bind(Uuid::new_v4().to_string())
         .bind(user)
@@ -249,5 +327,9 @@ pub(crate) async fn refresh_radio_seeds(
         .execute(&mut *transaction)
         .await?;
     }
-    rebuild_daily_carousels(transaction, user, now).await
+    publish_daily_carousels(transaction, user, now, carousels).await?;
+    if let Some(inputs) = inputs {
+        publish(transaction, user, revision, now, archived, inputs).await?;
+    }
+    Ok(())
 }

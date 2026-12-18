@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use jiff::{civil::Date, Span};
 use sqlx::SqliteConnection;
 
-use super::storage::{insert_run, RunItem};
+use super::storage::{PreparedRun, RunItem};
 use crate::auth::{ActiveAccount, AuthFailure};
 use crate::recommendations::config::WEEKLY_WINDOW_DAYS;
 use crate::recommendations::pipeline::{self, Pool, ScoringSource, WEEKLY_TARGET};
@@ -27,13 +27,12 @@ pub(super) fn window(slot: &str) -> Result<(String, String), AuthFailure> {
     Ok((from.to_string(), today.to_string()))
 }
 
-pub(crate) async fn publish_weekly(
+pub(crate) async fn prepare_weekly(
     db: &mut SqliteConnection,
     account: &ActiveAccount,
     pool: &Pool,
     slot: &str,
-    now: i64,
-) -> Result<(), AuthFailure> {
+) -> Result<PreparedRun, AuthFailure> {
     let (from, today) = window(slot)?;
     let candidates: Vec<Release> = sqlx::query_as(
         "WITH editions AS (
@@ -62,7 +61,8 @@ pub(crate) async fn publish_weekly(
                        WHERE t.artist_id = l.lead_artist) AS artist_tags
          FROM leaders l
          WHERE NOT EXISTS (SELECT 1 FROM recommendation_disliked_releases d
-                           WHERE d.user_id = ? AND d.release_id = l.release_id)",
+                           WHERE d.user_id = ? AND d.release_id = l.release_id)
+         ORDER BY l.first_date DESC, l.group_id LIMIT 1000",
     )
     .bind(from).bind(today).bind(&account.user_id)
     .fetch_all(&mut *db).await?;
@@ -96,10 +96,10 @@ pub(crate) async fn publish_weekly(
         .iter()
         .enumerate()
         .map(|(index, (release, _))| RunItem {
-            recording_id: &release.recording_id,
-            release_id: Some(&release.release_id),
+            recording_id: release.recording_id.clone(),
+            release_id: Some(release.release_id.clone()),
             home_position: selected.get(&index).copied(),
-            scoring_source: &ScoringSource::Metadata,
+            scoring_source: ScoringSource::Metadata,
         })
         .collect::<Vec<_>>();
     let state = match items.len() {
@@ -107,25 +107,15 @@ pub(crate) async fn publish_weekly(
         len if len < WEEKLY_TARGET => "partial",
         _ => "ready",
     };
-    insert_run(
-        db,
-        account,
-        pool,
-        "weekly_releases",
-        slot,
-        None,
-        None,
+    Ok(PreparedRun {
+        kind: "weekly_releases",
+        slot: slot.into(),
+        template_id: None,
+        title_vars: None,
         state,
-        &items,
-        now,
-    )
-    .await?;
-    sqlx::query(
-        "UPDATE recommendation_runs SET release_catalog_revision = (SELECT revision FROM recommendation_release_revision WHERE singleton = 1)
-         WHERE user_id = ? AND kind = 'weekly_releases' AND slot = ?",
-    )
-    .bind(&account.user_id).bind(slot).execute(db).await?;
-    Ok(())
+        profile_version: pool.profile_version,
+        items,
+    })
 }
 
 fn home_positions(ranked: &[(Release, f64)], user: &str, slot: &str) -> HashMap<usize, i64> {

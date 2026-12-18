@@ -27,6 +27,7 @@ mod local_search;
 pub(crate) mod metadata;
 #[cfg(windows)]
 pub(crate) mod observations;
+mod offline_artist_albums;
 mod page_read;
 #[cfg(windows)]
 pub(crate) mod prefetched_sources;
@@ -70,6 +71,9 @@ pub(crate) enum CatalogView {
     Recent,
     Liked,
     SavedAlbums,
+    OfflineArtistAlbums {
+        id: String,
+    },
     Artist {
         id: Uuid,
     },
@@ -213,6 +217,14 @@ pub(crate) async fn catalog_page(
     request_id: Option<Uuid>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     let ticket = state.collection_reads.start(request_id)?;
+    if let CatalogView::OfflineArtistAlbums { id } = &view {
+        let current = state.lock_session().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        ticket.check()?;
+        let page = offline_artist_albums::page(&state, session, id, cursor.as_deref()).await?;
+        ticket.check()?;
+        return Ok(page);
+    }
     let device_cursor = cursor
         .as_deref()
         .is_some_and(|value| value.starts_with(device_snapshot::CURSOR_PREFIX));
@@ -230,6 +242,9 @@ pub(crate) async fn catalog_page(
             Err(_) if device_cursor => return Err(AuthError::CursorExpired),
             _ => {} // An optional/broken/missing snapshot does not replace the profile cache.
         }
+    }
+    if local_only == Some(true) && matches!(view, CatalogView::SavedAlbums) {
+        return read_page_cancellable(&state, view, cursor.as_deref(), &ticket).await;
     }
     if local_only == Some(true) && matches!(view, CatalogView::Search { .. }) {
         let current = state.lock_session().await;

@@ -11,3 +11,5 @@ mod embedding;
 mod queue;
 mod recommendations;
 mod runtime;
+
+mod generations;
