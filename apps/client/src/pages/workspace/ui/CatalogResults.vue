@@ -379,7 +379,7 @@ const filters = [
       {{ t('catalogLoading') }}
     </p>
     <DiscoveryUnavailable
-      v-if="discoveryFailed && view.kind === 'discovery'" :artist-title="view.scope === 'artist' ? view.title : undefined"
+      v-if="discoveryFailed && view.kind === 'discovery'" :artist="view.scope === 'artist' ? view : undefined"
       @retry="loadDiscovery()" @open="$emit('openCatalog', $event)"
     />
     <p v-if="view.kind === 'search' && snapshotStatus === 'unavailable'" role="status" :class="$style.feedback">

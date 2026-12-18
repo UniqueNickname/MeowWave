@@ -27,6 +27,7 @@ export interface LocalCatalogDestination {
   title: string
   year?: string
   display?: LocalCatalogHit
+  linkedArtist?: DiscoveryDestination
 }
 export type CatalogNavigationDestination = CatalogDestination | DiscoveryDestination | LocalCatalogDestination
 export function localCatalogDestination(hit: LocalCatalogHit): LocalCatalogDestination {

@@ -231,6 +231,9 @@ pub(crate) async fn catalog_page(
             _ => {} // An optional/broken/missing snapshot does not replace the profile cache.
         }
     }
+    if local_only == Some(true) && matches!(view, CatalogView::SavedAlbums) {
+        return read_page_cancellable(&state, view, cursor.as_deref(), &ticket).await;
+    }
     if local_only == Some(true) && matches!(view, CatalogView::Search { .. }) {
         let current = state.lock_session().await;
         let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;

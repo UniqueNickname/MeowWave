@@ -15,6 +15,15 @@ test('switches the device snapshot and browses without server reads or unresolve
     const artist = { entity: 'artist', external_id: 'AAAAAAAAAAAAAAAAAAAAA1', title: 'Offline Artist', artist: null, album: null, duration_ms: null }
     const album = { entity: 'release', external_id: 'BBBBBBBBBBBBBBBBBBBBB1', title: 'Offline Release', artist: null, album: null, duration_ms: null }
     const track = { entity: 'recording', external_id: 'CCCCCCCCCCCCCCCCCCCCC1', title: 'Offline Track', artist: artist.title, album: album.title, duration_ms: 60000 }
+    const sameName = { ...artist, external_id: 'AAAAAAAAAAAAAAAAAAAAA2' }
+    const prefix = { ...artist, title: 'Offline Artist Tribute', external_id: 'AAAAAAAAAAAAAAAAAAAAA3' }
+    const saved = {
+      id: 'saved-canonical-release', title: 'Saved with cover', type: 'album', discovery_id: '555',
+      artists: [{ id: 'canonical-artist', name: artist.title, discovery_id: '123' }],
+      discovery_artwork: 'https://cdn-images.dzcdn.net/images/cover/fixture/250x250.jpg',
+    }
+    const artwork = 'data:image/gif;base64,R0lGODlhAQABAIAAAJZkVAAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw=='
+    const savedArtist = { id: 'canonical-artist', name: artist.title, discovery_id: '123', artwork: 'https://cdn-images.dzcdn.net/images/artist/fixture/250x250.jpg' }
     const wrap = (entry: object) => ({ kind: 'catalog_only', entry })
     Reflect.set(window, 'isTauri', true)
     Reflect.set(window, '__TAURI_INTERNALS__', {
@@ -31,19 +40,32 @@ test('switches the device snapshot and browses without server reads or unresolve
           await Reflect.get(window, 'externalCall')(name)
           throw new Error('SERVER_UNREACHABLE')
         }
+        if (name === 'discovery_artwork') {
+          if (String(args?.url).includes('/cover/') && args?.localOnly !== true) {
+            throw new Error('Saved release artwork must use the cache')
+          }
+          return artwork
+        }
         if (name === 'playlist_page') return { items: [], next_cursor: null }
         if (name === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
-        if (name === 'followed_artists' || name === 'download_queue') return []
+        if (name === 'followed_artists') return [savedArtist]
+        if (name === 'download_queue') return []
         if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
         if (name === 'catalog_page') {
-          const view = args?.view as { kind: string; scope?: string }
+          const view = args?.view as { kind: string; scope?: string; query?: string; id?: string }
+          if (view.kind === 'saved_albums' && args?.localOnly) return {
+            cached: true, next_cursor: null, items: [
+              { kind: 'release', release: saved },
+              { kind: 'release', release: { ...saved, id: 'other', title: 'Unrelated cover', artists: [{ id: 'other-artist', discovery_id: '876' }] } },
+            ],
+          }
           if (view.kind !== 'local_entity' && view.kind !== 'search') return { items: [], next_cursor: null, cached: true }
           if (!args?.localOnly) {
             await Reflect.get(window, 'externalCall')(name)
             throw new Error('SERVER_UNREACHABLE')
           }
           const base = { cached: true, device_snapshot: true, snapshot_status: 'ready', next_cursor: null }
-          if (view.kind === 'search') return { ...base, items: [wrap(artist)] }
+          if (view.kind === 'search') return { ...base, items: [wrap(artist), wrap(sameName), wrap(prefix)] }
           if (view.scope === 'artist') return {
             ...base, catalog_entity: artist, items: args?.cursor ? [wrap(track)] : [wrap(album)],
             next_cursor: args?.cursor ? null : 'device-catalog:fixture:10:-',
@@ -94,9 +116,28 @@ test('switches the device snapshot and browses without server reads or unresolve
 
   // A previously opened Deezer profile is not a Spotify identity. With the
   // server down its exact snapshot alternatives remain selectable locally.
-  await page.evaluate(() => { location.hash = '/discovery/artist/123?title=Offline%20Artist' })
+  const discoverFromLibrary = async () => {
+    const card = page.getByRole('button', { name: 'Offline Artist', exact: true })
+    await expect(card.locator('img')).toHaveAttribute('src', /^data:image/)
+    await card.click()
+  }
+  await discoverFromLibrary()
   await expect(page.getByRole('heading', { name: 'Artists in the local catalog' })).toBeVisible()
-  await page.getByRole('button', { name: 'Offline Artist …AAAAAAA1 · Local catalog', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Link Offline Artist .* for offline/ })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /Offline Artist Tribute/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Link Offline Artist (…AAAAAAA1) for offline', exact: true }).click()
   await expect(page).toHaveURL(/catalog\/local\/artist\/AAAAAAAAAAAAAAAAAAAAA1/)
   await expect(page.getByRole('button', { name: 'Offline Release', exact: true })).toBeVisible()
+  const cached = page.getByRole('button', { name: /Saved with cover/ })
+  await expect(cached.locator('img')).toHaveAttribute('src', /^data:image/)
+  await expect(page.locator('header').filter({ has: page.locator('#workspace-heading') }).locator('img')).toHaveAttribute('src', /^data:image/)
+  await expect(page.getByText('Unrelated cover', { exact: true })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('linked-offline-artist-light.png') })
+
+  await discoverFromLibrary()
+  await expect(page).toHaveURL(/catalog\/local\/artist\/AAAAAAAAAAAAAAAAAAAAA1/)
+  await expect(cached).toBeVisible()
+  await page.getByRole('button', { name: 'Unlink offline artist' }).click()
+  await expect(page).toHaveURL(/discovery\/artist\/123/)
+  await expect(page.getByRole('heading', { name: 'Artists in the local catalog' })).toBeVisible()
 })

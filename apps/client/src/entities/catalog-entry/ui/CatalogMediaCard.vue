@@ -9,22 +9,22 @@ import { retryOptionalArtwork } from '../../../shared/platform/optionalArtwork'
 import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
 
-const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean; releaseDate?: boolean; playLabel?: string; artistSubtitle?: string }>()
+const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean; releaseDate?: boolean; playLabel?: string; artistSubtitle?: string; localArtworkOnly?: boolean }>()
 defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.entry.kind === 'release' ? props.entry.release.id : undefined)
 const discoveryArtwork = computed(() => props.entry.kind === 'release' ? props.entry.release.discovery_artwork : props.entry.artist.artwork)
-watch([releaseId, discoveryArtwork], ([id, url], _, onCleanup) => {
+watch([releaseId, discoveryArtwork, () => props.localArtworkOnly], ([id, url, localOnly], _, onCleanup) => {
   artwork.value = null
   if (!id && !url) return
   onCleanup(retryOptionalArtwork(async () => {
     if (props.discography && url) {
-      const cover = await readDiscoveryArtwork(url).catch(() => null)
+      const cover = await readDiscoveryArtwork(url, localOnly).catch(() => null)
       if (cover) return cover
     }
-    const local = id ? await readCatalogArtwork('release', id).catch(() => null) : null
-    return local ?? (url && !props.discography ? await readDiscoveryArtwork(url).catch(() => null) : null)
+    const local = id ? await readCatalogArtwork('release', id, false, localOnly).catch(() => null) : null
+    return local ?? (url && !props.discography ? await readDiscoveryArtwork(url, localOnly).catch(() => null) : null)
   }, (value) => { artwork.value = value }))
 }, { immediate: true })
 const subtitle = computed(() => {

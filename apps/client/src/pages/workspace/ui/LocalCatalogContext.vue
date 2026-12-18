@@ -4,13 +4,26 @@ import type { CatalogNavigationDestination, LocalCatalogDestination, LocalCatalo
 import { Disc3 } from '@lucide/vue'
 import { onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useTrackMetadataStore } from '../../../entities/catalog-entry'
 import { localCatalogDestination } from '../../../shared/platform'
-import { UiButton } from '../../../shared/ui'
+import { notify, UiButton } from '../../../shared/ui'
+import { writeOfflineArtistLink } from '../model/offlineArtistLinks'
+import LinkedArtistReleases from './LinkedArtistReleases.vue'
 import MetadataResults from './MetadataResults.vue'
 
 const props = defineProps<{ view: LocalCatalogDestination; albums: LocalCatalogHit[]; cached: boolean; revision: number; deviceSnapshot?: boolean; canEnableServerActions?: boolean }>()
 const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; enableServerActions: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const profile = useTrackMetadataStore()
+function unlinkArtist() {
+  const artist = props.view.linkedArtist
+  if (!artist) return
+  if (!writeOfflineArtistLink(profile?.scope() ?? '', artist)) {
+    notify.error(t('catalogArtistLinkFailed'))
+    return
+  }
+  emit('open', artist)
+}
 const enrich = ref(false)
 const online = ref(navigator.onLine)
 function network() {
@@ -48,6 +61,7 @@ function related(kind: 'artist' | 'release', id: string, title: string) {
       {{ view.display.album }}
     </UiButton>
   </div>
+  <LinkedArtistReleases v-if="view.linkedArtist" :artist="view.linkedArtist" :revision="revision" @open="emit('open', $event)" />
   <section v-if="albums.length" aria-labelledby="local-release-heading">
     <h2 id="local-release-heading">
       {{ t('catalogReleases') }}
@@ -66,6 +80,9 @@ function related(kind: 'artist' | 'release', id: string, title: string) {
     {{ t('catalogLocalCheckMetadata') }}
   </UiButton>
   <MetadataResults v-if="view.scope !== 'artist' && enrich && online && !cached" :query="view.title" :revision="revision" @open-catalog="emit('open', $event)" />
+  <UiButton v-if="view.linkedArtist" variant="ghost" @click="unlinkArtist">
+    {{ t('catalogUnlinkOfflineArtist') }}
+  </UiButton>
 </template>
 
 <style module lang="scss">

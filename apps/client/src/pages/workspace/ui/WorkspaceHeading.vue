@@ -7,6 +7,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isNativeApp } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiCollectionHeader } from '../../../shared/ui'
 import { homeGreetingKey } from '../model/homeGreeting'
 
@@ -21,7 +22,8 @@ onMounted(() => {
 })
 onUnmounted(() => clearInterval(greetingTimer))
 defineExpose({ focus: () => heading.value?.focus({ preventScroll: true }) })
-const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'discovery'].includes(props.view.kind)))
+const linkedArtwork = ref<string | null>(null)
+const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'discovery'].includes(props.view.kind) || !!linkedArtwork.value))
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || ((props.view.kind === 'discovery' || props.view.kind === 'local_entity') && props.view.scope === 'artist')))
 const title = computed(() => {
   if (props.titleOverride) return props.titleOverride
@@ -63,10 +65,24 @@ const artwork = ref<string | null>(null)
 const displayedArtwork = computed(() => {
   if (props.playlist) return props.playlistArtwork
   const view = props.view
+  if (view.kind === 'local_entity') return linkedArtwork.value
   if (view.kind !== 'discovery') return artwork.value
   if (view.scope === 'artist' && isNativeApp() && !view.artworkResolved && !view.artwork?.startsWith('data:image/')) return undefined
   return view.artwork
 })
+watch(() => props.view.kind === 'local_entity' ? props.view.linkedArtist?.artwork : undefined, (url, _, onCleanup) => {
+  linkedArtwork.value = null
+  if (!url) return
+  if (url.startsWith('data:image/')) {
+    linkedArtwork.value = url
+    return
+  }
+  let current = true
+  onCleanup(() => { current = false })
+  void readDiscoveryArtwork(url, true).then((data) => {
+    if (current) linkedArtwork.value = data
+  }).catch(() => { /* leave the readable compact header without artwork */ })
+}, { immediate: true })
 const releaseId = computed(() => props.section === 'catalog' && !props.playlist && props.view.kind === 'release' ? props.view.id : undefined)
 watch(releaseId, (id, _, onCleanup) => {
   artwork.value = null
@@ -84,7 +100,7 @@ watch(releaseId, (id, _, onCleanup) => {
     <template #fallback>
       <component :is="fallback" :size="48" />
     </template>
-    <h1 id="workspace-heading" ref="heading" :class="view.kind === 'local_entity' && $style['local-title']" tabindex="-1">
+    <h1 id="workspace-heading" ref="heading" :class="view.kind === 'local_entity' && !linkedArtwork && $style['local-title']" tabindex="-1">
       {{ title }}
     </h1>
     <template v-if="albumArtists.length" #details>

@@ -265,7 +265,7 @@ pub(crate) async fn artwork(
             .and_then(super::artwork::discovery::trusted)
     };
     match url {
-        Some(url) => images.scoped(state, &scope, url).await,
+        Some(url) => images.scoped(state, &scope, url, false).await,
         None => Ok(None),
     }
 }
