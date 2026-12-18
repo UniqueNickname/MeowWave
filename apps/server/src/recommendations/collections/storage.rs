@@ -1,5 +1,5 @@
 use crate::auth::AuthFailure;
-use crate::recommendations::generation;
+use crate::recommendations::generation::{self, diagnostics};
 use crate::recommendations::issuances::record_issuances;
 use crate::recommendations::pipeline::{self, ScoringSource};
 use crate::recommendations::{Candidate, CONFIG_VERSION};
@@ -197,9 +197,14 @@ pub(in crate::recommendations) async fn publish(
         let mut evidence = json!({
             "model_spaces": generation::model_spaces(run.items.iter().map(|i| &i.scoring_source)),
             "catalog": &catalog,
+            "selected_scoring": diagnostics::scoring_mix(run.items.iter().map(|i| &i.scoring_source)),
+            "candidate_counts": diagnostics::CandidateCounts::publication(run.items.len()),
             "settings_revision": settings_revision,
         });
         if let Some(policy) = run.policy {
+            if let Some(counts) = policy.get("candidate_counts") {
+                evidence["candidate_counts"] = counts.clone();
+            }
             evidence["policy"] = policy;
         }
         let inserted = sqlx::query(

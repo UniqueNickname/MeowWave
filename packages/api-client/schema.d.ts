@@ -1638,6 +1638,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/recommendation-diagnostics/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** История попыток генерации и недавних ревизий своего профиля */
+        get: operations["getRecommendationDiagnosticHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-diagnostics/tuning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Текущие и базовые веса ранжирования */
+        get: operations["getRecommendationTuning"];
+        /** Изменить веса для будущих генераций без публикации */
+        put: operations["putRecommendationTuning"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-diagnostics/tuning/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Проверить черновик настроек без запуска генерации */
+        post: operations["previewRecommendationTuning"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/recommendation-settings": {
         parameters: {
             query?: never;
@@ -3601,6 +3653,109 @@ export interface components {
                 finished: number;
                 dispatched: number;
             };
+        };
+        RecommendationDiagnosticJob: {
+            kind: string;
+            /** @enum {string} */
+            outcome: "running" | "retry" | "succeeded" | "failed" | "superseded" | "cancelled" | "lease_lost" | "continued";
+            revision: number;
+            attempt: number;
+            scheduled_ms: number;
+            queued_ms: number | null;
+            start_ms: number | null;
+            finish_ms: number | null;
+            queue_wait_ms: number | null;
+            wall_ms: number | null;
+            /** @description CPU used by the entire server process during this attempt, not a job-exclusive measurement. */
+            process_cpu_ms?: number | null;
+            /** @description Lifetime resident-memory peak of the server process sampled at the end of the attempt. */
+            process_peak_rss_bytes?: number | null;
+            theme_summary?: {
+                evaluated: number;
+                published: number;
+                insufficient_evidence: number;
+                insufficient_after_diversity: number;
+                overlap: number;
+                theme_limit: number;
+            } | null;
+        };
+        RecommendationDiagnosticRevision: {
+            kind: string;
+            revision: number;
+            outcome: string;
+            published_ms: number;
+            tuning_revision: number | null;
+            counts: {
+                retrieved: number | null;
+                eligible: number | null;
+                selected: number;
+                rejections: {
+                    [key: string]: number;
+                } | null;
+            } | null;
+            selected_scoring: {
+                denominator: number;
+                metadata: number;
+                tags: number;
+                embedding: components["schemas"]["RecommendationDiagnosticSpace"][];
+            } | null;
+            embedding_coverage: {
+                denominator: number;
+                compatible: number;
+                without_compatible_vector: number;
+                by_model: components["schemas"]["RecommendationDiagnosticSpace"][];
+            } | null;
+            catalog: {
+                status: string;
+                generation?: string;
+                requested?: number;
+                verified_links?: number;
+                feature_rows?: number;
+            } | null;
+            template_evidence: {
+                [key: string]: number;
+            } | null;
+            explanations: {
+                position: number;
+                terms: {
+                    [key: string]: number | null;
+                };
+                cooldown: number;
+                tie_break: number;
+            }[] | null;
+        };
+        RecommendationDiagnosticSpace: {
+            model_id: string;
+            version: string;
+            count: number;
+        };
+        RecommendationDiagnosticsHistory: {
+            items: components["schemas"]["RecommendationDiagnosticJob"][];
+            revisions: components["schemas"]["RecommendationDiagnosticRevision"][];
+            next_cursor: string | null;
+            has_more: boolean;
+            /** @enum {string} */
+            measurement_scope: "attempt_timestamps";
+            unmeasured: string[];
+        };
+        RecommendationTuningPolicy: {
+            novelty_percent: number;
+            preference_percent: number;
+        };
+        RecommendationTuning: {
+            daily: components["schemas"]["RecommendationTuningPolicy"];
+            thematic: components["schemas"]["RecommendationTuningPolicy"];
+            daily_tag_match_percent: number;
+        };
+        RecommendationTuningChange: {
+            version: number;
+            config?: components["schemas"]["RecommendationTuning"];
+            reset?: boolean;
+        };
+        RecommendationTuningOverview: {
+            version: number;
+            config: components["schemas"]["RecommendationTuning"];
+            defaults: components["schemas"]["RecommendationTuning"];
         };
         RecommendationJobList: {
             items: components["schemas"]["RecommendationJob"][];
@@ -7249,6 +7404,114 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+        };
+    };
+    getRecommendationDiagnosticHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ограниченная история текущего администратора. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationDiagnosticsHistory"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+        };
+    };
+    getRecommendationTuning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Только администратор. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationTuningOverview"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+        };
+    };
+    putRecommendationTuning: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationTuningChange"];
+            };
+        };
+        responses: {
+            /** @description Настройки сохранены. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+        };
+    };
+    previewRecommendationTuning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationTuningChange"];
+            };
+        };
+        responses: {
+            /** @description Корректный черновик. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationTuningOverview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             409: components["responses"]["Error409"];
         };
     };

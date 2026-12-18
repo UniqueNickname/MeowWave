@@ -151,16 +151,22 @@ async fn batch(
         let Some(job) = queue::claim(database, now()?).await? else {
             break;
         };
+        let baseline = super::process_usage::sample();
         let result = tokio::time::timeout(
             std::time::Duration::from_secs(25),
             super::recommendations::process_at(database, &job, now),
         )
         .await;
+        let measurement = super::process_usage::measure(baseline);
         if queue::finish_cancellation(database, &job, now()?).await? {
+            super::process_usage::save(database, &job, measurement).await;
             continue;
         }
         let code = match result {
-            Ok(Ok(())) => continue,
+            Ok(Ok(())) => {
+                super::process_usage::save(database, &job, measurement).await;
+                continue;
+            }
             Ok(Err(AuthFailure::DatabaseSnapshotBusy)) => "SNAPSHOT_DB_BUSY",
             Err(_) => "SNAPSHOT_TIMEOUT",
             Ok(Err(_)) => queue::SNAPSHOT_ERROR,
@@ -171,6 +177,7 @@ async fn batch(
             serde_json::json!({"event":"recommendation_attempt_failed","code":code})
         );
         queue::retry(database, &job, now()?, code).await?;
+        super::process_usage::save(database, &job, measurement).await;
     }
     Ok(())
 }

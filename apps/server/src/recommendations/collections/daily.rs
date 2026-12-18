@@ -3,9 +3,13 @@ use crate::recommendations::collections::storage::{PreparedRun, RunItem};
 use crate::recommendations::config::{
     MixOptions, DAILY_PER_ARTIST, DAILY_PER_RELEASE, PER_ARTIST_RELAX,
 };
+use crate::recommendations::generation::diagnostics::CandidateCounts;
 use crate::recommendations::pipeline::{self, diversify_more, Calibration, Limits, Pool};
 use crate::recommendations::selection::{familiar_quota, interleave, jitter};
-use crate::recommendations::Candidate;
+use crate::recommendations::{
+    tuning::{self, Tuning},
+    Candidate,
+};
 use sqlx::SqliteConnection;
 use std::collections::{HashMap, HashSet};
 
@@ -23,14 +27,15 @@ pub(crate) async fn prepare_daily(
         familiar_pct: usize::from(p.daily_familiar_pct),
     });
     let related = related_candidates(transaction, pool).await?;
-    let mix = select(
+    let (tuning_revision, tuning) = tuning::read(transaction).await?;
+    let (mix, counts) = select(
         pool,
         &account.user_id,
         slot,
         now,
         &cooldown,
         &related,
-        options,
+        (options, tuning),
     );
     if mix.len() < options.size.min(pipeline::DAILY_MINIMUM)
         && super::storage::has_healthy_run(transaction, &account.user_id, "daily_mix").await?
@@ -42,6 +47,20 @@ pub(crate) async fn prepare_daily(
         0 => "stale",
         _ => "partial",
     };
+    let calibration = Calibration::measure(&pool.candidates, None);
+    let explanations: Vec<_> = mix
+        .iter()
+        .take(10)
+        .enumerate()
+        .map(|(position, candidate)| {
+            serde_json::json!({
+                "position":position,
+                "terms":pool.explain_daily(candidate, now, &calibration, tuning.daily),
+                "cooldown": if cooldown.contains(&candidate.id) { -0.06 } else { 0.0 },
+                "tie_break": jitter(&account.user_id, slot, candidate),
+            })
+        })
+        .collect();
     let familiar_count = mix.iter().filter(|candidate| candidate.familiar).count();
     let title_vars = serde_json::json!({
         "familiar_count": familiar_count,
@@ -57,7 +76,11 @@ pub(crate) async fn prepare_daily(
         profile_version: pool.profile_version,
         policy: Some(serde_json::json!({
             "size": options.size,
-            "familiar_pct": options.familiar_pct
+            "familiar_pct": options.familiar_pct,
+            "candidate_counts": counts,
+            "tuning_revision": tuning_revision,
+            "embedding_coverage": crate::recommendations::generation::diagnostics::embedding_coverage(&pool.candidates),
+            "explanations": explanations
         })),
         items: mix.iter().map(RunItem::from).collect(),
     }))
@@ -100,15 +123,23 @@ fn select(
     now: i64,
     cooldown: &HashSet<String>,
     related: &HashSet<String>,
-    options: MixOptions,
-) -> Vec<Candidate> {
+    (options, tuning): (MixOptions, Tuning),
+) -> (Vec<Candidate>, CandidateCounts) {
     let calibration = Calibration::measure(&pool.candidates, None);
     let eligible: Vec<_> = pool
         .candidates
         .iter()
-        .filter(|item| pool.daily_relevance(item, &calibration, related.contains(&item.id)))
+        .filter(|item| {
+            pool.daily_relevance_at(
+                item,
+                &calibration,
+                related.contains(&item.id),
+                tuning.daily_tag_match_percent,
+            )
+        })
         .cloned()
         .collect();
+    let eligible_count = eligible.len();
     let scores = eligible
         .iter()
         .map(|item| {
@@ -119,7 +150,7 @@ fn select(
             };
             (
                 item.id.clone(),
-                pool.daily_score(item, now, &calibration) - cooldown_penalty
+                pool.daily_score(item, now, &calibration, tuning.daily) - cooldown_penalty
                     + jitter(user, slot, item),
             )
         })
@@ -167,9 +198,11 @@ fn select(
     let (known, fresh) = selected
         .into_iter()
         .partition(|candidate| candidate.familiar);
-    separate_artists(interleave(known, fresh, 100 - options.familiar_pct), |c| {
+    let ordered = separate_artists(interleave(known, fresh, 100 - options.familiar_pct), |c| {
         &c.artists
-    })
+    });
+    let counts = CandidateCounts::ranked(pool.candidates.len(), eligible_count, ordered.len());
+    (ordered, counts)
 }
 
 fn separate_artists<T>(mut candidates: Vec<T>, artists: impl Fn(&T) -> &[String]) -> Vec<T> {

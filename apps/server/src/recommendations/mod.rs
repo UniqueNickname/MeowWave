@@ -27,6 +27,7 @@ pub(crate) mod settings;
 mod slots;
 pub(crate) mod snapshot_retry;
 mod streams;
+pub(crate) mod tuning;
 
 pub(crate) use pipeline::{Candidate, CONFIG_VERSION};
 

@@ -12,7 +12,9 @@ use crate::recommendations::collections::daily::prepare_daily;
 use crate::recommendations::collections::storage::{
     daily_due, has_run, publication_inputs, publish, PreparedRun,
 };
-use crate::recommendations::collections::thematic::{current_themes, prepare_thematic, ThemeInput};
+use crate::recommendations::collections::thematic::{
+    current_themes, prepare_thematic, ThemeInput, ThemeOutcome,
+};
 use crate::recommendations::collections::weekly::prepare_weekly;
 use crate::recommendations::config::ThemeOptions;
 use crate::recommendations::models::CollectionKind;
@@ -85,6 +87,17 @@ struct PreparedPayload {
 pub(crate) struct PreparedStandard {
     payload: Option<PreparedPayload>,
     settings_revision: i64,
+    pub(crate) theme_summary: Option<ThemeSummary>,
+}
+
+#[derive(Default, serde::Serialize)]
+pub(crate) struct ThemeSummary {
+    evaluated: usize,
+    published: usize,
+    insufficient_evidence: usize,
+    insufficient_after_diversity: usize,
+    overlap: usize,
+    theme_limit: usize,
 }
 
 impl PreparedStandard {
@@ -209,6 +222,7 @@ async fn prepare_standard(
         return Ok(PreparedStandard {
             payload: None,
             settings_revision,
+            theme_summary: None,
         });
     }
     // Prepare both pools before publishing anything in this transaction.
@@ -231,7 +245,13 @@ async fn prepare_standard(
             prepared.extend(prepare_weekly(transaction, account, pool, &weekly).await?);
         }
     }
+    let mut theme_summary = None;
     if let Some(pool) = thematic_pool.as_ref() {
+        let mut summary = ThemeSummary {
+            evaluated: missing_templates.len(),
+            ..Default::default()
+        };
+        let (_, tuning) = super::tuning::read(transaction).await?;
         let calibration = pipeline::Calibration::measure(&pool.candidates, None);
         let measured = if missing_templates
             .iter()
@@ -252,6 +272,7 @@ async fn prepare_standard(
                 let matching = &input.matching;
                 if matching.len() < input.template.min_candidates {
                     input.report(0, "insufficient_evidence");
+                    summary.insufficient_evidence += 1;
                     return None;
                 }
                 let affinity = matching
@@ -260,7 +281,7 @@ async fn prepare_standard(
                         pool.personal_score(
                             candidate,
                             now,
-                            pipeline::PersonalPolicy::Theme,
+                            pipeline::PersonalPolicy::Theme(tuning.thematic),
                             &calibration,
                         )
                     })
@@ -289,9 +310,10 @@ async fn prepare_standard(
         for (input, _) in ranked {
             if published >= theme_options.count {
                 input.report(0, "theme_limit");
+                summary.theme_limit += 1;
                 continue;
             }
-            if let Some(run) = prepare_thematic(
+            match prepare_thematic(
                 transaction,
                 account,
                 pool,
@@ -302,14 +324,25 @@ async fn prepare_standard(
             )
             .await?
             {
-                published += 1;
-                reserved.insert(
-                    input.template.id,
-                    run.items.iter().map(|i| i.recording_id.clone()).collect(),
-                );
-                prepared.push(run);
+                ThemeOutcome::Published(run) => {
+                    published += 1;
+                    summary.published += 1;
+                    reserved.insert(
+                        input.template.id,
+                        run.items
+                            .iter()
+                            .map(|item| item.recording_id.clone())
+                            .collect(),
+                    );
+                    prepared.push(*run);
+                }
+                ThemeOutcome::InsufficientAfterDiversity => {
+                    summary.insufficient_after_diversity += 1
+                }
+                ThemeOutcome::Overlap => summary.overlap += 1,
             }
         }
+        theme_summary = Some(summary);
     }
     let payload = if prepared.is_empty() {
         None
@@ -323,6 +356,7 @@ async fn prepare_standard(
     Ok(PreparedStandard {
         payload,
         settings_revision,
+        theme_summary,
     })
 }
 

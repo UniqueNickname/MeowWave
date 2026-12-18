@@ -342,3 +342,6 @@ async fn recommendation_settings_validate_version_persist_and_reset_without_queu
 
 #[path = "admin_jobs/recommendation_manual.rs"]
 mod recommendation_manual;
+
+#[path = "admin_jobs/recommendation_diagnostics.rs"]
+mod recommendation_diagnostics;

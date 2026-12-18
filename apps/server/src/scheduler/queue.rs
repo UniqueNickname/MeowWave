@@ -275,12 +275,13 @@ pub(super) async fn continue_at(
     next: i64,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "UPDATE jobs SET status='queued',lease_until=NULL,next_attempt_at=?3,attempt=0
+        "UPDATE jobs SET status='queued',lease_until=NULL,next_attempt_at=?3,attempt=0,finished_at=?4
                  WHERE id=?1 AND fence=?2 AND status='running'",
     )
     .bind(&job.id)
     .bind(job.fence)
     .bind(next)
+    .bind(now)
     .execute(&mut **tx)
     .await?;
     release_budget(tx, job, now).await

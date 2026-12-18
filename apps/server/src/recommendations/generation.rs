@@ -18,6 +18,8 @@ use uuid::Uuid;
 use super::pipeline::ScoringSource;
 use crate::auth::AuthFailure;
 
+pub(super) mod diagnostics;
+
 static PROBES: Semaphore = Semaphore::const_new(2);
 const CATALOG_BUDGET: Duration = Duration::from_millis(350);
 const CANDIDATES_PER_GENERATION: usize = 64;
@@ -64,8 +66,8 @@ pub(super) async fn catalog_evidence(db: &mut SqliteConnection, ids: Vec<String>
         Some(evidence.unwrap_or_else(|| json!({"status": "unavailable", "generation": generation})))
     };
     match tokio::time::timeout(CATALOG_BUDGET, work).await {
-        Ok(Some(value)) => value,
-        _ => json!({"status": "unavailable"}),
+        Ok(observed) => diagnostics::catalog_probe_status(false, observed),
+        Err(_) => diagnostics::catalog_probe_status(true, None),
     }
 }
 
@@ -223,9 +225,16 @@ pub(super) async fn item_evidence(
         "config_version": super::CONFIG_VERSION,
         "release_catalog_revision": revision,
         "model_spaces": model_spaces(items.iter().map(|item| &item.scoring_source)),
+        "selected_scoring": diagnostics::scoring_mix(items.iter().map(|item| &item.scoring_source)),
         "catalog": catalog,
     }))
 }
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod diagnostics_tests;
+
+#[cfg(test)]
+mod history_tests;
