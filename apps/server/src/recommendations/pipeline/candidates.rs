@@ -104,7 +104,7 @@ async fn build(
     seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
     let raw_profile: Option<(i64, String)> = sqlx::query_as(
-        "SELECT version, profile FROM taste_profiles WHERE user_id = ? AND config_version = ?",
+        "SELECT version, profile FROM taste_profiles WHERE user_id = ? AND config_version IN (?, 'listening-v2')",
     )
     .bind(user)
     .bind(TASTE_CONFIG_VERSION)
@@ -247,26 +247,21 @@ async fn build(
         targeted.truncate(TOTAL_LIMIT);
         ids = targeted;
     }
-    let mut references: Vec<(String, f64)> = match &radio {
-        Some(station) if matches!(station.kind, SeedKind::Recording) => {
-            vec![(station.seed_id.clone(), 1.0)]
+    let embedding_profiles = match &radio {
+        Some(station) => {
+            let references = if matches!(station.kind, SeedKind::Recording) {
+                vec![(station.seed_id.clone(), 1.0)]
+            } else {
+                super::radio::artist_tracks(database, &station.artists, 3)
+                    .await?
+                    .into_iter()
+                    .map(|id| (id, 1.0))
+                    .collect()
+            };
+            embedding_scoring::profiles(database, &references).await?
         }
-        Some(station) => super::radio::artist_tracks(database, &station.artists, 3)
-            .await?
-            .into_iter()
-            .map(|id| (id, 1.0))
-            .collect(),
-        None => familiar
-            .iter()
-            .filter_map(|id| {
-                let weight = recording_affinity.get(id).copied().unwrap_or(0.25)
-                    * (1.0 - negative.get(id).copied().unwrap_or_default());
-                (weight > 0.0).then(|| (id.clone(), weight))
-            })
-            .collect(),
+        None => embedding_scoring::taste_profiles(database, user, now).await?,
     };
-    references.sort_by(|(a, x), (b, y)| y.total_cmp(x).then(a.cmp(b)));
-    let embedding_profiles = embedding_scoring::profiles(database, &references).await?;
     if let Some(profile) = embedding_profiles.first() {
         embedding_scoring::append_neighbors(database, profile, &mut ids, seen, user, TOTAL_LIMIT)
             .await?;
