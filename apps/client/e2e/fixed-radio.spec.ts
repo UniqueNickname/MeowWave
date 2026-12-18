@@ -114,7 +114,9 @@ for (const { theme, width, online } of [
       await expect(rows.nth(47).locator('img')).toBeVisible()
       expect(operations).toContain('cover:https://cdn-images.dzcdn.net/images/cover/later/100x100.jpg')
       await page.screenshot({ path: info.outputPath('fixed-radio-late-cover.png') })
-      await page.getByRole('button', { name: 'Save as playlist' }).click()
+      const save = page.getByRole('button', { name: 'Save as playlist' })
+      await expect(save.locator('svg.lucide-save')).toBeVisible()
+      await save.click()
       await expect.poll(() => operations.includes('save_radio')).toBe(true)
     } else {
       await expect(page.locator('#radio-page').getByText(/Offline: 1 of 2/)).toBeVisible()

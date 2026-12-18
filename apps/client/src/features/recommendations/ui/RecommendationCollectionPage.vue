@@ -3,7 +3,7 @@ import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, CollectionListeningContext, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { CollectionSnapshot, SnapshotKind } from '../model/collectionSnapshot'
-import { Ellipsis } from '@lucide/vue'
+import { Save } from '@lucide/vue'
 import { computed, nextTick, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
@@ -221,7 +221,7 @@ async function save() {
         <template v-if="kind !== 'weekly_releases' && recordings.length">
           <slot v-if="sourcePlayback" name="collection-download" :title="title" :tracks="recordings" :count="downloadedCount" :offline="cached" />
           <UiIconButton ref="saveTrigger" :label="t('recommendationSavePlaylist')" :disabled="cached || saving || Boolean(saved)" @click="showSave">
-            <Ellipsis :size="22" aria-hidden="true" />
+            <Save :size="20" aria-hidden="true" />
           </UiIconButton>
         </template>
       </UiCollectionActions>

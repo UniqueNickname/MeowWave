@@ -60,6 +60,16 @@ for (const { theme, width, locale, shelf, title } of [
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     await expect(page.getByText('Synthetic acoustic track')).toBeVisible()
+    const saveLabel = locale === 'ru' ? 'Сохранить как плейлист' : 'Save as playlist'
+    const save = page.getByRole('button', { name: saveLabel })
+    await expect(save.locator('svg.lucide-save')).toBeVisible()
     await page.screenshot({ path: info.outputPath(`acoustic-mix-${theme}.png`) })
+    await save.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog', { name: saveLabel })
+    await expect(dialog.getByRole('textbox')).toHaveValue(title)
+    await dialog.getByRole('button', { name: locale === 'ru' ? 'Отмена' : 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(save).toBeFocused()
   })
 }
