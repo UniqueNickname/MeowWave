@@ -96,7 +96,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
     let mut next = now + RETRY_MS;
     if let Some(page) = groups {
         let mut requests = 0;
-        next = slots.daily_next_at;
+        next = slots.weekly_next_at;
         for result in page.groups {
             let Some((first, edition)) = choose_edition(&result, from, today) else {
                 continue;

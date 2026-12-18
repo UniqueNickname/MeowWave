@@ -14,6 +14,8 @@ pub(super) struct Neighborhood {
     pub(super) neighbors: HashSet<String>,
     pub(super) external_tracks: Vec<String>,
     pub(super) tags: tags::Tags,
+    pub(super) recording_tags: HashSet<String>,
+    pub(super) control_scores: Option<super::embedding_scoring::ControlScores>,
 }
 
 impl Neighborhood {
@@ -62,7 +64,22 @@ impl Neighborhood {
         )
         .bind(&ids)
         .bind(matches!(kind, SeedKind::Recording).then_some(seed_id))
-        .fetch_all(db).await?.into_iter().collect::<HashMap<String, f64>>();
+        .fetch_all(&mut *db).await?.into_iter().collect::<HashMap<String, f64>>();
+        let recording_tags = if matches!(kind, SeedKind::Recording) {
+            let keys: Vec<String> = sqlx::query_scalar(
+                "SELECT tag FROM recording_tags WHERE recording_id=? AND weight>0
+                 ORDER BY weight DESC, tag LIMIT 40",
+            )
+            .bind(seed_id)
+            .fetch_all(db)
+            .await?;
+            keys.into_iter()
+                .map(|tag| crate::catalog::search_key(&tag))
+                .filter(|tag| !tag.is_empty())
+                .collect()
+        } else {
+            HashSet::new()
+        };
         Ok(Self {
             kind,
             seed_id: seed_id.to_owned(),
@@ -70,6 +87,8 @@ impl Neighborhood {
             neighbors: neighbors.into_iter().collect(),
             external_tracks,
             tags,
+            recording_tags,
+            control_scores: None,
         })
     }
 
@@ -141,6 +160,43 @@ pub(super) async fn artist_tracks(
     )
     .bind(serde_json::to_string(artists).map_err(|_| AuthFailure::Unavailable)?)
     .bind(limit)
+    .fetch_all(db)
+    .await?)
+}
+
+/// A small release-stratified reference sample; not the three newest songs
+/// from the same release. Participating credits remain owner-filtered.
+pub(super) async fn artist_references(
+    db: &mut SqliteConnection,
+    artists: &[String],
+    user: &str,
+) -> Result<Vec<String>, AuthFailure> {
+    if artists.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_scalar(
+        "WITH tracks AS MATERIALIZED (
+            SELECT DISTINCT r.id, r.added_at
+            FROM json_each(?1) j JOIN recommendation_credits c ON c.artist_id=j.value
+            JOIN recordings r ON r.id=c.recording_id AND r.merged_to IS NULL
+            WHERE c.role='credited' AND NOT EXISTS (
+                SELECT 1 FROM recommendation_credits all_credits JOIN disliked_artists d
+                    ON d.artist_id=all_credits.artist_id AND d.user_id=?2
+                WHERE all_credits.recording_id=r.id AND all_credits.role='credited'
+            )
+            ORDER BY r.added_at DESC, r.id LIMIT 96
+         ), releases_for_tracks AS (
+            SELECT t.id, t.added_at, coalesce((
+                SELECT rel.group_id FROM release_tracks rt JOIN releases rel ON rel.id=rt.release_id
+                WHERE rt.recording_id=t.id ORDER BY rt.release_id LIMIT 1
+            ), t.id) AS release_group FROM tracks t
+         )
+         SELECT id FROM releases_for_tracks ORDER BY row_number() OVER (
+            PARTITION BY release_group ORDER BY added_at DESC, id
+         ), added_at DESC, id LIMIT 24",
+    )
+    .bind(serde_json::to_string(artists).map_err(|_| AuthFailure::Unavailable)?)
+    .bind(user)
     .fetch_all(db)
     .await?)
 }

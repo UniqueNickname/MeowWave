@@ -64,6 +64,16 @@ pub(crate) async fn batch_json(
         ));
     }
     hydrate_items(database, &mut entries).await?;
+    stream_json(stream_id, revision, state, expires_at, entries)
+}
+
+pub(crate) fn stream_json(
+    stream_id: &str,
+    revision: i64,
+    state: &str,
+    expires_at: i64,
+    entries: Vec<Value>,
+) -> Result<Value, AuthFailure> {
     Ok(json!({
         "id": stream_id,
         "revision": revision,

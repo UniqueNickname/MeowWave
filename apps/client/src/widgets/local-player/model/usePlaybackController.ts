@@ -382,7 +382,7 @@ export function usePlaybackController(
     apply, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext,
     playContextItem: (item: ContextItem) => playContextItem(item), playQueueItem,
     toggleContextItem, nextTrack, previousTrack: () => previousTrack(), toggleShuffle: sequence.toggleShuffle, cycleRepeat: sequence.cycleRepeat,
-    startRadio: radio.start, retryRadio: radio.retry, start, endSession,
+    startRadio: radio.start, startPreparedRadio: radio.startPrepared, retryRadio: radio.retry, replayRadio: radio.replay, start, endSession,
   }
 }
 

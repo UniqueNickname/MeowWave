@@ -1,21 +1,20 @@
 <script setup lang="ts">
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack, DiscoveryTrack, DownloadItem, ExternalTrack } from '../../../shared/platform'
+import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
 import { ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
 import { downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
-import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { DownloadFileDetails } from '../../../features/manage-downloads'
-import { checkMusicSource, discoverCatalog, publishExternalRecording } from '../../../shared/platform'
+import { discoverCatalog } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
 import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 
 const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; canManualDownload?: (track: PlaybackTrack) => boolean }>()
-const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack | DiscoveryTrack, savedId?: string]; radio: [recordingId: string]; lessLike: [recordingId: string]; manualDownload: [track: PlaybackTrack] }>()
+const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack | DiscoveryTrack, savedId?: string]; radio: [seed: string | PlaybackTrack]; lessLike: [recordingId: string]; manualDownload: [track: PlaybackTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
 const ready = ref(false)
@@ -88,46 +87,9 @@ function go(destination: TrackDestination) {
   emit('open', destination)
 }
 
-async function radio() {
-  if (recordingId.value) {
-    emit('radio', recordingId.value)
-    return
-  }
-  const entry = track.value
-  if (!entry || entry.kind === 'catalog' || busy.value) return
-  busy.value = true
-  try {
-    let source: ExternalTrack | undefined
-    if (entry.kind === 'external') source = await checkMusicSource(entry.track) ? entry.track : undefined
-    else {
-      await resolveDiscoveryTrack(entry.track, async candidate => {
-        if (!await checkMusicSource(candidate)) return false
-        source = candidate
-        return true
-      }, () => !disposed)
-    }
-    if (disposed) return
-    if (!source) {
-      notify.error(t('recommendationRadioError'))
-      return
-    }
-    const discovery = entry.kind === 'discovery' ? entry.track : undefined
-    const artists = discovery
-      ? [...new Set([discovery.artist.name, ...(discovery.contributors ?? []).map(artist => artist.name)])].slice(0, 20)
-      : source.artists?.length ? source.artists : source.channel ? [source.channel] : []
-    const seed = await publishExternalRecording({
-      title: discovery?.title ?? source.title,
-      artists,
-      duration_ms: discovery?.duration_ms ?? source.duration_ms ?? undefined,
-      version_kind: 'unknown',
-      source: { provider: source.provider, external_key: source.external_id },
-    }, crypto.randomUUID())
-    if (!disposed) emit('radio', seed.id)
-  } catch {
-    if (!disposed) notify.error(t('recommendationRadioError'))
-  } finally {
-    busy.value = false
-  }
+function radio() {
+  const seed = recordingId.value ?? localDownload.value?.recording_id ?? track.value
+  if (seed) emit('radio', seed)
 }
 function openArtists() {
   if (artists.value.length === 1) go(artists.value[0]!)
