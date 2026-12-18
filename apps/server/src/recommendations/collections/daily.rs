@@ -18,7 +18,14 @@ pub(crate) async fn publish_daily(
     now: i64,
 ) -> Result<(), AuthFailure> {
     let cooldown = pipeline::recent_run_ids(transaction, &account.user_id, "daily_mix", 3).await?;
-    let scores = score_map(pool, &pool.candidates, &account.user_id, slot, now);
+    let scores = score_map(
+        pool,
+        &pool.candidates,
+        &account.user_id,
+        slot,
+        now,
+        pipeline::PersonalPolicy::Mix,
+    );
     let mix = select(pool, &scores, &cooldown);
     let has_previous: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM recommendation_runs

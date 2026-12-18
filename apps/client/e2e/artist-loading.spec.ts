@@ -1,0 +1,88 @@
+import { expect, test } from '@playwright/test'
+
+for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light', width: 750 }]) {
+  test(`artist reserves popular-track rows while early albums are visible (${theme})`, async ({ page }, info) => {
+    let resolveAlbums!: () => void
+    let resolveTracks!: () => void
+    const albums = new Promise<void>((resolve) => { resolveAlbums = resolve })
+    const tracks = new Promise<void>((resolve) => { resolveTracks = resolve })
+    await page.exposeFunction('awaitArtistAlbums', () => albums)
+    await page.exposeFunction('awaitArtistTracks', () => tracks)
+
+    await page.addInitScript((theme) => {
+      localStorage.setItem('meowwave.theme', theme)
+      const artist = { id: '123', name: 'Fixture Artist', release_count: 1 }
+      const savedArtist = { ...artist, id: 'local-artist', discovery_id: artist.id }
+      const base = { cached: false, next_cursor: null }
+      const release = { id: 'release-id', title: 'Early fixture album', type: 'album', release_date: '2025', artists: [savedArtist] }
+      const localAlbum = { kind: 'release', release }
+      const album = { id: '555', title: release.title, release_type: 'album', release_date: '2025', artist }
+      const popular = Array.from({ length: 7 }, (_, index) => ({
+        id: String(500 + index), title: `Fixture Track ${index + 1}`, artist, album, duration_ms: 185000,
+      }))
+
+      Reflect.set(window, 'isTauri', true)
+      Reflect.set(window, '__TAURI_INTERNALS__', {
+        async invoke(name: string, args?: Record<string, unknown>) {
+          if (name === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
+          if (name === 'auth_connect') return { id: 'fixture-user', username: 'Listener', role: 'user', status: 'active', version: 1 }
+          if (name === 'followed_artists') return [savedArtist]
+          if (name === 'playlist_page') return { items: [], next_cursor: null }
+          if (name === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
+          if (name === 'download_queue') return []
+          if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
+          if (name === 'discovery_track_states') return {}
+          if (name === 'catalog_page') {
+            const view = args?.view as { kind: string; id?: string; filter?: string }
+            if (view.kind === 'search' && view.filter === 'artist') return { ...base, items: [{ kind: 'artist', artist: savedArtist }] }
+            if (view.kind === 'artist' && view.id === savedArtist.id) {
+              await Reflect.get(window, 'awaitArtistAlbums')()
+              return { ...base, items: [localAlbum] }
+            }
+            return { ...base, items: [] }
+          }
+          if (name === 'catalog_discovery') {
+            const request = args?.request as { scope?: string } | undefined
+            if (request?.scope === 'artist') {
+              await Reflect.get(window, 'awaitArtistTracks')()
+              return { artists: [artist], albums: [], tracks: popular, partial: false, next_offset: null }
+            }
+            return { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
+          }
+          return null
+        },
+      })
+    }, theme)
+
+    await page.setViewportSize({ width, height: 1240 })
+    await page.goto('/')
+    await page.locator('#auth-username').fill('Listener')
+    await page.locator('#auth-password').fill('synthetic fixture')
+    await page.locator('#auth-password').press('Enter')
+    await page.getByRole('button', { name: 'Fixture Artist', exact: true }).click()
+
+    const trackSkeleton = page.locator('[data-track-list-skeleton]')
+    const albumSkeleton = page.locator('[data-media-grid-skeleton]')
+    await expect(page.getByRole('heading', { name: 'Popular tracks' })).toBeVisible()
+    await expect(trackSkeleton.locator('li')).toHaveCount(5)
+    await expect(albumSkeleton.locator('[aria-hidden=true]').first()).toBeVisible()
+    expect((await trackSkeleton.boundingBox())!.y).toBeLessThan((await albumSkeleton.boundingBox())!.y)
+    await page.screenshot({ path: info.outputPath(`artist-loading-${theme}.png`) })
+
+    resolveAlbums()
+    const card = page.getByRole('button', { name: /Early fixture album/ })
+    await expect(card).toBeVisible()
+    await expect(albumSkeleton).toHaveCount(0)
+    await expect(trackSkeleton.locator('li')).toHaveCount(5)
+    const before = (await card.boundingBox())!.y
+    resolveTracks()
+    await expect(trackSkeleton).toHaveCount(0)
+    await expect(page.locator('[data-discovery-track]')).toHaveCount(5)
+    await expect(page.locator('#artist-popular-toggle')).toBeEnabled()
+    const after = (await card.boundingBox())!.y
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: info.outputPath(`artist-ready-${theme}.png`) })
+    await page.locator('#artist-popular-toggle').click()
+    await expect(page.locator('[data-discovery-track]')).toHaveCount(7)
+  })
+}

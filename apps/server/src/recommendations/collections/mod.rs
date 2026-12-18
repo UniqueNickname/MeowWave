@@ -16,6 +16,7 @@ use crate::recommendations::slots::current_slots;
 pub(crate) use handlers::{list_collection_items, list_collections, read_collection_metadata};
 pub(crate) use save::save_collection;
 use sqlx::SqliteConnection;
+use std::collections::HashSet;
 
 // Ленивая публикация снимков текущего слота: существующие снимки не перезаписываются.
 pub(crate) async fn ensure_runs(
@@ -93,19 +94,29 @@ async fn ensure_runs_with_mode(
     if !need_daily && !need_weekly && missing_templates.is_empty() {
         return Ok(());
     }
-    if need_daily || need_weekly {
-        let pool = pipeline::build_pool(transaction, user, None, now).await?;
+    // Prepare both pools before publishing anything in this transaction.
+    let daily_pool = if need_daily || need_weekly {
+        Some(pipeline::build_pool(transaction, user, None, now, &HashSet::new()).await?)
+    } else {
+        None
+    };
+    let thematic_pool = if missing_templates.is_empty() {
+        None
+    } else {
+        Some(pipeline::build_thematic_pool(transaction, user, now, &missing_templates).await?)
+    };
+    if let Some(pool) = daily_pool.as_ref() {
         if need_daily {
-            publish_daily(transaction, account, &pool, &daily, now).await?;
+            publish_daily(transaction, account, pool, &daily, now).await?;
         }
         if need_weekly {
-            publish_weekly(transaction, account, &pool, &weekly, now).await?;
+            publish_weekly(transaction, account, pool, &weekly, now).await?;
         }
     }
-    if missing_templates.is_empty() {
+    let Some(pool) = thematic_pool else {
         return Ok(());
-    }
-    let pool = pipeline::build_thematic_pool(transaction, user, now, &missing_templates).await?;
+    };
+    let calibration = pipeline::Calibration::measure(&pool.candidates, None);
     let mut ranked = missing_templates
         .into_iter()
         .filter_map(|template| {
@@ -119,7 +130,14 @@ async fn ensure_runs_with_mode(
             }
             let affinity = matching
                 .iter()
-                .map(|candidate| pool.score(candidate, now))
+                .map(|candidate| {
+                    pool.personal_score(
+                        candidate,
+                        now,
+                        pipeline::PersonalPolicy::Theme,
+                        &calibration,
+                    )
+                })
                 .sum::<f64>()
                 / matching.len() as f64;
             let coverage = (matching.len() as f64 / template.size as f64).min(1.0);

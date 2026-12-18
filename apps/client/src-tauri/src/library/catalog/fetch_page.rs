@@ -66,7 +66,9 @@ pub(super) async fn fetch_page(
                 device_snapshot: false,
             })
         }
-        CatalogView::Liked | CatalogView::SavedAlbums => Err(AuthError::ValidationFailed),
+        CatalogView::Liked | CatalogView::SavedAlbums | CatalogView::OfflineArtistAlbums { .. } => {
+            Err(AuthError::ValidationFailed)
+        }
         CatalogView::LocalEntity { .. } => send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await,
         CatalogView::Search { .. } => {
             let page = send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await;
@@ -99,7 +101,9 @@ pub(super) fn page_url(
 ) -> Result<Url, AuthError> {
     let mut url = match view {
         CatalogView::Recent => endpoint(base, "v1/catalog/recordings")?,
-        CatalogView::Liked | CatalogView::SavedAlbums => return Err(AuthError::ValidationFailed),
+        CatalogView::Liked | CatalogView::SavedAlbums | CatalogView::OfflineArtistAlbums { .. } => {
+            return Err(AuthError::ValidationFailed)
+        }
         CatalogView::Artist { id } => endpoint(base, &format!("v1/catalog/artists/{id}/releases"))?,
         CatalogView::Release { id } => {
             endpoint(base, &format!("v1/catalog/releases/{id}/recordings"))?

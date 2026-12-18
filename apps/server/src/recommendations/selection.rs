@@ -6,11 +6,9 @@ use super::pipeline;
 use super::Candidate;
 use std::collections::HashMap;
 
-fn jittered(pool: &pipeline::Pool, candidate: &Candidate, user: &str, slot: &str, now: i64) -> f64 {
-    let base = pool.score(candidate, now);
+pub(crate) fn jitter(user: &str, slot: &str, candidate: &Candidate) -> f64 {
     let hash = pipeline::seed_hash(user, slot, &candidate.id);
-    let jitter = f64::from(u16::from_be_bytes([hash[0], hash[1]])) / f64::from(u16::MAX) * 1e-3;
-    base + jitter
+    f64::from(u16::from_be_bytes([hash[0], hash[1]])) / f64::from(u16::MAX) * 1e-3
 }
 
 pub(crate) fn score_map(
@@ -19,13 +17,16 @@ pub(crate) fn score_map(
     user: &str,
     slot: &str,
     now: i64,
+    policy: pipeline::PersonalPolicy,
 ) -> HashMap<String, f64> {
+    let calibration = pipeline::Calibration::measure(candidates, None);
     candidates
         .iter()
         .map(|candidate| {
             (
                 candidate.id.clone(),
-                jittered(pool, candidate, user, slot, now),
+                pool.personal_score(candidate, now, policy, &calibration)
+                    + jitter(user, slot, candidate),
             )
         })
         .collect()
