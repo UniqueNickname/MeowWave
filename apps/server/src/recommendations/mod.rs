@@ -25,7 +25,7 @@ mod responses;
 mod selection;
 pub(crate) mod settings;
 mod slots;
-mod snapshot_retry;
+pub(crate) mod snapshot_retry;
 mod streams;
 
 pub(crate) use pipeline::{Candidate, CONFIG_VERSION};

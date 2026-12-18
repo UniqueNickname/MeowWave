@@ -116,3 +116,64 @@ async fn manual_revision_preserves_original_items_and_fences_stale_workers() {
         0
     );
 }
+
+#[tokio::test]
+async fn manual_mix_retries_on_fresh_read_when_background_write_invalidates_snapshot() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&temp.path().join("manual-race.sqlite"))
+        .await
+        .unwrap();
+    let now = clock().unwrap();
+    add_user(&db, "alice").await;
+    sqlx::raw_sql(
+        "INSERT INTO recordings(id,title,sort_key,duration_ms,version_kind,added_at,revision)
+         VALUES ('track','Fixture track','fixture track',180000,'master',0,1);
+         INSERT INTO artists(id,name,sort_key,created_at) VALUES ('artist','Fixture artist','fixture artist',0);
+         INSERT INTO recording_credits(recording_id,position,artist_id,role)
+         VALUES ('track',1,'artist','credited');
+         INSERT INTO likes (user_id,entity_id,active,version,changed_at)
+         VALUES ('alice','track',1,1,0);",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let slot = {
+        let mut conn = db.acquire().await.unwrap();
+        current_slots(&mut conn, now).await.unwrap().daily
+    };
+    add_job(&db, "daily_mix", "alice", &slot).await;
+    sqlx::query("UPDATE jobs SET manual_priority=1,generation_revision=2,next_attempt_at=0 WHERE kind='daily_mix'")
+        .execute(&db).await.unwrap();
+    let job = queue::claim(&db, now).await.unwrap().unwrap();
+    let writer = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with((*db.connect_options()).clone())
+        .await
+        .unwrap();
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    recommendations::process_collection_at(&db, &job, &|| Ok(now), async || {
+        if calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
+            // Same ordering as a source report: a separate connection updates
+            // server data after the job has read its lease but before it writes.
+            sqlx::query("UPDATE recordings SET revision=2 WHERE id='track'")
+                .execute(&writer)
+                .await
+                .unwrap();
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        calls.into_inner(),
+        2,
+        "the invalidated read view must never be reused"
+    );
+    assert_eq!(
+        super::fixtures::job_status(&db, "daily_mix").await,
+        ("succeeded".into(), None)
+    );
+    let revisions: Vec<i64> = sqlx::query_scalar(
+        "SELECT generation_revision FROM recommendation_runs WHERE user_id='alice' AND kind='daily_mix'",
+    ).fetch_all(&db).await.unwrap();
+    assert_eq!(revisions, [2]);
+}

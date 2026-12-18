@@ -21,7 +21,8 @@ for (const variant of [
       })
       let config = make()
       let reads = 0
-      let jobStatus: 'queued' | 'cancelled' | undefined
+      let jobStatus: 'queued' | 'retry' | 'cancelled' | undefined
+      Reflect.set(window, 'setRecJobRetry', () => { jobStatus = 'retry' })
       let jobRequests = 0
       Reflect.set(window, 'getRecJobRequests', () => jobRequests)
       let version = 1
@@ -48,7 +49,9 @@ for (const variant of [
             }
             if (action.operation === 'cancel') jobStatus = 'cancelled'
             return { items: jobStatus ? [{ id: '00000000-0000-4000-8000-000000000042', kind: 'daily_mix',
-              slot: '2026-12-19', revision: 2, status: jobStatus, enqueued_at: '2026-12-19T00:10:00Z' }] : [] }
+              slot: '2026-12-19', revision: 2, status: jobStatus, enqueued_at: '2026-12-19T00:10:00Z',
+              ...(jobStatus === 'retry' ? { error_code: 'SNAPSHOT_DB_BUSY', last_started_at: '2026-12-19T00:10:05Z',
+                finished_at: '2026-12-19T00:10:07Z', next_attempt_at: '2026-12-19T00:11:07Z' } : {}) }] : [] }
           }
           if (name === 'recommendation_admin_save') {
             const change = args?.change as { action: string; version: number; config: ReturnType<typeof make> }
@@ -158,6 +161,11 @@ for (const variant of [
     await expect(confirmation).toBeHidden()
     await expect(manual.getByText(ru ? /В очереди/ : /Queued/).first()).toBeVisible()
     expect(await page.evaluate(() => Reflect.get(window, 'getRecJobRequests')())).toBe(1)
+    await page.evaluate(() => Reflect.get(window, 'setRecJobRetry')())
+    await expect(manual.getByText(ru ? 'Во время пересборки обновлялась медиатека.' : 'The library was being updated during generation.')).toBeVisible({ timeout: 10_000 })
+    const times = manual.getByText(ru ? /^В очереди:/ : /^Queued:/).locator('..').locator('span')
+    await expect(times).toHaveCount(4)
+    expect(await times.first().locator('..').evaluate(row => Number.parseFloat(getComputedStyle(row).columnGap))).toBeGreaterThan(0)
     await manual.screenshot({ path: info.outputPath(`manual-generation-${variant.locale}.png`) })
     await manual.getByRole('button', { name: ru ? 'Отменить задачу' : 'Cancel job' }).click()
     await expect(manual.getByText(ru ? /Отменена/ : /Cancelled/)).toBeVisible()

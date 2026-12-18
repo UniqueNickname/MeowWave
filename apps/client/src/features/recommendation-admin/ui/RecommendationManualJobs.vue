@@ -119,6 +119,13 @@ function format(value: string) {
   return new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
 }
 
+function failureMessage(code: string) {
+  if (code === 'SNAPSHOT_DB_BUSY') return t('recManual.busyDatabase')
+  if (code === 'SNAPSHOT_TIMEOUT') return t('recManual.generationTimeout')
+  if (code === 'RECOMMENDATION_NO_NEW_SNAPSHOT') return t('recManual.noNewSnapshot')
+  return t('recManual.failedAttempt')
+}
+
 function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
   return mutate(`${operation}:${job.id}:${job.revision}`, id => changeRecommendationJob(operation, job.id, id))
 }
@@ -166,7 +173,7 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
         <li v-for="job in jobs" :key="job.id" :class="$style.job">
           <div>
             <strong>{{ jobTitle(job) }}</strong> · {{ t(`recManual.status.${job.status}`) }}
-            <p>
+            <p :class="$style.timestamps">
               <span v-if="job.enqueued_at">{{ t('recManual.queuedAt', { time: format(job.enqueued_at) }) }} </span>
               <span v-if="job.last_started_at">{{ t('recManual.startedAt', { time: format(job.last_started_at) }) }} </span>
               <span v-if="job.finished_at">{{ t('recManual.finishedAt', { time: format(job.finished_at) }) }}</span>
@@ -179,7 +186,7 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
               {{ t('recManual.pendingRerun') }}
             </p>
             <p v-if="job.error_code && ['failed', 'retry'].includes(job.status)">
-              {{ t('recManual.failedAttempt') }}
+              {{ failureMessage(job.error_code) }}
             </p>
           </div>
           <UiButton v-if="['queued', 'running', 'retry'].includes(job.status)" :disabled="busy" @click="change('cancel', job)">
@@ -261,6 +268,15 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
 .job {
   justify-content: space-between;
   padding-block: var(--space-xs);
+}
+
+.timestamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
 }
 
 .jobs {

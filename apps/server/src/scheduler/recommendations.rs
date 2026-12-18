@@ -5,15 +5,15 @@
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use crate::auth::ActiveAccount;
-use crate::recommendations::{current_slots, CollectionKind};
+use crate::auth::{ActiveAccount, AuthFailure};
+use crate::recommendations::{current_slots, snapshot_retry::retry_snapshot, CollectionKind};
 
 use super::{calendar::mechanism, queue, queue::Claimed, snapshot_schedule::legacy_radio_auto};
 
 pub(super) use super::snapshot_schedule::enqueue;
 
 #[cfg(test)]
-pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error> {
+pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), AuthFailure> {
     process_at(database, job, &super::clock).await
 }
 
@@ -21,16 +21,34 @@ pub(super) async fn process_at(
     database: &SqlitePool,
     job: &Claimed,
     clock: &impl Fn() -> Result<i64, sqlx::Error>,
-) -> Result<(), sqlx::Error> {
+) -> Result<(), AuthFailure> {
     if job.kind == super::radio::KIND {
-        return super::radio::process_at(database, job, clock).await;
+        return Ok(super::radio::process_at(database, job, clock).await?);
     }
+    process_collection_at(database, job, clock, async || {}).await
+}
+
+pub(super) async fn process_collection_at(
+    database: &SqlitePool,
+    job: &Claimed,
+    clock: &impl Fn() -> Result<i64, sqlx::Error>,
+    before_generation: impl AsyncFn(),
+) -> Result<(), AuthFailure> {
+    retry_snapshot(|_| process_attempt(database, job, clock, &before_generation)).await
+}
+
+async fn process_attempt(
+    database: &SqlitePool,
+    job: &Claimed,
+    clock: &impl Fn() -> Result<i64, sqlx::Error>,
+    before_generation: &impl AsyncFn(),
+) -> Result<(), AuthFailure> {
     // Delay the writer lock until publication, not throughout vector retrieval.
     let mut transaction = database.begin().await?;
     let now = clock()?;
     let owns_lease = queue::owns_lease(&mut transaction, job, now).await?;
     if !owns_lease {
-        return transaction.commit().await;
+        return Ok(transaction.commit().await?);
     }
 
     let active: bool =
@@ -40,12 +58,13 @@ pub(super) async fn process_at(
             .await?;
     if !active {
         queue::supersede(&mut transaction, job, now).await?;
-        return transaction.commit().await;
+        return Ok(transaction.commit().await?);
     }
     if !current(&mut transaction, job, now).await? {
         queue::supersede(&mut transaction, job, now).await?;
-        return transaction.commit().await;
+        return Ok(transaction.commit().await?);
     }
+    before_generation().await;
     if let Some(mode) = match job.kind.as_str() {
         "radio_seeds" => Some(None),
         "radio_recording" => Some(Some("recording")),
@@ -60,9 +79,8 @@ pub(super) async fn process_at(
             now,
             mode,
         )
-        .await
-        .map_err(|_| sqlx::Error::Protocol("Radio seeds refresh failed".into()))?;
-        return complete_current(transaction, database, job, clock).await;
+        .await?;
+        return Ok(complete_current(transaction, database, job, clock).await?);
     }
     let kind: CollectionKind = job
         .kind
@@ -80,9 +98,8 @@ pub(super) async fn process_at(
         now,
         job.generation_revision,
     )
-    .await
-    .map_err(|_| sqlx::Error::Protocol("Snapshot publish failed".into()))?;
-    complete_current(transaction, database, job, clock).await
+    .await?;
+    Ok(complete_current(transaction, database, job, clock).await?)
 }
 
 async fn complete_current(
