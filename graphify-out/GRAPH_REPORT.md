@@ -1,7 +1,7 @@
-# Graph Report - rec15-graph-verified  (2026-12-18)
+# Graph Report - rec15-repair-graph  (2026-12-18)
 
 ## Corpus Check
-- 1287 files · ~669,900 words
+- 1287 files · ~669,886 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: .scss 11, (none) 6, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3f8d5696`
+- Built from commit: `8a0e4d14`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1631,7 +1631,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `user_id` be split into smaller, more focused modules?**
   _Cohesion score 0.09557560137457044 - nodes in this community are weakly interconnected._
 - **Why does `vue` connect `playback-queue/index.ts` to `PlaylistTracks.vue`, `ExternalSearchPanel.vue`, `YandexSavedPanel.vue`, `RecommendationCollectionPage.vue`, `DiscoveryResults.vue`, `YandexImportPanel.vue`, `DownloadsPanel.vue`, `DownloadsPanel.vue`, `WorkspacePage.vue`, `ManualYoutubeDownloadDialog.vue`, `ImportPanel.vue`, `createImportJobs`, `CatalogResults.vue`, `AccountDevices.vue`, `ui/index.ts`, `ImportConfirmation.vue`, `CatalogResults.vue`, `playback-controller.test.ts`, `lyrics/index.ts`, `platform/index.ts`, `useLibrarySync`, `@tauri-apps/api`, `RadioPage.vue`, `ImportPanel.vue`, `LyricsPanel.vue`, `SourceSettingsPage.vue`, `StorageAdminPanel.vue`, `App.vue`, `artist-cover-color.test.ts`, `UiSelect.vue`, `UiDropdownMenu.vue`?**
-  _High betweenness centrality (0.078) - this node is a cross-community bridge._
+  _High betweenness centrality (0.080) - this node is a cross-community bridge._
 - **Are the 71 inferred relationships involving `AuthClient` (e.g. with `audio_open()` and `audio_open_catalog_source()`) actually correct?**
   _`AuthClient` has 71 INFERRED edges - model-reasoned connections that need verification._
 - **Should `clock` be split into smaller, more focused modules?**
