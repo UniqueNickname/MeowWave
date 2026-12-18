@@ -70,30 +70,44 @@ pub(super) async fn search(
     };
     let text = canonical_hits(db, search, kind).await?;
     let mut exact_local = canonical_exact(db, exact.as_ref(), kind).await?;
-    let seeds_linked = linked_hits(db, &seed).await?;
-    // Exact IDs outrank text matches. Canonical rows retain their stable IDs,
-    // including when the seed hit led to a different live id through a redirect.
+    // A recording link can select a playable canonical row. An artist link is
+    // not proof that the target provider's entire discography is interchangeable.
+    let exact_artist = matches!(exact, Some(Exact::External(id))
+        if seed.iter().any(|hit| hit.entity == "artist" && hit.external_id == id));
+    if exact_artist {
+        exact_local.retain(|hit| hit.kind != "artist");
+    }
     let only_exact_seed = matches!(exact, Some(Exact::External(_) | Exact::Isrc(_)));
     let mut candidates = Vec::with_capacity(text.len() + exact_local.len() + seed.len());
     let mut seen = HashSet::new();
-    for hit in exact_local.drain(..) {
-        if seen.insert((hit.kind.clone(), hit.entity_id.clone())) {
-            candidates.push(Candidate::Canonical(hit));
-        }
+    append_canonical(&mut candidates, &mut seen, exact_local);
+    if exact_artist || kind == Some("artist") {
+        let (artists, other): (Vec<_>, _) =
+            seed.into_iter().partition(|hit| hit.entity == "artist");
+        seed = other;
+        candidates.extend(artists.into_iter().map(Candidate::Snapshot));
     }
     if !only_exact_seed {
         append_canonical(&mut candidates, &mut seen, text.iter().cloned());
     }
-    for hit in seed.drain(..) {
-        let seed_key = (hit.entity.clone(), hit.external_id.clone());
-        if let Some(target) = seeds_linked.get(&seed_key) {
-            append_canonical(&mut candidates, &mut seen, std::iter::once(target.clone()));
-        } else {
-            candidates.push(Candidate::Snapshot(hit));
+    let seeds_linked = linked_hits(db, &seed).await?;
+    for hit in seed {
+        if hit.entity != "artist" {
+            let key = (hit.entity.clone(), hit.external_id.clone());
+            if let Some(target) = seeds_linked.get(&key) {
+                append_canonical(&mut candidates, &mut seen, std::iter::once(target.clone()));
+                continue;
+            }
         }
+        candidates.push(Candidate::Snapshot(hit));
     }
     if only_exact_seed {
-        append_canonical(&mut candidates, &mut seen, text);
+        append_canonical(
+            &mut candidates,
+            &mut seen,
+            text.into_iter()
+                .filter(|hit| !exact_artist || hit.kind != "artist"),
+        );
     }
 
     let context = serde_json::json!([

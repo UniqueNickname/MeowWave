@@ -6,6 +6,7 @@ use crate::recommendations::models::{CollectionItemQuery, CollectionKind, Collec
 use crate::recommendations::pagination::decode_cursor;
 use crate::recommendations::pipeline::ScoringSource;
 use crate::recommendations::responses::{item_json, page, response};
+use crate::recommendations::snapshot_retry::retry_snapshot;
 use crate::recommendations::Recommendations;
 use axum::extract::rejection::PathRejection;
 use axum::extract::rejection::QueryRejection;
@@ -52,6 +53,14 @@ pub(crate) async fn list_collections(
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    retry_snapshot(|_| collections_attempt(&state, &headers, &query)).await
+}
+
+async fn collections_attempt(
+    state: &Recommendations,
+    headers: &HeaderMap,
+    query: &CollectionPage,
+) -> Result<Response, AuthFailure> {
     let limit = query.limit.unwrap_or(50);
     if !(1..=250).contains(&limit) {
         return Err(AuthFailure::Validation);
@@ -64,8 +73,8 @@ pub(crate) async fn list_collections(
                 .map_err(|_| AuthFailure::Validation)?,
         ),
     };
-    let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let account = require_active(&mut *transaction, &headers).await?;
+    let mut transaction = state.database.begin().await?;
+    let account = require_active(&mut *transaction, headers).await?;
     if !state.scheduled_only {
         let now = now_ms().ok_or(AuthFailure::Unavailable)?;
         let mut generation = transaction.begin().await?;
@@ -73,6 +82,9 @@ pub(crate) async fn list_collections(
             Ok(()) => generation.commit().await?,
             Err(error) => {
                 generation.rollback().await?;
+                if matches!(error, AuthFailure::DatabaseSnapshotBusy) {
+                    return Err(error);
+                }
                 let previous: bool = sqlx::query_scalar(
                     "SELECT EXISTS(SELECT 1 FROM recommendation_runs
                      WHERE user_id = ?1 AND (?2 IS NULL OR kind = ?2)

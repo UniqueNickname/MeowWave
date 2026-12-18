@@ -250,7 +250,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined" :playlist-artwork="libraryPlaylistArtwork"
         :selected-liked="section === 'catalog' && !selectedPlaylist && view.kind === 'liked'"
         :selected-album-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release')) ? view.id : undefined"
-        :selected-artist-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')) ? view.id : undefined"
+        :selected-artist-id="section === 'catalog' && !selectedPlaylist
+          ? view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist') ? view.id
+            : view.kind === 'local_entity' ? view.linkedArtist?.id : undefined : undefined"
         @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
       />
     </template>

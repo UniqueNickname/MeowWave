@@ -67,8 +67,9 @@ pub(crate) async fn build_pool(
     user: &str,
     device: Option<&str>,
     now: i64,
+    seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
-    build(database, user, device, now, None, &[]).await
+    build(database, user, device, now, None, &[], seen).await
 }
 
 pub(crate) async fn build_thematic_pool(
@@ -77,7 +78,7 @@ pub(crate) async fn build_thematic_pool(
     now: i64,
     templates: &[Template],
 ) -> Result<Pool, AuthFailure> {
-    build(database, user, None, now, None, templates).await
+    build(database, user, None, now, None, templates, &HashSet::new()).await
 }
 
 pub(crate) async fn build_radio_pool(
@@ -87,9 +88,10 @@ pub(crate) async fn build_radio_pool(
     now: i64,
     kind: SeedKind,
     seed_id: &str,
+    seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
     let neighborhood = super::radio::Neighborhood::load(database, kind, seed_id).await?;
-    build(database, user, device, now, Some(neighborhood), &[]).await
+    build(database, user, device, now, Some(neighborhood), &[], seen).await
 }
 
 async fn build(
@@ -99,6 +101,7 @@ async fn build(
     now: i64,
     radio: Option<super::radio::Neighborhood>,
     templates: &[Template],
+    seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
     let raw_profile: Option<(i64, String)> = sqlx::query_as(
         "SELECT version, profile FROM taste_profiles WHERE user_id = ? AND config_version = ?",
@@ -265,11 +268,8 @@ async fn build(
     references.sort_by(|(a, x), (b, y)| y.total_cmp(x).then(a.cmp(b)));
     let embedding_profiles = embedding_scoring::profiles(database, &references).await?;
     if let Some(profile) = embedding_profiles.first() {
-        let excluded = ids.iter().map(String::as_str).collect::<HashSet<_>>();
-        let neighbors = embedding_scoring::nearest(database, profile, &excluded).await?;
-        // Keep room for acoustic matches even when the metadata sources filled their budgets.
-        ids.truncate(TOTAL_LIMIT - neighbors.len());
-        ids.extend(neighbors);
+        embedding_scoring::append_neighbors(database, profile, &mut ids, seen, user, TOTAL_LIMIT)
+            .await?;
     }
 
     let unique: Vec<String> = {

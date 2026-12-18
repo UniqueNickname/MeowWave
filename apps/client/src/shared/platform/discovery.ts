@@ -52,6 +52,6 @@ export function importDiscoveryRecording(providerId: string): Promise<CatalogTra
   return invoke('discovery_import_recording', { providerId })
 }
 
-export function readDiscoveryArtwork(url: string): Promise<string | null> {
-  return invoke('discovery_artwork', { url })
+export function readDiscoveryArtwork(url: string, localOnly = false): Promise<string | null> {
+  return invoke('discovery_artwork', { url, ...(localOnly ? { localOnly } : {}) })
 }

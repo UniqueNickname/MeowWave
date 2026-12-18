@@ -1,6 +1,6 @@
 // Bounded SQL reads and owner-specific, version-isolated reference vectors.
 use sqlx::SqliteConnection;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{Candidate, ScoringSource, EMBEDDING_BLOCK};
 use crate::auth::AuthFailure;
@@ -197,47 +197,33 @@ pub(super) async fn apply(
     Ok(())
 }
 
-pub(super) async fn nearest(
+#[path = "vector_search.rs"]
+mod vector_search;
+
+use vector_search::{nearest, Nearest};
+
+pub(super) async fn append_neighbors(
     db: &mut SqliteConnection,
     profile: &ModelProfile,
-    excluded: &std::collections::HashSet<&str>,
-) -> Result<Vec<String>, AuthFailure> {
-    let mut neighbors = Vec::<(f64, String)>::new();
-    let mut after = String::new();
-    // Bound SQLite and cosine work on the request path even as the catalog grows.
-    for _ in 0..8 {
-        let rows: Vec<(String, Vec<u8>)> = sqlx::query_as(
-            "SELECT e.recording_id, e.vector FROM embeddings e
-             JOIN recordings r ON r.id = e.recording_id AND r.merged_to IS NULL
-             WHERE e.model_id = ? AND e.version = ? AND e.dim = ? AND e.trust = 1
-               AND e.recording_id > ?
-             ORDER BY e.recording_id LIMIT ?",
-        )
-        .bind(&profile.model)
-        .bind(&profile.version)
-        .bind(profile.dim as i64)
-        .bind(&after)
-        .bind(EMBEDDING_BLOCK as i64)
-        .fetch_all(&mut *db)
-        .await?;
-        let Some((last, _)) = rows.last() else { break };
-        after.clone_from(last);
-        for (id, blob) in rows {
-            if excluded.contains(id.as_str()) {
-                continue;
-            }
-            if let Some(value) =
-                decode(&blob, profile.dim).and_then(|vector| profile.similarity(&vector))
-            {
-                if value > 0.0 {
-                    neighbors.push((value, id));
-                }
-            }
+    ids: &mut Vec<String>,
+    seen: &HashSet<String>,
+    user: &str,
+    total_limit: usize,
+) -> Result<(), AuthFailure> {
+    let excluded = ids.iter().chain(seen).map(String::as_str).collect();
+    match nearest(db, profile, &excluded, Some(user)).await? {
+        Nearest::Complete(neighbors) => {
+            ids.truncate(total_limit.saturating_sub(neighbors.len()));
+            ids.extend(neighbors.into_iter().take(total_limit));
         }
-        neighbors.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(x.cmp(y)));
-        neighbors.truncate(200);
+        Nearest::Fallback(reason) => {
+            // Never pass an ID prefix off as a full-catalog top-K.
+            eprintln!(
+                "Recommendations vector search: {reason:?}; using the existing candidate pool"
+            );
+        }
     }
-    Ok(neighbors.into_iter().map(|(_, id)| id).collect())
+    Ok(())
 }
 
 #[cfg(test)]
@@ -316,3 +302,7 @@ mod tests {
             .is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "quality_baseline.rs"]
+mod quality_baseline;

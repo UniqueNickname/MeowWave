@@ -5,6 +5,7 @@ use crate::recommendations::issuances::record_issuances;
 use crate::recommendations::models::{SeedKind, StreamCreate, StreamKind};
 use crate::recommendations::radio::{open_station, radio_batch, RadioBatch};
 use crate::recommendations::responses::{batch_json, batch_state, response};
+use crate::recommendations::snapshot_retry::retry_snapshot;
 use crate::recommendations::streams::receipts::{find_stream_receipt, persist_batch};
 use crate::recommendations::Recommendations;
 use crate::recommendations::CONFIG_VERSION;
@@ -29,6 +30,15 @@ pub(crate) async fn start_stream(
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    retry_snapshot(|first| start_attempt(&state, &headers, &input, first)).await
+}
+
+async fn start_attempt(
+    state: &Recommendations,
+    headers: &HeaderMap,
+    input: &StreamCreate,
+    refresh_discovery: bool,
+) -> Result<Response, AuthFailure> {
     let seed = match (input.kind, input.seed_kind, input.seed_id) {
         (StreamKind::Radio, Some(kind), Some(id)) => Some((kind, id.to_string())),
         (StreamKind::Wave, None, None) => None,
@@ -49,12 +59,12 @@ pub(crate) async fn start_stream(
     {
         return Err(AuthFailure::Validation);
     }
-    let request_id = idempotency_key(&headers)
+    let request_id = idempotency_key(headers)
         .ok_or(AuthFailure::Validation)?
         .to_string();
-    let digest = Sha256::digest(serde_json::to_vec(&input).map_err(|_| AuthFailure::Unavailable)?);
-    let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let mut account = require_active(&mut *transaction, &headers).await?;
+    let digest = Sha256::digest(serde_json::to_vec(input).map_err(|_| AuthFailure::Unavailable)?);
+    let mut transaction = state.database.begin().await?;
+    let mut account = require_active(&mut *transaction, headers).await?;
     if let Some(body) = find_stream_receipt(
         &mut transaction,
         &account,
@@ -67,7 +77,7 @@ pub(crate) async fn start_stream(
         transaction.commit().await?;
         return Ok(response(StatusCode::CREATED, body));
     }
-    if let Some((seed_kind, seed_id)) = &seed {
+    if let Some((seed_kind, seed_id)) = seed.as_ref().filter(|_| refresh_discovery) {
         let recording = matches!(seed_kind, SeedKind::Recording);
         let canonical = if recording {
             crate::catalog::resolve_track(&mut transaction, seed_id)
@@ -97,8 +107,8 @@ pub(crate) async fn start_stream(
         ) {
             eprintln!("Radio discovery unavailable; using cached candidates");
         }
-        transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-        account = require_active(&mut *transaction, &headers).await?;
+        transaction = state.database.begin().await?;
+        account = require_active(&mut *transaction, headers).await?;
         if let Some(body) = find_stream_receipt(
             &mut transaction,
             &account,
@@ -124,8 +134,6 @@ pub(crate) async fn start_stream(
                     .id
                     .to_string(),
             };
-            let station_id =
-                open_station(&mut transaction, &account, seed_kind, &seed_id, now).await?;
             let items = radio_batch(
                 &mut transaction,
                 RadioBatch {
@@ -140,6 +148,9 @@ pub(crate) async fn start_stream(
                 },
             )
             .await?;
+            // The station upsert is the first write, after acoustic retrieval.
+            let station_id =
+                open_station(&mut transaction, &account, seed_kind, &seed_id, now).await?;
             (Some(station_id), items, RADIO_START, "radio")
         }
         None => {
