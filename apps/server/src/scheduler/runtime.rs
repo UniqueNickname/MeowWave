@@ -79,7 +79,12 @@ impl Worker {
             }
             Self::Backup => poll_backups(database).await?,
             Self::Embedding => poll_embeddings(database, &ctx.config).await?,
-            Self::Maintenance => maintenance::poll(database, clock()?).await?,
+            Self::Maintenance => {
+                maintenance::poll(database, clock()?).await?;
+                if let Some(catalog) = ctx.catalog.as_deref() {
+                    crate::catalog::enrichment::poll(catalog).await;
+                }
+            }
             Self::Taste => crate::sync::poll_taste_refresh(database).await?,
         }
         Ok(())
