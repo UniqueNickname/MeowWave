@@ -118,6 +118,44 @@ pub(in crate::recommendations) async fn publication_inputs(
     Ok((revision, catalog))
 }
 
+/// Concurrent metadata and exclusions must not invalidate selected items.
+pub(super) async fn still_eligible(
+    db: &mut SqliteConnection,
+    owner: &str,
+    runs: &[PreparedRun],
+) -> Result<bool, AuthFailure> {
+    let tracks: Vec<&str> = runs
+        .iter()
+        .flat_map(|run| run.items.iter().map(|item| item.recording_id.as_str()))
+        .collect();
+    let weekly_releases: Vec<&str> = runs
+        .iter()
+        .filter(|run| run.kind == "weekly_releases")
+        .flat_map(|run| {
+            run.items
+                .iter()
+                .filter_map(|item| item.release_id.as_deref())
+        })
+        .collect();
+    Ok(sqlx::query_scalar(
+        "SELECT NOT EXISTS(
+            SELECT 1 FROM json_each(?1) s LEFT JOIN recordings rec ON rec.id=s.value
+            WHERE rec.id IS NULL OR rec.merged_to IS NOT NULL
+          ) AND NOT EXISTS(
+            SELECT 1 FROM recommendation_disliked_recordings d
+            WHERE d.user_id=?2 AND d.recording_id IN (SELECT value FROM json_each(?1))
+          ) AND NOT EXISTS(
+            SELECT 1 FROM recommendation_disliked_releases d
+            WHERE d.user_id=?2 AND d.release_id IN (SELECT value FROM json_each(?3))
+          )",
+    )
+    .bind(json!(tracks).to_string())
+    .bind(owner)
+    .bind(json!(weekly_releases).to_string())
+    .fetch_one(db)
+    .await?)
+}
+
 pub(in crate::recommendations) async fn publish(
     db: &mut SqliteConnection,
     owner: &str,

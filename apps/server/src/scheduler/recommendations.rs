@@ -34,14 +34,84 @@ pub(super) async fn process_collection_at(
     clock: &impl Fn() -> Result<i64, sqlx::Error>,
     before_generation: impl AsyncFn(),
 ) -> Result<(), AuthFailure> {
-    retry_snapshot(|_| process_attempt(database, job, clock, &before_generation)).await
+    if matches!(
+        job.kind.as_str(),
+        "daily_mix" | "weekly_releases" | "thematic"
+    ) {
+        return process_standard(database, job, clock, &before_generation).await;
+    }
+    retry_snapshot(|_| process_attempt(database, job, clock)).await
+}
+
+async fn active(db: &mut sqlx::SqliteConnection, job: &Claimed) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND status='active')")
+        .bind(&job.scope)
+        .fetch_one(db)
+        .await
+}
+
+fn worker_account(job: &Claimed) -> ActiveAccount {
+    ActiveAccount {
+        user_id: job.scope.clone(),
+        device_id: Uuid::nil().to_string(),
+        role: "user".to_owned(),
+    }
+}
+
+async fn process_standard(
+    database: &SqlitePool,
+    job: &Claimed,
+    clock: &impl Fn() -> Result<i64, sqlx::Error>,
+    before_generation: &impl AsyncFn(),
+) -> Result<(), AuthFailure> {
+    let now = clock()?;
+    let mut read = database.begin().await?;
+    if !queue::owns_lease(&mut read, job, now).await? {
+        return Ok(read.commit().await?);
+    }
+
+    let prepared = if active(&mut read, job).await? && current(&mut read, job, now).await? {
+        before_generation().await;
+        let kind = job.kind.parse().map_err(|_| AuthFailure::Unavailable)?;
+        Some(
+            crate::recommendations::prepare_scheduled_standard(
+                &mut read,
+                &worker_account(job),
+                kind,
+                now,
+                job.generation_revision,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    // Do not upgrade the WAL read snapshot: source reports and sync can make
+    // it permanently unwriteable even when the next writer lock is available.
+    read.commit().await?;
+    let mut write = database.begin_with("BEGIN IMMEDIATE").await?;
+    let publish_at = clock()?;
+    if !queue::owns_lease(&mut write, job, publish_at).await? {
+        return Ok(write.rollback().await?);
+    }
+    if !active(&mut write, job).await? || !current(&mut write, job, publish_at).await? {
+        queue::supersede(&mut write, job, publish_at).await?;
+        return Ok(write.commit().await?);
+    }
+    // If the snapshot wasn't eligible at read time but the policy became
+    // eligible while opening the writer, don't report an empty generation.
+    let prepared = prepared.ok_or(AuthFailure::SyncConflict)?;
+    prepared
+        .publish_detached(&mut write, &job.scope, job.generation_revision, publish_at)
+        .await?;
+    Ok(complete_current(write, database, job, clock).await?)
 }
 
 async fn process_attempt(
     database: &SqlitePool,
     job: &Claimed,
     clock: &impl Fn() -> Result<i64, sqlx::Error>,
-    before_generation: &impl AsyncFn(),
 ) -> Result<(), AuthFailure> {
     // Delay the writer lock until publication, not throughout vector retrieval.
     let mut transaction = database.begin().await?;
@@ -51,12 +121,7 @@ async fn process_attempt(
         return Ok(transaction.commit().await?);
     }
 
-    let active: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND status='active')")
-            .bind(&job.scope)
-            .fetch_one(&mut *transaction)
-            .await?;
-    if !active {
+    if !active(&mut transaction, job).await? {
         queue::supersede(&mut transaction, job, now).await?;
         return Ok(transaction.commit().await?);
     }
@@ -64,7 +129,6 @@ async fn process_attempt(
         queue::supersede(&mut transaction, job, now).await?;
         return Ok(transaction.commit().await?);
     }
-    before_generation().await;
     if let Some(mode) = match job.kind.as_str() {
         "radio_seeds" => Some(None),
         "radio_recording" => Some(Some("recording")),
@@ -86,11 +150,7 @@ async fn process_attempt(
         .kind
         .parse()
         .map_err(|_| sqlx::Error::Protocol("Unknown snapshot kind".into()))?;
-    let account = ActiveAccount {
-        user_id: job.scope.clone(),
-        device_id: Uuid::nil().to_string(),
-        role: "user".to_owned(),
-    };
+    let account = worker_account(job);
     crate::recommendations::ensure_scheduled_runs(
         &mut transaction,
         &account,
