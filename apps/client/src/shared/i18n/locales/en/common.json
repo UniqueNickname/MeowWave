@@ -482,6 +482,7 @@
   "musicPlayExternal": "Play {title} from {provider}",
   "catalogSnapshotUnavailable": "Local catalog unavailable. Showing your library results.",
   "catalogSearchExternal": "Also search online",
+  "catalogSnapshotArtistRef": "…{id} · Local catalog",
   "catalogLocalPrimaryOnly": "Shows known recordings where this is the primary artist, not a complete discography.",
   "catalogLocalUnknownOrder": "Partial track list. Official track and disc numbers are unknown.",
   "catalogLocalRecordingNote": "Local catalog metadata. Audio availability is separate.",

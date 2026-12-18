@@ -347,10 +347,14 @@ async function like(track: DiscoveryTrack) {
       v-if="search && (!filter || filter === 'artist') && (localArtists.length || seedArtists.length || extraArtists.length || artistLabels.length)"
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
-      <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" @open="$emit('open', $event)" />
-      <UiArtistCard v-for="entry in seedArtists" :key="`seed:${entry.external_id}`" :title="entry.title" @open="$emit('open', localCatalogDestination(entry))" />
       <UiArtistCard
-        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)"
+        v-for="entry in seedArtists" :key="`seed:${entry.external_id}`" :title="entry.title"
+        :subtitle="t('catalogSnapshotArtistRef', { id: entry.external_id.slice(-8) })"
+        @open="$emit('open', localCatalogDestination(entry))"
+      />
+      <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" :artist-subtitle="entry.artist.discovery_id ? 'Deezer' : undefined" @open="$emit('open', $event)" />
+      <UiArtistCard
+        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)" subtitle="Deezer"
         @open="$emit('open', { kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artwork(artist.artwork) })"
       />
       <UiArtistCard v-for="[id, name] in artistLabels" :key="id" :title="name" :interactive="false" />

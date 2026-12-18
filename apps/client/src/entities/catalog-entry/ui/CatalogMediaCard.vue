@@ -9,7 +9,7 @@ import { retryOptionalArtwork } from '../../../shared/platform/optionalArtwork'
 import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
 
-const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean; releaseDate?: boolean; playLabel?: string }>()
+const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean; releaseDate?: boolean; playLabel?: string; artistSubtitle?: string }>()
 defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
@@ -49,7 +49,7 @@ const subtitle = computed(() => {
 
 <template>
   <UiArtistCard
-    v-if="entry.kind === 'artist'" :title="entry.artist.name" :artwork="artwork" :play-label="playLabel"
+    v-if="entry.kind === 'artist'" :title="entry.artist.name" :subtitle="artistSubtitle" :artwork="artwork" :play-label="playLabel"
     @open="$emit('open', artistDestination(entry.artist))" @play="$emit('play')"
   />
   <UiAlbumCard
