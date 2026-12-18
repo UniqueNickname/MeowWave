@@ -541,6 +541,56 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/identity/resolve":
+    "post":
+      "operationId": "resolveCatalogRecordingRefs"
+      "summary": "Разрешить канонические и локальные ссылки на записи"
+      "description": "Preview только читает. Like, playlist, download и history разрешают ленивую материализацию идентичности, не выполняя само действие. Повтор возвращает текущий канонический UUID с редиректом. При отсутствии снимка разрешаются уже известные ссылки. Только при явном разрешении оператора читается локальный снимок; Spotify ID не является источником аудио."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["refs"]
+              "properties":
+                "refs":
+                  "type": "array"
+                  "minItems": 1
+                  "maxItems": 16
+                  "items":
+                    "$ref": "#/components/schemas/CatalogRecordingRef"
+                "intent":
+                  "type": "string"
+                  "enum": ["preview", "like", "playlist", "download", "history"]
+                  "default": "preview"
+      "responses":
+        "200":
+          "description": "Один результат на входную ссылку, в исходном порядке."
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": false
+                "required": ["items"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "maxItems": 16
+                    "items":
+                      "$ref": "#/components/schemas/CatalogRecordingResolution"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/recordings":
     "get":
       "operationId": "listRecordings"
@@ -4454,6 +4504,50 @@
         "artwork_url":
           "type": "string"
       "required": ["revision","status"]
+    "CatalogRecordingRef":
+      "oneOf":
+        - "type": "object"
+          "additionalProperties": false
+          "required": ["kind", "recording_id"]
+          "properties":
+            "kind": {"type": "string", "const": "canonical"}
+            "recording_id": {"type": "string", "format": "uuid"}
+        - "type": "object"
+          "additionalProperties": false
+          "required": ["kind", "namespace", "external_id"]
+          "properties":
+            "kind": {"type": "string", "const": "catalog"}
+            "namespace": {"type": "string", "const": "spotify"}
+            "external_id": {"type": "string", "pattern": "^[A-Za-z0-9]{22}$"}
+    "CatalogRecordingResolution":
+      "oneOf":
+        - "type": "object"
+          "additionalProperties": false
+          "required": ["ref", "status", "recording", "revision", "provisional"]
+          "properties":
+            "ref": {"$ref": "#/components/schemas/CatalogRecordingRef"}
+            "status": {"type": "string", "const": "canonical"}
+            "recording": {"$ref": "#/components/schemas/Track"}
+            "revision": {"type": "integer", "minimum": 1}
+            "provisional": {"type": "boolean"}
+        - "type": "object"
+          "additionalProperties": false
+          "required": ["ref", "status", "snapshot_id", "title", "artist", "album", "duration_ms", "explicit"]
+          "properties":
+            "ref": {"$ref": "#/components/schemas/CatalogRecordingRef"}
+            "status": {"type": "string", "const": "catalog_only"}
+            "snapshot_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+            "title": {"type": "string"}
+            "artist": {"type": ["string", "null"]}
+            "album": {"type": ["string", "null"]}
+            "duration_ms": {"type": ["integer", "null"], "minimum": 1}
+            "explicit": {"type": ["boolean", "null"]}
+        - "type": "object"
+          "additionalProperties": false
+          "required": ["ref", "status"]
+          "properties":
+            "ref": {"$ref": "#/components/schemas/CatalogRecordingRef"}
+            "status": {"type": "string", "enum": ["ambiguous", "missing", "snapshot_unavailable"]}
     "Track":
       "type": "object"
       "additionalProperties": false

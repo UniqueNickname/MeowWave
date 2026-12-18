@@ -216,6 +216,7 @@ fn test_catalog(database: sqlx::SqlitePool, discovery: Deezer) -> Catalog {
         metadata: None,
         discovery: Some(discovery),
         artwork: None,
+        local_identity: Default::default(),
     }
 }
 
