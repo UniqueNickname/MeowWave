@@ -21,7 +21,8 @@ const error = ref<'offline' | 'conflict' | 'denied' | 'invalid' | 'error' | 'ref
 const proposed = computed(() => source.value && draft.value && changeFromDraft(draft.value, source.value.version))
 const dirty = computed(() => source.value && draft.value && JSON.stringify(draft.value) !== JSON.stringify(toDraft(source.value)))
 const isRadio = (rule: Draft['rules'][number]) => rule.kind === 'radio_recording' || rule.kind === 'radio_artist'
-const collectionRules = computed(() => draft.value?.rules.filter(rule => !isRadio(rule)) ?? [])
+const preparation = computed(() => draft.value?.rules.find(rule => rule.kind === 'prepare'))
+const collectionRules = computed(() => draft.value?.rules.filter(rule => rule.kind !== 'prepare' && !isRadio(rule)) ?? [])
 const radioRules = computed(() => draft.value?.rules.filter(isRadio) ?? [])
 let alive = true
 let pending: { fingerprint: string; id: string } | undefined
@@ -120,11 +121,13 @@ async function submit(change: RecommendationSettingsChange | undefined) {
           <span v-if="saved && !dirty" role="status">{{ t('recAdmin.saved') }}</span>
           <span v-else-if="dirty && !proposed" role="status">{{ t('recAdmin.invalid') }}</span>
         </div>
-        <div :class="$style.section">
-          <h2>{{ t('recAdmin.schedule') }}</h2>
-          <div :class="$style['schedule-controls']">
+        <section :class="$style.section" aria-labelledby="rec-general-heading">
+          <h2 id="rec-general-heading">
+            {{ t('recAdmin.general') }}
+          </h2>
+          <UiPanel :class="$style.options">
             <div :class="$style.fields">
-              <UiField id="rec-zone" :model-value="draft.timezone ?? ''" :label="t('recAdmin.zone')" :max-length="64" :disabled="busy" @update:model-value="draft.timezone = $event" />
+              <UiField id="rec-zone" :model-value="draft.timezone ?? ''" :label="t('recAdmin.zone')" :placeholder="source.server_timezone" :max-length="64" :disabled="busy" @update:model-value="draft.timezone = $event" />
               <p>{{ t('recAdmin.serverZone', { zone: source.server_timezone }) }}</p>
               <p v-if="draft.timezone === null">
                 {{ t('recAdmin.mixedZones') }}
@@ -133,11 +136,19 @@ async function submit(change: RecommendationSettingsChange | undefined) {
                 </UiButton>
               </p>
             </div>
-            <div :class="$style.actions">
-              <label for="rec-custom">{{ t('recAdmin.custom') }}</label>
+            <div :class="$style['option-row']">
+              <div>
+                <label for="rec-custom">{{ t('recAdmin.custom') }}</label>
+                <p>{{ t('recAdmin.customHelp') }}</p>
+              </div>
               <UiSwitch id="rec-custom" v-model="draft.custom" :label="t('recAdmin.custom')" :disabled="busy" />
             </div>
-          </div>
+          </UiPanel>
+        </section>
+        <section :class="$style.section" aria-labelledby="rec-collection-heading">
+          <h2 id="rec-collection-heading">
+            {{ t('recAdmin.schedule') }}
+          </h2>
           <div :class="$style.cards">
             <RecommendationScheduleCard v-for="rule in collectionRules" :key="rule.kind" :model-value="rule" :disabled="busy" :timezone="rule.timezone || source.server_timezone" :server-time="source.server_time" :timing="source.timing[rule.kind]">
               <RecommendationPolicyFields
@@ -146,11 +157,16 @@ async function submit(change: RecommendationSettingsChange | undefined) {
               />
             </RecommendationScheduleCard>
           </div>
-        </div>
-        <div :class="$style.section">
-          <h2>{{ t('recAdmin.radioSettings') }}</h2>
-          <UiPanel :class="$style.fields">
-            <p>{{ t('recAdmin.sharedRadioPolicy') }}</p>
+        </section>
+        <section :class="$style.section" aria-labelledby="rec-radio-heading">
+          <h2 id="rec-radio-heading">
+            {{ t('recAdmin.radioSettings') }}
+          </h2>
+          <UiPanel :class="$style.options">
+            <div :class="$style['group-intro']">
+              <h3>{{ t('recAdmin.radioPolicyTitle') }}</h3>
+              <p>{{ t('recAdmin.sharedRadioPolicy') }}</p>
+            </div>
             <RecommendationPolicyFields v-model="draft.generation" :fields="radioGenerationKeys" :disabled="busy || !draft.custom" />
           </UiPanel>
           <div :class="$style.cards">
@@ -159,7 +175,7 @@ async function submit(change: RecommendationSettingsChange | undefined) {
               <UiField v-else id="rec-artist" v-model="draft.artist" :label="t('recAdmin.artistExpiry')" :max-length="2" :disabled="busy" />
             </RecommendationScheduleCard>
           </div>
-        </div>
+        </section>
         <UiDisclosure :label="t('recAdmin.resources')">
           <div :class="$style.fields">
             <p>{{ t('recAdmin.priority') }}</p>
@@ -167,6 +183,10 @@ async function submit(change: RecommendationSettingsChange | undefined) {
               <UiField id="rec-workers" v-model="draft.workers" :label="t('recAdmin.workers')" :max-length="1" :disabled="busy" />
               <UiField id="rec-pause" v-model="draft.pause" :label="t('recAdmin.pause')" :max-length="5" :disabled="busy" />
             </div>
+            <RecommendationScheduleCard
+              v-if="preparation" :model-value="preparation" :disabled="busy" :timezone="preparation.timezone || source.server_timezone"
+              :server-time="source.server_time" :timing="source.timing.prepare"
+            />
           </div>
         </UiDisclosure>
       </form>
@@ -197,37 +217,77 @@ async function submit(change: RecommendationSettingsChange | undefined) {
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
 
-.page, .form, .section, .fields {
+.page, .form, .section, .fields, .options, .cards, .group-intro {
   display: grid;
-  gap: var(--space-md);
   min-inline-size: 0;
 }
 
-.page {
-  max-inline-size: 70rem;
-}
-
-.section {
+.page, .section, .cards {
   gap: var(--space-sm);
 }
 
-.page :is(h2, p, dl, dd) {
+.page {
+  max-inline-size: 55rem;
+}
+
+.form {
+  gap: var(--space-lg);
+}
+
+.fields, .group-intro {
+  gap: var(--space-xs);
+}
+
+.options {
+  gap: var(--space-md);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.page :is(h2, h3, p) {
   margin: 0;
+}
+
+.section h2 {
+  @include type.text-heading(section);
+}
+
+.group-intro h3, .option-row label {
+  @include type.text-style(body);
+  @include type.text-weight(semibold);
 }
 
 .lead, .section p, .fields p {
   color: var(--color-text-secondary);
 }
 
+.section p, .fields p {
+  @include type.text-style(secondary);
+}
+
 .error {
   color: var(--color-error);
 }
 
-.actions {
+.actions, .option-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+}
+
+.actions {
+  flex-wrap: wrap;
+}
+
+.option-row {
+  justify-content: space-between;
+  padding-block-start: var(--space-sm);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.option-row > div {
+  min-inline-size: 0;
 }
 
 .save-bar {
@@ -235,17 +295,20 @@ async function submit(change: RecommendationSettingsChange | undefined) {
   z-index: 1;
   inset-block-start: 0;
   padding-block: var(--space-xs);
+  border-block-end: var(--border-width) solid var(--color-border);
   background: var(--workspace-surface, var(--color-surface));
 }
 
-.cards, .field-grid, .schedule-controls {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+.field-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
   gap: var(--space-sm);
 }
 
-.schedule-controls {
-  align-items: start;
+.field-grid > div {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  max-inline-size: 18rem;
 }
-
 </style>

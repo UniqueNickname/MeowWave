@@ -30,13 +30,16 @@ function date(value: string | null | undefined) {
       <h3 :id="`rec-title-${rule.kind}`">
         {{ t(`recAdmin.rule.${rule.kind}`) }}
       </h3>
-      <UiSwitch
-        :id="`rec-enabled-${rule.kind}`" v-model="rule.enabled" :disabled="disabled"
-        :label="t('recAdmin.automaticFor', { name: t(`recAdmin.rule.${rule.kind}`) })"
-      />
+      <div :class="$style.automatic">
+        <span aria-hidden="true">{{ t('recAdmin.automatic') }}</span>
+        <UiSwitch
+          :id="`rec-enabled-${rule.kind}`" v-model="rule.enabled" :disabled="disabled"
+          :label="t('recAdmin.automaticFor', { name: t(`recAdmin.rule.${rule.kind}`) })"
+        />
+      </div>
     </div>
-    <div :class="$style.grid">
-      <UiField :id="`rec-time-${rule.kind}`" v-model="rule.local_time" :max-length="5" :label="inheritsTime && !rule.local_time ? t('recAdmin.inheritedTime', { time: serverTime }) : t('recAdmin.localTime')" :disabled="disabled" />
+    <div :class="$style.schedule">
+      <UiField :id="`rec-time-${rule.kind}`" v-model="rule.local_time" :max-length="5" :placeholder="inheritsTime ? serverTime : undefined" :label="t('recAdmin.localTime')" :disabled="disabled" />
       <UiField :id="`rec-days-${rule.kind}`" v-model="rule.interval_days" :max-length="2" :label="t('recAdmin.interval')" :disabled="disabled" />
     </div>
     <slot />
@@ -53,11 +56,15 @@ function date(value: string | null | undefined) {
 .card {
   display: grid;
   align-content: start;
-  gap: var(--space-sm);
+  gap: var(--space-md);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
 }
 
 .title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
@@ -67,20 +74,38 @@ function date(value: string | null | undefined) {
   margin: 0;
 
   @include type.text-style(body);
+  @include type.text-weight(semibold);
 }
 
-.grid {
-  display: grid;
+.automatic {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.schedule, .timing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.schedule {
   align-items: end;
-  gap: var(--space-sm);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.schedule > div {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  max-inline-size: 13rem;
 }
 
 .timing {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-sm);
   margin: 0;
+  padding-block-start: var(--space-sm);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 
 .timing dt {

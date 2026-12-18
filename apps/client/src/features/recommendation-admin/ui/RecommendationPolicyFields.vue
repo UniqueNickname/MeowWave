@@ -22,9 +22,15 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 <style module lang="scss">
 .fields {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   align-items: end;
-  gap: var(--space-sm);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-sm) var(--space-md);
+}
+
+.fields > div {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  max-inline-size: 13rem;
 }
 </style>
