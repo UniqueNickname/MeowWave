@@ -125,6 +125,37 @@ mod tests {
     use crate::MusicProvider;
     use std::cell::Cell;
 
+    #[test]
+    fn configured_disabled_sources_never_reach_the_search_adapter() {
+        use crate::provider_registry::policy::ProviderPolicy;
+        let plan = || SearchPlan::new("Artist", "Song", 180_000, [], None, SearchPolicy::Playback);
+        assert_eq!(
+            plan().queries(),
+            plan()
+                .with_provider_policy(&ProviderPolicy::default())
+                .queries()
+        );
+        let policy: ProviderPolicy = serde_json::from_str(
+            r#"{"soundcloud":{"enabled":false},"youtube":{"priority":1},"hitmos_fm":{"enabled":true}}"#,
+        ).unwrap();
+        let plan = plan().with_provider_policy(&policy);
+        let mut seen = Vec::new();
+        assert!(resolve(
+            &plan,
+            &|| true,
+            |provider, _| {
+                seen.push(provider);
+                Vec::new()
+            },
+            |_| panic!("no candidate should be probed")
+        )
+        .is_none());
+        assert!(!seen.is_empty());
+        assert!(seen
+            .iter()
+            .all(|provider| provider.source() == MusicProvider::Youtube));
+    }
+
     fn candidate(id: &str, title: &str) -> ExternalTrack {
         ExternalTrack {
             provider: MusicProvider::Soundcloud,

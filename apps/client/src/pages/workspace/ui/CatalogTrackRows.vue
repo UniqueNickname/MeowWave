@@ -5,12 +5,14 @@ import { Heart } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { trackMenuTarget } from '../../../entities/playback-queue'
-import { CollectionTrackActions } from '../../../features/manage-downloads'
+import { CollectionTrackActions, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { UiIconButton } from '../../../shared/ui'
 
-defineProps<{
+const props = defineProps<{
   visibleTracks: Extract<CatalogEntry, { kind: 'recording' }>[]
   album?: string
+  localEntity?: boolean
+  deviceSnapshot?: boolean
   destination?: CatalogDestination
   downloadItems?: DownloadItem[]
   playing?: boolean
@@ -27,13 +29,14 @@ defineProps<{
   matchedIds: ReadonlySet<string>
 }>()
 defineEmits<{ play: [index: number]; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; toggleLike: [recording: CatalogTrack]; download: [recording: CatalogTrack] }>()
+usePriorityDownloadRows(() => props.sourcePlayback ? props.visibleTracks.map(item => item.recording.id) : [])
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
   <li v-for="(item, index) in visibleTracks" :key="album ? index : item.recording.id">
     <CatalogRow
-      :entry="item" :position="index + 1" :album="album" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
+      :entry="item" :position="localEntity ? undefined : index + 1" :album="album" :local-artwork-only="localEntity || deviceSnapshot" :hide-placement="localEntity" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback && (!deviceSnapshot || downloadedIds?.has(item.recording.id)) ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy || (deviceSnapshot && !downloadedIds?.has(item.recording.id))"
       :resolving="audioResolving && activeRecordingId === item.recording.id"
       @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)"
     >
@@ -46,8 +49,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
           <Heart :size="19" aria-hidden="true" />
         </UiIconButton>
         <CollectionTrackActions
-          :target="trackMenuTarget({ kind: 'catalog', recording: item.recording }, destination)"
-          :download="sourcePlayback ? { downloaded: downloadedIds?.has(item.recording.id), pending: pendingIds?.has(item.recording.id), disabled: downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy) } : undefined"
+          :target="trackMenuTarget({ kind: 'catalog', recording: item.recording, localOnly: deviceSnapshot }, destination)"
+          :download="sourcePlayback && !deviceSnapshot ? { downloaded: downloadedIds?.has(item.recording.id), pending: pendingIds?.has(item.recording.id), disabled: downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy) } : undefined"
           @download="$emit('download', item.recording)"
         />
       </template>

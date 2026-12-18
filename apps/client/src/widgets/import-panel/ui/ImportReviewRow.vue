@@ -3,7 +3,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ReviewCandidate, ReviewRow } from '../model/importReview'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiDisclosure } from '../../../shared/ui'
 import ImportCandidateCard from './ImportCandidateCard.vue'
 
 const props = defineProps<{ entry: ReviewRow; active: boolean; disabled: boolean }>()
@@ -46,8 +46,7 @@ function duration(ms?: number) {
     <p v-if="entry.automatic && entry.lookup?.pending">
       {{ t('importJobAutomaticPending') }}
     </p>
-    <details v-if="entry.candidates.length && entry.state !== 'pending'" :class="$style.options" :open="entry.state === 'found'">
-      <summary>{{ t('importJobAlternative', { count: entry.candidates.length }) }}</summary>
+    <UiDisclosure v-if="entry.candidates.length && entry.state !== 'pending'" :label="t('importJobAlternative', { count: entry.candidates.length })" :open="entry.state === 'found'" compact>
       <ImportCandidateCard
         v-for="candidate in entry.candidates" :key="candidate.key" :candidate="candidate"
         :disabled="disabled" :recommended="albumMatches === 1" @choose="$emit('choose', candidate)"
@@ -55,7 +54,7 @@ function duration(ms?: number) {
       <UiButton v-if="entry.state !== 'skipped'" variant="ghost" :disabled="disabled" @click="$emit('skip')">
         {{ t('importSkip') }}
       </UiButton>
-    </details>
+    </UiDisclosure>
   </article>
 </template>
 
@@ -96,11 +95,4 @@ function duration(ms?: number) {
   color: var(--color-accent);
 }
 
-.options summary {
-  cursor: pointer;
-}
-
-.options > :not(summary) {
-  margin-block-start: var(--space-xs);
-}
 </style>
