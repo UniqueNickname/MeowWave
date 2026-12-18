@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use meowwave_native_music::catalog_snapshot::signals::SignalError;
 use serde_json::json;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
@@ -217,4 +218,61 @@ pub(super) async fn create(
     resolve_track(db, &id_str)
         .await?
         .ok_or(AuthFailure::Unavailable)
+}
+
+pub(super) async fn provisional(db: &mut SqliteConnection, id: Uuid) -> Result<bool, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM metadata_evidence WHERE kind='recording'
+         AND entity_id=? AND field='local_catalog_ref' AND origin='local_catalog'
+         AND json_extract(value, '$.provisional')=1)",
+    )
+    .bind(id.to_string())
+    .fetch_one(db)
+    .await?)
+}
+
+/// Read-only adapter for the shared signal provider. Pass a read transaction for
+/// a consistent batch; it never creates identities or authorizes playback.
+pub async fn verified_recommendation_links(
+    db: &mut SqliteConnection,
+    ids: &[Uuid],
+) -> Result<BTreeMap<String, String>, SignalError> {
+    use meowwave_native_music::catalog_snapshot::{signals::MAX_FEATURE_BATCH, valid_external_id};
+
+    if ids.len() > MAX_FEATURE_BATCH {
+        return Err(SignalError::Limit);
+    }
+    let mut result = BTreeMap::new();
+    for input in ids {
+        let input = input.to_string();
+        let Some(track) = resolve_track(db, &input)
+            .await
+            .map_err(|_| SignalError::Unavailable)?
+        else {
+            continue;
+        };
+        if provisional(db, track.id)
+            .await
+            .map_err(|_| SignalError::Unavailable)?
+        {
+            continue;
+        }
+        // Only the current recording's links participate. Do not guess from
+        // ISRC, titles, import history or external IDs of retired variants.
+        let links: Vec<(String, bool)> = sqlx::query_as(
+            "SELECT external_id,verified FROM catalog_external_ids
+             WHERE provider='spotify' AND entity_kind='recording' AND recording_id=?
+             LIMIT 2",
+        )
+        .bind(track.id.to_string())
+        .fetch_all(&mut *db)
+        .await
+        .map_err(|_| SignalError::Unavailable)?;
+        if let [(key, true)] = links.as_slice() {
+            if valid_external_id(key) {
+                result.insert(input, key.clone());
+            }
+        }
+    }
+    Ok(result)
 }

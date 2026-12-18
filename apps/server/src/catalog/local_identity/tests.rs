@@ -311,3 +311,47 @@ async fn redirect_returns_live_revision_without_rewriting_persisted_references()
     assert_eq!(old_link, old.to_string());
     assert_eq!(table_counts(&db).await, (2, 2, 0, 0, 2));
 }
+
+#[tokio::test]
+async fn recommendation_links_abstain_on_provisional_and_conflicting_ids() {
+    let (_root, db) = database().await;
+    let id = uuid(resolve(&db, FIRST, seed(), true).await);
+    let mut conn = db.acquire().await.unwrap();
+    let links = |n: Uuid| n.to_string();
+    assert!(verified_recommendation_links(&mut conn, &[id])
+        .await
+        .unwrap()
+        .is_empty());
+
+    sqlx::query(
+        "UPDATE metadata_evidence SET value=json_set(value,'$.provisional',0)
+         WHERE field='local_catalog_ref' AND entity_id=?",
+    )
+    .bind(links(id))
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    let found = verified_recommendation_links(&mut conn, &[Uuid::nil(), id])
+        .await
+        .unwrap();
+    assert_eq!(found.get(&links(id)).map(String::as_str), Some(FIRST));
+    assert_eq!(found.len(), 1);
+
+    sqlx::query(
+        "INSERT INTO catalog_external_ids(provider,entity_kind,external_id,recording_id,verified)
+         VALUES ('spotify','recording',?,?,0)",
+    )
+    .bind(SECOND)
+    .bind(links(id))
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    assert!(verified_recommendation_links(&mut conn, &[id])
+        .await
+        .unwrap()
+        .is_empty());
+    assert!(matches!(
+        verified_recommendation_links(&mut conn, &[id; 33]).await,
+        Err(meowwave_native_music::catalog_snapshot::signals::SignalError::Limit)
+    ));
+}

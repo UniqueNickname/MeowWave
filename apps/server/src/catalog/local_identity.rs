@@ -20,6 +20,7 @@ use super::{resolve_track, Catalog, Track};
 use crate::auth::{local_peer, require_active, AuthFailure};
 
 mod canonical;
+pub use canonical::verified_recommendation_links;
 pub(super) mod snapshot;
 
 const MAX_BATCH: usize = 16;
@@ -265,14 +266,7 @@ async fn canonical_result(
     recording: Box<Track>,
 ) -> Result<ResultItem, AuthFailure> {
     let revision = canonical::revision(db, recording.id).await?;
-    let provisional: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM metadata_evidence WHERE kind='recording'
-           AND entity_id=? AND field='local_catalog_ref' AND origin='local_catalog'
-           AND json_extract(value, '$.provisional')=1)",
-    )
-    .bind(recording.id.to_string())
-    .fetch_one(db)
-    .await?;
+    let provisional = canonical::provisional(db, recording.id).await?;
     Ok(ResultItem::Canonical {
         recording,
         revision,

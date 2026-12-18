@@ -2,6 +2,7 @@
 use std::path::Path;
 
 pub mod browse;
+pub mod signals;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
