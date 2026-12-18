@@ -1,7 +1,7 @@
-# Graph Report - rec16-graph  (2026-12-18)
+# Graph Report - rec16-ci-repair  (2026-12-18)
 
 ## Corpus Check
-- 1290 files · ~667,250 words
+- 1290 files · ~667,258 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: .scss 11, (none) 6, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0611d016`
+- Built from commit: `97548f2e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1697,7 +1697,7 @@ Nodes (5): MeowWave, Общее хранилище на Windows, Сборка и
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `AuthFailure` connect `AuthFailure` to `candidates.rs`, `listening.rs`, `playlists/storage.rs`, `hashmap`, `storage_coordination/fallback.rs`, `catalog/sources.rs`, `auth/refresh.rs`, `src/catalog.rs`, `embedding_analysis.rs`, `src/preferences.rs`, `auth/login.rs`, `storage_coordination/inventory.rs`, `release_import.rs`, `recommendation_releases/deezer.rs`, `recommendation_metadata.rs`, `pipeline.rs`, `iso_time`, `StorageState`, `report.rs`, `Catalog`, `storage_coordination/queue.rs`, `sync/snapshots.rs`, `local_identity.rs`, `recommendations/config.rs`, `now_ms`, `now_ms`, `admin/deletion.rs`, `local_peer`, `collections/daily.rs`, `admin/jobs.rs`, `delete.rs`, `generation.rs`, `http.rs`, `sync/availability.rs`, `recommendation_artists.rs`, `storage_coordination/statistics.rs`, `releases.rs`, `catalog/search.rs`, `wave_context.rs`, `set`, `collection.rs`, `push.rs`, `save.rs`, `src/imports/matching.rs`, `stats.rs`, `collections/specialized.rs`, `lifecycle.rs`, `recommendation_settings.rs`, `src/catalog/artwork.rs`, `Uuid`, `create_preview`, `embedding_scoring.rs`, `src/playlists.rs`, `accounts.rs`, `collections/mod.rs`, `src/imports.rs`, `confirm`, `src/sync.rs`, `proposals.rs`, `digest`, `scheduler/backup.rs`, `deserialize`, `Catalog`, `arc`, `json`, `pipeline.rs`, `sync/taste.rs`, `entity/tests.rs`, `catalog/storage.rs`, `StorageState`?**
-  _High betweenness centrality (0.107) - this node is a cross-community bridge._
+  _High betweenness centrality (0.109) - this node is a cross-community bridge._
 - **Are the 92 inferred relationships involving `AuthFailure` (e.g. with `list_devices()` and `revoke_device()`) actually correct?**
   _`AuthFailure` has 92 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `ref`, `max_attempts`, `script` to the rest of the system?**
@@ -1705,7 +1705,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `user_id` be split into smaller, more focused modules?**
   _Cohesion score 0.07028586414896407 - nodes in this community are weakly interconnected._
 - **Why does `vue` connect `vue` to `client/package.json`, `useLyricsBackfill.ts`, `importJobTypes.ts`, `Messages`, `PlaylistTracks.vue`, `ExternalSearchPanel.vue`, `YandexSavedPanel.vue`, `RecommendationCollectionPage.vue`, `DiscoveryResults.vue`, `TESTING.md`, `DownloadsPanel.vue`, `DownloadsPanel.vue`, `WorkspacePage.vue`, `ManualYoutubeDownloadDialog.vue`, `main.ts`, `CatalogRow.vue`, `ui/index.ts`, `SourceStatisticsPanel.vue`, `UiFileUpload.vue`, `ImportConfirmation.vue`, `CatalogResults.vue`, `playback-controller.test.ts`, `lyrics/index.ts`, `platform/index.ts`, `playback-queue/index.ts`, `usePlaybackController`, `@tauri-apps/api`, `LyricsPanel.vue`, `ImportPanel.vue`, `ImportPanel.vue`, `SourceSettingsPage.vue`, `StorageAdminPanel.vue`, `artist-cover-color.test.ts`, `UiSelect.vue`, `UiDropdownMenu.vue`?**
-  _High betweenness centrality (0.092) - this node is a cross-community bridge._
+  _High betweenness centrality (0.093) - this node is a cross-community bridge._
 - **Are the 71 inferred relationships involving `AuthClient` (e.g. with `audio_open()` and `audio_open_catalog_source()`) actually correct?**
   _`AuthClient` has 71 INFERRED edges - model-reasoned connections that need verification._
 - **Should `clock` be split into smaller, more focused modules?**
