@@ -1,11 +1,9 @@
 use std::path::Path;
 
+use super::AuthError;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Serialize;
 use tauri::AppHandle;
-use tokio::sync::oneshot;
-
-use super::AuthError;
 
 pub(crate) const MAX_COLLECTION_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -43,7 +41,21 @@ pub(crate) async fn collection_file_pick(
 
 #[cfg(windows)]
 async fn pick_and_read(app: &AppHandle) -> Result<Option<PickedCollectionFile>, AuthError> {
+    let chosen = pick_path(
+        app,
+        "Audio collections\0*.m3u;*.m3u8;*.csv;*.json;*.txt\0All files\0*.*\0\0",
+    )
+    .await?;
+    chosen.as_deref().map(read_capped).transpose()
+}
+
+#[cfg(windows)]
+pub(crate) async fn pick_path(
+    app: &AppHandle,
+    filter: &'static str,
+) -> Result<Option<std::path::PathBuf>, AuthError> {
     use tauri::{Manager, WebviewWindow};
+    use tokio::sync::oneshot;
 
     let window: WebviewWindow = app
         .get_webview_window("main")
@@ -55,24 +67,13 @@ async fn pick_and_read(app: &AppHandle) -> Result<Option<PickedCollectionFile>, 
             let chosen = owner
                 .hwnd()
                 .map_err(|_| AuthError::CollectionDialogUnavailable)
-                .and_then(|owner| {
-                    pick_file(
-                        owner,
-                        "Audio collections\0*.m3u;*.m3u8;*.csv;*.json;*.txt\0All files\0*.*\0\0",
-                    )
-                })
-                .map(|picked| picked.map(|path| read_capped(Path::new(&path))));
+                .and_then(|handle| pick_file(handle, filter));
             let _ = reply.send(chosen);
         })
         .map_err(|_| AuthError::CollectionDialogUnavailable)?;
-    let picked = result
+    result
         .await
-        .map_err(|_| AuthError::CollectionDialogUnavailable)??;
-    match picked {
-        Some(Ok(file)) => Ok(Some(file)),
-        Some(Err(error)) => Err(error),
-        None => Ok(None),
-    }
+        .map_err(|_| AuthError::CollectionDialogUnavailable)?
 }
 
 #[cfg(windows)]
