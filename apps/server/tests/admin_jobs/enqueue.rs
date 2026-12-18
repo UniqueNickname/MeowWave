@@ -299,3 +299,43 @@ async fn administrator_rerun_targets_next_immutable_revision_idempotently() {
         1
     );
 }
+
+#[tokio::test]
+async fn manual_rerun_waits_for_an_active_recommendation_fence() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let token = owner_token(&router).await;
+    let listener = create_user(&router, &token, "Приоритет").await;
+    let request = json!({"kind":"daily_mix","user_id":listener});
+    let (_, job) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/jobs",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(&request),
+    )
+    .await;
+    let id = job["id"].as_str().unwrap();
+    sqlx::query(
+        "UPDATE jobs SET status='running',lease_until=9223372036854775807, fence=7 WHERE id=?",
+    )
+    .bind(id)
+    .execute(&database)
+    .await
+    .unwrap();
+    let path = format!("/v1/admin/jobs/{id}/retry");
+    let key = Uuid::new_v4();
+    let first = call_key(&router, Method::POST, &path, Some(&token), Some(key), None).await;
+    let replay = call_key(&router, Method::POST, &path, Some(&token), Some(key), None).await;
+    assert_eq!(first.0, StatusCode::ACCEPTED);
+    assert_eq!(first, replay);
+    let state: (String, i64, i64, i64) = sqlx::query_as(
+        "SELECT status,fence,generation_revision,pending_rerun FROM jobs WHERE id=?",
+    )
+    .bind(id)
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(state, ("running".into(), 7, 1, 1));
+}

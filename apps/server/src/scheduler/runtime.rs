@@ -9,7 +9,7 @@ use tokio::{
 
 use crate::{catalog::Catalog, config::ServerConfig};
 
-use super::{clock, maintenance, poll_backups, poll_embeddings, poll_snapshots};
+use super::{clock, maintenance, poll_backups, poll_embeddings, poll_snapshots_at};
 
 pub(super) const POLL: Duration = Duration::from_secs(15);
 const DRAIN: Duration = Duration::from_secs(10);
@@ -36,7 +36,6 @@ pub(super) enum Worker {
     Backup,
     Embedding,
     Maintenance,
-    Taste,
 }
 
 impl Worker {
@@ -53,7 +52,6 @@ impl Worker {
             Self::Backup => "backup",
             Self::Embedding => "embedding_dispatch",
             Self::Maintenance => "recommendation_maintenance",
-            Self::Taste => "taste_refresh",
         }
     }
 
@@ -61,20 +59,26 @@ impl Worker {
         let database = &ctx.database;
         match self {
             Self::Snapshots => {
-                poll_snapshots(database, ctx.started_at, |now| async move {
-                    if let Some(catalog) = ctx.catalog.as_deref() {
-                        if crate::catalog::daily_discovery::prepare(catalog, now)
-                            .await
-                            .is_err()
-                        {
-                            diagnostic(
-                                "scheduler_catalog_fallback",
-                                self.name(),
-                                "CATALOG_PREPARE",
-                            );
+                poll_snapshots_at(
+                    &ctx.snapshot_database,
+                    ctx.started_at,
+                    |now| async move {
+                        if let Some(catalog) = ctx.catalog.as_deref() {
+                            if crate::catalog::daily_discovery::prepare(catalog, now)
+                                .await
+                                .is_err()
+                            {
+                                diagnostic(
+                                    "scheduler_catalog_fallback",
+                                    self.name(),
+                                    "CATALOG_PREPARE",
+                                );
+                            }
                         }
-                    }
-                })
+                    },
+                    clock,
+                    ctx.catalog.is_some(),
+                )
                 .await?;
             }
             Self::Backup => poll_backups(database).await?,
@@ -85,7 +89,6 @@ impl Worker {
                     crate::catalog::enrichment::poll(catalog).await;
                 }
             }
-            Self::Taste => crate::sync::poll_taste_refresh(database).await?,
         }
         Ok(())
     }
@@ -117,6 +120,7 @@ fn diagnostic(event: &str, worker: &str, code: &str) {
 
 struct Context {
     database: SqlitePool,
+    snapshot_database: SqlitePool,
     config: ServerConfig,
     catalog: Option<Arc<Catalog>>,
     started_at: i64,
@@ -147,19 +151,24 @@ async fn run(
         diagnostic("scheduler_start_failed", "scheduler", "INVALID_CLOCK");
         return;
     };
-    let include_taste = catalog.is_some();
+    // A recommendation scan or wait for the optional catalog reader must
+    // not borrow the API's only SQLite connection. Both pools use the same
+    // WAL database; writer/fence semantics remain owned by SQLite.
+    let snapshot_database = if catalog.is_some() {
+        snapshot_pool(&database)
+    } else {
+        database.clone()
+    };
     let context = Arc::new(Context {
         database,
+        snapshot_database,
         config,
         catalog,
         started_at,
     });
     let mut tasks = JoinSet::new();
     let mut workers = HashMap::new();
-    for worker in Worker::SNAPSHOT_WORKERS
-        .into_iter()
-        .chain(include_taste.then_some(Worker::Taste))
-    {
+    for worker in Worker::SNAPSHOT_WORKERS {
         spawn(&mut tasks, &mut workers, worker, &context, &stop, false);
     }
 
@@ -235,4 +244,10 @@ pub(super) async fn periodic<F: Future<Output = Result<(), WorkerError>>>(
             }
         }
     }
+}
+
+pub(super) fn snapshot_pool(database: &SqlitePool) -> SqlitePool {
+    sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(2)
+        .connect_lazy_with((*database.connect_options()).clone())
 }

@@ -27,7 +27,7 @@ pub(crate) async fn refresh_radio_seeds(
     let slot = crate::recommendations::current_slots(transaction, now)
         .await?
         .daily;
-    refresh_scheduled_radio_seeds(transaction, user, &slot, 1, now).await
+    refresh_scheduled_radio_seeds(transaction, user, &slot, 1, now, None).await
 }
 
 pub(crate) async fn refresh_scheduled_radio_seeds(
@@ -36,14 +36,16 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
     slot: &str,
     revision: i64,
     now: i64,
+    mode: Option<&str>,
 ) -> Result<(), AuthFailure> {
     use crate::recommendations::collections::storage::{publication_inputs, publish, PreparedRun};
+    let archive_slot = mode.map_or_else(|| slot.to_owned(), |kind| format!("{slot}/{kind}"));
     let already: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM recommendation_runs WHERE user_id=? AND kind='radio_seeds'
              AND slot=? AND generation_revision=?)",
     )
     .bind(user)
-    .bind(slot)
+    .bind(&archive_slot)
     .bind(revision)
     .fetch_one(&mut *transaction)
     .await?;
@@ -237,9 +239,10 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
     // Семенные станции: идемпотентная вставка; устаревшие daily-строки удаляются,
     // пользовательские станции (source='user') остаются нетронутыми.
     let existing: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT id, seed_kind, seed_id FROM radio_stations WHERE user_id = ? AND source = 'daily'",
+        "SELECT id, seed_kind, seed_id FROM radio_stations WHERE user_id = ? AND source = 'daily' AND (?2 IS NULL OR seed_kind=?2)",
     )
     .bind(user)
+    .bind(mode)
     .fetch_all(&mut *transaction)
     .await?;
     let wanted: HashSet<(String, String)> = chosen_recordings
@@ -250,6 +253,7 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
                 .iter()
                 .map(|id| ("artist".to_string(), id.clone())),
         )
+        .filter(|(kind, _)| mode.is_none_or(|mode| kind == mode))
         .collect();
     let carousels = prepare_daily_carousels(transaction, user, &wanted, now, revision > 1).await?;
     if revision > 1 && carousels.iter().all(|c| c.items.is_empty()) {
@@ -276,7 +280,7 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
     } else {
         vec![PreparedRun {
             kind: "radio_seeds",
-            slot: slot.into(),
+            slot: archive_slot,
             template_id: None,
             title_vars: Some(serde_json::json!({"carousels": archives})),
             state: "ready",

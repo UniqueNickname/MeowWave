@@ -290,17 +290,13 @@ pub(super) async fn create_job(
     }
 
     let row: JobRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at, generation_revision)
-         VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?5,
-            1 + coalesce((SELECT max(generation_revision) FROM recommendation_runs
-                         WHERE user_id=?3 AND kind=?2 AND slot=?4), 0))
-         ON CONFLICT(kind, scope, slot) DO UPDATE SET
-           status = 'queued', fence = fence + 1,
-           generation_revision = max(jobs.generation_revision, excluded.generation_revision),
-           scheduled_at = excluded.scheduled_at,
-           next_attempt_at = excluded.next_attempt_at, attempt = 0,
-           error_code = NULL, lease_until = NULL
-         RETURNING {cols}",
+        "INSERT INTO jobs (id,kind,scope,slot,status,scheduled_at,next_attempt_at,
+                           generation_revision,manual_priority,enqueued_at)
+         VALUES (?1,?2,?3,?4,'queued',?5,?5,
+            1+coalesce((SELECT max(generation_revision) FROM recommendation_runs
+                        WHERE user_id=?3 AND kind=?2 AND slot=?4),0),1,?5)
+         ON CONFLICT(kind,scope,slot) DO UPDATE SET {update} RETURNING {cols}",
+        update = manual_retry_set("excluded.scheduled_at"),
         cols = JOB_COLUMNS
     )))
     .bind(Uuid::new_v4().to_string())
@@ -375,18 +371,11 @@ pub(super) async fn retry_job(
         return Ok(respond(status, value));
     }
 
-    // Ручной rerun поднимает fence: текущий исполнитель теряетlease, а новая
-    // попытка начнётся с новым fence при следующем claim (docs/SCHEDULER.md).
     let row: Option<JobRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "UPDATE jobs SET status = 'queued', fence = fence + 1, attempt = 0,
-           generation_revision = max(jobs.generation_revision,
-              1 + coalesce((SELECT max(r.generation_revision) FROM recommendation_runs r
-                           WHERE r.user_id=jobs.scope AND r.kind=jobs.kind AND r.slot=jobs.slot), 0)),
-           scheduled_at = ?2, next_attempt_at = ?2, lease_until = NULL, error_code = NULL
-         WHERE id = (
-            SELECT id FROM jobs WHERE id IN (?1, ?3) ORDER BY (id=?1) DESC LIMIT 1
-         )
+        "UPDATE jobs SET {update}
+         WHERE id=(SELECT id FROM jobs WHERE id IN (?1,?3) ORDER BY (id=?1) DESC LIMIT 1)
          RETURNING {cols}",
+        update = manual_retry_set("?2"),
         cols = JOB_COLUMNS
     )))
     .bind(&job_id)
@@ -426,3 +415,35 @@ pub(super) async fn retry_job(
 
 mod schedule;
 pub(super) use schedule::{get_schedule, update_schedule};
+
+// For recommendation jobs, an accepted manual request leaves live work alone.
+// A pending rerun becomes the next revision in the same fenced commit.
+fn manual_retry_set(now: &str) -> String {
+    let live = format!(
+        "jobs.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds','radio_recording','radio_artist')
+         AND jobs.status='running' AND jobs.lease_until>{now}"
+    );
+    let set =
+        |name, next: &str| format!("{name}=CASE WHEN {live} THEN jobs.{name} ELSE {next} END");
+    let revision = "max(jobs.generation_revision,1+coalesce((
+        SELECT max(r.generation_revision) FROM recommendation_runs r
+        WHERE r.user_id=jobs.scope AND r.kind=CASE
+           WHEN jobs.kind IN ('radio_recording','radio_artist') THEN 'radio_seeds' ELSE jobs.kind END
+        AND r.slot=CASE jobs.kind WHEN 'radio_recording' THEN jobs.slot||'/recording'
+          WHEN 'radio_artist' THEN jobs.slot||'/artist' ELSE jobs.slot END),0))";
+    [
+        format!("pending_rerun=CASE WHEN {live} THEN 1 ELSE 0 END"),
+        set("status", "'queued'"),
+        set("fence", "jobs.fence+1"),
+        set("attempt", "0"),
+        set("generation_revision", revision),
+        set("scheduled_at", now),
+        set("next_attempt_at", now),
+        set("enqueued_at", now),
+        set("manual_priority", "1"),
+        set("lease_until", "NULL"),
+        set("error_code", "NULL"),
+        set("finished_at", "NULL"),
+    ]
+    .join(", ")
+}

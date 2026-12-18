@@ -8,44 +8,20 @@ use uuid::Uuid;
 use crate::auth::ActiveAccount;
 use crate::recommendations::{current_slots, CollectionKind};
 
-use super::{clock, queue, queue::Claimed};
+use super::{calendar::mechanism, queue, queue::Claimed, snapshot_schedule::legacy_radio_auto};
 
-pub(super) async fn enqueue(
-    database: &SqlitePool,
-    now: i64,
-    started_at: i64,
-) -> Result<(), sqlx::Error> {
-    let mut connection = database.acquire().await?;
-    let slots = current_slots(&mut connection, now).await?;
-    sqlx::query(
-        "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
-         SELECT lower(hex(randomblob(16))), r.kind, u.id, r.slot, 'queued', ?3, ?3
-         FROM users u JOIN recommendation_readiness ready ON ready.id=u.id CROSS JOIN (
-             SELECT 'daily_mix' AS kind, ?1 AS slot
-             UNION ALL SELECT 'weekly_releases', ?2
-             UNION ALL SELECT 'radio_seeds', ?1
-             UNION ALL SELECT 'thematic', ?4
-         ) r WHERE u.status = 'active'
-         AND (r.kind = 'radio_seeds' OR ready.has_signals OR ready.created_at <= ?3-86400000)
-         AND (r.kind NOT IN ('daily_mix','weekly_releases') OR NOT EXISTS (
-             SELECT 1 FROM recommendation_runs w
-             WHERE w.user_id=u.id AND w.kind=r.kind
-               AND (w.slot>=r.slot OR (NOT ?5 AND w.published_at>=?6))
-         ))
-         ON CONFLICT(kind, scope, slot) DO NOTHING",
-    )
-    .bind(&slots.daily)
-    .bind(&slots.weekly)
-    .bind(now)
-    .bind(&slots.thematic)
-    .bind(slots.daily_started_at > started_at)
-    .bind(started_at - 86_400_000)
-    .execute(&mut *connection)
-    .await?;
-    Ok(())
+pub(super) use super::snapshot_schedule::enqueue;
+
+#[cfg(test)]
+pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error> {
+    process_at(database, job, &super::clock).await
 }
 
-pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error> {
+pub(super) async fn process_at(
+    database: &SqlitePool,
+    job: &Claimed,
+    clock: &impl Fn() -> Result<i64, sqlx::Error>,
+) -> Result<(), sqlx::Error> {
     // Delay the writer lock until publication, not throughout vector retrieval.
     let mut transaction = database.begin().await?;
     let now = clock()?;
@@ -60,44 +36,35 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
             .fetch_one(&mut *transaction)
             .await?;
     if !active {
-        queue::supersede(&mut transaction, job).await?;
+        queue::supersede(&mut transaction, job, now).await?;
         return transaction.commit().await;
     }
-    let slots = current_slots(&mut transaction, now).await?;
-    if job.kind == "radio_seeds" {
-        // Семена радио живут дневным слотом, как daily_mix: пропущенный слот
-        // не выполняется задним числом (docs/SCHEDULER.md).
-        if slots.daily != job.slot {
-            queue::supersede(&mut transaction, job).await?;
-            return transaction.commit().await;
-        }
+    if !current(&mut transaction, job, now).await? {
+        queue::supersede(&mut transaction, job, now).await?;
+        return transaction.commit().await;
+    }
+    if let Some(mode) = match job.kind.as_str() {
+        "radio_seeds" => Some(None),
+        "radio_recording" => Some(Some("recording")),
+        "radio_artist" => Some(Some("artist")),
+        _ => None,
+    } {
         crate::recommendations::refresh_scheduled_radio_seeds(
             &mut transaction,
             &job.scope,
             &job.slot,
             job.generation_revision,
             now,
+            mode,
         )
         .await
         .map_err(|_| sqlx::Error::Protocol("Radio seeds refresh failed".into()))?;
-        return complete_current(transaction, database, job).await;
+        return complete_current(transaction, database, job, clock).await;
     }
-
     let kind: CollectionKind = job
         .kind
         .parse()
         .map_err(|_| sqlx::Error::Protocol("Unknown snapshot kind".into()))?;
-    let current = match kind {
-        CollectionKind::WeeklyReleases => slots.weekly,
-        CollectionKind::Thematic => slots.thematic,
-        _ => slots.daily,
-    };
-    if current != job.slot {
-        // Пропущенный слот не публикуется задним числом (docs/SCHEDULER.md).
-        queue::supersede(&mut transaction, job).await?;
-        return transaction.commit().await;
-    }
-
     let account = ActiveAccount {
         user_id: job.scope.clone(),
         device_id: Uuid::nil().to_string(),
@@ -112,34 +79,43 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
     )
     .await
     .map_err(|_| sqlx::Error::Protocol("Snapshot publish failed".into()))?;
-    complete_current(transaction, database, job).await
+    complete_current(transaction, database, job, clock).await
 }
 
 async fn complete_current(
     mut transaction: sqlx::Transaction<'_, sqlx::Sqlite>,
     database: &SqlitePool,
     job: &Claimed,
+    clock: &impl Fn() -> Result<i64, sqlx::Error>,
 ) -> Result<(), sqlx::Error> {
     let completed_at = clock()?;
     if !queue::owns_lease(&mut transaction, job, completed_at).await? {
         return transaction.rollback().await;
     }
-    let slots = current_slots(&mut transaction, completed_at).await?;
-    let slot = match job.kind.as_str() {
-        "weekly_releases" => slots.weekly,
-        "thematic" => slots.thematic,
-        _ => slots.daily,
-    };
-    if job.slot != slot {
+    if !current(&mut transaction, job, completed_at).await? {
         // Roll back prepared publication, then mark only the same live job
         // superseded. An administrator may already have replaced its fence.
         transaction.rollback().await?;
         let mut close = database.begin_with("BEGIN IMMEDIATE").await?;
-        if queue::owns_lease(&mut close, job, clock()?).await? {
-            queue::supersede(&mut close, job).await?;
+        let now = clock()?;
+        if queue::owns_lease(&mut close, job, now).await? {
+            queue::supersede(&mut close, job, now).await?;
         }
         return close.commit().await;
     }
     queue::complete(&mut transaction, job, completed_at).await?;
     transaction.commit().await
+}
+
+async fn current(
+    db: &mut sqlx::SqliteConnection,
+    job: &Claimed,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    if job.kind == "radio_seeds" {
+        return Ok(current_slots(&mut *db, now).await?.daily == job.slot
+            && (job.manual_priority || legacy_radio_auto(db, now).await?));
+    }
+    let schedule = mechanism(db, &job.kind, now).await?;
+    Ok((schedule.enabled || job.manual_priority) && job.slot == schedule.slot.date)
 }
