@@ -1,17 +1,17 @@
-# Graph Report - rec17-graph  (2026-12-18)
+# Graph Report - rec17-layout-finalgraph  (2026-12-18)
 
 ## Corpus Check
-- 1281 files · ~642,598 words
+- 1281 files · ~642,735 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: .scss 11, (none) 6, .example 1)
 
 ## Summary
-- 11577 nodes · 33619 edges · 330 communities (302 shown, 28 thin omitted)
+- 11577 nodes · 33618 edges · 331 communities (303 shown, 28 thin omitted)
 - Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 3532 edges (avg confidence: 0.79)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `43fd69e9`
+- Built from commit: `35bd8217`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -304,6 +304,7 @@
 - matches_track
 - Локальное хранение и очистка MeowWave
 - commands.rs
+- RecommendationManualJobs.vue
 - Статистика прослушиваний MeowWave
 - library/catalog/artwork.rs
 - sync/taste.rs
@@ -379,7 +380,7 @@
 - 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/policy.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
 - 2-file cycle: `apps/client/src-tauri/src/library/local_audio/retention.rs -> apps/client/src-tauri/src/library/local_audio/retention/quarantine.rs -> apps/client/src-tauri/src/library/local_audio/retention.rs`
 
-## Communities (330 total, 28 thin omitted)
+## Communities (331 total, 28 thin omitted)
 
 ### Community 0 - "user_id"
 Cohesion: 0.13
@@ -826,8 +827,8 @@ Cohesion: 0.10
 Nodes (23): Predicate, assess(), matches(), Measurement, EnergyHigh, EnergyLow, Instrumental, read_tags() (+15 more)
 
 ### Community 111 - "StorageAdminPanel.vue"
-Cohesion: 0.02
-Nodes (94): accept(), action(), activeJobs, applyPolicy(), budget, busy, canClearHistory, canPair (+86 more)
+Cohesion: 0.03
+Nodes (72): accept(), action(), activeJobs, applyPolicy(), budget, busy, canClearHistory, canPair (+64 more)
 
 ### Community 112 - "instant"
 Cohesion: 0.15
@@ -1481,6 +1482,10 @@ Nodes (3): Локальное хранение и очистка MeowWave, От�
 Cohesion: 0.53
 Nodes (4): lyrics_offline_cache(), lyrics_resolve(), NativeLyricsResponse, resolve()
 
+### Community 299 - "RecommendationManualJobs.vue"
+Cohesion: 0.09
+Nodes (22): busy, change(), confirming, enqueue(), failure, jobs, loaded, loadingStations (+14 more)
+
 ### Community 300 - "Статистика прослушиваний MeowWave"
 Cohesion: 0.67
 Nodes (3): История исполнителей и понравившихся треков, Недавние и частые коллекции, Статистика прослушиваний MeowWave
@@ -1597,8 +1602,8 @@ Nodes (8): read_catalog_config(), directory_from_env(), main(), summary(), free_
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vue` connect `playback-queue/index.ts` to `client/package.json`, `PlaylistTracks.vue`, `ExternalSearchPanel.vue`, `UiFileUpload.vue`, `CatalogResults.vue`, `PlaylistTracks.vue`, `DiscoveryResults.vue`, `track-likes.test.ts`, `TESTING.md`, `DownloadWorkPanel.vue`, `usePlaybackController`, `DownloadsPanel.vue`, `App.vue`, `RadioPage.vue`, `vue`, `SourceSettingsPage.vue`, `TrackActionDialog.vue`, `ImportConfirmation.vue`, `playback-controller.test.ts`, `LyricsPanel.vue`, `platform/index.ts`, `ImportPanel.vue`, `RecommendationCollectionPage.vue`, `importJobs.ts`, `@tauri-apps/api`, `parsers.ts`, `StorageAdminPanel.vue`, `artist-cover-color.test.ts`, `usePlaybackSequence`, `WorkspacePage.vue`, `UiSelect.vue`, `UiDropdownMenu.vue`?**
-  _High betweenness centrality (0.091) - this node is a cross-community bridge._
+- **Why does `vue` connect `playback-queue/index.ts` to `client/package.json`, `PlaylistTracks.vue`, `ExternalSearchPanel.vue`, `UiFileUpload.vue`, `CatalogResults.vue`, `PlaylistTracks.vue`, `DiscoveryResults.vue`, `track-likes.test.ts`, `TESTING.md`, `DownloadWorkPanel.vue`, `usePlaybackController`, `DownloadsPanel.vue`, `App.vue`, `RadioPage.vue`, `RecommendationManualJobs.vue`, `vue`, `SourceSettingsPage.vue`, `TrackActionDialog.vue`, `ImportConfirmation.vue`, `playback-controller.test.ts`, `LyricsPanel.vue`, `platform/index.ts`, `ImportPanel.vue`, `RecommendationCollectionPage.vue`, `importJobs.ts`, `@tauri-apps/api`, `parsers.ts`, `StorageAdminPanel.vue`, `artist-cover-color.test.ts`, `usePlaybackSequence`, `WorkspacePage.vue`, `UiSelect.vue`, `UiDropdownMenu.vue`?**
+  _High betweenness centrality (0.093) - this node is a cross-community bridge._
 - **Are the 98 inferred relationships involving `AuthFailure` (e.g. with `list_devices()` and `revoke_device()`) actually correct?**
   _`AuthFailure` has 98 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `meowwave-client`, `AudioUnavailable`, `ExternalProviderUnavailable` to the rest of the system?**
@@ -1606,7 +1611,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `user_id` be split into smaller, more focused modules?**
   _Cohesion score 0.13209109730848861 - nodes in this community are weakly interconnected._
 - **Why does `AuthClient` connect `AuthClient` to `collection_reads.rs`, `library/recommendations.rs`, `local_audio/layout.rs`, `hold_profile_scope`, `audio/windows.rs`, `backfill.rs`, `conflicts/rename.rs`, `AudioError`, `source_hints.rs`, `ProfileScope`, `Wake`, `downloads/windows.rs`, `api.rs`, `sync_snapshot.rs`, `auto_download.rs`, `Activity`, `review_audio.rs`, `Session`, `serialize`, `AuthError`, `analysis.rs`, `commands.rs`, `library/catalog/artwork.rs`, `yandex/provider.rs`, `library/storage_fallback.rs`, `pathbuf`, `Session`, `ListeningContext`, `library.rs`, `open_database`, `src/search_trace.rs`, `AuthClient`, `source_settings/statistics.rs`, `library/catalog/artwork/discovery.rs`, `library/playlists.rs`, `retention.rs`, `outbox/mod.rs`, `convergence.rs`, `auto_download/policy.rs`, `vk_audio.rs`, `pages.rs`, `local_file_queue.rs`, `lyrics_storage.rs`, `discovery_state.rs`, `profile.rs`, `instant`, `LocalAudioProfile`?**
-  _High betweenness centrality (0.080) - this node is a cross-community bridge._
+  _High betweenness centrality (0.081) - this node is a cross-community bridge._
 - **Are the 71 inferred relationships involving `AuthClient` (e.g. with `audio_open()` and `audio_open_catalog_source()`) actually correct?**
   _`AuthClient` has 71 INFERRED edges - model-reasoned connections that need verification._
 - **Should `client/package.json` be split into smaller, more focused modules?**
