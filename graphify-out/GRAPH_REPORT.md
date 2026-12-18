@@ -1,7 +1,7 @@
-# Graph Report - rec18-graph  (2026-12-19)
+# Graph Report - rec18-ci-graph  (2026-12-19)
 
 ## Corpus Check
-- 1249 files · ~583,840 words
+- 1249 files · ~583,836 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: .scss 11, (none) 6, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `431388b6`
+- Built from commit: `476225a1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1468,7 +1468,7 @@ Nodes (8): read_catalog_config(), directory_from_env(), main(), summary(), free_
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `AuthFailure` connect `AuthFailure` to `recommendation_releases.rs`, `collections/specialized.rs`, `hashset`, `storage_coordination/fallback.rs`, `respond`, `start.rs`, `Calibration<'a>`, `catalog/sources.rs`, `scheduler/radio.rs`, `src/catalog.rs`, `embedding_analysis.rs`, `src/preferences.rs`, `auth/login.rs`, `release_import.rs`, `recommendation_releases/deezer.rs`, `idempotency_key`, `local.rs`, `scheduler/queue.rs`, `json`, `deserialize`, `enrichment.rs`, `storage_coordination/queue.rs`, `sync/snapshots.rs`, `local_identity.rs`, `recommendations/config.rs`, `arc`, `playlists/storage.rs`, `local_peer`, `now_ms`, `iso_time`, `nodes.rs`, `generation.rs`, `listening.rs`, `sync/taste.rs`, `get_artist_feedback`, `recommendation_artists.rs`, `recommendations/mod.rs`, `seeds.rs`, `sync/availability.rs`, `admin/recommendation_diagnostics.rs`, `releases.rs`, `catalog/search.rs`, `wave_context.rs`, `provenance.rs`, `collection.rs`, `update`, `list`, `ActiveAccount`, `stats.rs`, `model.rs`, `src/catalog/artwork.rs`, `embedding_scoring.rs`, `src/playlists.rs`, `http.rs`, `catalog/embeddings.rs`, `storage_coordination/statistics.rs`, `collections/mod.rs`, `src/imports.rs`, `collections/handlers.rs`, `catalog/recommendation_hints.rs`, `src/sync.rs`, `proposals.rs`, `local/tests.rs`, `storage_coordination/lyrics.rs`, `require_active`, `admin/deletion.rs`, `accounts.rs`, `set`, `calendar.rs`, `ScoringSource`, `Runtime`, `entity/tests.rs`, `list_recent`, `StorageState`?**
-  _High betweenness centrality (0.065) - this node is a cross-community bridge._
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._
 - **Are the 98 inferred relationships involving `AuthFailure` (e.g. with `list_devices()` and `revoke_device()`) actually correct?**
   _`AuthFailure` has 98 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `meowwave-client`, `AudioUnavailable`, `ExternalProviderUnavailable` to the rest of the system?**
