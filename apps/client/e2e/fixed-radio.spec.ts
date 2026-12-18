@@ -53,6 +53,10 @@ for (const { theme, width, online } of [
             return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
           }
           if (name === 'download_queue') return []
+          if (name === 'download_start') {
+            await Reflect.get(window, 'fixedRadioOperation')(`download:${args?.recordingId}`)
+            return null
+          }
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (name === 'audio_open_catalog_source' || name === 'audio_prefetch_catalog_source' || name === 'audio_open_managed' || name === 'audio_open') {
             await Reflect.get(window, 'fixedRadioOperation')(name)
@@ -114,6 +118,10 @@ for (const { theme, width, online } of [
       await expect(rows.nth(47).locator('img')).toBeVisible()
       expect(operations).toContain('cover:https://cdn-images.dzcdn.net/images/cover/later/100x100.jpg')
       await page.screenshot({ path: info.outputPath('fixed-radio-late-cover.png') })
+      await page.getByRole('button', { name: 'Download Fixture Station' }).click()
+      const downloads = () => operations.filter(operation => operation.startsWith('download:'))
+      await expect.poll(() => downloads()[0]).toBe('download:00000000-0000-4000-8000-000000010001')
+      expect(downloads()).not.toContain('download:00000000-0000-4000-8000-000000010000')
       const save = page.getByRole('button', { name: 'Save as playlist' })
       await expect(save.locator('svg.lucide-save')).toBeVisible()
       await save.click()
@@ -122,13 +130,20 @@ for (const { theme, width, online } of [
       await expect(page.locator('#radio-page').getByText(/Offline: 1 of 2/)).toBeVisible()
       await expect(page.locator('#radio-page').getByRole('button', { name: 'Play Second synthetic track' })).toBeDisabled()
       expect(operations).not.toContain('audio_open_catalog_source')
+      await expect(page.getByRole('button', { name: 'Download Fixture Station' })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Save as playlist' })).toHaveCount(0)
     }
     expect(operations.filter(operation => operation === 'start')).toHaveLength(1)
     expect(operations).not.toContain('next')
     expect(operations).not.toContain('audio_prefetch_catalog_source')
     const opens = () => operations.filter(operation => operation.startsWith('audio_open')).length
     expect(opens()).toBe(0)
-    if (online) {
+    if (!online) {
+      await page.locator('#radio-page').getByRole('button', { name: 'Play First synthetic track' }).click()
+      await expect.poll(() => operations.includes('audio_open_managed')).toBe(true)
+      expect(operations).not.toContain('audio_open_catalog_source')
+      expect(operations.filter(operation => operation.startsWith('download:'))).toHaveLength(0)
+    } else {
       // Explicit Play uses the previewed list without another station request.
       await page.evaluate(() => { location.hash = '/recommendations/radio' })
       await page.getByRole('button', { name: /Fixture Station/ }).first().click()
