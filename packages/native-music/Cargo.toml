@@ -4,7 +4,11 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+catalog-snapshot = ["dep:sqlx", "tokio/fs", "tokio/io-util"]
+
 [dependencies]
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros"], optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

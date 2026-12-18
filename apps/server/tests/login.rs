@@ -3,6 +3,8 @@
 
 #[path = "login/availability.rs"]
 mod availability;
+#[path = "login/catalog_identity.rs"]
+mod catalog_identity;
 #[path = "login/catalog_proposals.rs"]
 mod catalog_proposals;
 #[path = "login/catalog_read.rs"]

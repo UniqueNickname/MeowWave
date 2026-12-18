@@ -155,3 +155,29 @@ it('passes an explicit duration override only for a manually selected YouTube li
     app.unmount()
   }
 })
+
+it('keeps a committed track visible until publication without blocking the next download', async () => {
+  let publish!: () => void
+  const handoff = new Promise<void>(resolve => { publish = resolve })
+  const profile = ref('first')
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({
+    setup() {
+      queue = provideAlbumDownloadQueue(() => profile.value, () => [], () => [], () => false, track =>
+        track.id === 'first' ? handoff : Promise.resolve())
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  vi.mocked(invoke).mockReset()
+  try {
+    queue.enqueueTrack(entry('first'))
+    queue.enqueueTrack(entry('second'))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: 'second' }))
+    expect(queue.rows.value).toMatchObject([{ recording_id: 'first', phase: 'committing' }])
+    publish()
+    await vi.waitFor(() => expect(queue.rows.value).toHaveLength(0))
+  } finally {
+    app.unmount()
+  }
+})

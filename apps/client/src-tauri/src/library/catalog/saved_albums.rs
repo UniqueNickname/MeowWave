@@ -213,5 +213,8 @@ pub(super) async fn page(
         release: None,
         cached: true,
         likes_pending: !edits.is_empty(),
+        snapshot_status: None,
+        catalog_entity: None,
+        device_snapshot: false,
     })
 }

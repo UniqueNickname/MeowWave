@@ -104,7 +104,7 @@ pub(super) fn valid_label(value: &str, max_chars: usize) -> bool {
         && !value.chars().any(char::is_control)
 }
 
-fn valid_isrc(value: &str) -> bool {
+pub(super) fn valid_isrc(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 12
         && bytes[..2].iter().all(u8::is_ascii_uppercase)

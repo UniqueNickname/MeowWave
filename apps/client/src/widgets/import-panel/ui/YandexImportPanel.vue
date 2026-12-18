@@ -17,7 +17,7 @@ import {
   startYandexLogin,
   yandexStatus,
 } from '../../../shared/platform'
-import { UiButton, UiField, UiPanel } from '../../../shared/ui'
+import { UiButton, UiDisclosure, UiField, UiPanel } from '../../../shared/ui'
 import { deviceCodeSeconds, devicePollDelay } from '../model/deviceLoginTiming'
 import ImportConfirmation from './ImportConfirmation.vue'
 import YandexCollectionCard from './YandexCollectionCard.vue'
@@ -360,15 +360,14 @@ onBeforeUnmount(() => {
           </UiButton>
         </div>
       </div>
-      <details v-if="!code">
-        <summary>{{ t('importYandexAdvanced') }}</summary>
+      <UiDisclosure v-if="!code" :label="t('importYandexAdvanced')">
         <form :class="$style.panel" @submit.prevent="attach">
           <UiField id="import-yandex-token" v-model="token" type="password" autocomplete="off" :max-length="4096" :label="t('importYandexToken')" :disabled="busy" />
           <UiButton type="submit" :disabled="busy || !token.trim()">
             {{ t('importYandexConnect') }}
           </UiButton>
         </form>
-      </details>
+      </UiDisclosure>
     </template>
     <UiPanel :class="$style.group">
       <div :class="$style['group-heading']">
