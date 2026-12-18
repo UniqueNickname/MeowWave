@@ -1,6 +1,14 @@
 import type { CatalogTrack } from '../../../shared/platform'
 import type { RecommendationCollection } from '../../../shared/platform/recommendations'
 
+export function dailyMixWeekday(collection: RecommendationCollection, locale: string) {
+  const published = new Date(collection.published_at)
+  if (!Number.isNaN(published.getTime())) return published.toLocaleDateString(locale, { weekday: 'long' })
+  const slot = new Date(`${collection.slot}T00:00:00Z`)
+  if (!Number.isNaN(slot.getTime())) return slot.toLocaleDateString(locale, { weekday: 'long', timeZone: 'UTC' })
+  return undefined
+}
+
 export function mixCounts(collection: RecommendationCollection, total: number) {
   const familiar = collection.title_vars?.familiar_count
   const fresh = collection.title_vars?.new_count

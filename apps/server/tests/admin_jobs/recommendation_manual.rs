@@ -169,3 +169,58 @@ async fn manual_jobs_deny_plain_users_and_do_not_expose_other_profiles() {
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 }
+
+#[tokio::test]
+async fn completed_daily_job_links_only_the_snapshot_published_by_its_revision() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (db, app) = setup(tmp.path()).await;
+    let token = owner_token(&app).await;
+    let (_, queued) = call_key(
+        &app,
+        Method::POST,
+        PATH,
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(&json!({"target":"daily_mix"})),
+    )
+    .await;
+    let job = &queued["items"][0];
+    let revision = job["revision"].as_i64().unwrap();
+    let id = job["id"].as_str().unwrap();
+    sqlx::query("UPDATE jobs SET status='succeeded',last_started_at=1000,succeeded_at=1200,finished_at=1200 WHERE id=?")
+        .bind(id).execute(&db).await.unwrap();
+    let old = Uuid::new_v4().to_string();
+    let fresh = Uuid::new_v4().to_string();
+    let insert = "INSERT INTO recommendation_runs
+        (id,user_id,kind,slot,config_version,state,published_at,generation_revision)
+        VALUES(?,?,'daily_mix',?,'fixture','ready',?,?)";
+    let owner = job["scope"].as_str().unwrap();
+    let slot = job["slot"].as_str().unwrap();
+    sqlx::query(insert)
+        .bind(&old)
+        .bind(owner)
+        .bind(slot)
+        .bind(999)
+        .bind(revision)
+        .execute(&db)
+        .await
+        .unwrap();
+    let (_, stale) = call_key(&app, Method::GET, PATH, Some(&token), None, None).await;
+    assert!(stale["items"][0].get("collection_id").is_none());
+    sqlx::query("DELETE FROM recommendation_runs WHERE id=?")
+        .bind(&old)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(insert)
+        .bind(&fresh)
+        .bind(owner)
+        .bind(slot)
+        .bind(1100)
+        .bind(revision)
+        .execute(&db)
+        .await
+        .unwrap();
+    let (_, listed) = call_key(&app, Method::GET, PATH, Some(&token), None, None).await;
+    assert_eq!(listed["items"][0]["collection_id"], fresh);
+}

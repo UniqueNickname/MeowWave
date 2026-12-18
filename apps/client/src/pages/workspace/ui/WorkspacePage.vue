@@ -332,6 +332,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
         @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openView" @radio="startRadio" @wave="startWave()"
         @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
+        @daily="id => router.push(account.network_reauth_required
+          ? { name: 'recommendation', params: { kind: 'daily_mix', id } }
+          : { name: 'daily-current' })"
         @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-radio="router.push({ name: 'radio-list' })"
       >
         <template #library>

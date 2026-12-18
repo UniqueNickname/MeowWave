@@ -9,6 +9,8 @@ import { readRecommendationStations } from '../../../shared/platform/recommendat
 import { UiButton, UiModal, UiSelect, UiSkeleton } from '../../../shared/ui'
 
 type Target = RecommendationJobInput['target']
+type ResultKind = 'daily_mix' | 'weekly_releases'
+const emit = defineEmits<{ openCollection: [kind: ResultKind, id: string] }>()
 const targets = ['daily_mix', 'weekly_releases', 'thematic', 'acoustic', 'discovery', 'forgotten', 'radio_station', 'all_radio', 'all_periodic'] as const satisfies readonly Target[]
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const target = ref<Target>('daily_mix')
@@ -126,6 +128,12 @@ function failureMessage(code: string) {
   return t('recManual.failedAttempt')
 }
 
+function openResult(job: RecommendationJob) {
+  if (job.collection_id && (job.kind === 'daily_mix' || job.kind === 'weekly_releases')) {
+    emit('openCollection', job.kind, job.collection_id)
+  }
+}
+
 function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
   return mutate(`${operation}:${job.id}:${job.revision}`, id => changeRecommendationJob(operation, job.id, id))
 }
@@ -189,7 +197,10 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
               {{ failureMessage(job.error_code) }}
             </p>
           </div>
-          <UiButton v-if="['queued', 'running', 'retry'].includes(job.status)" :disabled="busy" @click="change('cancel', job)">
+          <UiButton v-if="job.status === 'succeeded' && job.collection_id" @click="openResult(job)">
+            {{ t('recManual.openCollection') }}
+          </UiButton>
+          <UiButton v-else-if="['queued', 'running', 'retry'].includes(job.status)" :disabled="busy" @click="change('cancel', job)">
             {{ t('recManual.cancelJob') }}
           </UiButton>
           <UiButton v-else-if="['failed', 'cancelled'].includes(job.status)" :disabled="busy" @click="change('retry', job)">

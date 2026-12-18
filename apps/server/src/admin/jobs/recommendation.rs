@@ -372,6 +372,24 @@ async fn manual_view(
     if dispatched > 0 {
         value["progress"] = json!({"finished":finished,"dispatched":dispatched});
     }
+    if value["status"] == "succeeded"
+        && matches!(
+            value["kind"].as_str(),
+            Some("daily_mix" | "weekly_releases")
+        )
+    {
+        // Link the actual result of this attempt, never whatever historical
+        // mix happens to be the newest one in the client's local cache.
+        let collection: Option<String> = sqlx::query_scalar(
+            "SELECT r.id FROM jobs j JOIN recommendation_runs r
+                ON (r.user_id,r.kind,r.slot,r.generation_revision)=(j.scope,j.kind,j.slot,j.generation_revision)
+             WHERE j.id=? AND r.state IN ('ready','partial') AND r.published_at>=j.last_started_at
+             ORDER BY r.published_at DESC,r.id DESC LIMIT 1",
+        ).bind(id).fetch_optional(&mut **tx).await?;
+        if let Some(collection) = collection {
+            value["collection_id"] = json!(collection);
+        }
+    }
     Ok(value)
 }
 

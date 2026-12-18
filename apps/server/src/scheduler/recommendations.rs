@@ -190,12 +190,15 @@ async fn complete_current(
         ) {
         sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM recommendation_runs WHERE user_id=? AND kind=?
-                AND slot=? AND generation_revision=? AND state IN ('ready','partial'))",
+                AND slot=? AND generation_revision=? AND state IN ('ready','partial')
+                  AND published_at>=(SELECT last_started_at FROM jobs WHERE id=? AND fence=?))",
         )
         .bind(&job.scope)
         .bind(&job.kind)
         .bind(&job.slot)
         .bind(job.generation_revision)
+        .bind(&job.id)
+        .bind(job.fence)
         .fetch_one(&mut *transaction)
         .await?
     } else {

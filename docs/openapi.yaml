@@ -5993,6 +5993,7 @@
         last_started_at: {type: string, format: date-time}
         finished_at: {type: string, format: date-time}
         error_code: {type: string}
+        collection_id: {type: string, format: uuid, description: "Опубликованный результат именно этого успешного запуска для Микса дня или Новинок недели."}
         progress: {type: object, required: [finished, dispatched], properties: {finished: {type: integer}, dispatched: {type: integer}}}
     "RecommendationJobList":
       type: object

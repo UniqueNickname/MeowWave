@@ -1212,6 +1212,7 @@
     "busyDatabase": "The library was being updated during generation.",
     "generationTimeout": "Generation did not finish within the time limit.",
     "noNewSnapshot": "No new collection was generated. The previous one was kept.",
+    "openCollection": "Open collection",
     "failedAttempt": "The last attempt did not finish.",
     "cancelJob": "Cancel job",
     "confirm": "Confirm bulk rebuild",

@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test'
 
+test.use({ timezoneId: 'Asia/Omsk' })
+
 for (const variant of [
   { theme: 'dark', locale: 'en', width: 1360, role: 'admin', heading: 'Recommendations', offline: 'The server is offline.', save: 'Save settings', saved: 'Settings saved', reset: 'Reset to defaults', cancel: 'Cancel' },
   { theme: 'light', locale: 'ru', width: 750, role: 'admin', heading: 'Рекомендации', offline: 'Сервер недоступен.', save: 'Сохранить настройки', saved: 'Настройки сохранены', reset: 'Сбросить к исходным', cancel: 'Отмена' },
   { theme: 'dark', locale: 'en', width: 1360, role: 'user', heading: 'Settings', offline: '', save: '', saved: '', reset: '', cancel: '' },
 ]) {
   test(`recommendation settings: ${variant.role} ${variant.locale} ${variant.theme}`, async ({ page }, info) => {
+    test.setTimeout(30_000)
     await page.addInitScript(({ theme, locale, role }) => {
       localStorage.setItem('meowwave.theme', theme)
       localStorage.setItem('meowwave.locale', locale)
@@ -21,8 +24,16 @@ for (const variant of [
       })
       let config = make()
       let reads = 0
-      let jobStatus: 'queued' | 'retry' | 'cancelled' | undefined
+      let jobStatus: 'queued' | 'retry' | 'cancelled' | 'succeeded' | undefined
       Reflect.set(window, 'setRecJobRetry', () => { jobStatus = 'retry' })
+      Reflect.set(window, 'setRecJobSucceeded', () => { jobStatus = 'succeeded' })
+      const publishedId = '00000000-0000-4000-8000-000000000055'
+      const historicalId = '00000000-0000-4000-8000-000000000056'
+      const publishedMix = (job: boolean) => ({
+        id: job ? publishedId : historicalId, kind: 'daily_mix',
+        slot: job ? '2026-12-18' : '2026-12-17', state: 'ready',
+        published_at: job ? '2026-12-18T20:48:00Z' : '2026-12-17T06:00:00Z',
+      })
       let jobRequests = 0
       Reflect.set(window, 'getRecJobRequests', () => jobRequests)
       let version = 1
@@ -50,6 +61,7 @@ for (const variant of [
             if (action.operation === 'cancel') jobStatus = 'cancelled'
             return { items: jobStatus ? [{ id: '00000000-0000-4000-8000-000000000042', kind: 'daily_mix',
               slot: '2026-12-19', revision: 2, status: jobStatus, enqueued_at: '2026-12-19T00:10:00Z',
+              ...(jobStatus === 'succeeded' ? { collection_id: publishedId } : {}),
               ...(jobStatus === 'retry' ? { error_code: 'SNAPSHOT_DB_BUSY', last_started_at: '2026-12-19T00:10:05Z',
                 finished_at: '2026-12-19T00:10:07Z', next_attempt_at: '2026-12-19T00:11:07Z' } : {}) }] : [] }
           }
@@ -58,6 +70,15 @@ for (const variant of [
             if (change.version !== version) throw new Error('SYNC_CONFLICT')
             config = change.action === 'reset' ? make() : change.config
             return { version: ++version }
+          }
+          if (name === 'recommendations' || name === 'recommendation_cached') {
+            const request = args?.action as { operation: string; kind?: string; collection_id?: string }
+            if (request.operation === 'collections' && request.kind === 'daily_mix') return {
+              items: [publishedMix(jobStatus === 'succeeded')], has_more: false,
+            }
+            if (request.operation === 'items' && [publishedId, historicalId].includes(request.collection_id ?? '')) return {
+              items: [], has_more: false, collection: publishedMix(request.collection_id === publishedId),
+            }
           }
           if (name === 'followed_artists' || name === 'download_queue') return []
           if (name === 'playlist_page' || name === 'catalog_page' || name === 'recommendations' || name === 'recommendation_cached') return { items: [], next_cursor: null }
@@ -172,5 +193,16 @@ for (const variant of [
     await dailyCard.screenshot({ path: info.outputPath(`recommendation-card-${variant.locale}.png`) })
     await zone.scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath(`recommendation-settings-${variant.locale}.png`) })
+    await page.evaluate(() => Reflect.get(window, 'setRecJobSucceeded')())
+    const open = manual.getByRole('button', { name: ru ? 'Открыть подборку' : 'Open collection' })
+    await expect(open).toBeVisible({ timeout: 10_000 })
+    await open.click()
+    await expect(page).toHaveURL(/\/recommendations\/daily_mix\/00000000-0000-4000-8000-000000000055$/)
+    await expect(page.getByRole('heading', { name: ru ? /Микс дня.*суббота/i : /Daily Mix.*Saturday/i })).toBeVisible()
+    await page.evaluate(() => { location.hash = '/recommendations/daily_mix/00000000-0000-4000-8000-000000000056' })
+    await expect(page.getByRole('heading', { name: ru ? /Микс дня.*четверг/i : /Daily Mix.*Thursday/i })).toBeVisible()
+    await page.evaluate(() => { location.hash = '/recommendations/daily' })
+    await expect(page).toHaveURL(/\/recommendations\/daily_mix\/00000000-0000-4000-8000-000000000055$/)
+
   })
 }

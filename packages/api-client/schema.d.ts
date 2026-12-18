@@ -3592,6 +3592,11 @@ export interface components {
             /** Format: date-time */
             finished_at?: string;
             error_code?: string;
+            /**
+             * Format: uuid
+             * @description Опубликованный результат именно этого успешного запуска для Микса дня или Новинок недели.
+             */
+            collection_id?: string;
             progress?: {
                 finished: number;
                 dispatched: number;
