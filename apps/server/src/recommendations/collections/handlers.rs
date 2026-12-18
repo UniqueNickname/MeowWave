@@ -6,6 +6,7 @@ use crate::recommendations::models::{CollectionItemQuery, CollectionKind, Collec
 use crate::recommendations::pagination::decode_cursor;
 use crate::recommendations::pipeline::ScoringSource;
 use crate::recommendations::responses::{item_json, page, response};
+use crate::recommendations::snapshot_retry::retry_snapshot;
 use crate::recommendations::Recommendations;
 use axum::extract::rejection::PathRejection;
 use axum::extract::rejection::QueryRejection;
@@ -33,6 +34,7 @@ pub(crate) type CollectionRow = (
     Option<String>,
     Option<String>,
     String,
+    Option<String>,
 );
 
 #[derive(sqlx::FromRow)]
@@ -52,6 +54,14 @@ pub(crate) async fn list_collections(
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    retry_snapshot(|_| collections_attempt(&state, &headers, &query)).await
+}
+
+async fn collections_attempt(
+    state: &Recommendations,
+    headers: &HeaderMap,
+    query: &CollectionPage,
+) -> Result<Response, AuthFailure> {
     let limit = query.limit.unwrap_or(50);
     if !(1..=250).contains(&limit) {
         return Err(AuthFailure::Validation);
@@ -64,8 +74,8 @@ pub(crate) async fn list_collections(
                 .map_err(|_| AuthFailure::Validation)?,
         ),
     };
-    let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let account = require_active(&mut *transaction, &headers).await?;
+    let mut transaction = state.database.begin().await?;
+    let account = require_active(&mut *transaction, headers).await?;
     if !state.scheduled_only {
         let now = now_ms().ok_or(AuthFailure::Unavailable)?;
         let mut generation = transaction.begin().await?;
@@ -73,9 +83,12 @@ pub(crate) async fn list_collections(
             Ok(()) => generation.commit().await?,
             Err(error) => {
                 generation.rollback().await?;
+                if matches!(error, AuthFailure::DatabaseSnapshotBusy) {
+                    return Err(error);
+                }
                 let previous: bool = sqlx::query_scalar(
                     "SELECT EXISTS(SELECT 1 FROM recommendation_runs
-                     WHERE user_id = ?1 AND (?2 IS NULL OR kind = ?2)
+                     WHERE user_id = ?1 AND kind <> 'radio_seeds' AND (?2 IS NULL OR kind = ?2)
                        AND state IN ('ready', 'partial'))",
                 )
                 .bind(&account.user_id)
@@ -94,9 +107,15 @@ pub(crate) async fn list_collections(
             .unwrap_or((i64::MAX, String::new()));
     let kind = kind.map(CollectionKind::as_str);
     let mut rows: Vec<CollectionRow> = sqlx::query_as(
-        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
-             FROM recommendation_runs
-             WHERE user_id = ? AND (kind = ? OR ? IS NULL) AND (published_at, id) < (?, ?)
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version, series_id
+             FROM recommendation_current_runs
+             WHERE user_id = ? AND kind <> 'radio_seeds' AND (kind = ? OR ? IS NULL) AND (published_at, id) < (?, ?)
+               AND (? IS NOT 'acoustic' OR EXISTS (
+                 SELECT 1 FROM recommendation_acoustic_series a
+                 WHERE a.user_id=recommendation_current_runs.user_id
+                 AND a.id=recommendation_current_runs.series_id
+                 AND a.active_slot=recommendation_current_runs.slot
+                 AND a.active_revision=recommendation_current_runs.generation_revision))
              ORDER BY published_at DESC, id DESC LIMIT ?",
     )
     .bind(&account.user_id)
@@ -104,6 +123,7 @@ pub(crate) async fn list_collections(
     .bind(kind)
     .bind(before)
     .bind(&before_id)
+    .bind(kind)
     .bind(i64::from(limit) + 1)
     .fetch_all(&mut *transaction)
     .await?;
@@ -125,11 +145,15 @@ pub(crate) async fn list_collections(
 }
 
 fn collection_json(row: CollectionRow) -> Result<Value, AuthFailure> {
-    let (id, kind, slot, state, published_at, template_id, title_vars, config_version) = row;
+    let (id, kind, slot, state, published_at, template_id, title_vars, config_version, series_id) =
+        row;
     let mut item = json!({
         "id": id, "kind": kind, "slot": slot, "state": state,
         "published_at": iso_time(published_at)?, "config_version": config_version,
     });
+    if let Some(series_id) = series_id {
+        item["series_id"] = json!(series_id);
+    }
     if let Some(template_id) = template_id {
         item["template_id"] = json!(template_id);
     }
@@ -146,8 +170,8 @@ pub(crate) async fn read_collection_metadata(
     id: &str,
 ) -> Result<Option<Value>, AuthFailure> {
     let row: Option<CollectionRow> = sqlx::query_as(
-        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
-         FROM recommendation_runs WHERE id = ? AND user_id = ?",
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version, series_id
+         FROM recommendation_runs WHERE id = ? AND user_id = ? AND kind <> 'radio_seeds'",
     )
     .bind(id)
     .bind(owner)
@@ -174,8 +198,8 @@ pub(crate) async fn list_collection_items(
     let mut transaction = state.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
     let row: CollectionRow = sqlx::query_as(
-        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
-         FROM recommendation_runs WHERE id = ? AND user_id = ?",
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version, series_id
+         FROM recommendation_runs WHERE id = ? AND user_id = ? AND kind <> 'radio_seeds'",
     )
     .bind(&collection_id)
     .bind(&account.user_id)
@@ -184,7 +208,7 @@ pub(crate) async fn list_collection_items(
     .ok_or(AuthFailure::RecommendationNotFound)?;
     let release_revision: Option<i64> = sqlx::query_scalar(
         "SELECT CASE WHEN kind = 'daily_mix' THEN published_at ELSE release_catalog_revision END
-         FROM recommendation_runs WHERE id = ?",
+         FROM recommendation_runs WHERE id = ? AND kind <> 'radio_seeds'",
     )
     .bind(&collection_id)
     .fetch_one(&mut *transaction)

@@ -6,6 +6,18 @@ import { useCurrentRecommendationRoute } from './useCurrentRecommendationRoute'
 import { useWorkspaceScroll } from './useWorkspaceScroll'
 import { catalogLocation, playlistLocation, readCatalogRoute, readRadioRoute, readRecommendationRoute } from './workspaceRouter'
 
+const SPOTIFY_ARTIST_PATH = /^\/(?:intl-[a-z]{2}\/)?artist\/([A-Za-z0-9]{22})\/?$/
+
+function spotifyArtistId(term: string): string | undefined {
+  try {
+    const url = new URL(term)
+    if (url.origin !== 'https://open.spotify.com' || url.username || url.password) return
+    return SPOTIFY_ARTIST_PATH.exec(url.pathname)?.[1]
+  } catch {
+    return undefined
+  }
+}
+
 interface Options {
   status: () => Account['status']
   accountId: () => string
@@ -50,6 +62,11 @@ export function useWorkspaceNavigation(options: Options) {
     const term = query.value.trim()
     if (!term) {
       openHome()
+      return
+    }
+    const artist = spotifyArtistId(term)
+    if (artist) {
+      openView({ kind: 'local_entity', scope: 'artist', id: artist, title: 'Spotify' })
       return
     }
     openView({ kind: 'search', query: term })

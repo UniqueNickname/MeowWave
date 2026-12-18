@@ -48,16 +48,18 @@ pub(crate) async fn persist_batch(
     stream_id: &str,
     revision: i64,
     body: &Value,
+    evidence: &Value,
     now: i64,
 ) -> Result<(), AuthFailure> {
     sqlx::query(
-        "INSERT INTO recommendation_stream_batches (stream_id, revision, response, created_at)
-         VALUES (?, ?, ?, ?)",
+        "INSERT INTO recommendation_stream_batches (stream_id, revision, response, created_at, generation_evidence)
+         VALUES (?, ?, ?, ?, ?)",
     )
     .bind(stream_id)
     .bind(revision)
     .bind(body.to_string())
     .bind(now)
+    .bind(evidence.to_string())
     .execute(&mut *transaction)
     .await?;
     sqlx::query(

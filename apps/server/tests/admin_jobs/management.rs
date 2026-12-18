@@ -279,3 +279,76 @@ async fn schedule_round_trip_and_version_conflict() {
         StatusCode::BAD_REQUEST
     );
 }
+
+#[tokio::test]
+async fn admin_can_request_due_force_all_or_one_station_with_ownership_guard() {
+    let directory = tempfile::tempdir().unwrap();
+    let (db, router) = setup(directory.path()).await;
+    let token = owner_token(&router).await;
+    let owner = create_user(&router, &token, "Радиослушатель").await;
+    let other = create_user(&router, &token, "Другой").await;
+    let station = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO radio_stations
+        (id,user_id,seed_kind,seed_id,config_version,created_at,updated_at)
+        VALUES (?,?,'artist',?,'fixture',0,0)",
+    )
+    .bind(&station)
+    .bind(&owner)
+    .bind(Uuid::new_v4().to_string())
+    .execute(&db)
+    .await
+    .unwrap();
+    let path = "/v1/admin/jobs";
+    for (fields, slot) in [
+        (
+            json!({"kind":"radio_snapshots","user_id":owner}),
+            "due/all".into(),
+        ),
+        (
+            json!({"kind":"radio_snapshots","user_id":owner,"radio_mode":"force_all"}),
+            "force/all".into(),
+        ),
+        (
+            json!({"kind":"radio_snapshots","user_id":owner,"station_id":station}),
+            format!("single/{station}"),
+        ),
+    ] {
+        let key = Uuid::new_v4();
+        let (status, response) = call_key(
+            &router,
+            Method::POST,
+            path,
+            Some(&token),
+            Some(key),
+            Some(&fields),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{response}");
+        assert_eq!(response["slot"], slot);
+        let replay = call_key(
+            &router,
+            Method::POST,
+            path,
+            Some(&token),
+            Some(key),
+            Some(&fields),
+        )
+        .await;
+        assert_eq!(replay, (StatusCode::ACCEPTED, response));
+    }
+    let mismatch = json!({"kind":"radio_snapshots","user_id":other,"station_id":station});
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            path,
+            Some(&token),
+            Some(Uuid::new_v4()),
+            Some(&mismatch)
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}

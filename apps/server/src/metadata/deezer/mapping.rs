@@ -66,7 +66,13 @@ pub(super) fn album(value: &Value, fallback: Option<&DiscoveryArtist>) -> Option
             .or_else(|| fallback.cloned()),
         artwork: artwork(
             value,
-            &["cover_medium", "cover_big", "cover_xl", "cover_small"],
+            &[
+                "cover_medium",
+                "cover_big",
+                "cover_xl",
+                "cover_small",
+                "cover",
+            ],
         ),
         release_type: text(value, "record_type", 32).map(|kind| match kind.as_str() {
             "album" | "single" | "ep" => kind,
@@ -105,15 +111,20 @@ pub(super) fn track(value: &Value, fallback: Option<&DiscoveryAlbum>) -> Option<
                 .filter(|artist| seen.insert(artist.id.clone()))
                 .collect()
         });
+    let album = match (value.get("album").and_then(|v| album(v, None)), fallback) {
+        (Some(mut item), Some(known)) if item.id == known.id => {
+            item.artwork = item.artwork.or_else(|| known.artwork.clone());
+            Some(item)
+        }
+        (Some(item), _) => Some(item),
+        (None, fallback) => fallback.cloned(),
+    };
     Some(DiscoveryTrack {
         id: id(value)?,
         title: text(value, "title", 300)?,
         artist: primary,
         contributors,
-        album: value
-            .get("album")
-            .and_then(|v| album(v, None))
-            .or_else(|| fallback.cloned()),
+        album,
         duration_ms: duration * 1000,
         explicit: value.get("explicit_lyrics").and_then(Value::as_bool),
         search_aliases: None,
