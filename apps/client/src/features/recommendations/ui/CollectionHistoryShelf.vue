@@ -45,6 +45,7 @@ const { items, cursor, cached, loading, failed, load } = useCollectionHistory(
   () => props.profile,
   () => props.view,
   () => foreground.value && !props.full && !props.offline,
+  () => Boolean(props.full),
 )
 onActivated(() => {
   foreground.value = true
@@ -181,16 +182,13 @@ async function play(item: ListeningCollection) {
           </template>
         </UiAlbumCard>
       </template>
-      <UiSkeleton v-if="loading && !cards.length" shape="square" />
+      <UiSkeleton v-if="loading && (!cards.length || (full && cursor))" shape="square" />
     </component>
     <p v-if="full && !loading && !failed && !cards.length">
       {{ t('historyEmptyCollections') }}
     </p>
     <UiButton v-if="full && failed" variant="ghost" :disabled="loading" @click="load(true)">
       {{ t('authRetry') }}
-    </UiButton>
-    <UiButton v-else-if="full && cursor" variant="ghost" :disabled="loading" @click="load()">
-      {{ t('recommendationMore') }}
     </UiButton>
   </div>
 </template>
