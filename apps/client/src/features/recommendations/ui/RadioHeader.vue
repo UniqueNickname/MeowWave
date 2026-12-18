@@ -9,21 +9,21 @@ import { UiCollectionHeader } from '../../../shared/ui'
 import { readRadioSeedArtwork } from '../model/radioArtwork'
 import RecommendationCollage from './RecommendationCollage.vue'
 
-const props = defineProps<{ station?: RadioView; stations?: RecommendationStation[]; requestedTitle?: string }>()
+const props = defineProps<{ station?: RadioView; stations?: RecommendationStation[]; requestedTitle?: string; offline?: boolean }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 const kind = computed(() => props.station?.seedKind)
 const id = computed(() => props.station?.seedId)
-const subtitle = computed(() => kind.value
+const subtitle = computed(() => kind.value === 'wave' ? t('recommendationWaveDescription') : kind.value
   ? t(kind.value === 'recording' ? 'recommendationTrackStation' : 'recommendationArtistStation')
   : undefined)
 
-watch([kind, id], ([seedKind, seedId], _, onCleanup) => {
+watch([kind, id, () => props.offline], ([seedKind, seedId, offline], _, onCleanup) => {
   artwork.value = null
-  if (!seedKind || !seedId) return
+  if (!seedKind || seedKind === 'wave' || !seedId) return
   let active = true
   onCleanup(() => { active = false })
-  void readRadioSeedArtwork(seedKind, seedId).then((image) => {
+  void readRadioSeedArtwork(seedKind, seedId, offline).then((image) => {
     if (active) artwork.value = image
   }).catch(() => undefined)
 }, { immediate: true })
@@ -32,7 +32,7 @@ watch([kind, id], ([seedKind, seedId], _, onCleanup) => {
 <template>
   <UiCollectionHeader
     featured :collage="Boolean(stations?.length)" :artwork="artwork"
-    :label="station?.title || requestedTitle ? t('radioTitle') : undefined"
+    :label="kind !== 'wave' && (station?.title || requestedTitle) ? t('radioTitle') : undefined"
     :subtitle="subtitle"
   >
     <h1 id="workspace-heading" tabindex="-1">

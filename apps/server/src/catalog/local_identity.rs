@@ -125,7 +125,7 @@ impl Runtime {
     }
 }
 
-fn configured_root() -> Option<PathBuf> {
+pub(crate) fn configured_root() -> Option<PathBuf> {
     // Separate, explicit opt-in for serving to authenticated MeowWave peers.
     // Permitting a local build alone does not grant distribution rights.
     if std::env::var("MEOWWAVE_CATALOG_SERVE_LOCAL").as_deref() != Ok("1") {

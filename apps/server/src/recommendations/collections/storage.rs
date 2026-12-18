@@ -1,27 +1,43 @@
-use crate::auth::{ActiveAccount, AuthFailure};
+use crate::auth::AuthFailure;
+use crate::recommendations::generation;
 use crate::recommendations::issuances::record_issuances;
 use crate::recommendations::pipeline::{self, ScoringSource};
 use crate::recommendations::{Candidate, CONFIG_VERSION};
-use serde_json::Value;
+use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-pub(super) struct RunItem<'a> {
-    pub(super) recording_id: &'a str,
-    pub(super) release_id: Option<&'a str>,
-    pub(super) home_position: Option<i64>,
-    pub(super) scoring_source: &'a ScoringSource,
+const MAX_RUNS: usize = pipeline::TEMPLATE_LIMIT + 2 + 5;
+const MAX_ITEMS_PER_RUN: usize = 1_000;
+
+pub(in crate::recommendations) struct RunItem {
+    pub(in crate::recommendations) recording_id: String,
+    pub(in crate::recommendations) release_id: Option<String>,
+    pub(in crate::recommendations) home_position: Option<i64>,
+    pub(in crate::recommendations) scoring_source: ScoringSource,
 }
 
-impl<'a> From<&'a Candidate> for RunItem<'a> {
-    fn from(candidate: &'a Candidate) -> Self {
+impl From<&Candidate> for RunItem {
+    fn from(candidate: &Candidate) -> Self {
         Self {
-            recording_id: &candidate.id,
-            release_id: candidate.release_id.as_deref(),
+            recording_id: candidate.id.clone(),
+            release_id: candidate.release_id.clone(),
             home_position: None,
-            scoring_source: &candidate.scoring_source,
+            scoring_source: candidate.scoring_source.clone(),
         }
     }
+}
+
+pub(in crate::recommendations) struct PreparedRun {
+    pub(in crate::recommendations) kind: &'static str,
+    pub(in crate::recommendations) slot: String,
+    pub(in crate::recommendations) series_id: Option<String>,
+    pub(in crate::recommendations) template_id: Option<String>,
+    pub(in crate::recommendations) title_vars: Option<Value>,
+    pub(in crate::recommendations) state: &'static str,
+    pub(in crate::recommendations) profile_version: Option<i64>,
+    pub(in crate::recommendations) items: Vec<RunItem>,
+    pub(in crate::recommendations) policy: Option<Value>,
 }
 
 pub(crate) async fn has_run(
@@ -39,13 +55,25 @@ pub(crate) async fn has_run(
     .bind(kind)
     .bind(slot)
     .bind(template_id)
-    .fetch_one(&mut *transaction)
+    .fetch_one(transaction)
     .await?)
 }
 
-// A published slot is immutable, including an empty snapshot. On ordinary
-// reads/catch-up, a new slot also needs more than 24h since the last publication.
-// An admitted scheduled job can publish at the configured local boundary.
+pub(super) async fn has_healthy_run(
+    db: &mut SqliteConnection,
+    owner: &str,
+    kind: &str,
+) -> Result<bool, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_current_runs
+                        WHERE user_id=? AND kind=? AND state IN ('ready','partial'))",
+    )
+    .bind(owner)
+    .bind(kind)
+    .fetch_one(db)
+    .await?)
+}
+
 pub(super) async fn daily_due(
     db: &mut SqliteConnection,
     user: &str,
@@ -55,7 +83,7 @@ pub(super) async fn daily_due(
     scheduled: bool,
 ) -> Result<bool, AuthFailure> {
     Ok(sqlx::query_scalar(
-        "SELECT NOT EXISTS(SELECT 1 FROM recommendation_runs
+        "SELECT NOT EXISTS(SELECT 1 FROM recommendation_current_runs
          WHERE user_id=?1 AND kind=?2
            AND (slot>=?3 OR (NOT ?4 AND published_at>=?5)))
          AND NOT EXISTS(SELECT 1 FROM jobs
@@ -70,72 +98,153 @@ pub(super) async fn daily_due(
     .await?)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn insert_run(
-    transaction: &mut SqliteConnection,
-    account: &ActiveAccount,
-    pool: &pipeline::Pool,
-    kind: &str,
-    slot: &str,
-    template_id: Option<&str>,
-    title_vars: Option<Value>,
-    state: &str,
-    items: &[RunItem<'_>],
+/// All ranking and optional I/O must complete before calling publish.
+pub(in crate::recommendations) async fn publication_inputs(
+    db: &mut SqliteConnection,
+    runs: &[PreparedRun],
+) -> Result<(i64, Value), AuthFailure> {
+    if runs.len() > MAX_RUNS || runs.iter().any(|run| run.items.len() > MAX_ITEMS_PER_RUN) {
+        return Err(AuthFailure::Unavailable);
+    }
+    let revision = generation::release_revision(db).await?;
+    let catalog = generation::catalog_evidence(
+        db,
+        runs.iter()
+            .flat_map(|run| run.items.iter().map(|item| item.recording_id.clone()))
+            .take(1_000)
+            .collect(),
+    )
+    .await;
+    Ok((revision, catalog))
+}
+
+/// Concurrent metadata and exclusions must not invalidate selected items.
+pub(super) async fn still_eligible(
+    db: &mut SqliteConnection,
+    owner: &str,
+    runs: &[PreparedRun],
+) -> Result<bool, AuthFailure> {
+    let tracks: Vec<&str> = runs
+        .iter()
+        .flat_map(|run| run.items.iter().map(|item| item.recording_id.as_str()))
+        .collect();
+    let weekly_releases: Vec<&str> = runs
+        .iter()
+        .filter(|run| run.kind == "weekly_releases")
+        .flat_map(|run| {
+            run.items
+                .iter()
+                .filter_map(|item| item.release_id.as_deref())
+        })
+        .collect();
+    Ok(sqlx::query_scalar(
+        "SELECT NOT EXISTS(
+            SELECT 1 FROM json_each(?1) s LEFT JOIN recordings rec ON rec.id=s.value
+            WHERE rec.id IS NULL OR rec.merged_to IS NOT NULL
+          ) AND NOT EXISTS(
+            SELECT 1 FROM recommendation_disliked_recordings d
+            WHERE d.user_id=?2 AND d.recording_id IN (SELECT value FROM json_each(?1))
+          ) AND NOT EXISTS(
+            SELECT 1 FROM recommendation_disliked_releases d
+            WHERE d.user_id=?2 AND d.release_id IN (SELECT value FROM json_each(?3))
+          )",
+    )
+    .bind(json!(tracks).to_string())
+    .bind(owner)
+    .bind(json!(weekly_releases).to_string())
+    .fetch_one(db)
+    .await?)
+}
+
+pub(in crate::recommendations) async fn publish(
+    db: &mut SqliteConnection,
+    owner: &str,
+    revision: i64,
     now: i64,
+    runs: Vec<PreparedRun>,
+    input: (i64, Value),
 ) -> Result<(), AuthFailure> {
-    // Детерминированный id снимка: повторная публикация того же слота — та же строка.
-    let seed_key = format!(
-        "meowwave/collection/{}/{}/{}/{}",
-        account.user_id,
-        kind,
-        slot,
-        template_id.unwrap_or("")
-    );
-    let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, seed_key.as_bytes()).to_string();
-    let inserted = sqlx::query(
-        "INSERT INTO recommendation_runs
-           (id, user_id, kind, slot, template_id, config_version, state, profile_version, title_vars, published_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO NOTHING",
-    )
-    .bind(&id)
-    .bind(&account.user_id)
-    .bind(kind)
-    .bind(slot)
-    .bind(template_id)
-    .bind(CONFIG_VERSION)
-    .bind(state)
-    .bind(pool.profile_version)
-    .bind(title_vars.map(|value| value.to_string()))
-    .bind(now)
-    .execute(&mut *transaction)
-    .await?;
-    if inserted.rows_affected() == 0 {
-        return Ok(());
-    }
-    for (position, item) in items.iter().enumerate() {
-        sqlx::query(
-            "INSERT INTO recommendation_run_items (run_id, position, recording_id, release_id, home_position, scoring_source)
-             VALUES (?, ?, ?, ?, ?, ?)",
+    let (catalog_revision, catalog) = input;
+    let (settings_revision, _) = crate::recommendations::settings::read(db).await?;
+    for run in runs {
+        if revision > 1 && run.state == "stale" {
+            // A manual rerun must not replace a successful generation with
+            // an empty one, even after a restart or provider degradation.
+            continue;
+        }
+        let natural = format!(
+            "meowwave/collection/{}/{}/{}/{}",
+            owner,
+            run.kind,
+            run.slot,
+            run.series_id
+                .as_deref()
+                .or(run.template_id.as_deref())
+                .unwrap_or("")
+        );
+        let key = if revision == 1 {
+            natural
+        } else {
+            format!("{natural}/revision/{revision}")
+        };
+        let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes()).to_string();
+        let config_version = match run.kind {
+            "daily_mix" | "weekly_releases" => "recommendations-daily-v6",
+            "acoustic" => "recommendations-acoustic-v1",
+            "discovery" | "forgotten" => "recommendations-specialized-v1",
+            _ => CONFIG_VERSION,
+        };
+        let mut evidence = json!({
+            "model_spaces": generation::model_spaces(run.items.iter().map(|i| &i.scoring_source)),
+            "catalog": &catalog,
+            "settings_revision": settings_revision,
+        });
+        if let Some(policy) = run.policy {
+            evidence["policy"] = policy;
+        }
+        let inserted = sqlx::query(
+            "INSERT INTO recommendation_runs
+             (id,user_id,kind,slot,template_id,config_version,state,profile_version,title_vars,published_at,
+              release_catalog_revision,generation_revision,generation_evidence,series_id)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
         )
-        .bind(&id)
-        .bind(i64::try_from(position).map_err(|_| AuthFailure::Unavailable)?)
-        .bind(item.recording_id)
-        .bind(item.release_id)
-        .bind(item.home_position)
-        .bind(serde_json::to_string(item.scoring_source).map_err(|_| AuthFailure::Unavailable)?)
-        .execute(&mut *transaction)
-        .await?;
-    }
-    record_issuances(
-        transaction,
-        &account.user_id,
-        kind,
-        &items
+        .bind(&id).bind(owner).bind(run.kind).bind(&run.slot).bind(&run.template_id)
+        .bind(config_version).bind(run.state).bind(run.profile_version)
+        .bind(run.title_vars.as_ref().map(Value::to_string)).bind(now)
+        .bind(catalog_revision).bind(revision).bind(evidence.to_string()).bind(&run.series_id)
+        .execute(&mut *db).await?;
+        if inserted.rows_affected() == 0 {
+            continue;
+        }
+        for (position, item) in run.items.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO recommendation_run_items
+                    (run_id,position,recording_id,release_id,home_position,scoring_source)
+                 VALUES (?,?,?,?,?,?)",
+            )
+            .bind(&id)
+            .bind(position as i64)
+            .bind(&item.recording_id)
+            .bind(&item.release_id)
+            .bind(item.home_position)
+            .bind(
+                serde_json::to_string(&item.scoring_source)
+                    .map_err(|_| AuthFailure::Unavailable)?,
+            )
+            .execute(&mut *db)
+            .await?;
+        }
+        let ids: Vec<_> = run
+            .items
             .iter()
-            .map(|item| item.recording_id)
-            .collect::<Vec<_>>(),
-        now,
-    )
-    .await
+            .map(|item| item.recording_id.as_str())
+            .collect();
+        let mechanism = if run.kind == "radio_seeds" {
+            "radio"
+        } else {
+            run.kind
+        };
+        record_issuances(db, owner, mechanism, &ids, now).await?;
+    }
+    Ok(())
 }

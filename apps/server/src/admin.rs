@@ -13,6 +13,7 @@ mod accounts;
 mod deletion;
 mod deletion_data;
 mod jobs;
+mod recommendation_settings;
 pub(crate) use jobs::job_json_by_id;
 
 struct AdminState {
@@ -73,8 +74,24 @@ pub(crate) fn router(
         )
         .route("/v1/admin/jobs/{job_id}/retry", post(jobs::retry_job))
         .route(
+            "/v1/admin/recommendation-jobs",
+            get(jobs::list_recommendation_jobs).post(jobs::create_recommendation_jobs),
+        )
+        .route(
+            "/v1/admin/recommendation-jobs/{job_id}/cancel",
+            post(jobs::cancel_recommendation_job),
+        )
+        .route(
+            "/v1/admin/recommendation-jobs/{job_id}/retry",
+            post(jobs::retry_recommendation_job),
+        )
+        .route(
             "/v1/admin/schedule",
             get(jobs::get_schedule).put(jobs::update_schedule),
+        )
+        .route(
+            "/v1/admin/recommendation-settings",
+            get(recommendation_settings::get).put(recommendation_settings::put),
         )
         .with_state(Arc::new(state)))
 }
