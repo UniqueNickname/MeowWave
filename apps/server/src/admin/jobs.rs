@@ -49,7 +49,11 @@ pub(super) enum JobKind {
     DailyMix,
     WeeklyReleases,
     RadioSeeds,
+    RadioSnapshots,
     Thematic,
+    Acoustic,
+    Discovery,
+    Forgotten,
     ListeningAggregate,
     TasteRefresh,
 }
@@ -60,7 +64,11 @@ impl JobKind {
             Self::DailyMix => "daily_mix",
             Self::WeeklyReleases => "weekly_releases",
             Self::RadioSeeds => "radio_seeds",
+            Self::RadioSnapshots => "radio_snapshots",
             Self::Thematic => "thematic",
+            Self::Acoustic => "acoustic",
+            Self::Discovery => "discovery",
+            Self::Forgotten => "forgotten",
             Self::ListeningAggregate => "listening_aggregate",
             Self::TasteRefresh => "taste_refresh",
         }
@@ -73,10 +81,21 @@ impl JobKind {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RadioMode {
+    Due,
+    ForceAll,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct JobInput {
     kind: JobKind,
     user_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    radio_mode: Option<RadioMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    station_id: Option<Uuid>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -263,11 +282,37 @@ pub(super) async fn create_job(
         }
         "global".to_owned()
     };
+    if !matches!(input.kind, JobKind::RadioSnapshots)
+        && (input.radio_mode.is_some() || input.station_id.is_some())
+        || input.radio_mode.is_some() && input.station_id.is_some()
+    {
+        return Err(AuthFailure::Validation);
+    }
     let slots = current_slots(&mut transaction, now).await?;
     let slot = match input.kind {
+        JobKind::RadioSnapshots => match input.station_id {
+            Some(station) => {
+                let valid: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM radio_stations WHERE id=? AND user_id=?)",
+                )
+                .bind(station.to_string())
+                .bind(&scope)
+                .fetch_one(&mut *transaction)
+                .await?;
+                if !valid {
+                    return Err(AuthFailure::RecommendationNotFound);
+                }
+                format!("single/{station}")
+            }
+            None if matches!(input.radio_mode, Some(RadioMode::ForceAll)) => "force/all".into(),
+            None => "due/all".into(),
+        },
         JobKind::TasteRefresh => "current".to_owned(),
         JobKind::WeeklyReleases => slots.weekly,
         JobKind::Thematic => slots.thematic,
+        JobKind::Acoustic => slots.acoustic,
+        JobKind::Discovery => slots.discovery,
+        JobKind::Forgotten => slots.forgotten,
         _ => slots.daily,
     };
     let target = format!("{}:{scope}:{slot}", input.kind.as_str());
@@ -290,13 +335,13 @@ pub(super) async fn create_job(
     }
 
     let row: JobRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
-         VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?5)
-         ON CONFLICT(kind, scope, slot) DO UPDATE SET
-           status = 'queued', scheduled_at = excluded.scheduled_at,
-           next_attempt_at = excluded.next_attempt_at, attempt = 0,
-           error_code = NULL, lease_until = NULL
-         RETURNING {cols}",
+        "INSERT INTO jobs (id,kind,scope,slot,status,scheduled_at,next_attempt_at,
+                           generation_revision,manual_priority,enqueued_at)
+         VALUES (?1,?2,?3,?4,'queued',?5,?5,
+            1+coalesce((SELECT max(generation_revision) FROM recommendation_runs
+                        WHERE user_id=?3 AND kind=?2 AND slot=?4),0),1,?5)
+         ON CONFLICT(kind,scope,slot) DO UPDATE SET {update} RETURNING {cols}",
+        update = manual_retry_set("excluded.scheduled_at"),
         cols = JOB_COLUMNS
     )))
     .bind(Uuid::new_v4().to_string())
@@ -346,6 +391,7 @@ pub(super) async fn retry_job(
         .ok_or(AuthFailure::Validation)?
         .to_string();
     let Path(job_id) = path.map_err(|_| AuthFailure::Validation)?;
+    let compact_job_id = job_id.simple().to_string();
     let job_id = job_id.to_string();
     let body = Value::Null;
 
@@ -370,17 +416,16 @@ pub(super) async fn retry_job(
         return Ok(respond(status, value));
     }
 
-    // Ручной rerun поднимает fence: текущий исполнитель теряетlease, а новая
-    // попытка начнётся с новым fence при следующем claim (docs/SCHEDULER.md).
     let row: Option<JobRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "UPDATE jobs SET status = 'queued', fence = fence + 1, attempt = 0,
-           scheduled_at = ?2, next_attempt_at = ?2, lease_until = NULL, error_code = NULL
-         WHERE id = ?1
+        "UPDATE jobs SET {update}
+         WHERE id=(SELECT id FROM jobs WHERE id IN (?1,?3) ORDER BY (id=?1) DESC LIMIT 1)
          RETURNING {cols}",
+        update = manual_retry_set("?2"),
         cols = JOB_COLUMNS
     )))
     .bind(&job_id)
     .bind(now)
+    .bind(&compact_job_id)
     .fetch_optional(&mut *transaction)
     .await?;
     let row = row.ok_or(AuthFailure::JobNotFound)?;
@@ -415,3 +460,40 @@ pub(super) async fn retry_job(
 
 mod schedule;
 pub(super) use schedule::{get_schedule, update_schedule};
+
+// For recommendation jobs, an accepted manual request leaves live work alone.
+// A pending rerun becomes the next revision in the same fenced commit.
+fn manual_retry_set(now: &str) -> String {
+    let live = format!(
+        "jobs.kind IN ('daily_mix','weekly_releases','thematic','acoustic','discovery','forgotten','radio_seeds','radio_recording','radio_artist','radio_snapshots')
+         AND jobs.status='running' AND jobs.lease_until>{now}"
+    );
+    let set =
+        |name, next: &str| format!("{name}=CASE WHEN {live} THEN jobs.{name} ELSE {next} END");
+    let revision = "CASE WHEN jobs.kind='radio_snapshots' THEN jobs.generation_revision+1 ELSE
+        max(jobs.generation_revision,1+coalesce((
+        SELECT max(r.generation_revision) FROM recommendation_runs r
+        WHERE r.user_id=jobs.scope AND r.kind=CASE
+           WHEN jobs.kind IN ('radio_recording','radio_artist') THEN 'radio_seeds' ELSE jobs.kind END
+        AND r.slot=CASE jobs.kind WHEN 'radio_recording' THEN jobs.slot||'/recording'
+          WHEN 'radio_artist' THEN jobs.slot||'/artist' ELSE jobs.slot END),0)) END";
+    [
+        format!("pending_rerun=CASE WHEN {live} THEN 1 ELSE 0 END"),
+        set("status", "'queued'"),
+        set("fence", "jobs.fence+1"),
+        set("attempt", "0"),
+        set("generation_revision", revision),
+        set("scheduled_at", now),
+        set("next_attempt_at", now),
+        set("enqueued_at", now),
+        set("manual_priority", "1"),
+        set("lease_until", "NULL"),
+        set("error_code", "NULL"),
+        set("finished_at", "NULL"),
+        set(
+            "details",
+            "CASE WHEN jobs.kind='radio_snapshots' THEN NULL ELSE jobs.details END",
+        ),
+    ]
+    .join(", ")
+}

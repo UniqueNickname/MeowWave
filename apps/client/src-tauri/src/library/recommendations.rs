@@ -5,11 +5,13 @@ use tauri::State;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use super::{
-    api::send_json_bounded, endpoint, profile_db, send_empty, AuthClient, AuthError, Session,
-};
+use super::{api::send_json_bounded, endpoint, send_empty, AuthClient, AuthError, Session};
 
+mod cache;
+mod radio_likes;
 mod seed_hint;
+
+use cache::{read_cache, write_cache};
 
 const RESPONSE_LIMIT: usize = 2 * 1024 * 1024;
 const BASE: &str = "v1/me/recommendations";
@@ -20,6 +22,9 @@ pub(crate) enum CollectionKind {
     DailyMix,
     WeeklyReleases,
     Thematic,
+    Acoustic,
+    Discovery,
+    Forgotten,
 }
 
 #[derive(Deserialize)]
@@ -52,6 +57,12 @@ pub(crate) enum Action {
         title: String,
         operation_id: Uuid,
     },
+    SaveRadio {
+        station_id: Uuid,
+        revision: i64,
+        title: String,
+        operation_id: Uuid,
+    },
     Radios {
         cursor: Option<String>,
     },
@@ -73,6 +84,7 @@ pub(crate) enum Action {
         seed_kind: SeedKind,
         seed_id: Uuid,
         operation_id: Uuid,
+        refresh_radio: Option<bool>,
     },
     Next {
         stream_id: Uuid,
@@ -105,6 +117,9 @@ impl Request {
                     CollectionKind::DailyMix => ("daily_mix", "3"),
                     CollectionKind::WeeklyReleases => ("weekly_releases", "3"),
                     CollectionKind::Thematic => ("thematic", "6"),
+                    CollectionKind::Acoustic => ("acoustic", "5"),
+                    CollectionKind::Discovery => ("discovery", "3"),
+                    CollectionKind::Forgotten => ("forgotten", "3"),
                 };
                 query.push(("kind", kind.to_owned()));
                 query.push(("limit", limit.to_owned()));
@@ -130,6 +145,17 @@ impl Request {
                 operation_id = Some(id);
                 body = Some(json!({ "title": title }));
                 format!("{BASE}/collections/{collection_id}/playlist")
+            }
+            Action::SaveRadio {
+                station_id,
+                revision,
+                title,
+                operation_id: id,
+            } => {
+                method = Method::POST;
+                operation_id = Some(id);
+                body = Some(json!({ "title": title }));
+                format!("{BASE}/radios/{station_id}/snapshots/{revision}/playlist")
             }
             Action::ListeningCollections { view, cursor } => {
                 let view = match view {
@@ -163,10 +189,16 @@ impl Request {
                 seed_kind,
                 seed_id,
                 operation_id: id,
+                refresh_radio,
             } => {
                 method = Method::POST;
                 operation_id = Some(id);
-                body = Some(json!({ "kind": "radio", "seed_kind": seed_kind, "seed_id": seed_id }));
+                let mut data =
+                    json!({ "kind": "radio", "seed_kind": seed_kind, "seed_id": seed_id });
+                if refresh_radio == Some(true) {
+                    data["refresh_radio"] = json!(true);
+                }
+                body = Some(data);
                 format!("{BASE}/streams")
             }
             Action::Next {
@@ -217,6 +249,16 @@ impl Request {
         })
     }
 
+    fn fixed_radio_cache_key(&self) -> Option<String> {
+        let body = self.body.as_ref()?;
+        if self.method != Method::POST || body["kind"] != "radio" {
+            return None;
+        }
+        let kind = body["seed_kind"].as_str()?;
+        let id = body["seed_id"].as_str()?;
+        Some(format!("{}/fixed-radio/{kind}/{id}", self.url))
+    }
+
     fn builder(&self, state: &AuthClient, access: &str) -> RequestBuilder {
         let mut request = state
             .http
@@ -232,7 +274,12 @@ impl Request {
     }
 
     async fn execute(&self, state: &AuthClient, access: &str) -> Result<Value, AuthError> {
-        let request = self.builder(state, access);
+        let mut request = self.builder(state, access);
+        if self.fixed_radio_cache_key().is_some() {
+            // First open may spend 8s on discovery and then use a bounded
+            // catalog scan. Do not cut it off at the generic 10s deadline.
+            request = request.timeout(std::time::Duration::from_secs(24));
+        }
         if matches!(self.method, Method::PUT | Method::DELETE) {
             return send_empty(request).await.map(|()| Value::Null);
         }
@@ -339,13 +386,24 @@ pub(crate) async fn recommendations(
     } else {
         session.handle_auth_result(&state.data_root, result)
     };
-    if request.method != Method::GET {
-        return result;
-    }
-    let key = request.url.as_str();
+    let radio = request.fixed_radio_cache_key();
+    let key = match radio.as_deref() {
+        Some(key) => key,
+        None if request.method == Method::GET => request.url.as_str(),
+        None => return result,
+    };
     match result {
         Ok(payload) => {
-            let _ = write_cache(&state, session, key, &payload).await;
+            if radio.is_none() || payload["snapshot_revision"].as_i64().is_some_and(|r| r > 0) {
+                let _ = write_cache(&state, session, key, &payload).await;
+                if radio.is_some() {
+                    if let Ok(mut db) =
+                        crate::library::profile_db::open_offline_database(&state, session).await
+                    {
+                        let _ = radio_likes::seed(&mut db, &payload).await;
+                    }
+                }
+            }
             Ok(payload)
         }
         Err(error) if error.permits_offline_fallback() => {
@@ -369,118 +427,5 @@ pub(crate) async fn recommendation_cached(
     read_cache(&state, session, request.url.as_str()).await
 }
 
-async fn write_cache(
-    state: &AuthClient,
-    session: &Session,
-    key: &str,
-    payload: &Value,
-) -> Result<(), AuthError> {
-    let mut db = profile_db::open_offline_database(state, session).await?;
-    sqlx::query(
-        "INSERT INTO recommendation_cache VALUES (?, ?, CAST(unixepoch('subsec') * 1000 AS INTEGER))
-         ON CONFLICT(request_key) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at",
-    )
-    .bind(key).bind(payload.to_string()).execute(&mut db).await
-    .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    sqlx::query(
-        "DELETE FROM recommendation_cache WHERE request_key IN (
-            SELECT request_key FROM recommendation_cache ORDER BY updated_at DESC, request_key LIMIT -1 OFFSET 128
-         )",
-    ).execute(&mut db).await.map_err(|_| AuthError::SyncStorageUnavailable)?;
-    Ok(())
-}
-
-async fn read_cache(state: &AuthClient, session: &Session, key: &str) -> Result<Value, AuthError> {
-    let mut db = profile_db::open_offline_database(state, session).await?;
-    let cached: Option<String> =
-        sqlx::query_scalar("SELECT payload FROM recommendation_cache WHERE request_key = ?")
-            .bind(key)
-            .fetch_optional(&mut db)
-            .await
-            .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    let mut payload: Value = serde_json::from_str(&cached.ok_or(AuthError::ServerUnreachable)?)
-        .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    payload["cached"] = json!(true);
-    Ok(payload)
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn radio_refill_carries_stream_revision_and_retry_identity() {
-        let origin = Url::parse("https://server.example/").unwrap();
-        let stream_id = Uuid::new_v4();
-        let operation_id = Uuid::new_v4();
-        let request = Request::new(
-            &origin,
-            Action::Next {
-                stream_id,
-                revision: 3,
-                operation_id,
-            },
-        )
-        .unwrap();
-        assert_eq!(request.method, Method::POST);
-        assert_eq!(
-            request.url.path(),
-            format!("/v1/me/recommendations/streams/{stream_id}/next")
-        );
-        assert_eq!(
-            request.body,
-            Some(json!({"expected_revision": 3, "count": 5}))
-        );
-        assert_eq!(request.operation_id, Some(operation_id));
-        assert!(matches!(
-            Request::new(
-                &origin,
-                Action::Next {
-                    stream_id,
-                    revision: 0,
-                    operation_id
-                }
-            ),
-            Err(AuthError::ValidationFailed)
-        ));
-    }
-
-    #[test]
-    fn thematic_requests_up_to_six_collections() {
-        let origin = Url::parse("https://server.example/").unwrap();
-        let request = Request::new(
-            &origin,
-            Action::Collections {
-                kind: CollectionKind::Thematic,
-            },
-        )
-        .unwrap();
-        let query = request.url.query().unwrap();
-        assert_eq!(query, "kind=thematic&limit=6");
-    }
-
-    #[test]
-    fn collection_cursor_is_opaque_and_scoped_to_the_requested_view() {
-        let origin = Url::parse("https://server.example/").unwrap();
-        let collection_id = Uuid::new_v4();
-        let cursor = "sealed&view=other";
-        let request = Request::new(
-            &origin,
-            Action::Items {
-                collection_id,
-                home: true,
-                cursor: Some(cursor.into()),
-            },
-        )
-        .unwrap();
-        assert_eq!(request.method, Method::GET);
-        assert_eq!(
-            request.url.path(),
-            format!("/v1/me/recommendations/collections/{collection_id}/items")
-        );
-        let parameters: Vec<_> = request.url.query_pairs().collect();
-        assert_eq!(parameters.len(), 2);
-        assert_eq!((&*parameters[0].0, &*parameters[0].1), ("view", "home"));
-        assert_eq!((&*parameters[1].0, &*parameters[1].1), ("cursor", cursor));
-    }
-}
+mod tests;

@@ -14,7 +14,7 @@ import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiI
 import { readCollectionSnapshot, weeklyRecordings } from '../model/collectionSnapshot'
 import { mixArtists, mixCounts } from '../model/dailyMixSummary'
 import { thematicArtwork } from '../model/thematicArtwork'
-import { thematicTitleKey } from '../model/thematicCollections'
+import { acousticMixNumber, collectionArtworkKey, specializedTitleKey, thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
 import DailyMixCollage from './DailyMixCollage.vue'
 import RecommendationCollage from './RecommendationCollage.vue'
@@ -59,7 +59,12 @@ let operation: { id: string; title: string } | undefined
 onScopeDispose(() => { disposed = true })
 const current = () => !disposed
 const cached = computed(() => Boolean(props.offline))
-const title = computed(() => t(props.kind === 'daily_mix' ? 'recommendationDailyMix'
+const mixNumber = computed(() => acousticMixNumber(snapshot.value?.collection))
+const specialized = computed(() => specializedTitleKey(props.kind))
+const usesThematicArtwork = computed(() => Boolean(specialized.value || props.kind === 'thematic' || props.kind === 'acoustic'))
+const title = computed(() => specialized.value ? t(specialized.value) : props.kind === 'acoustic'
+  ? mixNumber.value === undefined ? t('recommendationAcoustic') : t('recommendationAcousticMix', { number: mixNumber.value })
+  : t(props.kind === 'daily_mix'  ? 'recommendationDailyMix'
   : props.kind === 'weekly_releases' ? 'recommendationWeekly'
     : snapshot.value?.collection ? thematicTitleKey(snapshot.value.collection) : 'recommendationThematic'))
 const heading = computed(() => {
@@ -82,14 +87,17 @@ const releases = computed(() => {
 props.prioritizeDownloads?.(() => props.sourcePlayback ? recordings.value.map(track => track.id) : [])
 const playable = computed(() => recordings.value.filter(track => !cached.value || props.downloaded.has(track.id)))
 const downloadedCount = computed(() => recordings.value.filter(track => props.downloaded.has(track.id)).length)
-const context = computed(() => collectionListeningContext(props.kind === 'daily_mix' ? 'mix' : props.kind === 'weekly_releases' ? 'weekly' : 'thematic', props.id))
-const artwork = computed(() => props.kind === 'thematic' && snapshot.value?.collection
-  ? thematicArtwork(snapshot.value.collection.template_id ?? props.id) : undefined)
+const context = computed(() => collectionListeningContext(props.kind === 'daily_mix' ? 'mix' : props.kind === 'weekly_releases' ? 'weekly' : props.kind, props.id))
+const artwork = computed(() => usesThematicArtwork.value && snapshot.value?.collection
+  ? thematicArtwork(collectionArtworkKey(snapshot.value.collection)) : undefined)
 const subtitle = computed(() => {
   if (!snapshot.value) return ''
   const collection = snapshot.value.collection
   const date = collection?.published_at
   if (props.kind === 'weekly_releases') return t('recommendationWeeklyDescription')
+  if (props.kind === 'discovery') return t('recommendationDiscoveryDescription')
+  if (props.kind === 'forgotten') return t('recommendationForgottenDescription')
+  if (props.kind === 'acoustic') return ''
   if (props.kind === 'daily_mix') {
     const names = mixArtists(recordings.value)
     const first = names.slice(0, 3).join(', ')
@@ -179,11 +187,11 @@ async function save() {
 </script>
 
 <template>
-  <UiCollectionHeader featured :collage="kind !== 'thematic'" :artwork="artwork" :label="kind === 'daily_mix' ? undefined : t(kind === 'weekly_releases' ? 'recommendationWeekly' : 'recommendationThematic')" :subtitle="subtitle">
+  <UiCollectionHeader featured :collage="!usesThematicArtwork" :artwork="artwork" :label="kind === 'daily_mix' ? undefined : t(kind === 'weekly_releases' ? 'recommendationWeekly' : kind === 'acoustic' ? 'recommendationAcoustic' : specialized ? 'recommendationSpecialized' : 'recommendationThematic')" :subtitle="subtitle">
     <h1 id="workspace-heading" tabindex="-1">
       {{ heading }}
     </h1>
-    <template v-if="kind !== 'thematic'" #fallback>
+    <template v-if="!usesThematicArtwork" #fallback>
       <DailyMixCollage v-if="kind === 'daily_mix'" :id="id" :collection="snapshot?.collection" :tracks="recordings" />
       <RecommendationCollage v-else :releases="releases" :seed="id" />
     </template>

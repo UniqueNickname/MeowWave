@@ -121,6 +121,7 @@ impl DiscoveryArtwork {
         state: &AuthClient,
         scope: &ProfileScope,
         url: Url,
+        local_only: bool,
     ) -> Result<Option<String>, AuthError> {
         let key = url.as_str().to_owned();
         #[cfg(windows)]
@@ -158,6 +159,10 @@ impl DiscoveryArtwork {
             .map_err(|_| AuthError::SyncStorageUnavailable)?;
             image.and_then(|value| files::decode(&value))
         };
+        if local_only {
+            hold_profile_scope(state, scope).await?;
+            return Ok(legacy.as_deref().and_then(files::data_url));
+        }
         let bytes = match legacy {
             Some(bytes) => Some(bytes),
             None => self.get(url).await.and_then(|image| files::decode(&image)),
@@ -202,10 +207,13 @@ pub(crate) async fn discovery_artwork(
     state: State<'_, AuthClient>,
     artwork: State<'_, DiscoveryArtwork>,
     url: String,
+    local_only: Option<bool>,
 ) -> Result<Option<String>, AuthError> {
     let url = trusted(&url).ok_or(AuthError::ValidationFailed)?;
     let scope = profile_scope(&state).await?;
-    artwork.scoped(&state, &scope, url).await
+    artwork
+        .scoped(&state, &scope, url, local_only.unwrap_or(false))
+        .await
 }
 
 #[cfg(test)]

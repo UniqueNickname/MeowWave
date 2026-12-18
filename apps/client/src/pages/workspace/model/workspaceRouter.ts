@@ -41,6 +41,7 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       record('search', '/search', 'catalog'),
       record('thematic-list', '/recommendations/thematic', 'catalog'),
       record('radio-list', '/recommendations/radio', 'radio'),
+      record('radio-preparing', '/radio/preparing', 'radio'),
       record('radio-seed', '/radio/:kind(artist|recording|discovery_artist)/:id', 'radio'),
       record('daily-current', '/recommendations/daily', 'catalog'),
       record('weekly-current', '/recommendations/weekly', 'catalog'),
@@ -131,9 +132,9 @@ export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogV
   return { kind: 'recent' }
 }
 
-export function readRecommendationRoute(route: RouteLocationNormalizedLoaded): { kind: 'daily_mix' | 'weekly_releases' | 'thematic'; id: string } | undefined {
+export function readRecommendationRoute(route: RouteLocationNormalizedLoaded): { kind: 'daily_mix' | 'weekly_releases' | 'thematic' | 'acoustic' | 'discovery' | 'forgotten'; id: string } | undefined {
   const { kind, id } = route.params
-  if (route.name !== 'recommendation' || typeof id !== 'string' || (kind !== 'daily_mix' && kind !== 'weekly_releases' && kind !== 'thematic')) return undefined
+  if (route.name !== 'recommendation' || typeof id !== 'string' || (kind !== 'daily_mix' && kind !== 'weekly_releases' && kind !== 'thematic' && kind !== 'acoustic' && kind !== 'discovery' && kind !== 'forgotten')) return undefined
   return { kind, id }
 }
 

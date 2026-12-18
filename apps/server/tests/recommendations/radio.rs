@@ -41,9 +41,11 @@ async fn radio_station_seed_opens_carousel() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
-    assert_eq!(created["state"], json!("ready"));
+    assert_eq!(created["state"], "partial");
+    assert_eq!(created["target_size"], 50);
+    assert_eq!(created["snapshot_revision"], 1);
     let items = created["items"].as_array().unwrap();
-    assert_eq!(items.len(), 8); // RADIO.md: запуск радио — 8 элементов
+    assert!((9..50).contains(&items.len()));
     assert_eq!(items[0]["recording_id"], json!(seed)); // семя открывает карусель
 
     let (status, radios) = call(
@@ -76,6 +78,8 @@ async fn radio_station_seed_opens_carousel() {
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(restarted["station_id"], created["station_id"]);
     assert_ne!(restarted["id"], created["id"]);
+    assert_eq!(restarted["snapshot_revision"], created["snapshot_revision"]);
+    assert_eq!(restarted["items"], created["items"]);
     let (status, radios) = call(
         &router,
         Method::GET,
@@ -101,16 +105,19 @@ async fn radio_station_seed_opens_carousel() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(missing["code"], json!("TRACK_NOT_FOUND"));
 }
-// ADR-15: радио 30/70 — семя открывает карусель, из семи оставшихся знакомые
-// ровно две (квота округляется вниз), на позициях 1 и 4.
+// A small configured target still applies the 20/80 quota before fallbacks.
 #[tokio::test]
-async fn radio_fills_seventy_percent_fresh() {
+async fn radio_fills_eighty_percent_fresh_when_candidates_allow_it() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let device = Uuid::new_v4();
     let token = login(&router, "Владелец", device).await;
     let owner = user_id(&database, "Владелец").await;
     seed_catalog(&database, &owner, &device.to_string()).await;
+    sqlx::query("UPDATE radio_snapshot_config SET target_size=8")
+        .execute(&database)
+        .await
+        .unwrap();
     link_seed_artist(&database).await;
     let seed = recording_id(40);
     let (liked_one, liked_two) = (recording_id(41), recording_id(42));
@@ -131,7 +138,7 @@ async fn radio_fills_seventy_percent_fresh() {
     let items = created["items"].as_array().unwrap();
     assert_eq!(items.len(), 8);
     assert_eq!(items[0]["recording_id"], json!(seed)); // семя не из знакомых
-    assert_eq!(familiar_positions(items, &familiar), vec![1, 4]);
+    assert_eq!(familiar_positions(items, &familiar), vec![1, 6]);
 }
 #[tokio::test]
 async fn radio_carousel_excludes_recently_heard() {
@@ -141,6 +148,10 @@ async fn radio_carousel_excludes_recently_heard() {
     let token = login(&router, "Владелец", device).await;
     let owner = user_id(&database, "Владелец").await;
     seed_catalog(&database, &owner, &device.to_string()).await;
+    sqlx::query("UPDATE radio_snapshot_config SET target_size=8")
+        .execute(&database)
+        .await
+        .unwrap();
     link_seed_artist(&database).await;
     let seed = recording_id(40);
     let heard = [recording_id(41), recording_id(42), recording_id(43)];
@@ -177,6 +188,10 @@ async fn artist_radio_uses_confirmed_neighbors_and_never_issues_the_session_agai
     let token = login(&router, "Владелец", device).await;
     let owner = user_id(&database, "Владелец").await;
     seed_catalog(&database, &owner, &device.to_string()).await;
+    sqlx::query("UPDATE radio_snapshot_config SET target_size=8")
+        .execute(&database)
+        .await
+        .unwrap();
     let seed: String =
         sqlx::query_scalar("SELECT artist_id FROM recording_credits WHERE recording_id = ?")
             .bind(recording_id(40))
@@ -229,11 +244,9 @@ async fn artist_radio_uses_confirmed_neighbors_and_never_issues_the_session_agai
     .await;
     assert_eq!(status, StatusCode::OK, "{next}");
     assert_eq!(next["station_id"], stream["station_id"]);
-    let next = item_ids(next["items"].as_array().unwrap());
-    assert_eq!(next.len(), 5);
-    assert!(next
-        .iter()
-        .all(|id| !first.contains(id) && id != REC_FRESH_ONE));
+    assert_eq!(next["snapshot_revision"], stream["snapshot_revision"]);
+    assert_eq!(next["state"], "exhausted");
+    assert!(item_ids(next["items"].as_array().unwrap()).is_empty());
 }
 
 #[tokio::test]

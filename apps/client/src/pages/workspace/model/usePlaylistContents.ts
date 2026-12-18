@@ -31,6 +31,8 @@ export function usePlaylistContents(options: Options) {
   let loadedRevision = options.revision()
 
   function applyPage(page: PlaylistCollection) {
+    const current = playlist.value
+    if (current?.id === page.playlist.id && current.revision > page.playlist.revision) return
     if (!sameSnapshot(items.value, page.items)) items.value = page.items
     cached.value = page.cached === true
     changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions || page.pending_moves)
