@@ -28,3 +28,85 @@ async fn repeated_release_import_preserves_shared_recording_and_disc_positions()
     assert_eq!(date(Some("2024-02-31")), (None, "unknown"));
     tx.commit().await.unwrap();
 }
+
+#[tokio::test]
+async fn refresh_retains_ids_fills_only_gaps_and_never_overwrites_a_locked_field() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("catalog.sqlite");
+    let db = crate::open_database(&path).await.unwrap();
+    crate::auth::bootstrap_admin(&db, "Owner", "synthetic password only")
+        .await
+        .unwrap();
+    let artists = json!([{"name":"Artist","artist":{"id":Uuid::new_v4(),"name":"Artist"}}]);
+    let track = Uuid::new_v4();
+    let mut release: Release = serde_json::from_value(json!({
+        "id":Uuid::new_v4(),"title":"Known release","artist-credit":artists,
+        "release-group":{"id":Uuid::new_v4(),"title":"Known group","primary-type":"Album"},
+        "media":[{"position":1,"tracks":[{"id":Uuid::new_v4(),"position":1,"number":"A1","title":"Title","recording":{"id":track,"title":"Title","artist-credit":artists}}]}]
+    })).unwrap();
+    let mut tx = db.begin().await.unwrap();
+    let id = import(&mut tx, &release).await.unwrap();
+    let id_string = id.to_string();
+    let track_id: String =
+        sqlx::query_scalar("SELECT recording_id FROM release_tracks WHERE release_id=?")
+            .bind(&id_string)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    let exact = &mut release.media[0].tracks[0].recording;
+    exact.length = Some(123_000);
+    exact.title = "Provider correction".into();
+    sqlx::query("INSERT INTO metadata_evidence(id,kind,entity_id,field,value,origin,confidence,observed_at,locked_by)
+        SELECT 'manual','recording',?,'title','\"Title\"','manual',1,1,id FROM users LIMIT 1")
+        .bind(&track_id).execute(&mut *tx).await.unwrap();
+    assert!(
+        !gaps::recording(&mut tx, &track_id, exact, now_ms().unwrap())
+            .await
+            .unwrap()
+    );
+    sqlx::query("DELETE FROM metadata_evidence WHERE id='manual'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(
+        gaps::recording(&mut tx, &track_id, exact, now_ms().unwrap())
+            .await
+            .unwrap()
+    );
+    exact.length = Some(323_000);
+    assert!(
+        !gaps::recording(&mut tx, &track_id, exact, now_ms().unwrap())
+            .await
+            .unwrap()
+    );
+    release.date = Some("2025-02".into());
+    assert_eq!(import(&mut tx, &release).await.unwrap(), id);
+    release.date = Some("2026-03-01".into());
+    assert_eq!(import(&mut tx, &release).await.unwrap(), id);
+    tx.commit().await.unwrap();
+    db.close().await;
+    let reopened = crate::open_database(&path).await.unwrap();
+    let item: (String,String,Option<i64>,String,String,i64) = sqlx::query_as(
+        "SELECT rt.recording_id,r.title,r.duration_ms,rel.release_date,rel.date_precision,rel.revision
+         FROM releases rel JOIN release_tracks rt ON rt.release_id=rel.id JOIN recordings r ON r.id=rt.recording_id
+         WHERE rel.id=?",
+    ).bind(id_string).fetch_one(&reopened).await.unwrap();
+    assert_eq!(
+        item,
+        (
+            track_id,
+            "Title".into(),
+            Some(123000),
+            "2025-02-01".into(),
+            "month".into(),
+            2
+        )
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM audio_assets")
+            .fetch_one(&reopened)
+            .await
+            .unwrap(),
+        0
+    );
+}

@@ -208,7 +208,7 @@ async fn claim(
     Ok(respond(StatusCode::OK, Some(json!({"job": job}))))
 }
 
-fn valid_lease(job: &str, fence: i64) -> bool {
+pub(super) fn valid_lease(job: &str, fence: i64) -> bool {
     (1..=64).contains(&job.len())
         && job.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         && fence > 0
