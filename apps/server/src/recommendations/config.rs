@@ -34,6 +34,46 @@ impl MixOptions {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct ThemeOptions {
+    pub(super) count: usize,
+    pub(super) size: usize,
+    pub(super) minimum: Option<usize>,
+}
+
+impl ThemeOptions {
+    pub(super) fn configured() -> Self {
+        Self::parse(
+            std::env::var("MEOWWAVE_THEMATIC_MAX_THEMES")
+                .ok()
+                .as_deref(),
+            std::env::var("MEOWWAVE_THEMATIC_MAX_TRACKS")
+                .ok()
+                .as_deref(),
+            std::env::var("MEOWWAVE_THEMATIC_MIN_TRACKS")
+                .ok()
+                .as_deref(),
+        )
+    }
+
+    fn parse(count: Option<&str>, size: Option<&str>, minimum: Option<&str>) -> Self {
+        let setting = |raw: Option<&str>, upper, default| {
+            raw.and_then(|value| value.parse::<usize>().ok())
+                .filter(|&value| (1..=upper).contains(&value))
+                .unwrap_or(default)
+        };
+        let size = setting(size, 40, 40);
+        Self {
+            count: setting(count, 6, 6),
+            size,
+            minimum: minimum
+                .and_then(|value| value.parse::<usize>().ok())
+                .filter(|value| (1..=40).contains(value))
+                .map(|value| value.min(size)),
+        }
+    }
+}
+
 pub(super) const WAVE_FAMILIAR_PCT: usize = 50;
 pub(super) const RADIO_FAMILIAR_PCT: usize = 20;
 pub(super) const THEMATIC_FAMILIAR_PCT: usize = 10;
@@ -64,7 +104,18 @@ pub(super) const THEMATIC_OVERLAP_FACTOR: f64 = 0.35;
 pub(super) const THEMATIC_MAX_OVERLAP: f64 = 0.8;
 #[cfg(test)]
 mod tests {
-    use super::MixOptions;
+    use super::{MixOptions, ThemeOptions};
+
+    #[test]
+    fn theme_limits_are_bounded_and_small_targets_can_complete() {
+        let limits = ThemeOptions::parse(Some("7"), Some("8"), Some("0"));
+        assert_eq!((limits.count, limits.size, limits.minimum), (6, 8, None));
+        let limits = ThemeOptions::parse(Some("3"), Some("40"), Some("18"));
+        assert_eq!(
+            (limits.count, limits.size, limits.minimum),
+            (3, 40, Some(18))
+        );
+    }
 
     #[test]
     fn validates_size_and_familiar_ratio_without_changing_defaults() {

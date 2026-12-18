@@ -10,8 +10,9 @@ use crate::recommendations::collections::daily::prepare_daily;
 use crate::recommendations::collections::storage::{
     daily_due, has_run, publication_inputs, publish,
 };
-use crate::recommendations::collections::thematic::{current_themes, prepare_thematic};
+use crate::recommendations::collections::thematic::{current_themes, prepare_thematic, ThemeInput};
 use crate::recommendations::collections::weekly::prepare_weekly;
+use crate::recommendations::config::ThemeOptions;
 use crate::recommendations::models::CollectionKind;
 use crate::recommendations::pipeline;
 use crate::recommendations::slots::current_slots;
@@ -77,6 +78,7 @@ async fn ensure_runs_with_mode(
                 scheduled,
             )
             .await?);
+    let theme_options = ThemeOptions::configured();
     let mut missing_templates = Vec::new();
     let mut published = 0usize;
     if ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {
@@ -91,8 +93,13 @@ async fn ensure_runs_with_mode(
         if !rerun {
             published = usize::try_from(count).map_err(|_| AuthFailure::Unavailable)?;
         }
-        if published < pipeline::TEMPLATE_LIMIT {
-            for template in pipeline::templates(&mut *transaction).await? {
+        if published < theme_options.count {
+            for mut template in pipeline::templates(&mut *transaction).await? {
+                template.size = template.size.min(theme_options.size);
+                template.min_candidates = theme_options
+                    .minimum
+                    .unwrap_or(template.min_candidates)
+                    .min(template.size);
                 if rerun
                     || !has_run(transaction, user, "thematic", &thematic, Some(&template.id))
                         .await?
@@ -127,15 +134,21 @@ async fn ensure_runs_with_mode(
     }
     if let Some(pool) = thematic_pool.as_ref() {
         let calibration = pipeline::Calibration::measure(&pool.candidates, None);
+        let measured = if missing_templates
+            .iter()
+            .any(|t| t.predicate.measurement.is_some())
+        {
+            super::generation::thematic_measurements(transaction, &pool.candidates).await
+        } else {
+            HashMap::new()
+        };
         let mut ranked = missing_templates
             .into_iter()
             .filter_map(|template| {
-                let matching: Vec<_> = pool
-                    .candidates
-                    .iter()
-                    .filter(|candidate| pipeline::matches(&template.predicate, candidate))
-                    .collect();
-                if matching.len() < template.min_candidates {
+                let input = ThemeInput::collect(template, pool, &measured);
+                let matching = &input.matching;
+                if matching.len() < input.template.min_candidates {
+                    input.report(0, "insufficient_evidence");
                     return None;
                 }
                 let affinity = matching
@@ -150,25 +163,30 @@ async fn ensure_runs_with_mode(
                     })
                     .sum::<f64>()
                     / matching.len() as f64;
-                let coverage = (matching.len() as f64 / template.size as f64).min(1.0);
+                let coverage = (matching.len() as f64 / input.template.size as f64).min(1.0);
                 let novelty = matching
                     .iter()
                     .filter(|candidate| !candidate.familiar)
                     .count() as f64
                     / matching.len() as f64;
                 let score = 0.6 * affinity + 0.25 * coverage + 0.15 * novelty;
-                Some((template, score))
+                Some((input, score))
             })
             .collect::<Vec<_>>();
-        ranked.sort_by(|(a, left), (b, right)| right.total_cmp(left).then_with(|| a.id.cmp(&b.id)));
+        ranked.sort_by(|(a, left), (b, right)| {
+            right
+                .total_cmp(left)
+                .then_with(|| a.template.id.cmp(&b.template.id))
+        });
         let mut reserved = if rerun {
             HashMap::new()
         } else {
             current_themes(transaction, user, &thematic).await?
         };
-        for (template, _) in ranked {
-            if published >= pipeline::TEMPLATE_LIMIT {
-                break;
+        for (input, _) in ranked {
+            if published >= theme_options.count {
+                input.report(0, "theme_limit");
+                continue;
             }
             if let Some(run) = prepare_thematic(
                 transaction,
@@ -176,14 +194,14 @@ async fn ensure_runs_with_mode(
                 pool,
                 &thematic,
                 now,
-                &template,
+                &input,
                 &reserved,
             )
             .await?
             {
                 published += 1;
                 reserved.insert(
-                    template.id,
+                    input.template.id,
                     run.items.iter().map(|i| i.recording_id.clone()).collect(),
                 );
                 prepared.push(run);

@@ -298,7 +298,8 @@ async fn build(
                     (SELECT g.first_date FROM release_tracks t2
                       JOIN releases rel2 ON rel2.id = t2.release_id
                       JOIN release_groups g ON g.id = rel2.group_id
-                      WHERE t2.recording_id = r.id AND g.date_precision = 'day'
+                      WHERE t2.recording_id = r.id AND g.first_date IS NOT NULL
+                        AND (g.date_precision = 'day' OR (? AND g.date_precision IN ('year','month')))
                       ORDER BY g.first_date LIMIT 1) AS first_date,
                     EXISTS(SELECT 1 FROM recording_sources s WHERE s.recording_id = r.id),
                     EXISTS(SELECT 1 FROM audio_assets a

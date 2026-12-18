@@ -9,6 +9,33 @@ use super::helpers::{all_items, collections, kind_of};
 use super::support::{call, login, setup, user_id};
 
 #[tokio::test]
+async fn confirmed_year_only_releases_join_decade_but_not_weekly_releases() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    sqlx::query("UPDATE release_groups SET date_precision='year' WHERE first_date LIKE '201%'")
+        .execute(&database)
+        .await
+        .unwrap();
+    let page = collections(&router, &token, "").await;
+    let decade = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["template_id"] == "decade_2010s")
+        .expect("year is enough for a decade");
+    let tracks = all_items(&router, &token, decade["id"].as_str().unwrap(), 50).await;
+    assert_eq!(tracks.len(), 10);
+    let weekly = kind_of(&page, "weekly_releases");
+    let tracks = all_items(&router, &token, weekly["id"].as_str().unwrap(), 50).await;
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0]["release_id"], json!(RELEASE_NEW));
+}
+
+#[tokio::test]
 async fn collections_are_published_once_and_paginated() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

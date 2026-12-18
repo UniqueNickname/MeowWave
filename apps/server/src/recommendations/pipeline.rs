@@ -36,7 +36,9 @@ pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
 pub(crate) use ranking::{diversify_after, diversify_more, seed_hash, soft_candidates, Limits};
 pub(crate) use relevance::Calibration;
 pub(crate) use scoring::PersonalPolicy;
-pub(crate) use templates::{matches, template_match, templates};
+#[cfg(test)]
+use templates::matches;
+pub(crate) use templates::{assess, template_match, templates, ThemeMatch};
 
 pub(crate) const CONFIG_VERSION: &str = "recommendations-v5";
 use crate::sync::TASTE_CONFIG_VERSION;
@@ -116,6 +118,7 @@ pub(crate) struct Predicate {
     pub(crate) recording_tags_any: Vec<String>,
     pub(crate) excluded_tags: Vec<String>,
     pub(crate) preferred_tags: Vec<String>,
+    pub(crate) measurement: Option<templates::Measurement>,
 }
 
 pub(crate) fn score_cmp(left: &f64, right: &f64) -> Ordering {
