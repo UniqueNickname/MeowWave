@@ -1,7 +1,7 @@
-# Graph Report - mix-save-icon  (2026-12-18)
+# Graph Report - rec16-repair-graph  (2026-12-18)
 
 ## Corpus Check
-- 1291 files · ~645,322 words
+- 1291 files · ~645,340 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: .scss 11, (none) 6, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `71fb7d45`
+- Built from commit: `66d1b348`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1495,7 +1495,7 @@ Nodes (10): read_catalog_config(), atomic_select(), directory_from_env(), sync_d
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `vue` connect `vue` to `client/package.json`, `useLyricsBackfill.ts`, `main.ts`, `App.vue`, `PlaylistTracks.vue`, `ExternalSearchPanel.vue`, `CatalogRow.vue`, `RecommendationCollectionPage.vue`, `DiscoveryResults.vue`, `DownloadWorkPanel.vue`, `usePlayerVolume`, `DownloadsPanel.vue`, `WorkspacePage.vue`, `AccountDevices.vue`, `CatalogResults.vue`, `SourceSettingsPage.vue`, `RecommendationAdminSettings.vue`, `ImportConfirmation.vue`, `playback-controller.test.ts`, `LyricsPanel.vue`, `platform/index.ts`, `playback-queue/index.ts`, `@tauri-apps/api`, `track-likes.test.ts`, `parsers.ts`, `DiscoveryTrack`, `StorageAdminPanel.vue`, `artist-cover-color.test.ts`, `UiSelect.vue`, `UiDropdownMenu.vue`?**
-  _High betweenness centrality (0.084) - this node is a cross-community bridge._
+  _High betweenness centrality (0.083) - this node is a cross-community bridge._
 - **Are the 92 inferred relationships involving `AuthFailure` (e.g. with `list_devices()` and `revoke_device()`) actually correct?**
   _`AuthFailure` has 92 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `ref`, `max_attempts`, `script` to the rest of the system?**
