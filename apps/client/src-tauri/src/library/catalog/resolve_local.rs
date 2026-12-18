@@ -13,6 +13,12 @@ pub(crate) struct SeedHit {
     artist: Option<String>,
     album: Option<String>,
     duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artist_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    album_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    year: Option<u16>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

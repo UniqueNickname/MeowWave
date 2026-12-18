@@ -371,3 +371,32 @@ fn opens_release_and_artist_pages_with_scoped_pagination() {
         format!("/library/v1/catalog/releases/{id}/recordings")
     );
 }
+
+#[test]
+fn local_catalog_entity_url_preserves_type_and_bounded_cursor() {
+    let base = Url::parse("http://localhost:8787/library/").unwrap();
+    let view = CatalogView::LocalEntity {
+        scope: CatalogFilter::Release,
+        id: "BBBBBBBBBBBBBBBBBBBBB1".into(),
+    };
+    let url = page_url(&base, &view, Some("opaque")).unwrap();
+    assert_eq!(
+        url.path(),
+        "/library/v1/catalog/local/release/BBBBBBBBBBBBBBBBBBBBB1"
+    );
+    assert_eq!(
+        url.query_pairs().collect::<Vec<_>>(),
+        [
+            ("limit".into(), "10".into()),
+            ("cursor".into(), "opaque".into())
+        ]
+    );
+    let malformed = CatalogView::LocalEntity {
+        scope: CatalogFilter::Release,
+        id: "../recordings".into(),
+    };
+    assert!(matches!(
+        page_url(&base, &malformed, None),
+        Err(AuthError::ValidationFailed)
+    ));
+}

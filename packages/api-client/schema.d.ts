@@ -384,6 +384,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/local/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Прочитать страницу сущности локального каталога
+         * @description Точная ссылка на сущность опционального снимка. Страница не содержит полный официальный состав релиза, номера треков, неподтверждённые кредиты или точные даты. Порядок представления стабилен внутри поколения. Запрос не создаёт записи и не обращается к провайдерам.
+         */
+        get: operations["readLocalCatalogEntity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/identity/resolve": {
         parameters: {
             query?: never;
@@ -2749,6 +2769,9 @@ export interface components {
             artist: string | null;
             album: string | null;
             duration_ms: number | null;
+            artist_ref?: string;
+            album_ref?: string;
+            year?: number;
         };
         Source: {
             /** Format: uuid */
@@ -4584,6 +4607,45 @@ export interface operations {
             403: components["responses"]["Error403"];
             410: components["responses"]["Error410"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readLocalCatalogEntity: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kind: "recording" | "artist" | "release";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Заголовок и часть известных записей */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        catalog_entity: components["schemas"]["LocalCatalogHit"];
+                        items: components["schemas"]["SearchItem"][];
+                        has_more: boolean;
+                        /** @enum {string} */
+                        snapshot_status: "ready";
+                        next_cursor?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            410: components["responses"]["Error410"];
             503: components["responses"]["Error503"];
         };
     };

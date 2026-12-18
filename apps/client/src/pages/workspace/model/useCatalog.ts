@@ -1,9 +1,9 @@
 import type { Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogEntry, CatalogSearchEntry, CatalogTrack, CatalogView, DiscoveryDestination, SnapshotStatus } from '../../../shared/platform'
+import type { CatalogDestination, CatalogEntry, CatalogSearchEntry, CatalogTrack, CatalogView, DiscoveryDestination, LocalCatalogDestination, LocalCatalogHit, SnapshotStatus } from '../../../shared/platform'
 import { onScopeDispose, ref, watch } from 'vue'
 import { useTrackLikes } from '../../../entities/playback-queue'
 import { CollectionCache, collectionReadKey, collectionReads, collectionWeight, createRequestScope, enforceCollectionSize, isCollectionLimit, readLocalSnapshot, sameSnapshot, walkPages } from '../../../shared/collections'
-import { isSessionInvalidated, readCatalogPage, readCatalogSearchPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
+import { isSessionInvalidated, readCatalogPage, readCatalogSearchPage, readLocalCatalogEntity, requiresProfileRefresh, setLiked } from '../../../shared/platform'
 
 export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>, libraryRevision: () => number = () => 0, profile: () => string = () => '') {
   const view = ref<CatalogView>({ kind: 'recent' })
@@ -28,7 +28,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       if (entry.kind === 'recording' && entry.recording.id === track.id) entry.recording.like = state
     }
   }
-  interface Snapshot { items: CatalogSearchEntry[]; cursor: string | null; cached: boolean; likesPending: boolean; snapshotStatus?: SnapshotStatus; releaseView?: CatalogDestination }
+  interface Snapshot { items: CatalogSearchEntry[]; cursor: string | null; cached: boolean; likesPending: boolean; snapshotStatus?: SnapshotStatus; releaseView?: CatalogDestination; localEntityView?: LocalCatalogDestination }
   const snapshots = new CollectionCache<string, Snapshot>(value => collectionWeight(value, value.items.length))
   const discoveryArtwork = new CollectionCache<string, string>(value => ({ items: 1, bytes: value.length * 2 }), { entries: 12, items: 12, bytes: 4 * 1024 * 1024 })
   const viewKey = (target: CatalogView) => target.kind === 'search'
@@ -59,9 +59,17 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     }
   }
 
+  function applyLocalEntity(entity?: LocalCatalogHit) {
+    const current = view.value
+    if (current.kind !== 'local_entity' || !entity || entity.entity !== current.scope || entity.external_id !== current.id) return
+    view.value = { ...current, display: entity, title: entity.title, year: entity.year?.toString() }
+  }
+
   function readPage(target: Exclude<CatalogView, DiscoveryDestination>, next: string | null, signal: AbortSignal, localOnly = false, retry = false) {
     return collectionReads.read(
-      native => target.kind === 'search' ? readCatalogSearchPage(target, next, localOnly, native) : readCatalogPage(target, next, localOnly, native),
+      native => target.kind === 'search' ? readCatalogSearchPage(target, next, localOnly, native)
+        : target.kind === 'local_entity' ? readLocalCatalogEntity(target, next, localOnly, native)
+          : readCatalogPage(target, next, localOnly, native),
       { signal, key: collectionReadKey(snapshots, profile(), libraryRevision(), viewKey(target), next, localOnly, retry) },
     )
   }
@@ -73,7 +81,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     error.value = undefined
     try {
       const currentView = view.value
-      if (currentView.kind === 'search' && !cursor.value && !items.value.length) {
+      if ((currentView.kind === 'search' || currentView.kind === 'local_entity') && !cursor.value && !items.value.length) {
         checkingLocal.value = true
         const local = await readLocalSnapshot(
           () => readPage(currentView, null, scope.signal(request), true),
@@ -85,6 +93,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           for (const entry of local.items) {
             if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
           }
+          applyLocalEntity(local.catalog_entity)
           items.value = local.items
           cursor.value = local.next_cursor
           cached.value = true
@@ -127,7 +136,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       let release: Awaited<ReturnType<typeof readCatalogSearchPage>>['release']
       const full = fullCollection(currentView)
       await walkPages<string | null>(cursor.value, async (currentCursor, signal) => {
-        const page = await readPage(currentView, currentCursor, signal).catch(async (reason: unknown) => {
+        const page = await readPage(currentView, currentCursor, signal, currentView.kind === 'local_entity' && !navigator.onLine).catch(async (reason: unknown) => {
           if (!scope.active(request) || currentView.kind !== 'liked' || currentCursor || reason !== 'SERVER_UNREACHABLE') throw reason
           try {
             await updateLibrary()
@@ -148,6 +157,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       if (!scope.active(request) || !last) return
       const page: Awaited<ReturnType<typeof readCatalogSearchPage>> = last
       applyRelease(release)
+      applyLocalEntity(page.catalog_entity)
       for (const entry of collected) {
         if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
       }
@@ -220,6 +230,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     const request = scope.current()
     refreshing.value = true
     const target = view.value
+    if (target.kind === 'local_entity' && !navigator.onLine) { refreshing.value = false; return }
     const wanted = items.value.length
     const updated: CatalogSearchEntry[] = []
     let last: Awaited<ReturnType<typeof readCatalogSearchPage>> | undefined
@@ -239,6 +250,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       const page: Awaited<ReturnType<typeof readCatalogSearchPage>> = last
       if (target.kind === 'release' && page.cached && !updated.length && items.value.length) return
       applyRelease(release)
+      applyLocalEntity(page.catalog_entity)
       for (const entry of updated) {
         if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
       }
@@ -269,6 +281,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       snapshots.set(key, {
         items: [...items.value], cursor: cursor.value, cached: cached.value, likesPending: likesPending.value, snapshotStatus: snapshotStatus.value,
         releaseView: view.value.kind === 'release' ? view.value : undefined,
+        localEntityView: view.value.kind === 'local_entity' ? view.value : undefined,
       })
     }
     const saved = restore || fullCollection(next) ? snapshots.get(viewKey(next)) : undefined
@@ -277,7 +290,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       return
     }
     scope.invalidate()
-    view.value = next.kind === 'release' && !next.groupId ? saved.releaseView ?? next : next
+    view.value = next.kind === 'release' && !next.groupId ? saved.releaseView ?? next : next.kind === 'local_entity' ? saved.localEntityView ?? next : next
     items.value = [...saved.items]
     cursor.value = saved.cursor
     cached.value = saved.cached

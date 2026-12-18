@@ -122,5 +122,6 @@ pub(super) async fn read(
         cached: true,
         likes_pending: false,
         snapshot_status: None,
+        catalog_entity: None,
     })
 }

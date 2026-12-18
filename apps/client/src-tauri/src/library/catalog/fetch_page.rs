@@ -44,6 +44,7 @@ pub(super) async fn fetch_page(
                 cached: false,
                 likes_pending: false,
                 snapshot_status: None,
+                catalog_entity: None,
             })
         }
         CatalogView::Artist { .. } => {
@@ -60,9 +61,11 @@ pub(super) async fn fetch_page(
                 cached: false,
                 likes_pending: false,
                 snapshot_status: None,
+                catalog_entity: None,
             })
         }
         CatalogView::Liked | CatalogView::SavedAlbums => Err(AuthError::ValidationFailed),
+        CatalogView::LocalEntity { .. } => send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await,
         CatalogView::Search { .. } => {
             let page = send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await;
             if url.query_pairs().any(|(k, _)| k == "local")
@@ -98,6 +101,17 @@ pub(super) fn page_url(
         CatalogView::Artist { id } => endpoint(base, &format!("v1/catalog/artists/{id}/releases"))?,
         CatalogView::Release { id } => {
             endpoint(base, &format!("v1/catalog/releases/{id}/recordings"))?
+        }
+        CatalogView::LocalEntity { scope, id } => {
+            if id.len() != 22 || !id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+                return Err(AuthError::ValidationFailed);
+            }
+            let kind = match scope {
+                CatalogFilter::Artist => "artist",
+                CatalogFilter::Release => "release",
+                CatalogFilter::Recording => "recording",
+            };
+            endpoint(base, &format!("v1/catalog/local/{kind}/{id}"))?
         }
         CatalogView::Search {
             query,

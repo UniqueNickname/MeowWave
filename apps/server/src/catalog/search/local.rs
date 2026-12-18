@@ -10,13 +10,22 @@ const PER_KIND: i64 = 80;
 const SEED_CAP: i64 = 64;
 
 #[derive(Clone, Serialize, sqlx::FromRow)]
-pub(super) struct SeedHit {
-    entity: String,
-    external_id: String,
-    title: String,
-    artist: Option<String>,
-    album: Option<String>,
-    duration_ms: Option<i64>,
+pub(in crate::catalog) struct SeedHit {
+    pub(super) entity: String,
+    pub(super) external_id: String,
+    pub(super) title: String,
+    pub(super) artist: Option<String>,
+    pub(super) album: Option<String>,
+    pub(super) duration_ms: Option<i64>,
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) artist_ref: Option<String>,
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) album_ref: Option<String>,
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) year: Option<i32>,
 }
 
 #[derive(Clone)]
@@ -182,6 +191,7 @@ pub(super) async fn search(
         has_more,
         next_cursor,
         snapshot_status: Some(status),
+        catalog_entity: None,
     })
 }
 
@@ -256,7 +266,7 @@ async fn canonical_exact(
     ).bind(mode).bind(value).bind(kind).fetch_all(db).await?)
 }
 
-async fn linked_hits(
+pub(super) async fn linked_hits(
     db: &mut SqliteConnection,
     hits: &[SeedHit],
 ) -> Result<HashMap<(String, String), Hit>, AuthFailure> {
@@ -312,7 +322,7 @@ async fn seed_hits(
         let (table, columns) = match current {
             SearchKind::Recording => (
                 "track",
-                "t.title, t.artist_display AS artist, t.album_display AS album, t.duration_ms",
+                "t.title, t.artist_display AS artist, t.album_display AS album, t.duration_ms, t.release_year AS year",
             ),
             SearchKind::Artist => (
                 "artist",
@@ -320,7 +330,7 @@ async fn seed_hits(
             ),
             SearchKind::Release => (
                 "album",
-                "t.title, NULL AS artist, NULL AS album, NULL AS duration_ms",
+                "t.title, NULL AS artist, NULL AS album, NULL AS duration_ms, t.release_year AS year",
             ),
         };
         // All interpolated identifiers and clauses below are enum-selected constants.

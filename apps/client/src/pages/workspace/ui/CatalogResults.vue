@@ -2,7 +2,7 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { CollectionCache } from '../../../shared/collections'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogFilter, CatalogSearchEntry, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DiscoveryResult, DownloadItem, SnapshotStatus } from '../../../shared/platform'
+import type { CatalogDestination, CatalogFilter, CatalogNavigationDestination, CatalogSearchEntry, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DiscoveryResult, DownloadItem, SnapshotStatus } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Music2, Radio } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
@@ -18,6 +18,7 @@ import { useDiscoveryArtistCatalog } from '../model/useDiscoveryArtistCatalog'
 import CatalogTrackRows from './CatalogTrackRows.vue'
 import DislikeArtistButton from './DislikeArtistButton.vue'
 import FollowArtistButton from './FollowArtistButton.vue'
+import LocalCatalogContext from './LocalCatalogContext.vue'
 import LocalCatalogTrackRows from './LocalCatalogTrackRows.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
@@ -52,7 +53,7 @@ const props = defineProps<{
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: (CatalogDestination | DiscoveryDestination)[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: []; artistChanged: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: (CatalogDestination | DiscoveryDestination)[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogNavigationDestination]; albumChanged: []; artistChanged: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const albumDownloads = useAlbumDownloadQueue()
 const matched = ref<CatalogTrack[]>([])
@@ -100,7 +101,7 @@ const fallback = computed(() => networkPermitted.value && !discoveryLoading.valu
 const shouldSearchExternal = computed(() => Boolean(externalQuery.value && (fallback.value || rawSearch.value)))
 const showExternal = computed(() => Boolean(shouldSearchExternal.value && props.view.kind === 'search'
   && (!props.view.filter || props.view.filter === 'recording')))
-watch([searchTerm, () => props.searchRevision], () => { rawSearch.value = false; onlineSearch.value = false; resolvedSeed.value.clear() }, { flush: 'sync' })
+watch([searchTerm, () => props.view.kind === 'local_entity' ? [props.view.id, props.view.scope].join(':') : undefined, () => props.searchRevision], () => { rawSearch.value = false; onlineSearch.value = false; resolvedSeed.value.clear() }, { flush: 'sync' })
 watch([externalQuery, () => props.searchRevision], () => { matched.value = [] }, { flush: 'sync' })
 
 const mergedItems = computed(() => {
@@ -128,6 +129,7 @@ const mergedItems = computed(() => {
 const artistEntries = computed(() => mergedItems.value.filter(item => item.kind === 'artist'))
 const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind === 'release'))
 const seedTracks = computed(() => mergedItems.value.flatMap(item => item.kind === 'catalog_only' && item.entry.entity === 'recording' ? [item.entry] : []))
+const seedAlbums = computed(() => mergedItems.value.flatMap(item => item.kind === 'catalog_only' && item.entry.entity === 'release' ? [item.entry] : []))
 const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
 const expanded = ref(false)
 watch(() => props.view, () => { expanded.value = false })
@@ -263,6 +265,7 @@ const filters = [
     <p v-if="likesPending" role="status" :class="$style.feedback">
       {{ t('likesPending') }}
     </p>
+    <LocalCatalogContext v-if="view.kind === 'local_entity'" :view="view" :albums="seedAlbums" :cached="cached" :revision="searchRevision" @open="$emit('openCatalog', $event)" />
     <UiMediaSlider
       v-if="view.kind !== 'search' && artistEntries.length" :title="t('catalogArtists')" size="artist"
       :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
@@ -275,17 +278,24 @@ const filters = [
     >
       <CatalogMediaCard v-for="item in releaseEntries" :key="item.release.id" :entry="item" @open="$emit('openCatalog', $event)" />
     </UiMediaSlider>
-    <h2 v-if="['artist', 'release'].includes(view.kind) && trackEntries.length">
+    <h2 v-if="['artist', 'release', 'local_entity'].includes(view.kind) && (trackEntries.length || seedTracks.length)">
       {{ t(view.kind === 'artist' ? 'artistPopularTracks' : 'catalogRecordings') }}
     </h2>
-    <UiTrackList v-if="view.kind !== 'search' && visibleTracks.length" :hide-header="view.kind === 'artist'">
+    <UiTrackList v-if="view.kind !== 'search' && (visibleTracks.length || (view.kind === 'local_entity' && seedTracks.length))" :hide-header="view.kind === 'artist'">
       <CatalogTrackRows
-        :visible-tracks="visibleTracks" :album="view.kind === 'release' ? view.title : undefined"
+        :visible-tracks="visibleTracks" :local-entity="view.kind === 'local_entity'" :album="view.kind === 'release' || (view.kind === 'local_entity' && view.scope === 'release') ? view.title : undefined"
         :destination="view.kind === 'release' ? view : undefined" :download-items="downloadItems"
         :playing="playing" :active-recording-id="activeRecordingId" :source-playback="sourcePlayback"
         :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :like-state="likeState" :likes-pending="likesPending"
         :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :download-busy="downloadBusy" :matched-ids="matchedIds"
         @play="play" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
+      />
+      <LocalCatalogTrackRows
+        v-if="view.kind === 'local_entity'" :key="view.id" :items="seedTracks" :start="visibleTracks.length" unknown-position
+        :show-details="view.scope !== 'recording'" :active="sourcePlayback && !cached && !audioBusy" :revision="searchRevision" :can-add="canAddToPlaylist"
+        @resolved="(id, recording) => resolvedSeed.set(id, recording)" @open="$emit('openCatalog', $event)"
+        @play="recording => $emit('playContext', [{ kind: 'catalog', recording }], 0)"
+        @like="$emit('toggleLike', $event)" @download="recording => { if (!downloadedIds?.has(recording.id)) $emit('download', recording) }" @playlist="$emit('addToPlaylist', $event)"
       />
     </UiTrackList>
     <UiButton
@@ -317,7 +327,7 @@ const filters = [
       <template v-if="view.kind === 'search' && seedTracks.length" #seed-tracks>
         <LocalCatalogTrackRows
           :key="JSON.stringify(view)" :items="seedTracks" :start="visibleTracks.length" :active="sourcePlayback && !cached && !audioBusy"
-          :revision="searchRevision" :can-add="canAddToPlaylist"
+          :revision="searchRevision" :can-add="canAddToPlaylist" show-details @open="$emit('openCatalog', $event)"
           @resolved="(id, recording) => resolvedSeed.set(id, recording)"
           @play="recording => $emit('playContext', [{ kind: 'catalog', recording }], 0)"
           @like="$emit('toggleLike', $event)" @download="recording => { if (!downloadedIds?.has(recording.id)) $emit('download', recording) }" @playlist="$emit('addToPlaylist', $event)"
@@ -391,7 +401,7 @@ const filters = [
       v-if="(cursor && !['release', 'liked'].includes(view.kind)) || (error && error !== 'catalogInvalidQuery')"
       id="catalog-more"
       variant="ghost"
-      :disabled="loading"
+      :disabled="loading || refreshing"
       @click="$emit('more')"
     >
       {{ t(error ? 'authRetry' : 'catalogMore') }}
