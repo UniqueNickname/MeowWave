@@ -43,6 +43,7 @@ pub(crate) enum AuthFailure {
     LastAdminProtected,
     CredentialsIssued,
     RateLimited(u64),
+    DatabaseSnapshotBusy,
     Unavailable,
 }
 
@@ -50,6 +51,9 @@ impl From<sqlx::Error> for AuthFailure {
     fn from(error: sqlx::Error) -> Self {
         // Do not log request payloads, query parameters or credentials.
         if let sqlx::Error::Database(database) = &error {
+            if matches!(database.code().as_deref(), Some("5" | "517")) {
+                return Self::DatabaseSnapshotBusy;
+            }
             eprintln!("Database operation failed: code={:?}", database.code());
         } else {
             eprintln!("Database operation failed: {error}");
@@ -130,7 +134,7 @@ impl IntoResponse for AuthFailure {
                 "RATE_LIMIT_EXCEEDED",
                 Some(delay),
             ),
-            Self::Unavailable => (
+            Self::Unavailable | Self::DatabaseSnapshotBusy => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "SERVICE_UNAVAILABLE",
                 Some(1),

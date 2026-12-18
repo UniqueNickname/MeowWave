@@ -93,3 +93,110 @@ async fn concurrent_claim_and_restart_leave_a_single_live_fence() {
         .await
         .unwrap());
 }
+
+#[tokio::test]
+async fn one_active_lease_manual_priority_and_aged_automatic_work() {
+    use crate::scheduler::queue;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("budget.sqlite");
+    let db = crate::open_database(&path).await.unwrap();
+    add_user(&db, "alice").await;
+    for kind in [
+        "daily_mix",
+        "weekly_releases",
+        "thematic",
+        "radio_recording",
+        "radio_artist",
+    ] {
+        add_job(&db, kind, "alice", "test").await;
+    }
+    sqlx::query("UPDATE jobs SET next_attempt_at=0,manual_priority=(kind<>'daily_mix')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (a, b) = tokio::join!(queue::claim(&db, 100), queue::claim(&db, 100));
+    let claims = [a.unwrap(), b.unwrap()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    assert_eq!(claims.len(), 1);
+    assert!(claims[0].manual_priority);
+    let first_id = claims[0].id.clone();
+    db.close().await;
+
+    let db = crate::open_database(&path).await.unwrap();
+    assert!(queue::claim(&db, 90_099).await.unwrap().is_none());
+    let restarted = queue::claim(&db, 90_100).await.unwrap().unwrap();
+    assert_eq!(restarted.id, first_id);
+    assert_eq!(restarted.fence, 2);
+    let mut tx = db.begin().await.unwrap();
+    assert!(!queue::owns_lease(&mut tx, &claims[0], 90_100)
+        .await
+        .unwrap());
+    sqlx::query("UPDATE recommendation_dispatch SET pause_ms=7000")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    queue::complete(&mut tx, &restarted, 90_101).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(queue::claim(&db, 97_100).await.unwrap().is_none());
+    let manual = queue::claim(&db, 97_101).await.unwrap().unwrap();
+    assert!(manual.manual_priority);
+    let mut tx = db.begin().await.unwrap();
+    queue::complete(&mut tx, &manual, 97_102).await.unwrap();
+    tx.commit().await.unwrap();
+    let automatic = queue::claim(&db, 104_102).await.unwrap().unwrap();
+    assert_eq!(automatic.kind, "daily_mix");
+}
+
+#[tokio::test]
+async fn completion_atomically_requeues_the_pending_generation_without_losing_the_fence() {
+    use crate::scheduler::queue;
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&directory.path().join("rerun.sqlite"))
+        .await
+        .unwrap();
+    add_user(&db, "alice").await;
+    add_job(&db, "daily_mix", "alice", "today").await;
+    let job = queue::claim(&db, 100).await.unwrap().unwrap();
+    sqlx::query("UPDATE jobs SET pending_rerun=1 WHERE id=?")
+        .bind(&job.id)
+        .execute(&db)
+        .await
+        .unwrap();
+    let mut tx = db.begin().await.unwrap();
+    assert!(queue::owns_lease(&mut tx, &job, 101).await.unwrap());
+    queue::complete(&mut tx, &job, 101).await.unwrap();
+    tx.commit().await.unwrap();
+    let pending = queue::claim(&db, 101).await.unwrap().unwrap();
+    assert_eq!(pending.id, job.id);
+    assert_eq!(pending.generation_revision, job.generation_revision + 1);
+    assert_eq!(pending.fence, job.fence + 1);
+    assert!(pending.manual_priority);
+}
+
+#[tokio::test]
+async fn opt_in_two_does_not_duplicate_a_scope_or_allow_a_third_lease() {
+    use crate::scheduler::queue;
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&directory.path().join("budget2.sqlite"))
+        .await
+        .unwrap();
+    for user in ["a", "b", "c"] {
+        add_user(&db, user).await;
+        add_job(&db, "daily_mix", user, "today").await;
+    }
+    sqlx::raw_sql(
+        "UPDATE recommendation_dispatch SET max_concurrent=2;
+         UPDATE jobs SET next_attempt_at=1;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    add_job(&db, "daily_mix", "a", "yesterday").await;
+    let first = queue::claim(&db, 100).await.unwrap().unwrap();
+    assert_eq!(first.scope, "a");
+    let second = queue::claim(&db, 100).await.unwrap().unwrap();
+    assert_ne!(first.scope, second.scope);
+    assert!(queue::claim(&db, 100).await.unwrap().is_none());
+}

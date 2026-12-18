@@ -10,7 +10,7 @@ use serde_json::json;
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use super::fixtures::{recording_id, seed_catalog, REC_EXPLICIT, REC_FRESH_ONE};
+use super::fixtures::{recording_id, seed_catalog, seed_likes, REC_EXPLICIT, REC_FRESH_ONE};
 use super::support::{call, login, setup, user_id};
 
 // Допущенная модель с фиксированной версией и размерностью.
@@ -62,6 +62,36 @@ pub(super) async fn seed_embedding(database: &SqlitePool, recording_id: &str, bl
     .unwrap();
 }
 
+async fn refresh_taste(router: &axum::Router, token: &str) {
+    let (status, body) = call(
+        router,
+        Method::GET,
+        "/v1/me/taste/profile",
+        Some(token),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["config_version"], "listening-v3");
+    assert!(body.get("models").is_none());
+}
+
+async fn add_reference(database: &SqlitePool, owner: &str, reference: &str) {
+    sqlx::query(
+        "INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust)
+         SELECT ?, model_id, version, dim, vector, checksum, provenance, created_at, trust
+         FROM embeddings WHERE recording_id = ? AND model_id = ?",
+    )
+    .bind(reference)
+    .bind(REC_FRESH_ONE)
+    .bind(MODEL_ID)
+    .execute(database)
+    .await
+    .unwrap();
+    seed_likes(database, owner, &[reference]).await;
+}
+
 #[tokio::test]
 async fn embedding_scoring_source_visible_with_vectors() {
     let directory = tempfile::tempdir().unwrap();
@@ -71,6 +101,9 @@ async fn embedding_scoring_source_visible_with_vectors() {
     let owner = user_id(&database, "Владелец").await;
     seed_catalog(&database, &owner, &device.to_string()).await;
     seed_embedding(&database, REC_FRESH_ONE, &vector_blob()).await;
+
+    add_reference(&database, &owner, REC_EXPLICIT).await;
+    refresh_taste(&router, &token).await;
 
     let body = json!({ "kind": "wave" });
     let key = Uuid::new_v4();
@@ -208,6 +241,21 @@ async fn version_separation_no_mixed_versions() {
     .await
     .unwrap();
 
+    add_reference(&database, &owner, REC_EXPLICIT).await;
+    let wrong_version = recording_id(40);
+    sqlx::query(
+        "INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust)
+         VALUES (?, '4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e91', 'clap-v2', 4, ?, ?, 'fixture', 0, 1)",
+    )
+    .bind(&wrong_version)
+    .bind(vector_blob())
+    .bind(checksum1)
+    .execute(&database)
+    .await
+    .unwrap();
+    seed_likes(&database, &owner, &[&wrong_version]).await;
+    refresh_taste(&router, &token).await;
+
     let body = json!({ "kind": "wave" });
     let key = Uuid::new_v4();
     let (status, batch) = call(
@@ -231,6 +279,11 @@ async fn version_separation_no_mixed_versions() {
     assert_eq!(scoring_source["kind"].as_str().unwrap(), "embedding");
     assert_eq!(scoring_source["model_id"].as_str().unwrap(), MODEL_ID);
     assert_eq!(scoring_source["version"].as_str().unwrap(), MODEL_VERSION);
+    let wrong = items
+        .iter()
+        .find(|item| item["recording_id"] == wrong_version)
+        .expect("familiar recording must be available through the ordinary pool");
+    assert_ne!(wrong["scoring_source"]["kind"], "embedding");
 }
 
 #[tokio::test]
@@ -256,6 +309,9 @@ async fn compatible_vectors_are_exposed_for_both_recordings() {
     .execute(&database)
     .await
     .unwrap();
+
+    seed_likes(&database, &owner, &[REC_EXPLICIT]).await;
+    refresh_taste(&router, &token).await;
 
     let body = json!({ "kind": "wave" });
     let key = Uuid::new_v4();
@@ -288,7 +344,10 @@ async fn unverified_embeddings_do_not_influence_recommendations() {
     let owner = user_id(&database, "Владелец").await;
     seed_catalog(&database, &owner, &device.to_string()).await;
     seed_embedding(&database, REC_FRESH_ONE, &vector_blob()).await;
-    sqlx::query("UPDATE embeddings SET trust = 0")
+    add_reference(&database, &owner, REC_EXPLICIT).await;
+    refresh_taste(&router, &token).await;
+    sqlx::query("UPDATE embeddings SET trust = 0 WHERE recording_id = ?")
+        .bind(REC_EXPLICIT)
         .execute(&database)
         .await
         .unwrap();
@@ -310,4 +369,33 @@ async fn unverified_embeddings_do_not_influence_recommendations() {
     assert!(items
         .iter()
         .all(|item| item["scoring_source"]["kind"] == "metadata"));
+}
+
+#[tokio::test]
+async fn a_single_trusted_vector_is_not_a_personal_direction() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    seed_embedding(&database, REC_FRESH_ONE, &vector_blob()).await;
+    refresh_taste(&router, &token).await;
+    let (status, batch) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({ "kind": "wave" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{batch}");
+    let current = batch["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["recording_id"] == REC_FRESH_ONE)
+        .unwrap();
+    assert_ne!(current["scoring_source"]["kind"], "embedding");
 }

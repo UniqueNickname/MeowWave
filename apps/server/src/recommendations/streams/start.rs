@@ -1,10 +1,11 @@
 use super::wave::wave_batch;
 use crate::auth::{idempotency_key, local_peer, now_ms, require_active, AuthFailure};
-use crate::recommendations::config::{RADIO_START, SESSION_TTL_MS, WAVE_INITIAL};
+use crate::recommendations::config::{SESSION_TTL_MS, WAVE_INITIAL};
 use crate::recommendations::issuances::record_issuances;
 use crate::recommendations::models::{SeedKind, StreamCreate, StreamKind};
-use crate::recommendations::radio::{open_station, radio_batch, RadioBatch};
-use crate::recommendations::responses::{batch_json, batch_state, response};
+use crate::recommendations::radio::{find_station, open_station, snapshot};
+use crate::recommendations::responses::{batch_json, batch_state, response, stream_json};
+use crate::recommendations::snapshot_retry::retry_snapshot;
 use crate::recommendations::streams::receipts::{find_stream_receipt, persist_batch};
 use crate::recommendations::Recommendations;
 use crate::recommendations::CONFIG_VERSION;
@@ -29,11 +30,23 @@ pub(crate) async fn start_stream(
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    retry_snapshot(|first| start_attempt(&state, &headers, &input, first)).await
+}
+
+async fn start_attempt(
+    state: &Recommendations,
+    headers: &HeaderMap,
+    input: &StreamCreate,
+    refresh_discovery: bool,
+) -> Result<Response, AuthFailure> {
     let seed = match (input.kind, input.seed_kind, input.seed_id) {
         (StreamKind::Radio, Some(kind), Some(id)) => Some((kind, id.to_string())),
         (StreamKind::Wave, None, None) => None,
         _ => return Err(AuthFailure::Validation),
     };
+    if seed.is_none() && input.refresh_radio.is_some() {
+        return Err(AuthFailure::Validation);
+    }
     let has_hint = input.seed_discovery_id.is_some() || input.seed_artist.is_some();
     if (has_hint && !matches!(seed, Some((SeedKind::Recording, _))))
         || input.seed_discovery_id.as_ref().is_some_and(|id| {
@@ -49,12 +62,12 @@ pub(crate) async fn start_stream(
     {
         return Err(AuthFailure::Validation);
     }
-    let request_id = idempotency_key(&headers)
+    let request_id = idempotency_key(headers)
         .ok_or(AuthFailure::Validation)?
         .to_string();
-    let digest = Sha256::digest(serde_json::to_vec(&input).map_err(|_| AuthFailure::Unavailable)?);
-    let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let mut account = require_active(&mut *transaction, &headers).await?;
+    let digest = Sha256::digest(serde_json::to_vec(input).map_err(|_| AuthFailure::Unavailable)?);
+    let mut transaction = state.database.begin().await?;
+    let mut account = require_active(&mut *transaction, headers).await?;
     if let Some(body) = find_stream_receipt(
         &mut transaction,
         &account,
@@ -67,152 +80,151 @@ pub(crate) async fn start_stream(
         transaction.commit().await?;
         return Ok(response(StatusCode::CREATED, body));
     }
-    if let Some((seed_kind, seed_id)) = &seed {
-        let recording = matches!(seed_kind, SeedKind::Recording);
-        let canonical = if recording {
-            crate::catalog::resolve_track(&mut transaction, seed_id)
+    let seed = match seed {
+        Some((SeedKind::Recording, id)) => Some((
+            SeedKind::Recording,
+            crate::catalog::resolve_track(&mut transaction, &id)
                 .await?
                 .ok_or(AuthFailure::TrackNotFound)?
                 .id
-                .to_string()
-        } else {
-            seed_id.clone()
-        };
-        // Do not hold SQLite's writer lock during external discovery. A provider
-        // outage must not prevent playback from the existing catalog.
-        transaction.commit().await?;
-        if !matches!(
-            tokio::time::timeout(
-                std::time::Duration::from_secs(8),
-                state.catalog.refresh_radio_discovery(
-                    &canonical,
-                    recording,
-                    input.seed_discovery_id.as_deref(),
-                    input.seed_artist.as_deref(),
-                    &account.user_id,
-                ),
-            )
-            .await,
-            Ok(Ok(()))
-        ) {
-            eprintln!("Radio discovery unavailable; using cached candidates");
+                .to_string(),
+        )),
+        Some((SeedKind::Artist, id)) => {
+            let exists: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM artists WHERE id=?)")
+                    .bind(&id)
+                    .fetch_one(&mut *transaction)
+                    .await?;
+            if !exists {
+                return Err(AuthFailure::ArtistNotFound);
+            }
+            Some((SeedKind::Artist, id))
         }
-        transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-        account = require_active(&mut *transaction, &headers).await?;
-        if let Some(body) = find_stream_receipt(
-            &mut transaction,
-            &account,
-            &request_id,
-            digest.as_slice(),
-            None,
-        )
-        .await?
-        {
+        None => None,
+    };
+    let refresh = input.refresh_radio.unwrap_or(false);
+    if let Some((seed_kind, seed_id)) = seed.as_ref().filter(|_| refresh_discovery) {
+        let previous =
+            existing_snapshot(&mut transaction, &account.user_id, *seed_kind, seed_id).await?;
+        if refresh || previous.is_none() {
+            // Retrieval uses existing, bounded metadata adapters only on a
+            // missing snapshot or explicit refresh. Never per played track.
             transaction.commit().await?;
-            return Ok(response(StatusCode::CREATED, body));
+            if !matches!(
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(8),
+                    state.catalog.refresh_radio_discovery(
+                        seed_id,
+                        matches!(seed_kind, SeedKind::Recording),
+                        input.seed_discovery_id.as_deref(),
+                        input.seed_artist.as_deref(),
+                        &account.user_id,
+                    ),
+                )
+                .await,
+                Ok(Ok(()))
+            ) {
+                eprintln!("Radio discovery unavailable; using cached candidates");
+            }
+            transaction = state.database.begin().await?;
+            account = require_active(&mut *transaction, headers).await?;
+            if let Some(body) = find_stream_receipt(
+                &mut transaction,
+                &account,
+                &request_id,
+                digest.as_slice(),
+                None,
+            )
+            .await?
+            {
+                transaction.commit().await?;
+                return Ok(response(StatusCode::CREATED, body));
+            }
         }
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let seen = HashSet::new();
-    let (station_id, items, wanted, kind) = match seed {
-        Some((seed_kind, seed_id)) => {
-            let seed_id = match seed_kind {
-                SeedKind::Artist => seed_id,
-                SeedKind::Recording => crate::catalog::resolve_track(&mut transaction, &seed_id)
-                    .await?
-                    .ok_or(AuthFailure::TrackNotFound)?
-                    .id
-                    .to_string(),
-            };
-            let station_id =
-                open_station(&mut transaction, &account, seed_kind, &seed_id, now).await?;
-            let items = radio_batch(
-                &mut transaction,
-                RadioBatch {
-                    user: &account.user_id,
-                    device: Some(&account.device_id),
-                    kind: seed_kind,
-                    seed: &seed_id,
-                    seen: &seen,
-                    opening: true,
-                    limit: RADIO_START,
-                    now,
-                },
-            )
-            .await?;
-            (Some(station_id), items, RADIO_START, "radio")
-        }
-        None => {
-            let items = wave_batch(&mut transaction, &account, WAVE_INITIAL, &seen, now).await?;
-            (None, items, WAVE_INITIAL, "wave")
-        }
-    };
-    record_issuances(
-        &mut transaction,
-        &account.user_id,
-        kind,
-        &items
-            .iter()
-            .map(|item| item.id.as_str())
-            .collect::<Vec<_>>(),
-        now,
-    )
-    .await?;
     let stream_id = Uuid::new_v4().to_string();
     let expires_at = now
         .checked_add(SESSION_TTL_MS)
         .ok_or(AuthFailure::Unavailable)?;
-    let issued: Vec<&str> = items.iter().map(|item| item.id.as_str()).collect();
+    let started = match seed {
+        Some((kind, id)) => {
+            build_radio(
+                &mut transaction,
+                &account,
+                kind,
+                &id,
+                refresh,
+                (&stream_id, expires_at, now),
+            )
+            .await?
+        }
+        None => {
+            let items = wave_batch(
+                &mut transaction,
+                &account,
+                WAVE_INITIAL,
+                &HashSet::new(),
+                now,
+            )
+            .await?;
+            let evidence = crate::recommendations::generation::stream_evidence(
+                &mut transaction,
+                &account.user_id,
+                &items,
+            )
+            .await?;
+            let body = batch_json(
+                &mut transaction,
+                &stream_id,
+                1,
+                batch_state(items.len(), WAVE_INITIAL),
+                expires_at,
+                &items,
+            )
+            .await?;
+            Started {
+                kind: "wave",
+                body,
+                evidence,
+                station: None,
+                snapshot: None,
+            }
+        }
+    };
+    let issued: Vec<_> = started.body["items"]
+        .as_array()
+        .ok_or(AuthFailure::Unavailable)?
+        .iter()
+        .filter_map(|item| item["recording_id"].as_str())
+        .collect();
+    record_issuances(
+        &mut transaction,
+        &account.user_id,
+        started.kind,
+        &issued,
+        now,
+    )
+    .await?;
     sqlx::query(
         "INSERT INTO recommendation_streams
-           (id, user_id, device_id, station_id, kind, config_version, revision, issued, last_activity_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
+           (id,user_id,device_id,station_id,kind,config_version,revision,issued,last_activity_at,
+            expires_at,radio_snapshot_revision)
+         VALUES (?,?,?,?,?,?,1,?,?,?,?)",
     )
     .bind(&stream_id)
     .bind(&account.user_id)
     .bind(&account.device_id)
-    .bind(&station_id)
-    .bind(kind)
+    .bind(&started.station)
+    .bind(started.kind)
     .bind(CONFIG_VERSION)
     .bind(serde_json::to_string(&issued).map_err(|_| AuthFailure::Unavailable)?)
     .bind(now)
     .bind(expires_at)
+    .bind(started.snapshot)
     .execute(&mut *transaction)
     .await?;
-    if let Some(station_id) = &station_id {
-        // Карусель станции — снимок выбранных при запуске записей.
-        sqlx::query("DELETE FROM radio_station_items WHERE station_id = ?")
-            .bind(station_id)
-            .execute(&mut *transaction)
-            .await?;
-        for (position, item) in items.iter().enumerate() {
-            sqlx::query(
-                "INSERT INTO radio_station_items (station_id, position, recording_id) VALUES (?, ?, ?)",
-            )
-            .bind(station_id)
-            .bind(i64::try_from(position).map_err(|_| AuthFailure::Unavailable)?)
-            .bind(&item.id)
-            .execute(&mut *transaction)
-            .await?;
-        }
-        sqlx::query("UPDATE radio_stations SET carousel_updated_at = ? WHERE id = ?")
-            .bind(now)
-            .bind(station_id)
-            .execute(&mut *transaction)
-            .await?;
-    }
-    let mut body = batch_json(
-        &mut transaction,
-        &stream_id,
-        1,
-        batch_state(items.len(), wanted),
-        expires_at,
-        &items,
-    )
-    .await?;
-    if let Some(station_id) = station_id {
-        body["station_id"] = serde_json::json!(station_id);
-    }
+    let Started { body, evidence, .. } = started;
     persist_batch(
         &mut transaction,
         &account,
@@ -221,9 +233,75 @@ pub(crate) async fn start_stream(
         &stream_id,
         1,
         &body,
+        &evidence,
         now,
     )
     .await?;
     transaction.commit().await?;
     Ok(response(StatusCode::CREATED, body))
+}
+
+struct Started {
+    kind: &'static str,
+    body: serde_json::Value,
+    evidence: serde_json::Value,
+    station: Option<String>,
+    snapshot: Option<i64>,
+}
+
+async fn existing_snapshot(
+    db: &mut sqlx::SqliteConnection,
+    user: &str,
+    kind: SeedKind,
+    id: &str,
+) -> Result<Option<snapshot::Snapshot>, AuthFailure> {
+    match find_station(db, user, kind, id).await? {
+        Some(station) => snapshot::latest(db, &station).await,
+        None => Ok(None),
+    }
+}
+
+async fn build_radio(
+    db: &mut sqlx::SqliteConnection,
+    account: &crate::auth::ActiveAccount,
+    kind: SeedKind,
+    id: &str,
+    refresh: bool,
+    times: (&str, i64, i64),
+) -> Result<Started, AuthFailure> {
+    let (stream, expires_at, now) = times;
+    let previous = existing_snapshot(db, &account.user_id, kind, id).await?;
+    let selected = if refresh || previous.is_none() {
+        let (proposed, _) = snapshot::prepare(db, &account.user_id, kind, id, now, true).await?;
+        snapshot::retain_previous(previous, proposed)
+    } else {
+        previous.ok_or(AuthFailure::Unavailable)?
+    };
+    // All candidate retrieval and scoring precede the first station write.
+    let station = open_station(db, account, kind, id, now).await?;
+    let selected = if selected.revision == 0 {
+        selected.publish(db, &station, now).await?
+    } else {
+        selected
+    };
+    let items = selected.rendered(db).await?;
+    let wanted = usize::try_from(selected.target_size).map_err(|_| AuthFailure::Unavailable)?;
+    let mut body = stream_json(
+        stream,
+        1,
+        batch_state(items.len(), wanted),
+        expires_at,
+        items,
+    )?;
+    body["station_id"] = serde_json::json!(station);
+    body["snapshot_revision"] = serde_json::json!(selected.revision);
+    body["target_size"] = serde_json::json!(selected.target_size);
+    body["snapshot_updated_at"] = serde_json::json!(crate::auth::iso_time(selected.generated_at)?);
+    Ok(Started {
+        kind: "radio",
+        body,
+        evidence: selected.evidence()?,
+        station: Some(station),
+        snapshot: Some(selected.revision),
+    })
 }

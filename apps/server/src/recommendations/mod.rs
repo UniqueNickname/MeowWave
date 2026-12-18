@@ -15,6 +15,7 @@ use sqlx::SqlitePool;
 
 mod collections;
 mod config;
+mod generation;
 mod issuances;
 mod models;
 mod pagination;
@@ -23,11 +24,12 @@ mod radio;
 mod responses;
 mod selection;
 mod slots;
+mod snapshot_retry;
 mod streams;
 
 pub(crate) use pipeline::{Candidate, CONFIG_VERSION};
 
-use collections::{list_collection_items, list_collections, save_collection};
+use collections::{list_collection_items, list_collections, save_collection, save_radio};
 use radio::list_radios;
 use streams::{next_batch, start_stream};
 
@@ -35,7 +37,9 @@ use streams::{next_batch, start_stream};
 pub(crate) use collections::ensure_runs;
 pub(crate) use collections::{ensure_scheduled_runs, read_collection_metadata};
 pub(crate) use models::CollectionKind;
+#[cfg(test)]
 pub(crate) use radio::refresh_radio_seeds;
+pub(crate) use radio::refresh_scheduled_radio_seeds;
 pub(crate) use slots::current_slots;
 
 struct Recommendations {
@@ -62,6 +66,10 @@ pub(crate) fn router(
             post(save_collection),
         )
         .route("/v1/me/recommendations/radios", get(list_radios))
+        .route(
+            "/v1/me/recommendations/radios/{station_id}/snapshots/{revision}/playlist",
+            post(save_radio),
+        )
         .route("/v1/me/recommendations/streams", post(start_stream))
         .route(
             "/v1/me/recommendations/streams/{stream_id}/next",

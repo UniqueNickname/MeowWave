@@ -1122,6 +1122,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations/radios/{station_id}/snapshots/{revision}/playlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Сохранить ревизию радиостанции как личный плейлист */
+        post: operations["saveRadioPlaylist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/recommendations/radios": {
         parameters: {
             query?: never;
@@ -3158,6 +3175,8 @@ export interface components {
             seed_id?: string;
             seed_discovery_id?: string;
             seed_artist?: string;
+            /** @description Build a new revision of the owner’s station; unavailable for wave. */
+            refresh_radio?: boolean;
         };
         AnalysisModel: {
             id: string;
@@ -3184,6 +3203,14 @@ export interface components {
             id: string;
             /** Format: uuid */
             station_id?: string;
+            /** @description Radio only. The initial response contains the complete fixed queue. */
+            snapshot_revision?: number;
+            /**
+             * Format: date-time
+             * @description Publication time of the pinned station revision.
+             */
+            snapshot_updated_at?: string;
+            target_size?: number;
             revision: number;
             /** @enum {string} */
             state: "ready" | "partial" | "exhausted";
@@ -6021,6 +6048,44 @@ export interface operations {
             };
             path: {
                 collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Создано */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    saveRadioPlaylist: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                station_id: string;
+                revision: number;
             };
             cookie?: never;
         };

@@ -102,6 +102,8 @@ pub(crate) struct StreamCreate {
     pub(crate) seed_discovery_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) seed_artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) refresh_radio: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize)]

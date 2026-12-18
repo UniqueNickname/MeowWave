@@ -283,3 +283,49 @@ async fn occupied_snapshot_readers_keep_canonical_search_working() {
         .unwrap();
     assert_eq!(count, 1);
 }
+
+#[tokio::test]
+async fn snapshot_artist_search_keeps_the_provider_identity_and_does_not_switch_discographies() {
+    let root = tempfile::tempdir().unwrap();
+    fixture(root.path(), 'd').await;
+    let db = crate::open_database(&root.path().join("main.sqlite"))
+        .await
+        .unwrap();
+    let (router, mut catalog) =
+        super::super::super::router(db.clone(), XChaCha20Poly1305::new(&[1; 32].into()));
+    drop(router);
+    Arc::get_mut(&mut catalog).unwrap().local_identity =
+        super::super::super::local_identity::Runtime::for_snapshot_test(root.path().to_owned());
+    let canonical = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO artists(id,name,sort_key,created_at) VALUES (?,'東京奏者','東京奏者',0)",
+    )
+    .bind(&canonical)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO discovery_artist_identities(discovery_id,artist_id) VALUES ('123',?)")
+        .bind(&canonical)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO local_catalog_artist_ids VALUES ('spotify',?,?)")
+        .bind(REF_ARTIST)
+        .bind(&canonical)
+        .execute(&db)
+        .await
+        .unwrap();
+
+    for query in ["東京奏者", REF_ARTIST] {
+        let found = read(&catalog, query, Some(SearchKind::Artist), 10, None)
+            .await
+            .unwrap();
+        assert!(
+            matches!(found.items.first(), Some(SearchItem::CatalogOnly { entry })
+            if entry.entity=="artist" && entry.external_id==REF_ARTIST)
+        );
+        if query == REF_ARTIST {
+            assert_eq!(found.items.len(), 1);
+        }
+    }
+}
