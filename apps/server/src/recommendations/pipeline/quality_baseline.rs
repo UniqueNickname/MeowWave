@@ -9,7 +9,8 @@ use std::{
 use serde_json::json;
 use sqlx::Connection;
 
-use super::{apply, nearest, profiles, Candidate, ScoringSource, SqliteConnection};
+use super::vector_search::exact;
+use super::{apply, profiles, Candidate, Nearest, ScoringSource, SqliteConnection};
 use crate::recommendations::{
     models::SeedKind,
     pipeline::{
@@ -33,6 +34,8 @@ async fn fixture(direction: usize) -> SqliteConnection {
          CREATE TABLE embedding_models (id TEXT, version TEXT, dim INTEGER, status TEXT, updated_at INTEGER);
          CREATE TABLE embeddings (recording_id TEXT, model_id TEXT, version TEXT, dim INTEGER,
                                   vector BLOB, trust INTEGER, PRIMARY KEY(recording_id,model_id,version));
+         CREATE TABLE recommendation_credits (recording_id TEXT, artist_id TEXT, role TEXT);
+         CREATE TABLE disliked_artists (user_id TEXT, artist_id TEXT);
          CREATE INDEX embedding_space ON embeddings(model_id,version,dim,trust,recording_id);
          INSERT INTO embedding_models VALUES ('baseline','v1',4,'allowed',1);
          WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<2050)
@@ -213,7 +216,13 @@ async fn quality_baseline_uses_compatible_vectors_and_measures_fallback() {
         let mut fallback_times = Vec::new();
         for iteration in 0..REPEATS {
             let start = Instant::now();
-            let ids = nearest(&mut db, &reference[0], &exclude).await.unwrap();
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+            let Nearest::Complete(ids) = exact(&mut db, &reference[0], &exclude, None, deadline)
+                .await
+                .unwrap()
+            else {
+                panic!("synthetic benchmark must finish the complete scan");
+            };
             let mut pool = ids.iter().cloned().map(candidate).collect::<Vec<_>>();
             apply(&mut db, &mut pool, &reference).await.unwrap();
             let issued = rank(pool.clone());
@@ -235,7 +244,10 @@ async fn quality_baseline_uses_compatible_vectors_and_measures_fallback() {
                 ] {
                     assert!(!ids.iter().any(|id| id == bad));
                 }
-                assert!(EARLY.iter().all(|want| ids.iter().any(|id| id == want)));
+                assert!(EARLY
+                    .iter()
+                    .chain(&LATE)
+                    .all(|want| ids.iter().any(|id| id == want)));
                 assert!(pool.iter().all(|c| c.embedding_cosine.is_some()));
                 assert!(fallback.iter().all(|c| c.embedding_cosine.is_none()));
                 assert_eq!(issued.len(), TARGET);

@@ -19,7 +19,7 @@ pub(super) async fn wave_batch(
     now: i64,
 ) -> Result<Vec<Candidate>, AuthFailure> {
     let user = &account.user_id;
-    let pool = pipeline::build_pool(db, user, Some(&account.device_id), now).await?;
+    let pool = pipeline::build_pool(db, user, Some(&account.device_id), now, seen).await?;
     let cooldown = pipeline::recent_issuances(db, user, "wave", WAVE_COOLDOWN_DAYS, now).await?;
     let relaxed =
         pipeline::recent_issuances(db, user, "wave", WAVE_COOLDOWN_RELAX_DAYS, now).await?;

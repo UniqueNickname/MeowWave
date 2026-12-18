@@ -26,6 +26,11 @@ pub(crate) async fn radio_batch(
     db: &mut SqliteConnection,
     request: RadioBatch<'_>,
 ) -> Result<Vec<Candidate>, AuthFailure> {
+    let history = if request.seen.is_empty() {
+        HashSet::new()
+    } else {
+        canonical_history(db, request.seen).await?
+    };
     let pool = pipeline::build_radio_pool(
         db,
         request.user,
@@ -33,13 +38,9 @@ pub(crate) async fn radio_batch(
         request.now,
         request.kind,
         request.seed,
+        &history,
     )
     .await?;
-    let history = if request.seen.is_empty() {
-        HashSet::new()
-    } else {
-        canonical_history(db, request.seen).await?
-    };
     let candidates: Vec<_> = pool
         .candidates
         .iter()

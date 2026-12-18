@@ -46,7 +46,12 @@ pub(super) async fn enqueue(
 }
 
 pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error> {
-    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+    // Delay the writer lock until publication, not throughout vector retrieval.
+    let mut transaction = if job.kind == "radio_seeds" {
+        database.begin_with("BEGIN IMMEDIATE").await?
+    } else {
+        database.begin().await?
+    };
     let now = clock()?;
     let owns_lease = queue::owns_lease(&mut transaction, job, now).await?;
     if !owns_lease {
@@ -91,6 +96,10 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
     crate::recommendations::ensure_scheduled_runs(&mut transaction, &account, kind, now)
         .await
         .map_err(|_| sqlx::Error::Protocol("Snapshot publish failed".into()))?;
-    queue::complete(&mut transaction, job, now).await?;
+    let completed_at = clock()?;
+    if !queue::owns_lease(&mut transaction, job, completed_at).await? {
+        return transaction.rollback().await;
+    }
+    queue::complete(&mut transaction, job, completed_at).await?;
     transaction.commit().await
 }
