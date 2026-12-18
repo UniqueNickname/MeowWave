@@ -339,3 +339,6 @@ async fn recommendation_settings_validate_version_persist_and_reset_without_queu
         .fetch_one(&reopened).await.unwrap();
     assert_eq!(audit, 2);
 }
+
+#[path = "admin_jobs/recommendation_manual.rs"]
+mod recommendation_manual;

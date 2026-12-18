@@ -21,6 +21,9 @@ for (const variant of [
       })
       let config = make()
       let reads = 0
+      let jobStatus: 'queued' | 'cancelled' | undefined
+      let jobRequests = 0
+      Reflect.set(window, 'getRecJobRequests', () => jobRequests)
       let version = 1
       const account = { id: 'fixture-user', username: 'Listener', role, status: 'active', version: 1 }
       Reflect.set(window, 'getRecAdminReads', () => reads)
@@ -36,6 +39,16 @@ for (const variant of [
               server_timezone: 'Asia/Omsk', server_time: '05:00',
               timing: { daily_mix: { next_due: '2026-12-19T23:00:00Z', last_success: '2026-12-18T23:00:00Z' } },
             }
+          }
+          if (name === 'recommendation_admin_jobs') {
+            const action = args?.action as { operation: string; change?: { target: string; confirm_bulk?: boolean } }
+            if (action.operation === 'enqueue' && action.change?.target === 'all_periodic' && action.change.confirm_bulk) {
+              jobRequests++
+              jobStatus = 'queued'
+            }
+            if (action.operation === 'cancel') jobStatus = 'cancelled'
+            return { items: jobStatus ? [{ id: '00000000-0000-4000-8000-000000000042', kind: 'daily_mix',
+              slot: '2026-12-19', revision: 2, status: jobStatus, enqueued_at: '2026-12-19T00:10:00Z' }] : [] }
           }
           if (name === 'recommendation_admin_save') {
             const change = args?.change as { action: string; version: number; config: ReturnType<typeof make> }
@@ -119,6 +132,21 @@ for (const variant of [
     await dialog.getByRole('button', { name: variant.cancel }).click()
     await expect(field).toHaveValue('2')
     await expect(panel.getByText(/Embeat|Catalog and embeddings|Каталог и эмбеддинги/)).toHaveCount(0)
+    const ru = variant.locale === 'ru'
+    const manual = panel.getByRole('region', { name: ru ? 'Ручная пересборка' : 'Manual generation' })
+    await manual.locator('#rec-manual-target').click()
+    await page.getByRole('option', { name: ru ? 'Все периодические подборки' : 'All scheduled collections' }).click()
+    const queue = ru ? 'Запустить пересборку' : 'Queue rebuild'
+    await manual.getByRole('button', { name: queue }).click()
+    const confirmation = page.getByRole('dialog', { name: ru ? 'Подтвердите массовую пересборку' : 'Confirm bulk rebuild' })
+    expect(await page.evaluate(() => Reflect.get(window, 'getRecJobRequests')())).toBe(0)
+    await confirmation.getByRole('button', { name: queue }).click()
+    await expect(confirmation).toBeHidden()
+    await expect(manual.getByText(ru ? /В очереди/ : /Queued/).first()).toBeVisible()
+    expect(await page.evaluate(() => Reflect.get(window, 'getRecJobRequests')())).toBe(1)
+    await manual.screenshot({ path: info.outputPath(`manual-generation-${variant.locale}.png`) })
+    await manual.getByRole('button', { name: ru ? 'Отменить задачу' : 'Cancel job' }).click()
+    await expect(manual.getByText(ru ? /Отменена/ : /Cancelled/)).toBeVisible()
     await dailyCard.screenshot({ path: info.outputPath(`recommendation-card-${variant.locale}.png`) })
     await zone.scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath(`recommendation-settings-${variant.locale}.png`) })

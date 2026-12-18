@@ -106,7 +106,30 @@ async fn complete_current(
         }
         return close.commit().await;
     }
+    let produced = if job.manual_priority
+        && matches!(
+            job.kind.as_str(),
+            "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten"
+        ) {
+        sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM recommendation_runs WHERE user_id=? AND kind=?
+                AND slot=? AND generation_revision=? AND state IN ('ready','partial'))",
+        )
+        .bind(&job.scope)
+        .bind(&job.kind)
+        .bind(&job.slot)
+        .bind(job.generation_revision)
+        .fetch_one(&mut *transaction)
+        .await?
+    } else {
+        true
+    };
     queue::complete(&mut transaction, job, completed_at).await?;
+    if !produced {
+        sqlx::query("UPDATE jobs SET status='failed',error_code='RECOMMENDATION_NO_NEW_SNAPSHOT',succeeded_at=NULL
+                     WHERE id=? AND fence=? AND status='succeeded'")
+            .bind(&job.id).bind(job.fence).execute(&mut *transaction).await?;
+    }
     transaction.commit().await
 }
 

@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { readRecommendationSettings, requiresProfileRefresh, saveRecommendationSettings } from '../../../shared/platform'
 import { UiButton, UiDisclosure, UiField, UiModal, UiPanel, UiSwitch } from '../../../shared/ui'
 import { changeFromDraft, radioGenerationKeys, ruleGenerationKeys, toDraft } from '../model/form'
+import RecommendationManualJobs from './RecommendationManualJobs.vue'
 import RecommendationPolicyFields from './RecommendationPolicyFields.vue'
 import RecommendationScheduleCard from './RecommendationScheduleCard.vue'
 
@@ -190,6 +191,7 @@ async function submit(change: RecommendationSettingsChange | undefined) {
           </div>
         </UiDisclosure>
       </form>
+      <RecommendationManualJobs />
       <UiModal v-if="confirmReset" :aria-label="t('recAdmin.reset')" @close="confirmReset = false">
         <h2>{{ t('recAdmin.reset') }}</h2>
         <p>{{ t('recAdmin.resetBody') }}</p>

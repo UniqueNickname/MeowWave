@@ -54,6 +54,7 @@ async fn coalesce(
          WHERE kind=?1 AND (slot<>?2 OR (NOT ?4 AND manual_priority=0))
            AND id IN (SELECT id FROM jobs WHERE kind=?1
              AND (slot<>?2 OR (NOT ?4 AND manual_priority=0))
+             AND cancellation_requested_at IS NULL
              AND (status IN ('queued','retry') OR (status='running' AND lease_until<=?3))
              ORDER BY next_attempt_at,id LIMIT 128)",
     )
@@ -153,7 +154,9 @@ async fn batch(
             super::recommendations::process_at(database, &job, now),
         )
         .await;
-        if !matches!(result, Ok(Ok(()))) {
+        if !queue::finish_cancellation(database, &job, now()?).await?
+            && !matches!(result, Ok(Ok(())))
+        {
             queue::retry(database, &job, now()?, queue::SNAPSHOT_ERROR).await?;
         }
     }

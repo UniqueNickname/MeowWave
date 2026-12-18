@@ -77,6 +77,7 @@ export type NativeCommand =
   | 'probe_music_source_settings'
   | 'publish_external_recording'
   | 'queue_discovery_like'
+  | 'recommendation_admin_jobs'
   | 'recommendation_admin_read'
   | 'recommendation_admin_save'
   | 'recommendation_cached'
