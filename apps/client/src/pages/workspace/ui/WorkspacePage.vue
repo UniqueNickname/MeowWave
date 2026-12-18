@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { ContextItem, PlaybackTrack } from '../../../entities/playback-queue'
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogDestination, CatalogTrack, DiscoveryDestination, Playlist } from '../../../shared/platform'
@@ -14,13 +14,14 @@ import { provideDiscoveryCredits, providePlaybackLikes, usePlaybackQueue } from 
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { CollectionTrackActions, DownloadsPanel, provideDownloadInventory, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
+import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome, useRadioPreview } from '../../../features/recommendations'
 import { collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer, PlaybackSession } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
+import { prepareRadioRecording } from '../model/radioRecording'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
 import { useWorkspaceLibrary } from '../model/useWorkspaceLibrary'
@@ -107,7 +108,19 @@ const {
 watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
   updateCollectionSubtitle('')
 }, { immediate: true, flush: 'sync' })
-const radioStation = computed(() => !radioRoute.value || (player.value?.radioView.seedKind === radioRoute.value.kind && player.value?.radioView.seedId === radioRoute.value.id) ? player.value?.radioView : undefined)
+const radioPreview = useRadioPreview()
+const previewForRoute = computed(() => {
+  const preview = radioPreview.view.value
+  return route.name === 'radio-preparing' || (radioRoute.value && radioRoute.value.kind === preview?.seedKind && radioRoute.value.id === preview.seedId) ? preview : undefined
+})
+const playingStation = computed(() => !radioRoute.value || (player.value?.radioView.seedKind === radioRoute.value.kind && player.value.radioView.seedId === radioRoute.value.id) ? player.value?.radioView : undefined)
+const radioStation = computed(() => route.name === 'radio-preparing' ? previewForRoute.value : playingStation.value ?? previewForRoute.value)
+const previewVisible = computed(() => !!previewForRoute.value && radioStation.value === previewForRoute.value)
+watch([() => route.name, () => radioPreview.view.value?.seedId], ([name, id]) => {
+  if (name === 'radio-preparing' && id) {
+    void router.replace({ name: 'radio-seed', params: { kind: 'recording', id }, query: { title: radioPreview.view.value?.title } })
+  }
+})
 const playlistPickerModal = ref<InstanceType<typeof UiModal>>()
 const playlistCards = computed(() => playlistChoices.value.map(playlist => ({
   id: playlist.id,
@@ -164,7 +177,17 @@ function startRadio(kind: RadioLaunchSeed, id: string, title?: string, navigate 
   rightPanel.value = null
   closePlaylistPicker()
   if (navigate) void router.push({ name: 'radio-seed', params: { kind, id }, query: { title } })
-  void player.value.startRadio(kind, id, title)
+  if (navigate) void radioPreview.open(kind, id, title)
+  else void player.value.startRadio(kind, id, title)
+  if (navigate) void nextTick(() => mainScroll.value?.querySelector<HTMLElement>('#workspace-heading')?.focus({ preventScroll: true }))
+}
+
+function startWave(navigate = true) {
+  if (!localPlayer.value || !player.value || account.network_reauth_required) return
+  rightPanel.value = null
+  closePlaylistPicker()
+  if (navigate) void router.push({ name: 'wave' })
+  void player.value.startWave(t('recommendationWave'))
   if (navigate) void nextTick(() => mainScroll.value?.querySelector<HTMLElement>('#workspace-heading')?.focus({ preventScroll: true }))
 }
 
@@ -194,10 +217,38 @@ function openManualDownload(track: PlaybackTrack) {
   manualTrack.value = track
 }
 
-function startTrackRadio(id: string) {
+function startTrackRadio(seed: string | PlaybackTrack) {
   const title = trackMenu.target.value?.title
   trackMenu.close()
-  startRadio('recording', id, title)
+  if (typeof seed === 'string' || seed.kind === 'catalog') {
+    startRadio('recording', typeof seed === 'string' ? seed : seed.recording.id, title)
+    return
+  }
+  if (!localPlayer.value || !player.value) return
+  rightPanel.value = null
+  closePlaylistPicker()
+  void router.push({ name: 'radio-preparing', query: { title } })
+  void radioPreview.open('recording', '', title, prepareRadioRecording(seed))
+  void nextTick(() => mainScroll.value?.querySelector<HTMLElement>('#workspace-heading')?.focus({ preventScroll: true }))
+}
+
+function playRadioSnapshot(shuffled: boolean, offline: boolean, item?: ContextItem) {
+  if (!player.value || player.value.busy) return
+  const available = offline ? inventory.downloadedIds.value : undefined
+  if (!previewVisible.value) {
+    if (item) void player.value.toggleContextItem(item)
+    else void player.value.replayRadio(shuffled, available)
+    return
+  }
+  const { kind, id, title } = radioRoute.value ?? {}
+  const batch = radioPreview.batch.value
+  const index = item ? previewForRoute.value?.snapshot?.rows.findIndex(row => row.id === item.id) : undefined
+  if (kind && id && batch && index !== -1) void player.value.startRadio(kind, id, title, undefined, undefined, { batch, index, shuffled, available })
+}
+
+function retryRadio() {
+  if (previewVisible.value) radioPreview.retry()
+  else player.value?.retryRadio()
 }
 
 async function lessLikeThis(id: string) {
@@ -250,7 +301,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined" :playlist-artwork="libraryPlaylistArtwork"
         :selected-liked="section === 'catalog' && !selectedPlaylist && view.kind === 'liked'"
         :selected-album-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release')) ? view.id : undefined"
-        :selected-artist-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')) ? view.id : undefined"
+        :selected-artist-id="section === 'catalog' && !selectedPlaylist
+          ? view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist') ? view.id
+            : view.kind === 'local_entity' ? view.linkedArtist?.id : undefined : undefined"
         @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
       />
     </template>
@@ -277,9 +330,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
         :downloaded="inventory.downloadedIds.value" :active-recording="player?.activeRecordingId" :playing="player?.playing"
         :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
-        @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openView" @radio="startRadio"
+        @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openView" @radio="startRadio" @wave="startWave()"
         @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
-        @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-themes="router.push({ name: 'thematic-list' })" @all-radio="router.push({ name: 'radio-list' })"
+        @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-radio="router.push({ name: 'radio-list' })"
       >
         <template #library>
           <HomePlaylistShelf
@@ -331,15 +384,26 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value"
       @open="openView" @playlist="openPlaylist" @radio="startRadio" @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
     />
-    <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && !hasActiveRadioView(radioStation))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" @open="startRadio" />
+    <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && (!hasActiveRadioView(radioStation) || radioStation?.seedKind === 'wave'))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" :offline-enabled="localPlayer" @open="startRadio" />
     <RadioPage
-      v-else-if="section === 'radio'" :station="radioStation"
-      :requested-title="radioRoute?.title" :can-start="Boolean(radioRoute && localPlayer && !account.network_reauth_required)"
-      :downloads="inventory.downloadItems.value"
+      v-else-if="section === 'radio'" :station="route.name === 'wave' ? (radioStation?.seedKind === 'wave' ? radioStation : undefined) : radioStation" :wave="route.name === 'wave'"
+      :requested-title="route.name === 'wave' ? t('recommendationWave') : radioRoute?.title ?? (route.name === 'radio-preparing' && typeof route.query.title === 'string' ? route.query.title : undefined)" :can-start="(route.name === 'wave' && localPlayer && !account.network_reauth_required) || Boolean(radioRoute && localPlayer && (!account.network_reauth_required || radioRoute.kind !== 'discovery_artist'))"
+      :downloads="inventory.downloadItems.value" :downloaded="inventory.downloadedIds.value" :pending="pendingDownloadIds"
+      :prioritize-downloads="usePriorityDownloadRows"
+      :profile="JSON.stringify([session.serverUrl.value, account.id])" :offline="account.network_reauth_required"
       :playing="player?.playing"
-      :waiting="Boolean(player?.busy || player?.phase)" @start="radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title, false)"
-      @home="openHome" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
-    />
+      :waiting="Boolean(player?.busy || player?.phase)" @start="route.name === 'wave' ? startWave(false) : radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title)"
+      @home="openHome" @retry="retryRadio" @play="playRadioSnapshot(false, Boolean(account.network_reauth_required || radioStation?.snapshot?.cached), $event)"
+      @replay="playRadioSnapshot"
+      @saved="playlist => { openPlaylist(playlist); void playlists.load(true); void updateLibrary().catch(() => undefined) }"
+    >
+      <template v-if="downloadsSupported" #collection-download="{ id, title, tracks, count, offline }">
+        <RecommendationDownloadActions :snapshot-id="id" :title="title" :tracks="tracks" :count="count" :offline="offline" />
+      </template>
+      <template #track-actions="{ track, target, state }">
+        <CollectionTrackActions :target="target" :download="downloadsSupported ? state : undefined" @download="player?.downloadRecording(track)" />
+      </template>
+    </RadioPage>
     <DownloadsPanel
       v-else-if="section === 'downloads' && downloadsSupported" :audio-busy="!localPlayer || (player?.busy ?? false)"
       :history-profile="JSON.stringify([session.serverUrl.value, account.id])"

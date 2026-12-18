@@ -4,16 +4,15 @@ import type { CatalogDestination, CatalogFilter, MetadataCandidate } from '../..
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
-import { UiAlbumCard, UiArtistCard, UiButton, UiField, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { UiAlbumCard, UiArtistCard, UiButton, UiField, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
-const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean; artistReleases?: boolean }>()
+const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean }>()
 const emit = defineEmits<{ openCatalog: [destination: CatalogDestination] }>()
 const RELEASE_PATH = /^\/release\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<MetadataCandidate[]>([])
 const busy = ref(false)
 const failed = ref(false)
-const stale = ref(false)
 const importing = ref(false)
 const importFailed = ref(false)
 const offset = ref(0)
@@ -34,17 +33,13 @@ async function search(append = false) {
   }
   busy.value = true
   failed.value = false
-  stale.value = false
   importFailed.value = false
   try {
-    const result = await searchMetadata(props.query, props.artistReleases ? 'artist' : undefined, undefined, offset.value)
+    const result = await searchMetadata(props.query, undefined, undefined, offset.value)
     if (request !== generation) return
     const rows = result?.data?.recordings ?? []
-    const normalized = props.query.normalize('NFKC').trim().toLowerCase()
-    const filtered = props.artistReleases ? rows.filter(item => item['artist-credit'].some(credit => [credit.name, credit.artist?.name].some(name => name?.normalize('NFKC').trim().toLowerCase() === normalized))) : rows
-    items.value = [...new Map([...(append ? items.value : []), ...filtered].map(item => [item.id, item])).values()]
+    items.value = [...new Map([...(append ? items.value : []), ...rows].map(item => [item.id, item])).values()]
     more.value = offset.value < 500 && rows.length === 25 && (result?.data?.count ?? 0) > offset.value + 25
-    stale.value = result?.stale === true
   } catch {
     if (request === generation) failed.value = true
   } finally {
@@ -99,18 +94,15 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
 
 <template>
   <section :aria-label="t('metadataCandidates')" :aria-busy="busy" :class="$style.metadata">
-    <h2>{{ t('metadataMusicBrainzResults') }}</h2>
-    <p v-if="busy" role="status">
-      {{ t('catalogLoading') }}
-    </p>
-    <p v-if="failed" role="status">
-      {{ t('metadataUnavailable') }}
-    </p>
-    <p v-if="stale" role="status">
-      {{ t('metadataStale') }}
+    <h2>{{ t('catalogMoreResults') }}</h2>
+    <div v-if="busy && !items.length" role="status" :aria-label="t('loadingContent')">
+      <UiSkeleton />
+    </div>
+    <p v-else-if="failed && !items.length" role="status">
+      {{ t('catalogContentUnavailable') }}
     </p>
     <UiMediaSlider
-      v-if="!artistReleases && artists.length && (!filter || filter === 'artist')"
+      v-if="artists.length && (!filter || filter === 'artist')"
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
       <UiArtistCard v-for="[id, name] in artists" :key="id" :title="name" :interactive="false" />
@@ -124,7 +116,7 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
         :disabled="importing" @open="openRelease(release.id)"
       />
     </UiMediaSlider>
-    <UiTrackList v-if="items.length && !artistReleases && (!filter || filter === 'recording')">
+    <UiTrackList v-if="items.length && (!filter || filter === 'recording')">
       <li v-for="(item, index) in items" :key="item.id">
         <UiTrackRow
           :title="item.title" :position="index + 1" :album="item.releases[0]?.title"
@@ -136,9 +128,6 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
     <UiButton v-if="more" variant="ghost" :disabled="busy" @click="loadMore">
       {{ t('catalogMore') }}
     </UiButton>
-    <p v-if="artistReleases && !busy && !failed && !releases.length">
-      {{ t('catalogNoMatches') }}
-    </p>
     <form :class="$style.direct" @submit.prevent="openLink">
       <UiField id="metadata-release-link" v-model="directLink" :label="t('metadataReleaseLink')" :disabled="importing" placeholder="https://musicbrainz.org/release/…" />
       <UiButton type="submit" :disabled="importing || !directLink.trim()">

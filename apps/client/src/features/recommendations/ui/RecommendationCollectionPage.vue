@@ -3,7 +3,7 @@ import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, CollectionListeningContext, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { CollectionSnapshot, SnapshotKind } from '../model/collectionSnapshot'
-import { Ellipsis } from '@lucide/vue'
+import { Save } from '@lucide/vue'
 import { computed, nextTick, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
@@ -11,11 +11,13 @@ import { catalogPlaybackTracks } from '../../../entities/playback-queue'
 import { collectionListeningContext } from '../../../shared/platform'
 import { saveRecommendationPlaylist } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiIconButton, UiMediaGrid, UiModal, UiSkeleton } from '../../../shared/ui'
+import { acousticPresentation } from '../model/acousticPresentation'
 import { readCollectionSnapshot, weeklyRecordings } from '../model/collectionSnapshot'
 import { mixArtists, mixCounts } from '../model/dailyMixSummary'
 import { thematicArtwork } from '../model/thematicArtwork'
-import { thematicTitleKey } from '../model/thematicCollections'
+import { collectionArtworkKey, specializedTitleKey, thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
+import { weeklyReleaseCards } from '../model/weeklyReleaseCards'
 import DailyMixCollage from './DailyMixCollage.vue'
 import RecommendationCollage from './RecommendationCollage.vue'
 import RecommendationMix from './RecommendationMix.vue'
@@ -59,7 +61,12 @@ let operation: { id: string; title: string } | undefined
 onScopeDispose(() => { disposed = true })
 const current = () => !disposed
 const cached = computed(() => Boolean(props.offline))
-const title = computed(() => t(props.kind === 'daily_mix' ? 'recommendationDailyMix'
+const acoustic = computed(() => acousticPresentation(t, snapshot.value?.collection, snapshot.value?.items))
+const specialized = computed(() => specializedTitleKey(props.kind))
+const usesThematicArtwork = computed(() => Boolean(specialized.value || props.kind === 'thematic' || props.kind === 'acoustic'))
+const title = computed(() => specialized.value ? t(specialized.value) : props.kind === 'acoustic'
+  ? acoustic.value.title
+  : t(props.kind === 'daily_mix'  ? 'recommendationDailyMix'
   : props.kind === 'weekly_releases' ? 'recommendationWeekly'
     : snapshot.value?.collection ? thematicTitleKey(snapshot.value.collection) : 'recommendationThematic'))
 const heading = computed(() => {
@@ -71,25 +78,21 @@ const heading = computed(() => {
   })
 })
 const recordings = computed(() => recommendationTracks(snapshot.value?.items ?? []).flatMap(track => track.kind === 'catalog' ? [track.recording] : []))
-const releases = computed(() => {
-  const seen = new Set<string>()
-  return (snapshot.value?.items ?? []).flatMap(({ release }) => {
-    if (!release || seen.has(release.id)) return []
-    seen.add(release.id)
-    return [release]
-  })
-})
+const releases = computed(() => weeklyReleaseCards(snapshot.value?.items ?? []))
 props.prioritizeDownloads?.(() => props.sourcePlayback ? recordings.value.map(track => track.id) : [])
 const playable = computed(() => recordings.value.filter(track => !cached.value || props.downloaded.has(track.id)))
 const downloadedCount = computed(() => recordings.value.filter(track => props.downloaded.has(track.id)).length)
-const context = computed(() => collectionListeningContext(props.kind === 'daily_mix' ? 'mix' : props.kind === 'weekly_releases' ? 'weekly' : 'thematic', props.id))
-const artwork = computed(() => props.kind === 'thematic' && snapshot.value?.collection
-  ? thematicArtwork(snapshot.value.collection.template_id ?? props.id) : undefined)
+const context = computed(() => collectionListeningContext(props.kind === 'daily_mix' ? 'mix' : props.kind === 'weekly_releases' ? 'weekly' : props.kind, props.id))
+const artwork = computed(() => usesThematicArtwork.value && snapshot.value?.collection
+  ? thematicArtwork(collectionArtworkKey(snapshot.value.collection)) : undefined)
 const subtitle = computed(() => {
   if (!snapshot.value) return ''
   const collection = snapshot.value.collection
   const date = collection?.published_at
   if (props.kind === 'weekly_releases') return t('recommendationWeeklyDescription')
+  if (props.kind === 'discovery') return t('recommendationDiscoveryDescription')
+  if (props.kind === 'forgotten') return t('recommendationForgottenDescription')
+  if (props.kind === 'acoustic') return acoustic.value.artistPreview
   if (props.kind === 'daily_mix') {
     const names = mixArtists(recordings.value)
     const first = names.slice(0, 3).join(', ')
@@ -179,11 +182,11 @@ async function save() {
 </script>
 
 <template>
-  <UiCollectionHeader featured :collage="kind !== 'thematic'" :artwork="artwork" :label="kind === 'daily_mix' ? undefined : t(kind === 'weekly_releases' ? 'recommendationWeekly' : 'recommendationThematic')" :subtitle="subtitle">
+  <UiCollectionHeader featured :collage="!usesThematicArtwork" :artwork="artwork" :label="kind === 'daily_mix' ? undefined : t(kind === 'weekly_releases' ? 'recommendationWeekly' : kind === 'acoustic' ? 'recommendationAcoustic' : specialized ? 'recommendationSpecialized' : 'recommendationThematic')" :subtitle="subtitle">
     <h1 id="workspace-heading" tabindex="-1">
       {{ heading }}
     </h1>
-    <template v-if="kind !== 'thematic'" #fallback>
+    <template v-if="!usesThematicArtwork" #fallback>
       <DailyMixCollage v-if="kind === 'daily_mix'" :id="id" :collection="snapshot?.collection" :tracks="recordings" />
       <RecommendationCollage v-else :releases="releases" :seed="id" />
     </template>
@@ -212,7 +215,7 @@ async function save() {
         <template v-if="kind !== 'weekly_releases' && recordings.length">
           <slot v-if="sourcePlayback" name="collection-download" :title="title" :tracks="recordings" :count="downloadedCount" :offline="cached" />
           <UiIconButton ref="saveTrigger" :label="t('recommendationSavePlaylist')" :disabled="cached || saving || Boolean(saved)" @click="showSave">
-            <Ellipsis :size="22" aria-hidden="true" />
+            <Save :size="20" aria-hidden="true" />
           </UiIconButton>
         </template>
       </UiCollectionActions>
