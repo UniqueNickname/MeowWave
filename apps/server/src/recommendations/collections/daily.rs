@@ -1,11 +1,10 @@
 use crate::auth::{ActiveAccount, AuthFailure};
 use crate::recommendations::collections::storage::{PreparedRun, RunItem};
 use crate::recommendations::config::{
-    DAILY_FAMILIAR, DAILY_FAMILIAR_PCT, DAILY_FRESH, DAILY_PER_ARTIST, DAILY_PER_RELEASE,
-    PER_ARTIST_RELAX, PER_WORK,
+    MixOptions, DAILY_PER_ARTIST, DAILY_PER_RELEASE, PER_ARTIST_RELAX,
 };
-use crate::recommendations::pipeline::{self, diversify_more, Limits, Pool, DAILY_TARGET};
-use crate::recommendations::selection::{interleave, score_map};
+use crate::recommendations::pipeline::{self, diversify_more, Calibration, Limits, Pool};
+use crate::recommendations::selection::{familiar_quota, interleave, jitter};
 use crate::recommendations::Candidate;
 use sqlx::SqliteConnection;
 use std::collections::{HashMap, HashSet};
@@ -18,28 +17,28 @@ pub(crate) async fn prepare_daily(
     now: i64,
 ) -> Result<Option<PreparedRun>, AuthFailure> {
     let cooldown = pipeline::recent_run_ids(transaction, &account.user_id, "daily_mix", 3).await?;
-    let scores = score_map(
+    let (_, overrides) = crate::recommendations::settings::read(transaction).await?;
+    let options = overrides.map_or_else(MixOptions::configured, |p| MixOptions {
+        size: usize::from(p.daily_size),
+        familiar_pct: usize::from(p.daily_familiar_pct),
+    });
+    let related = related_candidates(transaction, pool).await?;
+    let mix = select(
         pool,
-        &pool.candidates,
         &account.user_id,
         slot,
         now,
-        pipeline::PersonalPolicy::Mix,
+        &cooldown,
+        &related,
+        options,
     );
-    let mix = select(pool, &scores, &cooldown);
-    let has_previous: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM recommendation_runs
-         WHERE user_id = ? AND kind = 'daily_mix' AND state IN ('ready', 'partial'))",
-    )
-    .bind(&account.user_id)
-    .fetch_one(&mut *transaction)
-    .await?;
-    let has_discovery = mix.iter().any(|c| !c.familiar && !c.downloaded);
-    if has_previous && (mix.is_empty() || (mix.len() < pipeline::DAILY_MINIMUM && !has_discovery)) {
+    if mix.len() < options.size.min(pipeline::DAILY_MINIMUM)
+        && super::storage::has_healthy_run(transaction, &account.user_id, "daily_mix").await?
+    {
         return Ok(None);
     }
     let state = match mix.len() {
-        DAILY_TARGET => "ready",
+        len if len == options.size => "ready",
         0 => "stale",
         _ => "partial",
     };
@@ -49,113 +48,205 @@ pub(crate) async fn prepare_daily(
         "new_count": mix.len() - familiar_count,
     });
     Ok(Some(PreparedRun {
+        series_id: None,
         kind: "daily_mix",
         slot: slot.into(),
         template_id: None,
         title_vars: Some(title_vars),
         state,
         profile_version: pool.profile_version,
+        policy: Some(serde_json::json!({
+            "size": options.size,
+            "familiar_pct": options.familiar_pct
+        })),
         items: mix.iter().map(RunItem::from).collect(),
     }))
 }
 
+async fn related_candidates(
+    db: &mut SqliteConnection,
+    pool: &Pool,
+) -> Result<HashSet<String>, AuthFailure> {
+    let json = |ids: Vec<&str>| serde_json::to_string(&ids).map_err(|_| AuthFailure::Unavailable);
+    // Use only already-stored edges from known seeds, never name equality or
+    // a provider request. Bound this read by the candidates in the shared pool.
+    let answer = sqlx::query_scalar(
+        "WITH artists AS MATERIALIZED (
+            SELECT e.related_artist_id FROM json_each(?1) j
+            JOIN recommendation_artist_relations e ON e.artist_id=j.value
+            GROUP BY e.related_artist_id ORDER BY e.related_artist_id LIMIT 200
+         ), tracks AS MATERIALIZED (
+            SELECT e.candidate_id FROM json_each(?2) j
+            JOIN recommendation_track_relations e ON e.seed_id=j.value
+            GROUP BY e.candidate_id ORDER BY min(e.position),e.candidate_id LIMIT 200
+         )
+         SELECT j.value FROM json_each(?3) j
+         WHERE EXISTS(SELECT 1 FROM tracks t WHERE t.candidate_id=j.value)
+            OR EXISTS(SELECT 1 FROM recommendation_credits c JOIN artists a ON c.artist_id=a.related_artist_id
+                      WHERE c.recording_id=j.value AND c.role='credited')"
+    )
+    .bind(json(pool.taste_artist_seeds())?)
+    .bind(json(pool.candidates.iter().filter(|c| c.familiar)
+        .map(|c| c.id.as_str()).collect())?)
+    .bind(json(pool.candidates.iter().map(|c| c.id.as_str()).collect())?)
+    .fetch_all(db).await?;
+    Ok(answer.into_iter().collect())
+}
+
 fn select(
     pool: &Pool,
-    scores: &HashMap<String, f64>,
+    user: &str,
+    slot: &str,
+    now: i64,
     cooldown: &HashSet<String>,
+    related: &HashSet<String>,
+    options: MixOptions,
 ) -> Vec<Candidate> {
+    let calibration = Calibration::measure(&pool.candidates, None);
+    let eligible: Vec<_> = pool
+        .candidates
+        .iter()
+        .filter(|item| pool.daily_relevance(item, &calibration, related.contains(&item.id)))
+        .cloned()
+        .collect();
+    let scores = eligible
+        .iter()
+        .map(|item| {
+            let cooldown_penalty = if cooldown.contains(&item.id) {
+                0.06
+            } else {
+                0.0
+            };
+            (
+                item.id.clone(),
+                pool.daily_score(item, now, &calibration) - cooldown_penalty
+                    + jitter(user, slot, item),
+            )
+        })
+        .collect();
+    let known = familiar_quota(options.size, options.familiar_pct);
     let mut selected = Vec::new();
-    for (avoid_recent, artist) in [
-        (true, DAILY_PER_ARTIST),
-        (false, DAILY_PER_ARTIST),
-        (false, PER_ARTIST_RELAX),
-    ] {
+    for artist in [DAILY_PER_ARTIST, PER_ARTIST_RELAX] {
         let limits = Limits {
             artist,
             release: DAILY_PER_RELEASE,
-            work: PER_WORK,
+            work: 1,
         };
-        let eligible: Vec<_> = pool
-            .candidates
-            .iter()
-            .filter(|candidate| !avoid_recent || !cooldown.contains(&candidate.id))
-            .cloned()
-            .collect();
-        type Segment = (bool, fn(&Candidate) -> bool, usize);
-        let segments: [Segment; 4] = [
-            (true, |candidate| candidate.liked, DAILY_FAMILIAR),
-            (false, |candidate| !candidate.downloaded, DAILY_FRESH),
-            (true, |_| true, DAILY_FAMILIAR),
-            (false, |_| true, DAILY_FRESH),
-        ];
-        for (familiar, eligible_in_segment, quota) in segments {
+        for (familiar, quota) in [(true, known), (false, options.size - known)] {
             let used = selected
                 .iter()
-                .filter(|candidate: &&Candidate| candidate.familiar == familiar)
+                .filter(|item: &&Candidate| item.familiar == familiar)
                 .count();
-            let remaining = quota.saturating_sub(used);
             selected.extend(diversify_more(
                 eligible
                     .iter()
-                    .filter(|c| c.familiar == familiar && eligible_in_segment(c))
+                    .filter(|item| item.familiar == familiar)
                     .cloned()
                     .collect(),
-                scores,
-                remaining.min(DAILY_TARGET - selected.len()),
+                &scores,
+                quota.saturating_sub(used),
                 limits,
                 &selected,
             ));
         }
-        selected.extend(diversify_more(
-            eligible,
-            scores,
-            DAILY_TARGET - selected.len(),
-            limits,
-            &selected,
-        ));
-        if selected.len() == DAILY_TARGET {
+        if selected.len() == options.size {
             break;
         }
     }
+    selected.extend(diversify_more(
+        eligible,
+        &scores,
+        options.size - selected.len(),
+        Limits {
+            artist: PER_ARTIST_RELAX,
+            release: DAILY_PER_RELEASE,
+            work: 1,
+        },
+        &selected,
+    ));
     let (known, fresh) = selected
         .into_iter()
         .partition(|candidate| candidate.familiar);
-    separate_artists(interleave(known, fresh, 100 - DAILY_FAMILIAR_PCT))
+    separate_artists(interleave(known, fresh, 100 - options.familiar_pct), |c| {
+        &c.artists
+    })
 }
 
-fn separate_artists(mut candidates: Vec<Candidate>) -> Vec<Candidate> {
-    let mut ordered: Vec<Candidate> = Vec::with_capacity(candidates.len());
+fn separate_artists<T>(mut candidates: Vec<T>, artists: impl Fn(&T) -> &[String]) -> Vec<T> {
+    let mut ordered: Vec<T> = Vec::with_capacity(candidates.len());
+    let compatible = |a: &T, b: &T| !artists(a).iter().any(|artist| artists(b).contains(artist));
     while !candidates.is_empty() {
         let mut counts = HashMap::new();
         for candidate in &candidates {
-            for artist in &candidate.artists {
+            for artist in artists(candidate) {
                 *counts.entry(artist).or_insert(0) += 1;
             }
         }
-        let needs_separator = |candidate: &Candidate| {
-            candidate.artists.iter().any(|artist| {
+        let needs_separator = |candidate: &T| {
+            artists(candidate).iter().any(|artist| {
                 counts.get(artist).copied().unwrap_or_default() * 2 > candidates.len()
             })
         };
-        let mut compatible = candidates.iter().enumerate().filter(|(_, candidate)| {
-            ordered.last().is_none_or(|last| {
-                !candidate
-                    .artists
-                    .iter()
-                    .any(|artist| last.artists.contains(artist))
-            })
+        let mut following = candidates.iter().enumerate().filter(|(_, candidate)| {
+            ordered
+                .last()
+                .is_none_or(|last| compatible(last, candidate))
         });
-        let Some(first) = compatible.next() else {
+        let Some(first) = following.next() else {
             break;
         };
         let next = if needs_separator(first.1) {
             first.0
         } else {
-            compatible
+            following
                 .find(|(_, candidate)| needs_separator(candidate))
                 .map_or(first.0, |(i, _)| i)
         };
         ordered.push(candidates.remove(next));
     }
+    // If the final track blocks both remaining artists, look for legal
+    // slots in the existing sequence before dropping any selected track.
+    // Prefer later slots to preserve the opening order when possible.
+    for candidate in candidates {
+        let slot = (0..=ordered.len()).rev().find(|&index| {
+            (index == 0 || compatible(&ordered[index - 1], &candidate))
+                && ordered
+                    .get(index)
+                    .is_none_or(|next| compatible(&candidate, next))
+        });
+        if let Some(index) = slot {
+            ordered.insert(index, candidate);
+        }
+    }
     ordered
+}
+
+#[cfg(test)]
+mod tests {
+    use super::separate_artists;
+
+    #[test]
+    fn keeps_joint_credits_and_discoveries_when_the_tail_can_be_reordered() {
+        let tracks = |credits: &[&str]| credits.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let ordered = separate_artists(
+            vec![
+                (0, tracks(&["C"]), true),
+                (1, tracks(&["A", "B"]), true),
+                (2, tracks(&["B"]), false),
+                (3, tracks(&["A"]), false),
+            ],
+            |track| &track.1,
+        );
+        assert_eq!(ordered.len(), 4);
+        assert_eq!(ordered.iter().filter(|c| !c.2).count(), 2);
+        assert!(ordered
+            .windows(2)
+            .all(|pair| { pair[0].1.iter().all(|artist| !pair[1].1.contains(artist)) }));
+    }
+
+    #[test]
+    fn does_not_break_artist_separation_when_there_is_no_compatible_slot() {
+        let ordered = separate_artists(vec![vec!["A".to_owned()]; 3], Vec::as_slice);
+        assert_eq!(ordered.len(), 1);
+    }
 }

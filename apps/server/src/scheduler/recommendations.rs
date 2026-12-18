@@ -120,5 +120,7 @@ async fn current(
             && (job.manual_priority || legacy_radio_auto(db, now).await?));
     }
     let schedule = mechanism(db, &job.kind, now).await?;
-    Ok((schedule.enabled || job.manual_priority) && job.slot == schedule.slot.date)
+    Ok((job.manual_priority
+        || (schedule.enabled && schedule.slot.starts >= schedule.automatic_after))
+        && job.slot == schedule.slot.date)
 }

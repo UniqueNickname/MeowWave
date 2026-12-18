@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-const MAX_RUNS: usize = pipeline::TEMPLATE_LIMIT + 2;
+const MAX_RUNS: usize = pipeline::TEMPLATE_LIMIT + 2 + 5;
 const MAX_ITEMS_PER_RUN: usize = 1_000;
 
 pub(in crate::recommendations) struct RunItem {
@@ -31,11 +31,13 @@ impl From<&Candidate> for RunItem {
 pub(in crate::recommendations) struct PreparedRun {
     pub(in crate::recommendations) kind: &'static str,
     pub(in crate::recommendations) slot: String,
+    pub(in crate::recommendations) series_id: Option<String>,
     pub(in crate::recommendations) template_id: Option<String>,
     pub(in crate::recommendations) title_vars: Option<Value>,
     pub(in crate::recommendations) state: &'static str,
     pub(in crate::recommendations) profile_version: Option<i64>,
     pub(in crate::recommendations) items: Vec<RunItem>,
+    pub(in crate::recommendations) policy: Option<Value>,
 }
 
 pub(crate) async fn has_run(
@@ -54,6 +56,21 @@ pub(crate) async fn has_run(
     .bind(slot)
     .bind(template_id)
     .fetch_one(transaction)
+    .await?)
+}
+
+pub(super) async fn has_healthy_run(
+    db: &mut SqliteConnection,
+    owner: &str,
+    kind: &str,
+) -> Result<bool, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_current_runs
+                        WHERE user_id=? AND kind=? AND state IN ('ready','partial'))",
+    )
+    .bind(owner)
+    .bind(kind)
+    .fetch_one(db)
     .await?)
 }
 
@@ -110,6 +127,7 @@ pub(in crate::recommendations) async fn publish(
     input: (i64, Value),
 ) -> Result<(), AuthFailure> {
     let (catalog_revision, catalog) = input;
+    let (settings_revision, _) = crate::recommendations::settings::read(db).await?;
     for run in runs {
         if revision > 1 && run.state == "stale" {
             // A manual rerun must not replace a successful generation with
@@ -121,7 +139,10 @@ pub(in crate::recommendations) async fn publish(
             owner,
             run.kind,
             run.slot,
-            run.template_id.as_deref().unwrap_or("")
+            run.series_id
+                .as_deref()
+                .or(run.template_id.as_deref())
+                .unwrap_or("")
         );
         let key = if revision == 1 {
             natural
@@ -129,20 +150,30 @@ pub(in crate::recommendations) async fn publish(
             format!("{natural}/revision/{revision}")
         };
         let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes()).to_string();
-        let evidence = json!({
+        let config_version = match run.kind {
+            "daily_mix" | "weekly_releases" => "recommendations-daily-v6",
+            "acoustic" => "recommendations-acoustic-v1",
+            "discovery" | "forgotten" => "recommendations-specialized-v1",
+            _ => CONFIG_VERSION,
+        };
+        let mut evidence = json!({
             "model_spaces": generation::model_spaces(run.items.iter().map(|i| &i.scoring_source)),
             "catalog": &catalog,
+            "settings_revision": settings_revision,
         });
+        if let Some(policy) = run.policy {
+            evidence["policy"] = policy;
+        }
         let inserted = sqlx::query(
             "INSERT INTO recommendation_runs
              (id,user_id,kind,slot,template_id,config_version,state,profile_version,title_vars,published_at,
-              release_catalog_revision,generation_revision,generation_evidence)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+              release_catalog_revision,generation_revision,generation_evidence,series_id)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
         )
         .bind(&id).bind(owner).bind(run.kind).bind(&run.slot).bind(&run.template_id)
-        .bind(CONFIG_VERSION).bind(run.state).bind(run.profile_version)
+        .bind(config_version).bind(run.state).bind(run.profile_version)
         .bind(run.title_vars.as_ref().map(Value::to_string)).bind(now)
-        .bind(catalog_revision).bind(revision).bind(evidence.to_string())
+        .bind(catalog_revision).bind(revision).bind(evidence.to_string()).bind(&run.series_id)
         .execute(&mut *db).await?;
         if inserted.rows_affected() == 0 {
             continue;

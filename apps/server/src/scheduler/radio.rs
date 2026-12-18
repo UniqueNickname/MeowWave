@@ -8,12 +8,20 @@ use super::{queue, queue::Claimed};
 
 pub(super) const KIND: &str = "radio_snapshots";
 const BATCH: i64 = 12;
+
+fn calendar_kind(kind: SeedKind) -> &'static str {
+    match kind {
+        SeedKind::Recording => "radio_recording",
+        SeedKind::Artist => "radio_artist",
+    }
+}
 const COOLDOWN: i64 = 21_600_000;
 
 pub(super) async fn admit(db: &mut SqliteConnection, now: i64) -> Result<(), sqlx::Error> {
     for kind in [SeedKind::Recording, SeedKind::Artist] {
         let policy = Policy::read(db, kind).await?;
-        if !policy.enabled {
+        let calendar = super::calendar::mechanism(&mut *db, calendar_kind(kind), now).await?;
+        if !policy.enabled || calendar.slot.starts < calendar.automatic_after {
             continue;
         }
         let (due, active) = policy.cutoffs(now)?;
@@ -112,8 +120,10 @@ async fn run_station(
     {
         return Ok(()); // A lazy or another refresh already produced a newer revision.
     }
+    let calendar = super::calendar::mechanism(tx, calendar_kind(kind), now).await?;
     if !force
         && (!policy.enabled
+            || (!job.manual_priority && calendar.slot.starts < calendar.automatic_after)
             || !policy.due(prior.as_ref(), now)?
             || station.snapshot_retry_at.is_some_and(|at| at > now)
             || (station.source == "daily" && !station.daily_visible)

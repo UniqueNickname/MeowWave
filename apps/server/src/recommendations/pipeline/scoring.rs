@@ -25,6 +25,74 @@ impl PersonalPolicy {
 }
 
 impl Pool {
+    pub(crate) fn has_taste(&self, calibration: &Calibration<'_>) -> bool {
+        self.affinity.values().any(|value| *value > 0.0)
+            || !self.followed.is_empty()
+            || !self.tags.is_empty()
+            || calibration.has_samples()
+    }
+
+    pub(crate) fn taste_artist_seeds(&self) -> Vec<&str> {
+        let mut candidates: Vec<_> = self
+            .followed
+            .iter()
+            .chain(self.affinity.keys())
+            .map(String::as_str)
+            .collect();
+        candidates.sort_unstable_by(|a, b| {
+            self.artist_affinity(b)
+                .total_cmp(&self.artist_affinity(a))
+                .then(a.cmp(b))
+        });
+        candidates.dedup();
+        candidates.truncate(40);
+        candidates
+    }
+
+    pub(crate) fn daily_relevance(
+        &self,
+        item: &Candidate,
+        calibration: &Calibration<'_>,
+        known_neighbor: bool,
+    ) -> bool {
+        if self
+            .negative
+            .get(&item.id)
+            .is_some_and(|value| *value >= 1.0)
+        {
+            return false;
+        }
+        item.familiar
+            || known_neighbor
+            || !self.has_taste(calibration)
+            || item
+                .artists
+                .iter()
+                .any(|artist| self.artist_affinity(artist) > 0.0)
+            || tags::similarity(&self.tags, &item.tags).is_some_and(|value| value >= 0.08)
+            || calibration.cluster_support(item).is_some()
+    }
+
+    pub(crate) fn daily_score(
+        &self,
+        item: &Candidate,
+        now: i64,
+        calibration: &Calibration<'_>,
+    ) -> f64 {
+        self.personal_score(item, now, PersonalPolicy::Mix, calibration)
+            + if item.familiar {
+                if item.liked {
+                    0.035
+                } else {
+                    0.0
+                }
+            } else if !item.downloaded {
+                0.025
+            } else {
+                0.0
+            }
+    }
+
     pub(crate) fn release_affinity(&self, artist: Option<&String>) -> Option<f64> {
         let artist = artist?;
         (!self.affinity.is_empty() || !self.followed.is_empty())
@@ -46,6 +114,18 @@ impl Pool {
         } else {
             base
         }
+    }
+
+    pub(in crate::recommendations) fn acoustic_penalty(&self, candidate: &Candidate) -> f64 {
+        self.penalty(candidate)
+    }
+
+    pub(in crate::recommendations) fn acoustic_novelty(
+        &self,
+        candidate: &Candidate,
+        now: i64,
+    ) -> f64 {
+        self.novelty(&candidate.id, now)
     }
 
     fn novelty(&self, id: &str, now: i64) -> f64 {

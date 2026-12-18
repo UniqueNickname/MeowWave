@@ -51,6 +51,9 @@ pub(super) enum JobKind {
     RadioSeeds,
     RadioSnapshots,
     Thematic,
+    Acoustic,
+    Discovery,
+    Forgotten,
     ListeningAggregate,
     TasteRefresh,
 }
@@ -63,6 +66,9 @@ impl JobKind {
             Self::RadioSeeds => "radio_seeds",
             Self::RadioSnapshots => "radio_snapshots",
             Self::Thematic => "thematic",
+            Self::Acoustic => "acoustic",
+            Self::Discovery => "discovery",
+            Self::Forgotten => "forgotten",
             Self::ListeningAggregate => "listening_aggregate",
             Self::TasteRefresh => "taste_refresh",
         }
@@ -304,6 +310,9 @@ pub(super) async fn create_job(
         JobKind::TasteRefresh => "current".to_owned(),
         JobKind::WeeklyReleases => slots.weekly,
         JobKind::Thematic => slots.thematic,
+        JobKind::Acoustic => slots.acoustic,
+        JobKind::Discovery => slots.discovery,
+        JobKind::Forgotten => slots.forgotten,
         _ => slots.daily,
     };
     let target = format!("{}:{scope}:{slot}", input.kind.as_str());
@@ -456,7 +465,7 @@ pub(super) use schedule::{get_schedule, update_schedule};
 // A pending rerun becomes the next revision in the same fenced commit.
 fn manual_retry_set(now: &str) -> String {
     let live = format!(
-        "jobs.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds','radio_recording','radio_artist','radio_snapshots')
+        "jobs.kind IN ('daily_mix','weekly_releases','thematic','acoustic','discovery','forgotten','radio_seeds','radio_recording','radio_artist','radio_snapshots')
          AND jobs.status='running' AND jobs.lease_until>{now}"
     );
     let set =

@@ -1,10 +1,13 @@
 //! Shared, bounded run evidence. Optional catalog observations are read-only
 //! and deliberately do not affect ranking or create catalog identities.
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
 use meowwave_native_music::catalog_snapshot::{
-    signals::{CandidateLimit, RecordingRef, SignalProvider, SnapshotSignals, MAX_FEATURE_BATCH},
+    signals::{
+        AudioFeatures, CandidateLimit, Confidence, RecordingRef, SignalKind, SignalProvider,
+        SnapshotSignals, MAX_FEATURE_BATCH,
+    },
     Snapshot,
 };
 use serde_json::{json, Value};
@@ -64,6 +67,63 @@ pub(super) async fn catalog_evidence(db: &mut SqliteConnection, ids: Vec<String>
         Ok(Some(value)) => value,
         _ => json!({"status": "unavailable"}),
     }
+}
+
+/// Read-only measured evidence for thematic rules. Cap verified lookups per
+/// generation, use one pinned dataset revision and fail closed on timeout.
+pub(super) async fn thematic_measurements<'a>(
+    db: &mut SqliteConnection,
+    candidates: impl Iterator<Item = &'a str>,
+) -> HashMap<String, AudioFeatures> {
+    let Some(root) = crate::catalog::recommendation_snapshot_root() else {
+        return HashMap::new();
+    };
+    let Ok(_permit) = PROBES.try_acquire() else {
+        return HashMap::new();
+    };
+    let work = async {
+        let mut snapshot = Snapshot::open(&root).await?;
+        let generation = snapshot.id.clone();
+        let raw = serde_json::to_string(&candidates.collect::<Vec<_>>()).ok()?;
+        // Screen only, not proof: the canonical verifier still rejects
+        // provisional identities, conflicts and invalid keys.
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT j.value FROM json_each(?) j WHERE EXISTS (
+                SELECT 1 FROM catalog_external_ids e WHERE e.provider='spotify'
+                  AND e.entity_kind='recording' AND e.recording_id=j.value AND e.verified=1
+             ) ORDER BY CAST(j.key AS INTEGER) LIMIT 96",
+        )
+        .bind(raw)
+        .fetch_all(&mut *db)
+        .await
+        .ok()?;
+        let mut result = HashMap::new();
+        for batch in ids.chunks(MAX_FEATURE_BATCH) {
+            let keys: Vec<_> = batch.iter().filter_map(|id| id.parse().ok()).collect();
+            let links = crate::catalog::verified_recommendation_links(db, &keys)
+                .await
+                .ok()?;
+            let refs: Vec<_> = batch.iter().map(|id| RecordingRef::canonical(id)).collect();
+            let mut reader =
+                SnapshotSignals::new(&mut snapshot, |id| links.get(id).map(String::as_str));
+            let features = reader.features(&refs).await.ok()?;
+            for (id, observation) in batch.iter().zip(features) {
+                if let Some(row) = observation.filter(|row| {
+                    row.provenance.dataset_revision == generation
+                        && row.provenance.confidence == Confidence::VerifiedCanonicalLink
+                        && row.provenance.space.kind == SignalKind::RawAudioFeatures
+                }) {
+                    result.insert(id.clone(), row.value);
+                }
+            }
+        }
+        Some(result)
+    };
+    tokio::time::timeout(CATALOG_BUDGET, work)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
 }
 
 async fn inspect(

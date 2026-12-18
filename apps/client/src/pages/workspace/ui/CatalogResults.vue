@@ -257,7 +257,7 @@ const filters = [
     >
       <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
       <DislikeArtistButton :key="`dislike:${view.id}`" :artist-id="view.id" :offline="cached" />
-      <UiIconButton v-if="sourcePlayback && !cached" :label="t('recommendationStartRadio')" :disabled="audioBusy" @click="$emit('radio', view.id)">
+      <UiIconButton v-if="sourcePlayback && !cached" :label="t('recommendationOpenRadio')" :disabled="audioBusy" @click="$emit('radio', view.id)">
         <Radio :size="20" aria-hidden="true" />
       </UiIconButton>
     </UiCollectionActions>
@@ -273,7 +273,7 @@ const filters = [
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
     </UiCollectionActions>
-    <p v-if="likesPending" role="status" :class="$style.feedback">
+    <p v-if="likesPending && view.kind !== 'liked'" role="status" :class="$style.feedback">
       {{ t('likesPending') }}
     </p>
     <LocalCatalogContext
@@ -357,7 +357,7 @@ const filters = [
       <template #artist-actions>
         <UiIconButton
           v-if="sourcePlayback && view.kind === 'discovery' && view.scope === 'artist'"
-          :label="t('recommendationStartRadio')" :disabled="audioBusy"
+          :label="t('recommendationOpenRadio')" :disabled="audioBusy"
           @click="$emit('discoveryRadio', view.id)"
         >
           <Radio :size="20" aria-hidden="true" />

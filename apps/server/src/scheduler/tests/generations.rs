@@ -31,7 +31,8 @@ async fn manual_revision_preserves_original_items_and_fences_stale_workers() {
     .await
     .unwrap();
     sqlx::raw_sql(
-        "INSERT INTO releases(id,group_id,title,date_precision,revision) VALUES ('release','group','Album','day',1);
+        "INSERT INTO releases(id,group_id,title,release_date,date_precision,revision)
+         SELECT 'release',id,'Album',first_date,'day',1 FROM release_groups WHERE id='group';
          INSERT INTO release_tracks(release_id,disc,position,recording_id) VALUES ('release',1,1,'record');",
     )
     .execute(&database)
