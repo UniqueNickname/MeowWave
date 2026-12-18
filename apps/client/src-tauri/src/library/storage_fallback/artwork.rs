@@ -32,6 +32,8 @@ fn payload(bytes: Vec<u8>) -> Option<Payload> {
         size: i64::try_from(bytes.len()).ok()?,
         body: bytes.into(),
         duration_ms: 0,
+        origin_header: None,
+        local_file: false,
     })
 }
 

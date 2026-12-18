@@ -37,20 +37,24 @@ pub(super) async fn local_page(
     view: &super::CatalogView,
     cursor: Option<&str>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
-    if !matches!(view, super::CatalogView::Release { .. })
-        || cursor.is_some_and(|value| value.len() > 4096)
+    if !matches!(
+        view,
+        super::CatalogView::Release { .. } | super::CatalogView::LocalEntity { .. }
+    ) || cursor.is_some_and(|value| value.len() > 4096)
     {
         return Err(AuthError::ValidationFailed);
     }
     let current = state.lock_session().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
-    if let Some(local) = cursor.and_then(|value| value.strip_prefix("release-cache:")) {
-        return super::release_projection::read(state, session, view, Some(local)).await;
-    }
-    if cursor.is_none() {
-        if let Ok(page) = super::release_projection::read(state, session, view, None).await {
-            if !page.items.is_empty() {
-                return Ok(page);
+    if matches!(view, super::CatalogView::Release { .. }) {
+        if let Some(local) = cursor.and_then(|value| value.strip_prefix("release-cache:")) {
+            return super::release_projection::read(state, session, view, Some(local)).await;
+        }
+        if cursor.is_none() {
+            if let Ok(page) = super::release_projection::read(state, session, view, None).await {
+                if !page.items.is_empty() {
+                    return Ok(page);
+                }
             }
         }
     }

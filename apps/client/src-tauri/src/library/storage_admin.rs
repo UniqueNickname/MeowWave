@@ -40,6 +40,24 @@ pub(crate) async fn storage_admin_overview(
     ))
 }
 
+#[tauri::command]
+pub(crate) async fn storage_admin_source_statistics(
+    state: State<'_, AuthClient>,
+) -> Result<Option<Value>, AuthError> {
+    let mut current = state.lock_session().await;
+    let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
+    match session
+        .request_json(&state, "v1/admin/storage/source-statistics", 8192, |url| {
+            state.http.get(url)
+        })
+        .await
+    {
+        Ok(value) => Ok(Some(value)),
+        Err(AuthError::AuthForbidden) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StoragePolicy {

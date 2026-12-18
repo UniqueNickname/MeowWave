@@ -79,6 +79,7 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
         metadata: None,
         discovery: Some(discovery),
         artwork: None,
+        local_identity: Default::default(),
     });
     let peer = "127.0.0.1:1234".parse().unwrap();
     for _ in 0..10 {
@@ -117,4 +118,90 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     task.abort();
+}
+
+#[tokio::test]
+async fn explicit_authenticated_refresh_queues_once_without_waiting_for_the_provider() {
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("refresh.sqlite"))
+        .await
+        .unwrap();
+    let password = "metadata request fixture password";
+    crate::auth::bootstrap_admin(&db, "Owner", password)
+        .await
+        .unwrap();
+    let peer = ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap());
+    let auth = crate::auth::auth_router(db.clone(), &root.path().join("key"))
+        .await
+        .unwrap();
+    let response = auth
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .extension(peer)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"username":"Owner","password":password,
+            "device":{"id":Uuid::new_v4(),"name":"Fixture","platform":"windows"}})
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let login: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    let token = login["access_token"].as_str().unwrap();
+    let id = Uuid::new_v4();
+    sqlx::query("INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision) VALUES(?,'Fixture','fixture','unknown',0,1)")
+        .bind(id.to_string()).execute(&db).await.unwrap();
+    let (router, mut catalog) =
+        crate::catalog::router(db.clone(), XChaCha20Poly1305::new(&[6; 32].into()));
+    drop(router);
+    // A listener with no HTTP handlers would stall or fail an unintended
+    // upstream request. The explicit route only schedules the durable job.
+    let unused = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    Arc::get_mut(&mut catalog).unwrap().metadata = Some(
+        crate::metadata::MusicBrainz::for_local_test(db.clone(), unused.local_addr().unwrap()),
+    );
+    let api = Router::new()
+        .route(
+            "/v1/catalog/recordings/{id}/metadata/refresh",
+            axum::routing::post(refresh_recording),
+        )
+        .with_state(catalog);
+    for authenticated in [false, true, true] {
+        let request =
+            Request::post(format!("/v1/catalog/recordings/{id}/metadata/refresh")).extension(peer);
+        let request = if authenticated {
+            request.header(header::AUTHORIZATION, format!("Bearer {token}"))
+        } else {
+            request
+        };
+        let response = api
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            if authenticated {
+                StatusCode::ACCEPTED
+            } else {
+                StatusCode::UNAUTHORIZED
+            }
+        );
+        if authenticated {
+            let payload: Value =
+                serde_json::from_slice(&to_bytes(response.into_body(), 1024).await.unwrap())
+                    .unwrap();
+            assert_eq!(payload["status"], "pending");
+            assert!(payload["observed_at"].is_null());
+        }
+    }
+    let queue: (i64, i64) = sqlx::query_as("SELECT count(*),max(attempt) FROM metadata_enrichment")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(queue, (1, 0));
 }

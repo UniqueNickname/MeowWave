@@ -260,6 +260,7 @@ mod tests {
             metadata: Some(provider),
             discovery: None,
             artwork: None,
+            local_identity: Default::default(),
         };
         refresh(&catalog).await.unwrap();
         let imported: String = sqlx::query_scalar(
