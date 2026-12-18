@@ -8,7 +8,7 @@ import { submitDiscoveryAction, submitManualYoutubeDownload } from './submitDisc
 
 type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
 type Job = Track & {
-  phase: 'queued' | 'resolving' | 'syncing' | 'retry'
+  phase: 'queued' | 'resolving' | 'syncing' | 'committing' | 'retry'
   error: string | null
   source?: string
   youtubeId?: string
@@ -38,7 +38,7 @@ export function provideAlbumDownloadQueue(
   native: () => readonly QueuedDownload[],
   downloads: () => readonly DownloadItem[],
   transferBusy: () => boolean,
-  onCatalogComplete?: (track: CatalogTrack, manual: boolean) => void,
+  onCatalogComplete?: (track: CatalogTrack, manual: boolean) => Promise<void> | void,
 ) {
   const jobs = reactive(new Map<string, Job>())
   const collections = reactive(new Map<string, CollectionRequest>())
@@ -168,8 +168,9 @@ export function provideAlbumDownloadQueue(
       } else if (job.kind === 'catalog') {
         await startDownload(job.track.id, job.youtubeId, job.ignoreDuration)
         if (current()) {
-          onCatalogComplete?.(job.track, job.owners.has(`manual:${id}`))
-          jobs.delete(id)
+          job.phase = 'committing'
+          const settle = () => { if (current()) jobs.delete(id) }
+          void Promise.resolve(onCatalogComplete?.(job.track, job.owners.has(`manual:${id}`))).then(settle, settle)
         }
       } else {
         const excluded = new Set([...job.tried, ...failedDiscoverySources(job.track, native())])
@@ -329,7 +330,7 @@ export function provideAlbumDownloadQueue(
 
   async function discard(id: string) {
     const job = jobs.get(id)
-    if (!job || job.phase === 'resolving') return false
+    if (!job || job.phase === 'resolving' || job.phase === 'committing') return false
     const attempt = generation
     if (job.phase === 'syncing') {
       const queued = await readDownloadQueue()

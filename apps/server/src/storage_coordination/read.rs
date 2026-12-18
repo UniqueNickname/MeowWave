@@ -185,7 +185,8 @@ async fn issue_for(
            AND n.last_heartbeat > ?3 AND o.generation = n.generation
          ORDER BY a.revision DESC, a.id, n.id LIMIT 1"
     } else {
-        "WITH RECURSIVE ancestors(id, merged_to) AS (
+        concat!(
+            "WITH RECURSIVE ancestors(id, merged_to) AS (
              SELECT id, merged_to FROM recordings WHERE id = ?1
              UNION SELECT r.id, r.merged_to FROM recordings r
              JOIN ancestors a ON r.id = a.merged_to
@@ -203,19 +204,13 @@ async fn issue_for(
          JOIN storage_audio_objects x ON x.asset_id = a.id
          JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
          JOIN storage_nodes n ON n.id = o.node_id
-         WHERE a.verification_state = 'verified' AND o.status = 'ready'
-           AND EXISTS (SELECT 1 FROM storage_asset_permissions p WHERE p.asset_id = a.id AND p.kind = 'audio')
-           AND o.object_key = a.sha256 AND o.size_bytes = a.size_bytes
-           AND o.size_bytes BETWEEN 1 AND ?2
-           AND ((a.container = 'm4a' AND a.codec IN ('aac','alac'))
-             OR (a.container = 'flac' AND a.codec = 'flac')
-             OR (a.container = 'mp3' AND a.codec = 'mp3')
-             OR (a.container = 'aac' AND a.codec = 'aac')
-             OR (a.container = 'ogg' AND a.codec IN ('opus','vorbis'))
-             OR (a.container = 'wav' AND a.codec IN ('pcm_u8','pcm_s16le','pcm_s24le','pcm_s32le','pcm_f32le','pcm_f64le')))
-           AND n.enabled = 1 AND n.revoked_at IS NULL
-           AND n.last_heartbeat > ?3 AND o.generation = n.generation
+         WHERE ",
+            include_str!("ready_audio.sql"),
+            "
+           AND o.size_bytes <= ?2
+           AND n.last_heartbeat > ?3
          ORDER BY a.bitrate DESC, a.id, n.id LIMIT 1"
+        )
     };
     let candidate: Option<Candidate> = sqlx::query_as(query)
         .bind(id.to_string())
@@ -227,6 +222,10 @@ async fn issue_for(
         .bind(now - TTL_MS)
         .fetch_optional(&mut *tx)
         .await?;
+    let (origin, measured_audio) = match candidate.as_ref().filter(|_| !artwork) {
+        Some(candidate) => super::provenance::read_asset(&mut tx, &candidate.asset_id).await?,
+        None => (None, None),
+    };
     tx.commit().await?;
     let Some(candidate) = candidate else {
         return Ok(respond(StatusCode::OK, Some(json!({"grant": null}))));
@@ -262,6 +261,8 @@ async fn issue_for(
             "size_bytes": claims.size_bytes,
             "mime_type": claims.mime_type,
             "duration_ms": candidate.duration_ms,
+            "origin": origin,
+            "measured_audio": measured_audio,
             "expires_at_ms": claims.expires_at_ms
         }})),
     ))

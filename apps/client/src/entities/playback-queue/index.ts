@@ -1,4 +1,4 @@
-export { catalogPlaybackTracks } from './model/catalogPlaybackTracks'
+export { catalogPlaybackSelection, catalogPlaybackTracks } from './model/catalogPlaybackTracks'
 export { provideDiscoveryCredits, useDiscoveryCredits, useVisibleDiscoveryCredits } from './model/discoveryCredits'
 export { providePlaybackLikes, usePlaybackLikes } from './model/playbackLikes'
 export { discoveryContributors, downloadDiscoveryId, downloadedAlbum, downloadedArtist, provideTrackMenu, type TrackDestination, type TrackMenuMode, type TrackMenuTarget, trackMenuTarget, useTrackMenu } from './model/trackMenu'

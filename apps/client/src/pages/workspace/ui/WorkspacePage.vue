@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
 import { provideDiscoveryCredits, providePlaybackLikes, usePlaybackQueue } from '../../../entities/playback-queue'
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
-import { CollectionTrackActions, DownloadsPanel, provideDownloadInventory } from '../../../features/manage-downloads'
+import { CollectionTrackActions, DownloadsPanel, provideDownloadInventory, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
@@ -43,7 +43,7 @@ const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boole
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
-const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike, trackLikes } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision, () => JSON.stringify([session.serverUrl.value, account.id, account.status]))
+const { view, items, cursor, cached: cachedCatalog, deviceSnapshot, snapshotStatus, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike, trackLikes } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision, () => JSON.stringify([session.serverUrl.value, account.id, account.status]))
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -64,7 +64,7 @@ const albumDownloads = provideAlbumDownloadQueue(
   () => inventory.queuedDownloads.value,
   () => inventory.downloadItems.value,
   () => inventory.downloading.value,
-  (recording, manual) => player.value?.completeDownload(recording, manual),
+  (recording, manual) => player.value?.completeDownload(recording, manual) ?? inventory.complete(recording.id),
 )
 const albumRows = albumDownloads.rows
 const pendingDownloadIds = computed(() => new Set([
@@ -292,7 +292,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <RecommendationCollectionPage
       v-if="recommendationRoute && account.status === 'active'" :id="recommendationRoute.id"
       :key="route.fullPath" :kind="recommendationRoute.kind" :offline="account.network_reauth_required"
-      :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value" :pending="pendingDownloadIds"
+      :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="inventory.downloadedIds.value" :pending="pendingDownloadIds" :prioritize-downloads="usePriorityDownloadRows"
       :active-recording="player?.activeRecordingId" :playing="player?.playing" :like-state="likeState"
       @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
       @open="openCatalog" @like="toggleLike"
@@ -356,7 +356,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :discovery-snapshots="discoverySnapshots"
       :items="items"
       :cursor="cursor"
-      :cached="cachedCatalog"
+      :cached="cachedCatalog" :device-snapshot="deviceSnapshot" :snapshot-status="snapshotStatus"
       :loading="loading"
       :checking-local="checkingLocal" :refreshing="refreshing"
       :error="error"

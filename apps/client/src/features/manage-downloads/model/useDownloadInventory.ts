@@ -1,17 +1,38 @@
 import type { InjectionKey } from 'vue'
 import type { DownloadItem, DownloadStatus } from '../../../shared/platform'
-import type { QueuedDownload } from '../../../shared/platform/downloads'
+import type { DownloadInventorySnapshot, QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, inject, onScopeDispose, provide, ref, shallowRef, watch } from 'vue'
 import { downloadDiscoveryId } from '../../../entities/playback-queue'
 import { discoverCatalog, readDownloadStatus } from '../../../shared/platform'
 import { isPendingDownload, readDownloadInventorySnapshot, readDownloadQueue } from '../../../shared/platform/downloads'
+import { PRIORITY_DOWNLOAD_LIMIT, usePriorityDownloadPresence } from './usePriorityDownloadPresence'
 
 const STABLE_RECONCILE_MS = 30_000
 const ACTIVE_PHASES = new Set(['resolving', 'downloading', 'verifying', 'committing'])
 
 /** Single owner of the download registry, job status and presence for a workspace profile. */
 export function useDownloadInventory(profile = () => '') {
-  const items = shallowRef<DownloadItem[]>([])
+  const registry = shallowRef<DownloadItem[]>([])
+  const recent = shallowRef<DownloadInventorySnapshot>()
+  const observed = shallowRef<DownloadItem[]>([])
+  const listed = computed(() => {
+    const window = recent.value
+    if (!window?.items) return registry.value
+    if (window.preview_total === window.items.length) return window.items
+    const ids = new Set(window.items.map(item => item.recording_id))
+    return [...window.items, ...registry.value.filter(item => !ids.has(item.recording_id))]
+  })
+  const listedAssets = computed(() => new Map(listed.value.map(item => [item.recording_id, item.asset_id])))
+  const items = computed(() => {
+    if (!observed.value.length) return listed.value
+    const missing = new Map(observed.value.map(item => [item.recording_id, item]))
+    for (const item of listed.value) {
+      if (missing.get(item.recording_id)?.asset_id === item.asset_id) missing.delete(item.recording_id)
+    }
+    if (!missing.size) return listed.value
+    return [...missing.values(), ...listed.value.filter(item => !missing.has(item.recording_id))]
+      .sort((left, right) => (right.saved_at ?? 0) - (left.saved_at ?? 0) || left.recording_id.localeCompare(right.recording_id))
+  })
   const queuedDownloads = shallowRef<QueuedDownload[]>([])
   const status = shallowRef<DownloadStatus | null>(null)
   const manualId = ref<string>()
@@ -24,13 +45,30 @@ export function useDownloadInventory(profile = () => '') {
   const refreshing = ref(false)
   const error = ref(false)
   const jobsError = ref(false)
-  const checked = ref(false)
+  const verified = ref(false)
+  const checked = computed(() => verified.value && !recent.value && !observed.value.length)
   const unavailable = shallowRef<ReadonlySet<string> | undefined>()
+  let started = false
+  const priority = usePriorityDownloadPresence(() => started, (rows, checkedIds) => {
+    const known = listedAssets.value
+    const additions = rows.filter(item => !known.has(item.recording_id) || known.get(item.recording_id) !== item.asset_id)
+    const previous = observed.value.filter(item => !checkedIds.has(item.recording_id)
+      && (!known.has(item.recording_id) || known.get(item.recording_id) !== item.asset_id))
+    if (!additions.length && !observed.value.length) return
+    observed.value = [...additions, ...previous].slice(0, PRIORITY_DOWNLOAD_LIMIT)
+  })
   const downloadItems = computed(() => {
     const missing = unavailable.value
-    return checked.value && missing ? items.value.filter(item => !missing.has(item.recording_id)) : []
+    const full = checked.value && missing ? registry.value.filter(item => !missing.has(item.recording_id)) : []
+    if (!priority.checked.value.size) return full
+    return [...full.filter(item => !priority.checked.value.has(item.recording_id)), ...priority.available.value]
   })
   const downloadedIds = computed(() => new Set(downloadItems.value.map(item => item.recording_id)))
+  function availability(id: string) {
+    if (downloadedIds.value.has(id)) return 'ready'
+    if (priority.checked.value.has(id) || (checked.value && unavailable.value?.has(id))) return 'missing'
+    return 'checking'
+  }
   const queuedIds = computed(() => queuedDownloads.value.flatMap(item => isPendingDownload(item) && item.recording_id ? [item.recording_id] : []))
   const activeDownloadId = computed(() => manualId.value ?? (status.value && ACTIVE_PHASES.has(status.value.phase) ? status.value.recording_id : undefined))
   const downloading = computed(() => Boolean(activeDownloadId.value))
@@ -45,6 +83,9 @@ export function useDownloadInventory(profile = () => '') {
   let lastPresence = 0
   let inventoryFlight: Promise<void> | undefined
   let inventoryPending = false
+  let presenceFlight: Promise<void> | undefined
+  let recentFlight: Promise<void> | undefined
+  let registryVersion = 0
   let jobsFlight: Promise<void> | undefined
   let jobsPending = false
   let attempted = new Set<string>()
@@ -57,8 +98,11 @@ export function useDownloadInventory(profile = () => '') {
     jobEpoch++
     stamp = undefined
     lastPresence = 0
-    items.value = []
-    checked.value = false
+    registry.value = []
+    recent.value = undefined
+    observed.value = []
+    priority.forget()
+    verified.value = false
     unavailable.value = undefined
     queuedDownloads.value = []
     status.value = null
@@ -94,12 +138,51 @@ export function useDownloadInventory(profile = () => '') {
     }).catch(() => {}).finally(() => { recovering = false })
   }
 
+  function reconcilePresence() {
+    const revision = stamp
+    if (presenceFlight || !revision || (lastPresence && Date.now() - lastPresence < STABLE_RECONCILE_MS)) return
+    const currentProfile = epoch
+    const mutation = inventoryEpoch
+    const valid = () => currentProfile === epoch && mutation === inventoryEpoch && revision === stamp && !disposed
+    presenceFlight = readDownloadInventorySnapshot(revision, true).then((confirmed) => {
+      if (!valid()) return
+      if (confirmed.revision === revision && Array.isArray(confirmed.unavailable_ids)) {
+        unavailable.value = new Set(confirmed.unavailable_ids)
+        verified.value = true
+        lastPresence = Date.now()
+      } else {
+        verified.value = false
+      }
+    }).catch(() => {
+      if (valid()) verified.value = false
+    }).finally(() => { presenceFlight = undefined })
+  }
+
+  // A revision-gated, indexed look at recent rows must not wait behind
+  // metadata assembly for the whole archive.
+  function refreshRecent() {
+    if (!loaded.value || disposed) return undefined
+    if (recentFlight) return recentFlight
+    const token = epoch
+    const mutation = inventoryEpoch
+    const version = registryVersion
+    recentFlight = readDownloadInventorySnapshot(recent.value?.revision ?? stamp, false, true).then((next) => {
+      if (disposed || token !== epoch || mutation !== inventoryEpoch || version !== registryVersion
+        || !Array.isArray(next.items) || next.revision === stamp) return
+      const previous = items.value
+      recent.value = next
+      priority.reconcileRegistry(previous, items.value)
+    }).catch(() => {
+      // The independently retried full registry remains authoritative.
+    }).finally(() => { recentFlight = undefined })
+    return recentFlight
+  }
+
   function refresh(forcePresence = false): Promise<void> {
     if (disposed) return Promise.resolve()
     if (forcePresence) {
       lastPresence = 0
-      checked.value = false
-      inventoryEpoch++
+      verified.value = false
     }
     if (inventoryFlight) {
       if (forcePresence) inventoryPending = true
@@ -115,15 +198,24 @@ export function useDownloadInventory(profile = () => '') {
           const preview = await readDownloadInventorySnapshot(undefined, false, true)
           if (!current()) return
           if (Array.isArray(preview.items)) {
-            items.value = preview.items
+            registry.value = preview.items
             previewTotal.value = preview.preview_total
             loaded.value = true
           }
         }
+        const recentAtStart = recent.value
+        const observedAtStart = new Set(observed.value)
         const next = await readDownloadInventorySnapshot(stamp)
         if (!current()) return
         if (Array.isArray(next.items)) {
-          items.value = next.items
+          const previous = items.value
+          registry.value = next.items
+          if (next.revision !== stamp) {
+            registryVersion++
+            if (recent.value === recentAtStart || recent.value?.revision === next.revision) recent.value = undefined
+            if (observed.value.length) observed.value = observed.value.filter(item => !observedAtStart.has(item))
+          }
+          priority.reconcileRegistry(previous, items.value)
           recoverable = next.items.filter(item => (downloadDiscoveryId(item) || item.recovery_query)
             && (!item.artist || !item.discovery_artist_id || !item.album || !item.discovery_album_id || item.artist_artwork_url === null))
           recoverIndex = 0
@@ -131,29 +223,18 @@ export function useDownloadInventory(profile = () => '') {
           listComplete.value = true
           previewTotal.value = undefined
           if (stamp !== next.revision) {
-            checked.value = false
+            verified.value = false
             unavailable.value = undefined
             lastPresence = 0
           }
           stamp = next.revision
         }
         error.value = false
-        if (loaded.value && stamp && (lastPresence === 0 || Date.now() - lastPresence >= STABLE_RECONCILE_MS)) {
-          const confirmed = await readDownloadInventorySnapshot(stamp, true)
-          if (!current()) return
-          if (confirmed.revision === stamp && Array.isArray(confirmed.unavailable_ids)) {
-            unavailable.value = new Set(confirmed.unavailable_ids)
-            checked.value = true
-            lastPresence = Date.now()
-          } else {
-            checked.value = false
-            lastPresence = 0
-          }
-        }
+        reconcilePresence()
         recoverMetadata(token)
       } catch {
         if (current()) {
-          checked.value = false
+          verified.value = false
           error.value = true
         }
       } finally {
@@ -167,6 +248,16 @@ export function useDownloadInventory(profile = () => '') {
     })()
     inventoryFlight = task
     return task
+  }
+
+  // Read after the committed job/queue snapshot, not from an older request
+  // that may have started before the file was written.
+  async function refreshAfterCommit(generation: number) {
+    const current = inventoryFlight
+    const window = current && refreshRecent()
+    if (window) await Promise.race([current, window])
+    else await current
+    if (!disposed && generation === epoch && !inventoryFlight) await refresh()
   }
 
   function refreshJobs(): Promise<void> {
@@ -183,11 +274,20 @@ export function useDownloadInventory(profile = () => '') {
         if (disposed || generation !== epoch || token !== jobEpoch) return
         const previous = status.value
         if (next.status === 'fulfilled') status.value = next.value
-        if (queue.status === 'fulfilled' && Array.isArray(queue.value)) queuedDownloads.value = queue.value
         jobsError.value = next.status === 'rejected' || queue.status === 'rejected'
         const commit = status.value
-        if (commit?.phase === 'ready' && (previous?.phase !== 'ready' || previous.recording_id !== commit.recording_id)) {
-          void refresh(true)
+        const ready = commit?.phase === 'ready' && (previous?.phase !== 'ready' || previous.recording_id !== commit.recording_id)
+        if (ready) priority.refresh(true)
+        if (queue.status === 'fulfilled' && Array.isArray(queue.value)) {
+          const remaining = new Set(queue.value.map(row => row.operation_id))
+          const saved = new Set(items.value.map(item => item.recording_id))
+          const ended = queuedDownloads.value.some(row => isPendingDownload(row) && !remaining.has(row.operation_id)
+            && (!row.recording_id || !saved.has(row.recording_id)))
+          if (ended) await refreshAfterCommit(generation)
+          if (!disposed && generation === epoch && token === jobEpoch) queuedDownloads.value = queue.value
+        }
+        if (ready && !disposed && generation === epoch && token === jobEpoch) {
+          void refresh()
         }
       } finally {
         jobsFlight = undefined
@@ -210,17 +310,33 @@ export function useDownloadInventory(profile = () => '') {
   }
 
   function poll() {
+    if (inventoryFlight) void refreshRecent()
+    priority.refresh()
     void refresh()
     void refreshJobs()
   }
   function start() {
     if (timer || disposed) return
+    started = true
     poll()
     timer = setInterval(poll, 2000)
   }
-  function complete(_id: string) { void refresh(true); void refreshJobs() }
+  function complete(_id: string) {
+    priority.refresh(true)
+    void refreshJobs()
+    return refreshAfterCommit(epoch)
+  }
   function removed(id: string) {
-    items.value = items.value.filter(item => item.recording_id !== id)
+    inventoryEpoch++
+    registry.value = registry.value.filter(item => item.recording_id !== id)
+    observed.value = observed.value.filter(item => item.recording_id !== id)
+    if (recent.value?.items?.some(item => item.recording_id === id)) {
+      const count = recent.value.preview_total
+      recent.value = { ...recent.value, items: recent.value.items.filter(item => item.recording_id !== id),
+        preview_total: count === undefined ? undefined : count - 1 }
+    }
+    priority.forget(id)
+    priority.refresh(true)
     void refresh(true)
     void refreshJobs()
   }
@@ -231,7 +347,7 @@ export function useDownloadInventory(profile = () => '') {
   })
   return {
     items, downloadedIds, downloadItems, queuedDownloads, status, manualId, pendingIds, downloading,
-    loaded, listComplete, previewTotal, checked, refreshing, error, jobsError, unavailable, savedPage, queuePage, collectionsPage, start, complete, removed, refresh, refreshJobs, acknowledge,
+    loaded, listComplete, previewTotal, checked, refreshing, error, jobsError, unavailable, savedPage, queuePage, collectionsPage, start, complete, removed, refresh, refreshJobs, acknowledge, priority: priority.register, availability,
   }
 }
 
@@ -248,4 +364,11 @@ export function useProvidedDownloadInventory(): DownloadInventory {
   const inventory = inject(key)
   if (!inventory) throw new Error('Download inventory needs a profile owner')
   return inventory
+}
+
+
+/** Register one visible collection batch for the lifetime of its component. */
+export function usePriorityDownloadRows(resolve: (registry: DownloadItem[]) => string[]) {
+  const inventory = inject(key)
+  if (inventory) inventory.priority(() => resolve(inventory.items.value))
 }

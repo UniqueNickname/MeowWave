@@ -7,6 +7,7 @@ import { usePlatformCapabilities } from '../../../shared/platform'
 import { themeOptions } from '../../../shared/theme'
 import { UiPanel, UiSelect } from '../../../shared/ui'
 import AutoDownloadSettings from './AutoDownloadSettings.vue'
+import OfflineCatalogSettings from './OfflineCatalogSettings.vue'
 import RuntimeStatus from './RuntimeStatus.vue'
 
 const capabilities = usePlatformCapabilities()
@@ -31,6 +32,7 @@ const themes = computed(() => (Object.keys(themeOptions) as Theme[]).map(value =
         <UiSelect id="theme" v-model="theme" :label="t('theme')" :options="themes" />
       </div>
     </UiPanel>
+    <OfflineCatalogSettings />
     <AutoDownloadSettings v-if="capabilities?.downloads" />
     <UiPanel aria-labelledby="runtime-heading">
       <RuntimeStatus />
