@@ -16,6 +16,13 @@ const saved = computed(() => props.item.saved_at ? new Date(props.item.saved_at 
 const date = computed(() => saved.value && new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(saved.value))
 const label = computed(() => props.availability === 'ready' ? 'download_ready'
   : props.availability === 'missing' ? 'deviceFileMissing' : 'downloadsInventoryChecking')
+const sourceLabel = computed(() => {
+  const details = props.item.file_details
+  const provider = details?.origin?.provider ?? details?.legacy_provider
+  if (provider) return t(`sources.names.${provider}`)
+  if (details?.delivery === 'local_import') return t('fileSource.delivery.local_import')
+  return t('fileSource.unknown')
+})
 const size = computed(() => (props.item.size_bytes / 1048576).toFixed(1))
 </script>
 
@@ -27,6 +34,7 @@ const size = computed(() => (props.item.size_bytes / 1048576).toFixed(1))
   >
     <time v-if="saved" :datetime="saved.toISOString()">{{ date }}</time>
     <span>{{ t('downloadBytes', { size }) }}</span>
+    <span v-if="availability === 'ready'">{{ t('fileSource.saved', { source: sourceLabel }) }}</span>
     <template #actions>
       <UiIconButton
         compact :label="t(isPlaying ? 'trackPause' : 'downloadPlayTrack', { title: item.title })"
