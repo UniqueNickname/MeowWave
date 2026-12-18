@@ -1122,6 +1122,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations/radios/{station_id}/snapshots/{revision}/playlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Сохранить ревизию радиостанции как личный плейлист */
+        post: operations["saveRadioPlaylist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/recommendations/radios": {
         parameters: {
             query?: never;
@@ -3018,7 +3035,7 @@ export interface components {
         };
         PlaybackContext: {
             /** @enum {string} */
-            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "queue";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "acoustic" | "discovery" | "forgotten" | "queue";
             /** Format: uuid */
             id?: string;
         };
@@ -3083,7 +3100,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic" | "acoustic" | "discovery" | "forgotten";
             /** Format: date-time */
             last_played_at: string;
             identity_key?: string;
@@ -3098,7 +3115,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "daily_mix" | "weekly_releases" | "thematic";
+            kind: "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten";
             slot: string;
             /** Format: date-time */
             published_at: string;
@@ -3106,6 +3123,8 @@ export interface components {
             state: "ready" | "partial" | "stale";
             config_version: string;
             template_id?: string;
+            /** Format: uuid */
+            series_id?: string;
             title_vars?: {
                 [key: string]: unknown;
             };
@@ -3158,6 +3177,8 @@ export interface components {
             seed_id?: string;
             seed_discovery_id?: string;
             seed_artist?: string;
+            /** @description Administrator-only override for the owner’s radio station. Ordinary opens use the freshness policy. */
+            refresh_radio?: boolean;
         };
         AnalysisModel: {
             id: string;
@@ -3184,6 +3205,29 @@ export interface components {
             id: string;
             /** Format: uuid */
             station_id?: string;
+            /** @description Radio only. The initial response contains the complete fixed queue. */
+            snapshot_revision?: number;
+            /** @description Current authenticated account's like state per canonical recording in the fixed radio queue. This state is not part of the immutable queue. */
+            radio_likes?: {
+                [key: string]: {
+                    active: boolean;
+                    version: number;
+                    recording_revision: number;
+                    /** Format: date-time */
+                    changed_at?: string | null;
+                };
+            };
+            /**
+             * Format: date-time
+             * @description Publication time of the pinned station revision.
+             */
+            snapshot_updated_at?: string;
+            /** Format: date-time */
+            snapshot_next_due_at?: string;
+            /** @enum {string} */
+            snapshot_refresh_reason?: "legacy" | "first_open" | "lazy_due" | "scheduled" | "manual" | "manual_force_all" | "manual_due";
+            snapshot_stale?: boolean;
+            target_size?: number;
             revision: number;
             /** @enum {string} */
             state: "ready" | "partial" | "exhausted";
@@ -3390,9 +3434,20 @@ export interface components {
         };
         JobInput: {
             /** @enum {string} */
-            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "thematic" | "listening_aggregate" | "taste_refresh";
+            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "radio_snapshots" | "thematic" | "acoustic" | "discovery" | "forgotten" | "listening_aggregate" | "taste_refresh";
             /** Format: uuid */
             user_id?: string;
+            /**
+             * Format: uuid
+             * @description Only for radio_snapshots; refresh this station, mutually exclusive with radio_mode.
+             */
+            station_id?: string;
+            /**
+             * @description Only for radio_snapshots; scope is the selected user.
+             * @default due
+             * @enum {string}
+             */
+            radio_mode: "due" | "force_all";
         };
         Schedule: {
             timezone: string;
@@ -5947,7 +6002,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
-                kind?: "daily_mix" | "weekly_releases" | "thematic";
+                kind?: "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten";
             };
             header?: never;
             path?: never;
@@ -6021,6 +6076,44 @@ export interface operations {
             };
             path: {
                 collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Создано */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    saveRadioPlaylist: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                station_id: string;
+                revision: number;
             };
             cookie?: never;
         };

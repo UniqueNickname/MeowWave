@@ -14,7 +14,8 @@ async function discoveryArtistArtwork(id: string) {
   return providerArtwork(artist?.artwork)
 }
 
-export async function readRadioSeedArtwork(kind: RadioLaunchSeed, id: string): Promise<string | null> {
+export async function readRadioSeedArtwork(kind: RadioLaunchSeed, id: string, offline = false): Promise<string | null> {
+  if (offline) return kind === 'recording' ? readCatalogArtwork('recording', id, true, true).catch(() => null) : null
   if (kind === 'discovery_artist') return discoveryArtistArtwork(id)
   if (kind === 'recording') {
     const local = await readCatalogArtwork('recording', id, true).catch(() => null)

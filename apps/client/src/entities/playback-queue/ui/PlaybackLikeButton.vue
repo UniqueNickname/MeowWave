@@ -8,7 +8,7 @@ import { UiIconButton } from '../../../shared/ui'
 import { usePlaybackLikes } from '../model/playbackLikes'
 import { playbackTrackKey } from '../model/usePlaybackContext'
 
-const props = defineProps<{ track: PlaybackTrack }>()
+const props = defineProps<{ track: PlaybackTrack; showUnavailable?: boolean }>()
 const { t } = useI18n()
 const likes = usePlaybackLikes()
 const resolved = shallowRef<CatalogTrack>()
@@ -47,10 +47,10 @@ function toggle() {
 
 <template>
   <UiIconButton
-    v-if="state" compact :label="t('trackLike', { title })" :pressed="state.active"
-    :disabled="!recording || resolvingIdentity || likes?.saving() || state.conflict" @click="toggle"
+    v-if="state || showUnavailable" compact :label="t('trackLike', { title })" :pressed="state?.active ?? false"
+    :disabled="!state || !recording || resolvingIdentity || likes?.saving() || state.conflict" @click="toggle"
   >
-    <Heart :size="18" aria-hidden="true" :fill="state.active ? 'currentColor' : 'none'" />
+    <Heart :size="18" aria-hidden="true" :fill="state?.active ? 'currentColor' : 'none'" />
   </UiIconButton>
   <slot v-else />
 </template>

@@ -3,7 +3,7 @@ import type { ThematicCollection } from './thematicCollections'
 import { ref, watch } from 'vue'
 import { readRecommendationCollections, readRecommendationItems, readRecommendationStations } from '../../../shared/platform/recommendations'
 import { readCollectionSnapshot } from './collectionSnapshot'
-import { latestThematicCollections } from './thematicCollections'
+import { acousticMixNumber, latestThematicCollections } from './thematicCollections'
 
 export function useRecommendationHome(
   scope: () => string | undefined,
@@ -14,6 +14,9 @@ export function useRecommendationHome(
   const mix = ref<RecommendationItem[]>([])
   const releases = ref<RecommendationItem[]>([])
   const stations = ref<RecommendationStation[]>([])
+  const acoustic = ref<ThematicCollection[]>([])
+  const discovery = ref<ThematicCollection[]>([])
+  const forgotten = ref<ThematicCollection[]>([])
   const thematic = ref<ThematicCollection[]>([])
   const stationsCached = ref(false)
   const mixCached = ref(false)
@@ -32,6 +35,9 @@ export function useRecommendationHome(
     releases.value = []
     stations.value = []
     thematic.value = []
+    acoustic.value = []
+    discovery.value = []
+    forgotten.value = []
     stationsCached.value = false
     mixCached.value = false
     loading.value = Boolean(identity)
@@ -62,11 +68,16 @@ export function useRecommendationHome(
       }
     }
 
-    async function themes(cacheOnly = false) {
-      const listing = await readRecommendationCollections('thematic', cacheOnly)
+    async function shelves(kind: 'thematic' | 'acoustic' | 'discovery' | 'forgotten', cacheOnly = false) {
+      const target = { thematic, acoustic, discovery, forgotten }[kind]
+      const listing = await readRecommendationCollections(kind, cacheOnly)
       if (!active) return
-      const current = latestThematicCollections(listing.items)
-      const previous = new Map(thematic.value.map(item => [item.collection.id, item]))
+      const current = kind === 'thematic' ? latestThematicCollections(listing.items) : kind !== 'acoustic'
+        ? listing.items.filter(item => item.kind === kind && item.state !== 'stale').slice(0, 1) : listing.items
+        .filter(item => item.kind === kind && item.series_id && item.state !== 'stale')
+        .sort((a, b) => (acousticMixNumber(a) ?? Infinity) - (acousticMixNumber(b) ?? Infinity))
+        .slice(0, 5)
+      const previous = new Map(target.value.map(item => [item.collection.id, item]))
       const pages = await Promise.allSettled(current.map(async (collection): Promise<ThematicCollection> => {
         const existing = previous.get(collection.id)
         if (existing && !existing.cached) return existing
@@ -79,7 +90,7 @@ export function useRecommendationHome(
         const old = previous.get(current[index]!.id)
         return old ? [old] : []
       })
-      if (available.length || !current.length) thematic.value = available
+      if (available.length || !current.length) target.value = available
     }
 
     async function radio(cacheOnly = false) {
@@ -96,7 +107,10 @@ export function useRecommendationHome(
       prime(cache => collection('daily_mix', cache)),
       prime(cache => collection('weekly_releases', cache)),
       prime(radio),
-      prime(themes),
+      prime(cache => shelves('thematic', cache)),
+      prime(cache => shelves('acoustic', cache)),
+      prime(cache => shelves('discovery', cache)),
+      prime(cache => shelves('forgotten', cache)),
     ]).then(() => {
       if (active) loading.value = false
     })
@@ -105,7 +119,7 @@ export function useRecommendationHome(
       if (!active || loading.value || refreshing || !canRefresh()) return
       refreshing = true
       try {
-        await Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio(), themes()])
+        await Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio(), shelves('thematic'), shelves('acoustic'), shelves('discovery'), shelves('forgotten')])
       } catch {
         // Keep the last published mix available during a temporary request failure.
       } finally {
@@ -114,5 +128,5 @@ export function useRecommendationHome(
     }, 30_000)
   }, { immediate: true })
 
-  return { daily, weekly, mix, releases, stations, thematic, stationsCached, mixCached, loading }
+  return { daily, weekly, mix, releases, stations, thematic, acoustic, discovery, forgotten, stationsCached, mixCached, loading }
 }

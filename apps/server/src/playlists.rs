@@ -438,6 +438,41 @@ pub(crate) async fn apply_create(
     Ok((playlist, !inserted))
 }
 
+/// Populate a newly created snapshot copy without publishing one revision per track.
+pub(crate) async fn fill_snapshot(
+    db: &mut SqliteConnection,
+    owner: &str,
+    playlist: Uuid,
+    recordings: &[Uuid],
+) -> Result<Playlist, AuthFailure> {
+    let id = playlist.to_string();
+    for (position, recording) in recordings.iter().enumerate() {
+        let item = Uuid::new_v5(&playlist, recording.as_bytes());
+        sqlx::query(
+            "INSERT INTO playlist_items (id,user_id,playlist_id,recording_id,order_key)
+             VALUES (?,?,?,?,?)",
+        )
+        .bind(item.to_string())
+        .bind(owner)
+        .bind(&id)
+        .bind(recording.to_string())
+        .bind((position as i64 + 1) * 1024)
+        .execute(&mut *db)
+        .await?;
+    }
+    sqlx::query("UPDATE playlists SET revision=revision+1 WHERE user_id=? AND id=?")
+        .bind(owner)
+        .bind(&id)
+        .execute(&mut *db)
+        .await?;
+    let result = get_playlist(db, owner, &id)
+        .await?
+        .ok_or(AuthFailure::PlaylistNotFound)?;
+    let payload = serde_json::to_string(&result).map_err(|_| AuthFailure::Unavailable)?;
+    publish_change(db, owner, &result, &payload).await?;
+    Ok(result)
+}
+
 async fn publish_change(
     database: &mut SqliteConnection,
     owner: &str,

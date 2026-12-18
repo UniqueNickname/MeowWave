@@ -15,6 +15,8 @@ pub(super) struct Claimed {
     pub(super) slot: String,
     pub(super) fence: i64,
     pub(super) attempt: i64,
+    pub(super) generation_revision: i64,
+    pub(super) manual_priority: bool,
 }
 
 // Ошибка снимка, не связанного с бэкапами и агрегатами (поллер подставляет её
@@ -24,36 +26,66 @@ pub(super) const SNAPSHOT_ERROR: &str = "SNAPSHOT_PUBLISH_FAILED";
 // Снимки рекомендаций и семян радио: scope — пользователь,
 // только активные аккаунты (docs/SCHEDULER.md).
 const CLAIM_SNAPSHOTS: &str =
-    "UPDATE jobs SET status = 'running', fence = fence + 1, attempt = attempt + 1,
-       last_started_at = ?1, lease_until = ?2
-     WHERE id = (
-       SELECT j.id FROM jobs j JOIN users u ON u.id = j.scope
-       WHERE j.kind IN ('daily_mix', 'weekly_releases', 'thematic', 'radio_seeds') AND u.status = 'active'
-         AND ((j.status IN ('queued', 'retry') AND j.next_attempt_at <= ?1)
-              OR (j.status = 'running' AND j.lease_until <= ?1))
-       ORDER BY j.next_attempt_at, j.id LIMIT 1
+    "UPDATE jobs SET status='running', fence=fence+1, attempt=attempt+1,
+       last_started_at=?1, lease_until=?2, finished_at=NULL
+     WHERE id=(
+       SELECT j.id FROM jobs j JOIN users u ON u.id=j.scope CROSS JOIN recommendation_dispatch d
+       WHERE j.kind IN ('daily_mix','weekly_releases','thematic','acoustic','discovery','forgotten','radio_seeds','radio_recording','radio_artist','radio_snapshots')
+         AND u.status='active' AND d.available_at<=?1
+         AND NOT EXISTS (SELECT 1 FROM jobs prep WHERE prep.kind='recommendation_prepare'
+                         AND prep.status='running' AND prep.lease_until>?1)
+         AND (SELECT count(*) FROM jobs live WHERE live.status='running' AND live.lease_until>?1
+             AND live.kind IN ('daily_mix','weekly_releases','thematic','acoustic','discovery','forgotten','radio_seeds',
+                               'radio_recording','radio_artist','radio_snapshots')) < d.max_concurrent
+         AND NOT EXISTS (
+             SELECT 1 FROM jobs live WHERE live.status='running' AND live.lease_until>?1
+                AND live.scope=j.scope AND (live.kind=j.kind OR
+                  (live.kind IN ('radio_seeds','radio_recording','radio_artist','radio_snapshots')
+                   AND j.kind IN ('radio_seeds','radio_recording','radio_artist','radio_snapshots')))
+         )
+         AND ((j.status IN ('queued','retry') AND j.next_attempt_at<=?1)
+              OR (j.status='running' AND j.lease_until<=?1))
+       ORDER BY CASE WHEN d.manual_streak<3 THEN j.manual_priority ELSE 1-j.manual_priority END DESC,
+                j.next_attempt_at,j.id LIMIT 1
      )
-     RETURNING id, kind, scope, slot, fence, attempt";
+     RETURNING id,kind,scope,slot,fence,attempt,generation_revision,manual_priority";
 
 // Глобальные задачи (агрегаты, снимки БД): выбор только по kind, scope не проверяется.
 const CLAIM_GLOBAL: &str =
     "UPDATE jobs SET status = 'running', fence = fence + 1, attempt = attempt + 1,
-       last_started_at = ?1, lease_until = ?2
+       last_started_at = ?1, lease_until = ?2, finished_at=NULL
      WHERE id = (
        SELECT j.id FROM jobs j
-       WHERE j.kind = ?3
+       WHERE j.kind = ?3 AND (?3<>'recommendation_prepare'
+         OR ((SELECT available_at FROM recommendation_dispatch WHERE id=1)<=?1 AND NOT EXISTS (
+          SELECT 1 FROM jobs live WHERE live.status='running' AND live.lease_until>?1
+            AND live.kind IN ('daily_mix','weekly_releases','thematic','acoustic','discovery','forgotten','radio_seeds',
+                              'radio_recording','radio_artist','radio_snapshots','recommendation_prepare')
+         )))
          AND ((j.status IN ('queued', 'retry') AND j.next_attempt_at <= ?1)
               OR (j.status = 'running' AND j.lease_until <= ?1))
        ORDER BY j.next_attempt_at, j.id LIMIT 1
      )
-     RETURNING id, kind, scope, slot, fence, attempt";
+     RETURNING id, kind, scope, slot, fence, attempt, generation_revision, manual_priority";
 
 pub(super) async fn claim(database: &SqlitePool, now: i64) -> Result<Option<Claimed>, sqlx::Error> {
-    sqlx::query_as(CLAIM_SNAPSHOTS)
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
+    let job: Option<Claimed> = sqlx::query_as(CLAIM_SNAPSHOTS)
         .bind(now)
         .bind(now + LEASE_MS)
-        .fetch_optional(database)
-        .await
+        .fetch_optional(&mut *tx)
+        .await?;
+    if let Some(job) = &job {
+        sqlx::query(
+            "UPDATE recommendation_dispatch
+            SET manual_streak=CASE WHEN ? THEN min(3,manual_streak+1) ELSE 0 END WHERE id=1",
+        )
+        .bind(job.manual_priority)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(job)
 }
 
 pub(super) async fn claim_global(
@@ -113,8 +145,9 @@ pub(super) async fn retry(
         3 => 900_000,
         _ => 3_600_000,
     };
-    sqlx::query(
-        "UPDATE jobs SET status = 'retry', lease_until = NULL, error_code = ?5,
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
+    let updated = sqlx::query(
+        "UPDATE jobs SET status = 'retry', lease_until = NULL, error_code = ?5, finished_at=?3,
            next_attempt_at = ?4 + abs(random() % (?6 / 10 + 1))
          WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3",
     )
@@ -124,9 +157,12 @@ pub(super) async fn retry(
     .bind(now + delay)
     .bind(error_code)
     .bind(delay)
-    .execute(database)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    if updated.rows_affected() > 0 {
+        release_budget(&mut tx, job, now).await?;
+    }
+    tx.commit().await
 }
 
 // Проверяет под началом IMMEDIATE-транзакции, что исполнитель по-прежнему
@@ -153,14 +189,20 @@ pub(super) async fn owns_lease(
 pub(super) async fn supersede(
     transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     job: &Claimed,
+    now: i64,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE jobs SET status = 'superseded', lease_until = NULL WHERE id = ?1 AND fence = ?2",
+    let updated = sqlx::query(
+        "UPDATE jobs SET status='superseded', lease_until=NULL, pending_rerun=0,
+         finished_at=?3 WHERE id=?1 AND fence=?2",
     )
     .bind(&job.id)
     .bind(job.fence)
+    .bind(now)
     .execute(&mut **transaction)
     .await?;
+    if updated.rows_affected() > 0 {
+        release_budget(transaction, job, now).await?;
+    }
     Ok(())
 }
 
@@ -170,15 +212,60 @@ pub(super) async fn complete(
     job: &Claimed,
     now: i64,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE jobs SET status = 'succeeded', succeeded_at = ?3, lease_until = NULL,
-           error_code = NULL
-         WHERE id = ?1 AND fence = ?2 AND status = 'running'",
+    let updated = sqlx::query(
+        "UPDATE jobs SET status=CASE pending_rerun WHEN 1 THEN 'queued' ELSE 'succeeded' END,
+           succeeded_at=?3, finished_at=?3, lease_until=NULL,error_code=NULL,
+           enqueued_at=CASE pending_rerun WHEN 1 THEN ?3 ELSE enqueued_at END,
+           next_attempt_at=CASE pending_rerun WHEN 1 THEN ?3 ELSE next_attempt_at END,
+           generation_revision=generation_revision+pending_rerun,
+           manual_priority=CASE pending_rerun WHEN 1 THEN 1 ELSE manual_priority END,
+           attempt=CASE pending_rerun WHEN 1 THEN 0 ELSE attempt END, pending_rerun=0
+         WHERE id=?1 AND fence=?2 AND status='running'",
     )
     .bind(&job.id)
     .bind(job.fence)
     .bind(now)
     .execute(&mut **transaction)
     .await?;
+    if updated.rows_affected() > 0 {
+        release_budget(transaction, job, now).await?;
+    }
+    Ok(())
+}
+
+pub(super) async fn continue_at(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    job: &Claimed,
+    now: i64,
+    next: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE jobs SET status='queued',lease_until=NULL,next_attempt_at=?3,attempt=0
+                 WHERE id=?1 AND fence=?2 AND status='running'",
+    )
+    .bind(&job.id)
+    .bind(job.fence)
+    .bind(next)
+    .execute(&mut **tx)
+    .await?;
+    release_budget(tx, job, now).await
+}
+
+async fn release_budget(
+    transaction: &mut sqlx::SqliteConnection,
+    job: &Claimed,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    if super::snapshot_schedule::KINDS.contains(&job.kind.as_str())
+        || matches!(
+            job.kind.as_str(),
+            "radio_seeds" | "recommendation_prepare" | super::radio::KIND
+        )
+    {
+        sqlx::query("UPDATE recommendation_dispatch SET available_at=?+pause_ms WHERE id=1")
+            .bind(now)
+            .execute(transaction)
+            .await?;
+    }
     Ok(())
 }

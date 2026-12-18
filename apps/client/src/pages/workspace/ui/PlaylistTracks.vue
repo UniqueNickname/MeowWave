@@ -48,7 +48,8 @@ const { items, playlist, cached, changesPending, version, loading, checkingLocal
   expired: () => emit('expired'),
 })
 usePriorityDownloadRows(() => props.sourcePlayback ? items.value.flatMap(item => item.recording ? [item.recording.id] : []) : [])
-const editDisabled = computed(() => loading.value || refreshing.value || editing.value || Boolean(error.value))
+const editDisabled = computed(() => editing.value || Boolean(error.value))
+const trackEditDisabled = computed(() => editDisabled.value || loading.value || refreshing.value)
 const optionsOpen = ref(false)
 const playingCollection = ref(false)
 const coverOpen = ref(false)
@@ -272,7 +273,7 @@ function move(index: number, direction: -1 | 1) {
 
 // An omitted anchor means remove. A null anchor moves the position to the start.
 async function edit(itemId: string, anchor?: string | null) {
-  if (editDisabled.value || version.value === null) return
+  if (trackEditDisabled.value || version.value === null) return
   const removing = anchor === undefined
   const editId = JSON.stringify([removing ? 'remove' : 'move', itemId, anchor])
   const operation = pending.get(editId) ?? { key: crypto.randomUUID(), version: version.value, cached: cached.value }
@@ -315,7 +316,7 @@ onUnmounted(() => { disposed = true })
       />
       <UiIconButton
         v-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'"
-        id="playlist-options" :label="t('trackActions', { title: playlist.title })" :disabled="editDisabled" @click="openOptions"
+        id="playlist-options" :label="t('trackActions', { title: playlist.title })" :disabled="editing" @click="openOptions"
       >
         <Ellipsis :size="22" aria-hidden="true" />
       </UiIconButton>
@@ -349,7 +350,7 @@ onUnmounted(() => { disposed = true })
           </div>
         </form>
         <div v-else :class="$style.options">
-          <UiButton id="playlist-cover" variant="ghost" :disabled="editDisabled" @click="coverOpen = true">
+          <UiButton id="playlist-cover" variant="ghost" :disabled="editDisabled || !complete" @click="coverOpen = true">
             <ImageIcon :size="18" aria-hidden="true" /> {{ t('playlistCover') }}
           </UiButton>
           <UiButton id="playlist-rename" variant="ghost" :disabled="editDisabled" @click="showRename">
@@ -388,9 +389,9 @@ onUnmounted(() => { disposed = true })
             <PlaylistTrackActions
               :recording="item.recording" :title="item.recording.title" :source-playback="sourcePlayback"
               :audio-busy="audioBusy" :download-busy="downloadBusy" :downloaded="downloadedIds?.has(item.recording.id)" :downloading="pendingIds?.has(item.recording.id)" :like="likeState(item.recording)" :like-saving="likeSaving"
-              :move-up-disabled="editDisabled || Boolean(deleteCard) || index === 0"
-              :move-down-disabled="editDisabled || Boolean(deleteCard) || index === items.length - 1"
-              :remove-disabled="editDisabled || Boolean(deleteCard) || Boolean(item.pending_insertion)"
+              :move-up-disabled="trackEditDisabled || Boolean(deleteCard) || index === 0"
+              :move-down-disabled="trackEditDisabled || Boolean(deleteCard) || index === items.length - 1"
+              :remove-disabled="trackEditDisabled || Boolean(deleteCard) || Boolean(item.pending_insertion)"
               @download="emit('download', $event)" @toggle-like="emit('toggleLike', $event)"
               @enqueue="emit('enqueue', $event)" @move="move(index, $event)" @remove="edit(item.id)"
             />
@@ -401,9 +402,9 @@ onUnmounted(() => { disposed = true })
             <PlaylistTrackActions
               :title="t('playlistTrackUnavailable')" :source-playback="false" :audio-busy="audioBusy"
               :download-busy="downloadBusy" :like-saving="likeSaving"
-              :move-up-disabled="editDisabled || Boolean(deleteCard) || index === 0"
-              :move-down-disabled="editDisabled || Boolean(deleteCard) || index === items.length - 1"
-              :remove-disabled="editDisabled || Boolean(deleteCard) || Boolean(item.pending_insertion)"
+              :move-up-disabled="trackEditDisabled || Boolean(deleteCard) || index === 0"
+              :move-down-disabled="trackEditDisabled || Boolean(deleteCard) || index === items.length - 1"
+              :remove-disabled="trackEditDisabled || Boolean(deleteCard) || Boolean(item.pending_insertion)"
               @move="move(index, $event)" @remove="edit(item.id)"
             />
           </template>

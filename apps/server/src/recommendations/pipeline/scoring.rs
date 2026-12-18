@@ -1,9 +1,98 @@
 //! Feature scoring, pairwise similarity and station-specific ranking.
 
-use super::{days_from_date, embedding_scoring, tags, Candidate, Pool, DAY_MS};
+use super::{
+    days_from_date, embedding_scoring, relevance::Calibration, tags, Candidate, Pool, DAY_MS,
+};
 use crate::recommendations::models::SeedKind;
 
+#[derive(Clone, Copy)]
+pub(crate) enum PersonalPolicy {
+    Mix,
+    Wave,
+    Theme,
+}
+
+impl PersonalPolicy {
+    fn weights(self) -> [f64; 6] {
+        // novelty, source, affinity, tags, freshness, audio. Values are bound
+        // to the recommendation config version, not client-provided.
+        match self {
+            Self::Mix => [0.12, 0.10, 0.24, 0.24, 0.05, 0.25],
+            Self::Wave => [0.22, 0.09, 0.18, 0.18, 0.04, 0.29],
+            Self::Theme => [0.18, 0.10, 0.14, 0.32, 0.05, 0.21],
+        }
+    }
+}
+
 impl Pool {
+    pub(crate) fn has_taste(&self, calibration: &Calibration<'_>) -> bool {
+        self.affinity.values().any(|value| *value > 0.0)
+            || !self.followed.is_empty()
+            || !self.tags.is_empty()
+            || calibration.has_samples()
+    }
+
+    pub(crate) fn taste_artist_seeds(&self) -> Vec<&str> {
+        let mut candidates: Vec<_> = self
+            .followed
+            .iter()
+            .chain(self.affinity.keys())
+            .map(String::as_str)
+            .collect();
+        candidates.sort_unstable_by(|a, b| {
+            self.artist_affinity(b)
+                .total_cmp(&self.artist_affinity(a))
+                .then(a.cmp(b))
+        });
+        candidates.dedup();
+        candidates.truncate(40);
+        candidates
+    }
+
+    pub(crate) fn daily_relevance(
+        &self,
+        item: &Candidate,
+        calibration: &Calibration<'_>,
+        known_neighbor: bool,
+    ) -> bool {
+        if self
+            .negative
+            .get(&item.id)
+            .is_some_and(|value| *value >= 1.0)
+        {
+            return false;
+        }
+        item.familiar
+            || known_neighbor
+            || !self.has_taste(calibration)
+            || item
+                .artists
+                .iter()
+                .any(|artist| self.artist_affinity(artist) > 0.0)
+            || tags::similarity(&self.tags, &item.tags).is_some_and(|value| value >= 0.08)
+            || calibration.cluster_support(item).is_some()
+    }
+
+    pub(crate) fn daily_score(
+        &self,
+        item: &Candidate,
+        now: i64,
+        calibration: &Calibration<'_>,
+    ) -> f64 {
+        self.personal_score(item, now, PersonalPolicy::Mix, calibration)
+            + if item.familiar {
+                if item.liked {
+                    0.035
+                } else {
+                    0.0
+                }
+            } else if !item.downloaded {
+                0.025
+            } else {
+                0.0
+            }
+    }
+
     pub(crate) fn release_affinity(&self, artist: Option<&String>) -> Option<f64> {
         let artist = artist?;
         (!self.affinity.is_empty() || !self.followed.is_empty())
@@ -25,6 +114,18 @@ impl Pool {
         } else {
             base
         }
+    }
+
+    pub(in crate::recommendations) fn acoustic_penalty(&self, candidate: &Candidate) -> f64 {
+        self.penalty(candidate)
+    }
+
+    pub(in crate::recommendations) fn acoustic_novelty(
+        &self,
+        candidate: &Candidate,
+        now: i64,
+    ) -> f64 {
+        self.novelty(&candidate.id, now)
     }
 
     fn novelty(&self, id: &str, now: i64) -> f64 {
@@ -53,36 +154,115 @@ impl Pool {
         (epoch <= today).then(|| (1.0 - (today - epoch) as f64 / 90.0).max(0.0))
     }
 
-    // Missing positive signals do not contribute to the denominator.
-    pub(crate) fn score(&self, candidate: &Candidate, now: i64) -> f64 {
+    pub(crate) fn personal_score(
+        &self,
+        candidate: &Candidate,
+        now: i64,
+        policy: PersonalPolicy,
+        calibration: &Calibration<'_>,
+    ) -> f64 {
+        self.personal_terms(candidate, now, policy, calibration.signal(candidate))
+    }
+
+    #[cfg(test)]
+    pub(super) fn score(&self, candidate: &Candidate, now: i64) -> f64 {
         if let Some(neighborhood) = &self.radio {
-            return self.radio_score(candidate, now, neighborhood);
+            return self.baseline_radio_score(candidate, now, neighborhood);
         }
-        let novelty = self.novelty(&candidate.id, now);
-        let mut terms = vec![(0.12, novelty), (0.10, candidate.source_quality)];
-        if !self.affinity.is_empty() || !self.followed.is_empty() {
-            let artist = candidate
-                .artists
-                .iter()
-                .map(|artist| self.artist_affinity(artist))
-                .reduce(f64::max);
-            if let Some(artist) = artist {
-                terms.push((0.24, artist));
-            }
-        }
-        if let Some(similarity) = tags::similarity(&self.tags, &candidate.tags) {
-            terms.push((0.24, similarity));
-        }
-        if let Some(fresh) = self.freshness(candidate, now) {
-            terms.push((0.05, fresh));
-        }
-        // Добавляем E term при наличии эмбеддинга (допущенная модель).
-        if let Some(cosine) = candidate.embedding_cosine {
-            terms.push((0.25, (1.0 + cosine) / 2.0));
-        }
-        let total: f64 = terms.iter().map(|(weight, _)| *weight).sum();
-        let positive: f64 = terms.iter().map(|(weight, value)| weight * value).sum();
-        (positive / total - 0.35 * self.penalty(candidate)).clamp(0.0, 1.0)
+        let embedding = candidate
+            .embedding_cosine
+            .map(|cosine| (1.0 + cosine) / 2.0);
+        self.personal_terms(candidate, now, PersonalPolicy::Mix, embedding)
+    }
+
+    fn personal_terms(
+        &self,
+        candidate: &Candidate,
+        now: i64,
+        policy: PersonalPolicy,
+        embedding: Option<f64>,
+    ) -> f64 {
+        let affinity = (!self.affinity.is_empty() || !self.followed.is_empty())
+            .then(|| {
+                candidate
+                    .artists
+                    .iter()
+                    .map(|id| self.artist_affinity(id))
+                    .reduce(f64::max)
+            })
+            .flatten();
+        let terms = [
+            Some(self.novelty(&candidate.id, now)),
+            Some(candidate.source_quality),
+            affinity,
+            tags::similarity(&self.tags, &candidate.tags),
+            self.freshness(candidate, now),
+            embedding,
+        ];
+        let (score, weights) = policy
+            .weights()
+            .into_iter()
+            .zip(terms)
+            .filter_map(|(weight, value)| value.map(|value| (weight * value, weight)))
+            .fold((0.0, 0.0), |(s, w), (x, d)| (s + x, w + d));
+        (score / weights - 0.35 * self.penalty(candidate)).clamp(0.0, 1.0)
+    }
+
+    pub(crate) fn station_calibration<'a>(
+        &'a self,
+        candidates: &'a [Candidate],
+    ) -> Calibration<'a> {
+        self.radio.as_ref().map_or_else(
+            || Calibration::measure(candidates, None),
+            |seed| Calibration::for_station(candidates, seed),
+        )
+    }
+
+    pub(crate) fn explain_radio_fallback(&self, candidate: &mut Candidate) {
+        candidate.embedding_cosine = None;
+        candidate.embedding_vector = None;
+        candidate.embedding_version = None;
+        candidate.scoring_source = if self
+            .radio
+            .as_ref()
+            .and_then(|seed| tags::similarity(&seed.tags, &candidate.tags))
+            .is_some_and(|score| score > 0.0)
+        {
+            super::ScoringSource::Tags
+        } else {
+            super::ScoringSource::Metadata
+        };
+    }
+
+    pub(crate) fn radio_relevance(
+        &self,
+        candidate: &Candidate,
+        calibration: &Calibration<'_>,
+    ) -> Option<f64> {
+        calibration.radio_relevance(self.radio.as_ref()?, candidate)
+    }
+
+    pub(crate) fn station_score(&self, candidate: &Candidate, now: i64, relevance: f64) -> f64 {
+        let affinity = candidate
+            .artists
+            .iter()
+            .map(|id| self.artist_affinity(id))
+            .fold(0.0, f64::max);
+        let recording = self
+            .radio
+            .as_ref()
+            .is_some_and(|seed| matches!(seed.kind, SeedKind::Recording));
+        let (relevance_weight, affinity_weight, novelty_weight, source_weight) = if recording {
+            (0.86, 0.03, 0.07, 0.04)
+        } else {
+            (0.77, 0.08, 0.09, 0.06)
+        };
+        (relevance_weight * relevance
+            + affinity_weight * affinity
+            + novelty_weight * self.novelty(&candidate.id, now)
+            + source_weight * candidate.source_quality
+            - 0.35 * self.penalty(candidate))
+        .clamp(0.0, 1.0)
     }
 
     // Сходство: при наличии эмбеддингов с допущенной моделью и той же версии
@@ -133,7 +313,8 @@ impl Pool {
             .is_some_and(|radio| radio.same_artist(candidate))
     }
 
-    fn radio_score(
+    #[cfg(test)]
+    fn baseline_radio_score(
         &self,
         candidate: &Candidate,
         now: i64,
