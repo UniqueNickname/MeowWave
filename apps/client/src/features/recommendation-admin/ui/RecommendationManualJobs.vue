@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { RecommendationJob, RecommendationJobInput } from '../../../shared/platform/recommendation-admin'
+import type { RecommendationJob, RecommendationJobInput } from '../../../shared/platform'
 import type { RecommendationStation } from '../../../shared/platform/recommendations'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { changeRecommendationJob, enqueueRecommendationJobs, readRecommendationJobs } from '../../../shared/platform/recommendation-admin'
+import { changeRecommendationJob, enqueueRecommendationJobs, readRecommendationJobs } from '../../../shared/platform'
 import { readRecommendationStations } from '../../../shared/platform/recommendations'
 import { UiButton, UiModal, UiPanel, UiSelect, UiSkeleton } from '../../../shared/ui'
 
