@@ -9,6 +9,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks } from '../../../entities/playback-queue'
+import { usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { editPlaylist, movePlaylistItem, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiModal, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { playlistDuration, playlistPlayback } from '../model/playlistCollection'
@@ -46,6 +47,7 @@ const { items, playlist, cached, changesPending, version, loading, checkingLocal
   refreshed: card => emit('refreshed', card),
   expired: () => emit('expired'),
 })
+usePriorityDownloadRows(() => props.sourcePlayback ? items.value.flatMap(item => item.recording ? [item.recording.id] : []) : [])
 const editDisabled = computed(() => loading.value || refreshing.value || editing.value || Boolean(error.value))
 const optionsOpen = ref(false)
 const playingCollection = ref(false)

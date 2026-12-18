@@ -16,8 +16,6 @@ use axum::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chacha20poly1305::XChaCha20Poly1305;
-use icu_casemap::CaseMapper;
-use icu_normalizer::ComposingNormalizer;
 use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, SqliteConnection, SqlitePool};
 use uuid::Uuid;
@@ -31,7 +29,9 @@ mod artwork;
 pub(crate) mod daily_discovery;
 mod embedding_analysis;
 mod embeddings;
-mod enrichment;
+pub(crate) mod enrichment;
+mod local_identity;
+pub use local_identity::verified_recommendation_links;
 mod metadata_api;
 mod projection;
 mod proposals;
@@ -48,6 +48,7 @@ mod release_import;
 pub(crate) mod release_sync;
 mod releases;
 mod search;
+pub(crate) use search::search_key;
 mod sources;
 
 macro_rules! track_select {
@@ -103,6 +104,7 @@ pub(crate) struct Catalog {
     metadata: Option<crate::metadata::MusicBrainz>,
     discovery: Option<crate::metadata::deezer::Deezer>,
     artwork: Option<artwork::ArtworkService>,
+    local_identity: local_identity::Runtime,
 }
 
 impl Catalog {
@@ -204,6 +206,7 @@ pub(crate) fn router(
         metadata,
         discovery,
         artwork,
+        local_identity: local_identity::Runtime::configured(),
     });
     let router = Router::new()
         .route(
@@ -227,7 +230,13 @@ pub(crate) fn router(
             "/v1/catalog/metadata/releases/{mbid}/import",
             axum::routing::post(metadata_api::import_release),
         )
+        .route(
+            "/v1/catalog/recordings/{recording_id}/metadata/refresh",
+            axum::routing::post(metadata_api::refresh_recording),
+        )
         .route("/v1/catalog/search", get(search::search_catalog))
+        .route("/v1/catalog/local/{kind}/{id}", get(search::entity::read))
+        .merge(local_identity::routes())
         .route("/v1/catalog/sources/lookup", get(sources::lookup))
         .route(
             "/v1/catalog/recordings",
@@ -447,17 +456,6 @@ async fn list_recordings(
         }),
     )
         .into_response())
-}
-
-pub(crate) fn search_key(value: &str) -> String {
-    let normalizer = ComposingNormalizer::new_nfkc();
-    let normalized = normalizer.normalize(value);
-    let folded = CaseMapper::new().fold_string(&normalized);
-    normalizer
-        .normalize(&folded)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 async fn get_recording(

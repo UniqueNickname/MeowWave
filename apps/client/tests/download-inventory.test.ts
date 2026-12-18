@@ -109,6 +109,76 @@ describe('profile download inventory', () => {
     }
   })
 
+  it('publishes every newly saved file even when a full reconcile never returns', async () => {
+    const { inventory, scope } = setup()
+    const files = [1, 2, 3, 4].map(n => ({
+      ...track, recording_id: `file-${n}`, asset_id: `asset-${n}`, title: `Album track ${n}`,
+    }))
+    let committed = false
+    const held = new Promise<DownloadInventorySnapshot>(() => {})
+    native.inventory.mockImplementation(async (known, reconcile) => {
+      if (reconcile) return held
+      const revision = committed ? 'after' : 'before'
+      return known === revision ? { revision } : { revision, items: committed ? files : [] }
+    })
+    native.queue.mockResolvedValue([{
+      operation_id: 'job', recording_id: files[0]!.recording_id, title: files[0]!.title, phase: 'queued',
+    }])
+    try {
+      inventory.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.queuedDownloads.value).toHaveLength(1)
+      committed = true
+      // Three of the four jobs completed before they were ever observed.
+      native.queue.mockResolvedValue([])
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(inventory.items.value).toEqual(files)
+      expect(inventory.queuedDownloads.value).toEqual([])
+      expect(inventory.downloadedIds.value.size).toBe(0)
+      expect(native.inventory.mock.calls.filter(([, check]) => check)).toHaveLength(1)
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('publishes the latest window when the full metadata registry stops at two of four tracks', async () => {
+    const { inventory, scope } = setup()
+    const files = [1, 2, 3, 4].map(n => ({
+      ...track, recording_id: `file-${n}`, asset_id: `asset-${n}`, saved_at: n,
+    }))
+    const held = later<DownloadInventorySnapshot>()
+    let committed = false
+    native.inventory.mockImplementation(async (known, reconcile, preview) => {
+      if (reconcile) return { revision: 'first', unavailable_ids: [] }
+      if (preview) return known === 'all-four' ? { revision: 'all-four' } : {
+        revision: committed ? 'all-four' : 'first', items: committed ? [...files].reverse() : files.slice(0, 2).reverse(),
+        preview_total: committed ? 4 : 2,
+      }
+      if (committed) return held.promise
+      return { revision: 'first', items: files.slice(0, 2).reverse() }
+    })
+    native.queue.mockResolvedValue([])
+    try {
+      inventory.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.items.value).toHaveLength(2)
+      committed = true
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(inventory.items.value.map(item => item.recording_id)).toEqual([...files].reverse().map(item => item.recording_id))
+      expect(inventory.downloadedIds.value.has('file-4')).toBe(false)
+      held.resolve({ revision: 'first', items: files.slice(0, 2).reverse() })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.items.value).toHaveLength(4)
+      native.inventory.mockImplementation(async (_known, reconcile) => reconcile
+        ? { revision: 'all-four', unavailable_ids: [] }
+        : { revision: 'all-four', items: [...files].reverse() })
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(inventory.items.value).toHaveLength(4)
+    } finally {
+      scope.stop()
+    }
+  })
+
   it('rejects stale results after profile switching or mutation invalidation', async () => {
     const { inventory, profile, scope } = setup()
     const before = later<DownloadInventorySnapshot>()

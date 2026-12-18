@@ -74,6 +74,9 @@ pub(crate) enum AuthError {
     CollectionFileTooLarge,
     YandexUnauthorized,
     CollectionDialogUnavailable,
+    CatalogSnapshotUnavailable,
+    CatalogSnapshotInvalid,
+    CatalogSnapshotIncompatible,
     CredentialStorageUnavailable,
     AccountDeleted,
     #[serde(untagged)]
@@ -186,6 +189,8 @@ pub(crate) struct Session {
 
 pub(crate) struct AuthClient {
     pub(crate) http: Client,
+    #[cfg(windows)]
+    pub(crate) device_catalog_change: Mutex<()>,
     pub(crate) collection_reads: collection_reads::CollectionReads,
     pub(crate) data_root: PathBuf,
     session: Mutex<Option<Session>>,
@@ -202,6 +207,8 @@ impl AuthClient {
         let unreadable = saved.is_err();
         Ok(Self {
             http: api::client()?,
+            #[cfg(windows)]
+            device_catalog_change: Default::default(),
             collection_reads: Default::default(),
             data_root,
             session: Mutex::new(saved.ok().flatten()),

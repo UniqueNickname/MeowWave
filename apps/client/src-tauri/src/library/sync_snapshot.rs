@@ -64,6 +64,14 @@ pub(crate) async fn sync_snapshot(
 }
 
 async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError> {
+    update_for_profile(state, operation_id, None).await
+}
+
+pub(super) async fn update_for_profile(
+    state: &AuthClient,
+    operation_id: Uuid,
+    expected: Option<&crate::auth::api::ReadProfile>,
+) -> Result<(), AuthError> {
     let _run = state
         .work
         .snapshot
@@ -71,7 +79,10 @@ async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError>
         .map_err(|_| AuthError::SyncConflict)?;
     let (origin, account) = {
         let current = state.lock_session().await;
-        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        let session = current
+            .as_ref()
+            .filter(|session| expected.is_none_or(|p| p.matches(session)))
+            .ok_or(AuthError::AuthSessionExpired)?;
         require_profile(session, &session.origin, session.user.id)?;
         (session.origin.clone(), session.user.id)
     };
