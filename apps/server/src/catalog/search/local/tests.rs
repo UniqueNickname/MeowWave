@@ -1,0 +1,234 @@
+use std::path::Path;
+
+use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
+use sqlx::{sqlite::SqliteConnectOptions, Connection};
+
+use super::*;
+
+const REF_TRACK: &str = "AAAAAAAAAAAAAAAAAAAAA1";
+const REF_TRACK_2: &str = "AAAAAAAAAAAAAAAAAAAAA2";
+const REF_ARTIST: &str = "BBBBBBBBBBBBBBBBBBBBB1";
+const REF_ALBUM: &str = "CCCCCCCCCCCCCCCCCCCCC1";
+
+async fn fixture(root: &Path, symbol: char) {
+    let id = symbol.to_string().repeat(64);
+    let mut db = SqliteConnection::connect_with(
+        &SqliteConnectOptions::new()
+            .filename(root.join(format!("catalog-{id}.sqlite")))
+            .create_if_missing(true),
+    )
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../../../../scripts/catalog_import/schema.sql"
+    ))
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO manifest VALUES (1,?)")
+        .bind(serde_json::json!({"snapshot_id":id,"format_version":1,"state":"ready"}).to_string())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO artist(id,external_id,title,search_title) VALUES (1,?,'東京奏者','東京奏者')",
+    )
+    .bind(REF_ARTIST)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO album(id,external_id,title,search_title) VALUES (1,?,'Café 東京','café 東京')",
+    )
+    .bind(REF_ALBUM)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO track(external_id,title,search_title,isrc,artist_id,album_id,artist_display,album_display,artist_search,album_search,unknown)
+        VALUES (?,'Café 東京','café 東京','USABC2600001',1,1,'東京奏者','Café 東京','東京奏者','café 東京',0),
+               (?,'Café Север','café север',NULL,1,1,'東京奏者','Café 東京','東京奏者','café 東京',0)")
+        .bind(REF_TRACK).bind(REF_TRACK_2).execute(&mut db).await.unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../../../../scripts/catalog_import/indexes.sql"
+    ))
+    .execute(&mut db)
+    .await
+    .unwrap();
+    db.close().await.unwrap();
+    std::fs::write(
+        root.join("current.json"),
+        serde_json::json!({"snapshot_id":id}).to_string(),
+    )
+    .unwrap();
+}
+
+async fn read(
+    catalog: &Catalog,
+    query: &str,
+    kind: Option<SearchKind>,
+    limit: u16,
+    cursor: Option<String>,
+) -> Result<SearchPage, AuthFailure> {
+    let mut db = catalog.database.acquire().await.unwrap();
+    search(
+        catalog,
+        &mut db,
+        "account",
+        SearchQuery {
+            q: query.into(),
+            kind,
+            cursor,
+            limit: Some(limit),
+            external: None,
+            local: Some(true),
+        },
+        &fts_query(query).unwrap(),
+        limit,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn seed_queries_cover_unicode_exact_identity_and_an_indexed_bounded_path() {
+    let root = tempfile::tempdir().unwrap();
+    fixture(root.path(), 'a').await;
+    let mut db = Snapshot::open(root.path()).await.unwrap();
+    let matched = seed_hits(&mut db, None, &fts_query("CAFE 東").unwrap(), None)
+        .await
+        .unwrap();
+    assert!(matched.iter().any(|m| m.external_id == REF_TRACK));
+    assert!(matched.iter().any(|m| m.external_id == REF_ALBUM));
+    let artist = seed_hits(
+        &mut db,
+        Some(SearchKind::Artist),
+        &fts_query("東京").unwrap(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(artist[0].external_id, REF_ARTIST);
+    let cyrillic = seed_hits(
+        &mut db,
+        Some(SearchKind::Recording),
+        &fts_query("СЕВ").unwrap(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(cyrillic[0].external_id, REF_TRACK_2);
+    let quoted = seed_hits(
+        &mut db,
+        Some(SearchKind::Recording),
+        &fts_query("Café OR").unwrap(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(quoted.is_empty());
+    let isrc = "usabc2600001";
+    let exact = seed_hits(
+        &mut db,
+        None,
+        &fts_query(isrc).unwrap(),
+        Exact::parse(isrc).as_ref(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(exact.len(), 1);
+    assert_eq!(exact[0].external_id, REF_TRACK);
+    let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+        "EXPLAIN QUERY PLAN WITH bounded AS MATERIALIZED
+         (SELECT rowid FROM track_fts WHERE track_fts MATCH ?1 ORDER BY rowid LIMIT 64)
+         SELECT t.title FROM track t JOIN bounded b ON t.id=b.rowid",
+    )
+    .bind("\"cafe\"*")
+    .fetch_all(&mut db.db)
+    .await
+    .unwrap();
+    assert!(plan
+        .iter()
+        .any(|(_, _, _, d)| d.contains("VIRTUAL TABLE INDEX")));
+    assert!(plan
+        .iter()
+        .any(|(_, _, _, d)| d.contains("USING INTEGER PRIMARY KEY")));
+    assert!(!plan.iter().any(|(_, _, _, d)| d == "SCAN t"));
+}
+
+#[tokio::test]
+async fn mixed_pages_deduplicate_verified_redirects_and_do_not_write() {
+    let root = tempfile::tempdir().unwrap();
+    fixture(root.path(), 'a').await;
+    let db = crate::open_database(&root.path().join("main.sqlite"))
+        .await
+        .unwrap();
+    let (router, mut catalog) =
+        super::super::super::router(db.clone(), XChaCha20Poly1305::new(&[1; 32].into()));
+    drop(router);
+    Arc::get_mut(&mut catalog).unwrap().local_identity =
+        super::super::super::local_identity::Runtime::for_snapshot_test(root.path().to_owned());
+    let [old_id, live_id] = std::array::from_fn::<_, 2, _>(|_| Uuid::new_v4());
+    for (id, title, merged) in [
+        (live_id, "Café 東京", None),
+        (old_id, "Former", Some(live_id)),
+    ] {
+        sqlx::query("INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision,merged_to) VALUES (?,?,?,'unknown',0,1,?)")
+            .bind(id.to_string()).bind(title).bind(search_key(title)).bind(merged.map(|id| id.to_string())).execute(&db).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO catalog_external_ids(provider,entity_kind,external_id,recording_id,verified)
+        VALUES ('spotify','recording',?,?,1)",
+    )
+    .bind(REF_TRACK)
+    .bind(old_id.to_string())
+    .execute(&db)
+    .await
+    .unwrap();
+    let first = read(&catalog, "cafe", Some(SearchKind::Recording), 1, None)
+        .await
+        .unwrap();
+    assert!(matches!(&first.items[0],SearchItem::Recording { recording } if recording.id==live_id));
+    assert_eq!(first.snapshot_status, Some("ready"));
+    let cursor = first.next_cursor.clone().unwrap();
+    let second = read(
+        &catalog,
+        "cafe",
+        Some(SearchKind::Recording),
+        1,
+        Some(cursor.clone()),
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(&second.items[0],SearchItem::CatalogOnly { entry } if entry.external_id==REF_TRACK_2)
+    );
+    assert!(!second.has_more);
+    let exact = read(&catalog, REF_TRACK, None, 10, None).await.unwrap();
+    assert!(
+        matches!(&exact.items[..],[SearchItem::Recording { recording }] if recording.id==live_id)
+    );
+    fixture(root.path(), 'b').await;
+    assert!(matches!(
+        read(
+            &catalog,
+            "cafe",
+            Some(SearchKind::Recording),
+            1,
+            Some(cursor)
+        )
+        .await,
+        Err(AuthFailure::CursorExpired)
+    ));
+    std::fs::write(root.path().join("current.json"), "{}").unwrap();
+    let broken = read(&catalog, "cafe", Some(SearchKind::Recording), 1, None)
+        .await
+        .unwrap();
+    assert_eq!(broken.snapshot_status, Some("unavailable"));
+    assert!(
+        matches!(&broken.items[0],SearchItem::Recording { recording } if recording.id==live_id)
+    );
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM recordings")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(count, 2);
+}

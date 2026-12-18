@@ -128,12 +128,26 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
                 .into_iter()
                 .map(|entry| match entry {
                     CatalogEntry::Recording { recording, .. } => recording.title,
-                    CatalogEntry::Artist { .. } | CatalogEntry::Release { .. } => {
+                    CatalogEntry::Artist { .. }
+                    | CatalogEntry::Release { .. }
+                    | CatalogEntry::CatalogOnly { .. } => {
                         panic!("expected recording")
                     }
                 })
                 .collect::<Vec<_>>()
         };
+        let search = || CatalogView::Search {
+            query: "track".into(),
+            filter: Some(CatalogFilter::Recording),
+            seed: Some(true),
+        };
+        let cached_search = read_page(&state, search(), None).await.unwrap();
+        assert!(cached_search.cached);
+        assert_eq!(cached_search.items.len(), 10);
+        let next = cached_search.next_cursor.unwrap();
+        assert!(next.starts_with("local-search:"));
+        let rest = read_page(&state, search(), Some(&next)).await.unwrap();
+        assert_eq!(titles(rest), ["Track 10"]);
         let cursor = first.next_cursor.clone().unwrap();
         assert_eq!(
             titles(first),
@@ -229,6 +243,7 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
         );
         let search = CatalogView::Search {
             query: "Track".into(),
+            seed: None,
             filter: None,
         };
         assert_eq!(
@@ -290,6 +305,7 @@ fn keeps_search_terms_and_cursors_inside_their_query_parameters() {
     let base = Url::parse("https://server.example.test/library/").unwrap();
     let view = CatalogView::Search {
         query: "Луна & kind=recording#".to_owned(),
+        seed: None,
         filter: Some(CatalogFilter::Artist),
     };
     let url = page_url(&base, &view, Some("cursor&limit=250")).unwrap();
@@ -323,6 +339,7 @@ fn accepts_mixed_search_results_with_releases() {
     );
     let view = CatalogView::Search {
         query: "Album".into(),
+        seed: None,
         filter: Some(CatalogFilter::Release),
     };
     let base = Url::parse("https://server.example.test/").unwrap();

@@ -373,7 +373,7 @@ export interface paths {
         };
         /**
          * Поиск в каталоге и разрешённых метаданных
-         * @description Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. Внешние провайдеры пока недоступны.
+         * @description Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. При local=true добавляются результаты разрешённого локального снимка; без настройки обычная выдача сохранена. Сервер не обращается к внешним провайдерам.
          */
         get: operations["searchCatalog"];
         put?: never;
@@ -2735,10 +2735,20 @@ export interface components {
         };
         SearchItem: {
             /** @enum {string} */
-            kind: "recording" | "artist" | "release";
+            kind: "recording" | "artist" | "release" | "catalog_only";
             recording?: components["schemas"]["Track"];
             artist?: components["schemas"]["Artist"];
             release?: components["schemas"]["Release"];
+            entry?: components["schemas"]["LocalCatalogHit"];
+        };
+        LocalCatalogHit: {
+            /** @enum {string} */
+            entity: "recording" | "artist" | "release";
+            external_id: string;
+            title: string;
+            artist: string | null;
+            album: string | null;
+            duration_ms: number | null;
         };
         Source: {
             /** Format: uuid */
@@ -4546,6 +4556,7 @@ export interface operations {
                 q: string;
                 kind?: "recording" | "artist" | "release";
                 external?: boolean;
+                local?: boolean;
             };
             header?: never;
             path?: never;
@@ -4562,6 +4573,8 @@ export interface operations {
                     "application/json": {
                         items: components["schemas"]["SearchItem"][];
                         has_more: boolean;
+                        /** @enum {string} */
+                        snapshot_status?: "ready" | "disabled" | "unavailable";
                         next_cursor?: string;
                     };
                 };
@@ -4569,6 +4582,7 @@ export interface operations {
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
+            410: components["responses"]["Error410"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };

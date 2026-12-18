@@ -1,12 +1,12 @@
+use reqwest::Url;
 use std::collections::HashMap;
 
-use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, SqliteConnection};
 use tauri::State;
 use uuid::Uuid;
 
-use fetch_page::fetch_page;
+use fetch_page::{fetch_page, page_url};
 
 use super::{
     availability::FileState, endpoint, profile_db::open_offline_database, AuthClient, AuthError,
@@ -21,6 +21,7 @@ mod fetch_page;
 #[cfg(windows)]
 pub(crate) mod file_import;
 pub(crate) mod followed_artists;
+mod local_search;
 pub(crate) mod metadata;
 #[cfg(windows)]
 pub(crate) mod observations;
@@ -29,6 +30,7 @@ pub(crate) mod prefetched_sources;
 pub(crate) mod projection;
 mod release_pages;
 mod release_projection;
+pub(crate) mod resolve_local;
 pub(crate) mod saved_albums;
 #[cfg(windows)]
 pub(crate) mod storage;
@@ -74,6 +76,7 @@ pub(crate) enum CatalogView {
     Search {
         query: String,
         filter: Option<CatalogFilter>,
+        seed: Option<bool>,
     },
 }
 
@@ -155,6 +158,9 @@ pub(crate) enum CatalogEntry {
     Release {
         release: Release,
     },
+    CatalogOnly {
+        entry: resolve_local::SeedHit,
+    },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -183,6 +189,8 @@ pub(crate) struct CatalogPage<T> {
     cached: bool,
     #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
     likes_pending: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snapshot_status: Option<String>,
 }
 
 #[tauri::command]
@@ -194,6 +202,14 @@ pub(crate) async fn catalog_page(
     request_id: Option<Uuid>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     let ticket = state.collection_reads.start(request_id)?;
+    if local_only == Some(true) && matches!(view, CatalogView::Search { .. }) {
+        let current = state.lock_session().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        ticket.check()?;
+        let page = local_search::page(&state, session, &view, cursor.as_deref()).await?;
+        ticket.check()?;
+        return Ok(page);
+    }
     if local_only == Some(true) {
         return release_pages::local_page(&state, &view, cursor.as_deref()).await;
     }
@@ -228,6 +244,10 @@ async fn read_page_cancellable(
             })
             .transpose()?;
         return cached_recordings(state, session, cursor, true, false).await;
+    }
+    if cursor.is_some_and(|cursor| cursor.starts_with(local_search::CURSOR_PREFIX)) {
+        ticket.check()?;
+        return local_search::page(state, session, &view, cursor).await;
     }
     if let Some(local) = cursor.and_then(|value| value.strip_prefix("release-cache:")) {
         return release_projection::read(state, session, &view, Some(local)).await;
@@ -269,6 +289,16 @@ async fn read_page_cancellable(
             .is_err_and(|error| error.permits_offline_fallback())
     {
         return cached_recordings(state, session, None, false, false).await;
+    }
+    if matches!(view, CatalogView::Search { .. })
+        && cursor.is_none()
+        && result
+            .as_ref()
+            .is_err_and(|error| error.permits_offline_fallback())
+    {
+        if let Ok(page) = local_search::page(state, session, &view, None).await {
+            return Ok(page);
+        }
     }
     let mut page = if matches!(
         view,
@@ -388,6 +418,7 @@ async fn cached_recordings(
         release: None,
         cached: true,
         likes_pending,
+        snapshot_status: None,
     })
 }
 
@@ -400,7 +431,9 @@ async fn attach_local_info(
         .iter()
         .filter_map(|entry| match entry {
             CatalogEntry::Recording { recording, .. } => Some(recording.id),
-            CatalogEntry::Artist { .. } | CatalogEntry::Release { .. } => None,
+            CatalogEntry::Artist { .. }
+            | CatalogEntry::Release { .. }
+            | CatalogEntry::CatalogOnly { .. } => None,
         })
         .collect::<Vec<_>>();
     if ids.is_empty() {
@@ -458,40 +491,6 @@ async fn attach_local_info(
         }
     }
     Ok(())
-}
-
-fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url, AuthError> {
-    let mut url = match view {
-        CatalogView::Recent => endpoint(base, "v1/catalog/recordings")?,
-        CatalogView::Liked | CatalogView::SavedAlbums => return Err(AuthError::ValidationFailed),
-        CatalogView::Artist { id } => endpoint(base, &format!("v1/catalog/artists/{id}/releases"))?,
-        CatalogView::Release { id } => {
-            endpoint(base, &format!("v1/catalog/releases/{id}/recordings"))?
-        }
-        CatalogView::Search { query, filter } => {
-            let query = query.trim();
-            if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
-                return Err(AuthError::ValidationFailed);
-            }
-            let mut url = endpoint(base, "v1/catalog/search")?;
-            url.query_pairs_mut().append_pair("q", query);
-            if let Some(filter) = filter {
-                let kind = match filter {
-                    CatalogFilter::Recording => "recording",
-                    CatalogFilter::Artist => "artist",
-                    CatalogFilter::Release => "release",
-                };
-                url.query_pairs_mut().append_pair("kind", kind);
-            }
-            url
-        }
-    };
-    url.query_pairs_mut()
-        .append_pair("limit", &PAGE_SIZE.to_string());
-    if let Some(cursor) = cursor {
-        url.query_pairs_mut().append_pair("cursor", cursor);
-    }
-    Ok(url)
 }
 
 #[cfg(test)]

@@ -64,6 +64,7 @@ fn main() {
             "playlist_rename_conflicts",
             "resolve_playlist_rename",
             "publish_external_recording",
+            "resolve_local_recording",
             "request_external_action",
             "request_external_playlist",
             "lookup_music_sources",

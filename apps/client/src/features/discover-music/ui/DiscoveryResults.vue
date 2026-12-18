@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem, MetadataCandidate } from '../../../shared/platform'
+import type { CatalogDestination, CatalogFilter, CatalogSearchEntry, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem, MetadataCandidate } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
@@ -25,7 +25,7 @@ const props = defineProps<{
   result: DiscoveryResult
   search?: boolean
   localArtist?: boolean
-  localEntries?: CatalogEntry[]
+  localEntries?: CatalogSearchEntry[]
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
   metadataFailed?: boolean
@@ -53,6 +53,7 @@ const emit = defineEmits<{ open: [destination: CatalogDestination | DiscoveryDes
 defineSlots<{
   'artist-actions': () => unknown
   'album-actions': () => unknown
+  'seed-tracks': () => unknown
   'local-tracks': (props: { play: (index: number) => void }) => unknown
   'album-download': (props: {
     model: { title: string; complete: boolean; count: number; total?: number; active?: boolean; downloading: boolean; disabled: boolean }
@@ -104,6 +105,10 @@ onScopeDispose(() => { generation++; collectionPlaybackRead?.abort() })
 
 const artistPage = computed(() => props.destination?.scope === 'artist')
 const discography = computed(() => artistPage.value || props.localArtist)
+const seedRows = computed(() => (props.localEntries ?? []).flatMap(entry => entry.kind === 'catalog_only' ? [entry.entry] : []))
+const seedTracks = computed(() => seedRows.value.filter(entry => entry.entity === 'recording'))
+const seedArtists = computed(() => seedRows.value.filter(entry => entry.entity === 'artist'))
+const seedAlbums = computed(() => seedRows.value.filter(entry => entry.entity === 'release'))
 const localArtists = computed(() => (props.localEntries ?? []).filter(entry => entry.kind === 'artist'))
 const localAlbums = computed(() => (props.localEntries ?? []).filter(entry => entry.kind === 'release'))
 const extraArtists = computed(() => unmatchedDiscoveryArtists(props.result.artists, localArtists.value.map(entry => entry.artist)))
@@ -339,10 +344,11 @@ async function like(track: DiscoveryTrack) {
 <template>
   <section id="catalog-discovery" ref="discoveryRoot" :class="$style.section" :aria-busy="loading">
     <UiMediaSlider
-      v-if="search && (!filter || filter === 'artist') && (localArtists.length || extraArtists.length || artistLabels.length)"
+      v-if="search && (!filter || filter === 'artist') && (localArtists.length || seedArtists.length || extraArtists.length || artistLabels.length)"
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
       <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" @open="$emit('open', $event)" />
+      <UiArtistCard v-for="entry in seedArtists" :key="`seed:${entry.external_id}`" :title="entry.title" :interactive="false" />
       <UiArtistCard
         v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)"
         @open="$emit('open', { kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artwork(artist.artwork) })"
@@ -350,9 +356,10 @@ async function like(track: DiscoveryTrack) {
       <UiArtistCard v-for="[id, name] in artistLabels" :key="id" :title="name" :interactive="false" />
     </UiMediaSlider>
     <UiMediaSlider
-      v-if="search && (!filter || filter === 'release') && unifiedAlbums.length"
+      v-if="search && (!filter || filter === 'release') && (unifiedAlbums.length || seedAlbums.length)"
       :title="t('catalogReleases')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
+      <UiAlbumCard v-for="entry in seedAlbums" :key="`seed:${entry.external_id}`" :title="entry.title" :interactive="false" />
       <template v-for="entry in unifiedAlbums" :key="`${entry.kind}:${entry.id}`">
         <CatalogMediaCard v-if="entry.kind === 'local'" :entry="entry.entry" @open="$emit('open', $event)" />
         <UiAlbumCard
@@ -380,13 +387,14 @@ async function like(track: DiscoveryTrack) {
         :download="() => albumAction('download')" :cancel="() => albumDownloads?.cancelCollection(`discovery-album:${destination?.id}`)"
       />
     </UiCollectionActions>
-    <template v-if="tracks.length || metadataTracks.length || (search && localTracks.length)">
+    <template v-if="tracks.length || metadataTracks.length || (search && (localTracks.length || seedTracks.length))">
       <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>
       <UiTrackList :hide-header="artistPage">
         <slot name="local-tracks" :play="playLocal" />
+        <slot name="seed-tracks" />
         <li v-for="(track, index) in visibleTracks" :key="`${track.id}:${index}`">
           <UiTrackRow
-            :data-discovery-track="track.id" :position="index + 1 + (search ? localTracks.length : 0)" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
+            :data-discovery-track="track.id" :position="index + 1 + (search ? localTracks.length + seedTracks.length : 0)" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
             :resolving="audioResolving && activeTrackKey === `discovery:${track.id}`"
             :title="track.title" :subtitle="credits.label(track)" :album="track.album?.title"
             :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
@@ -408,7 +416,7 @@ async function like(track: DiscoveryTrack) {
         <li v-for="(track, index) in metadataTracks" :key="`metadata:${track.id}`">
           <UiTrackRow
             :title="track.title" :subtitle="track['artist-credit'].map(credit => credit.name).join(', ')"
-            :position="localTracks.length + visibleTracks.length + index + 1" :album="track.releases.find(release => !release.status || release.status === 'Official')?.title"
+            :position="localTracks.length + seedTracks.length + visibleTracks.length + index + 1" :album="track.releases.find(release => !release.status || release.status === 'Official')?.title"
             :duration="duration(track.length)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
             :disabled="audioBusy || metadataActionBusy" @play="playMetadata(track)"
           >

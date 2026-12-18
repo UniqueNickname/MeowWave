@@ -29,8 +29,8 @@ pub(super) struct Row {
     pub isrc: Option<String>,
 }
 
-pub(super) struct Snapshot {
-    db: SqliteConnection,
+pub(in crate::catalog) struct Snapshot {
+    pub(in crate::catalog) db: SqliteConnection,
     pub id: String,
 }
 
@@ -86,7 +86,7 @@ impl Snapshot {
         Some(Self { db, id })
     }
 
-    pub async fn track(&mut self, id: &str) -> Result<Option<Row>, sqlx::Error> {
+    pub(super) async fn track(&mut self, id: &str) -> Result<Option<Row>, sqlx::Error> {
         let row = sqlx::query_as::<_, Row>(
             "SELECT t.title, a.external_id AS artist_id, t.artist_display, l.external_id AS album_id,
                     t.album_display, t.duration_ms, t.explicit, t.isrc
