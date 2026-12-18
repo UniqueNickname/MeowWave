@@ -236,3 +236,7 @@ Rust-фикстуры из синтетической схемы проверя�
 ### Релевантность радио
 
 `cargo test --locked -p meowwave-server --lib relevance_tests` проверяет полосы разных шкал, малую выборку, пропущенный и нулевой признаки. `cargo test --locked -p meowwave-server --lib quality_baseline -- --nocapture` печатает сравнение старого и нового ранжирования на том же синтетическом пуле. `cargo test --locked -p meowwave-server --test recommendations relevance::` покрывает близкого чужого артиста против несовместимого трека того же артиста, две опоры из разных релизов и жёсткие исключения в fallback.
+
+### Аудит акустических характеристик
+
+`python3 -B -m unittest discover -s scripts/recommendations -v` проверяет распознавание закреплённого манифеста, отказ на несовпадении версии или хеша, ограниченный read-only разбор и явное unknown. `cargo test --locked -p meowwave-native-music --features catalog-snapshot catalog_snapshot::signals` проверяет SQLite-проекцию всех 12 полей, единицы, пропуски, доверенную связь и изоляцию поколений. Это синтетические проверки контракта, а не приёмка новых классификаторов. Штатный Windows smoke проверяет существующую модель по [аудиту](EMBEDDINGS.md#что-реально-умеет-установленный-формат-recommendations-05), не качая Embeat.

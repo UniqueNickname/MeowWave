@@ -156,6 +156,12 @@ fn spaces_and_revisions_must_match() {
     other.space.kind = SignalKind::CollaborativeEmbedding;
     assert!(!base.is_comparable_to(&other));
     other = base.clone();
+    other.space.provider = "different-source".into();
+    assert!(!base.is_comparable_to(&other));
+    other = base.clone();
+    other.space.model = "different-checkpoint".into();
+    assert!(!base.is_comparable_to(&other));
+    other = base.clone();
     other.space.version = "2".into();
     assert!(!base.is_comparable_to(&other));
     other = base.clone();
@@ -215,4 +221,59 @@ async fn benchmark_catalog_signals() {
         "100k synthetic, 32 features + 64 candidates: first={cold}us warm-p50={}us warm-p95={}us",
         samples[99], samples[189]
     );
+}
+
+#[tokio::test]
+async fn all_twelve_fields_keep_their_units_and_unknown_is_not_zero() {
+    let mut snapshot = fixture().await;
+    sqlx::raw_sql(
+        "UPDATE audio_features SET tempo=137,key=0,mode=0,time_signature=7,
+            danceability=0.0,energy=0.21,speechiness=0.32,acousticness=0.43,
+            instrumentalness=0.54,liveness=0.65,valence=0.76,loudness=0.0
+          WHERE track_id=1;
+         UPDATE audio_features SET tempo=32768,key=12,mode=2,time_signature=0,
+            danceability=-0.1,energy=1.1,speechiness=1e999,acousticness=-1e999,
+            instrumentalness=1.01,liveness=-0.01,valence=1.01,loudness=1e999
+          WHERE track_id=2;",
+    )
+    .execute(&mut snapshot.db)
+    .await
+    .unwrap();
+
+    let exact = RecordingRef::catalog("spotify", A);
+    let other = RecordingRef::catalog("spotify", B);
+    let missing = RecordingRef::catalog("spotify", C);
+    let result = SnapshotSignals::new(&mut snapshot, |_| None)
+        .features(&[exact, other, missing])
+        .await
+        .unwrap();
+    let observation = result[0].as_ref().unwrap();
+    assert_eq!(
+        observation.value,
+        AudioFeatures {
+            tempo_bpm: Some(137),
+            key: Some(0),
+            mode: Some(0),
+            time_signature: Some(7),
+            danceability: Some(0.0),
+            energy: Some(0.21),
+            speechiness: Some(0.32),
+            acousticness: Some(0.43),
+            instrumentalness: Some(0.54),
+            liveness: Some(0.65),
+            valence: Some(0.76),
+            loudness_db: Some(0.0),
+        }
+    );
+    assert_eq!(
+        observation.provenance.space.kind,
+        SignalKind::RawAudioFeatures
+    );
+    assert_eq!(observation.provenance.space.provider, "local_catalog");
+    assert_eq!(
+        observation.provenance.space.model,
+        "snapshot_audio_features"
+    );
+    assert_eq!(observation.provenance.space.version, "1");
+    assert_eq!(result[1..], [None, None]);
 }
