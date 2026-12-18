@@ -49,6 +49,7 @@ pub struct Storage {
     root: PathBuf,
     budget: u64,
     reserve: u64,
+    source_policy: meowwave_native_music::provider_registry::policy::StorageSourcePolicy,
     node_id: String,
     _lock: File,
     read_slots: std::sync::Arc<tokio::sync::Semaphore>,
@@ -156,6 +157,13 @@ impl Storage {
         if budget == 0 || budget > i64::MAX as u64 {
             return Err("invalid storage budget".into());
         }
+        let source_policy = match std::env::var("MEOWWAVE_STORAGE_AUDIO_SOURCES") {
+            Ok(value) if value.len() <= 4096 => {
+                serde_json::from_str(&value).map_err(|_| "invalid Storage audio source policy")?
+            }
+            Err(std::env::VarError::NotPresent) => Default::default(),
+            _ => return Err("invalid Storage audio source policy".into()),
+        };
         let root = std::path::absolute(root)?;
         if root.components().any(|part| part == Component::ParentDir) {
             return Err("parent path components are not allowed".into());
@@ -221,6 +229,7 @@ impl Storage {
             root,
             budget,
             reserve,
+            source_policy,
             node_id,
             _lock: lock,
             read_slots: std::sync::Arc::new(tokio::sync::Semaphore::new(4)),

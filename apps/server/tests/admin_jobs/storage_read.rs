@@ -99,6 +99,8 @@ async fn read_ticket_requires_ready_current_node_and_active_session() {
     assert_eq!(grant["mime_type"], "audio/mp4");
     assert_eq!(grant["size_bytes"], 3);
     assert_eq!(grant["duration_ms"], 1000);
+    assert!(grant["origin"].is_null());
+    assert_eq!(grant["measured_audio"]["codec"], "aac");
 
     let authorize = "/v1/storage/read/authorize";
     let mut proof = json!({"generation": 1, "object_key": digest, "ticket": grant["ticket"]});
@@ -186,4 +188,45 @@ async fn read_ticket_requires_ready_current_node_and_active_session() {
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+pub(super) async fn claim_with_fixture_origin(
+    router: &Router,
+    claim: &str,
+    credential: &str,
+    input: &Value,
+) -> (StatusCode, Value) {
+    let origin = json!({
+        "provider":"youtube", "external_key":"abcdefghijk", "canonical_url":null,
+        "method":"provider_download", "observed_at_ms":123, "confidence":"verified_descriptor"
+    })
+    .to_string();
+    call_with_header(
+        router,
+        Method::POST,
+        claim,
+        Some(credential),
+        None,
+        Some(input),
+        Some(("x-meowwave-audio-origin", &origin)),
+    )
+    .await
+}
+
+pub(super) async fn assert_fallback_origin(router: &Router, owner: &str, recording: &str) {
+    let (status, reply) = call_key(
+        router,
+        Method::POST,
+        "/v1/storage/read-ticket",
+        Some(owner),
+        None,
+        Some(&json!({"recording_id":recording})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let grant = &reply["grant"];
+    assert_eq!(grant["object_key"], "a".repeat(64));
+    assert_eq!(grant["origin"]["external_key"], "abcdefghijk");
+    assert_eq!(grant["origin"]["confidence"], "client_reported");
+    assert_eq!(grant["measured_audio"]["sample_rate"], 44100);
 }
