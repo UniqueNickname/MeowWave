@@ -4,6 +4,17 @@ Use the relevant skill in `.agents/skills/` when it matches the task.
 
 Правила реализации MeowWave и ссылки на обязательные спецификации: [docs/AGENTS.md](docs/AGENTS.md).
 
+## UI/UX
+
+Если задача меняет видимый интерфейс или просит его оценить, прочитай [meowwave-ui-review](.agents/skills/meowwave-ui-review/SKILL.md). Dot может открыть Markdown напрямую; установка в окружение агента не нужна.
+
+| Дополнительный скил | Когда открывать |
+| --- | --- |
+| [meowwave-ui-motion](.agents/skills/meowwave-ui-motion/SKILL.md) | Изменяются motion, жесты, интерактивность под нагрузкой или производительность интерфейса. |
+| [meowwave-ui-patterns](.agents/skills/meowwave-ui-patterns/SKILL.md) | Нужно выбрать паттерн для нового экрана или существуют разные разумные варианты компоновки. |
+
+Скилы не требуются для задач без изменений видимого UI. Не устанавливай сторонние плагины или CLI ради их применения. [Визуальная приёмка](docs/TESTING.md#визуальная-приёмка-ui) обязательна для изменённого UI.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

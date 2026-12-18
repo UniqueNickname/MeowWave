@@ -69,6 +69,8 @@ pub(super) fn prepare(bytes: &[u8]) -> Option<LocalCopy> {
         size,
         digest,
         duration_ms,
+        origin_header: None,
+        local_file: true,
     })
 }
 
