@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogNavigationDestination, LocalCatalogDestination, LocalCatalogHit } from '../../../shared/platform'
+import type { CatalogNavigationDestination, DownloadItem, LocalCatalogDestination, LocalCatalogHit } from '../../../shared/platform'
 import { Disc3 } from '@lucide/vue'
 import { onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -11,7 +11,7 @@ import { writeOfflineArtistLink } from '../model/offlineArtistLinks'
 import LinkedArtistReleases from './LinkedArtistReleases.vue'
 import MetadataResults from './MetadataResults.vue'
 
-const props = defineProps<{ view: LocalCatalogDestination; albums: LocalCatalogHit[]; cached: boolean; revision: number; deviceSnapshot?: boolean; canEnableServerActions?: boolean }>()
+const props = defineProps<{ view: LocalCatalogDestination; albums: LocalCatalogHit[]; cached: boolean; revision: number; downloads?: DownloadItem[]; libraryRevision?: number; canEnableServerActions?: boolean }>()
 const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; enableServerActions: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const profile = useTrackMetadataStore()
@@ -43,16 +43,9 @@ function related(kind: 'artist' | 'release', id: string, title: string) {
 </script>
 
 <template>
-  <div :class="$style.context">
-    <p role="status" :class="$style.note">
-      {{ t(view.scope === 'artist' ? 'catalogLocalPrimaryOnly' : view.scope === 'release' ? 'catalogLocalUnknownOrder' : 'catalogLocalRecordingNote') }} <template v-if="deviceSnapshot">
-        {{ t('catalogLocalSavedAudio') }}
-      </template>
-    </p>
-    <UiButton v-if="canEnableServerActions" variant="ghost" @click="emit('enableServerActions')">
-      {{ t('deviceCatalogOnlineActions') }}
-    </UiButton>
-  </div>
+  <UiButton v-if="canEnableServerActions && !view.linkedArtist" variant="ghost" @click="emit('enableServerActions')">
+    {{ t('deviceCatalogOnlineActions') }}
+  </UiButton>
   <div v-if="view.scope === 'recording' && view.display" :class="$style.related">
     <UiButton v-if="view.display.artist && view.display.artist_ref" variant="ghost" @click="related('artist', view.display.artist_ref, view.display.artist)">
       {{ view.display.artist }}
@@ -61,8 +54,8 @@ function related(kind: 'artist' | 'release', id: string, title: string) {
       {{ view.display.album }}
     </UiButton>
   </div>
-  <LinkedArtistReleases v-if="view.linkedArtist" :artist="view.linkedArtist" :revision="revision" @open="emit('open', $event)" />
-  <section v-if="albums.length" aria-labelledby="local-release-heading">
+  <LinkedArtistReleases v-if="view.linkedArtist" :artist="view.linkedArtist" :revision="revision" :downloads="downloads" :library-revision="libraryRevision" @open="emit('open', $event)" />
+  <section v-if="!view.linkedArtist && albums.length" aria-labelledby="local-release-heading">
     <h2 id="local-release-heading">
       {{ t('catalogReleases') }}
     </h2>
@@ -87,20 +80,6 @@ function related(kind: 'artist' | 'release', id: string, title: string) {
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
-
-.context {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs) var(--space-md);
-}
-
-.note {
-  margin: 0;
-  color: var(--color-text-muted);
-
-  @include type.text-style(secondary);
-}
 
 .releases {
   display: grid;

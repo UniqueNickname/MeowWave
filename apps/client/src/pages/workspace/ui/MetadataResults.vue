@@ -4,7 +4,7 @@ import type { CatalogDestination, CatalogFilter, MetadataCandidate } from '../..
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
-import { UiAlbumCard, UiArtistCard, UiButton, UiField, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { UiAlbumCard, UiArtistCard, UiButton, UiField, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
 const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean }>()
 const emit = defineEmits<{ openCatalog: [destination: CatalogDestination] }>()
@@ -13,7 +13,6 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<MetadataCandidate[]>([])
 const busy = ref(false)
 const failed = ref(false)
-const stale = ref(false)
 const importing = ref(false)
 const importFailed = ref(false)
 const offset = ref(0)
@@ -34,7 +33,6 @@ async function search(append = false) {
   }
   busy.value = true
   failed.value = false
-  stale.value = false
   importFailed.value = false
   try {
     const result = await searchMetadata(props.query, undefined, undefined, offset.value)
@@ -42,7 +40,6 @@ async function search(append = false) {
     const rows = result?.data?.recordings ?? []
     items.value = [...new Map([...(append ? items.value : []), ...rows].map(item => [item.id, item])).values()]
     more.value = offset.value < 500 && rows.length === 25 && (result?.data?.count ?? 0) > offset.value + 25
-    stale.value = result?.stale === true
   } catch {
     if (request === generation) failed.value = true
   } finally {
@@ -97,15 +94,12 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
 
 <template>
   <section :aria-label="t('metadataCandidates')" :aria-busy="busy" :class="$style.metadata">
-    <h2>{{ t('metadataMusicBrainzResults') }}</h2>
-    <p v-if="busy" role="status">
-      {{ t('catalogLoading') }}
-    </p>
-    <p v-if="failed" role="status">
-      {{ t('metadataUnavailable') }}
-    </p>
-    <p v-if="stale" role="status">
-      {{ t('metadataStale') }}
+    <h2>{{ t('catalogMoreResults') }}</h2>
+    <div v-if="busy && !items.length" role="status" :aria-label="t('loadingContent')">
+      <UiSkeleton />
+    </div>
+    <p v-else-if="failed && !items.length" role="status">
+      {{ t('catalogContentUnavailable') }}
     </p>
     <UiMediaSlider
       v-if="artists.length && (!filter || filter === 'artist')"

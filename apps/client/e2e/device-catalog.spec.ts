@@ -3,6 +3,9 @@ import { expect, test } from '@playwright/test'
 test('switches the device snapshot and browses without server reads or unresolved actions', async ({ page }, info) => {
   const rejected: string[] = []
   await page.exposeFunction('externalCall', (name: string) => rejected.push(name))
+  let showAlbums!: () => void
+  const albumsReady = new Promise<void>((resolve) => { showAlbums = resolve })
+  await page.exposeFunction('awaitDownloadedAlbums', () => albumsReady)
   await page.addInitScript(() => {
     localStorage.setItem('meowwave.theme', 'dark')
     const ready = {
@@ -53,11 +56,14 @@ test('switches the device snapshot and browses without server reads or unresolve
         if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
         if (name === 'catalog_page') {
           const view = args?.view as { kind: string; scope?: string; query?: string; id?: string }
-          if (view.kind === 'saved_albums' && args?.localOnly) return {
-            cached: true, next_cursor: null, items: [
-              { kind: 'release', release: saved },
-              { kind: 'release', release: { ...saved, id: 'other', title: 'Unrelated cover', artists: [{ id: 'other-artist', discovery_id: '876' }] } },
-            ],
+          if (view.kind === 'offline_artist_albums' && args?.localOnly) {
+            await Reflect.get(window, 'awaitDownloadedAlbums')()
+            return {
+              cached: true, next_cursor: null, items: [
+                { kind: 'release', release: saved },
+                { kind: 'release', release: { ...saved, id: 'other', title: 'Unrelated cover', artists: [{ id: 'other-artist', discovery_id: '876' }] } },
+              ],
+            }
           }
           if (view.kind !== 'local_entity' && view.kind !== 'search') return { items: [], next_cursor: null, cached: true }
           if (!args?.localOnly) {
@@ -109,7 +115,7 @@ test('switches the device snapshot and browses without server reads or unresolve
   await expect(page.getByText('Offline Track', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Offline Release', exact: true }).click()
   await expect(page.locator('#workspace-heading')).toHaveText('Offline Release')
-  await expect(page.getByText(/only saved audio/)).toBeVisible()
+  await expect(page.getByText(/only saved audio/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Like Offline Track' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Enable track actions via server' })).toHaveCount(0)
   expect(rejected).toEqual([])
@@ -122,22 +128,37 @@ test('switches the device snapshot and browses without server reads or unresolve
     await card.click()
   }
   await discoverFromLibrary()
-  await expect(page.getByRole('heading', { name: 'Artists in the local catalog' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Choose an artist' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Link Offline Artist .* for offline/ })).toHaveCount(2)
   await expect(page.getByRole('button', { name: /Offline Artist Tribute/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Link Offline Artist (…AAAAAAA1) for offline', exact: true }).click()
   await expect(page).toHaveURL(/catalog\/local\/artist\/AAAAAAAAAAAAAAAAAAAAA1/)
-  await expect(page.getByRole('button', { name: 'Offline Release', exact: true })).toBeVisible()
+  const placeholders = page.getByRole('status', { name: 'Loading…' })
+  await expect(placeholders).toBeVisible()
+  const placeholder = placeholders.locator('span').first()
+  await expect(placeholder).toHaveCSS('animation-duration', '1.5s')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(placeholder).toHaveCSS('animation-name', 'none')
+  showAlbums()
+  await expect(page.getByRole('heading', { name: 'Downloaded albums' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Offline Release', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Albums and releases' })).toHaveCount(0)
+  await expect(page.locator('#catalog-more')).toHaveCount(0)
+  await expect(page.getByText(/primary artist|metadata search unavailable|only saved audio/i)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enable track actions via server' })).toHaveCount(0)
   const cached = page.getByRole('button', { name: /Saved with cover/ })
   await expect(cached.locator('img')).toHaveAttribute('src', /^data:image/)
   await expect(page.locator('header').filter({ has: page.locator('#workspace-heading') }).locator('img')).toHaveAttribute('src', /^data:image/)
   await expect(page.getByText('Unrelated cover', { exact: true })).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('linked-offline-artist-light.png') })
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
+  await page.setViewportSize({ width: 700, height: 800 })
+  await page.screenshot({ path: info.outputPath('linked-offline-artist-dark.png') })
 
   await discoverFromLibrary()
   await expect(page).toHaveURL(/catalog\/local\/artist\/AAAAAAAAAAAAAAAAAAAAA1/)
   await expect(cached).toBeVisible()
   await page.getByRole('button', { name: 'Unlink offline artist' }).click()
   await expect(page).toHaveURL(/discovery\/artist\/123/)
-  await expect(page.getByRole('heading', { name: 'Artists in the local catalog' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Choose an artist' })).toBeVisible()
 })

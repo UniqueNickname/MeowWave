@@ -27,6 +27,7 @@ mod local_search;
 pub(crate) mod metadata;
 #[cfg(windows)]
 pub(crate) mod observations;
+mod offline_artist_albums;
 mod page_read;
 #[cfg(windows)]
 pub(crate) mod prefetched_sources;
@@ -70,6 +71,9 @@ pub(crate) enum CatalogView {
     Recent,
     Liked,
     SavedAlbums,
+    OfflineArtistAlbums {
+        id: String,
+    },
     Artist {
         id: Uuid,
     },
@@ -213,6 +217,14 @@ pub(crate) async fn catalog_page(
     request_id: Option<Uuid>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     let ticket = state.collection_reads.start(request_id)?;
+    if let CatalogView::OfflineArtistAlbums { id } = &view {
+        let current = state.lock_session().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        ticket.check()?;
+        let page = offline_artist_albums::page(&state, session, id, cursor.as_deref()).await?;
+        ticket.check()?;
+        return Ok(page);
+    }
     let device_cursor = cursor
         .as_deref()
         .is_some_and(|value| value.starts_with(device_snapshot::CURSOR_PREFIX));

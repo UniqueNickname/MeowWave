@@ -12,7 +12,7 @@ import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } 
 import { discoverCatalog, localCatalogDestination  } from '../../../shared/platform'
 import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
-import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -29,7 +29,6 @@ const props = defineProps<{
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
   metadataFailed?: boolean
-  metadataStale?: boolean
   metadataMore?: boolean
   filter?: CatalogFilter
   destination?: DiscoveryDestination
@@ -456,13 +455,10 @@ async function like(track: DiscoveryTrack) {
     <UiButton v-if="!artistPage && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}
     </UiButton>
-    <p v-if="metadataLoading" role="status">
-      {{ t('catalogLoading') }}
-    </p>
-    <p v-if="metadataStale || metadataFailed || result.partial" role="status">
-      {{ t('discoveryPartial') }}
-    </p>
-    <UiButton v-if="metadataFailed" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">
+    <div v-if="metadataLoading && !metadataItems?.length && !result.artists.length && !result.albums.length && !result.tracks.length && !localEntries?.length" role="status" :aria-label="t('loadingContent')">
+      <UiSkeleton />
+    </div>
+    <UiButton v-if="metadataFailed && !localEntries?.length && !result.artists.length && !result.albums.length && !result.tracks.length" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">
       {{ t('authRetry') }}
     </UiButton>
     <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">

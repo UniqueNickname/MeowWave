@@ -6,13 +6,14 @@ import { useI18n } from 'vue-i18n'
 import { useTrackMetadataStore } from '../../../entities/catalog-entry'
 import { collectionReads } from '../../../shared/collections'
 import { localCatalogDestination, readCatalogSearchPage, readLocalCatalogEntity } from '../../../shared/platform'
-import { notify, UiArtistCard, UiButton } from '../../../shared/ui'
+import { notify, UiArtistCard, UiButton, UiSkeleton } from '../../../shared/ui'
 import { readOfflineArtistLink, writeOfflineArtistLink } from '../model/offlineArtistLinks'
 
 const props = defineProps<{ artist?: DiscoveryDestination }>()
 const emit = defineEmits<{ retry: []; open: [destination: LocalCatalogDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const profile = useTrackMetadataStore()
+const checking = ref(false)
 const matches = ref<LocalCatalogHit[]>([])
 const normalizeName = (name: string) => name.normalize('NFKC').trim().toLowerCase()
 
@@ -29,6 +30,7 @@ function attach(entry: LocalCatalogHit) {
 watch([() => props.artist?.id, () => props.artist?.title, () => profile?.scope()], async (_, __, onCleanup) => {
   matches.value = []
   const artist = props.artist
+  checking.value = Boolean(artist?.title)
   if (!artist?.title) return
   const control = new AbortController()
   onCleanup(() => control.abort())
@@ -54,21 +56,20 @@ watch([() => props.artist?.id, () => props.artist?.title, () => profile?.scope()
       matches.value = page.items.flatMap(item => item.kind === 'catalog_only' && item.entry.entity === 'artist' && normalizeName(item.entry.title) === name ? [item.entry] : [])
     }
   } catch {
-    // The online failure remains visible when no device snapshot can be read.
+    // Show the ordinary empty state when the device has no usable match.
+  } finally {
+    if (!control.signal.aborted) checking.value = false
   }
 }, { immediate: true })
 </script>
 
 <template>
-  <p role="alert" :class="$style.error">
-    {{ t('metadataUnavailable') }}
-  </p>
-  <UiButton variant="ghost" @click="emit('retry')">
-    {{ t('authRetry') }}
-  </UiButton>
-  <section v-if="matches.length" aria-labelledby="offline-artist-choices">
+  <div v-if="checking" :class="$style.choices" role="status" :aria-label="t('loadingContent')">
+    <UiSkeleton v-for="index in 3" :key="index" :class="$style.placeholder" shape="circle" />
+  </div>
+  <section v-else-if="matches.length" aria-labelledby="offline-artist-choices">
     <h2 id="offline-artist-choices">
-      {{ t('catalogLocalArtistAlternatives') }}
+      {{ t('catalogArtistChoices') }}
     </h2>
     <ul :class="$style.choices">
       <li v-for="entry in matches" :key="entry.external_id">
@@ -82,11 +83,19 @@ watch([() => props.artist?.id, () => props.artist?.title, () => profile?.scope()
       </li>
     </ul>
   </section>
+  <template v-else>
+    <p role="status">
+      {{ t('catalogContentUnavailable') }}
+    </p>
+    <UiButton variant="ghost" @click="emit('retry')">
+      {{ t('authRetry') }}
+    </UiButton>
+  </template>
 </template>
 
 <style module lang="scss">
-.error {
-  color: var(--color-error);
+.placeholder {
+  inline-size: min(7.5rem, 23%);
 }
 
 .choices {
