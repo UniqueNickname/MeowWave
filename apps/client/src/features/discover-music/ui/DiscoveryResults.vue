@@ -12,7 +12,7 @@ import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } 
 import { discoverCatalog, localCatalogDestination  } from '../../../shared/platform'
 import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
-import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaGridSkeleton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -40,6 +40,7 @@ const props = defineProps<{
   audioResolving?: boolean
   sourcePlayback: boolean
   loading: boolean
+  releasesLoading?: boolean
   hideTracks?: boolean
   activeTrackKey?: string
   playing?: boolean
@@ -104,6 +105,7 @@ onScopeDispose(() => { generation++; collectionPlaybackRead?.abort() })
 
 const artistPage = computed(() => props.destination?.scope === 'artist')
 const discography = computed(() => artistPage.value || props.localArtist)
+const popularLoading = computed(() => artistPage.value && props.loading && !props.result.tracks.length)
 const seedRows = computed(() => (props.localEntries ?? []).flatMap(entry => entry.kind === 'catalog_only' ? [entry.entry] : []))
 const seedTracks = computed(() => seedRows.value.filter(entry => entry.entity === 'recording'))
 const seedArtists = computed(() => seedRows.value.filter(entry => entry.entity === 'artist'))
@@ -390,7 +392,14 @@ async function like(track: DiscoveryTrack) {
         :download="() => albumAction('download')" :cancel="() => albumDownloads?.cancelCollection(`discovery-album:${destination?.id}`)"
       />
     </UiCollectionActions>
-    <template v-if="tracks.length || metadataTracks.length || (search && (localTracks.length || seedTracks.length))">
+    <template v-if="popularLoading">
+      <h2>{{ t('artistPopularTracks') }}</h2>
+      <UiTrackListSkeleton hide-header />
+      <UiButton :class="$style.toggle" variant="ghost" disabled aria-hidden="true">
+        <UiSkeleton :class="$style['toggle-line']" />
+      </UiButton>
+    </template>
+    <template v-else-if="tracks.length || metadataTracks.length || (search && (localTracks.length || seedTracks.length))">
       <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>
       <UiTrackList :hide-header="artistPage">
         <slot name="local-tracks" :play="playLocal" />
@@ -439,6 +448,7 @@ async function like(track: DiscoveryTrack) {
       </UiButton>
     </template>
     <template v-if="discography">
+      <UiMediaGridSkeleton v-if="(loading || releasesLoading) && !unifiedAlbums.length" :title="t('artistAlbums')" />
       <template v-for="group in releaseGroups" :key="group.label">
         <UiMediaGrid v-if="group.items.length" :title="t(group.label)" :count="group.items.length">
           <template v-for="entry in group.items" :key="`${entry.kind}:${entry.id}`">
@@ -477,5 +487,10 @@ async function like(track: DiscoveryTrack) {
 
 .toggle {
   justify-self: start;
+}
+
+.toggle-line {
+  inline-size: 5rem;
+  block-size: 0.65em;
 }
 </style>

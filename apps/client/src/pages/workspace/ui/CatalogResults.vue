@@ -13,7 +13,7 @@ import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalo
 import { CollectionDownloadButton, CollectionTrackActions, TrackDownloadButton, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { readCatalogPage } from '../../../shared/platform'
-import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
+import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton } from '../../../shared/ui'
 import { useDiscoveryArtistCatalog } from '../model/useDiscoveryArtistCatalog'
 import CatalogTrackRows from './CatalogTrackRows.vue'
 import DeviceCatalogNotice from './DeviceCatalogNotice.vue'
@@ -91,7 +91,7 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
   ? networkPermitted.value && navigator.onLine ? { q: props.view.query } : undefined
   : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id } : undefined)
 const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision, () => props.discoverySnapshots)
-const discoveryArtistEntries = useDiscoveryArtistCatalog(() => props.view, () => props.libraryRevision)
+const { entries: discoveryArtistEntries, loading: artistReleasesLoading } = useDiscoveryArtistCatalog(() => props.view, () => props.libraryRevision)
 const discoveryAlbum = computed(() => {
   const view = props.view
   if (view.kind !== 'discovery' || view.scope !== 'release') return false
@@ -133,11 +133,13 @@ const mergedItems = computed(() => {
   return entries
 })
 const linkedArtist = computed(() => props.view.kind === 'local_entity' && !!props.view.linkedArtist)
+const artistView = computed(() => props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist'))
 const artistEntries = computed(() => mergedItems.value.filter(item => item.kind === 'artist'))
 const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind === 'release'))
 const seedTracks = computed(() => mergedItems.value.flatMap(item => item.kind === 'catalog_only' && item.entry.entity === 'recording' ? [item.entry] : []))
 const seedAlbums = computed(() => mergedItems.value.flatMap(item => item.kind === 'catalog_only' && item.entry.entity === 'release' ? [item.entry] : []))
 const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
+const artistTracksLoading = computed(() => props.view.kind === 'artist' && (props.loading || props.refreshing) && !trackEntries.value.length)
 const expanded = ref(false)
 watch(() => props.view, () => { expanded.value = false })
 const artistTracks = computed(() => trackEntries.value.slice(0, 10))
@@ -290,7 +292,14 @@ const filters = [
     >
       <CatalogMediaCard v-for="item in releaseEntries" :key="item.release.id" :entry="item" @open="$emit('openCatalog', $event)" />
     </UiMediaSlider>
-    <h2 v-if="!linkedArtist && ['artist', 'release', 'local_entity'].includes(view.kind) && (trackEntries.length || seedTracks.length)">
+    <template v-if="artistTracksLoading">
+      <h2>{{ t('artistPopularTracks') }}</h2>
+      <UiTrackListSkeleton hide-header />
+      <UiButton variant="ghost" disabled aria-hidden="true">
+        <UiSkeleton :class="$style['toggle-line']" />
+      </UiButton>
+    </template>
+    <h2 v-else-if="!linkedArtist && ['artist', 'release', 'local_entity'].includes(view.kind) && (trackEntries.length || seedTracks.length)">
       {{ t(view.kind === 'artist' ? 'artistPopularTracks' : 'catalogRecordings') }}
     </h2>
     <UiTrackList v-if="!linkedArtist && view.kind !== 'search' && (visibleTracks.length || (view.kind === 'local_entity' && seedTracks.length))" :hide-header="view.kind === 'artist'">
@@ -321,7 +330,7 @@ const filters = [
       :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :local-entries="view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-failed="metadataFailed" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
-      :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"
+      :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :releases-loading="artistReleasesLoading || (view.kind === 'artist' && (loading || refreshing))" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"
       :audio-resolving="audioResolving"
       @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @retry-metadata="loadMetadata()" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="(subtitle, artists) => $emit('collectionSubtitle', subtitle, artists)"
@@ -385,9 +394,7 @@ const filters = [
     <UiButton v-if="rawSearch && !fallback" variant="ghost" @click="rawSearch = false">
       {{ t('catalogResults') }}
     </UiButton>
-    <div v-if="!linkedArtist && (loading || discoveryLoading) && !mergedItems.length && !discovery" :class="$style.skeletons" role="status" :aria-label="t('loadingContent')">
-      <UiSkeleton v-for="index in 5" :key="index" />
-    </div>
+    <UiTrackListSkeleton v-if="!linkedArtist && !artistView && (loading || discoveryLoading) && !mergedItems.length && !discovery" />
     <p v-if="!linkedArtist && !mergedItems.length && !showExternal && !loading && !error && !discoveryLoading && !discoveryFailed && !metadataLoading && !metadataItems.length && !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
       {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : 'catalogEmpty') }}
@@ -455,12 +462,10 @@ const filters = [
   list-style: none;
 }
 
-.skeletons {
-  display: grid;
-  gap: var(--space-md);
-  padding-block: var(--space-md);
+.toggle-line {
+  inline-size: 5rem;
+  block-size: 0.65em;
 }
-
 
 .empty {
   display: grid;

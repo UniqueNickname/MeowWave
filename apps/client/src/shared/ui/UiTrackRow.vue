@@ -37,7 +37,7 @@ watch(() => props.artwork, () => { failed.value = false })
     >
       <LoaderCircle v-if="resolving" :class="$style.spinner" :size="16" aria-hidden="true" />
       <template v-else>
-        <span :class="$style.number">{{ position ?? '—' }}</span>
+        <span :class="$style.number"><slot name="position">{{ position ?? '—' }}</slot></span>
         <Pause v-if="playLabel && isPlaying" :class="$style.control" :size="16" aria-hidden="true" />
         <Play v-else-if="playLabel" :class="$style.control" :size="16" aria-hidden="true" />
       </template>
@@ -61,7 +61,7 @@ watch(() => props.artwork, () => { failed.value = false })
     </div>
     <span v-if="!compact" :class="$style.album" :title="album"><slot name="album">{{ album || '—' }}</slot></span>
     <span v-if="showAdded && !compact" :class="$style.added">{{ addedAt || '—' }}</span>
-    <span v-if="!compact" :class="$style.duration">{{ duration || '—' }}</span>
+    <span v-if="!compact" :class="$style.duration"><slot name="duration">{{ duration || '—' }}</slot></span>
     <div v-if="$slots.actions" :class="$style.actions">
       <slot name="actions" />
     </div>
