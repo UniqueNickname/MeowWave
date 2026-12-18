@@ -21,8 +21,8 @@ pub(crate) mod lyrics_storage;
 pub(crate) mod playlists;
 pub(crate) mod profile_db;
 pub(crate) mod projection_keys;
-pub(crate) mod recommendations;
 pub(crate) mod recommendation_admin;
+pub(crate) mod recommendations;
 pub(crate) mod storage_admin;
 #[cfg(windows)]
 pub(crate) mod storage_fallback;

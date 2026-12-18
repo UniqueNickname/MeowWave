@@ -14,7 +14,9 @@ pub(crate) async fn recommendation_admin_read(
 ) -> Result<Value, AuthError> {
     let mut current = state.lock_session().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-    session.request_json(&state, PATH, LIMIT, |url| state.http.get(url)).await
+    session
+        .request_json(&state, PATH, LIMIT, |url| state.http.get(url))
+        .await
 }
 
 #[tauri::command]
@@ -26,7 +28,13 @@ pub(crate) async fn recommendation_admin_save(
     let mut current = state.lock_session().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
     let key = request_id.to_string();
-    session.request_json(&state, PATH, LIMIT, |url| {
-        state.http.put(url).header("Idempotency-Key", &key).json(&change)
-    }).await
+    session
+        .request_json(&state, PATH, LIMIT, |url| {
+            state
+                .http
+                .put(url)
+                .header("Idempotency-Key", &key)
+                .json(&change)
+        })
+        .await
 }
