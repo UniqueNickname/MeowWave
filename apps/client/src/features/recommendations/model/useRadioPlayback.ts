@@ -31,7 +31,7 @@ export function useRadioPlayback(
   let selection = 0
   const fixed = ref(false)
   const station = shallowRef<{ id: string; stationId?: string; revision: number; context: number; operationId?: string }>()
-  const launch = shallowRef<{ kind: RadioLaunchSeed; id: string; title?: string }>()
+  const launch = shallowRef<{ kind: RadioLaunchSeed; id: string; title?: string; prepare?: () => Promise<string> }>()
   const fixedView = shallowRef<RadioView['snapshot']>()
   const status = ref<RadioView['status']>('idle')
   const exhausted = ref(false)
@@ -72,7 +72,7 @@ export function useRadioPlayback(
   const view = computed<RadioView>(() => ({
     title: launch.value?.title,
     seedKind: launch.value?.kind,
-    seedId: launch.value?.id,
+    seedId: launch.value?.id || undefined,
     fixedSnapshot: fixed.value,
     snapshot: fixedView.value,
     status: status.value,
@@ -175,13 +175,18 @@ export function useRadioPlayback(
     return false
   }
 
-  async function start(kind: RadioLaunchSeed, id: string, title?: string, refresh?: boolean) {
+  async function start(kind: RadioLaunchSeed, id: string, title?: string, refresh?: boolean, prepare?: () => Promise<string>) {
     stop()
-    launch.value = { kind, id, title }
+    launch.value = { kind, id, title, prepare }
     status.value = 'starting'
     const token = generation
     const previous = revision.value
     try {
+      if (prepare) {
+        id = await prepare()
+        if (token !== generation || previous !== revision.value) return
+        launch.value = { kind, id, title }
+      }
       if (kind === 'discovery_artist') {
         id = await prepareDiscoveryRadioArtist(id)
         if (token !== generation || previous !== revision.value) return
@@ -231,6 +236,10 @@ export function useRadioPlayback(
     }
   }
 
+  function startPrepared(title: string | undefined, prepare: () => Promise<string>) {
+    return start('recording', '', title, undefined, prepare)
+  }
+
   async function replay(shuffle: boolean, available?: ReadonlySet<string>) {
     const active = current()
     const snapshot = fixedView.value
@@ -260,7 +269,9 @@ export function useRadioPlayback(
 
   function retry() {
     if (status.value !== 'error' && status.value !== 'ended') return
-    if (fixed.value && launch.value) {
+    if (launch.value?.prepare) {
+      void startPrepared(launch.value.title, launch.value.prepare)
+    } else if (fixed.value && launch.value) {
       const { kind, id, title } = launch.value
       if (current()) void replay(false)
       else void start(kind, id, title)
@@ -280,5 +291,5 @@ export function useRadioPlayback(
   })
   onScopeDispose(stop)
 
-  return { start, stop, next, play, replay, retry, view, active, canNext }
+  return { start, startPrepared, stop, next, play, replay, retry, view, active, canNext }
 }

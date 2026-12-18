@@ -60,6 +60,44 @@ function setup(unavailable: string[] = []) {
 describe('recommendation radio', () => {
   beforeEach(() => vi.resetAllMocks())
 
+  it('shows preparation immediately and ignores an older seed resolved after a new station starts', async () => {
+    const { radio, dispose } = setup()
+    let resolveSeed!: (id: string) => void
+    const prepare = new Promise<string>((resolve) => { resolveSeed = resolve })
+    vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('new', 1, ['new-song']), snapshot_revision: 1 })
+    try {
+      const pending = radio.startPrepared('Pending song', () => prepare)
+      expect(radio.view.value).toMatchObject({ title: 'Pending song', status: 'starting' })
+      expect(radio.view.value.seedId).toBeUndefined()
+      expect(startRecommendationRadio).not.toHaveBeenCalled()
+      await radio.start('recording', 'new-seed', 'New station')
+      resolveSeed('old-seed')
+      await pending
+      expect(startRecommendationRadio).toHaveBeenCalledExactlyOnceWith('recording', 'new-seed', expect.any(String))
+      expect(radio.view.value.seedId).toBe('new-seed')
+    } finally {
+      dispose()
+    }
+  })
+
+  it('can retry failed metadata resolution without leaving the station view', async () => {
+    const { radio, dispose } = setup()
+    const prepare = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValue('resolved')
+    vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('stream', 1, ['resolved']), snapshot_revision: 1 })
+    try {
+      await radio.startPrepared('Pending song', prepare)
+      expect(radio.view.value.status).toBe('error')
+      expect(startRecommendationRadio).not.toHaveBeenCalled()
+      radio.retry()
+      expect(radio.view.value.status).toBe('starting')
+      await vi.waitFor(() => expect(radio.view.value.snapshot?.rows).toHaveLength(1))
+      expect(prepare).toHaveBeenCalledTimes(2)
+      expect(startRecommendationRadio).toHaveBeenCalledExactlyOnceWith('recording', 'resolved', expect.any(String))
+    } finally {
+      dispose()
+    }
+  })
+
   it('keeps the stable station identity in the initial and refilled playback items', async () => {
     const stationId = 'a56edc81-c41c-4c7e-a5c5-c28de980176a'
     vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('stream-one', 1, ['a', 'b', 'c']), station_id: stationId })

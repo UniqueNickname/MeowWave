@@ -268,7 +268,12 @@ impl Request {
     }
 
     async fn execute(&self, state: &AuthClient, access: &str) -> Result<Value, AuthError> {
-        let request = self.builder(state, access);
+        let mut request = self.builder(state, access);
+        if self.fixed_radio_cache_key().is_some() {
+            // First open may spend 8s on discovery and then use a bounded
+            // catalog scan. Do not cut it off at the generic 10s deadline.
+            request = request.timeout(std::time::Duration::from_secs(24));
+        }
         if matches!(self.method, Method::PUT | Method::DELETE) {
             return send_empty(request).await.map(|()| Value::Null);
         }

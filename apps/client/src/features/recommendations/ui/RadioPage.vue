@@ -131,7 +131,19 @@ function download(item: ContextItem) {
     </section>
     <section v-else-if="station?.status === 'starting'" aria-busy="true" :aria-label="t('radioStarting')">
       <h2>{{ t('radioTracks') }}</h2>
+      <p role="status" :class="$style.empty">
+        {{ t('radioStarting') }}
+      </p>
       <UiTrackListSkeleton hide-header />
+    </section>
+    <section v-else-if="station?.status === 'error' && !station.current" :aria-label="t('radioTracks')">
+      <h2>{{ t('radioTracks') }}</h2>
+      <p role="alert">
+        {{ t('recommendationRadioError') }}
+      </p>
+      <UiButton variant="ghost" @click="$emit('retry')">
+        {{ t('radioRetry') }}
+      </UiButton>
     </section>
     <template v-else-if="station && station.status !== 'idle'">
       <section :class="$style.now" :aria-label="t('radioNowPlaying')">
