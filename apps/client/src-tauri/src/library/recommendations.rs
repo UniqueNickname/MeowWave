@@ -8,6 +8,7 @@ use zeroize::Zeroizing;
 use super::{api::send_json_bounded, endpoint, send_empty, AuthClient, AuthError, Session};
 
 mod cache;
+mod radio_likes;
 mod seed_hint;
 
 use cache::{read_cache, write_cache};
@@ -267,7 +268,12 @@ impl Request {
     }
 
     async fn execute(&self, state: &AuthClient, access: &str) -> Result<Value, AuthError> {
-        let request = self.builder(state, access);
+        let mut request = self.builder(state, access);
+        if self.fixed_radio_cache_key().is_some() {
+            // First open may spend 8s on discovery and then use a bounded
+            // catalog scan. Do not cut it off at the generic 10s deadline.
+            request = request.timeout(std::time::Duration::from_secs(24));
+        }
         if matches!(self.method, Method::PUT | Method::DELETE) {
             return send_empty(request).await.map(|()| Value::Null);
         }
@@ -384,6 +390,13 @@ pub(crate) async fn recommendations(
         Ok(payload) => {
             if radio.is_none() || payload["snapshot_revision"].as_i64().is_some_and(|r| r > 0) {
                 let _ = write_cache(&state, session, key, &payload).await;
+                if radio.is_some() {
+                    if let Ok(mut db) =
+                        crate::library::profile_db::open_offline_database(&state, session).await
+                    {
+                        let _ = radio_likes::seed(&mut db, &payload).await;
+                    }
+                }
             }
             Ok(payload)
         }

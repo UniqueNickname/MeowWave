@@ -12,7 +12,7 @@ import { artistDestination } from '../model/destinations'
 import { useTrackMetadata, useTrackMetadataStore } from '../model/metadataStore'
 import { queueRowArtwork, rowArtworkCache, useRowVisibility } from '../model/rowArtwork'
 
-const props = defineProps<{ entry: CatalogEntry; compact?: boolean; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; addedAt?: number; showAdded?: boolean; album?: string; localArtworkOnly?: boolean; hidePlacement?: boolean; download?: DownloadItem; discoveryArtwork?: string }>()
+const props = defineProps<{ entry: CatalogEntry; compact?: boolean; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; addedAt?: number; showAdded?: boolean; album?: string; localArtworkOnly?: boolean; hidePlacement?: boolean; download?: DownloadItem; discoveryArtwork?: string; preferKnownArtwork?: boolean }>()
 const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
 const recording = useTrackMetadata(() => props.entry.kind === 'recording' ? props.entry.recording : undefined)
 const artwork = ref<string | null>(null)
@@ -43,9 +43,14 @@ watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active,
   const relevant = () => active && profile() === scope
   async function load() {
     const value = await queueRowArtwork(async () => {
-      const local = kind === 'artist' ? null : await (localOnly ? readCatalogArtwork(kind, id, false, true) : readCatalogArtwork(kind, id)).catch(() => null)
-      if (local || localOnly || !relevant()) return local
-      return url ? readDiscoveryArtwork(url).catch(() => null) : null
+      const local = kind === 'artist' ? null
+        : await readCatalogArtwork(kind, id, false, localOnly || Boolean(props.preferKnownArtwork && url)).catch(() => null)
+      if (local || !relevant()) return local
+      const known = url && (!localOnly || props.preferKnownArtwork) ? await readDiscoveryArtwork(url, localOnly).catch(() => null) : null
+      if (!localOnly && !known && props.preferKnownArtwork && url && kind !== 'artist' && relevant()) {
+        return readCatalogArtwork(kind, id).catch(() => null)
+      }
+      return known
     }, relevant)
     if (!relevant()) return
     if (value) {

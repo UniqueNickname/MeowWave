@@ -3205,6 +3205,16 @@ export interface components {
             station_id?: string;
             /** @description Radio only. The initial response contains the complete fixed queue. */
             snapshot_revision?: number;
+            /** @description Current authenticated account's like state per canonical recording in the fixed radio queue. This state is not part of the immutable queue. */
+            radio_likes?: {
+                [key: string]: {
+                    active: boolean;
+                    version: number;
+                    recording_revision: number;
+                    /** Format: date-time */
+                    changed_at?: string | null;
+                };
+            };
             /**
              * Format: date-time
              * @description Publication time of the pinned station revision.

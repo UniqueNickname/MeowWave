@@ -14,7 +14,9 @@ use uuid::Uuid;
 
 use crate::{
     auth::{idempotency_key, local_peer, require_active, AuthFailure},
-    playlists::{apply_create, apply_item, get_playlist, ItemOperation, PlaylistInput},
+    playlists::{
+        apply_create, apply_item, fill_snapshot, get_playlist, ItemOperation, PlaylistInput,
+    },
     recommendations::{responses::response, Recommendations},
 };
 
@@ -112,11 +114,7 @@ async fn save_snapshot(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(AuthFailure::RecommendationNotFound)?;
-        rows.rendered(&mut tx)
-            .await?
-            .into_iter()
-            .filter_map(|item| item["recording_id"].as_str().map(str::to_owned))
-            .collect()
+        rows.recording_ids()?
     } else {
         let kind: String =
         sqlx::query_scalar("SELECT kind FROM recommendation_runs WHERE id = ? AND user_id = ? AND kind <> 'radio_seeds'")
@@ -138,6 +136,24 @@ async fn save_snapshot(
     };
     if ids.is_empty() || ids.len() > 250 {
         return Err(AuthFailure::Validation);
+    }
+    if revision.is_some() {
+        let requested: Vec<_> = ids.iter().map(String::as_str).collect();
+        let canonical = crate::catalog::recommendation_tracks(&mut tx, &requested).await?;
+        let mut seen = HashSet::new();
+        let tracks: Vec<_> = requested
+            .iter()
+            .filter_map(|id| canonical.get(*id))
+            .map(|recording| recording.id)
+            .filter(|id| seen.insert(*id))
+            .collect();
+        if tracks.is_empty() {
+            return Err(AuthFailure::TrackNotFound);
+        }
+        apply_create(&mut tx, &account, &request_id, create).await?;
+        let playlist = fill_snapshot(&mut tx, &account.user_id, id, &tracks).await?;
+        tx.commit().await?;
+        return Ok(response(StatusCode::CREATED, playlist));
     }
     let mut seen = HashSet::new();
     let mut tracks = Vec::new();

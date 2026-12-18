@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use sqlx::SqliteConnection;
 
@@ -149,12 +149,18 @@ pub(super) async fn select(
         limits,
         &selected,
     ));
+    let pinned = prefix.len();
     let tail = interleave(picked_known, picked_fresh, 100 - RADIO_FAMILIAR_PCT);
     if has_acoustic {
         push_coherent(&mut prefix, tail, &scores);
     } else {
         prefix.extend(tail);
     }
+    // Keep the seed/opening artists pinned. Reorder only the already
+    // admissible selection: a relevance pass must not bury discovery.
+    let tail = prefix.split_off(pinned);
+    let opening_run = prefix.iter().rev().take_while(|c| !is_discovery(c)).count();
+    prefix.extend(balance_discovery(tail, opening_run, is_discovery));
     Ok(prefix)
 }
 
@@ -180,5 +186,59 @@ fn push_coherent(
             })
             .map_or(0, |(i, _)| i);
         prefix.push(tail.remove(best));
+    }
+}
+
+fn is_discovery(candidate: &Candidate) -> bool {
+    !candidate.familiar && !candidate.downloaded
+}
+
+fn balance_discovery<T>(
+    ordered: Vec<T>,
+    mut familiar_run: usize,
+    discovery: impl Fn(&T) -> bool,
+) -> Vec<T> {
+    let mut ordered = VecDeque::from(ordered);
+    let mut out = Vec::with_capacity(ordered.len());
+    while let Some(item) = ordered.pop_front() {
+        if discovery(&item) {
+            familiar_run = 0;
+        } else if familiar_run >= 2 {
+            if let Some(next) = ordered
+                .iter()
+                .position(&discovery)
+                .and_then(|index| ordered.remove(index))
+            {
+                out.push(next);
+                ordered.push_front(item);
+                familiar_run = 0;
+                continue;
+            }
+        }
+        familiar_run += usize::from(!discovery(&item));
+        out.push(item);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::balance_discovery;
+
+    #[test]
+    fn surfaces_new_tracks_without_changing_snapshot_membership() {
+        let input = (1..=14).collect::<Vec<_>>();
+        // Closest 12 familiar/downloaded tracks ranked ahead of two discoveries.
+        let output = balance_discovery(input.clone(), 1, |x| *x > 12);
+        assert_eq!(&output[..6], &[1, 13, 2, 3, 14, 4]);
+        assert_eq!(
+            output.into_iter().filter(|x| *x <= 12).collect::<Vec<_>>(),
+            input[..12]
+        );
+    }
+
+    #[test]
+    fn keeps_the_existing_order_if_no_discoveries_are_eligible() {
+        assert_eq!(balance_discovery(vec![3, 1, 2], 2, |_| false), [3, 1, 2]);
     }
 }

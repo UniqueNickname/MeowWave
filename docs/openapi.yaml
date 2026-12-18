@@ -5560,6 +5560,26 @@
           "type": "integer"
           "minimum": 1
           "description": "Radio only. The initial response contains the complete fixed queue."
+        "radio_likes":
+          "type": "object"
+          "maxProperties": 50
+          "description": "Current authenticated account's like state per canonical recording in the fixed radio queue. This state is not part of the immutable queue."
+          "additionalProperties":
+            "type": "object"
+            "additionalProperties": false
+            "properties":
+              "active":
+                "type": "boolean"
+              "version":
+                "type": "integer"
+                "minimum": 0
+              "recording_revision":
+                "type": "integer"
+                "minimum": 1
+              "changed_at":
+                "type": ["string","null"]
+                "format": "date-time"
+            "required": ["active","version","recording_revision"]
         "snapshot_updated_at":
           "type": "string"
           "format": "date-time"

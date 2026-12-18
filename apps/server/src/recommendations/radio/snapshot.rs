@@ -71,6 +71,15 @@ impl Snapshot {
         Ok(items)
     }
 
+    pub(crate) fn recording_ids(&self) -> Result<Vec<String>, AuthFailure> {
+        let items: Vec<Value> =
+            serde_json::from_str(&self.items).map_err(|_| AuthFailure::Unavailable)?;
+        Ok(items
+            .iter()
+            .filter_map(|item| item["recording_id"].as_str().map(str::to_owned))
+            .collect())
+    }
+
     pub(crate) fn has_tracks(&self) -> bool {
         self.items != "[]"
     }

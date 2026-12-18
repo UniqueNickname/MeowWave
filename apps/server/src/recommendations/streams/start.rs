@@ -68,7 +68,7 @@ async fn start_attempt(
     let digest = Sha256::digest(serde_json::to_vec(input).map_err(|_| AuthFailure::Unavailable)?);
     let mut transaction = state.database.begin().await?;
     let mut account = require_active(&mut *transaction, headers).await?;
-    if let Some(body) = find_stream_receipt(
+    if let Some(mut body) = find_stream_receipt(
         &mut transaction,
         &account,
         &request_id,
@@ -77,6 +77,7 @@ async fn start_attempt(
     )
     .await?
     {
+        attach_radio_likes(&mut transaction, &account.user_id, &mut body).await?;
         transaction.commit().await?;
         return Ok(response(StatusCode::CREATED, body));
     }
@@ -131,7 +132,7 @@ async fn start_attempt(
             }
             transaction = state.database.begin().await?;
             account = require_active(&mut *transaction, headers).await?;
-            if let Some(body) = find_stream_receipt(
+            if let Some(mut body) = find_stream_receipt(
                 &mut transaction,
                 &account,
                 &request_id,
@@ -140,6 +141,7 @@ async fn start_attempt(
             )
             .await?
             {
+                attach_radio_likes(&mut transaction, &account.user_id, &mut body).await?;
                 transaction.commit().await?;
                 return Ok(response(StatusCode::CREATED, body));
             }
@@ -227,7 +229,9 @@ async fn start_attempt(
     .bind(started.snapshot)
     .execute(&mut *transaction)
     .await?;
-    let Started { body, evidence, .. } = started;
+    let Started {
+        mut body, evidence, ..
+    } = started;
     persist_batch(
         &mut transaction,
         &account,
@@ -240,8 +244,40 @@ async fn start_attempt(
         now,
     )
     .await?;
+    attach_radio_likes(&mut transaction, &account.user_id, &mut body).await?;
     transaction.commit().await?;
     Ok(response(StatusCode::CREATED, body))
+}
+
+async fn attach_radio_likes(
+    db: &mut sqlx::SqliteConnection,
+    owner: &str,
+    body: &mut serde_json::Value,
+) -> Result<(), AuthFailure> {
+    if body["snapshot_revision"].as_i64().is_none_or(|rev| rev < 1) {
+        return Ok(());
+    }
+    let ids: Vec<_> = body["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(50)
+        .filter_map(|item| item["recording_id"].as_str())
+        .collect();
+    let rows: Vec<(String, i64, bool, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT j.value, r.revision, coalesce(l.active,0), coalesce(l.version,0), l.changed_at
+         FROM json_each(?) j JOIN recordings r ON r.id=j.value AND r.merged_to IS NULL
+         LEFT JOIN likes l ON l.user_id=? AND l.entity_id=j.value",
+    )
+    .bind(serde_json::to_string(&ids).map_err(|_| AuthFailure::Unavailable)?)
+    .bind(owner)
+    .fetch_all(db)
+    .await?;
+    body["radio_likes"] = serde_json::Value::Object(rows.into_iter().map(|(id, recording_revision, active, version, changed_at)| {
+        let date = changed_at.and_then(|date| crate::auth::iso_time(date).ok());
+        (id, serde_json::json!({"active":active,"version":version,"changed_at":date,"recording_revision":recording_revision}))
+    }).collect());
+    Ok(())
 }
 
 struct Started {

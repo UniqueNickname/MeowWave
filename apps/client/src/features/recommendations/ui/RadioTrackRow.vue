@@ -30,12 +30,12 @@ const duration = computed(() => {
 <template>
   <CatalogRow
     v-if="track.kind === 'catalog'" :entry="{ kind: 'recording', recording: track.recording }"
-    :album="track.album" :discovery-artwork="track.discoveryArtwork" :download="download"
+    :album="track.album" :discovery-artwork="track.discoveryArtwork" prefer-known-artwork :download="download"
     :active="active" :playing="playing" :disabled="disabled" :position="position" :local-artwork-only="localArtworkOnly"
     :play-label="t('trackPlay', { title })" @play="$emit('play', item)"
   >
     <template #actions>
-      <PlaybackLikeButton :track="track" />
+      <PlaybackLikeButton :track="track" show-unavailable />
       <slot name="track-actions" :track="track" :target="trackMenuTarget(track)">
         <TrackMenuButton :target="trackMenuTarget(track)" />
       </slot>
