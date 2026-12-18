@@ -141,10 +141,8 @@ pub(super) async fn overview(
     now: i64,
 ) -> Result<serde_json::Value, AuthFailure> {
     let (version, generation) = crate::recommendations::settings::read(db).await?;
-    let (server_timezone, server_time): (String, String) =
-        sqlx::query_as("SELECT timezone,daily_local_time FROM schedule_config WHERE id=1")
-            .fetch_one(&mut *db)
-            .await?;
+    let (server_zone, server_time) = crate::scheduler::calendar::server_clock(db).await?;
+    let server_timezone = server_zone.iana_name().unwrap_or("UTC");
     let dispatch: Dispatch =
         sqlx::query_as("SELECT max_concurrent,pause_ms FROM recommendation_dispatch WHERE id=1")
             .fetch_one(&mut *db)

@@ -213,6 +213,42 @@ async fn recommendation_settings_are_admin_only_even_through_direct_requests() {
 }
 
 #[tokio::test]
+async fn recommendation_schedule_reports_and_uses_host_zone_unless_explicitly_overridden() {
+    use jiff::{tz::TimeZone, Timestamp};
+
+    let home = tempfile::tempdir().unwrap();
+    let (db, router) = setup(home.path()).await;
+    let owner = owner_token(&router).await;
+    let system = TimeZone::try_system().ok();
+    let expected = system
+        .as_ref()
+        .and_then(TimeZone::iana_name)
+        .unwrap_or("UTC");
+    let fetch = || call_key(&router, Method::GET, REC_SETTINGS, Some(&owner), None, None);
+    let (status, inherited) = fetch().await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(inherited["server_timezone"], expected);
+    let assert_local_mix_time = |result: &Value, zone: &TimeZone| {
+        let next: Timestamp = result["timing"]["daily_mix"]["next_due"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(zone.to_datetime(next).time(), "05:00".parse().unwrap());
+    };
+    assert_local_mix_time(&inherited, &TimeZone::get(expected).unwrap());
+
+    sqlx::query("UPDATE schedule_config SET timezone='UTC',version=2 WHERE id=1")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (status, explicit) = fetch().await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(explicit["server_timezone"], "UTC");
+    assert_local_mix_time(&explicit, &TimeZone::UTC);
+}
+
+#[tokio::test]
 async fn recommendation_settings_validate_version_persist_and_reset_without_queueing() {
     let home = tempfile::tempdir().unwrap();
     let (db, router) = setup(home.path()).await;

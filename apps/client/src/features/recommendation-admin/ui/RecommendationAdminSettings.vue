@@ -6,7 +6,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readRecommendationSettings, requiresProfileRefresh, saveRecommendationSettings } from '../../../shared/platform'
 import { UiButton, UiDisclosure, UiField, UiModal, UiPanel, UiSwitch } from '../../../shared/ui'
-import { changeFromDraft, generationKeys, limits, toDraft } from '../model/form'
+import { changeFromDraft, radioGenerationKeys, ruleGenerationKeys, toDraft } from '../model/form'
+import RecommendationPolicyFields from './RecommendationPolicyFields.vue'
 import RecommendationScheduleCard from './RecommendationScheduleCard.vue'
 
 const emit = defineEmits<{ expired: [] }>()
@@ -19,6 +20,9 @@ const saved = ref(false)
 const error = ref<'offline' | 'conflict' | 'denied' | 'invalid' | 'error' | 'refreshFailed'>()
 const proposed = computed(() => source.value && draft.value && changeFromDraft(draft.value, source.value.version))
 const dirty = computed(() => source.value && draft.value && JSON.stringify(draft.value) !== JSON.stringify(toDraft(source.value)))
+const isRadio = (rule: Draft['rules'][number]) => rule.kind === 'radio_recording' || rule.kind === 'radio_artist'
+const collectionRules = computed(() => draft.value?.rules.filter(rule => !isRadio(rule)) ?? [])
+const radioRules = computed(() => draft.value?.rules.filter(isRadio) ?? [])
 let alive = true
 let pending: { fingerprint: string; id: string } | undefined
 onBeforeUnmount(() => { alive = false })
@@ -118,42 +122,52 @@ async function submit(change: RecommendationSettingsChange | undefined) {
         </div>
         <div :class="$style.section">
           <h2>{{ t('recAdmin.schedule') }}</h2>
-          <p>{{ t('recAdmin.serverZone', { zone: source.server_timezone }) }}</p>
-          <div :class="$style.cards">
-            <RecommendationScheduleCard v-for="rule in draft.rules" :key="rule.kind" :model-value="rule" :disabled="busy" :timezone="source.server_timezone" :server-time="source.server_time" :timing="source.timing[rule.kind]" />
-          </div>
-        </div>
-        <UiDisclosure :label="t('recAdmin.generation')" open>
-          <div :class="$style.fields">
-            <label for="rec-custom">{{ t('recAdmin.custom') }}</label>
-            <UiSwitch id="rec-custom" v-model="draft.custom" :label="t('recAdmin.custom')" :disabled="busy" />
-            <div :class="$style['field-grid']">
-              <UiField v-for="key in generationKeys" :id="`rec-policy-${key}`" :key="key" v-model="draft.generation[key]" :disabled="busy || !draft.custom" :max-length="3" :label="`${t(`recAdmin.policy.${key}`)} (${limits[key][0]}–${limits[key][1]})`" />
+          <div :class="$style['schedule-controls']">
+            <div :class="$style.fields">
+              <UiField id="rec-zone" :model-value="draft.timezone ?? ''" :label="t('recAdmin.zone')" :max-length="64" :disabled="busy" @update:model-value="draft.timezone = $event" />
+              <p>{{ t('recAdmin.serverZone', { zone: source.server_timezone }) }}</p>
+              <p v-if="draft.timezone === null">
+                {{ t('recAdmin.mixedZones') }}
+                <UiButton variant="ghost" :disabled="busy" @click="draft.timezone = ''">
+                  {{ t('recAdmin.useServerZone') }}
+                </UiButton>
+              </p>
+            </div>
+            <div :class="$style.actions">
+              <label for="rec-custom">{{ t('recAdmin.custom') }}</label>
+              <UiSwitch id="rec-custom" v-model="draft.custom" :label="t('recAdmin.custom')" :disabled="busy" />
             </div>
           </div>
-        </UiDisclosure>
+          <div :class="$style.cards">
+            <RecommendationScheduleCard v-for="rule in collectionRules" :key="rule.kind" :model-value="rule" :disabled="busy" :timezone="rule.timezone || source.server_timezone" :server-time="source.server_time" :timing="source.timing[rule.kind]">
+              <RecommendationPolicyFields
+                v-if="ruleGenerationKeys[rule.kind]?.length" v-model="draft.generation"
+                :fields="ruleGenerationKeys[rule.kind] ?? []" :disabled="busy || !draft.custom"
+              />
+            </RecommendationScheduleCard>
+          </div>
+        </div>
+        <div :class="$style.section">
+          <h2>{{ t('recAdmin.radioSettings') }}</h2>
+          <UiPanel :class="$style.fields">
+            <p>{{ t('recAdmin.sharedRadioPolicy') }}</p>
+            <RecommendationPolicyFields v-model="draft.generation" :fields="radioGenerationKeys" :disabled="busy || !draft.custom" />
+          </UiPanel>
+          <div :class="$style.cards">
+            <RecommendationScheduleCard v-for="rule in radioRules" :key="rule.kind" :model-value="rule" :disabled="busy" :timezone="rule.timezone || source.server_timezone" :server-time="source.server_time" :timing="source.timing[rule.kind]">
+              <UiField v-if="rule.kind === 'radio_recording'" id="rec-recording" v-model="draft.recording" :label="t('recAdmin.recordingExpiry')" :max-length="2" :disabled="busy" />
+              <UiField v-else id="rec-artist" v-model="draft.artist" :label="t('recAdmin.artistExpiry')" :max-length="2" :disabled="busy" />
+            </RecommendationScheduleCard>
+          </div>
+        </div>
         <UiDisclosure :label="t('recAdmin.resources')">
           <div :class="$style.fields">
             <p>{{ t('recAdmin.priority') }}</p>
             <div :class="$style['field-grid']">
               <UiField id="rec-workers" v-model="draft.workers" :label="t('recAdmin.workers')" :max-length="1" :disabled="busy" />
               <UiField id="rec-pause" v-model="draft.pause" :label="t('recAdmin.pause')" :max-length="5" :disabled="busy" />
-              <UiField id="rec-recording" v-model="draft.recording" :label="t('recAdmin.recordingExpiry')" :max-length="2" :disabled="busy" />
-              <UiField id="rec-artist" v-model="draft.artist" :label="t('recAdmin.artistExpiry')" :max-length="2" :disabled="busy" />
             </div>
           </div>
-        </UiDisclosure>
-        <UiDisclosure :label="t('recAdmin.channels')">
-          <dl :class="$style.channels">
-            <div v-for="key in (['catalog', 'catalog_signals', 'embedding_signals', 'embeat_model'] as const)" :key="key">
-              <dt>{{ t(`recAdmin.channel.${key}`) }}</dt>
-              <dd>{{ t(`recAdmin.state.${source.channels[key]}`) }}</dd>
-            </div>
-            <div v-for="key in (['catalog_allowed', 'local_import_allowed'] as const)" :key="key">
-              <dt>{{ t(`recAdmin.channel.${key}`) }}</dt>
-              <dd>{{ t(source.channels[key] ? 'recAdmin.allowed' : 'recAdmin.notAllowed') }}</dd>
-            </div>
-          </dl>
         </UiDisclosure>
       </form>
       <UiModal v-if="confirmReset" :aria-label="t('recAdmin.reset')" @close="confirmReset = false">
@@ -224,24 +238,14 @@ async function submit(change: RecommendationSettingsChange | undefined) {
   background: var(--workspace-surface, var(--color-surface));
 }
 
-.cards, .field-grid {
+.cards, .field-grid, .schedule-controls {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: var(--space-sm);
 }
 
-.channels {
-  display: grid;
-  gap: var(--space-xs);
+.schedule-controls {
+  align-items: start;
 }
 
-.channels > div {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--space-xs);
-}
-
-.channels dd {
-  @include type.text-weight(semibold);
-}
 </style>

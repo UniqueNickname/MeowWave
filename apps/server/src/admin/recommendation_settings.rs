@@ -1,5 +1,5 @@
 //! The admin endpoint changes policy only. It never queues a generation.
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{net::SocketAddr, sync::Arc};
 
 use axum::{
     extract::{rejection::JsonRejection, ConnectInfo, State},
@@ -7,8 +7,8 @@ use axum::{
     response::Response,
     Json,
 };
-use serde_json::{json, Value};
-use sqlx::{SqliteConnection, SqlitePool};
+use serde_json::json;
+use sqlx::SqliteConnection;
 
 use super::AdminState;
 use crate::{
@@ -27,9 +27,8 @@ pub(super) async fn get(
     local_peer(source)?;
     let mut tx = state.database.begin().await?;
     require_admin(&mut *tx, &headers).await?;
-    let mut overview = model::overview(&mut tx, now_ms().ok_or(AuthFailure::Unavailable)?).await?;
+    let overview = model::overview(&mut tx, now_ms().ok_or(AuthFailure::Unavailable)?).await?;
     tx.commit().await?;
-    overview["channels"] = channels(&state.database).await?;
     Ok(respond(StatusCode::OK, Some(overview)))
 }
 
@@ -156,51 +155,4 @@ async fn update(
             .await?;
     }
     Ok(next)
-}
-
-async fn channels(database: &SqlitePool) -> Result<Value, AuthFailure> {
-    // No paths, model manifests, weights, user identifiers or personal events in this reply.
-    let (model, vector): (bool, bool) = sqlx::query_as(
-        "SELECT EXISTS(SELECT 1 FROM embedding_models WHERE status='allowed'),
-                EXISTS(SELECT 1 FROM embedding_models m JOIN embeddings e ON e.model_id=m.id
-                       AND e.version=m.version WHERE m.status='allowed')",
-    )
-    .fetch_one(database)
-    .await?;
-    let configured = std::env::var_os("MEOWWAVE_CATALOG_PATH").filter(|v| !v.is_empty());
-    let permission = std::env::var("MEOWWAVE_CATALOG_SERVE_LOCAL").as_deref() == Ok("1");
-    let catalog = if let Some(path) = configured {
-        let path = std::path::PathBuf::from(path);
-        if permission {
-            match tokio::time::timeout(
-                Duration::from_millis(350),
-                meowwave_native_music::catalog_snapshot::Snapshot::open(&path),
-            )
-            .await
-            {
-                Ok(Some(_)) => "available",
-                Ok(None) => "unavailable",
-                Err(_) => "unknown",
-            }
-        } else {
-            match tokio::time::timeout(
-                Duration::from_millis(350),
-                tokio::fs::try_exists(path.join("current.json")),
-            )
-            .await
-            {
-                Ok(Ok(true)) => "not_allowed",
-                Ok(Ok(false)) => "unavailable",
-                _ => "unknown",
-            }
-        }
-    } else {
-        "not_configured"
-    };
-    Ok(json!({ "catalog": catalog, "catalog_allowed": permission,
-        "local_import_allowed": std::env::var("MEOWWAVE_CATALOG_ALLOW_LOCAL_IMPORT").as_deref() == Ok("1"),
-        "catalog_signals": if catalog == "available" { "available" } else { catalog },
-        "embedding_signals": if vector { "available" } else if model { "unavailable" } else { "not_allowed" },
-        "embeat_model": "not_integrated",
-    }))
 }

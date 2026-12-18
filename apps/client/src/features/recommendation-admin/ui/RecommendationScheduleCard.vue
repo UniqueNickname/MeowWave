@@ -14,11 +14,10 @@ const props = defineProps<{
 const rule = defineModel<RuleDraft>({ required: true })
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const inheritsTime = computed(() => rule.value.kind === 'daily_mix' || rule.value.kind === 'weekly_releases')
-const zone = computed(() => rule.value.timezone.trim() || props.timezone)
 function date(value: string | null | undefined) {
   if (!value) return t('recAdmin.noRun')
   try {
-    return new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short', timeZone: zone.value }).format(new Date(value))
+    return new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short', timeZone: props.timezone }).format(new Date(value))
   } catch {
     return new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value))
   }
@@ -26,9 +25,11 @@ function date(value: string | null | undefined) {
 </script>
 
 <template>
-  <UiPanel :class="$style.card">
+  <UiPanel :class="$style.card" :aria-labelledby="`rec-title-${rule.kind}`">
     <div :class="$style.title">
-      <h3>{{ t(`recAdmin.rule.${rule.kind}`) }}</h3>
+      <h3 :id="`rec-title-${rule.kind}`">
+        {{ t(`recAdmin.rule.${rule.kind}`) }}
+      </h3>
       <UiSwitch
         :id="`rec-enabled-${rule.kind}`" v-model="rule.enabled" :disabled="disabled"
         :label="t('recAdmin.automaticFor', { name: t(`recAdmin.rule.${rule.kind}`) })"
@@ -38,7 +39,7 @@ function date(value: string | null | undefined) {
       <UiField :id="`rec-time-${rule.kind}`" v-model="rule.local_time" :max-length="5" :label="inheritsTime && !rule.local_time ? t('recAdmin.inheritedTime', { time: serverTime }) : t('recAdmin.localTime')" :disabled="disabled" />
       <UiField :id="`rec-days-${rule.kind}`" v-model="rule.interval_days" :max-length="2" :label="t('recAdmin.interval')" :disabled="disabled" />
     </div>
-    <UiField :id="`rec-zone-${rule.kind}`" v-model="rule.timezone" :max-length="64" :label="t('recAdmin.zone', { zone: timezone })" :disabled="disabled" />
+    <slot />
     <dl :class="$style.timing">
       <div><dt>{{ t('recAdmin.next') }}</dt><dd>{{ rule.enabled ? date(timing?.next_due) : t('recAdmin.off') }}</dd></div>
       <div><dt>{{ t('recAdmin.last') }}</dt><dd>{{ date(timing?.last_success) }}</dd></div>
@@ -51,6 +52,7 @@ function date(value: string | null | undefined) {
 
 .card {
   display: grid;
+  align-content: start;
   gap: var(--space-sm);
 }
 
@@ -69,6 +71,7 @@ function date(value: string | null | undefined) {
 
 .grid {
   display: grid;
+  align-items: end;
   gap: var(--space-sm);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
 }

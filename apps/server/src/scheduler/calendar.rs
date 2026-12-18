@@ -29,15 +29,39 @@ struct Rule {
     local_time: Option<String>,
 }
 
+pub(crate) async fn server_clock(
+    db: &mut SqliteConnection,
+) -> Result<(TimeZone, String), sqlx::Error> {
+    let (configured, time, version): (String, String, i64) =
+        sqlx::query_as("SELECT timezone,daily_local_time,version FROM schedule_config WHERE id=1")
+            .fetch_one(db)
+            .await?;
+    let system = if version == 1 && configured == "UTC" {
+        TimeZone::try_system().ok()
+    } else {
+        None
+    };
+    Ok((effective_zone(&configured, version, system.as_ref()), time))
+}
+
+fn effective_zone(configured: &str, version: i64, system: Option<&TimeZone>) -> TimeZone {
+    // The untouched migration row is a placeholder. An explicitly saved UTC
+    // (version > 1) is a valid override just like any other IANA zone.
+    if version == 1 && configured == "UTC" {
+        return system
+            .and_then(TimeZone::iana_name)
+            .and_then(|name| TimeZone::get(name).ok())
+            .unwrap_or(TimeZone::UTC);
+    }
+    TimeZone::get(configured).unwrap_or(TimeZone::UTC)
+}
+
 pub(crate) async fn mechanism(
     db: &mut SqliteConnection,
     kind: &str,
     now: i64,
 ) -> Result<Calendar, sqlx::Error> {
-    let (server_zone, server_time): (String, String) =
-        sqlx::query_as("SELECT timezone,daily_local_time FROM schedule_config WHERE id=1")
-            .fetch_one(&mut *db)
-            .await?;
+    let (server_zone, server_time) = server_clock(db).await?;
     let rule: Rule = sqlx::query_as(
         "SELECT enabled,interval_days,anchor,timezone,local_time,automatic_after
          FROM recommendation_schedules WHERE kind=?",
@@ -50,7 +74,7 @@ pub(crate) async fn mechanism(
     // Keep that fallback for inherited settings, but reject bad overrides.
     let zone = match rule.timezone {
         Some(zone) => TimeZone::get(&zone).map_err(invalid)?,
-        None => TimeZone::get(&server_zone).unwrap_or(TimeZone::UTC),
+        None => server_zone,
     };
     let time = match rule.local_time {
         Some(time) => time.parse().map_err(invalid)?,
@@ -97,6 +121,21 @@ fn calculate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn untouched_default_follows_named_host_but_explicit_utc_and_custom_zones_win() {
+        let host = TimeZone::get("Asia/Omsk").unwrap();
+        assert_eq!(
+            effective_zone("UTC", 1, Some(&host)).iana_name(),
+            Some("Asia/Omsk")
+        );
+        assert_eq!(effective_zone("UTC", 2, Some(&host)), TimeZone::UTC);
+        assert_eq!(
+            effective_zone("Europe/Paris", 1, Some(&host)).iana_name(),
+            Some("Europe/Paris")
+        );
+        assert_eq!(effective_zone("UTC", 1, None), TimeZone::UTC);
+    }
 
     #[test]
     fn coalesces_long_outage_to_latest_anchor_and_uses_earliest_local_start() {

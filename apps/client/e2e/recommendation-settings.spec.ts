@@ -13,7 +13,7 @@ for (const variant of [
       const generation = { daily_size: 50, daily_familiar_pct: 60, thematic_size: 40, thematic_count: 6, thematic_familiar_pct: 10, weekly_home_size: 10, acoustic_size: 40, acoustic_count: 5, acoustic_familiar_pct: 30, discovery_size: 40, forgotten_size: 40, radio_size: 50, radio_familiar_pct: 20 }
       const make = () => ({
         rules: ['prepare', 'daily_mix', 'weekly_releases', 'thematic', 'acoustic', 'discovery', 'forgotten', 'radio_recording', 'radio_artist'].map((kind, i) => ({
-          kind, timezone: null, enabled: true,
+          kind, timezone: locale === 'ru' && i === 0 ? 'Asia/Tokyo' : null, enabled: true,
           local_time: ['04:50', null, '05:05', '05:10', '05:15', '05:20', '05:25', '05:30', '05:30'][i],
           interval_days: [1, 1, 1, 3, 3, 3, 7, 3, 3][i],
         })),
@@ -24,6 +24,7 @@ for (const variant of [
       let version = 1
       const account = { id: 'fixture-user', username: 'Listener', role, status: 'active', version: 1 }
       Reflect.set(window, 'getRecAdminReads', () => reads)
+      Reflect.set(window, 'getRecAdminZones', () => config.rules.map(rule => rule.timezone))
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: Record<string, unknown>) {
           if (name === 'native_runtime') return { platform: 'windows', version: '0.1.0' }
@@ -34,7 +35,6 @@ for (const variant of [
               version, config: structuredClone(config), effective_generation: config.generation ?? generation,
               server_timezone: 'Asia/Omsk', server_time: '05:00',
               timing: { daily_mix: { next_due: '2026-12-19T23:00:00Z', last_success: '2026-12-18T23:00:00Z' } },
-              channels: { catalog: 'not_allowed', catalog_allowed: false, local_import_allowed: true, catalog_signals: 'not_allowed', embedding_signals: 'available', embeat_model: 'not_integrated' },
             }
           }
           if (name === 'recommendation_admin_save') {
@@ -69,19 +69,49 @@ for (const variant of [
     await expect(page.getByRole('alert')).toContainText(variant.offline)
     const panel = page.getByRole('region', { name: variant.heading, exact: true })
     await panel.getByRole('button').click()
+    await expect(panel.getByText(/Asia\/Omsk/)).toBeVisible()
+    const zone = panel.locator('#rec-zone')
+    await expect(panel.locator('input[id^="rec-zone"]')).toHaveCount(1)
+    await expect(zone).toHaveValue('')
     const field = panel.locator('#rec-days-daily_mix')
+    const dailyCard = panel.getByRole('region', { name: variant.locale === 'ru' ? 'Микс дня' : 'Daily Mix', exact: true })
+    const count = dailyCard.locator('#rec-policy-daily_size')
+    const familiar = dailyCard.locator('#rec-policy-daily_familiar_pct')
+    await expect(count).toHaveValue('50')
+    await expect(familiar).toHaveValue('60')
+    await expect(count).toBeDisabled()
+    await expect(panel.locator('#rec-policy-radio_size')).toHaveCount(1)
     await expect(field).toHaveValue('1')
     await expect(panel.getByRole('button', { name: variant.save })).toBeDisabled()
     await field.fill('91')
     await expect(panel.getByRole('button', { name: variant.save })).toBeDisabled()
     await field.fill('2')
+    await panel.locator('#rec-custom').click()
+    await expect(count).toBeEnabled()
+    await count.fill('42')
+    await familiar.fill('35')
     await panel.getByRole('button', { name: variant.save }).click()
     await expect(panel.getByRole('status')).toHaveText(variant.saved)
+    const zones = () => page.evaluate(() => Reflect.get(window, 'getRecAdminZones')())
+    await expect(count).toHaveValue('42')
+    await expect(familiar).toHaveValue('35')
+    expect((await zones())[0]).toBe(variant.locale === 'ru' ? 'Asia/Tokyo' : null)
+    await zone.fill('Europe/Paris')
+    await panel.getByRole('button', { name: variant.save }).click()
+    await expect(panel.getByRole('status')).toHaveText(variant.saved)
+    expect(await zones()).toEqual(Array.from({ length: 9 }).fill('Europe/Paris'))
+    await zone.fill('')
+    await panel.getByRole('button', { name: variant.save }).click()
+    await expect(panel.getByRole('status')).toHaveText(variant.saved)
+    expect(await zones()).toEqual(Array.from({ length: 9 }).fill(null))
     await panel.getByRole('button', { name: variant.reset }).click()
     const dialog = page.getByRole('dialog', { name: variant.reset })
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: variant.cancel }).click()
     await expect(field).toHaveValue('2')
+    await expect(panel.getByText(/Embeat|Catalog and embeddings|Каталог и эмбеддинги/)).toHaveCount(0)
+    await dailyCard.screenshot({ path: info.outputPath(`recommendation-card-${variant.locale}.png`) })
+    await zone.scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath(`recommendation-settings-${variant.locale}.png`) })
   })
 }

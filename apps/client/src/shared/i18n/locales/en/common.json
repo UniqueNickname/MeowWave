@@ -1194,9 +1194,11 @@
     "title": "Recommendations",
     "directory": "Schedules, station refresh and size limits",
     "description": "Choose when recommendations refresh and how many tracks they include. Saving does not rebuild published collections.",
-    "schedule": "Refresh schedule",
+    "schedule": "Schedule and collection settings",
     "serverZone": "Server time zone: {zone}. Leave a time zone blank to inherit it.",
-    "zone": "IANA time zone (default: {zone})",
+    "zone": "Schedule time zone (IANA)",
+    "mixedZones": "Tasks have different time zones. Enter one time zone to replace them.",
+    "useServerZone": "Use server time zone",
     "inheritedTime": "Local time (inherits {time})",
     "localTime": "Local time (HH:MM)",
     "interval": "Every (1–90 days)",
@@ -1205,17 +1207,15 @@
     "noRun": "Not recorded",
     "off": "Off",
     "automaticFor": "Automatic refresh: {name}",
-    "generation": "Collection sizes and track mix",
-    "custom": "Override server defaults",
-    "resources": "Worker limits and station freshness",
+    "radioSettings": "Radio",
+    "sharedRadioPolicy": "Track count and the share of familiar tracks apply to both radio types.",
+    "custom": "Customize track counts and shares",
+    "resources": "Server workload",
     "priority": "Manual requests take priority; scheduled work still gets a turn.",
     "workers": "Parallel jobs (1–2)",
     "pause": "Pause between jobs (0–30,000 ms)",
     "recordingExpiry": "Track radio freshness (1–30 days)",
     "artistExpiry": "Artist radio freshness (1–30 days)",
-    "channels": "Catalog and model availability",
-    "allowed": "Allowed",
-    "notAllowed": "Not allowed",
     "save": "Save settings",
     "saving": "Saving…",
     "saved": "Settings saved",
@@ -1255,22 +1255,6 @@
       "forgotten_size": "Tracks in Forgotten Favorites",
       "radio_size": "Tracks per station",
       "radio_familiar_pct": "Familiar on radio, %"
-    },
-    "channel": {
-      "catalog": "Local catalog on server",
-      "catalog_allowed": "Use the snapshot on the server",
-      "local_import_allowed": "Build snapshot from local files",
-      "catalog_signals": "Catalog music features",
-      "embedding_signals": "Track embeddings",
-      "embeat_model": "Embeat models"
-    },
-    "state": {
-      "available": "Available",
-      "unavailable": "Unavailable",
-      "not_allowed": "Not authorized",
-      "not_configured": "Not configured",
-      "unknown": "Not verified",
-      "not_integrated": "Not connected"
     }
   }
 }

@@ -10,6 +10,10 @@ async fn preparation_waits_for_live_claim_and_restart_keeps_one_latest_job() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("preparation.sqlite");
     let db = crate::open_database(&path).await.unwrap();
+    sqlx::query("UPDATE schedule_config SET timezone='UTC',version=2")
+        .execute(&db)
+        .await
+        .unwrap();
     add_user(&db, "alice").await;
     let now = at("2026-04-10T05:00:00Z");
     add_job(&db, "daily_mix", "alice", "2026-04-10").await;
@@ -66,6 +70,10 @@ async fn preparation_waits_for_live_claim_and_restart_keeps_one_latest_job() {
 async fn disable_and_change_one_calendar_without_reopening_published_slots() {
     let directory = tempfile::tempdir().unwrap();
     let db = crate::open_database(&directory.path().join("schedules.sqlite"))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE schedule_config SET timezone='UTC',version=2")
+        .execute(&db)
         .await
         .unwrap();
     add_user(&db, "alice").await;

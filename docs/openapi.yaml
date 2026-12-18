@@ -4400,12 +4400,9 @@
           properties:
             action: {type: string, enum: [reset]}
             version: {type: integer, minimum: 1}
-    RecommendationChannelState:
-      type: string
-      enum: [available, unavailable, not_allowed, not_configured, unknown, not_integrated]
     RecommendationSettings:
       type: object
-      required: [version, server_timezone, server_time, config, effective_generation, timing, channels]
+      required: [version, server_timezone, server_time, config, effective_generation, timing]
       properties:
         version: {type: integer, minimum: 1}
         server_timezone: {type: string}
@@ -4420,16 +4417,6 @@
             properties:
               next_due: {type: ["string","null"], format: date-time}
               last_success: {type: ["string","null"], format: date-time}
-        channels:
-          type: object
-          required: [catalog, catalog_allowed, local_import_allowed, catalog_signals, embedding_signals, embeat_model]
-          properties:
-            catalog: {"$ref": "#/components/schemas/RecommendationChannelState"}
-            catalog_allowed: {type: boolean}
-            local_import_allowed: {type: boolean}
-            catalog_signals: {"$ref": "#/components/schemas/RecommendationChannelState"}
-            embedding_signals: {"$ref": "#/components/schemas/RecommendationChannelState"}
-            embeat_model: {"$ref": "#/components/schemas/RecommendationChannelState"}
 
     "ReleaseProjection": {"type":"object","required":["release","tracks"],"properties":{"release":{"$ref":"#/components/schemas/Release"},"tracks":{"type":"array","maxItems":500,"items":{"type":"object","required":["disc","position","recording_id","title","number"],"properties":{"disc":{"type":"integer","minimum":1},"position":{"type":"integer","minimum":1},"recording_id":{"type":"string","format":"uuid"},"title":{"type":["string","null"]},"number":{"type":["string","null"]}}}}}}
     "DiscoveryArtist": {"type":"object","required":["id","name","artwork"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_count":{"type":"integer","minimum":0}}}

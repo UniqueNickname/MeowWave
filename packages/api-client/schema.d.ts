@@ -2545,8 +2545,6 @@ export interface components {
             action: "reset";
             version: number;
         };
-        /** @enum {string} */
-        RecommendationChannelState: "available" | "unavailable" | "not_allowed" | "not_configured" | "unknown" | "not_integrated";
         RecommendationSettings: {
             version: number;
             server_timezone: string;
@@ -2560,14 +2558,6 @@ export interface components {
                     /** Format: date-time */
                     last_success: string | null;
                 };
-            };
-            channels: {
-                catalog: components["schemas"]["RecommendationChannelState"];
-                catalog_allowed: boolean;
-                local_import_allowed: boolean;
-                catalog_signals: components["schemas"]["RecommendationChannelState"];
-                embedding_signals: components["schemas"]["RecommendationChannelState"];
-                embeat_model: components["schemas"]["RecommendationChannelState"];
             };
         };
         ReleaseProjection: {
