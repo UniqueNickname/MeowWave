@@ -16,6 +16,8 @@ import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
 import { useDiscoveryArtistCatalog } from '../model/useDiscoveryArtistCatalog'
 import CatalogTrackRows from './CatalogTrackRows.vue'
+import DeviceCatalogNotice from './DeviceCatalogNotice.vue'
+import DiscoveryUnavailable from './DiscoveryUnavailable.vue'
 import DislikeArtistButton from './DislikeArtistButton.vue'
 import FollowArtistButton from './FollowArtistButton.vue'
 import LocalCatalogContext from './LocalCatalogContext.vue'
@@ -224,12 +226,10 @@ const filters = [
 
 <template>
   <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading">
-    <p v-if="deviceSnapshot" role="status" :class="$style.feedback">
-      {{ t('deviceCatalogLimits') }}
-    </p>
-    <UiButton v-if="deviceSnapshot && seedTracks.length && online && !onlineActions" variant="ghost" @click="onlineActions = true">
-      {{ t('deviceCatalogOnlineActions') }}
-    </UiButton>
+    <DeviceCatalogNotice
+      v-if="deviceSnapshot && view.kind !== 'local_entity'"
+      :can-enable-server-actions="!!seedTracks.length && online && !onlineActions" @enable="onlineActions = true"
+    />
     <p v-if="discoveryLimited" role="status">
       {{ t('collectionLimitReached') }}
     </p>
@@ -271,13 +271,16 @@ const filters = [
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
     </UiCollectionActions>
-    <p v-if="cached && !refreshing && view.kind !== 'liked'" role="status" :class="$style.feedback">
+    <p v-if="cached && !refreshing && !['liked', 'local_entity'].includes(view.kind)" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
     <p v-if="likesPending" role="status" :class="$style.feedback">
       {{ t('likesPending') }}
     </p>
-    <LocalCatalogContext v-if="view.kind === 'local_entity'" :view="view" :albums="seedAlbums" :cached="cached" :revision="searchRevision" @open="$emit('openCatalog', $event)" />
+    <LocalCatalogContext
+      v-if="view.kind === 'local_entity'" :view="view" :albums="seedAlbums" :cached="cached" :revision="searchRevision"
+      :device-snapshot="deviceSnapshot" :can-enable-server-actions="!!deviceSnapshot && !!seedTracks.length && online && !onlineActions" @open="$emit('openCatalog', $event)" @enable-server-actions="onlineActions = true"
+    />
     <UiMediaSlider
       v-if="view.kind !== 'search' && artistEntries.length" :title="t('catalogArtists')" size="artist"
       :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
@@ -375,12 +378,10 @@ const filters = [
     <p v-if="discoveryLoading && !discoveryCheckingLocal && !discovery" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
     </p>
-    <p v-if="discoveryFailed && view.kind === 'discovery'" role="alert" :class="$style.error">
-      {{ t('metadataUnavailable') }}
-    </p>
-    <UiButton v-if="discoveryFailed && view.kind === 'discovery'" variant="ghost" @click="loadDiscovery()">
-      {{ t('authRetry') }}
-    </UiButton>
+    <DiscoveryUnavailable
+      v-if="discoveryFailed && view.kind === 'discovery'" :artist-title="view.scope === 'artist' ? view.title : undefined"
+      @retry="loadDiscovery()" @open="$emit('openCatalog', $event)"
+    />
     <p v-if="view.kind === 'search' && snapshotStatus === 'unavailable'" role="status" :class="$style.feedback">
       {{ t('catalogSnapshotUnavailable') }}
     </p>

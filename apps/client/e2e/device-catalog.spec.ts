@@ -82,7 +82,7 @@ test('switches the device snapshot and browses without server reads or unresolve
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false)
   await page.locator('#catalog-query').fill('Offline Artist')
   await page.locator('#catalog-query').press('Enter')
-  await page.getByRole('button', { name: 'Offline Artist', exact: true }).click()
+  await page.getByRole('button', { name: 'Offline Artist …AAAAAAA1 · Local catalog', exact: true }).click()
   await page.locator('#catalog-more').click()
   await expect(page.getByText('Offline Track', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Offline Release', exact: true }).click()
@@ -91,4 +91,12 @@ test('switches the device snapshot and browses without server reads or unresolve
   await expect(page.getByRole('button', { name: 'Like Offline Track' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Enable track actions via server' })).toHaveCount(0)
   expect(rejected).toEqual([])
+
+  // A previously opened Deezer profile is not a Spotify identity. With the
+  // server down its exact snapshot alternatives remain selectable locally.
+  await page.evaluate(() => { location.hash = '/discovery/artist/123?title=Offline%20Artist' })
+  await expect(page.getByRole('heading', { name: 'Artists in the local catalog' })).toBeVisible()
+  await page.getByRole('button', { name: 'Offline Artist …AAAAAAA1 · Local catalog', exact: true }).click()
+  await expect(page).toHaveURL(/catalog\/local\/artist\/AAAAAAAAAAAAAAAAAAAAA1/)
+  await expect(page.getByRole('button', { name: 'Offline Release', exact: true })).toBeVisible()
 })

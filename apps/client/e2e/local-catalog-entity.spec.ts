@@ -109,7 +109,8 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false)
   const beforeOffline = calls.length
   await page.getByRole('button', { name: 'Same Edition', exact: true }).click()
-  await expect(page.getByText('Showing the local copy.')).toBeVisible()
+  await expect(page.getByText('Local catalog. Official track and disc numbers are unknown.')).toBeVisible()
+  await expect(page.getByText('Showing the local copy.')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Check metadata online' })).toHaveCount(0)
   expect(calls.slice(beforeOffline).filter(call => call.command === 'catalog_page').map(call => call.args?.localOnly)).toEqual([true])
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
@@ -137,7 +138,12 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await page.locator('#catalog-query').press('Enter')
   await expect(page.getByText('Unrelated release track', { exact: true })).toBeVisible()
   await expect(page.getByText('Fixture Track', { exact: true })).toHaveCount(0)
+  // A delayed refresh of the previous track after the like is unrelated to this navigation.
   const artistReads = calls.slice(prior).filter(call => call.command === 'catalog_page').map(call => call.args?.view)
+    .filter((view) => {
+      const target = view as { kind?: string; scope?: string } | undefined
+      return target?.kind === 'search' || target?.scope === 'artist'
+    })
   expect(artistReads.length).toBeGreaterThan(0)
   for (const view of artistReads) expect(view).toEqual({ kind: 'local_entity', scope: 'artist', id: 'AAAAAAAAAAAAAAAAAAAAA2' })
   expect(calls.slice(prior).some(call => ['metadata_search', 'discover_catalog', 'catalog_discovery'].includes(call.command))).toBe(false)
