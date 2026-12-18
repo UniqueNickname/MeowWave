@@ -316,3 +316,7 @@ mod tests {
             .is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "quality_baseline.rs"]
+mod quality_baseline;

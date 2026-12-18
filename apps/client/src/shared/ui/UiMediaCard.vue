@@ -35,8 +35,8 @@ watch(() => props.artwork, () => { failed.value = false })
           <Disc3 v-else :size="40" />
         </slot>
       </span>
-      <strong :title="title">{{ title }}</strong>
-      <span v-if="subtitle" :class="$style.subtitle" :title="subtitle">{{ subtitle }}</span>
+      <strong :title="title"><slot name="title">{{ title }}</slot></strong>
+      <span v-if="subtitle || $slots.subtitle" :class="$style.subtitle" :title="subtitle"><slot name="subtitle">{{ subtitle }}</slot></span>
     </component>
     <button v-if="playLabel" type="button" :class="$style.play" :aria-label="playLabel" :title="playLabel" :disabled="disabled" @click="$emit('play')">
       <Play :size="20" aria-hidden="true" />
