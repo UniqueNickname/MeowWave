@@ -5,6 +5,7 @@ use crate::recommendations::issuances::record_issuances;
 use crate::recommendations::models::{SeedKind, StreamNext};
 use crate::recommendations::radio::{radio_batch, RadioBatch};
 use crate::recommendations::responses::{batch_json, batch_state, response};
+use crate::recommendations::snapshot_retry::retry_snapshot;
 use crate::recommendations::streams::receipts::{find_stream_receipt, persist_batch};
 use crate::recommendations::Recommendations;
 use axum::extract::rejection::JsonRejection;
@@ -36,18 +37,27 @@ pub(crate) async fn next_batch(
     if !(1..=10).contains(&input.count) {
         return Err(AuthFailure::Validation);
     }
-    let request_id = idempotency_key(&headers)
+    retry_snapshot(|_| next_attempt(&state, &headers, &stream_id, &input)).await
+}
+
+async fn next_attempt(
+    state: &Recommendations,
+    headers: &HeaderMap,
+    stream_id: &str,
+    input: &StreamNext,
+) -> Result<Response, AuthFailure> {
+    let request_id = idempotency_key(headers)
         .ok_or(AuthFailure::Validation)?
         .to_string();
-    let digest = Sha256::digest(serde_json::to_vec(&input).map_err(|_| AuthFailure::Unavailable)?);
-    let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let account = require_active(&mut *transaction, &headers).await?;
+    let digest = Sha256::digest(serde_json::to_vec(input).map_err(|_| AuthFailure::Unavailable)?);
+    let mut transaction = state.database.begin().await?;
+    let account = require_active(&mut *transaction, headers).await?;
     if let Some(body) = find_stream_receipt(
         &mut transaction,
         &account,
         &request_id,
         digest.as_slice(),
-        Some(&stream_id),
+        Some(stream_id),
     )
     .await?
     {
@@ -58,7 +68,7 @@ pub(crate) async fn next_batch(
         "SELECT station_id, kind, revision, issued, expires_at FROM recommendation_streams
          WHERE id = ? AND user_id = ? AND device_id = ?",
     )
-    .bind(&stream_id)
+    .bind(stream_id)
     .bind(&account.user_id)
     .bind(&account.device_id)
     .fetch_optional(&mut *transaction)
@@ -69,7 +79,7 @@ pub(crate) async fn next_batch(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     if expires_at < now {
         sqlx::query("DELETE FROM recommendation_streams WHERE id = ?")
-            .bind(&stream_id)
+            .bind(stream_id)
             .execute(&mut *transaction)
             .await?;
         return Err(AuthFailure::RecommendationStreamNotFound);
@@ -135,7 +145,7 @@ pub(crate) async fn next_batch(
     };
     let mut body = batch_json(
         &mut transaction,
-        &stream_id,
+        stream_id,
         revision,
         batch_state(items.len(), wanted),
         expires_at,
@@ -153,7 +163,7 @@ pub(crate) async fn next_batch(
     .bind(&issued_json)
     .bind(now)
     .bind(expires_at)
-    .bind(&stream_id)
+    .bind(stream_id)
     .execute(&mut *transaction)
     .await?;
     persist_batch(
@@ -161,7 +171,7 @@ pub(crate) async fn next_batch(
         &account,
         &request_id,
         digest.as_slice(),
-        &stream_id,
+        stream_id,
         revision,
         &body,
         now,

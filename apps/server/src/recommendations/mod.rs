@@ -23,6 +23,7 @@ mod radio;
 mod responses;
 mod selection;
 mod slots;
+mod snapshot_retry;
 mod streams;
 
 pub(crate) use pipeline::{Candidate, CONFIG_VERSION};

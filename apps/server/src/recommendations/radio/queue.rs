@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use sqlx::SqliteConnection;
 
@@ -8,7 +8,7 @@ use crate::recommendations::config::{
 };
 use crate::recommendations::models::SeedKind;
 use crate::recommendations::pipeline::{self, diversify_after, Limits};
-use crate::recommendations::selection::{familiar_quota, interleave, score_map};
+use crate::recommendations::selection::{familiar_quota, interleave, jitter};
 use crate::recommendations::Candidate;
 
 pub(crate) struct RadioBatch<'a> {
@@ -26,6 +26,11 @@ pub(crate) async fn radio_batch(
     db: &mut SqliteConnection,
     request: RadioBatch<'_>,
 ) -> Result<Vec<Candidate>, AuthFailure> {
+    let history = if request.seen.is_empty() {
+        HashSet::new()
+    } else {
+        canonical_history(db, request.seen).await?
+    };
     let pool = pipeline::build_radio_pool(
         db,
         request.user,
@@ -33,18 +38,44 @@ pub(crate) async fn radio_batch(
         request.now,
         request.kind,
         request.seed,
+        &history,
     )
     .await?;
-    let history = if request.seen.is_empty() {
-        HashSet::new()
-    } else {
-        canonical_history(db, request.seen).await?
-    };
     let candidates: Vec<_> = pool
         .candidates
         .iter()
         .filter(|c| !request.seen.contains(&c.id) && !history.contains(&c.id))
         .cloned()
+        .collect();
+    let calibration = pool.station_calibration(&candidates);
+    let scores: HashMap<_, _> = candidates
+        .iter()
+        .filter_map(|candidate| {
+            let relevance = pool.radio_relevance(candidate, &calibration)?;
+            Some((
+                candidate.id.clone(),
+                pool.station_score(candidate, request.now, relevance)
+                    + jitter(request.user, request.seed, candidate),
+            ))
+        })
+        .collect();
+    let has_acoustic = candidates.iter().any(|candidate| {
+        candidate.id != request.seed
+            && scores.contains_key(&candidate.id)
+            && calibration.supported(candidate)
+    });
+    // Hard relevance exclusions are applied before either relaxation, quota
+    // or diversity. None of those steps can reintroduce excluded candidates.
+    let admissible: Vec<_> = candidates
+        .iter()
+        .filter(|c| scores.contains_key(&c.id))
+        .map(|c| {
+            let mut candidate = c.clone();
+            if !calibration.supported(c) && c.id != request.seed {
+                pool.explain_radio_fallback(&mut candidate);
+            }
+            candidate
+        })
         .collect();
     let mut heard = pipeline::recently_heard(db, request.user, RADIO_HEARD_MS, request.now).await?;
     let mut relaxed =
@@ -57,8 +88,7 @@ pub(crate) async fn radio_batch(
             prefix.push(seed.clone());
         }
     }
-    let mut eligible = pipeline::soft_candidates(&candidates, &heard, &relaxed, request.limit);
-    let scores = score_map(&pool, &eligible, request.user, request.seed, request.now);
+    let mut eligible = pipeline::soft_candidates(&admissible, &heard, &relaxed, request.limit);
     let limits = Limits {
         artist: PER_ARTIST,
         release: PER_RELEASE,
@@ -132,11 +162,12 @@ pub(crate) async fn radio_batch(
         limits,
         &selected,
     ));
-    prefix.extend(interleave(
-        picked_known,
-        picked_fresh,
-        100 - RADIO_FAMILIAR_PCT,
-    ));
+    let tail = interleave(picked_known, picked_fresh, 100 - RADIO_FAMILIAR_PCT);
+    if has_acoustic {
+        push_coherent(&mut prefix, tail, &scores);
+    } else {
+        prefix.extend(tail);
+    }
     // Do not turn a seed-specific station into the same generic library
     // shuffle when its external and related candidates run out.
     eprintln!(
@@ -150,6 +181,31 @@ pub(crate) async fn radio_batch(
             .count()
     );
     Ok(prefix)
+}
+
+fn push_coherent(
+    prefix: &mut Vec<Candidate>,
+    mut tail: Vec<Candidate>,
+    scores: &HashMap<String, f64>,
+) {
+    while !tail.is_empty() {
+        let adjusted = |candidate: &Candidate| {
+            let transition = prefix
+                .last()
+                .map_or(0.0, |last| pipeline::Pool::similarity(last, candidate));
+            scores.get(&candidate.id).copied().unwrap_or(0.0) + 0.07 * transition
+        };
+        let best = tail
+            .iter()
+            .enumerate()
+            .max_by(|(_, a), (_, b)| {
+                adjusted(a)
+                    .total_cmp(&adjusted(b))
+                    .then_with(|| b.id.cmp(&a.id))
+            })
+            .map_or(0, |(i, _)| i);
+        prefix.push(tail.remove(best));
+    }
 }
 
 async fn canonical_history(

@@ -8,7 +8,7 @@ use crate::recommendations::config::{
     RADIO_SEEDS_PER_KIND, SEED_HALF_LIFE_DAYS, SEED_LONG_DAYS, SEED_RECENT_DAYS,
 };
 use crate::recommendations::pipeline;
-use crate::recommendations::radio::carousel::rebuild_daily_carousels;
+use crate::recommendations::radio::carousel::{prepare_daily_carousels, publish_daily_carousels};
 use crate::recommendations::radio::signals::{
     artist_score, recording_score, seed_cmp, ArtistSignals, RecordingSignals,
 };
@@ -224,6 +224,7 @@ pub(crate) async fn refresh_radio_seeds(
                 .map(|id| ("artist".to_string(), id.clone())),
         )
         .collect();
+    let carousels = prepare_daily_carousels(transaction, user, &wanted, now).await?;
     for (id, seed_kind, seed_id) in &existing {
         if !wanted.contains(&(seed_kind.clone(), seed_id.clone())) {
             sqlx::query("DELETE FROM radio_stations WHERE id = ?")
@@ -249,5 +250,5 @@ pub(crate) async fn refresh_radio_seeds(
         .execute(&mut *transaction)
         .await?;
     }
-    rebuild_daily_carousels(transaction, user, now).await
+    publish_daily_carousels(transaction, user, now, carousels).await
 }
