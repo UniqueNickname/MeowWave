@@ -4,14 +4,14 @@
   "epoch": "v0.9.128-s65-g65ae2ecd6b46",
   "excludes": [],
   "follow_symlinks": false,
-  "full_clean": false,
+  "full_clean": true,
   "gitignore": true,
-  "graph_mtime_ns": 1797550026432650001,
-  "graph_size": 15120194,
+  "graph_mtime_ns": 1797605509509636885,
+  "graph_size": 15043782,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "875e75e329fdd2b1cf5501e3ecfdbcf4",
+  "scan_digest": "5b193c72d635574a0f3a63bdecd85813",
   "scan_root": ".",
   "viz_node_limit": ""
 }

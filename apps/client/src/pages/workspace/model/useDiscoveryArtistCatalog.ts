@@ -12,8 +12,10 @@ function catalogPages(view: LocalCatalogView, signal: AbortSignal, visit: (entri
 
 export function useDiscoveryArtistCatalog(view: () => CatalogView, revision: () => number | undefined) {
   const entries = ref<CatalogEntry[]>([])
+  const loading = ref(false)
   watch([view, revision], async ([destination], _, onCleanup) => {
     entries.value = []
+    loading.value = destination.kind === 'discovery' && destination.scope === 'artist'
     if (destination.kind !== 'discovery' || destination.scope !== 'artist') return
     const control = new AbortController()
     onCleanup(() => control.abort())
@@ -37,7 +39,9 @@ export function useDiscoveryArtistCatalog(view: () => CatalogView, revision: () 
       if (!control.signal.aborted) entries.value = releases
     } catch {
       // Discovery remains usable if the catalog is unavailable.
+    } finally {
+      if (!control.signal.aborted) loading.value = false
     }
   }, { immediate: true })
-  return entries
+  return { entries, loading }
 }

@@ -113,7 +113,7 @@ function canPlayTheme(theme: ThematicCollection) {
         </template>
         <UiSkeleton v-if="loading && !homeStations.length" shape="square" />
         <RadioStationCard
-          v-for="station in homeStations" :key="station.id" :station="station" :enabled="radioAvailable"
+          v-for="station in homeStations" :key="station.id" :station="station" :enabled="radioAvailable || Boolean(props.sourcePlayback && station.offline_playable)"
           @play="$emit('radio', station.seed_kind, station.seed_id, station.title)"
         />
       </UiMediaSlider>

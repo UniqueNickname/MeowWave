@@ -15,6 +15,12 @@ withDefaults(defineProps<{ shape?: 'square' | 'circle' | 'line' }>(), { shape: '
   animation: pulse 1.5s ease-in-out infinite alternate;
 }
 
+@supports (background: color-mix(in srgb, currentcolor, transparent)) {
+  .skeleton {
+    background: color-mix(in srgb, var(--color-text-muted) 33%, var(--color-field));
+  }
+}
+
 .line {
   block-size: 1rem;
 }

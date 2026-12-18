@@ -93,7 +93,7 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<bool, AuthF
     };
     let mut next = now + RETRY_MS;
     if let Ok(albums) = provider.recent_artist_releases(&artist).await {
-        next = slots.daily_next_at;
+        next = slots.weekly_next_at;
         let mut requested = 0;
         for album in albums {
             if !album.release_date.as_deref().is_some_and(|date| {

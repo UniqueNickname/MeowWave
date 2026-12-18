@@ -67,8 +67,9 @@ pub(crate) async fn build_pool(
     user: &str,
     device: Option<&str>,
     now: i64,
+    seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
-    build(database, user, device, now, None, &[]).await
+    build(database, user, device, now, None, &[], seen).await
 }
 
 pub(crate) async fn build_thematic_pool(
@@ -77,7 +78,7 @@ pub(crate) async fn build_thematic_pool(
     now: i64,
     templates: &[Template],
 ) -> Result<Pool, AuthFailure> {
-    build(database, user, None, now, None, templates).await
+    build(database, user, None, now, None, templates, &HashSet::new()).await
 }
 
 pub(crate) async fn build_radio_pool(
@@ -87,9 +88,10 @@ pub(crate) async fn build_radio_pool(
     now: i64,
     kind: SeedKind,
     seed_id: &str,
+    seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
     let neighborhood = super::radio::Neighborhood::load(database, kind, seed_id).await?;
-    build(database, user, device, now, Some(neighborhood), &[]).await
+    build(database, user, device, now, Some(neighborhood), &[], seen).await
 }
 
 async fn build(
@@ -97,11 +99,12 @@ async fn build(
     user: &str,
     device: Option<&str>,
     now: i64,
-    radio: Option<super::radio::Neighborhood>,
+    mut radio: Option<super::radio::Neighborhood>,
     templates: &[Template],
+    seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
     let raw_profile: Option<(i64, String)> = sqlx::query_as(
-        "SELECT version, profile FROM taste_profiles WHERE user_id = ? AND config_version = ?",
+        "SELECT version, profile FROM taste_profiles WHERE user_id = ? AND config_version IN (?, 'listening-v2')",
     )
     .bind(user)
     .bind(TASTE_CONFIG_VERSION)
@@ -244,32 +247,33 @@ async fn build(
         targeted.truncate(TOTAL_LIMIT);
         ids = targeted;
     }
-    let mut references: Vec<(String, f64)> = match &radio {
-        Some(station) if matches!(station.kind, SeedKind::Recording) => {
-            vec![(station.seed_id.clone(), 1.0)]
+    let mut embedding_profiles = match &radio {
+        Some(station) => {
+            let references = if matches!(station.kind, SeedKind::Recording) {
+                vec![(station.seed_id.clone(), 1.0)]
+            } else {
+                super::radio::artist_references(database, &station.artists, user)
+                    .await?
+                    .into_iter()
+                    .map(|id| (id, 1.0))
+                    .collect()
+            };
+            embedding_scoring::profiles(database, &references).await?
         }
-        Some(station) => super::radio::artist_tracks(database, &station.artists, 3)
-            .await?
-            .into_iter()
-            .map(|id| (id, 1.0))
-            .collect(),
-        None => familiar
-            .iter()
-            .filter_map(|id| {
-                let weight = recording_affinity.get(id).copied().unwrap_or(0.25)
-                    * (1.0 - negative.get(id).copied().unwrap_or_default());
-                (weight > 0.0).then(|| (id.clone(), weight))
-            })
-            .collect(),
+        None => embedding_scoring::taste_profiles(database, user, now).await?,
     };
-    references.sort_by(|(a, x), (b, y)| y.total_cmp(x).then(a.cmp(b)));
-    let embedding_profiles = embedding_scoring::profiles(database, &references).await?;
+    // One acoustic space per station: an incompatible second model is
+    // ordinary missing evidence, never another cosine on the same scale.
+    if radio.is_some() {
+        embedding_profiles.truncate(1);
+    }
     if let Some(profile) = embedding_profiles.first() {
-        let excluded = ids.iter().map(String::as_str).collect::<HashSet<_>>();
-        let neighbors = embedding_scoring::nearest(database, profile, &excluded).await?;
-        // Keep room for acoustic matches even when the metadata sources filled their budgets.
-        ids.truncate(TOTAL_LIMIT - neighbors.len());
-        ids.extend(neighbors);
+        if let Some(station) = radio.as_mut() {
+            station.control_scores =
+                embedding_scoring::control_scores(database, profile, &station.seed_id).await?;
+        }
+        embedding_scoring::append_neighbors(database, profile, &mut ids, seen, user, TOTAL_LIMIT)
+            .await?;
     }
 
     let unique: Vec<String> = {
@@ -294,7 +298,8 @@ async fn build(
                     (SELECT g.first_date FROM release_tracks t2
                       JOIN releases rel2 ON rel2.id = t2.release_id
                       JOIN release_groups g ON g.id = rel2.group_id
-                      WHERE t2.recording_id = r.id AND g.date_precision = 'day'
+                      WHERE t2.recording_id = r.id AND g.first_date IS NOT NULL
+                        AND (g.date_precision = 'day' OR (? AND g.date_precision IN ('year','month')))
                       ORDER BY g.first_date LIMIT 1) AS first_date,
                     EXISTS(SELECT 1 FROM recording_sources s WHERE s.recording_id = r.id),
                     EXISTS(SELECT 1 FROM audio_assets a
@@ -308,7 +313,7 @@ async fn build(
              FROM recordings r
              WHERE r.merged_to IS NULL AND r.id IN ({placeholders})"
         )));
-        query = query.bind(user).bind(user);
+        query = query.bind(!templates.is_empty()).bind(user).bind(user);
         for id in chunk {
             query = query.bind(id);
         }
