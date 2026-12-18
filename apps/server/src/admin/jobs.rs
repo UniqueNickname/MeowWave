@@ -49,6 +49,7 @@ pub(super) enum JobKind {
     DailyMix,
     WeeklyReleases,
     RadioSeeds,
+    RadioSnapshots,
     Thematic,
     ListeningAggregate,
     TasteRefresh,
@@ -60,6 +61,7 @@ impl JobKind {
             Self::DailyMix => "daily_mix",
             Self::WeeklyReleases => "weekly_releases",
             Self::RadioSeeds => "radio_seeds",
+            Self::RadioSnapshots => "radio_snapshots",
             Self::Thematic => "thematic",
             Self::ListeningAggregate => "listening_aggregate",
             Self::TasteRefresh => "taste_refresh",
@@ -73,10 +75,21 @@ impl JobKind {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RadioMode {
+    Due,
+    ForceAll,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct JobInput {
     kind: JobKind,
     user_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    radio_mode: Option<RadioMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    station_id: Option<Uuid>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -263,8 +276,31 @@ pub(super) async fn create_job(
         }
         "global".to_owned()
     };
+    if !matches!(input.kind, JobKind::RadioSnapshots)
+        && (input.radio_mode.is_some() || input.station_id.is_some())
+        || input.radio_mode.is_some() && input.station_id.is_some()
+    {
+        return Err(AuthFailure::Validation);
+    }
     let slots = current_slots(&mut transaction, now).await?;
     let slot = match input.kind {
+        JobKind::RadioSnapshots => match input.station_id {
+            Some(station) => {
+                let valid: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM radio_stations WHERE id=? AND user_id=?)",
+                )
+                .bind(station.to_string())
+                .bind(&scope)
+                .fetch_one(&mut *transaction)
+                .await?;
+                if !valid {
+                    return Err(AuthFailure::RecommendationNotFound);
+                }
+                format!("single/{station}")
+            }
+            None if matches!(input.radio_mode, Some(RadioMode::ForceAll)) => "force/all".into(),
+            None => "due/all".into(),
+        },
         JobKind::TasteRefresh => "current".to_owned(),
         JobKind::WeeklyReleases => slots.weekly,
         JobKind::Thematic => slots.thematic,
@@ -420,17 +456,18 @@ pub(super) use schedule::{get_schedule, update_schedule};
 // A pending rerun becomes the next revision in the same fenced commit.
 fn manual_retry_set(now: &str) -> String {
     let live = format!(
-        "jobs.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds','radio_recording','radio_artist')
+        "jobs.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds','radio_recording','radio_artist','radio_snapshots')
          AND jobs.status='running' AND jobs.lease_until>{now}"
     );
     let set =
         |name, next: &str| format!("{name}=CASE WHEN {live} THEN jobs.{name} ELSE {next} END");
-    let revision = "max(jobs.generation_revision,1+coalesce((
+    let revision = "CASE WHEN jobs.kind='radio_snapshots' THEN jobs.generation_revision+1 ELSE
+        max(jobs.generation_revision,1+coalesce((
         SELECT max(r.generation_revision) FROM recommendation_runs r
         WHERE r.user_id=jobs.scope AND r.kind=CASE
            WHEN jobs.kind IN ('radio_recording','radio_artist') THEN 'radio_seeds' ELSE jobs.kind END
         AND r.slot=CASE jobs.kind WHEN 'radio_recording' THEN jobs.slot||'/recording'
-          WHEN 'radio_artist' THEN jobs.slot||'/artist' ELSE jobs.slot END),0))";
+          WHEN 'radio_artist' THEN jobs.slot||'/artist' ELSE jobs.slot END),0)) END";
     [
         format!("pending_rerun=CASE WHEN {live} THEN 1 ELSE 0 END"),
         set("status", "'queued'"),
@@ -444,6 +481,10 @@ fn manual_retry_set(now: &str) -> String {
         set("lease_until", "NULL"),
         set("error_code", "NULL"),
         set("finished_at", "NULL"),
+        set(
+            "details",
+            "CASE WHEN jobs.kind='radio_snapshots' THEN NULL ELSE jobs.details END",
+        ),
     ]
     .join(", ")
 }

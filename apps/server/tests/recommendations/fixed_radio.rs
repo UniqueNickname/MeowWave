@@ -148,6 +148,28 @@ async fn full_snapshot_is_shared_across_devices_and_keeps_active_queue_pinned() 
     .await
     .unwrap();
     assert_eq!((count, issued), (2, 50));
+
+    // Age the generated snapshot under a fixed calendar offset without
+    // changing its immutable membership, receipt or saved playlist.
+    sqlx::query("UPDATE radio_station_snapshots SET generated_at=generated_at-345600000 WHERE station_id=? AND revision=2")
+        .bind(first["station_id"].as_str().unwrap()).execute(&db).await.unwrap();
+    let lazy = start(&router, &a, Uuid::new_v4(), &payload).await;
+    assert_eq!(lazy["snapshot_revision"], 3);
+    assert_eq!(lazy["snapshot_refresh_reason"], "lazy_due");
+    assert_eq!(lazy["snapshot_stale"], false);
+    assert!(lazy["snapshot_next_due_at"].is_string());
+    let next_open = start(&router, &b, Uuid::new_v4(), &payload).await;
+    assert_eq!(next_open["snapshot_revision"], 3);
+    assert_eq!(next_open["items"], lazy["items"]);
+    let saved_again: Vec<String> = sqlx::query_scalar(
+        "SELECT recording_id FROM playlist_items WHERE playlist_id=? ORDER BY order_key",
+    )
+    .bind(playlist["id"].as_str().unwrap())
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(saved_again, ordered);
+    assert_eq!(start(&router, &a, first_key, &payload).await, first);
 }
 
 #[tokio::test]

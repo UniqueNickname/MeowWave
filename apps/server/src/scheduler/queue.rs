@@ -30,18 +30,18 @@ const CLAIM_SNAPSHOTS: &str =
        last_started_at=?1, lease_until=?2, finished_at=NULL
      WHERE id=(
        SELECT j.id FROM jobs j JOIN users u ON u.id=j.scope CROSS JOIN recommendation_dispatch d
-       WHERE j.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds','radio_recording','radio_artist')
+       WHERE j.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds','radio_recording','radio_artist','radio_snapshots')
          AND u.status='active' AND d.available_at<=?1
          AND NOT EXISTS (SELECT 1 FROM jobs prep WHERE prep.kind='recommendation_prepare'
                          AND prep.status='running' AND prep.lease_until>?1)
          AND (SELECT count(*) FROM jobs live WHERE live.status='running' AND live.lease_until>?1
              AND live.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds',
-                               'radio_recording','radio_artist')) < d.max_concurrent
+                               'radio_recording','radio_artist','radio_snapshots')) < d.max_concurrent
          AND NOT EXISTS (
              SELECT 1 FROM jobs live WHERE live.status='running' AND live.lease_until>?1
                 AND live.scope=j.scope AND (live.kind=j.kind OR
-                  (live.kind IN ('radio_seeds','radio_recording','radio_artist')
-                   AND j.kind IN ('radio_seeds','radio_recording','radio_artist')))
+                  (live.kind IN ('radio_seeds','radio_recording','radio_artist','radio_snapshots')
+                   AND j.kind IN ('radio_seeds','radio_recording','radio_artist','radio_snapshots')))
          )
          AND ((j.status IN ('queued','retry') AND j.next_attempt_at<=?1)
               OR (j.status='running' AND j.lease_until<=?1))
@@ -60,7 +60,7 @@ const CLAIM_GLOBAL: &str =
          OR ((SELECT available_at FROM recommendation_dispatch WHERE id=1)<=?1 AND NOT EXISTS (
           SELECT 1 FROM jobs live WHERE live.status='running' AND live.lease_until>?1
             AND live.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds',
-                              'radio_recording','radio_artist','recommendation_prepare')
+                              'radio_recording','radio_artist','radio_snapshots','recommendation_prepare')
          )))
          AND ((j.status IN ('queued', 'retry') AND j.next_attempt_at <= ?1)
               OR (j.status = 'running' AND j.lease_until <= ?1))
@@ -233,13 +233,34 @@ pub(super) async fn complete(
     Ok(())
 }
 
+pub(super) async fn continue_at(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    job: &Claimed,
+    now: i64,
+    next: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE jobs SET status='queued',lease_until=NULL,next_attempt_at=?3,attempt=0
+                 WHERE id=?1 AND fence=?2 AND status='running'",
+    )
+    .bind(&job.id)
+    .bind(job.fence)
+    .bind(next)
+    .execute(&mut **tx)
+    .await?;
+    release_budget(tx, job, now).await
+}
+
 async fn release_budget(
     transaction: &mut sqlx::SqliteConnection,
     job: &Claimed,
     now: i64,
 ) -> Result<(), sqlx::Error> {
     if super::snapshot_schedule::KINDS.contains(&job.kind.as_str())
-        || matches!(job.kind.as_str(), "radio_seeds" | "recommendation_prepare")
+        || matches!(
+            job.kind.as_str(),
+            "radio_seeds" | "recommendation_prepare" | super::radio::KIND
+        )
     {
         sqlx::query("UPDATE recommendation_dispatch SET available_at=?+pause_ms WHERE id=1")
             .bind(now)

@@ -35,6 +35,7 @@ pub(super) async fn enqueue(
             admit(&mut tx, kind, &calendar, now, started_at).await?;
         }
     }
+    super::radio::admit(&mut tx, now).await?;
     tx.commit().await
 }
 

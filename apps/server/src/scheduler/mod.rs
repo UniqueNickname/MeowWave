@@ -15,6 +15,7 @@ pub(crate) mod embedding;
 mod maintenance;
 mod preparation;
 mod queue;
+mod radio;
 mod recommendations;
 mod runtime;
 mod snapshot_schedule;

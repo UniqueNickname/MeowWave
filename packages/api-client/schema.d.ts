@@ -3175,7 +3175,7 @@ export interface components {
             seed_id?: string;
             seed_discovery_id?: string;
             seed_artist?: string;
-            /** @description Build a new revision of the owner’s station; unavailable for wave. */
+            /** @description Administrator-only override for the owner’s radio station. Ordinary opens use the freshness policy. */
             refresh_radio?: boolean;
         };
         AnalysisModel: {
@@ -3210,6 +3210,11 @@ export interface components {
              * @description Publication time of the pinned station revision.
              */
             snapshot_updated_at?: string;
+            /** Format: date-time */
+            snapshot_next_due_at?: string;
+            /** @enum {string} */
+            snapshot_refresh_reason?: "legacy" | "first_open" | "lazy_due" | "scheduled" | "manual" | "manual_force_all" | "manual_due";
+            snapshot_stale?: boolean;
             target_size?: number;
             revision: number;
             /** @enum {string} */
@@ -3417,9 +3422,20 @@ export interface components {
         };
         JobInput: {
             /** @enum {string} */
-            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "thematic" | "listening_aggregate" | "taste_refresh";
+            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "radio_snapshots" | "thematic" | "listening_aggregate" | "taste_refresh";
             /** Format: uuid */
             user_id?: string;
+            /**
+             * Format: uuid
+             * @description Only for radio_snapshots; refresh this station, mutually exclusive with radio_mode.
+             */
+            station_id?: string;
+            /**
+             * @description Only for radio_snapshots; scope is the selected user.
+             * @default due
+             * @enum {string}
+             */
+            radio_mode: "due" | "force_all";
         };
         Schedule: {
             timezone: string;

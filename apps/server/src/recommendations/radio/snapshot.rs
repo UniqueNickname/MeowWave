@@ -19,6 +19,36 @@ impl Snapshot {
         serde_json::from_str(&self.evidence).map_err(|_| AuthFailure::Unavailable)
     }
 
+    pub(crate) fn set_refresh_reason(&mut self, reason: &str) -> Result<(), AuthFailure> {
+        let mut evidence = self.evidence()?;
+        evidence["refresh_reason"] = serde_json::json!(reason);
+        self.evidence = evidence.to_string();
+        Ok(())
+    }
+
+    /// Evidence is optional, but a draft must not publish under a different
+    /// dataset generation from the one it actually observed.
+    pub(crate) async fn catalog_still_current(&self) -> Result<bool, AuthFailure> {
+        let evidence = self.evidence()?;
+        let Some(pinned) = evidence["catalog"]["generation"].as_str() else {
+            return Ok(true);
+        };
+        let Some(root) = crate::catalog::recommendation_snapshot_root() else {
+            return Ok(false);
+        };
+        let current = tokio::time::timeout(
+            std::time::Duration::from_millis(350),
+            meowwave_native_music::catalog_snapshot::Snapshot::open(&root),
+        )
+        .await
+        .ok()
+        .flatten();
+        Ok(same_generation(
+            Some(pinned),
+            current.as_ref().map(|value| value.id.as_str()),
+        ))
+    }
+
     pub(crate) async fn rendered(
         &self,
         db: &mut SqliteConnection,
@@ -41,7 +71,7 @@ impl Snapshot {
         Ok(items)
     }
 
-    pub(super) fn has_tracks(&self) -> bool {
+    pub(crate) fn has_tracks(&self) -> bool {
         self.items != "[]"
     }
 
@@ -80,11 +110,13 @@ impl Snapshot {
         .bind(&self.items)
         .execute(&mut *db)
         .await?;
-        sqlx::query("UPDATE radio_stations SET carousel_updated_at=? WHERE id=?")
-            .bind(now)
-            .bind(station)
-            .execute(db)
-            .await?;
+        sqlx::query(
+            "UPDATE radio_stations SET carousel_updated_at=?, snapshot_retry_at=NULL WHERE id=?",
+        )
+        .bind(now)
+        .bind(station)
+        .execute(db)
+        .await?;
         Ok(self)
     }
 }
@@ -115,9 +147,15 @@ pub(crate) async fn prepare(
             .fetch_one(&mut *db)
             .await?;
     let limit = usize::try_from(target_size).map_err(|_| AuthFailure::Unavailable)?;
-    let candidates = super::queue::select(db, user, kind, seed, limit, now).await?;
+    let previous = super::stations::find_station(db, user, kind, seed).await?;
+    let (revision, old_ids) = match previous {
+        Some(id) => previous_items(db, &id).await?,
+        None => (0, std::collections::HashSet::new()),
+    };
+    let candidates =
+        super::queue::select(db, user, kind, seed, limit, now, (revision + 1, &old_ids)).await?;
     let mut evidence = generation::item_evidence(db, user, &candidates, probe_catalog).await?;
-    evidence["station_policy"] = serde_json::json!("fixed-radio-v1");
+    evidence["station_policy"] = serde_json::json!("fixed-radio-v2");
     let items: Vec<_> = candidates
         .iter()
         .enumerate()
@@ -140,10 +178,43 @@ pub(crate) async fn prepare(
     Ok((data, candidates))
 }
 
+fn same_generation(pinned: Option<&str>, current: Option<&str>) -> bool {
+    pinned.is_none() || pinned == current
+}
+
+async fn previous_items(
+    db: &mut SqliteConnection,
+    station: &str,
+) -> Result<(i64, std::collections::HashSet<String>), AuthFailure> {
+    let Some(snapshot) = latest(db, station).await? else {
+        return Ok((0, std::collections::HashSet::new()));
+    };
+    let ids = serde_json::from_str::<Vec<Value>>(&snapshot.items)
+        .map_err(|_| AuthFailure::Unavailable)?
+        .into_iter()
+        .filter_map(|item| item["recording_id"].as_str().map(str::to_owned))
+        .collect();
+    Ok((snapshot.revision, ids))
+}
+
 pub(crate) fn retain_previous(prior: Option<Snapshot>, proposed: Snapshot) -> Snapshot {
     if !proposed.has_tracks() {
         prior.filter(Snapshot::has_tracks).unwrap_or(proposed)
     } else {
         proposed
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::same_generation;
+
+    #[test]
+    fn only_pinned_catalog_evidence_requires_a_matching_generation() {
+        assert!(same_generation(None, None));
+        assert!(same_generation(None, Some("later")));
+        assert!(same_generation(Some("original"), Some("original")));
+        assert!(!same_generation(Some("original"), Some("replacement")));
+        assert!(!same_generation(Some("original"), None));
     }
 }

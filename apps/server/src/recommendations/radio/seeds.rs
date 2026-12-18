@@ -255,8 +255,13 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
         )
         .filter(|(kind, _)| mode.is_none_or(|mode| kind == mode))
         .collect();
-    let carousels = prepare_daily_carousels(transaction, user, &wanted, now, revision > 1).await?;
-    if revision > 1 && carousels.iter().all(|c| c.items.is_empty()) {
+    let carousels = if mode.is_none() {
+        // Legacy combined manual jobs retain their original contract.
+        prepare_daily_carousels(transaction, user, &wanted, now, revision > 1).await?
+    } else {
+        Vec::new()
+    };
+    if mode.is_none() && revision > 1 && carousels.iter().all(|c| c.items.is_empty()) {
         return Ok(());
     }
     let mut archives = Vec::new();

@@ -165,14 +165,21 @@ async fn automatic_recording_radio_does_not_remove_off_schedule_artist_stations(
             .unwrap();
     }
     let statuses: Vec<(String, String)> =
-        sqlx::query_as("SELECT kind,status FROM jobs WHERE kind LIKE 'radio%' ORDER BY kind")
-            .fetch_all(&db)
-            .await
-            .unwrap();
+        sqlx::query_as("SELECT kind,status FROM jobs WHERE kind IN ('radio_recording','radio_artist','radio_seeds') ORDER BY kind")
+            .fetch_all(&db).await.unwrap();
     assert_eq!(
         statuses,
         vec![("radio_recording".into(), "succeeded".into())]
     );
+    let content: Vec<(String, String)> =
+        sqlx::query_as("SELECT slot,status FROM jobs WHERE kind='radio_snapshots' ORDER BY slot")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert!(!content.is_empty());
+    assert!(content
+        .iter()
+        .all(|(slot, status)| slot.starts_with("auto/recording/") && status == "succeeded"));
     let artist: String =
         sqlx::query_scalar("SELECT id FROM radio_stations WHERE seed_kind='artist'")
             .fetch_one(&db)

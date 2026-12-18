@@ -10,6 +10,7 @@ mod backup;
 mod calendars;
 mod embedding;
 mod queue;
+mod radio;
 mod recommendations;
 mod runtime;
 

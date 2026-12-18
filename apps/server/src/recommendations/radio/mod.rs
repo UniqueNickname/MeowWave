@@ -1,5 +1,6 @@
 mod carousel;
 mod handlers;
+pub(crate) mod lifecycle;
 mod queue;
 mod seeds;
 mod signals;

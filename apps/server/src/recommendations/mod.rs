@@ -36,10 +36,11 @@ use streams::{next_batch, start_stream};
 #[cfg(test)]
 pub(crate) use collections::ensure_runs;
 pub(crate) use collections::{ensure_scheduled_runs, read_collection_metadata};
-pub(crate) use models::CollectionKind;
+pub(crate) use models::{CollectionKind, SeedKind};
 #[cfg(test)]
 pub(crate) use radio::refresh_radio_seeds;
 pub(crate) use radio::refresh_scheduled_radio_seeds;
+pub(crate) use radio::{lifecycle as radio_lifecycle, snapshot as radio_snapshot};
 pub(crate) use slots::current_slots;
 
 struct Recommendations {

@@ -103,6 +103,9 @@ async fn start_attempt(
         None => None,
     };
     let refresh = input.refresh_radio.unwrap_or(false);
+    if refresh && account.role != "admin" {
+        return Err(AuthFailure::Forbidden);
+    }
     if let Some((seed_kind, seed_id)) = seed.as_ref().filter(|_| refresh_discovery) {
         let previous =
             existing_snapshot(&mut transaction, &account.user_id, *seed_kind, seed_id).await?;
@@ -270,21 +273,78 @@ async fn build_radio(
     times: (&str, i64, i64),
 ) -> Result<Started, AuthFailure> {
     let (stream, expires_at, now) = times;
-    let previous = existing_snapshot(db, &account.user_id, kind, id).await?;
-    let selected = if refresh || previous.is_none() {
-        let (proposed, _) = snapshot::prepare(db, &account.user_id, kind, id, now, true).await?;
-        snapshot::retain_previous(previous, proposed)
+    use crate::recommendations::radio::lifecycle::{Policy, RETRY_MS};
+    let policy = Policy::read(db, kind).await?;
+    let station = find_station(db, &account.user_id, kind, id).await?;
+    let (previous, cooldown) = if let Some(station) = &station {
+        let retry_at: Option<i64> =
+            sqlx::query_scalar("SELECT snapshot_retry_at FROM radio_stations WHERE id=?")
+                .bind(station)
+                .fetch_one(&mut *db)
+                .await?;
+        (
+            snapshot::latest(db, station).await?,
+            retry_at.is_some_and(|at| at > now),
+        )
+    } else {
+        (None, false)
+    };
+    let due = policy.due(previous.as_ref(), now)?;
+    let mut backed_off = false;
+    let selected = if refresh || previous.is_none() || (due && !cooldown) {
+        let had_snapshot = previous.is_some();
+        match snapshot::prepare(db, &account.user_id, kind, id, now, true).await {
+            Ok((mut proposed, _)) => {
+                proposed.set_refresh_reason(if refresh {
+                    "manual"
+                } else if had_snapshot {
+                    "lazy_due"
+                } else {
+                    "first_open"
+                })?;
+                if proposed.catalog_still_current().await? {
+                    backed_off = !proposed.has_tracks();
+                    match previous {
+                        Some(previous) if backed_off => previous,
+                        previous => snapshot::retain_previous(previous, proposed),
+                    }
+                } else if let Some(previous) = previous {
+                    backed_off = true;
+                    previous
+                } else {
+                    // A new station may fall back without pinning optional data.
+                    let (mut fallback, _) =
+                        snapshot::prepare(db, &account.user_id, kind, id, now, false).await?;
+                    fallback.set_refresh_reason("first_open")?;
+                    backed_off = !fallback.has_tracks();
+                    fallback
+                }
+            }
+            Err(_) if !refresh && had_snapshot => {
+                backed_off = true;
+                previous.ok_or(AuthFailure::Unavailable)?
+            }
+            Err(error) => return Err(error),
+        }
     } else {
         previous.ok_or(AuthFailure::Unavailable)?
     };
-    // All candidate retrieval and scoring precede the first station write.
     let station = open_station(db, account, kind, id, now).await?;
     let selected = if selected.revision == 0 {
         selected.publish(db, &station, now).await?
     } else {
         selected
     };
+    if backed_off {
+        sqlx::query("UPDATE radio_stations SET snapshot_retry_at=? WHERE id=?")
+            .bind(now + RETRY_MS)
+            .bind(&station)
+            .execute(&mut *db)
+            .await?;
+    }
     let items = selected.rendered(db).await?;
+    let next_due = policy.due_at(selected.generated_at)?;
+    let evidence = selected.evidence()?;
     let wanted = usize::try_from(selected.target_size).map_err(|_| AuthFailure::Unavailable)?;
     let mut body = stream_json(
         stream,
@@ -297,10 +357,17 @@ async fn build_radio(
     body["snapshot_revision"] = serde_json::json!(selected.revision);
     body["target_size"] = serde_json::json!(selected.target_size);
     body["snapshot_updated_at"] = serde_json::json!(crate::auth::iso_time(selected.generated_at)?);
+    body["snapshot_next_due_at"] = serde_json::json!(crate::auth::iso_time(next_due)?);
+    body["snapshot_refresh_reason"] = evidence["refresh_reason"]
+        .as_str()
+        .unwrap_or("legacy")
+        .into();
+    body["snapshot_stale"] =
+        serde_json::json!(!selected.has_tracks() || backed_off || next_due <= now);
     Ok(Started {
         kind: "radio",
         body,
-        evidence: selected.evidence()?,
+        evidence,
         station: Some(station),
         snapshot: Some(selected.revision),
     })

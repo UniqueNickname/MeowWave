@@ -22,6 +22,9 @@ pub(super) async fn process_at(
     job: &Claimed,
     clock: &impl Fn() -> Result<i64, sqlx::Error>,
 ) -> Result<(), sqlx::Error> {
+    if job.kind == super::radio::KIND {
+        return super::radio::process_at(database, job, clock).await;
+    }
     // Delay the writer lock until publication, not throughout vector retrieval.
     let mut transaction = database.begin().await?;
     let now = clock()?;

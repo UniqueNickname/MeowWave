@@ -18,19 +18,31 @@ pub(super) async fn select(
     seed: &str,
     limit: usize,
     now: i64,
+    history: (i64, &HashSet<String>),
 ) -> Result<Vec<Candidate>, AuthFailure> {
     // A station is shared by its owner's devices. The local availability of
     // the device opening it cannot change the station's membership or order.
     let pool = pipeline::build_radio_pool(db, user, None, now, kind, seed, &HashSet::new()).await?;
     let candidates = &pool.candidates;
     let calibration = pool.station_calibration(candidates);
+    let (revision, previous) = history;
+    let salt = if revision == 1 {
+        seed.to_owned()
+    } else {
+        format!("{seed}:{revision}")
+    };
     let scores: HashMap<_, _> = candidates
         .iter()
         .filter_map(|candidate| {
             let relevance = pool.radio_relevance(candidate, &calibration)?;
             Some((
                 candidate.id.clone(),
-                pool.station_score(candidate, now, relevance) + jitter(user, seed, candidate),
+                pool.station_score(candidate, now, relevance) + jitter(user, &salt, candidate)
+                    - if candidate.id != seed && previous.contains(&candidate.id) {
+                        0.025
+                    } else {
+                        0.0
+                    },
             ))
         })
         .collect();
