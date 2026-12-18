@@ -1,6 +1,8 @@
-import type { DiscoveryTrack } from '../../../shared/platform'
+import type { DiscoveryTrack, ExternalTrack } from '../../../shared/platform'
+import type { MusicTraceTrack } from '../../../shared/platform/music'
 import { requestExternalAction } from '../../../shared/platform'
 import { rememberDurationCandidates } from '../../../shared/platform/discovery'
+import { readDiscoverySourceOrder, resolveOrderedDiscoveryTrack } from './discoverySourceOrder'
 import { resolveDiscoveryTrack } from './resolveDiscoveryTrack'
 import { queueSourceCheck } from './searchQueue'
 
@@ -29,7 +31,7 @@ export async function submitDiscoveryAction(
 ) {
   let source: string | undefined
   let reviewRequired = false
-  await resolveDiscoveryTrack(track, async (candidate, traceTrack) => {
+  async function accept(candidate: ExternalTrack, traceTrack?: MusicTraceTrack) {
     const key = `external:${candidate.provider}:${candidate.external_id}`
     if (excluded.has(key) || await queueSourceCheck(candidate, current, traceTrack) !== true || !current()) return false
     await requestExternalAction(candidate, action, {
@@ -44,10 +46,16 @@ export async function submitDiscoveryAction(
     })
     source = key
     return true
-  }, current, undefined, undefined, action === 'download' ? async (evidence, candidates) => {
-    const count = await rememberDurationCandidates(evidence, candidates).catch(() => 0)
-    reviewRequired ||= count > 0
-  } : undefined)
+  }
+  if (action === 'download') {
+    const order = await readDiscoverySourceOrder('download')
+    await resolveOrderedDiscoveryTrack(order, track, accept, current, undefined, undefined, async (evidence, candidates) => {
+      const count = await rememberDurationCandidates(evidence, candidates).catch(() => 0)
+      reviewRequired ||= count > 0
+    })
+  } else {
+    await resolveDiscoveryTrack(track, accept, current)
+  }
   if (current() && !source && reviewRequired) throw new Error('DOWNLOAD_SOURCE_REVIEW_REQUIRED')
   return current() ? source : undefined
 }
