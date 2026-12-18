@@ -90,3 +90,33 @@ async fn shutdown_cancels_and_joins_a_worker_that_does_not_drain() {
     assert!(tasks.is_empty());
     assert_eq!(dropped.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn stalled_recommendation_reader_does_not_consume_api_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&dir.path().join("isolated.sqlite"))
+        .await
+        .unwrap();
+    let snapshots = crate::scheduler::runtime::snapshot_pool(&db);
+    let mut worker = snapshots.begin().await.unwrap();
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+        .fetch_one(&mut *worker)
+        .await
+        .unwrap();
+    assert_eq!(before, 0);
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        super::fixtures::add_user(&db, "listener").await;
+        let after: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(after, 1);
+    })
+    .await
+    .unwrap();
+    let still_pinned: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+        .fetch_one(&mut *worker)
+        .await
+        .unwrap();
+    assert_eq!(still_pinned, 0);
+}

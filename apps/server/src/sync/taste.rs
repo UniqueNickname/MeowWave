@@ -4,12 +4,14 @@ use super::*;
 use crate::auth::{iso_time, now_ms};
 
 mod artist_feedback;
+mod clusters;
 mod feedback;
 mod inputs;
 mod jobs;
 pub(super) use artist_feedback::{
     get_artist_feedback, remove_artist_feedback, set_artist_feedback,
 };
+pub(crate) use clusters::current_models;
 pub(super) use feedback::{record_less_like_this, undo_less_like_this};
 use inputs::read_inputs;
 pub(crate) use jobs::poll as poll_taste_refresh;
@@ -18,7 +20,7 @@ pub use jobs::run_taste_refresh;
 const DAY_MS: i64 = 86_400_000;
 const SHORT_DAYS: i64 = 90;
 const LONG_DAYS: i64 = 365;
-pub(crate) const CONFIG_VERSION: &str = "listening-v2";
+pub(crate) const CONFIG_VERSION: &str = "listening-v3";
 
 #[derive(Serialize)]
 struct Profile {
@@ -26,14 +28,16 @@ struct Profile {
     source_watermark: i64,
     config_version: &'static str,
     calculated_at: String,
-    #[serde(flatten)]
-    horizons: Horizons,
+    short: Horizon,
+    long: Horizon,
 }
 
 #[derive(Deserialize, Serialize)]
 struct Horizons {
     short: Horizon,
     long: Horizon,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    models: Vec<clusters::ClusterModel>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -47,6 +51,8 @@ struct WeightedEntity {
     id: String,
     weight: f64,
     negative: f64,
+    #[serde(skip)]
+    mass: f64,
 }
 
 #[derive(Default)]
@@ -76,12 +82,15 @@ struct Snapshot {
 
 impl Snapshot {
     fn response(self) -> Result<Profile, AuthFailure> {
+        let horizons: Horizons =
+            serde_json::from_str(&self.profile).map_err(|_| AuthFailure::Unavailable)?;
         Ok(Profile {
             version: self.version,
             source_watermark: self.source_watermark,
             config_version: CONFIG_VERSION,
             calculated_at: iso_time(self.updated_at)?,
-            horizons: serde_json::from_str(&self.profile).map_err(|_| AuthFailure::Unavailable)?,
+            short: horizons.short,
+            long: horizons.long,
         })
     }
 }
@@ -143,21 +152,36 @@ async fn fresh_snapshot(
 }
 
 async fn refresh(database: &SqlitePool, headers: &HeaderMap) -> Result<Snapshot, AuthFailure> {
-    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
-    // Another request may have refreshed the profile before we acquired the write lock.
-    let account = require_active(&mut *transaction, headers).await?;
+    let mut read = database.begin().await?;
+    let account = require_active(&mut *read, headers).await?;
     let user = &account.user_id;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let sources = read_sources(&mut transaction, user).await?;
-    if let Some(snapshot) = fresh_snapshot(&mut transaction, user, now, &sources).await? {
-        transaction.commit().await?;
+    let sources = read_sources(&mut read, user).await?;
+    if let Some(snapshot) = fresh_snapshot(&mut read, user, now, &sources).await? {
+        read.commit().await?;
         return Ok(snapshot);
     }
-    let profile = calculate(&mut transaction, user, now).await?;
-    let valid_until = valid_until(&mut transaction, user, now).await?;
-    let snapshot =
-        save_snapshot(&mut transaction, user, &sources, now, valid_until, profile).await?;
-    transaction.commit().await?;
+    let mut profile = read_inputs(&mut read, user, now).await?.build(now);
+    clusters::refresh(&mut read, user, &mut profile).await?;
+    let expires = valid_until(&mut read, user, now).await?;
+    read.commit().await?;
+
+    let mut write = database.begin_with("BEGIN IMMEDIATE").await?;
+    let writer = require_active(&mut *write, headers).await?;
+    let verified_at = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let current = read_sources(&mut write, user).await?;
+    if writer.user_id != *user {
+        return Err(AuthFailure::Unavailable);
+    }
+    if let Some(snapshot) = fresh_snapshot(&mut write, user, verified_at, &current).await? {
+        write.commit().await?;
+        return Ok(snapshot);
+    }
+    if sources != current || !(now..expires).contains(&verified_at) {
+        return Err(AuthFailure::Unavailable);
+    }
+    let snapshot = save_snapshot(&mut write, user, &sources, now, expires, profile).await?;
+    write.commit().await?;
     Ok(snapshot)
 }
 
@@ -202,14 +226,6 @@ async fn valid_until(
     .bind(user).bind((now.div_euclid(DAY_MS) + 1) * DAY_MS).bind(now)
     .bind(SHORT_DAYS * DAY_MS).bind(LONG_DAYS * DAY_MS)
     .fetch_one(database).await
-}
-
-async fn calculate(
-    database: &mut SqliteConnection,
-    user: &str,
-    now: i64,
-) -> Result<Horizons, sqlx::Error> {
-    Ok(read_inputs(database, user, now).await?.build(now))
 }
 
 #[cfg(test)]

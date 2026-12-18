@@ -74,6 +74,45 @@ describe('recommendation radio', () => {
     }
   })
 
+  it('plays a fixed snapshot to its end without asking the server for another batch', async () => {
+    vi.mocked(startRecommendationRadio).mockResolvedValue({
+      ...batch('fixed-station', 1, ['a', 'b', 'c']),
+      snapshot_revision: 7,
+      target_size: 50,
+      state: 'partial',
+    })
+    const { radio, dispose } = setup()
+    await radio.start('recording', 'seed')
+    expect(await radio.next(true)).toBe(true)
+    expect(await radio.next(true)).toBe(true)
+    expect(await radio.next(true)).toBe(false)
+    expect(radio.view.value.status).toBe('ended')
+    expect(nextRecommendationRadio).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('retains the complete fixed station after skips and replays without fetching another snapshot', async () => {
+    const ids = Array.from({ length: 50 }, (_, index) => `track-${index}`)
+    vi.mocked(startRecommendationRadio).mockResolvedValue({
+      ...batch('fixed-station', 1, ids),
+      snapshot_revision: 7,
+      target_size: 50,
+    })
+    const { radio, keys, dispose } = setup([ids[0]!])
+    try {
+      await radio.start('artist', 'seed')
+      expect(radio.view.value.snapshot?.rows).toHaveLength(50)
+      expect(radio.view.value.current?.track).toMatchObject({ recording: { id: ids[1] } })
+      await radio.replay(true)
+      expect(keys()).toEqual(ids)
+      expect(radio.view.value.snapshot?.rows.map(({ track }) => track.kind === 'catalog' && track.recording.id)).toEqual(ids)
+      expect(startRecommendationRadio).toHaveBeenCalledTimes(1)
+      expect(nextRecommendationRadio).not.toHaveBeenCalled()
+    } finally {
+      dispose()
+    }
+  })
+
   it('refills once when fewer than three tracks remain', async () => {
     vi.mocked(startRecommendationRadio).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
     vi.mocked(nextRecommendationRadio).mockResolvedValue(batch('station-one', 2, ['d', 'e', 'f', 'g', 'h']))

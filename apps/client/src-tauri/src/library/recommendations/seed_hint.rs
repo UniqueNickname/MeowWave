@@ -1,4 +1,5 @@
-use super::{profile_db, AuthClient, Profile, Uuid};
+use super::{AuthClient, Profile, Uuid};
+use crate::library::profile_db;
 
 pub(super) async fn read(
     state: &AuthClient,

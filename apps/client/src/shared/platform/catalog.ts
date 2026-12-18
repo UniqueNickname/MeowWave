@@ -27,13 +27,14 @@ export interface LocalCatalogDestination {
   title: string
   year?: string
   display?: LocalCatalogHit
+  linkedArtist?: DiscoveryDestination
 }
 export type CatalogNavigationDestination = CatalogDestination | DiscoveryDestination | LocalCatalogDestination
 export function localCatalogDestination(hit: LocalCatalogHit): LocalCatalogDestination {
   return { kind: 'local_entity', scope: hit.entity, id: hit.external_id, title: hit.title }
 }
 export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogNavigationDestination
-export type LocalCatalogView = Exclude<CatalogView, DiscoveryDestination> | { kind: 'saved_albums' }
+export type LocalCatalogView = Exclude<CatalogView, DiscoveryDestination> | { kind: 'saved_albums' } | { kind: 'offline_artist_albums'; id: string }
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type LocalCatalogHit = components['schemas']['LocalCatalogHit']
 export type SnapshotStatus = 'ready' | 'disabled' | 'unavailable'
