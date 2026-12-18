@@ -95,6 +95,34 @@ async fn separate_tagless_mixes_keep_labels_and_retire_without_deleting_snapshot
         rows.iter().map(|r| (r.1.clone(), r.2)).collect::<Vec<_>>()
     );
 
+    // Each discovered track must have real identity and credited novelty; a
+    // familiar recording, a rejected alias and an isolated cluster cannot fill it.
+    sqlx::raw_sql(
+        "INSERT INTO artists (id,name,sort_key,created_at)
+             SELECT id,'Artist '||id,id,0 FROM recordings;
+         INSERT INTO recording_credits SELECT id,1,id,'credited' FROM recordings;
+         INSERT INTO disliked_artists (user_id,artist_id) VALUES ('listener','02');
+         INSERT INTO taste_recording_feedback VALUES ('listener','03');",
+    )
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    persist(&mut conn, now + 1).await;
+    ensure_scheduled_runs(&mut conn, &account, CollectionKind::Discovery, now + 1, 1)
+        .await
+        .unwrap();
+    let discovered: Vec<String> = sqlx::query_scalar(
+        "SELECT i.recording_id FROM recommendation_runs r JOIN recommendation_run_items i ON i.run_id=r.id
+         WHERE r.kind='discovery' ORDER BY i.recording_id",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    assert_eq!(discovered.len(), 18);
+    assert!(discovered
+        .iter()
+        .all(|id| !["00", "01", "02", "03", "12", "13", "24"].contains(&id.as_str())));
+
     sqlx::query("UPDATE embedding_models SET status='disabled' WHERE id='fixture'")
         .execute(&mut *conn)
         .await

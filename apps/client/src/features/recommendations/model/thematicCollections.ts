@@ -54,3 +54,14 @@ export function latestThematicCollections(items: readonly RecommendationCollecti
     return true
   }).slice(0, 6)
 }
+
+export function specializedTitleKey(kind: RecommendationCollection['kind']): keyof Messages | undefined {
+  if (kind === 'discovery') return 'recommendationDiscovery'
+  if (kind === 'forgotten') return 'recommendationForgotten'
+}
+
+
+export function collectionArtworkKey(collection: RecommendationCollection): string {
+  return collection.series_id ?? collection.template_id
+    ?? (specializedTitleKey(collection.kind) ? `specialized/${collection.kind}` : collection.id)
+}

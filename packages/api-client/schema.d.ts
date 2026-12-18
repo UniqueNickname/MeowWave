@@ -3035,7 +3035,7 @@ export interface components {
         };
         PlaybackContext: {
             /** @enum {string} */
-            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "acoustic" | "queue";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "acoustic" | "discovery" | "forgotten" | "queue";
             /** Format: uuid */
             id?: string;
         };
@@ -3100,7 +3100,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic" | "acoustic";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic" | "acoustic" | "discovery" | "forgotten";
             /** Format: date-time */
             last_played_at: string;
             identity_key?: string;
@@ -3115,7 +3115,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "daily_mix" | "weekly_releases" | "thematic" | "acoustic";
+            kind: "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten";
             slot: string;
             /** Format: date-time */
             published_at: string;
@@ -3434,7 +3434,7 @@ export interface components {
         };
         JobInput: {
             /** @enum {string} */
-            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "radio_snapshots" | "thematic" | "acoustic" | "listening_aggregate" | "taste_refresh";
+            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "radio_snapshots" | "thematic" | "acoustic" | "discovery" | "forgotten" | "listening_aggregate" | "taste_refresh";
             /** Format: uuid */
             user_id?: string;
             /**
@@ -6002,7 +6002,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
-                kind?: "daily_mix" | "weekly_releases" | "thematic" | "acoustic";
+                kind?: "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten";
             };
             header?: never;
             path?: never;

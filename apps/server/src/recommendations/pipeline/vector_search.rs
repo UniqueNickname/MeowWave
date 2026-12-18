@@ -156,6 +156,7 @@ pub(in crate::recommendations::pipeline) async fn nearest_per_direction(
     db: &mut SqliteConnection,
     profile: &ModelProfile,
     user: &str,
+    excluded: &HashSet<&str>,
 ) -> Result<Vec<Vec<String>>, AuthFailure> {
     let _permit = SCAN_SLOT
         .try_acquire()
@@ -163,7 +164,7 @@ pub(in crate::recommendations::pipeline) async fn nearest_per_direction(
     scan(
         db,
         profile,
-        &HashSet::new(),
+        excluded,
         Some(user),
         Instant::now() + SEARCH_TIME,
         true,

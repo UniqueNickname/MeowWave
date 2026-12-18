@@ -30,10 +30,10 @@ mod thematic_candidates;
 #[cfg(test)]
 mod tests;
 
-pub(super) use candidates::build_acoustic_pool;
+pub(super) use candidates::{build_acoustic_pool, load_specialized_candidates};
 pub(crate) use candidates::{build_pool, build_radio_pool, build_thematic_pool};
 pub(crate) use dates::{date_string, days_from_date, decade_of};
-pub(super) use embedding_scoring::acoustic_references;
+pub(super) use embedding_scoring::{acoustic_references, acoustic_references_excluding};
 pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
 pub(crate) use ranking::{diversify_after, diversify_more, seed_hash, soft_candidates, Limits};
 pub(crate) use relevance::Calibration;
@@ -88,6 +88,12 @@ pub(crate) struct Candidate {
     // correction. Хранится для ≤1000 кандидатов — память bounded, не растёт
     // линейно с таблицей эмбеддингов. Версии скорятся раздельно: не смешиваем.
     pub(crate) embedding_vector: Option<Vec<f32>>,
+}
+
+impl Candidate {
+    pub(in crate::recommendations) fn has_observed_audio(&self) -> bool {
+        self.downloaded || self.source_quality >= 0.9
+    }
 }
 
 pub(crate) struct Pool {

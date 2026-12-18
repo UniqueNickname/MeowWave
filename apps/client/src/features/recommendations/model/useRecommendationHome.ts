@@ -15,6 +15,8 @@ export function useRecommendationHome(
   const releases = ref<RecommendationItem[]>([])
   const stations = ref<RecommendationStation[]>([])
   const acoustic = ref<ThematicCollection[]>([])
+  const discovery = ref<ThematicCollection[]>([])
+  const forgotten = ref<ThematicCollection[]>([])
   const thematic = ref<ThematicCollection[]>([])
   const stationsCached = ref(false)
   const mixCached = ref(false)
@@ -34,6 +36,8 @@ export function useRecommendationHome(
     stations.value = []
     thematic.value = []
     acoustic.value = []
+    discovery.value = []
+    forgotten.value = []
     stationsCached.value = false
     mixCached.value = false
     loading.value = Boolean(identity)
@@ -64,11 +68,12 @@ export function useRecommendationHome(
       }
     }
 
-    async function shelves(kind: 'thematic' | 'acoustic', cacheOnly = false) {
-      const target = kind === 'thematic' ? thematic : acoustic
+    async function shelves(kind: 'thematic' | 'acoustic' | 'discovery' | 'forgotten', cacheOnly = false) {
+      const target = { thematic, acoustic, discovery, forgotten }[kind]
       const listing = await readRecommendationCollections(kind, cacheOnly)
       if (!active) return
-      const current = kind === 'thematic' ? latestThematicCollections(listing.items) : listing.items
+      const current = kind === 'thematic' ? latestThematicCollections(listing.items) : kind !== 'acoustic'
+        ? listing.items.filter(item => item.kind === kind && item.state !== 'stale').slice(0, 1) : listing.items
         .filter(item => item.kind === kind && item.series_id && item.state !== 'stale')
         .sort((a, b) => (acousticMixNumber(a) ?? Infinity) - (acousticMixNumber(b) ?? Infinity))
         .slice(0, 5)
@@ -104,6 +109,8 @@ export function useRecommendationHome(
       prime(radio),
       prime(cache => shelves('thematic', cache)),
       prime(cache => shelves('acoustic', cache)),
+      prime(cache => shelves('discovery', cache)),
+      prime(cache => shelves('forgotten', cache)),
     ]).then(() => {
       if (active) loading.value = false
     })
@@ -112,7 +119,7 @@ export function useRecommendationHome(
       if (!active || loading.value || refreshing || !canRefresh()) return
       refreshing = true
       try {
-        await Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio(), shelves('thematic'), shelves('acoustic')])
+        await Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio(), shelves('thematic'), shelves('acoustic'), shelves('discovery'), shelves('forgotten')])
       } catch {
         // Keep the last published mix available during a temporary request failure.
       } finally {
@@ -121,5 +128,5 @@ export function useRecommendationHome(
     }, 30_000)
   }, { immediate: true })
 
-  return { daily, weekly, mix, releases, stations, thematic, acoustic, stationsCached, mixCached, loading }
+  return { daily, weekly, mix, releases, stations, thematic, acoustic, discovery, forgotten, stationsCached, mixCached, loading }
 }

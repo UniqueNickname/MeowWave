@@ -76,6 +76,12 @@ pub(crate) enum ListeningContext {
     Acoustic {
         id: uuid::Uuid,
     },
+    Discovery {
+        id: uuid::Uuid,
+    },
+    Forgotten {
+        id: uuid::Uuid,
+    },
 }
 
 #[derive(Deserialize)]

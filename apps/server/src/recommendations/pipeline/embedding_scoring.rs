@@ -112,6 +112,15 @@ pub(in crate::recommendations) async fn acoustic_references(
     owner: &str,
     now: i64,
 ) -> Result<Option<Vec<(AcousticReference, Vec<String>)>>, AuthFailure> {
+    acoustic_references_excluding(db, owner, now, &HashSet::new()).await
+}
+
+pub(in crate::recommendations) async fn acoustic_references_excluding(
+    db: &mut SqliteConnection,
+    owner: &str,
+    now: i64,
+    excluded: &HashSet<&str>,
+) -> Result<Option<Vec<(AcousticReference, Vec<String>)>>, AuthFailure> {
     let Some(models) = crate::sync::taste_collection_models(db, owner, now).await? else {
         return Ok(None);
     };
@@ -128,7 +137,7 @@ pub(in crate::recommendations) async fn acoustic_references(
         dim: model.dim,
         centroids: directions.iter().map(|d| d.1.to_vec()).collect(),
     };
-    let groups = vector_search::nearest_per_direction(db, &profile, owner).await?;
+    let groups = vector_search::nearest_per_direction(db, &profile, owner, excluded).await?;
     // Valid profile directions are unit vectors; a corrupt vector must not
     // shift a different group's results onto a personal mix.
     if groups.len() != directions.len() {

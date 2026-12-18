@@ -132,9 +132,9 @@ export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogV
   return { kind: 'recent' }
 }
 
-export function readRecommendationRoute(route: RouteLocationNormalizedLoaded): { kind: 'daily_mix' | 'weekly_releases' | 'thematic' | 'acoustic'; id: string } | undefined {
+export function readRecommendationRoute(route: RouteLocationNormalizedLoaded): { kind: 'daily_mix' | 'weekly_releases' | 'thematic' | 'acoustic' | 'discovery' | 'forgotten'; id: string } | undefined {
   const { kind, id } = route.params
-  if (route.name !== 'recommendation' || typeof id !== 'string' || (kind !== 'daily_mix' && kind !== 'weekly_releases' && kind !== 'thematic' && kind !== 'acoustic')) return undefined
+  if (route.name !== 'recommendation' || typeof id !== 'string' || (kind !== 'daily_mix' && kind !== 'weekly_releases' && kind !== 'thematic' && kind !== 'acoustic' && kind !== 'discovery' && kind !== 'forgotten')) return undefined
   return { kind, id }
 }
 

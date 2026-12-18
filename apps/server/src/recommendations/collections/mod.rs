@@ -2,6 +2,7 @@ mod acoustic;
 mod daily;
 mod handlers;
 mod save;
+mod specialized;
 pub(super) mod storage;
 mod thematic;
 mod weekly;
@@ -57,6 +58,17 @@ async fn ensure_runs_with_mode(
             acoustic::refresh(transaction, user, &slots.acoustic, now, revision).await
         } else {
             // The Home request must never scan embeddings on the foreground.
+            Ok(())
+        };
+    }
+    if let Some((kind, slot)) = match kind {
+        Some(CollectionKind::Discovery) => Some((specialized::Kind::Discovery, &slots.discovery)),
+        Some(CollectionKind::Forgotten) => Some((specialized::Kind::Forgotten, &slots.forgotten)),
+        _ => None,
+    } {
+        return if scheduled {
+            specialized::refresh(transaction, user, slot, kind, now, revision).await
+        } else {
             Ok(())
         };
     }
@@ -223,3 +235,6 @@ async fn ensure_runs_with_mode(
     let inputs = publication_inputs(transaction, &prepared).await?;
     publish(transaction, user, revision, now, prepared, inputs).await
 }
+
+#[cfg(test)]
+mod specialized_tests;

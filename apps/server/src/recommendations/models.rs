@@ -8,6 +8,8 @@ pub(crate) enum CollectionKind {
     WeeklyReleases,
     Thematic,
     Acoustic,
+    Discovery,
+    Forgotten,
 }
 
 impl CollectionKind {
@@ -17,6 +19,8 @@ impl CollectionKind {
             Self::WeeklyReleases => "weekly_releases",
             Self::Thematic => "thematic",
             Self::Acoustic => "acoustic",
+            Self::Discovery => "discovery",
+            Self::Forgotten => "forgotten",
         }
     }
 }
@@ -30,6 +34,8 @@ impl std::str::FromStr for CollectionKind {
             "weekly_releases" => Ok(Self::WeeklyReleases),
             "thematic" => Ok(Self::Thematic),
             "acoustic" => Ok(Self::Acoustic),
+            "discovery" => Ok(Self::Discovery),
+            "forgotten" => Ok(Self::Forgotten),
             _ => Err(()),
         }
     }

@@ -152,6 +152,7 @@ pub(in crate::recommendations) async fn publish(
         let config_version = match run.kind {
             "daily_mix" | "weekly_releases" => "recommendations-daily-v6",
             "acoustic" => "recommendations-acoustic-v1",
+            "discovery" | "forgotten" => "recommendations-specialized-v1",
             _ => CONFIG_VERSION,
         };
         let mut evidence = json!({

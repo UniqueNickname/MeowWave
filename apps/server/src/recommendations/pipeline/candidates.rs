@@ -97,6 +97,39 @@ pub(crate) async fn build_radio_pool(
     .await
 }
 
+pub(in crate::recommendations) async fn load_specialized_candidates(
+    db: &mut SqliteConnection,
+    owner: &str,
+    ids: &[String],
+) -> Result<Vec<Candidate>, AuthFailure> {
+    let disliked = sqlx::query_scalar("SELECT artist_id FROM disliked_artists WHERE user_id=?")
+        .bind(owner)
+        .fetch_all(&mut *db)
+        .await?
+        .into_iter()
+        .collect();
+    let available = sqlx::query_scalar(
+        "SELECT a.recording_id FROM device_availability a
+         JOIN devices d ON d.user_id=a.user_id AND d.id=a.device_id
+         WHERE a.user_id=? AND a.state='available' AND d.revoked_at IS NULL",
+    )
+    .bind(owner)
+    .fetch_all(&mut *db)
+    .await?
+    .into_iter()
+    .collect();
+    rows::load_candidates(
+        db,
+        owner,
+        ids,
+        false,
+        &disliked,
+        &available,
+        &HashSet::new(),
+    )
+    .await
+}
+
 type AcousticInput = (Vec<String>, super::embedding_scoring::ModelProfile);
 
 pub(in crate::recommendations) async fn build_acoustic_pool(

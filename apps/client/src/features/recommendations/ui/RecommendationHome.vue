@@ -49,7 +49,7 @@ const native = isNativeApp()
 const foreground = ref(true)
 onActivated(() => { foreground.value = true })
 onDeactivated(() => { foreground.value = false })
-const { daily, weekly, mix, releases, stations, thematic, acoustic, stationsCached, loading } = useRecommendationHome(
+const { daily, weekly, mix, releases, stations, thematic, acoustic, discovery, forgotten, stationsCached, loading } = useRecommendationHome(
   () => props.visible && native ? props.profile : undefined,
   () => foreground.value && !props.offline,
 )
@@ -60,7 +60,7 @@ const weeklyReleases = computed(() => releases.value.flatMap(item => item.releas
 function playTheme(theme: ThematicCollection) {
   const tracks = recommendationTracks(theme.items).filter(track => track.kind === 'catalog'
     && (!(props.offline) || props.downloaded.has(track.recording.id)))
-  if (tracks.length && !props.busy) emit('play', tracks, 0, false, collectionListeningContext(theme.collection.kind === 'acoustic' ? 'acoustic' : 'thematic', theme.collection.id))
+  if (tracks.length && !props.busy) emit('play', tracks, 0, false, collectionListeningContext(theme.collection.kind === 'daily_mix' ? 'mix' : theme.collection.kind === 'weekly_releases' ? 'weekly' : theme.collection.kind, theme.collection.id))
 }
 
 function canPlayTheme(theme: ThematicCollection) {
@@ -126,6 +126,9 @@ function canPlayTheme(theme: ThematicCollection) {
       />
       <UiMediaSlider v-if="acoustic.length" :class="$style.shelf" :title="t('recommendationAcoustic')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <ThematicCard v-for="entry in acoustic" :key="entry.collection.series_id ?? entry.collection.id" :theme="entry" :playable="canPlayTheme(entry)" @open="$emit('collection', entry.collection)" @play="playTheme(entry)" />
+      </UiMediaSlider>
+      <UiMediaSlider v-if="discovery.length || forgotten.length" :class="$style.shelf" :title="t('recommendationSpecialized')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
+        <ThematicCard v-for="entry in [...discovery, ...forgotten]" :key="entry.collection.kind" :theme="entry" :playable="canPlayTheme(entry)" @open="$emit('collection', entry.collection)" @play="playTheme(entry)" />
       </UiMediaSlider>
       <UiMediaSlider v-if="thematic.length" :class="$style.shelf" :title="t('recommendationThematic')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <template #header-actions>
