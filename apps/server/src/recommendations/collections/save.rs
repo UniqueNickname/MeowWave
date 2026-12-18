@@ -14,7 +14,9 @@ use uuid::Uuid;
 
 use crate::{
     auth::{idempotency_key, local_peer, require_active, AuthFailure},
-    playlists::{apply_create, apply_item, get_playlist, ItemOperation, PlaylistInput},
+    playlists::{
+        apply_create, apply_item, fill_snapshot, get_playlist, ItemOperation, PlaylistInput,
+    },
     recommendations::{responses::response, Recommendations},
 };
 
@@ -31,8 +33,33 @@ pub(crate) async fn save_collection(
     path: Result<Path<Uuid>, PathRejection>,
     input: Result<Json<SaveInput>, JsonRejection>,
 ) -> Result<Response, AuthFailure> {
-    local_peer(source)?;
     let Path(collection) = path.map_err(|_| AuthFailure::Validation)?;
+    save_snapshot(source, state, headers, collection, None, input).await
+}
+
+pub(crate) async fn save_radio(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<Recommendations>>,
+    headers: HeaderMap,
+    path: Result<Path<(Uuid, i64)>, PathRejection>,
+    input: Result<Json<SaveInput>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path((station, revision)) = path.map_err(|_| AuthFailure::Validation)?;
+    if revision < 1 {
+        return Err(AuthFailure::Validation);
+    }
+    save_snapshot(source, state, headers, station, Some(revision), input).await
+}
+
+async fn save_snapshot(
+    source: SocketAddr,
+    state: Arc<Recommendations>,
+    headers: HeaderMap,
+    collection: Uuid,
+    revision: Option<i64>,
+    input: Result<Json<SaveInput>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
     let request = idempotency_key(&headers).ok_or(AuthFailure::Validation)?;
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
@@ -40,8 +67,12 @@ pub(crate) async fn save_collection(
     let collection_id = collection.to_string();
     // Bind the receipt to the snapshot, account and device. An identical
     // retry after a lost response must not create another playlist.
+    let snapshot_key = revision.map_or_else(
+        || collection_id.clone(),
+        |revision| format!("radio/{collection}/{revision}"),
+    );
     let identity = format!(
-        "recommendation-playlist/{}/{}/{collection}/{request}",
+        "recommendation-playlist/{}/{}/{snapshot_key}/{request}",
         account.user_id, account.device_id
     );
     let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, identity.as_bytes());
@@ -71,25 +102,58 @@ pub(crate) async fn save_collection(
         tx.commit().await?;
         return Ok(response(StatusCode::CREATED, playlist));
     }
-    let kind: String =
-        sqlx::query_scalar("SELECT kind FROM recommendation_runs WHERE id = ? AND user_id = ?")
+    let ids: Vec<String> = if let Some(revision) = revision {
+        let rows = sqlx::query_as::<_, crate::recommendations::radio::snapshot::Snapshot>(
+            "SELECT r.revision,r.target_size,r.generated_at,r.items,r.evidence
+             FROM radio_station_snapshots r JOIN radio_stations s ON s.id=r.station_id
+             WHERE s.id=? AND s.user_id=? AND r.revision=?",
+        )
+        .bind(&collection_id)
+        .bind(&account.user_id)
+        .bind(revision)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AuthFailure::RecommendationNotFound)?;
+        rows.recording_ids()?
+    } else {
+        let kind: String =
+        sqlx::query_scalar("SELECT kind FROM recommendation_runs WHERE id = ? AND user_id = ? AND kind <> 'radio_seeds'")
             .bind(&collection_id)
             .bind(&account.user_id)
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(AuthFailure::RecommendationNotFound)?;
-    if kind != "daily_mix" && kind != "thematic" {
-        return Err(AuthFailure::Validation);
-    }
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT recording_id FROM recommendation_run_items
+        if !matches!(kind.as_str(), "daily_mix" | "thematic" | "acoustic") {
+            return Err(AuthFailure::Validation);
+        }
+        sqlx::query_scalar(
+            "SELECT recording_id FROM recommendation_run_items
          WHERE run_id = ? ORDER BY position LIMIT 251",
-    )
-    .bind(&collection_id)
-    .fetch_all(&mut *tx)
-    .await?;
+        )
+        .bind(&collection_id)
+        .fetch_all(&mut *tx)
+        .await?
+    };
     if ids.is_empty() || ids.len() > 250 {
         return Err(AuthFailure::Validation);
+    }
+    if revision.is_some() {
+        let requested: Vec<_> = ids.iter().map(String::as_str).collect();
+        let canonical = crate::catalog::recommendation_tracks(&mut tx, &requested).await?;
+        let mut seen = HashSet::new();
+        let tracks: Vec<_> = requested
+            .iter()
+            .filter_map(|id| canonical.get(*id))
+            .map(|recording| recording.id)
+            .filter(|id| seen.insert(*id))
+            .collect();
+        if tracks.is_empty() {
+            return Err(AuthFailure::TrackNotFound);
+        }
+        apply_create(&mut tx, &account, &request_id, create).await?;
+        let playlist = fill_snapshot(&mut tx, &account.user_id, id, &tracks).await?;
+        tx.commit().await?;
+        return Ok(response(StatusCode::CREATED, playlist));
     }
     let mut seen = HashSet::new();
     let mut tracks = Vec::new();

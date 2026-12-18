@@ -12,7 +12,7 @@ import { collectionListeningContext, readPlaylistItems } from '../../../shared/p
 import { notify, UiAlbumCard, UiButton, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
 import { historyPlayback } from '../model/historyPlayback'
 import { thematicArtwork } from '../model/thematicArtwork'
-import { thematicTitleKey } from '../model/thematicCollections'
+import { acousticMixNumber, thematicTitleKey } from '../model/thematicCollections'
 import { useCollectionHistory } from '../model/useCollectionHistory'
 import DailyMixCollage from './DailyMixCollage.vue'
 import RadioStationCard from './RadioStationCard.vue'
@@ -86,13 +86,21 @@ async function open(item: ListeningCollection) {
   }
 }
 
+function collectionTitle(collection: NonNullable<ListeningCollection['collection']>) {
+  if (collection.kind === 'daily_mix') return t('recommendationDailyMix')
+  if (collection.kind === 'weekly_releases') return t('recommendationWeekly')
+  if (collection.kind === 'thematic') return t(thematicTitleKey(collection))
+  const number = acousticMixNumber(collection)
+  return number === undefined ? t('recommendationAcoustic') : t('recommendationAcousticMix', { number })
+}
+
 async function play(item: ListeningCollection) {
   if (!canPlay.value) return
   if (item.station) {
     if (radioEnabled.value) emit('radio', item.station.seed_kind, item.station.seed_id, item.station.title, false)
     return
   }
-  if (item.kind !== 'album' && item.kind !== 'artist' && item.kind !== 'liked' && item.kind !== 'playlist' && item.kind !== 'mix' && item.kind !== 'weekly' && item.kind !== 'thematic') return
+  if (item.kind !== 'album' && item.kind !== 'artist' && item.kind !== 'liked' && item.kind !== 'playlist' && item.kind !== 'mix' && item.kind !== 'weekly' && item.kind !== 'thematic' && item.kind !== 'acoustic') return
   const token = generation
   pending.value = true
   try {
@@ -147,8 +155,8 @@ async function play(item: ListeningCollection) {
           @open="open(item)" @play="play(item)"
         />
         <UiAlbumCard
-          v-else-if="item.collection" :title="t(item.collection.kind === 'daily_mix' ? 'recommendationDailyMix' : item.collection.kind === 'weekly_releases' ? 'recommendationWeekly' : thematicTitleKey(item.collection))"
-          subtitle="MeowWave" :artwork="item.collection.kind === 'thematic' ? thematicArtwork(item.collection.template_id ?? item.id) : undefined"
+          v-else-if="item.collection" :title="collectionTitle(item.collection)"
+          subtitle="MeowWave" :artwork="(item.collection.kind === 'thematic' || item.collection.kind === 'acoustic') ? thematicArtwork(item.collection.series_id ?? item.collection.template_id ?? item.id) : undefined"
           :play-label="canPlay ? t('collectionPlay') : undefined"
           @open="open(item)" @play="play(item)"
         >

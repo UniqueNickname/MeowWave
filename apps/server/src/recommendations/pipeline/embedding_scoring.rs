@@ -1,53 +1,12 @@
 // Bounded SQL reads and owner-specific, version-isolated reference vectors.
 use sqlx::SqliteConnection;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{Candidate, ScoringSource, EMBEDDING_BLOCK};
 use crate::auth::AuthFailure;
 
-pub(super) fn cosine(a: &[f32], b: &[f32]) -> Option<f64> {
-    if a.is_empty() || a.len() != b.len() {
-        return None;
-    }
-    let (mut dot, mut aa, mut bb) = (0.0_f64, 0.0_f64, 0.0_f64);
-    for (&x, &y) in a.iter().zip(b) {
-        let (x, y) = (f64::from(x), f64::from(y));
-        if !x.is_finite() || !y.is_finite() {
-            return None;
-        }
-        dot += x * y;
-        aa += x * x;
-        bb += y * y;
-    }
-    if aa == 0.0 || bb == 0.0 {
-        return None;
-    }
-    Some((dot / (aa.sqrt() * bb.sqrt())).clamp(-1.0, 1.0))
-}
-
-fn decode(blob: &[u8], dim: usize) -> Option<Vec<f32>> {
-    if !(1..=2048).contains(&dim) || blob.len() != dim * 4 {
-        return None;
-    }
-    let mut vector: Vec<f32> = blob
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|b| f32::from_le_bytes(*b))
-        .collect();
-    let norm = vector
-        .iter()
-        .map(|&x| f64::from(x).powi(2))
-        .sum::<f64>()
-        .sqrt();
-    if !norm.is_finite() || norm == 0.0 {
-        return None;
-    }
-    for x in &mut vector {
-        *x = (f64::from(*x) / norm) as f32;
-    }
-    Some(vector)
-}
+pub(super) use crate::vector_math::cosine;
+use crate::vector_math::decode;
 
 async fn load_block(
     db: &mut SqliteConnection,
@@ -88,6 +47,130 @@ pub(super) struct ModelProfile {
     version: String,
     dim: usize,
     centroids: Vec<Vec<f32>>,
+}
+
+pub(super) struct ControlScores {
+    pub(super) model: String,
+    pub(super) version: String,
+    pub(super) scores: Vec<f64>,
+}
+
+pub(super) async fn control_scores(
+    db: &mut SqliteConnection,
+    profile: &ModelProfile,
+    seed: &str,
+) -> Result<Option<ControlScores>, AuthFailure> {
+    let sample = async {
+        // A separate bounded control is not the nearest top-K. In a sparse
+        // catalog it can have no vectors; the policy then abstains.
+        let mut ids = super::discovery::sample(db, 96, 1_000).await?;
+        ids.retain(|id| id != seed);
+        let batch = load_block(db, &ids, &profile.model, &profile.version, profile.dim).await?;
+        let compatible: Vec<_> = ids
+            .into_iter()
+            .filter(|id| batch.contains_key(id))
+            .collect();
+        let source = serde_json::to_string(&compatible).map_err(|_| AuthFailure::Unavailable)?;
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT r.id, coalesce(r.work_id,r.id)
+             FROM json_each(?) j JOIN recordings r ON r.id=j.value AND r.merged_to IS NULL
+             WHERE r.id != ? AND (r.work_id IS NULL OR r.work_id IS NOT (SELECT work_id FROM recordings WHERE id=?))
+             ORDER BY r.id",
+        )
+        .bind(source).bind(seed).bind(seed)
+        .fetch_all(db).await?;
+        let mut works = HashSet::new();
+        let scores = rows
+            .into_iter()
+            .filter(|(_, work)| works.insert(work.clone()))
+            .filter_map(|(id, _)| batch.get(&id).and_then(|v| profile.similarity(v)))
+            .collect();
+        Ok(Some(ControlScores {
+            model: profile.model.clone(),
+            version: profile.version.clone(),
+            scores,
+        }))
+    };
+    tokio::time::timeout(std::time::Duration::from_millis(350), sample)
+        .await
+        .unwrap_or(Ok(None))
+}
+
+pub(in crate::recommendations) struct AcousticReference {
+    pub(in crate::recommendations) id: String,
+    profile: ModelProfile,
+}
+
+impl AcousticReference {
+    pub(super) fn into_profile(self) -> ModelProfile {
+        self.profile
+    }
+}
+
+pub(in crate::recommendations) async fn acoustic_references(
+    db: &mut SqliteConnection,
+    owner: &str,
+    now: i64,
+) -> Result<Option<Vec<(AcousticReference, Vec<String>)>>, AuthFailure> {
+    let Some(models) = crate::sync::taste_collection_models(db, owner, now).await? else {
+        return Ok(None);
+    };
+    // Only one validated model/revision for an entire publication. A
+    // metadata centroid or a second embedding space never fills this pool.
+    let Some(model) = models.first() else {
+        return Ok(Some(Vec::new()));
+    };
+    let mut directions = model.collection_directions().collect::<Vec<_>>();
+    directions.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(b.0)));
+    let profile = ModelProfile {
+        model: model.model.clone(),
+        version: model.version.clone(),
+        dim: model.dim,
+        centroids: directions.iter().map(|d| d.1.to_vec()).collect(),
+    };
+    let groups = vector_search::nearest_per_direction(db, &profile, owner).await?;
+    // Valid profile directions are unit vectors; a corrupt vector must not
+    // shift a different group's results onto a personal mix.
+    if groups.len() != directions.len() {
+        return Err(AuthFailure::Unavailable);
+    }
+    Ok(Some(
+        directions
+            .into_iter()
+            .zip(groups)
+            .map(|((id, centroid, _), candidates)| {
+                (
+                    AcousticReference {
+                        id: id.into(),
+                        profile: ModelProfile {
+                            model: profile.model.clone(),
+                            version: profile.version.clone(),
+                            dim: profile.dim,
+                            centroids: vec![centroid.to_vec()],
+                        },
+                    },
+                    candidates,
+                )
+            })
+            .collect(),
+    ))
+}
+
+pub(super) async fn taste_profiles(
+    db: &mut SqliteConnection,
+    user: &str,
+    now: i64,
+) -> Result<Vec<ModelProfile>, AuthFailure> {
+    let profiles = crate::sync::taste_cluster_models(db, user, now).await?;
+    Ok(profiles
+        .into_iter()
+        .map(|profile| ModelProfile {
+            model: profile.model.clone(),
+            version: profile.version.clone(),
+            dim: profile.dim,
+            centroids: profile.centroids(),
+        })
+        .collect())
 }
 
 pub(super) async fn profiles(
@@ -138,7 +221,7 @@ fn add_reference(centroids: &mut Vec<Vec<f32>>, vector: Vec<f32>, weight: f32) {
         .filter_map(|(index, centroid)| cosine(centroid, &vector).map(|score| (index, score)))
         .max_by(|(_, a), (_, b)| a.total_cmp(b));
     if let Some((index, score)) = nearest {
-        if score >= 0.65 || centroids.len() >= 5 {
+        if score >= 0.65 {
             for (total, x) in centroids[index].iter_mut().zip(vector) {
                 *total += x * weight;
             }
@@ -197,47 +280,33 @@ pub(super) async fn apply(
     Ok(())
 }
 
-pub(super) async fn nearest(
+#[path = "vector_search.rs"]
+mod vector_search;
+
+use vector_search::{nearest, Nearest};
+
+pub(super) async fn append_neighbors(
     db: &mut SqliteConnection,
     profile: &ModelProfile,
-    excluded: &std::collections::HashSet<&str>,
-) -> Result<Vec<String>, AuthFailure> {
-    let mut neighbors = Vec::<(f64, String)>::new();
-    let mut after = String::new();
-    // Bound SQLite and cosine work on the request path even as the catalog grows.
-    for _ in 0..8 {
-        let rows: Vec<(String, Vec<u8>)> = sqlx::query_as(
-            "SELECT e.recording_id, e.vector FROM embeddings e
-             JOIN recordings r ON r.id = e.recording_id AND r.merged_to IS NULL
-             WHERE e.model_id = ? AND e.version = ? AND e.dim = ? AND e.trust = 1
-               AND e.recording_id > ?
-             ORDER BY e.recording_id LIMIT ?",
-        )
-        .bind(&profile.model)
-        .bind(&profile.version)
-        .bind(profile.dim as i64)
-        .bind(&after)
-        .bind(EMBEDDING_BLOCK as i64)
-        .fetch_all(&mut *db)
-        .await?;
-        let Some((last, _)) = rows.last() else { break };
-        after.clone_from(last);
-        for (id, blob) in rows {
-            if excluded.contains(id.as_str()) {
-                continue;
-            }
-            if let Some(value) =
-                decode(&blob, profile.dim).and_then(|vector| profile.similarity(&vector))
-            {
-                if value > 0.0 {
-                    neighbors.push((value, id));
-                }
-            }
+    ids: &mut Vec<String>,
+    seen: &HashSet<String>,
+    user: &str,
+    total_limit: usize,
+) -> Result<(), AuthFailure> {
+    let excluded = ids.iter().chain(seen).map(String::as_str).collect();
+    match nearest(db, profile, &excluded, Some(user)).await? {
+        Nearest::Complete(neighbors) => {
+            ids.truncate(total_limit.saturating_sub(neighbors.len()));
+            ids.extend(neighbors.into_iter().take(total_limit));
         }
-        neighbors.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(x.cmp(y)));
-        neighbors.truncate(200);
+        Nearest::Fallback(reason) => {
+            // Never pass an ID prefix off as a full-catalog top-K.
+            eprintln!(
+                "Recommendations vector search: {reason:?}; using the existing candidate pool"
+            );
+        }
     }
-    Ok(neighbors.into_iter().map(|(_, id)| id).collect())
+    Ok(())
 }
 
 #[cfg(test)]
@@ -316,3 +385,7 @@ mod tests {
             .is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "quality_baseline.rs"]
+mod quality_baseline;

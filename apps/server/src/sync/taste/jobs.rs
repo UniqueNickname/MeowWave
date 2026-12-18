@@ -102,8 +102,8 @@ async fn refresh_job(database: &SqlitePool, job: &Job) -> Result<(), sqlx::Error
     } else {
         None
     };
-    transaction.commit().await?;
 
+    transaction.commit().await?;
     let profile = if let Some(inputs) = inputs {
         let mut calculation = tokio::task::spawn_blocking(move || inputs.build(calculated_at));
         let mut heartbeat = time::interval_at(time::Instant::now() + POLL, POLL);
@@ -111,7 +111,11 @@ async fn refresh_job(database: &SqlitePool, job: &Job) -> Result<(), sqlx::Error
         loop {
             tokio::select! {
                 result = &mut calculation => {
-                    break Some(result.map_err(|error| sqlx::Error::Protocol(error.to_string()))?);
+                    let mut profile = result.map_err(|error| sqlx::Error::Protocol(error.to_string()))?;
+                    let mut transaction = database.begin().await?;
+                    clusters::refresh(&mut transaction, &job.scope, &mut profile).await?;
+                    transaction.commit().await?;
+                    break Some(profile);
                 }
                 _ = heartbeat.tick() => {
                     if !renew(database, job).await? {
@@ -360,6 +364,7 @@ mod tests {
             artists: vec![],
         };
         let profile = Horizons {
+            models: Vec::new(),
             short: horizon(),
             long: horizon(),
         };

@@ -7,6 +7,7 @@ pub(crate) enum CollectionKind {
     DailyMix,
     WeeklyReleases,
     Thematic,
+    Acoustic,
 }
 
 impl CollectionKind {
@@ -15,6 +16,7 @@ impl CollectionKind {
             Self::DailyMix => "daily_mix",
             Self::WeeklyReleases => "weekly_releases",
             Self::Thematic => "thematic",
+            Self::Acoustic => "acoustic",
         }
     }
 }
@@ -27,6 +29,7 @@ impl std::str::FromStr for CollectionKind {
             "daily_mix" => Ok(Self::DailyMix),
             "weekly_releases" => Ok(Self::WeeklyReleases),
             "thematic" => Ok(Self::Thematic),
+            "acoustic" => Ok(Self::Acoustic),
             _ => Err(()),
         }
     }
@@ -102,6 +105,8 @@ pub(crate) struct StreamCreate {
     pub(crate) seed_discovery_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) seed_artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) refresh_radio: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize)]

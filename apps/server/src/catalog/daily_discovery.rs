@@ -18,18 +18,21 @@ async fn reserve(db: &SqlitePool, now: i64) -> Result<Option<String>, sqlx::Erro
              SELECT 1 FROM users u JOIN recommendation_readiness ready ON ready.id=u.id
              WHERE u.status='active' AND (ready.has_signals OR ready.created_at<=?2-86400000)
                AND EXISTS (
-                 SELECT 1 FROM (SELECT 'daily_mix' AS kind UNION ALL
-                    SELECT 'weekly_releases' UNION ALL SELECT 'thematic') k
+                 SELECT 1 FROM (SELECT 'daily_mix' AS kind, ?1 AS slot UNION ALL
+                    SELECT 'weekly_releases',?3 UNION ALL SELECT 'thematic',?4) k
+                 JOIN recommendation_schedules s ON s.kind=k.kind AND s.enabled
                  WHERE NOT EXISTS (SELECT 1 FROM recommendation_runs r
-                     WHERE r.user_id=u.id AND r.kind=k.kind AND r.slot>=?1)
+                     WHERE r.user_id=u.id AND r.kind=k.kind AND r.slot>=k.slot)
                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.scope=u.id
-                     AND j.kind=k.kind AND j.slot=?1 AND j.status='succeeded')
+                     AND j.kind=k.kind AND j.slot=k.slot AND j.status='succeeded')
                )
          ) AND NOT EXISTS (SELECT 1 FROM recommendation_catalog_daily WHERE slot>=?1)
          ON CONFLICT(slot) DO NOTHING",
     )
     .bind(&slots.daily)
     .bind(now)
+    .bind(&slots.weekly)
+    .bind(&slots.thematic)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

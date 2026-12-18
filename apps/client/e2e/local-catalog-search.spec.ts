@@ -86,7 +86,7 @@ test('local catalog search shows cached tracks first and opens online providers 
   await page.locator('#catalog-query').fill('Кот')
   await page.locator('#catalog-query').press('Enter')
   await expect(page.getByText(recording.title, { exact: true })).toBeVisible()
-  await expect(page.getByText('Showing the local copy.')).toBeVisible()
+  await expect(page.getByText('Showing the local copy.')).toHaveCount(0)
   await expect(row).toHaveCount(0)
   expect(calls).toHaveLength(callsBeforeOffline)
 })

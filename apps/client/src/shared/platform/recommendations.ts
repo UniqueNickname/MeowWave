@@ -4,8 +4,8 @@ import { invoke } from './invoke'
 
 export type RecommendationCollection = components['schemas']['Collection']
 export type RecommendationItem = components['schemas']['CollectionItem']
-export type RecommendationStation = components['schemas']['Station']
-export type RecommendationStream = components['schemas']['StreamBatch']
+export type RecommendationStation = components['schemas']['Station'] & { offline_playable?: boolean }
+export type RecommendationStream = components['schemas']['StreamBatch'] & { cached?: boolean }
 export type RecommendationSeed = RecommendationStation['seed_kind']
 export type RadioLaunchSeed = RecommendationSeed | 'discovery_artist'
 
@@ -16,7 +16,7 @@ export interface RecommendationPage<Item> {
   cached?: boolean
 }
 
-export function readRecommendationCollections(kind: 'daily_mix' | 'weekly_releases' | 'thematic', cacheOnly = false): Promise<RecommendationPage<RecommendationCollection>> {
+export function readRecommendationCollections(kind: RecommendationCollection['kind'], cacheOnly = false): Promise<RecommendationPage<RecommendationCollection>> {
   return invoke(cacheOnly ? 'recommendation_cached' : 'recommendations', { action: { operation: 'collections', kind } })
 }
 
@@ -26,6 +26,10 @@ export function readRecommendationItems(collectionId: string, home = false, curs
 
 export function saveRecommendationPlaylist(collectionId: string, title: string, operationId: string): Promise<Playlist> {
   return invoke('recommendations', { action: { operation: 'save_collection', collection_id: collectionId, title, operation_id: operationId } })
+}
+
+export function saveRadioPlaylist(stationId: string, revision: number, title: string, operationId: string): Promise<Playlist> {
+  return invoke('recommendations', { action: { operation: 'save_radio', station_id: stationId, revision, title, operation_id: operationId } })
 }
 
 export function readRecommendationStations(cursor?: string, cacheOnly = false): Promise<RecommendationPage<RecommendationStation>> {
@@ -39,9 +43,9 @@ export async function prepareDiscoveryRadioArtist(providerId: string): Promise<s
   return artist.id
 }
 
-export function startRecommendationRadio(seedKind: RecommendationSeed, seedId: string, operationId: string): Promise<RecommendationStream> {
+export function startRecommendationRadio(seedKind: RecommendationSeed, seedId: string, operationId: string, refresh?: boolean): Promise<RecommendationStream> {
   return invoke('recommendations', {
-    action: { operation: 'start', seed_kind: seedKind, seed_id: seedId, operation_id: operationId },
+    action: { operation: 'start', seed_kind: seedKind, seed_id: seedId, operation_id: operationId, ...(refresh ? { refresh_radio: true } : {}) },
   })
 }
 

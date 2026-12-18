@@ -9,7 +9,7 @@ import { interleaveRadioStations } from '../model/homeStations'
 import RadioHeader from './RadioHeader.vue'
 import RadioStationCard from './RadioStationCard.vue'
 
-const props = defineProps<{ enabled: boolean; homeOnly?: boolean }>()
+const props = defineProps<{ enabled: boolean; offlineEnabled?: boolean; homeOnly?: boolean }>()
 defineEmits<{ open: [kind: RecommendationSeed, id: string, title?: string, navigate?: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<RecommendationStation[]>([])
@@ -46,7 +46,7 @@ void load(true)
   <div :class="$style.page">
     <UiMediaGrid :title="t('recommendationStations')" :count="visibleStations.length">
       <RadioStationCard
-        v-for="station in visibleStations" :key="station.id" :station="station" :enabled="props.enabled && !cached"
+        v-for="station in visibleStations" :key="station.id" :station="station" :enabled="cached ? Boolean(props.offlineEnabled && station.offline_playable) : props.enabled"
         @play="$emit('open', station.seed_kind, station.seed_id, station.title, true)"
       />
       <UiSkeleton v-if="loading && !visibleStations.length" shape="square" />
