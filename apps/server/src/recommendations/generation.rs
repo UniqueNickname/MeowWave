@@ -71,9 +71,9 @@ pub(super) async fn catalog_evidence(db: &mut SqliteConnection, ids: Vec<String>
 
 /// Read-only measured evidence for thematic rules. Cap verified lookups per
 /// generation, use one pinned dataset revision and fail closed on timeout.
-pub(super) async fn thematic_measurements(
+pub(super) async fn thematic_measurements<'a>(
     db: &mut SqliteConnection,
-    candidates: &[super::Candidate],
+    candidates: impl Iterator<Item = &'a str>,
 ) -> HashMap<String, AudioFeatures> {
     let Some(root) = crate::catalog::recommendation_snapshot_root() else {
         return HashMap::new();
@@ -84,8 +84,7 @@ pub(super) async fn thematic_measurements(
     let work = async {
         let mut snapshot = Snapshot::open(&root).await?;
         let generation = snapshot.id.clone();
-        let raw =
-            serde_json::to_string(&candidates.iter().map(|c| &c.id).collect::<Vec<_>>()).ok()?;
+        let raw = serde_json::to_string(&candidates.collect::<Vec<_>>()).ok()?;
         // Screen only, not proof: the canonical verifier still rejects
         // provisional identities, conflicts and invalid keys.
         let ids: Vec<String> = sqlx::query_scalar(

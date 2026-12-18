@@ -10,9 +10,10 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { collectionListeningContext, readPlaylistItems } from '../../../shared/platform'
 import { notify, UiAlbumCard, UiButton, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
+import { acousticPresentation } from '../model/acousticPresentation'
 import { historyPlayback } from '../model/historyPlayback'
 import { thematicArtwork } from '../model/thematicArtwork'
-import { acousticMixNumber, collectionArtworkKey, specializedTitleKey, thematicTitleKey } from '../model/thematicCollections'
+import { collectionArtworkKey, specializedTitleKey, thematicTitleKey } from '../model/thematicCollections'
 import { useCollectionHistory } from '../model/useCollectionHistory'
 import DailyMixCollage from './DailyMixCollage.vue'
 import RadioStationCard from './RadioStationCard.vue'
@@ -92,8 +93,7 @@ function collectionTitle(collection: NonNullable<ListeningCollection['collection
   const specialized = specializedTitleKey(collection.kind)
   if (specialized) return t(specialized)
   if (collection.kind === 'thematic') return t(thematicTitleKey(collection))
-  const number = acousticMixNumber(collection)
-  return number === undefined ? t('recommendationAcoustic') : t('recommendationAcousticMix', { number })
+  return acousticPresentation(t, collection).title
 }
 
 async function play(item: ListeningCollection) {
@@ -158,7 +158,8 @@ async function play(item: ListeningCollection) {
         />
         <UiAlbumCard
           v-else-if="item.collection" :title="collectionTitle(item.collection)"
-          subtitle="MeowWave" :artwork="(item.collection.kind === 'thematic' || item.collection.kind === 'acoustic' || specializedTitleKey(item.collection.kind)) ? thematicArtwork(collectionArtworkKey(item.collection)) : undefined"
+          :multiline-subtitle="item.collection.kind === 'acoustic'"
+          :subtitle="item.collection.kind === 'acoustic' ? acousticPresentation(t, item.collection).artistPreview : 'MeowWave'" :artwork="(item.collection.kind === 'thematic' || item.collection.kind === 'acoustic' || specializedTitleKey(item.collection.kind)) ? thematicArtwork(collectionArtworkKey(item.collection)) : undefined"
           :play-label="canPlay ? t('collectionPlay') : undefined"
           @open="open(item)" @play="play(item)"
         >

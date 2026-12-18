@@ -164,7 +164,11 @@ async fn ensure_runs_with_mode(
             .iter()
             .any(|t| t.predicate.measurement.is_some())
         {
-            super::generation::thematic_measurements(transaction, &pool.candidates).await
+            super::generation::thematic_measurements(
+                transaction,
+                pool.candidates.iter().map(|c| c.id.as_str()),
+            )
+            .await
         } else {
             HashMap::new()
         };

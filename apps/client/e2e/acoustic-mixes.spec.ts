@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 for (const { theme, width, locale, shelf, title } of [
-  { theme: 'dark', width: 1360, locale: 'en', shelf: 'Sound-based mixes', title: 'Your Mix 2' },
-  { theme: 'light', width: 750, locale: 'ru', shelf: 'Миксы по звучанию', title: 'Твой микс 2' },
+  { theme: 'dark', width: 1360, locale: 'en', shelf: 'Sound-based mixes', title: 'Mix: Japanese rock' },
+  { theme: 'light', width: 750, locale: 'ru', shelf: 'Миксы по звучанию', title: 'Fixture Artist: микс' },
 ]) {
   test(`opens a sound-based mix from Home (${theme})`, async ({ page }, info) => {
     await page.addInitScript(({ theme, locale }) => {
@@ -11,12 +11,14 @@ for (const { theme, width, locale, shelf, title } of [
       const trackId = '00000000-0000-4000-8000-000000000015'
       const collection = {
         id: '00000000-0000-4000-8000-000000000020', kind: 'acoustic',
-        series_id: '00000000-0000-4000-8000-000000000023', title_vars: { mix_number: 2 },
+        series_id: '00000000-0000-4000-8000-000000000023', title_vars: locale === 'en'
+          ? { mix_number: 2, title_key: 'thematic.japanese_rock', preview_artists: ['Fixture Artist', 'Another Artist'], more_artists: false }
+          : { mix_number: 2 },
         slot: '2026-12-18', state: 'partial', published_at: '2026-12-18T06:00:00Z',
         config_version: 'recommendations-acoustic-v1',
       }
       const recording = { id: trackId, title: 'Synthetic acoustic track', sort_key: 'fixture',
-        kind: 'recording', revision: 1, duration_ms: 120_000, artists: [] }
+        kind: 'recording', revision: 1, duration_ms: 120_000, artists: [{ id: 'fixture-artist', name: 'Fixture Artist' }] }
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: Record<string, unknown>) {
@@ -52,6 +54,7 @@ for (const { theme, width, locale, shelf, title } of [
     await expect(page.getByRole('heading', { name: shelf })).toBeVisible()
     const card = page.getByRole('button', { name: new RegExp(`^${title}(?: |$)`) })
     await expect(card).toBeVisible()
+    await expect(card.getByText(locale === 'en' ? 'Fixture Artist, Another Artist' : 'Fixture Artist', { exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath(`acoustic-home-${theme}.png`) })
     await card.focus()
     await page.keyboard.press('Enter')

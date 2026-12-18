@@ -81,6 +81,14 @@ async fn separate_tagless_mixes_keep_labels_and_retire_without_deleting_snapshot
             .iter()
             .all(|track| (track.as_str() < "12") == (first.as_str() < "12")));
     }
+    sqlx::raw_sql(
+        "INSERT INTO artists (id,name,sort_key,created_at)
+             SELECT id,'Artist '||id,id,0 FROM recordings;
+         INSERT INTO recording_credits SELECT id,1,id,'credited' FROM recordings;
+         INSERT INTO recording_tags(recording_id,tag,weight)
+             SELECT id, CASE WHEN id<'12' THEN 'rock' ELSE 'calm' END,1 FROM recordings WHERE id<'24';",
+    ).execute(&mut *conn).await.unwrap();
+    persist(&mut conn, now + 1).await;
     create(&mut conn, &account, now + 1, 2).await;
     let latest: Vec<(String, i64)> = sqlx::query_as(
         "SELECT r.series_id,a.label_number FROM recommendation_current_runs r
@@ -95,13 +103,36 @@ async fn separate_tagless_mixes_keep_labels_and_retire_without_deleting_snapshot
         rows.iter().map(|r| (r.1.clone(), r.2)).collect::<Vec<_>>()
     );
 
+    let labels: Vec<(String, String, i64, bool)> = sqlx::query_as(
+        "SELECT min(i.recording_id),json_extract(r.title_vars,'$.title_key'),
+                json_array_length(json_extract(r.title_vars,'$.preview_artists')),
+                json_extract(r.title_vars,'$.more_artists')
+         FROM recommendation_current_runs r JOIN recommendation_run_items i ON i.run_id=r.id
+         WHERE r.kind='acoustic' GROUP BY r.id ORDER BY min(i.recording_id)",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    assert_eq!(
+        labels,
+        [
+            ("00".into(), "thematic.rock".into(), 3, true),
+            ("12".into(), "thematic.calm".into(), 3, true),
+        ]
+    );
+    let old_title: Option<String> = sqlx::query_scalar(
+        "SELECT json_extract(title_vars,'$.title_key') FROM recommendation_runs WHERE id=?",
+    )
+    .bind(&rows[0].0)
+    .fetch_one(&mut *conn)
+    .await
+    .unwrap();
+    assert_eq!(old_title, None, "old snapshots remain immutable");
+
     // Each discovered track must have real identity and credited novelty; a
     // familiar recording, a rejected alias and an isolated cluster cannot fill it.
     sqlx::raw_sql(
-        "INSERT INTO artists (id,name,sort_key,created_at)
-             SELECT id,'Artist '||id,id,0 FROM recordings;
-         INSERT INTO recording_credits SELECT id,1,id,'credited' FROM recordings;
-         INSERT INTO disliked_artists (user_id,artist_id) VALUES ('listener','02');
+        "INSERT INTO disliked_artists (user_id,artist_id) VALUES ('listener','02');
          INSERT INTO taste_recording_feedback VALUES ('listener','03');",
     )
     .execute(&mut *conn)

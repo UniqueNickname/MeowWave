@@ -33,9 +33,12 @@ const titleKeys: Readonly<Record<string, keyof Messages>> = {
   'thematic.female_vocal': 'thematicFemaleVocal',
 }
 
+export function knownThematicTitleKey(title: unknown): keyof Messages | undefined {
+  return typeof title === 'string' && Object.hasOwn(titleKeys, title) ? titleKeys[title] : undefined
+}
+
 export function thematicTitleKey(collection: RecommendationCollection): keyof Messages {
-  const title = collection.title_vars?.title_key
-  return typeof title === 'string' && Object.hasOwn(titleKeys, title) ? titleKeys[title]! : 'recommendationThematic'
+  return knownThematicTitleKey(collection.title_vars?.title_key) ?? 'recommendationThematic'
 }
 
 export function acousticMixNumber(collection?: RecommendationCollection): number | undefined {

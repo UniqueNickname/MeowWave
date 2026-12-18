@@ -11,10 +11,11 @@ import { catalogPlaybackTracks } from '../../../entities/playback-queue'
 import { collectionListeningContext } from '../../../shared/platform'
 import { saveRecommendationPlaylist } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiIconButton, UiMediaGrid, UiModal, UiSkeleton } from '../../../shared/ui'
+import { acousticPresentation } from '../model/acousticPresentation'
 import { readCollectionSnapshot, weeklyRecordings } from '../model/collectionSnapshot'
 import { mixArtists, mixCounts } from '../model/dailyMixSummary'
 import { thematicArtwork } from '../model/thematicArtwork'
-import { acousticMixNumber, collectionArtworkKey, specializedTitleKey, thematicTitleKey } from '../model/thematicCollections'
+import { collectionArtworkKey, specializedTitleKey, thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
 import DailyMixCollage from './DailyMixCollage.vue'
 import RecommendationCollage from './RecommendationCollage.vue'
@@ -59,11 +60,11 @@ let operation: { id: string; title: string } | undefined
 onScopeDispose(() => { disposed = true })
 const current = () => !disposed
 const cached = computed(() => Boolean(props.offline))
-const mixNumber = computed(() => acousticMixNumber(snapshot.value?.collection))
+const acoustic = computed(() => acousticPresentation(t, snapshot.value?.collection, snapshot.value?.items))
 const specialized = computed(() => specializedTitleKey(props.kind))
 const usesThematicArtwork = computed(() => Boolean(specialized.value || props.kind === 'thematic' || props.kind === 'acoustic'))
 const title = computed(() => specialized.value ? t(specialized.value) : props.kind === 'acoustic'
-  ? mixNumber.value === undefined ? t('recommendationAcoustic') : t('recommendationAcousticMix', { number: mixNumber.value })
+  ? acoustic.value.title
   : t(props.kind === 'daily_mix'  ? 'recommendationDailyMix'
   : props.kind === 'weekly_releases' ? 'recommendationWeekly'
     : snapshot.value?.collection ? thematicTitleKey(snapshot.value.collection) : 'recommendationThematic'))
@@ -97,7 +98,7 @@ const subtitle = computed(() => {
   if (props.kind === 'weekly_releases') return t('recommendationWeeklyDescription')
   if (props.kind === 'discovery') return t('recommendationDiscoveryDescription')
   if (props.kind === 'forgotten') return t('recommendationForgottenDescription')
-  if (props.kind === 'acoustic') return ''
+  if (props.kind === 'acoustic') return acoustic.value.artistPreview
   if (props.kind === 'daily_mix') {
     const names = mixArtists(recordings.value)
     const first = names.slice(0, 3).join(', ')

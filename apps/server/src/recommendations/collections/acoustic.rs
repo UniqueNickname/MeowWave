@@ -2,7 +2,6 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use serde_json::json;
 use sqlx::SqliteConnection;
 
 use crate::auth::AuthFailure;
@@ -10,6 +9,8 @@ use crate::recommendations::pipeline::{self, Candidate, Limits, Pool};
 use crate::recommendations::selection::{familiar_quota, interleave};
 
 use super::storage::{publication_inputs, publish, PreparedRun, RunItem};
+
+mod presentation;
 
 const MIN_TRACKS: usize = 8;
 const MIN_COSINE: f64 = 0.78;
@@ -65,6 +66,7 @@ pub(super) async fn refresh(
     .execute(&mut *db)
     .await?;
     let mut runs = Vec::new();
+    let mut evidence = presentation::Evidence::read(db, &mixes).await;
     for (series, profile_version, tracks) in mixes {
         sqlx::query(
             "INSERT INTO recommendation_acoustic_series (user_id,id,label_number,active_slot,active_revision)
@@ -85,17 +87,16 @@ pub(super) async fn refresh(
         .bind(&series)
         .fetch_one(&mut *db)
         .await?;
-        let known = tracks.iter().filter(|track| track.familiar).count();
         runs.push(PreparedRun {
             kind: "acoustic",
             slot: slot.into(),
             series_id: Some(series),
             template_id: None,
-            title_vars: Some(json!({"mix_number": number, "familiar_count": known, "new_count": tracks.len() - known})),
+            title_vars: Some(evidence.describe(&tracks, number)),
             state: if tracks.len() == target { "ready" } else { "partial" },
             profile_version,
             items: tracks.iter().map(RunItem::from).collect(),
-            policy: Some(json!({"familiar_pct": familiar_pct, "target_size": target, "max_mixes": max_mixes, "minimum_cosine": MIN_COSINE})),
+            policy: Some(serde_json::json!({"familiar_pct": familiar_pct, "target_size": target, "max_mixes": max_mixes, "minimum_cosine": MIN_COSINE})),
         });
     }
     let inputs = publication_inputs(db, &runs).await?;
