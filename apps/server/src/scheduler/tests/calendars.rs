@@ -117,7 +117,7 @@ async fn disable_and_change_one_calendar_without_reopening_published_slots() {
             .unwrap()
             .slot
             .starts,
-        at("2026-05-22T05:00:00Z")
+        at("2026-05-22T05:05:00Z")
     );
 }
 

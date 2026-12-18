@@ -144,16 +144,91 @@ mod tests {
             .parse::<Timestamp>()
             .unwrap()
             .as_millisecond();
+        // Emulate the inherited row of an installation with a custom hour
+        // before applying the new migration.
+        sqlx::query(
+            "UPDATE recommendation_schedules SET local_time=NULL WHERE kind='weekly_releases'",
+        )
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../migrations/0110_weekly_release_schedule.sql"
+        ))
+        .execute(&mut *conn)
+        .await
+        .unwrap();
         let inherited = mechanism(&mut conn, "weekly_releases", at).await.unwrap();
         assert_eq!(inherited.slot.starts, at);
-        sqlx::query("UPDATE recommendation_schedules SET enabled=0,timezone='UTC',local_time='05:05' WHERE kind='weekly_releases'")
+        sqlx::query("UPDATE recommendation_schedules SET enabled=0,timezone='UTC',local_time='05:17' WHERE kind='weekly_releases'")
             .execute(&mut *conn).await.unwrap();
+        sqlx::query("UPDATE schedule_config SET daily_local_time='05:00'")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../migrations/0110_weekly_release_schedule.sql"
+        ))
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        assert_eq!(
+            sqlx::query_scalar::<_, String>(
+                "SELECT local_time FROM recommendation_schedules WHERE kind='weekly_releases'"
+            )
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap(),
+            "05:17"
+        );
+        sqlx::query("UPDATE schedule_config SET daily_local_time='08:17'")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
         let changed = mechanism(&mut conn, "weekly_releases", at).await.unwrap();
         assert!(!changed.enabled);
         assert_eq!(changed.slot.date, "2026-12-15");
         assert_eq!(
             mechanism(&mut conn, "daily_mix", at).await.unwrap().slot,
             inherited.slot
+        );
+    }
+
+    #[tokio::test]
+    async fn weekly_default_rolls_five_minutes_after_daily_even_over_dst() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::open_database(&dir.path().join("slots.sqlite"))
+            .await
+            .unwrap();
+        let mut db = db.acquire().await.unwrap();
+        sqlx::query("UPDATE schedule_config SET timezone='America/New_York'")
+            .execute(&mut *db)
+            .await
+            .unwrap();
+        let at = |s: &str| s.parse::<Timestamp>().unwrap().as_millisecond();
+        let before = at("2026-03-08T09:04:59Z");
+        let after = at("2026-03-08T09:05:00Z");
+        assert_eq!(
+            mechanism(&mut db, "daily_mix", before)
+                .await
+                .unwrap()
+                .slot
+                .date,
+            "2026-03-08"
+        );
+        let weekly = mechanism(&mut db, "weekly_releases", before)
+            .await
+            .unwrap()
+            .slot;
+        assert_eq!(weekly.date, "2026-03-07");
+        assert_eq!(weekly.next - weekly.starts, 23 * 3_600_000);
+        assert_eq!(
+            mechanism(&mut db, "weekly_releases", after)
+                .await
+                .unwrap()
+                .slot
+                .date,
+            "2026-03-08"
         );
     }
 }

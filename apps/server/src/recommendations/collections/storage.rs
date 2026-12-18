@@ -36,6 +36,7 @@ pub(in crate::recommendations) struct PreparedRun {
     pub(in crate::recommendations) state: &'static str,
     pub(in crate::recommendations) profile_version: Option<i64>,
     pub(in crate::recommendations) items: Vec<RunItem>,
+    pub(in crate::recommendations) policy: Option<Value>,
 }
 
 pub(crate) async fn has_run(
@@ -54,6 +55,21 @@ pub(crate) async fn has_run(
     .bind(slot)
     .bind(template_id)
     .fetch_one(transaction)
+    .await?)
+}
+
+pub(super) async fn has_healthy_run(
+    db: &mut SqliteConnection,
+    owner: &str,
+    kind: &str,
+) -> Result<bool, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_current_runs
+                        WHERE user_id=? AND kind=? AND state IN ('ready','partial'))",
+    )
+    .bind(owner)
+    .bind(kind)
+    .fetch_one(db)
     .await?)
 }
 
@@ -129,10 +145,17 @@ pub(in crate::recommendations) async fn publish(
             format!("{natural}/revision/{revision}")
         };
         let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes()).to_string();
-        let evidence = json!({
+        let config_version = match run.kind {
+            "daily_mix" | "weekly_releases" => "recommendations-daily-v6",
+            _ => CONFIG_VERSION,
+        };
+        let mut evidence = json!({
             "model_spaces": generation::model_spaces(run.items.iter().map(|i| &i.scoring_source)),
             "catalog": &catalog,
         });
+        if let Some(policy) = run.policy {
+            evidence["policy"] = policy;
+        }
         let inserted = sqlx::query(
             "INSERT INTO recommendation_runs
              (id,user_id,kind,slot,template_id,config_version,state,profile_version,title_vars,published_at,
@@ -140,7 +163,7 @@ pub(in crate::recommendations) async fn publish(
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
         )
         .bind(&id).bind(owner).bind(run.kind).bind(&run.slot).bind(&run.template_id)
-        .bind(CONFIG_VERSION).bind(run.state).bind(run.profile_version)
+        .bind(config_version).bind(run.state).bind(run.profile_version)
         .bind(run.title_vars.as_ref().map(Value::to_string)).bind(now)
         .bind(catalog_revision).bind(revision).bind(evidence.to_string())
         .execute(&mut *db).await?;

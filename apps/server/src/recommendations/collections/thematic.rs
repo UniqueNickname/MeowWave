@@ -142,6 +142,7 @@ pub(crate) async fn prepare_thematic(
         title_vars: Some(title_vars),
         state,
         profile_version: pool.profile_version,
+        policy: None,
         items: selected.iter().map(RunItem::from).collect(),
     }))
 }

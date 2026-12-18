@@ -294,6 +294,7 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
                 user,
             )
             .await?,
+            policy: None,
             items,
         }]
     };

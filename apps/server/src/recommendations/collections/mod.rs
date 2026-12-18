@@ -122,7 +122,7 @@ async fn ensure_runs_with_mode(
             prepared.extend(prepare_daily(transaction, account, pool, &daily, now).await?);
         }
         if need_weekly {
-            prepared.push(prepare_weekly(transaction, account, pool, &weekly).await?);
+            prepared.extend(prepare_weekly(transaction, account, pool, &weekly).await?);
         }
     }
     if let Some(pool) = thematic_pool.as_ref() {

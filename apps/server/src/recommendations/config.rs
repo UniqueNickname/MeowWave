@@ -1,12 +1,39 @@
 pub(super) const WEEKLY_WINDOW_DAYS: i64 = 6;
 pub(super) const SESSION_TTL_MS: i64 = 86_400_000;
 pub(super) const WAVE_INITIAL: usize = 8;
-pub(super) const DAILY_FAMILIAR: usize = 30;
-pub(super) const DAILY_FRESH: usize = 20;
 // Стартовые доли знакомых записей в выдаче (ADR-15): микс дня 60/40, волна 50/50,
 // радио 20/80, тематические подборки 10/90; новинки недели по своей природе 0/100.
 // Доли входят в версионируемую конфигурацию конвейера (CONFIG_VERSION).
-pub(super) const DAILY_FAMILIAR_PCT: usize = 60;
+#[derive(Clone, Copy)]
+pub(super) struct MixOptions {
+    pub(super) size: usize,
+    pub(super) familiar_pct: usize,
+}
+
+impl MixOptions {
+    pub(super) fn configured() -> Self {
+        Self::parse(
+            std::env::var("MEOWWAVE_DAILY_MIX_SIZE").ok().as_deref(),
+            std::env::var("MEOWWAVE_DAILY_MIX_FAMILIAR_PCT")
+                .ok()
+                .as_deref(),
+        )
+    }
+
+    fn parse(size: Option<&str>, familiar_pct: Option<&str>) -> Self {
+        let setting = |value: Option<&str>, lower, upper, default| {
+            value
+                .and_then(|v| v.parse::<usize>().ok())
+                .filter(|v| (lower..=upper).contains(v))
+                .unwrap_or(default)
+        };
+        Self {
+            size: setting(size, 1, 50, 50),
+            familiar_pct: setting(familiar_pct, 0, 100, 60),
+        }
+    }
+}
+
 pub(super) const WAVE_FAMILIAR_PCT: usize = 50;
 pub(super) const RADIO_FAMILIAR_PCT: usize = 20;
 pub(super) const THEMATIC_FAMILIAR_PCT: usize = 10;
@@ -35,3 +62,20 @@ pub(super) const THEMATIC_PENALTY_DAYS: i64 = 7;
 pub(super) const THEMATIC_PENALTY_FACTOR: f64 = 0.5;
 pub(super) const THEMATIC_OVERLAP_FACTOR: f64 = 0.35;
 pub(super) const THEMATIC_MAX_OVERLAP: f64 = 0.8;
+#[cfg(test)]
+mod tests {
+    use super::MixOptions;
+
+    #[test]
+    fn validates_size_and_familiar_ratio_without_changing_defaults() {
+        let defaults = MixOptions::parse(Some("51"), Some("-2"));
+        assert_eq!((defaults.size, defaults.familiar_pct), (50, 60));
+        for ratio in ["0", "100"] {
+            let configured = MixOptions::parse(Some("7"), Some(ratio));
+            assert_eq!(
+                (configured.size, configured.familiar_pct),
+                (7, ratio.parse().unwrap())
+            );
+        }
+    }
+}

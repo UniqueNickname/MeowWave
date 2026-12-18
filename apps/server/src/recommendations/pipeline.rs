@@ -41,7 +41,6 @@ pub(crate) use templates::{matches, template_match, templates};
 pub(crate) const CONFIG_VERSION: &str = "recommendations-v5";
 use crate::sync::TASTE_CONFIG_VERSION;
 pub(crate) const DAY_MS: i64 = 86_400_000;
-pub(crate) const DAILY_TARGET: usize = 50;
 pub(crate) const DAILY_MINIMUM: usize = 12;
 pub(crate) const WEEKLY_TARGET: usize = 10;
 pub(crate) const TEMPLATE_LIMIT: usize = 6;
