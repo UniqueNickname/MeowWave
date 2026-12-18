@@ -2,7 +2,7 @@ import type { MetadataCandidate } from '../../../shared/platform'
 import { onScopeDispose, ref, watch } from 'vue'
 import { searchMetadata } from '../../../shared/platform'
 
-export function useUnifiedMetadata(query: () => { title: string; artist: boolean } | undefined, revision: () => number) {
+export function useUnifiedMetadata(query: () => string | undefined, revision: () => number) {
   const items = ref<MetadataCandidate[]>([])
   const loading = ref(false)
   const failed = ref(false)
@@ -20,13 +20,10 @@ export function useUnifiedMetadata(query: () => { title: string; artist: boolean
     loading.value = true
     failed.value = false
     try {
-      const result = await searchMetadata(current.title, current.artist ? 'artist' : undefined, undefined, pageOffset)
+      const result = await searchMetadata(current, undefined, undefined, pageOffset)
       if (attempt !== generation) return
       const rows = result?.data?.recordings ?? []
-      const name = current.title.normalize('NFKC').trim().toLowerCase()
-      const filtered = current.artist ? rows.filter(item => item['artist-credit'].some(credit =>
-        [credit.name, credit.artist?.name].some(value => value?.normalize('NFKC').trim().toLowerCase() === name))) : rows
-      items.value = [...new Map([...(append ? items.value : []), ...filtered].map(item => [item.id, item])).values()]
+      items.value = [...new Map([...(append ? items.value : []), ...rows].map(item => [item.id, item])).values()]
       offset = pageOffset
       stale.value = result?.stale === true
       more.value = pageOffset < 500 && rows.length === 25 && (result?.data?.count ?? 0) > pageOffset + 25
@@ -37,7 +34,7 @@ export function useUnifiedMetadata(query: () => { title: string; artist: boolean
     }
   }
 
-  watch([() => JSON.stringify(query()), revision], () => {
+  watch([query, revision], () => {
     generation++
     items.value = []
     loading.value = false
