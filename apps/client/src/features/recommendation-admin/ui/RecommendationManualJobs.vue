@@ -6,7 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { changeRecommendationJob, enqueueRecommendationJobs, readRecommendationJobs } from '../../../shared/platform'
 import { readRecommendationStations } from '../../../shared/platform/recommendations'
-import { UiButton, UiModal, UiPanel, UiSelect, UiSkeleton } from '../../../shared/ui'
+import { UiButton, UiModal, UiSelect, UiSkeleton } from '../../../shared/ui'
 
 type Target = RecommendationJobInput['target']
 const targets = ['daily_mix', 'weekly_releases', 'thematic', 'acoustic', 'discovery', 'forgotten', 'radio_station', 'all_radio', 'all_periodic'] as const satisfies readonly Target[]
@@ -129,11 +129,19 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
     <h2 id="rec-manual-heading">
       {{ t('recManual.title') }}
     </h2>
-    <UiPanel :class="$style.panel">
-      <p>{{ t('recManual.help') }}</p>
+    <div :class="$style.panel">
+      <p :class="$style.intro">
+        {{ t('recManual.help') }}
+      </p>
       <div :class="$style.actions">
-        <UiSelect id="rec-manual-target" v-model="target" :label="t('recManual.selection')" :options="options" :disabled="busy" />
-        <UiSelect v-if="target === 'radio_station' && stationOptions.length" id="rec-manual-station" v-model="selectedStation" :label="t('recManual.station')" :options="stationOptions" :disabled="busy" />
+        <div :class="$style.field">
+          <label for="rec-manual-target">{{ t('recManual.selection') }}</label>
+          <UiSelect id="rec-manual-target" v-model="target" :label="t('recManual.selection')" :options="options" :disabled="busy" />
+        </div>
+        <div v-if="target === 'radio_station' && stationOptions.length" :class="$style.field">
+          <label for="rec-manual-station">{{ t('recManual.station') }}</label>
+          <UiSelect id="rec-manual-station" v-model="selectedStation" :label="t('recManual.station')" :options="stationOptions" :disabled="busy" />
+        </div>
         <UiButton variant="primary" :disabled="busy || !loaded || (target === 'radio_station' && !selectedStation)" @click="schedule">
           {{ t('recManual.enqueue') }}
         </UiButton>
@@ -151,7 +159,7 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
         {{ t('authRetry') }}
       </UiButton>
       <UiSkeleton v-if="!loaded && reading" />
-      <p v-else-if="loaded && !jobs.length">
+      <p v-else-if="loaded && !jobs.length" :class="$style.empty">
         {{ t('recManual.empty') }}
       </p>
       <ul v-else :class="$style.jobs">
@@ -182,7 +190,7 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
           </UiButton>
         </li>
       </ul>
-    </UiPanel>
+    </div>
     <UiModal :open="Boolean(confirming)" :aria-label="t('recManual.confirm')" @close="confirming = undefined">
       <h2>{{ t('recManual.confirm') }}</h2>
       <p>{{ t('recManual.confirmBody') }}</p>
@@ -199,9 +207,43 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .section, .panel, .jobs {
   display: grid;
+  min-inline-size: 0;
+}
+
+.section {
+  margin-block-start: var(--space-md);
+  padding-block-start: var(--space-md);
+  border-block-start: var(--border-width) solid var(--color-border);
   gap: var(--space-sm);
+}
+
+.section > h2 {
+  @include type.text-heading(section);
+}
+
+.panel {
+  gap: var(--space-md);
+}
+
+.intro, .empty, .field label {
+  @include type.text-style(secondary);
+
+  color: var(--color-text-secondary);
+}
+
+.intro {
+  max-inline-size: 65ch;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-xs);
+  inline-size: min(20rem, 100%);
+  min-inline-size: 0;
 }
 
 .actions, .job {
@@ -213,6 +255,7 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
 
 .actions {
   align-items: end;
+  gap: var(--space-sm) var(--space-md);
 }
 
 .job {
@@ -221,6 +264,8 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
 }
 
 .jobs {
+  gap: var(--space-sm);
+  margin: 0;
   padding: 0;
   list-style: none;
 }

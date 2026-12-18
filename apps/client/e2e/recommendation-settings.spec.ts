@@ -134,8 +134,22 @@ for (const variant of [
     await expect(panel.getByText(/Embeat|Catalog and embeddings|Каталог и эмбеддинги/)).toHaveCount(0)
     const ru = variant.locale === 'ru'
     const manual = panel.getByRole('region', { name: ru ? 'Ручная пересборка' : 'Manual generation' })
-    await manual.locator('#rec-manual-target').click()
+    const target = manual.getByRole('combobox')
+    const heading = await manual.getByRole('heading', { level: 2 }).boundingBox()
+    const short = await target.boundingBox()
+    expect(short?.x).toBe(heading?.x)
+    const help = await manual.getByText(ru ? /Пересоберите рекомендации/ : /Rebuild recommendations/).boundingBox()
+    expect(help?.x).toBe(heading?.x)
+    const previousEnd = await panel.locator('form').evaluate(form => form.getBoundingClientRect().bottom)
+    expect(heading!.y - previousEnd).toBeGreaterThanOrEqual(24)
+    await target.click()
     await page.getByRole('option', { name: ru ? 'Все периодические подборки' : 'All scheduled collections' }).click()
+    const long = await target.boundingBox()
+    expect(long?.width).toBe(short?.width)
+    expect(long?.height).toBe(short?.height)
+    expect(await target.locator('span').evaluate(text => text.scrollWidth)).toBeLessThanOrEqual(
+      await target.locator('span').evaluate(text => text.clientWidth),
+    )
     const queue = ru ? 'Запустить пересборку' : 'Queue rebuild'
     await manual.getByRole('button', { name: queue }).click()
     const confirmation = page.getByRole('dialog', { name: ru ? 'Подтвердите массовую пересборку' : 'Confirm bulk rebuild' })
