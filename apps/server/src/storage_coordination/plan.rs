@@ -8,23 +8,19 @@ use crate::auth::AuthFailure;
 pub(super) async fn finish_available_audio(
     tx: &mut Transaction<'_, Sqlite>,
 ) -> Result<(), AuthFailure> {
-    sqlx::query(
+    sqlx::query(concat!(
         "UPDATE storage_jobs AS j SET status='completed', error_code=NULL
          WHERE j.kind IN ('resolve','audio') AND j.status IN ('queued','retry')
            AND j.quality_profile='original'
            AND EXISTS (
                SELECT 1 FROM audio_assets a
-               JOIN storage_asset_permissions p ON p.asset_id=a.id AND p.kind='audio'
                JOIN storage_audio_objects x ON x.asset_id=a.id
                JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
-               JOIN storage_nodes n ON n.id=o.node_id AND n.generation=o.generation
-               WHERE a.recording_id=j.recording_id AND a.verification_state='verified'
-                 AND o.status='ready' AND n.enabled=1 AND n.revoked_at IS NULL
-                 AND NOT EXISTS (SELECT 1 FROM storage_deletions d
-                     WHERE d.node_id=o.node_id AND d.object_key=o.object_key
-                       AND d.completed_at IS NULL)
-           )",
-    )
+               JOIN storage_nodes n ON n.id=o.node_id
+               WHERE a.recording_id=j.recording_id AND ",
+        include_str!("ready_audio.sql"),
+        ")"
+    ))
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -38,7 +34,7 @@ pub(super) async fn enqueue_missing(
     batch: Option<&str>,
     retry_terminal: bool,
 ) -> Result<(), AuthFailure> {
-    sqlx::query(
+    sqlx::query(concat!(
         "INSERT INTO storage_jobs (id, recording_id, kind, created_at, batch_id, priority)
          SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve', ?1, ?2,
                 CASE WHEN EXISTS (
@@ -69,11 +65,12 @@ pub(super) async fn enqueue_missing(
              SELECT 1 FROM audio_assets a JOIN storage_audio_objects x ON x.asset_id = a.id
              JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
              JOIN storage_nodes n ON n.id = o.node_id
-             WHERE a.recording_id = i.recording_id AND a.verification_state = 'verified'
-             AND o.status = 'ready' AND n.enabled = 1 AND n.revoked_at IS NULL
+             WHERE a.recording_id = i.recording_id AND ",
+        include_str!("ready_audio.sql"),
+        "
            )
-         ON CONFLICT DO NOTHING",
-    )
+         ON CONFLICT DO NOTHING"
+    ))
     .bind(now)
     .bind(batch)
     .bind(retry_terminal)

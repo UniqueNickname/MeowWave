@@ -7,6 +7,9 @@ use std::{
 use reqwest::{header, Client, Response, StatusCode, Url};
 
 use super::{ExternalTrack, MusicError, MusicProvider};
+use crate::provider_registry::{
+    diagnostics, DomainRole, ProviderId, HITMOS_MEDIA_HOSTS, HITMOS_PAGE_HOST,
+};
 
 mod parse;
 
@@ -26,10 +29,10 @@ static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
 fn origin(provider: MusicProvider) -> Result<Url, MusicError> {
     let site = match provider {
-        MusicProvider::HitmosFm => "https://rus.hitmos.fm",
+        MusicProvider::HitmosFm => format!("https://{HITMOS_PAGE_HOST}"),
         _ => return Err(MusicError::ProviderUnavailable),
     };
-    Url::parse(site).map_err(|_| MusicError::ProviderFailed)
+    Url::parse(&site).map_err(|_| MusicError::ProviderFailed)
 }
 
 fn secure(url: &Url) -> bool {
@@ -41,7 +44,7 @@ fn secure(url: &Url) -> bool {
 }
 
 fn page_host(url: &Url) -> bool {
-    secure(url) && url.host_str() == Some("rus.hitmos.fm")
+    secure(url) && url.host_str() == Some(HITMOS_PAGE_HOST)
 }
 
 fn numbered_host(host: &str, prefix: &str, suffix: &str) -> bool {
@@ -55,8 +58,9 @@ fn numbered_host(host: &str, prefix: &str, suffix: &str) -> bool {
 fn media_host(url: &Url) -> bool {
     secure(url)
         && url.host_str().is_some_and(|host| {
-            numbered_host(host, "dwc", ".hitmos.fm")
-                || numbered_host(host, "cdn", ".deliciousoranges.com")
+            HITMOS_MEDIA_HOSTS
+                .iter()
+                .any(|(prefix, suffix, _)| numbered_host(host, prefix, suffix))
         })
 }
 
@@ -75,9 +79,7 @@ fn client(media: bool) -> Result<Client, MusicError> {
                 attempt.follow()
             } else {
                 eprintln!(
-                    "meowwave: Hitmos redirect rejected: host={}, scheme={}, hops={}, allowed_host={}",
-                    attempt.url().host_str().unwrap_or("<none>"),
-                    attempt.url().scheme(),
+                    "meowwave: Hitmos redirect rejected: hops={}, allowed_host={}",
                     attempt.previous().len(),
                     allowed
                 );
@@ -128,6 +130,17 @@ async fn get(url: Url, media: bool) -> Result<Response, MusicError> {
                 MusicError::ProviderFailed
             }
         })?;
+    if let Some(host) = response.url().host_str() {
+        diagnostics::record(
+            ProviderId::HitmosFm,
+            if media {
+                DomainRole::Media
+            } else {
+                DomainRole::Search
+            },
+            host,
+        );
+    }
     if response.status() != StatusCode::OK {
         eprintln!(
             "meowwave: Hitmos {} HTTP {}",

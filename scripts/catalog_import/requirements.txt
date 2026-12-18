@@ -1,0 +1,2 @@
+# Apache-2.0; optional offline importer tool only (not a runtime dependency).
+pyarrow==26.0.1

@@ -1,18 +1,44 @@
 import type { AudioSnapshot, CollectionListeningContext } from './audio'
+import type { MusicProvider } from './music'
 import { Channel } from '@tauri-apps/api/core'
 import { invoke } from './invoke'
 
 export type DownloadPhase = 'resolving' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
 
+export type DownloadProvider = MusicProvider | 'vk_music'
+
+export type DownloadAttempt =
+  | { kind: 'provider'; provider: DownloadProvider }
+  | { kind: 'storage' | 'local_import' }
+
+export interface DownloadFileDetails {
+  delivery: 'direct' | 'storage' | 'local_import' | 'manual' | 'client_fallback' | null
+  legacy_provider?: 'youtube' | 'soundcloud' | 'hitmos_fm'
+  origin: {
+    provider: DownloadProvider
+    method: 'provider_download' | 'manual_selection' | 'manual_edit'
+    confidence: 'verified_descriptor' | 'client_reported'
+    source_url: string | null
+  } | null
+  audio: {
+    container: string
+    codec: string
+    bitrate: number | null
+    sample_rate: number | null
+  } | null
+}
+
 export interface DownloadStatus {
   recording_id: string
   phase: DownloadPhase
+  attempt?: DownloadAttempt
   bytes: number
   error: string | null
 }
 
 export interface DownloadItem {
   recording_id: string
+  asset_id?: string
   title: string
   size_bytes: number
   duration_ms: number
@@ -27,6 +53,7 @@ export interface DownloadItem {
   discovery_track_id?: string | null
   discovery_artist_id?: string | null
   discovery_album_id?: string | null
+  file_details?: DownloadFileDetails | null
 }
 
 export function startDownload(recordingId: string, youtubeId?: string, ignoreDuration = false): Promise<void> {
@@ -82,6 +109,10 @@ export function readDownloadInventorySnapshot(knownRevision?: string, reconcile 
   })
 }
 
+export function readPriorityDownloadedTracks(recordingIds: string[]): Promise<DownloadInventorySnapshot> {
+  return invoke('download_inventory_snapshot', { recordingIds })
+}
+
 export function openManagedAudio(recordingId: string, generation?: number, context?: CollectionListeningContext): Promise<AudioSnapshot | null> {
   return invoke('audio_open_managed', { recordingId, ...(generation === undefined ? {} : { generation }), ...(context ? { context } : {}) })
 }
@@ -116,7 +147,7 @@ export interface QueuedDownload {
   artist?: string | null
   album?: string | null
   artwork_key?: string | null
-  phase: 'syncing' | 'queued' | 'resolving' | 'retry'
+  phase: 'syncing' | 'queued' | 'resolving' | 'committing' | 'retry'
   error: string | null
   source_key?: string | null
   discovery_id?: string | null

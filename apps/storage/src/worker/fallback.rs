@@ -7,12 +7,15 @@ use axum::{
     http::{header, HeaderMap, StatusCode},
 };
 use futures_util::StreamExt;
+use meowwave_native_music::audio_provenance::{AudioOrigin, LOCAL_FILE_HEADER, ORIGIN_HEADER};
 use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 
-use super::{failure::Failure, media, post, renew_during, report_failure, Lease, Target};
+use super::{
+    failure::Failure, media, post, post_with_origin, renew_during, report_failure, Lease, Target,
+};
 use crate::{connection::Credentials, hash_file_async, valid_digest, Kind, Storage};
 
 mod artwork;
@@ -111,12 +114,19 @@ impl Storage {
         let (digest, size) = existing
             .as_ref()
             .map_or((digest, size), |copy| (copy.digest.as_str(), copy.size));
-        let Ok(claim) = post::<Claim>(
+        let origin = (duration > 0)
+            .then(|| single_header(&headers, ORIGIN_HEADER))
+            .flatten()
+            .and_then(AudioOrigin::from_header)
+            .and_then(|origin| origin.header_value());
+        let Ok(claim) = post_with_origin::<Claim>(
             client,
             credentials,
             "fallback-claim",
             &json!({"generation":credentials.generation,"ticket":ticket,
                 "digest":digest,"size_bytes":size,"duration_ms":duration}),
+            origin.as_deref(),
+            duration > 0 && single_header(&headers, LOCAL_FILE_HEADER) == Some("1"),
         )
         .await
         else {

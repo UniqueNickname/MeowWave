@@ -4,6 +4,7 @@ use std::{cmp::Reverse, collections::HashSet};
 use crate::{matching, source_assessment, ExternalTrack, MusicProvider, MusicSearchProvider};
 
 use super::{focused_query, video_query};
+use crate::provider_registry::policy::ProviderPolicy;
 
 pub const CANDIDATES_PER_QUERY: usize = 2;
 pub const STORAGE_DESCRIPTOR_LIMIT: usize = 8;
@@ -17,7 +18,13 @@ pub enum SearchPolicy {
 
 /// Storage consumes only supplied descriptors, not search results.
 pub fn descriptor_provider(provider: &str, key: &str) -> Option<MusicProvider> {
-    MusicProvider::from_name(provider).filter(|provider| provider.valid_id(key))
+    MusicProvider::from_name(provider).filter(|provider| {
+        use crate::provider_registry::{Capability, Platform};
+        provider.valid_id(key)
+            && provider
+                .definition()
+                .supports(Platform::Storage, Capability::Download)
+    })
 }
 
 pub fn search_query(artist: &str, title: &str) -> String {
@@ -75,17 +82,16 @@ impl SearchPlan {
         album_query: Option<String>,
         policy: SearchPolicy,
     ) -> Self {
-        use MusicSearchProvider::{Soundcloud, Youtube, YoutubeMusic};
+        use MusicSearchProvider::{Youtube, YoutubeMusic};
 
         let mut identities = vec![(artist.to_owned(), title.to_owned())];
         identities.extend(aliases.into_iter().take(6));
         let query = search_query(artist, title);
-        let mut queries = vec![
-            (Soundcloud, query.clone()),
-            (YoutubeMusic, query.clone()),
-            (Youtube, query),
-            (Youtube, focused_query(artist, title)),
-        ];
+        let mut queries: Vec<_> = crate::provider_registry::CATALOG_INITIAL_SEARCH
+            .into_iter()
+            .map(|provider| (provider, query.clone()))
+            .collect();
+        queries.push((Youtube, focused_query(artist, title)));
         if policy != SearchPolicy::Download {
             queries.push((Youtube, video_query(artist, title)));
         }
@@ -116,6 +122,14 @@ impl SearchPlan {
             duration_ms,
             queries,
         }
+    }
+
+    pub fn with_provider_policy(mut self, policy: &ProviderPolicy) -> Self {
+        self.queries
+            .retain(|(provider, _)| policy.search_enabled(provider.source()));
+        self.queries
+            .sort_by_key(|(provider, _)| policy.priority(provider.source()));
+        self
     }
 
     pub(super) fn valid_target(&self) -> bool {
