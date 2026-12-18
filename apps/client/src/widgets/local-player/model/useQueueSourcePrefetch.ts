@@ -21,7 +21,7 @@ export function sourcePrefetchCandidates(items: readonly ContextItem[], state: P
     const key = playbackTrackKey(track)
     if (seen.has(key)) return false
     seen.add(key)
-    if (track.kind === 'catalog') return !state.downloaded.has(track.recording.id)
+    if (track.kind === 'catalog') return !track.localOnly && !state.downloaded.has(track.recording.id)
     if (track.kind === 'discovery') return !downloadedDiscovery.has(track.track.id)
     return false // An external queue entry already has its stable descriptor.
   })
