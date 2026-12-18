@@ -34,7 +34,7 @@ pub(super) async fn enqueue(
     for kind in KINDS {
         let calendar = mechanism(&mut tx, kind, now).await?;
         coalesce(&mut tx, kind, &calendar, now).await?;
-        if calendar.enabled {
+        if calendar.enabled && calendar.slot.starts >= calendar.automatic_after {
             admit(&mut tx, kind, &calendar, now, started_at).await?;
         }
     }
@@ -60,7 +60,7 @@ async fn coalesce(
     .bind(kind)
     .bind(&calendar.slot.date)
     .bind(now)
-    .bind(calendar.enabled)
+    .bind(calendar.enabled && calendar.slot.starts >= calendar.automatic_after)
     .execute(db)
     .await?;
     Ok(())

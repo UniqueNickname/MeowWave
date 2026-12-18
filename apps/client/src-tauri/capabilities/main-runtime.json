@@ -13,6 +13,8 @@
     "allow-auth-logout",
     "allow-auth-devices",
     "allow-auth-revoke-device",
+    "allow-recommendation-admin-read",
+    "allow-recommendation-admin-save",
     "allow-storage-admin-overview",
     "allow-storage-admin-source-statistics",
     "allow-storage-admin-policy",

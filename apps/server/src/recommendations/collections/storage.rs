@@ -127,6 +127,7 @@ pub(in crate::recommendations) async fn publish(
     input: (i64, Value),
 ) -> Result<(), AuthFailure> {
     let (catalog_revision, catalog) = input;
+    let (settings_revision, _) = crate::recommendations::settings::read(db).await?;
     for run in runs {
         if revision > 1 && run.state == "stale" {
             // A manual rerun must not replace a successful generation with
@@ -158,6 +159,7 @@ pub(in crate::recommendations) async fn publish(
         let mut evidence = json!({
             "model_spaces": generation::model_spaces(run.items.iter().map(|i| &i.scoring_source)),
             "catalog": &catalog,
+            "settings_revision": settings_revision,
         });
         if let Some(policy) = run.policy {
             evidence["policy"] = policy;

@@ -99,7 +99,12 @@ async fn ensure_runs_with_mode(
                 scheduled,
             )
             .await?);
-    let theme_options = ThemeOptions::configured();
+    let (_, overrides) = crate::recommendations::settings::read(transaction).await?;
+    let mut theme_options = ThemeOptions::configured();
+    if let Some(policy) = overrides {
+        theme_options.count = usize::from(policy.thematic_count);
+        theme_options.size = usize::from(policy.thematic_size);
+    }
     let mut missing_templates = Vec::new();
     let mut published = 0usize;
     if ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {

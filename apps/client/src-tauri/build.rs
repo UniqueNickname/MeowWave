@@ -8,6 +8,8 @@ fn main() {
             "auth_logout",
             "auth_devices",
             "auth_revoke_device",
+            "recommendation_admin_read",
+            "recommendation_admin_save",
             "storage_admin_overview",
             "storage_admin_source_statistics",
             "storage_admin_policy",

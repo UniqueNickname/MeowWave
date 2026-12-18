@@ -127,7 +127,9 @@ pub(crate) async fn prepare_weekly(
             })
             .then_with(|| a.group_id.cmp(&b.group_id))
     });
-    let selected = home_positions(&ranked);
+    let (_, overrides) = crate::recommendations::settings::read(db).await?;
+    let target = overrides.map_or(WEEKLY_TARGET, |policy| usize::from(policy.weekly_home_size));
+    let selected = home_positions(&ranked, target);
     let items = ranked
         .iter()
         .enumerate()
@@ -145,7 +147,7 @@ pub(crate) async fn prepare_weekly(
     }
     let state = match items.len() {
         0 => "stale",
-        len if len < WEEKLY_TARGET => "partial",
+        len if len < target => "partial",
         _ => "ready",
     };
     Ok(Some(PreparedRun {
@@ -156,17 +158,19 @@ pub(crate) async fn prepare_weekly(
         title_vars: None,
         state,
         profile_version: pool.profile_version,
-        policy: Some(serde_json::json!({"freshness_window_days": WEEKLY_WINDOW_DAYS + 1})),
+        policy: Some(
+            serde_json::json!({"freshness_window_days": WEEKLY_WINDOW_DAYS + 1, "home_size": target}),
+        ),
         items,
     }))
 }
 
-fn home_positions(ranked: &[(Release, f64, ScoringSource)]) -> HashMap<usize, i64> {
+fn home_positions(ranked: &[(Release, f64, ScoringSource)], target: usize) -> HashMap<usize, i64> {
     let mut chosen = HashMap::new();
     let mut skipped = Vec::new();
     let mut artists: HashMap<&str, usize> = HashMap::new();
     for (index, (release, _, _)) in ranked.iter().enumerate() {
-        if chosen.len() == WEEKLY_TARGET {
+        if chosen.len() == target {
             break;
         }
         if let Some(artist) = release.lead_artist.as_deref() {
@@ -179,7 +183,7 @@ fn home_positions(ranked: &[(Release, f64, ScoringSource)]) -> HashMap<usize, i6
         }
         chosen.insert(index, chosen.len() as i64);
     }
-    for i in skipped.into_iter().take(WEEKLY_TARGET - chosen.len()) {
+    for i in skipped.into_iter().take(target - chosen.len()) {
         chosen.insert(i, chosen.len() as i64);
     }
     chosen

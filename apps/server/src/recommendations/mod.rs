@@ -23,6 +23,7 @@ mod pipeline;
 mod radio;
 mod responses;
 mod selection;
+pub(crate) mod settings;
 mod slots;
 mod snapshot_retry;
 mod streams;

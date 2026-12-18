@@ -193,3 +193,36 @@ async fn automatic_recording_radio_does_not_remove_off_schedule_artist_stations(
             .unwrap();
     assert!(stations > 0);
 }
+
+#[tokio::test]
+async fn edited_calendar_waits_for_next_window_through_dst() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&directory.path().join("edited-schedule.sqlite"))
+        .await
+        .unwrap();
+    add_user(&db, "alice").await;
+    let changed = at("2026-03-07T10:00:00Z");
+    sqlx::query(
+        "UPDATE recommendation_schedules SET interval_days=1,local_time='02:30',
+                 timezone='America/New_York',automatic_after=? WHERE kind='radio_artist'",
+    )
+    .bind(changed)
+    .execute(&db)
+    .await
+    .unwrap();
+    let occurs = at("2026-03-08T07:30:00Z");
+    let jobs = || {
+        sqlx::query_scalar::<_, String>("SELECT slot FROM jobs WHERE kind='radio_artist'")
+            .fetch_all(&db)
+    };
+    for now in [changed, occurs - 1] {
+        crate::scheduler::recommendations::enqueue(&db, now, changed)
+            .await
+            .unwrap();
+        assert!(jobs().await.unwrap().is_empty());
+    }
+    crate::scheduler::recommendations::enqueue(&db, occurs, changed)
+        .await
+        .unwrap();
+    assert_eq!(jobs().await.unwrap(), ["2026-03-08"]);
+}

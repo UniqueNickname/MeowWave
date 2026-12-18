@@ -17,7 +17,11 @@ pub(crate) async fn prepare_daily(
     now: i64,
 ) -> Result<Option<PreparedRun>, AuthFailure> {
     let cooldown = pipeline::recent_run_ids(transaction, &account.user_id, "daily_mix", 3).await?;
-    let options = MixOptions::configured();
+    let (_, overrides) = crate::recommendations::settings::read(transaction).await?;
+    let options = overrides.map_or_else(MixOptions::configured, |p| MixOptions {
+        size: usize::from(p.daily_size),
+        familiar_pct: usize::from(p.daily_familiar_pct),
+    });
     let related = related_candidates(transaction, pool).await?;
     let mix = select(
         pool,

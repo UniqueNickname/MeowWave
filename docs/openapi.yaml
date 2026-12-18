@@ -2768,6 +2768,45 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/recommendation-settings":
+    get:
+      operationId: readRecommendationSettings
+      summary: "Чтение расписания и политики рекомендаций"
+      security: [{"deviceToken":[]}]
+      responses:
+        "200":
+          description: "Настройки и агрегированное состояние. Только admin."
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/RecommendationSettings"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "503": {"$ref":"#/components/responses/Error503"}
+    put:
+      operationId: saveRecommendationSettings
+      summary: "Сохранение или сброс без постановки пересборки"
+      security: [{"deviceToken":[]}]
+      parameters: [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/RecommendationSettingsChange"}
+      responses:
+        "200":
+          description: "Сохранённая версия"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version: {type: integer, minimum: 1}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "409": {"$ref":"#/components/responses/Error409"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/admin/schedule":
     "get":
       "operationId": "getSchedule"
@@ -4296,6 +4335,102 @@
           "schema":
             "$ref": "#/components/schemas/Error"
   "schemas":
+    RecommendationRule:
+      type: object
+      additionalProperties: false
+      required: [kind, enabled, interval_days, timezone, local_time]
+      properties:
+        kind: {type: string, enum: [prepare, daily_mix, weekly_releases, thematic, acoustic, discovery, forgotten, radio_recording, radio_artist]}
+        enabled: {type: boolean}
+        interval_days: {type: integer, minimum: 1, maximum: 90}
+        timezone: {type: ["string","null"], maxLength: 64}
+        local_time: {type: ["string","null"], pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+    RecommendationGenerationPolicy:
+      type: object
+      additionalProperties: false
+      required: [daily_size, daily_familiar_pct, thematic_size, thematic_count, thematic_familiar_pct, weekly_home_size, acoustic_size, acoustic_count, acoustic_familiar_pct, discovery_size, forgotten_size, radio_size, radio_familiar_pct]
+      properties:
+        daily_size: {type: integer, minimum: 1, maximum: 50}
+        daily_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+        thematic_size: {type: integer, minimum: 1, maximum: 40}
+        thematic_count: {type: integer, minimum: 1, maximum: 6}
+        thematic_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+        weekly_home_size: {type: integer, minimum: 1, maximum: 30}
+        acoustic_size: {type: integer, minimum: 3, maximum: 40}
+        acoustic_count: {type: integer, minimum: 1, maximum: 5}
+        acoustic_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+        discovery_size: {type: integer, minimum: 3, maximum: 40}
+        forgotten_size: {type: integer, minimum: 3, maximum: 40}
+        radio_size: {type: integer, minimum: 1, maximum: 50}
+        radio_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+    RecommendationSettingsConfig:
+      type: object
+      additionalProperties: false
+      required: [rules, dispatch, freshness, generation]
+      properties:
+        rules: {type: array, minItems: 9, maxItems: 9, items: {"$ref": "#/components/schemas/RecommendationRule"}}
+        dispatch:
+          type: object
+          additionalProperties: false
+          required: [max_concurrent, pause_ms]
+          properties:
+            max_concurrent: {type: integer, minimum: 1, maximum: 2}
+            pause_ms: {type: integer, minimum: 0, maximum: 30000}
+        freshness:
+          type: object
+          additionalProperties: false
+          required: [recording, artist]
+          properties:
+            recording: {type: integer, minimum: 1, maximum: 30}
+            artist: {type: integer, minimum: 1, maximum: 30}
+        generation:
+          oneOf: [{"$ref": "#/components/schemas/RecommendationGenerationPolicy"}, {type: "null"}]
+    RecommendationSettingsChange:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, version, config]
+          properties:
+            action: {type: string, enum: [save]}
+            version: {type: integer, minimum: 1}
+            config: {"$ref": "#/components/schemas/RecommendationSettingsConfig"}
+        - type: object
+          additionalProperties: false
+          required: [action, version]
+          properties:
+            action: {type: string, enum: [reset]}
+            version: {type: integer, minimum: 1}
+    RecommendationChannelState:
+      type: string
+      enum: [available, unavailable, not_allowed, not_configured, unknown, not_integrated]
+    RecommendationSettings:
+      type: object
+      required: [version, server_timezone, server_time, config, effective_generation, timing, channels]
+      properties:
+        version: {type: integer, minimum: 1}
+        server_timezone: {type: string}
+        server_time: {type: string}
+        config: {"$ref": "#/components/schemas/RecommendationSettingsConfig"}
+        effective_generation: {"$ref": "#/components/schemas/RecommendationGenerationPolicy"}
+        timing:
+          type: object
+          additionalProperties:
+            type: object
+            required: [next_due, last_success]
+            properties:
+              next_due: {type: ["string","null"], format: date-time}
+              last_success: {type: ["string","null"], format: date-time}
+        channels:
+          type: object
+          required: [catalog, catalog_allowed, local_import_allowed, catalog_signals, embedding_signals, embeat_model]
+          properties:
+            catalog: {"$ref": "#/components/schemas/RecommendationChannelState"}
+            catalog_allowed: {type: boolean}
+            local_import_allowed: {type: boolean}
+            catalog_signals: {"$ref": "#/components/schemas/RecommendationChannelState"}
+            embedding_signals: {"$ref": "#/components/schemas/RecommendationChannelState"}
+            embeat_model: {"$ref": "#/components/schemas/RecommendationChannelState"}
+
     "ReleaseProjection": {"type":"object","required":["release","tracks"],"properties":{"release":{"$ref":"#/components/schemas/Release"},"tracks":{"type":"array","maxItems":500,"items":{"type":"object","required":["disc","position","recording_id","title","number"],"properties":{"disc":{"type":"integer","minimum":1},"position":{"type":"integer","minimum":1},"recording_id":{"type":"string","format":"uuid"},"title":{"type":["string","null"]},"number":{"type":["string","null"]}}}}}}
     "DiscoveryArtist": {"type":"object","required":["id","name","artwork"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_count":{"type":"integer","minimum":0}}}
     "DiscoveryAlbum": {"type":"object","required":["id","title","artist","artwork"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryArtist"},{"type":"null"}]},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_date":{"type":"string"},"release_type":{"type":"string"}}}

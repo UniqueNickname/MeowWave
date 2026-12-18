@@ -151,7 +151,11 @@ pub(crate) async fn prepare_thematic(
         .iter()
         .cloned()
         .partition(|candidate| candidate.familiar);
-    let known_quota = familiar_quota(template.size, THEMATIC_FAMILIAR_PCT);
+    let (_, overrides) = crate::recommendations::settings::read(transaction).await?;
+    let familiar_pct = overrides.map_or(THEMATIC_FAMILIAR_PCT, |p| {
+        usize::from(p.thematic_familiar_pct)
+    });
+    let known_quota = familiar_quota(template.size, familiar_pct);
     let mut known_picked = pipeline::diversify_after(
         known.clone(),
         &scores,
@@ -193,7 +197,7 @@ pub(crate) async fn prepare_thematic(
             &previous,
         ));
     }
-    let selected = interleave(known_picked, fresh_picked, 100 - THEMATIC_FAMILIAR_PCT);
+    let selected = interleave(known_picked, fresh_picked, 100 - familiar_pct);
     let selected_ids: HashSet<&str> = selected
         .iter()
         .map(|candidate| candidate.id.as_str())

@@ -15,6 +15,7 @@ pub(crate) struct Slot {
 
 pub(crate) struct Calendar {
     pub(crate) enabled: bool,
+    pub(crate) automatic_after: i64,
     pub(crate) slot: Slot,
 }
 
@@ -23,6 +24,7 @@ struct Rule {
     enabled: bool,
     interval_days: i32,
     anchor: String,
+    automatic_after: i64,
     timezone: Option<String>,
     local_time: Option<String>,
 }
@@ -37,7 +39,7 @@ pub(crate) async fn mechanism(
             .fetch_one(&mut *db)
             .await?;
     let rule: Rule = sqlx::query_as(
-        "SELECT enabled,interval_days,anchor,timezone,local_time
+        "SELECT enabled,interval_days,anchor,timezone,local_time,automatic_after
          FROM recommendation_schedules WHERE kind=?",
     )
     .bind(kind)
@@ -58,6 +60,7 @@ pub(crate) async fn mechanism(
     let slot = calculate(now, &zone, time, anchor, rule.interval_days).map_err(invalid)?;
     Ok(Calendar {
         enabled: rule.enabled,
+        automatic_after: rule.automatic_after,
         slot,
     })
 }

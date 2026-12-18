@@ -113,8 +113,13 @@ pub(super) async fn refresh(
 ) -> Result<(), AuthFailure> {
     let forgotten_days = configured("MEOWWAVE_FORGOTTEN_MIN_AGE_DAYS", 14, 730, 45);
     let forgotten_plays = configured("MEOWWAVE_FORGOTTEN_MAX_PLAYS", 1, 30, 5);
+    let (_, overrides) = crate::recommendations::settings::read(db).await?;
+    let policy = overrides.unwrap_or_else(crate::recommendations::settings::Generation::defaults);
     let selection = Selection {
-        target: configured("MEOWWAVE_SPECIALIZED_TARGET", 3, 40, 40) as usize,
+        target: usize::from(match kind {
+            Kind::Discovery => policy.discovery_size,
+            Kind::Forgotten => policy.forgotten_size,
+        }),
         limits: Limits {
             artist: configured("MEOWWAVE_SPECIALIZED_MAX_PER_ARTIST", 1, 4, 2) as usize,
             release: 1,
