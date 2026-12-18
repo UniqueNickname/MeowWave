@@ -16,7 +16,6 @@ describe('catalog and playback', () => {
       if (command === 'player_recording') return { ...recording.recording, like: { active: false, pending: false, conflict: false } }
       if (command === 'audio_control') {
         const { action } = args as { action: { kind: string; position_ms?: number } }
-        // A polled snapshot must report the same engine state as the last command.
         if (action.kind === 'play') nativeTrack = { ...nativeTrack, state: 'playing' }
         if (action.kind === 'seek') nativeTrack = { ...nativeTrack, position_ms: action.position_ms ?? nativeTrack.position_ms }
         return nativeTrack
