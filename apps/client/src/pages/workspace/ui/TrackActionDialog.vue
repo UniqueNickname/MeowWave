@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
 import { downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
+import { DownloadFileDetails } from '../../../features/manage-downloads'
 import { checkMusicSource, discoverCatalog, publishExternalRecording } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
@@ -23,7 +24,10 @@ const contributors = ref<TrackDestination[]>()
 const credits = useDiscoveryCredits()
 const discoveryAlbum = ref<TrackDestination>()
 const localDownload = computed(() => {
-  const id = resolved.value?.id ?? props.target.recordingId
+  const requested = props.target.recordingId
+  const exactFile = requested && props.downloadItems.find(item => item.recording_id === requested)
+  if (exactFile) return exactFile
+  const id = resolved.value?.id
   if (id) return props.downloadItems.find(item => item.recording_id === id)
   const value = props.target.track
   if (value?.kind !== 'discovery') return undefined
@@ -41,6 +45,8 @@ const track = computed<PlaybackTrack | undefined>(() => {
   if (props.target.track?.kind === 'catalog' && metadata.value) return { ...props.target.track, recording: metadata.value }
   return props.target.track ?? (metadata.value ? { kind: 'catalog', recording: metadata.value } : undefined)
 })
+const localOnly = computed(() => track.value?.kind === 'catalog' && track.value.localOnly === true)
+const canQueue = computed(() => Boolean(track.value && (!localOnly.value || localDownload.value)))
 const recordingId = computed(() => resolved.value?.id ?? props.target.recordingId ?? (track.value?.kind === 'catalog' ? track.value.recording.id : undefined))
 const artists = computed<TrackDestination[]>(() => {
   if (contributors.value) return contributors.value
@@ -133,7 +139,7 @@ async function openAlbum() {
     return
   }
   const value = track.value
-  if (value?.kind !== 'catalog') return
+  if (value?.kind !== 'catalog' || localOnly.value) return
   if (!value.recording.artists.length || !value.recording.duration_ms) {
     notify.error(t('trackAlbumUnavailable'))
     return
@@ -196,7 +202,7 @@ onMounted(async () => {
   // credits or release placement. Resolve the saved provider ID, never a
   // title-only search, to get the same destinations as the discovery row.
   const id = downloadDiscoveryId(localDownload.value)
-  if (id && value?.kind !== 'discovery') {
+  if (id && !localOnly.value && value?.kind !== 'discovery') {
     const details = await discoverCatalog({ scope: 'recording', id, offset: 0 }).catch(() => undefined)
     if (disposed) return
     const exact = details?.tracks.find(item => item.id === id)
@@ -241,25 +247,25 @@ onUnmounted(() => {
         <button v-for="action in target.queueActions ?? []" :key="action.kind" type="button" role="menuitem" :aria-label="action.label" :disabled="busy || action.disabled" @click="action.run(); close()">
           <component :is="{ open: FolderOpen, up: ChevronUp, down: ChevronDown, remove: X }[action.kind]" :size="20" aria-hidden="true" /> {{ action.label }}
         </button>
-        <button v-if="radioEnabled && (recordingId || track)" type="button" role="menuitem" :disabled="busy" @click="radio">
+        <button v-if="!localOnly && radioEnabled && (recordingId || track)" type="button" role="menuitem" :disabled="busy" @click="radio">
           <Radio :size="20" aria-hidden="true" /> {{ t('recommendationStartRadio') }}
         </button>
-        <button v-if="radioEnabled && recordingId" type="button" role="menuitem" :disabled="busy" @click="$emit('lessLike', recordingId)">
+        <button v-if="!localOnly && radioEnabled && recordingId" type="button" role="menuitem" :disabled="busy" @click="$emit('lessLike', recordingId)">
           <ThumbsDown :size="20" aria-hidden="true" /> {{ t('recommendationLessLike') }}
         </button>
-        <button v-if="track" type="button" role="menuitem" :aria-label="t('trackPlayNext')" :disabled="busy" @click="$emit('queue', track, true)">
+        <button v-if="track && canQueue" type="button" role="menuitem" :aria-label="t('trackPlayNext')" :disabled="busy" @click="$emit('queue', track, true)">
           <ListStart :size="20" aria-hidden="true" /> {{ t('trackPlayNext') }}
         </button>
-        <button v-if="track" type="button" role="menuitem" :aria-label="t('queueAddTrack', { title: target.title })" :disabled="busy" @click="$emit('queue', track, false)">
+        <button v-if="track && canQueue" type="button" role="menuitem" :aria-label="t('queueAddTrack', { title: target.title })" :disabled="busy" @click="$emit('queue', track, false)">
           <ListEnd :size="20" aria-hidden="true" /> {{ t('trackAddQueue') }}
         </button>
         <button v-if="track && playlists.length && (track.kind === 'external' && !resolved || catalogPlaylistAvailable)" type="button" role="menuitem" :aria-label="t('playlistAddTrack', { title: target.title })" :disabled="busy" @click="addToPlaylist">
           <ListPlus :size="20" aria-hidden="true" /> {{ t('trackAddPlaylist') }}
         </button>
-        <button v-if="track && canManualDownload?.(track)" type="button" role="menuitem" :disabled="busy" @click="$emit('manualDownload', track)">
+        <button v-if="!localOnly && track && canManualDownload?.(track)" type="button" role="menuitem" :disabled="busy" @click="$emit('manualDownload', track)">
           <Link2 :size="20" aria-hidden="true" /> {{ t('downloadManualSource') }}
         </button>
-        <button v-if="album || track?.kind === 'catalog'" type="button" role="menuitem" :disabled="busy" @click="openAlbum">
+        <button v-if="album || (!localOnly && track?.kind === 'catalog')" type="button" role="menuitem" :disabled="busy" @click="openAlbum">
           <Disc3 :size="20" aria-hidden="true" /> {{ t('trackGoAlbum') }}
         </button>
         <button v-if="artists.length" type="button" role="menuitem" :aria-expanded="artists.length > 1 ? expanded : undefined" :disabled="busy" @click="openArtists">
@@ -276,6 +282,9 @@ onUnmounted(() => {
         </p>
       </template>
     </div>
+    <div v-if="!choosing && mode === 'actions' && localDownload" :class="$style.file">
+      <DownloadFileDetails :item="localDownload" />
+    </div>
   </UiModal>
 </template>
 
@@ -288,6 +297,10 @@ onUnmounted(() => {
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-md);
   border-block-end: 1px solid var(--color-panel-border);
+}
+
+.file {
+  padding: var(--space-sm) var(--space-md) var(--space-md);
 }
 
 .header strong {

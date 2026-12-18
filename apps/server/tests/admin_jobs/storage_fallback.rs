@@ -267,15 +267,8 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
         .execute(&database)
         .await
         .unwrap();
-    let (status, leased) = call_key(
-        &router,
-        Method::POST,
-        claim,
-        Some(credential),
-        None,
-        Some(&input),
-    )
-    .await;
+    let (status, leased) =
+        super::storage_read::claim_with_fixture_origin(&router, claim, credential, &input).await;
     assert_eq!(status, StatusCode::OK);
     let (status, _) = call_key(
         &router,
@@ -341,6 +334,7 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(first, replay);
+    super::storage_read::assert_fallback_origin(&router, &owner, &recording).await;
     let status: String = sqlx::query_scalar("SELECT status FROM storage_jobs WHERE id=?")
         .bind(leased["job_id"].as_str().unwrap())
         .fetch_one(&database)

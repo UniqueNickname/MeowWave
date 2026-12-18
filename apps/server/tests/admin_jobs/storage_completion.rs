@@ -126,6 +126,16 @@ async fn completion_replay_and_inventory_repair_are_fenced() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(published, replay);
+    let raw: String = sqlx::query_scalar("SELECT provenance FROM audio_assets WHERE sha256=?")
+        .bind(&digest)
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    let metadata: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(metadata["downloaded_via"], "direct");
+    assert_eq!(metadata["origin"]["external_key"], "abcdefghijk");
+    assert_eq!(metadata["origin"]["confidence"], "verified_descriptor");
+
     payload["size_bytes"] = json!(4);
     let (status, _) = call_key(
         &router,
