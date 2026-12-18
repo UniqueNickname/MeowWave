@@ -273,7 +273,7 @@ const filters = [
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
     </UiCollectionActions>
-    <p v-if="likesPending" role="status" :class="$style.feedback">
+    <p v-if="likesPending && view.kind !== 'liked'" role="status" :class="$style.feedback">
       {{ t('likesPending') }}
     </p>
     <LocalCatalogContext

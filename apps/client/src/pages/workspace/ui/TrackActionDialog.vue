@@ -2,7 +2,7 @@
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
-import { ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
+import { Ban, ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Radio, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
@@ -213,7 +213,7 @@ onUnmounted(() => {
           <Radio :size="20" aria-hidden="true" /> {{ t('recommendationOpenRadio') }}
         </button>
         <button v-if="!localOnly && radioEnabled && recordingId" type="button" role="menuitem" :disabled="busy" @click="$emit('lessLike', recordingId)">
-          <ThumbsDown :size="20" aria-hidden="true" /> {{ t('recommendationLessLike') }}
+          <Ban :size="20" aria-hidden="true" /> {{ t('recommendationLessLike') }}
         </button>
         <button v-if="track && canQueue" type="button" role="menuitem" :aria-label="t('trackPlayNext')" :disabled="busy" @click="$emit('queue', track, true)">
           <ListStart :size="20" aria-hidden="true" /> {{ t('trackPlayNext') }}

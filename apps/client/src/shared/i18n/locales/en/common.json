@@ -101,7 +101,7 @@
   "recommendationEmptyRadio": "Stations based on your music will appear here.",
   "recommendationRadioError": "Couldn't load tracks for this station.",
   "recommendationLoadError": "Couldn't complete the action. Try again later.",
-  "recommendationLessLike": "Dislike",
+  "recommendationLessLike": "Recommend this track less often",
   "recommendationLessSaved": "Saved for future recommendations.",
   "recommendationTrackLike": "Like “{title}”",
   "recommendationSavePlaylist": "Save as playlist",

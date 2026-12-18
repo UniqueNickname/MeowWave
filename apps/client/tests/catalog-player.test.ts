@@ -369,7 +369,7 @@ describe('catalog and playback', () => {
     await vi.waitFor(() => expect(mount.querySelector(heart)?.getAttribute('aria-pressed')).toBe('true'))
     mount.querySelector<HTMLButtonElement>(heart)!.click()
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('No liked tracks yet.'))
-    expect(mount.querySelector('main')?.textContent).toContain('Like changes are waiting to sync.')
+    expect(mount.querySelector('main')?.textContent).not.toContain('Like changes are waiting to sync.')
     expect(invoke).toHaveBeenCalledWith('set_liked', expect.objectContaining({ recordingId: recording.recording.id, active: false }))
     expect(invoke).not.toHaveBeenCalledWith('sync_snapshot', expect.anything())
   })

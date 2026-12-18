@@ -52,7 +52,10 @@ onActivated(() => {
   wasDeactivated = false
 })
 const title = computed(() => t(props.view === 'collections' ? 'historyRecentCollections' : 'historyFrequentCollections'))
-const cards = computed(() => props.full ? items.value : items.value.slice(0, 10))
+const visibleItems = computed(() => items.value.filter(item =>
+  item.release || item.artist || item.kind === 'liked' || item.station || item.collection || item.playlist_title))
+const cards = computed(() => props.full ? visibleItems.value : visibleItems.value.slice(0, 10))
+const hasMoreCards = computed(() => visibleItems.value.length > cards.value.length || Boolean(cursor.value && !cached.value))
 const pending = ref(false)
 let generation = 0
 watch([() => props.profile, () => props.view], () => { generation++; pending.value = false })
@@ -128,7 +131,7 @@ async function play(item: ListeningCollection) {
       :title="title"
       v-bind="full ? { count: cards.length } : { previousLabel: t('carouselPrevious'), nextLabel: t('carouselNext') }"
     >
-      <template v-if="!full && cards.length" #header-actions>
+      <template v-if="!full && cards.length && hasMoreCards" #header-actions>
         <UiButton variant="ghost" @click="$emit('showAll', view)">
           {{ t('recommendationShowAll') }}
         </UiButton>

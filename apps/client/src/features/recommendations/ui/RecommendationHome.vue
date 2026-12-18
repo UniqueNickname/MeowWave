@@ -10,9 +10,10 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { collectionListeningContext, isNativeApp } from '../../../shared/platform'
 import { UiButton, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
-import { interleaveRadioStations } from '../model/homeStations'
+import { distinctRadioStations, interleaveRadioStations } from '../model/homeStations'
 import { recommendationTracks } from '../model/tracks'
-import { useRecommendationHome } from '../model/useRecommendationHome'
+import { useRecommendationHome, weeklyHomeLimit } from '../model/useRecommendationHome'
+import { weeklyReleaseCards } from '../model/weeklyReleaseCards'
 import CollectionHistoryShelf from './CollectionHistoryShelf.vue'
 import DailyMixCard from './DailyMixCard.vue'
 import RadioStationCard from './RadioStationCard.vue'
@@ -38,7 +39,6 @@ const emit = defineEmits<{
   playlist: [playlist: Playlist]
   history: [view: ListeningCollectionView]
   collection: [collection: RecommendationCollection]
-  allThemes: []
   allRadio: []
   wave: []
   open: [destination: CatalogView]
@@ -50,14 +50,15 @@ const native = isNativeApp()
 const foreground = ref(true)
 onActivated(() => { foreground.value = true })
 onDeactivated(() => { foreground.value = false })
-const { daily, weekly, mix, releases, stations, thematic, acoustic, discovery, forgotten, stationsCached, loading } = useRecommendationHome(
+const { daily, weekly, mix, releases, stations, thematic, acoustic, discovery, forgotten, stationsCached, weeklyHasMore, stationsHaveNextPage, loading } = useRecommendationHome(
   () => props.visible && native ? props.profile : undefined,
   () => foreground.value && !props.offline,
 )
 const homeStations = computed(() => interleaveRadioStations(stations.value))
 const radioAvailable = computed(() => props.sourcePlayback && !props.offline && !stationsCached.value)
 const recordings = computed(() => recommendationTracks(mix.value).flatMap(track => track.kind === 'catalog' ? [track.recording] : []))
-const weeklyReleases = computed(() => releases.value.flatMap(item => item.release ? [item.release] : []).slice(0, 10))
+const weeklyReleases = computed(() => weeklyReleaseCards(releases.value).slice(0, weeklyHomeLimit))
+const radioHasMore = computed(() => distinctRadioStations(stations.value).length > homeStations.value.length || stationsHaveNextPage.value)
 function playTheme(theme: ThematicCollection) {
   const tracks = recommendationTracks(theme.items).filter(track => track.kind === 'catalog'
     && (!(props.offline) || props.downloaded.has(track.recording.id)))
@@ -101,7 +102,7 @@ function canPlayTheme(theme: ThematicCollection) {
       <slot name="library" />
       <UiMediaSlider v-if="loading || weekly || weeklyReleases.length" :class="$style.shelf" :title="t('recommendationWeekly')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <template #header-actions>
-          <UiButton v-if="weekly" variant="ghost" @click="$emit('collection', weekly)">
+          <UiButton v-if="weekly && weeklyHasMore" variant="ghost" @click="$emit('collection', weekly)">
             {{ t('recommendationShowAll') }}
           </UiButton>
         </template>
@@ -113,7 +114,7 @@ function canPlayTheme(theme: ThematicCollection) {
       </UiMediaSlider>
       <UiMediaSlider v-if="loading || homeStations.length" :class="$style.shelf" :title="t('recommendationStations')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <template #header-actions>
-          <UiButton v-if="homeStations.length" variant="ghost" @click="$emit('allRadio')">
+          <UiButton v-if="homeStations.length && radioHasMore" variant="ghost" @click="$emit('allRadio')">
             {{ t('recommendationShowAll') }}
           </UiButton>
         </template>
@@ -138,11 +139,6 @@ function canPlayTheme(theme: ThematicCollection) {
         <ThematicCard v-for="entry in [...discovery, ...forgotten]" :key="entry.collection.kind" :theme="entry" :playable="canPlayTheme(entry)" @open="$emit('collection', entry.collection)" @play="playTheme(entry)" />
       </UiMediaSlider>
       <UiMediaSlider v-if="thematic.length" :class="$style.shelf" :title="t('recommendationThematic')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
-        <template #header-actions>
-          <UiButton variant="ghost" @click="$emit('allThemes')">
-            {{ t('recommendationShowAll') }}
-          </UiButton>
-        </template>
         <ThematicCard v-for="theme in thematic" :key="theme.collection.id" :theme="theme" :playable="canPlayTheme(theme)" @open="$emit('collection', theme.collection)" @play="playTheme(theme)" />
       </UiMediaSlider>
     </template>

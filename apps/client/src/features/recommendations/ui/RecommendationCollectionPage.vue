@@ -17,6 +17,7 @@ import { mixArtists, mixCounts } from '../model/dailyMixSummary'
 import { thematicArtwork } from '../model/thematicArtwork'
 import { collectionArtworkKey, specializedTitleKey, thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
+import { weeklyReleaseCards } from '../model/weeklyReleaseCards'
 import DailyMixCollage from './DailyMixCollage.vue'
 import RecommendationCollage from './RecommendationCollage.vue'
 import RecommendationMix from './RecommendationMix.vue'
@@ -77,14 +78,7 @@ const heading = computed(() => {
   })
 })
 const recordings = computed(() => recommendationTracks(snapshot.value?.items ?? []).flatMap(track => track.kind === 'catalog' ? [track.recording] : []))
-const releases = computed(() => {
-  const seen = new Set<string>()
-  return (snapshot.value?.items ?? []).flatMap(({ release }) => {
-    if (!release || seen.has(release.id)) return []
-    seen.add(release.id)
-    return [release]
-  })
-})
+const releases = computed(() => weeklyReleaseCards(snapshot.value?.items ?? []))
 props.prioritizeDownloads?.(() => props.sourcePlayback ? recordings.value.map(track => track.id) : [])
 const playable = computed(() => recordings.value.filter(track => !cached.value || props.downloaded.has(track.id)))
 const downloadedCount = computed(() => recordings.value.filter(track => props.downloaded.has(track.id)).length)

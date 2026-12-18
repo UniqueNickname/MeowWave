@@ -4,6 +4,9 @@ import { ref, watch } from 'vue'
 import { readRecommendationCollections, readRecommendationItems, readRecommendationStations } from '../../../shared/platform/recommendations'
 import { readCollectionSnapshot } from './collectionSnapshot'
 import { acousticMixNumber, latestThematicCollections } from './thematicCollections'
+import { hasMoreWeeklyReleases, weeklyReleaseCards } from './weeklyReleaseCards'
+
+export const weeklyHomeLimit = 10
 
 export function useRecommendationHome(
   scope: () => string | undefined,
@@ -13,6 +16,8 @@ export function useRecommendationHome(
   const weekly = ref<RecommendationCollection>()
   const mix = ref<RecommendationItem[]>([])
   const releases = ref<RecommendationItem[]>([])
+  const weeklyHasMore = ref(false)
+  const stationsHaveNextPage = ref(false)
   const stations = ref<RecommendationStation[]>([])
   const acoustic = ref<ThematicCollection[]>([])
   const discovery = ref<ThematicCollection[]>([])
@@ -33,6 +38,8 @@ export function useRecommendationHome(
     weekly.value = undefined
     mix.value = []
     releases.value = []
+    weeklyHasMore.value = false
+    stationsHaveNextPage.value = false
     stations.value = []
     thematic.value = []
     acoustic.value = []
@@ -63,8 +70,18 @@ export function useRecommendationHome(
       } else {
         const page = await readRecommendationItems(current.id, true, undefined, cacheOnly)
         if (!active) return
+        const previewCount = Math.min(weeklyHomeLimit, weeklyReleaseCards(page.items).length)
+        if (weekly.value?.id !== current.id || Math.min(weeklyHomeLimit, weeklyReleaseCards(releases.value).length) !== previewCount) {
+          weeklyHasMore.value = false
+        }
         weekly.value = current
         releases.value = page.items
+        if (!previewCount) return
+
+        const more = await hasMoreWeeklyReleases(previewCount,
+          cursor => readRecommendationItems(current.id, false, cursor, cacheOnly), () => active)
+          .catch(() => undefined)
+        if (active && more !== undefined) weeklyHasMore.value = more
       }
     }
 
@@ -94,10 +111,11 @@ export function useRecommendationHome(
     }
 
     async function radio(cacheOnly = false) {
-      const { items, cached } = await readRecommendationStations(undefined, cacheOnly)
+      const { items, cached, next_cursor: cursor } = await readRecommendationStations(undefined, cacheOnly)
       if (!active) return
       stations.value = items
       stationsCached.value = cached === true
+      stationsHaveNextPage.value = Boolean(cursor && !cached && !cacheOnly)
     }
     const prime = async (load: (cacheOnly?: boolean) => Promise<void>) => {
       await load(true).catch(() => undefined)
@@ -128,5 +146,5 @@ export function useRecommendationHome(
     }, 30_000)
   }, { immediate: true })
 
-  return { daily, weekly, mix, releases, stations, thematic, acoustic, discovery, forgotten, stationsCached, mixCached, loading }
+  return { daily, weekly, mix, releases, stations, thematic, acoustic, discovery, forgotten, stationsCached, mixCached, weeklyHasMore, stationsHaveNextPage, loading }
 }
