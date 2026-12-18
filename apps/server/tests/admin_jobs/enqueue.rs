@@ -232,3 +232,70 @@ async fn enqueue_replay_and_validation() {
         );
     }
 }
+
+#[tokio::test]
+async fn administrator_rerun_targets_next_immutable_revision_idempotently() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let token = owner_token(&router).await;
+    let listener = create_user(&router, &token, "Повторное создание").await;
+    let request = json!({ "kind":"daily_mix", "user_id": listener });
+    let (_, job) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/jobs",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(&request),
+    )
+    .await;
+    let id = job["id"].as_str().unwrap();
+    let slot = job["slot"].as_str().unwrap();
+    let compact = Uuid::parse_str(id).unwrap().simple().to_string();
+    sqlx::query(
+        "INSERT INTO recommendation_runs(id,user_id,kind,slot,state,config_version,published_at)
+         VALUES ('original',?,'daily_mix',?,'ready','old',1)",
+    )
+    .bind(&listener)
+    .bind(slot)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE jobs SET id=?,status='succeeded',fence=7 WHERE id=?")
+        .bind(&compact)
+        .bind(id)
+        .execute(&database)
+        .await
+        .unwrap();
+    let key = Uuid::new_v4();
+    let path = format!("/v1/admin/jobs/{compact}/retry");
+    let first = call_key(&router, Method::POST, &path, Some(&token), Some(key), None).await;
+    let replay = call_key(
+        &router,
+        Method::POST,
+        &format!("/v1/admin/jobs/{id}/retry"),
+        Some(&token),
+        Some(key),
+        None,
+    )
+    .await;
+    assert_eq!(first.0, StatusCode::ACCEPTED);
+    assert_eq!(first, replay);
+    assert_eq!(
+        sqlx::query_as::<_, (i64, i64)>("SELECT generation_revision, fence FROM jobs WHERE id=?")
+            .bind(&compact)
+            .fetch_one(&database)
+            .await
+            .unwrap(),
+        (2, 8)
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM recommendation_runs WHERE id='original'"
+        )
+        .fetch_one(&database)
+        .await
+        .unwrap(),
+        1
+    );
+}

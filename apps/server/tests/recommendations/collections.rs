@@ -289,3 +289,51 @@ async fn weekly_releases_use_the_first_confirmed_day_and_canonical_group() {
             .1
     );
 }
+
+#[tokio::test]
+async fn collection_list_uses_latest_but_preserves_original_direct_snapshot() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let daily = kind_of(
+        &collections(&router, &token, "?kind=daily_mix").await,
+        "daily_mix",
+    );
+    let original_id = daily["id"].as_str().unwrap();
+    let original = all_items(&router, &token, original_id, 50).await;
+    assert!(!original.is_empty());
+    let newer = Uuid::new_v4().to_string();
+    let hidden = Uuid::new_v4().to_string();
+    for (id, kind, revision) in [(&newer, "daily_mix", 2), (&hidden, "radio_seeds", 1)] {
+        sqlx::query(
+            "INSERT INTO recommendation_runs
+             (id,user_id,kind,slot,config_version,state,published_at,generation_revision)
+             VALUES (?,?,?,?,'recommendations-v5','ready',unixepoch()*1000,?)",
+        )
+        .bind(id)
+        .bind(&owner)
+        .bind(kind)
+        .bind(daily["slot"].as_str().unwrap())
+        .bind(revision)
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+    let latest = collections(&router, &token, "?kind=daily_mix").await;
+    assert_eq!(latest["items"].as_array().unwrap().len(), 1);
+    assert_eq!(latest["items"][0]["id"], newer);
+    assert_eq!(all_items(&router, &token, original_id, 50).await, original);
+    let (status, _) = call(
+        &router,
+        Method::GET,
+        &format!("/v1/me/recommendations/collections/{hidden}/items"),
+        Some(&token),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

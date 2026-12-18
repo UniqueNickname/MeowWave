@@ -136,7 +136,7 @@ pub(super) async fn claim(
                    AND status = 'running' AND lease_until > ?1) < ?3
            ORDER BY next_attempt_at, id LIMIT 1
          )
-         RETURNING id, kind, scope, slot, fence, attempt",
+         RETURNING id, kind, scope, slot, fence, attempt, generation_revision",
     )
     .bind(now)
     .bind(now + 90_000)

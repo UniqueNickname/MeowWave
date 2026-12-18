@@ -54,6 +54,15 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         return transaction.commit().await;
     }
 
+    let active: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND status='active')")
+            .bind(&job.scope)
+            .fetch_one(&mut *transaction)
+            .await?;
+    if !active {
+        queue::supersede(&mut transaction, job).await?;
+        return transaction.commit().await;
+    }
     let slots = current_slots(&mut transaction, now).await?;
     if job.kind == "radio_seeds" {
         // Семена радио живут дневным слотом, как daily_mix: пропущенный слот
@@ -62,15 +71,16 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
             queue::supersede(&mut transaction, job).await?;
             return transaction.commit().await;
         }
-        crate::recommendations::refresh_radio_seeds(&mut transaction, &job.scope, now)
-            .await
-            .map_err(|_| sqlx::Error::Protocol("Radio seeds refresh failed".into()))?;
-        let completed_at = clock()?;
-        if !queue::owns_lease(&mut transaction, job, completed_at).await? {
-            return transaction.rollback().await;
-        }
-        queue::complete(&mut transaction, job, completed_at).await?;
-        return transaction.commit().await;
+        crate::recommendations::refresh_scheduled_radio_seeds(
+            &mut transaction,
+            &job.scope,
+            &job.slot,
+            job.generation_revision,
+            now,
+        )
+        .await
+        .map_err(|_| sqlx::Error::Protocol("Radio seeds refresh failed".into()))?;
+        return complete_current(transaction, database, job).await;
     }
 
     let kind: CollectionKind = job
@@ -93,12 +103,42 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         device_id: Uuid::nil().to_string(),
         role: "user".to_owned(),
     };
-    crate::recommendations::ensure_scheduled_runs(&mut transaction, &account, kind, now)
-        .await
-        .map_err(|_| sqlx::Error::Protocol("Snapshot publish failed".into()))?;
+    crate::recommendations::ensure_scheduled_runs(
+        &mut transaction,
+        &account,
+        kind,
+        now,
+        job.generation_revision,
+    )
+    .await
+    .map_err(|_| sqlx::Error::Protocol("Snapshot publish failed".into()))?;
+    complete_current(transaction, database, job).await
+}
+
+async fn complete_current(
+    mut transaction: sqlx::Transaction<'_, sqlx::Sqlite>,
+    database: &SqlitePool,
+    job: &Claimed,
+) -> Result<(), sqlx::Error> {
     let completed_at = clock()?;
     if !queue::owns_lease(&mut transaction, job, completed_at).await? {
         return transaction.rollback().await;
+    }
+    let slots = current_slots(&mut transaction, completed_at).await?;
+    let slot = match job.kind.as_str() {
+        "weekly_releases" => slots.weekly,
+        "thematic" => slots.thematic,
+        _ => slots.daily,
+    };
+    if job.slot != slot {
+        // Roll back prepared publication, then mark only the same live job
+        // superseded. An administrator may already have replaced its fence.
+        transaction.rollback().await?;
+        let mut close = database.begin_with("BEGIN IMMEDIATE").await?;
+        if queue::owns_lease(&mut close, job, clock()?).await? {
+            queue::supersede(&mut close, job).await?;
+        }
+        return close.commit().await;
     }
     queue::complete(&mut transaction, job, completed_at).await?;
     transaction.commit().await

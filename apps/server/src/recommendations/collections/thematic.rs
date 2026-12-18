@@ -1,5 +1,5 @@
 use crate::auth::{ActiveAccount, AuthFailure};
-use crate::recommendations::collections::storage::{insert_run, RunItem};
+use crate::recommendations::collections::storage::{PreparedRun, RunItem};
 use crate::recommendations::config::{
     PER_ARTIST, PER_RELEASE, PER_WORK, THEMATIC_FAMILIAR_PCT, THEMATIC_MAX_OVERLAP,
     THEMATIC_OVERLAP_FACTOR, THEMATIC_PENALTY_DAYS, THEMATIC_PENALTY_FACTOR,
@@ -11,14 +11,15 @@ use serde_json::json;
 use sqlx::SqliteConnection;
 use std::collections::{HashMap, HashSet};
 
-pub(crate) async fn publish_thematic(
+pub(crate) async fn prepare_thematic(
     transaction: &mut SqliteConnection,
     account: &ActiveAccount,
     pool: &pipeline::Pool,
     slot: &str,
     now: i64,
     template: &pipeline::Template,
-) -> Result<bool, AuthFailure> {
+    published: &HashMap<String, HashSet<String>>,
+) -> Result<Option<PreparedRun>, AuthFailure> {
     let matching: Vec<Candidate> = pool
         .candidates
         .iter()
@@ -26,7 +27,7 @@ pub(crate) async fn publish_thematic(
         .cloned()
         .collect();
     if matching.len() < template.min_candidates {
-        return Ok(false);
+        return Ok(None);
     }
     // Only earlier snapshots of this theme receive the weekly penalty.
     // Other themes in the current slot are a separate diversity signal.
@@ -46,7 +47,6 @@ pub(crate) async fn publish_thematic(
     .await?
     .into_iter()
     .collect();
-    let published = current_themes(transaction, &account.user_id, slot).await?;
     let reused: HashSet<&str> = published.values().flatten().map(String::as_str).collect();
     let mut scores = score_map(
         pool,
@@ -120,8 +120,8 @@ pub(crate) async fn publish_thematic(
         .iter()
         .map(|candidate| candidate.id.as_str())
         .collect();
-    if selected.len() < template.min_candidates || too_similar(&selected_ids, &published) {
-        return Ok(false);
+    if selected.len() < template.min_candidates || too_similar(&selected_ids, published) {
+        return Ok(None);
     }
     let state = if selected.len() >= template.size {
         "ready"
@@ -135,29 +135,24 @@ pub(crate) async fn publish_thematic(
         "new_count": selected.iter().filter(|candidate| !candidate.familiar).count(),
         "decade": template.predicate.decade.map(|decade| decade.to_string()).unwrap_or_default(),
     });
-    insert_run(
-        transaction,
-        account,
-        pool,
-        "thematic",
-        slot,
-        Some(&template.id),
-        Some(title_vars),
+    Ok(Some(PreparedRun {
+        kind: "thematic",
+        slot: slot.into(),
+        template_id: Some(template.id.clone()),
+        title_vars: Some(title_vars),
         state,
-        &selected.iter().map(RunItem::from).collect::<Vec<_>>(),
-        now,
-    )
-    .await?;
-    Ok(true)
+        profile_version: pool.profile_version,
+        items: selected.iter().map(RunItem::from).collect(),
+    }))
 }
 
-async fn current_themes(
+pub(super) async fn current_themes(
     transaction: &mut SqliteConnection,
     owner: &str,
     slot: &str,
 ) -> Result<HashMap<String, HashSet<String>>, AuthFailure> {
     let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT r.id, i.recording_id FROM recommendation_runs r
+        "SELECT r.id, i.recording_id FROM recommendation_current_runs r
          JOIN recommendation_run_items i ON i.run_id = r.id
          WHERE r.user_id = ? AND r.kind = 'thematic' AND r.slot = ?
            AND r.state IN ('ready', 'partial')",

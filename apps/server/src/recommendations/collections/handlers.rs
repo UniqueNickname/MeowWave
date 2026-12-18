@@ -87,7 +87,7 @@ async fn collections_attempt(
                 }
                 let previous: bool = sqlx::query_scalar(
                     "SELECT EXISTS(SELECT 1 FROM recommendation_runs
-                     WHERE user_id = ?1 AND (?2 IS NULL OR kind = ?2)
+                     WHERE user_id = ?1 AND kind <> 'radio_seeds' AND (?2 IS NULL OR kind = ?2)
                        AND state IN ('ready', 'partial'))",
                 )
                 .bind(&account.user_id)
@@ -107,8 +107,8 @@ async fn collections_attempt(
     let kind = kind.map(CollectionKind::as_str);
     let mut rows: Vec<CollectionRow> = sqlx::query_as(
         "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
-             FROM recommendation_runs
-             WHERE user_id = ? AND (kind = ? OR ? IS NULL) AND (published_at, id) < (?, ?)
+             FROM recommendation_current_runs
+             WHERE user_id = ? AND kind <> 'radio_seeds' AND (kind = ? OR ? IS NULL) AND (published_at, id) < (?, ?)
              ORDER BY published_at DESC, id DESC LIMIT ?",
     )
     .bind(&account.user_id)
@@ -159,7 +159,7 @@ pub(crate) async fn read_collection_metadata(
 ) -> Result<Option<Value>, AuthFailure> {
     let row: Option<CollectionRow> = sqlx::query_as(
         "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
-         FROM recommendation_runs WHERE id = ? AND user_id = ?",
+         FROM recommendation_runs WHERE id = ? AND user_id = ? AND kind <> 'radio_seeds'",
     )
     .bind(id)
     .bind(owner)
@@ -187,7 +187,7 @@ pub(crate) async fn list_collection_items(
     let account = require_active(&mut *transaction, &headers).await?;
     let row: CollectionRow = sqlx::query_as(
         "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
-         FROM recommendation_runs WHERE id = ? AND user_id = ?",
+         FROM recommendation_runs WHERE id = ? AND user_id = ? AND kind <> 'radio_seeds'",
     )
     .bind(&collection_id)
     .bind(&account.user_id)
@@ -196,7 +196,7 @@ pub(crate) async fn list_collection_items(
     .ok_or(AuthFailure::RecommendationNotFound)?;
     let release_revision: Option<i64> = sqlx::query_scalar(
         "SELECT CASE WHEN kind = 'daily_mix' THEN published_at ELSE release_catalog_revision END
-         FROM recommendation_runs WHERE id = ?",
+         FROM recommendation_runs WHERE id = ? AND kind <> 'radio_seeds'",
     )
     .bind(&collection_id)
     .fetch_one(&mut *transaction)

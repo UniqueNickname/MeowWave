@@ -15,6 +15,7 @@ use sqlx::SqlitePool;
 
 mod collections;
 mod config;
+mod generation;
 mod issuances;
 mod models;
 mod pagination;
@@ -36,7 +37,9 @@ use streams::{next_batch, start_stream};
 pub(crate) use collections::ensure_runs;
 pub(crate) use collections::{ensure_scheduled_runs, read_collection_metadata};
 pub(crate) use models::CollectionKind;
+#[cfg(test)]
 pub(crate) use radio::refresh_radio_seeds;
+pub(crate) use radio::refresh_scheduled_radio_seeds;
 pub(crate) use slots::current_slots;
 
 struct Recommendations {

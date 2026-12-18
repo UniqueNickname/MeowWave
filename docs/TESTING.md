@@ -240,3 +240,7 @@ Rust-фикстуры из синтетической схемы проверя�
 ### Аудит акустических характеристик
 
 `python3 -B -m unittest discover -s scripts/recommendations -v` проверяет распознавание закреплённого манифеста, отказ на несовпадении версии или хеша, ограниченный read-only разбор и явное unknown. `cargo test --locked -p meowwave-native-music --features catalog-snapshot catalog_snapshot::signals` проверяет SQLite-проекцию всех 12 полей, единицы, пропуски, доверенную связь и изоляцию поколений. Это синтетические проверки контракта, а не приёмка новых классификаторов. Штатный Windows smoke проверяет существующую модель по [аудиту](EMBEDDINGS.md#что-реально-умеет-установленный-формат-recommendations-05), не качая Embeat.
+
+### Генерации рекомендаций
+
+`cargo test --locked -p meowwave-server --lib generations` проверяет проигрыш устаревшего fence, откат после ошибки вставки элемента и повтор неизменной цели после перезапуска; отдельно тестируются миграция со старыми коллекциями и receipt, а также смена селектора между двумя локальными синтетическими snapshot. `cargo test --locked -p meowwave-server --test recommendations --test admin_jobs` проверяет прежние очереди, видимость и ручной retry по обоим форматам UUID, включая повтор того же Idempotency-Key.

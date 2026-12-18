@@ -1,15 +1,15 @@
 use super::queue::{radio_batch, RadioBatch};
 use crate::auth::AuthFailure;
+use crate::recommendations::collections::storage::RunItem;
 use crate::recommendations::config::RADIO_START;
-use crate::recommendations::issuances::record_issuances;
 use crate::recommendations::models::SeedKind;
 use sqlx::SqliteConnection;
 use std::collections::HashSet;
 
 pub(super) struct PreparedCarousel {
-    seed_kind: String,
-    seed_id: String,
-    items: Vec<String>,
+    pub(super) seed_kind: String,
+    pub(super) seed_id: String,
+    pub(super) items: Vec<RunItem>,
 }
 
 /// Select carousel items before any station writes, within the same deferred snapshot.
@@ -18,6 +18,7 @@ pub(super) async fn prepare_daily_carousels(
     user: &str,
     wanted: &HashSet<(String, String)>,
     now: i64,
+    rerun: bool,
 ) -> Result<Vec<PreparedCarousel>, AuthFailure> {
     let start = crate::recommendations::current_slots(db, now)
         .await?
@@ -37,7 +38,7 @@ pub(super) async fn prepare_daily_carousels(
         .fetch_optional(&mut *db)
         .await?;
         if station.is_some_and(|(source, updated)| {
-            source != "daily" || updated.is_some_and(|at| at >= start)
+            source != "daily" || (!rerun && updated.is_some_and(|at| at >= start))
         }) {
             continue;
         }
@@ -55,8 +56,8 @@ pub(super) async fn prepare_daily_carousels(
             },
         )
         .await?
-        .into_iter()
-        .map(|track| track.id)
+        .iter()
+        .map(RunItem::from)
         .collect();
         prepared.push(PreparedCarousel {
             seed_kind: seed_kind.clone(),
@@ -79,6 +80,9 @@ pub(super) async fn publish_daily_carousels(
         items,
     } in prepared
     {
+        if items.is_empty() {
+            continue;
+        }
         let station_id: String = sqlx::query_scalar(
             "SELECT id FROM radio_stations WHERE user_id=? AND seed_kind=? AND seed_id=? AND source='daily'",
         )
@@ -97,7 +101,7 @@ pub(super) async fn publish_daily_carousels(
             )
             .bind(&station_id)
             .bind(i64::try_from(position).map_err(|_| AuthFailure::Unavailable)?)
-            .bind(item)
+            .bind(&item.recording_id)
             .execute(&mut *db)
             .await?;
         }
@@ -106,8 +110,6 @@ pub(super) async fn publish_daily_carousels(
             .bind(&station_id)
             .execute(&mut *db)
             .await?;
-        let issued = items.iter().map(String::as_str).collect::<Vec<_>>();
-        record_issuances(db, user, "radio", &issued, now).await?;
     }
     Ok(())
 }

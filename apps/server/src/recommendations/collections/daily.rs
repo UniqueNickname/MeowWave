@@ -1,5 +1,5 @@
 use crate::auth::{ActiveAccount, AuthFailure};
-use crate::recommendations::collections::storage::{insert_run, RunItem};
+use crate::recommendations::collections::storage::{PreparedRun, RunItem};
 use crate::recommendations::config::{
     DAILY_FAMILIAR, DAILY_FAMILIAR_PCT, DAILY_FRESH, DAILY_PER_ARTIST, DAILY_PER_RELEASE,
     PER_ARTIST_RELAX, PER_WORK,
@@ -10,13 +10,13 @@ use crate::recommendations::Candidate;
 use sqlx::SqliteConnection;
 use std::collections::{HashMap, HashSet};
 
-pub(crate) async fn publish_daily(
+pub(crate) async fn prepare_daily(
     transaction: &mut SqliteConnection,
     account: &ActiveAccount,
     pool: &Pool,
     slot: &str,
     now: i64,
-) -> Result<(), AuthFailure> {
+) -> Result<Option<PreparedRun>, AuthFailure> {
     let cooldown = pipeline::recent_run_ids(transaction, &account.user_id, "daily_mix", 3).await?;
     let scores = score_map(
         pool,
@@ -36,7 +36,7 @@ pub(crate) async fn publish_daily(
     .await?;
     let has_discovery = mix.iter().any(|c| !c.familiar && !c.downloaded);
     if has_previous && (mix.is_empty() || (mix.len() < pipeline::DAILY_MINIMUM && !has_discovery)) {
-        return Ok(());
+        return Ok(None);
     }
     let state = match mix.len() {
         DAILY_TARGET => "ready",
@@ -48,19 +48,15 @@ pub(crate) async fn publish_daily(
         "familiar_count": familiar_count,
         "new_count": mix.len() - familiar_count,
     });
-    insert_run(
-        transaction,
-        account,
-        pool,
-        "daily_mix",
-        slot,
-        None,
-        Some(title_vars),
+    Ok(Some(PreparedRun {
+        kind: "daily_mix",
+        slot: slot.into(),
+        template_id: None,
+        title_vars: Some(title_vars),
         state,
-        &mix.iter().map(RunItem::from).collect::<Vec<_>>(),
-        now,
-    )
-    .await
+        profile_version: pool.profile_version,
+        items: mix.iter().map(RunItem::from).collect(),
+    }))
 }
 
 fn select(

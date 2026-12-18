@@ -124,7 +124,7 @@ async fn start_attempt(
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seen = HashSet::new();
-    let (station_id, items, wanted, kind) = match seed {
+    let (station_seed, items, wanted, kind) = match seed {
         Some((seed_kind, seed_id)) => {
             let seed_id = match seed_kind {
                 SeedKind::Artist => seed_id,
@@ -148,15 +148,24 @@ async fn start_attempt(
                 },
             )
             .await?;
-            // The station upsert is the first write, after acoustic retrieval.
-            let station_id =
-                open_station(&mut transaction, &account, seed_kind, &seed_id, now).await?;
-            (Some(station_id), items, RADIO_START, "radio")
+            (Some((seed_kind, seed_id)), items, RADIO_START, "radio")
         }
         None => {
             let items = wave_batch(&mut transaction, &account, WAVE_INITIAL, &seen, now).await?;
             (None, items, WAVE_INITIAL, "wave")
         }
+    };
+    let evidence = crate::recommendations::generation::stream_evidence(
+        &mut transaction,
+        &account.user_id,
+        &items,
+    )
+    .await?;
+    // The station upsert is still the first write, after all retrieval.
+    let station_id = if let Some((seed_kind, seed_id)) = station_seed {
+        Some(open_station(&mut transaction, &account, seed_kind, &seed_id, now).await?)
+    } else {
+        None
     };
     record_issuances(
         &mut transaction,
@@ -232,6 +241,7 @@ async fn start_attempt(
         &stream_id,
         1,
         &body,
+        &evidence,
         now,
     )
     .await?;

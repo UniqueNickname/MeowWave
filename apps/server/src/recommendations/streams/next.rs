@@ -122,6 +122,12 @@ async fn next_attempt(
     } else {
         wave_batch(&mut transaction, &account, wanted, &issued, now).await?
     };
+    let evidence = crate::recommendations::generation::stream_evidence(
+        &mut transaction,
+        &account.user_id,
+        &items,
+    )
+    .await?;
     record_issuances(
         &mut transaction,
         &account.user_id,
@@ -174,6 +180,7 @@ async fn next_attempt(
         stream_id,
         revision,
         &body,
+        &evidence,
         now,
     )
     .await?;
