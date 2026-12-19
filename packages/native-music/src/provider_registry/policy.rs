@@ -116,6 +116,13 @@ pub struct DeviceSourcePolicies {
 }
 
 impl DeviceSourcePolicies {
+    pub fn intersect(&self, snapshot: &SourceSnapshot) -> Self {
+        Self {
+            playback: self.playback.intersect(snapshot, SourceOperation::Playback),
+            download: self.download.intersect(snapshot, SourceOperation::Download),
+        }
+    }
+
     pub fn unavailable() -> Self {
         Self {
             playback: ProviderPolicy::unavailable(),

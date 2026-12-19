@@ -132,6 +132,28 @@ impl SearchPlan {
         self
     }
 
+    /// Select the next query with the policy at dispatch, not the policy
+    /// that was available before earlier candidate attempts or metadata reads.
+    pub fn next_permitted_query(
+        &self,
+        policy: &ProviderPolicy,
+        attempted: &mut HashSet<usize>,
+    ) -> Option<(MusicSearchProvider, String)> {
+        if !self.valid_target() {
+            return None;
+        }
+        let (index, query) = self
+            .queries
+            .iter()
+            .enumerate()
+            .filter(|(index, (provider, _))| {
+                !attempted.contains(index) && policy.search_enabled(provider.source())
+            })
+            .min_by_key(|(index, (provider, _))| (policy.priority(provider.source()), *index))?;
+        attempted.insert(index);
+        Some(query.clone())
+    }
+
     pub(super) fn valid_target(&self) -> bool {
         (1..=1_200_000).contains(&self.duration_ms)
             && !search_query(&self.identities[0].0, &self.identities[0].1)
@@ -292,6 +314,36 @@ mod tests {
         );
         assert_eq!(plan.queries().len(), 5);
         assert_eq!(plan.titles().len(), 7);
+    }
+
+    #[test]
+    fn in_flight_plan_respects_revocation_and_new_order_without_repeating_a_query() {
+        let plan = plan(SearchPolicy::Download);
+        let youtube_first: ProviderPolicy =
+            serde_json::from_str(r#"{"youtube":{"priority":0},"soundcloud":{"priority":1}}"#)
+                .unwrap();
+        let soundcloud_only: ProviderPolicy =
+            serde_json::from_str(r#"{"youtube":{"enabled":false}}"#).unwrap();
+        let mut attempted = HashSet::new();
+        assert!(plan
+            .next_permitted_query(&ProviderPolicy::unavailable(), &mut attempted)
+            .is_none());
+        let first = plan
+            .next_permitted_query(&youtube_first, &mut attempted)
+            .unwrap();
+        assert_eq!(first.0.source(), MusicProvider::Youtube);
+        let second = plan
+            .next_permitted_query(&soundcloud_only, &mut attempted)
+            .unwrap();
+        assert_eq!(second.0.source(), MusicProvider::Soundcloud);
+        assert!(plan
+            .next_permitted_query(&soundcloud_only, &mut attempted)
+            .is_none());
+        let resumed = plan
+            .next_permitted_query(&youtube_first, &mut attempted)
+            .unwrap();
+        assert_eq!(resumed.0.source(), MusicProvider::Youtube);
+        assert_ne!(first, resumed);
     }
 
     #[test]

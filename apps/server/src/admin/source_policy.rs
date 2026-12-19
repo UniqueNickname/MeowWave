@@ -6,7 +6,9 @@ use axum::{
     response::Response,
     Json,
 };
-use meowwave_native_music::provider_registry::central::{definitions, validate_rules, SourceRule};
+use meowwave_native_music::provider_registry::central::{
+    definitions, validate_rules, SourceOperation, SourceRule, SourceSurface,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -83,6 +85,24 @@ pub(super) async fn put(
         tx.commit().await?;
         return Ok(respond(status, value));
     }
+    let (current_version, current_rules) = load(&mut tx).await?;
+    if current_version != change.version {
+        return Err(AuthFailure::SyncConflict);
+    }
+    let registry = definitions();
+    let storage_audio = |rules: &[SourceRule]| {
+        snapshot(
+            current_version,
+            rules,
+            &registry,
+            Some(SourceSurface::Storage),
+        )
+        .rules
+        .into_iter()
+        .filter(|rule| rule.operation == SourceOperation::Download)
+        .collect::<Vec<_>>()
+    };
+    let storage_changed = storage_audio(&current_rules) != storage_audio(&change.rules);
     let overrides = serde_json::to_string(&change.rules).map_err(|_| AuthFailure::Unavailable)?;
     let next: i64 = sqlx::query_scalar(
         "UPDATE central_source_policy SET overrides = ?, version = version + 1
@@ -93,6 +113,13 @@ pub(super) async fn put(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AuthFailure::SyncConflict)?;
+    if storage_changed {
+        // Existing acquisition claims/renewals already compare this revision.
+        // Do not expose a new central projection on an unchanged lease.
+        sqlx::query("UPDATE storage_policy SET revision = revision + 1 WHERE singleton = 1")
+            .execute(&mut *tx)
+            .await?;
+    }
     audit(
         &mut tx,
         &actor,
