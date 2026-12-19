@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
 
 for (const variant of [
-  { width: 1360, locale: 'en', theme: 'dark', role: 'admin', title: 'Data sources', saved: 'Settings saved' },
-  { width: 750, locale: 'ru', theme: 'light', role: 'admin', title: 'Источники данных', saved: 'Настройки источников сохранены' },
-  { width: 750, locale: 'en', theme: 'light', role: 'user', title: 'Settings', saved: '' },
+  { width: 1360, locale: 'en', theme: 'dark', role: 'admin', title: 'Sources', device: 'On this device', global: 'For everyone', policyTitle: 'Data sources', saved: 'Settings saved' },
+  { width: 750, locale: 'ru', theme: 'light', role: 'admin', title: 'Источники', device: 'На этом устройстве', global: 'Для всех', policyTitle: 'Источники данных', saved: 'Настройки источников сохранены' },
+  { width: 750, locale: 'en', theme: 'light', role: 'user', title: 'Sources', device: 'On this device', global: 'For everyone', policyTitle: 'Data sources', saved: '' },
 ]) {
   test(`data source policy: ${variant.role}, ${variant.locale}, ${variant.theme}`, async ({ page }, info) => {
     await page.addInitScript(({ locale, theme, role }) => {
@@ -32,6 +32,20 @@ for (const variant of [
         async invoke(name: string, args?: { change?: { version: number; rules: typeof rules }; requestId?: string }) {
           if (name === 'native_runtime') return { platform: 'windows', version: '0.1.0' }
           if (name === 'auth_connect' || name === 'auth_profile') return account
+          if (name === 'music_source_settings') return {
+            scope_token: 'fixture',
+            policy: { playback: {}, download: {} },
+            invalid_policy: false,
+            providers: [{
+              definition: {
+                id: 'youtube', source: 'youtube', display_key: 'youtube', runtime: 'yt_dlp',
+                windows: ['search', 'stream', 'download'], storage: [], android: [],
+                declared_domains: [], observation_coverage: 'unknown', default_automatic: true,
+              },
+              check_supported: true, last_check: null, last_search_error: null,
+            }],
+            observed_domains: [],
+          }
           if (name === 'source_policy_admin_read') {
             reads++
             return { version, registry, rules, effective: effective.map((rule) => {
@@ -59,16 +73,32 @@ for (const variant of [
     await page.setViewportSize({ width: variant.width, height: 900 })
     await page.goto('/')
     await page.locator('#open-settings').click()
+    await expect(page.locator('#open-central-source-settings')).toHaveCount(0)
+    await page.locator('#open-source-settings').click()
+    await expect(page).toHaveURL(/#\/settings\/sources$/)
+    await expect(page.getByRole('heading', { name: variant.title, exact: true })).toBeVisible()
+    const localToggle = page.locator('#source-youtube-playback')
+    await expect(localToggle).toHaveAttribute('aria-checked', 'true')
+    expect(await page.evaluate(() => Reflect.get(window, 'sourceReadCount')())).toBe(0)
+    const device = page.getByRole('tab', { name: variant.device })
+    const global = page.getByRole('tab', { name: variant.global })
     if (variant.role !== 'admin') {
-      await expect(page.locator('#open-central-source-settings')).toHaveCount(0)
+      await expect(global).toHaveCount(0)
       await page.evaluate(() => { location.hash = '/settings/data-sources' })
-      await expect(page).toHaveURL(/#\/settings$/)
+      await expect(page).toHaveURL(/#\/settings\/sources$/)
+      await expect(localToggle).toBeVisible()
+      await expect(global).toHaveCount(0)
       expect(await page.evaluate(() => Reflect.get(window, 'sourceReadCount')())).toBe(0)
       return
     }
-    await page.locator('#open-central-source-settings').click()
-    await expect(page).toHaveURL(/#\/settings\/data-sources$/)
-    await expect(page.getByRole('heading', { name: variant.title, exact: true })).toBeVisible()
+    await localToggle.click()
+    await expect(localToggle).toHaveAttribute('aria-checked', 'false')
+    await device.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(global).toBeFocused()
+    await expect(global).toHaveAttribute('aria-selected', 'true')
+    await expect(page).toHaveURL(/#\/settings\/sources\?scope=global$/)
+    await expect(localToggle).toBeHidden()
     const metadata = page.locator('section[aria-labelledby="central-source-metadata-title"]')
     const up = metadata.locator('#central-source-deezer-metadata-up')
     const toggled = metadata.locator('#central-source-deezer-metadata')
@@ -80,11 +110,18 @@ for (const variant of [
     await expect(toggled).toBeFocused()
     await page.keyboard.press('Space')
     await expect(toggled).toHaveAttribute('aria-checked', 'false')
+    await device.click()
+    await expect(localToggle).toHaveAttribute('aria-checked', 'false')
+    await global.click()
+    await expect(toggled).toHaveAttribute('aria-checked', 'false')
+    expect(await page.evaluate(() => Reflect.get(window, 'sourceReadCount')())).toBe(1)
+    expect(await page.evaluate(() => Reflect.get(window, 'sourceWriteCount')())).toBe(0)
     await save.click()
     await expect(page.getByRole('status').filter({ hasText: variant.saved })).toBeVisible()
     await expect(metadata.getByRole('listitem').first()).toContainText('Deezer')
     await page.locator('#settings-directory-back').click()
-    await page.locator('#open-central-source-settings').click()
+    await page.evaluate(() => { location.hash = '/settings/data-sources' })
+    await expect(page).toHaveURL(/#\/settings\/sources\?scope=global$/)
     await expect(toggled).toHaveAttribute('aria-checked', 'false')
     await expect(metadata.getByRole('listitem').first()).toContainText('Deezer')
     await toggled.click()
@@ -102,9 +139,13 @@ for (const variant of [
     expect(await page.locator('main').first().evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     await page.locator("#workspace-heading").scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath('central-source-policy.png'), fullPage: true })
+    await device.click()
+    await expect(localToggle).toBeVisible()
+    await page.screenshot({ path: info.outputPath('device-source-policy.png'), fullPage: true })
+    await global.click()
     if (variant.locale === "ru") {
       await page.setViewportSize({ width: 320, height: 540 })
-      const content = page.getByRole("region", { name: variant.title, exact: true })
+      const content = page.getByRole("region", { name: variant.policyTitle, exact: true })
       expect(await content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       await page.screenshot({ path: info.outputPath("central-source-policy-minimum.png") })
     }

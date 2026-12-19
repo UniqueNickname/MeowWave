@@ -1044,8 +1044,10 @@
     }
   },
   "sources": {
-    "title": "Music sources",
-    "directoryDescription": "Provider access, order, and connection diagnostics",
+    "title": "Sources",
+    "directoryDescription": "Search order, access, and provider diagnostics",
+    "deviceTab": "On this device",
+    "globalTab": "For everyone",
     "description": "These choices apply to this profile on this device. Local files and available shared Storage are still tried first.",
     "priorityTitle": "Search order",
     "priorityHint": "Sources are tried from top to bottom. Disabled sources are skipped.",
@@ -1256,7 +1258,7 @@
     },
     "scope": "Applies to all profiles and supported devices.",
     "registry": "Source details",
-    "diagnosticsNote": "Global checks, counters, and recent errors are not available here. For on-device audio checks and statistics, open Music Sources.",
+    "diagnosticsNote": "Audio checks and statistics are under “On this device”. There are no global counters here.",
     "deniedByPolicy": "Disabled in saved settings",
     "notAvailable": "Not available on this installation",
     "discardAndReload": "Discard changes and reload",
