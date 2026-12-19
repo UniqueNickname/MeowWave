@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { ThumbsDown } from '@lucide/vue'
+import { Ban } from '@lucide/vue'
 import { onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readArtistFeedback, setArtistFeedback } from '../../../shared/platform/recommendations'
@@ -47,6 +47,6 @@ watch(() => [props.artistId, props.discovery, props.offline], () => { void read(
     id="artist-dislike" :label="t(state?.active ? 'artistUndoDislike' : 'artistDislike')"
     :disabled="!state || state.cached || offline" :busy="busy" :pressed="Boolean(state?.active)" @click="toggle"
   >
-    <ThumbsDown :size="20" aria-hidden="true" :fill="state?.active ? 'currentColor' : 'none'" />
+    <Ban :size="20" aria-hidden="true" />
   </UiIconButton>
 </template>

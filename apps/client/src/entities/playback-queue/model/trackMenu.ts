@@ -12,6 +12,7 @@ export interface TrackMenuTarget {
   artistText?: string
   album?: TrackDestination
   artists?: TrackDestination[]
+  playlistRemove?: { disabled: () => boolean; run: () => void }
   queueActions?: { kind: 'open' | 'up' | 'down' | 'remove'; label: string; disabled?: boolean; run: () => void }[]
 }
 export type TrackMenuMode = 'actions' | 'artists'

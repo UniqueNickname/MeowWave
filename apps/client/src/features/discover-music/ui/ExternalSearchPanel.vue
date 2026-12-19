@@ -308,9 +308,12 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
             @play="play(index)"
           >
             <template #actions>
+              <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
+                <ListPlus :size="18" aria-hidden="true" />
+              </UiIconButton>
               <PlaybackLikeButton :track="{ kind: 'external', track }">
                 <UiIconButton
-                  compact :label="t('trackLike', { title: track.title })"
+                  compact data-track-row-action="like" :label="t('trackLike', { title: track.title })"
                   :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
                   :pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
                   :class="$style.like" @click="requestAction(track, 'like')"
@@ -324,10 +327,9 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
                           disabled: downloaded(track) ? audioBusy || downloadBusy : !track.duration_ms }"
                 :download="() => download(track)"
               />
+            </template>
+            <template #menu>
               <TrackMenuButton :target="trackMenuTarget({ kind: 'external', track })" />
-              <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
-                <ListPlus :size="18" aria-hidden="true" />
-              </UiIconButton>
             </template>
           </UiTrackRow>
         </li>

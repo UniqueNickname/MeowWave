@@ -52,9 +52,11 @@ pub(super) async fn search(
 ) -> Result<SearchPage, AuthFailure> {
     let exact = Exact::parse(&query.q);
     let kind = query.kind.as_ref().map(SearchKind::as_str);
+    let text = canonical_hits(db, search, kind).await?;
+    let mut exact_local = canonical_exact(db, exact.as_ref(), kind).await?;
     let (mut seed, status, generation) = if catalog.local_identity.has_snapshot_configuration() {
         match catalog.local_identity.search_permit() {
-            Ok(_permit) => match catalog.local_identity.open_snapshot_for_search().await {
+            Ok(_permit) => match catalog.local_identity.open_snapshot().await {
                 Some(mut db) => {
                     match seed_hits(&mut db, query.kind, search, exact.as_ref()).await {
                         Ok(rows) => (rows, "ready", Some(db.id)),
@@ -68,8 +70,6 @@ pub(super) async fn search(
     } else {
         (Vec::new(), "disabled", None)
     };
-    let text = canonical_hits(db, search, kind).await?;
-    let mut exact_local = canonical_exact(db, exact.as_ref(), kind).await?;
     // A recording link can select a playable canonical row. An artist link is
     // not proof that the target provider's entire discography is interchangeable.
     let exact_artist = matches!(exact, Some(Exact::External(id))

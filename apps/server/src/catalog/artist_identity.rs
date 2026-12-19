@@ -4,7 +4,10 @@ use uuid::Uuid;
 
 use crate::{
     auth::{now_ms, AuthFailure},
-    metadata::deezer::DiscoveryArtist,
+    metadata::{
+        deezer::DiscoveryArtist,
+        identity::{Entity, ExternalKey},
+    },
 };
 
 #[derive(Clone, Debug, Deserialize, Serialize, sqlx::FromRow)]
@@ -48,6 +51,9 @@ pub(super) async fn import(
     database: &mut SqliteConnection,
     artist: DiscoveryArtist,
 ) -> Result<ArtistIdentity, AuthFailure> {
+    if ExternalKey::deezer(Entity::Artist, &artist.id).is_none() {
+        return Err(AuthFailure::Validation);
+    }
     if let Some(mut identity) = by_discovery(database, &artist.id).await? {
         if identity.artwork.is_none() && artist.artwork.is_some() {
             sqlx::query(
@@ -78,4 +84,34 @@ pub(super) async fn import(
     .execute(&mut *database)
     .await?;
     get(database, &id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn same_stage_name_and_alias_do_not_bind_different_deezer_artists() {
+        let root = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&root.path().join("catalog.sqlite"))
+            .await
+            .unwrap();
+        let mut tx = database.begin().await.unwrap();
+        let fixture = |id: &str, name: &str| DiscoveryArtist {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            artwork: None,
+            release_count: None,
+        };
+        let first = import(&mut tx, fixture("10", "Becko")).await.unwrap();
+        let other = import(&mut tx, fixture("11", "Becko")).await.unwrap();
+        let original = import(&mut tx, fixture("10", "ベッコ")).await.unwrap();
+        assert_ne!(first.id, other.id);
+        assert_eq!(original.id, first.id);
+        assert_eq!(original.name, "Becko");
+        assert_eq!(
+            by_discovery(&mut tx, "11").await.unwrap().unwrap().id,
+            other.id
+        );
+    }
 }
