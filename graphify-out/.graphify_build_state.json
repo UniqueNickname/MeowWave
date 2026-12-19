@@ -6,12 +6,12 @@
   "follow_symlinks": false,
   "full_clean": true,
   "gitignore": true,
-  "graph_mtime_ns": 1797645460223732162,
-  "graph_size": 15116407,
+  "graph_mtime_ns": 1797647414257785824,
+  "graph_size": 15088035,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "65aded9830abec0e8aea82ec7336f337",
+  "scan_digest": "3947cd647613817c1c1de7085a993319",
   "scan_root": ".",
   "viz_node_limit": ""
 }
