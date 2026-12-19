@@ -51,7 +51,7 @@ async fn sleep_for_turn(current: &impl Fn() -> bool) -> Result<(), MusicError> {
 fn client() -> Result<Client, MusicError> {
     Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(5))
+        .connect_timeout(Duration::from_secs(10))
         .user_agent("MeowWave/0.1")
         .build()
         .map_err(|_| MusicError::ProviderFailed)
@@ -71,74 +71,118 @@ async fn request(
     }) {
         return Err(MusicError::ProviderUnavailable);
     }
-    sleep_for_turn(current).await?;
-    let request = match body {
-        Some(data) => client.post(url).json(&data),
-        None => client.get(url),
-    };
-    let request = request.timeout(Duration::from_secs(if media { 45 } else { 15 }));
-    let canceled = async {
-        while current() {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    };
-    let response = tokio::select! {
-        biased;
-        _ = canceled => return Err(MusicError::ProviderFailed),
-        response = request.send() => response,
-    }.map_err(|e| {
-        crate::search_trace::event("bandcamp_transport_error", || {
-            serde_json::json!({"connect": e.is_connect(), "timeout": e.is_timeout(), "media": media})
-        });
-        if e.is_timeout() {
-            MusicError::ProviderTimeout
+    let stage = if media {
+        if download::media(&url) {
+            "file"
         } else {
-            MusicError::ProviderFailed
+            "stream"
         }
-    })?;
-    if let Some(host) = response.url().host_str() {
-        diagnostics::record(
-            ProviderId::Bandcamp,
-            if media {
-                DomainRole::Media
-            } else if response.url().as_str() == HOME {
-                DomainRole::Search
-            } else {
-                DomainRole::Descriptor
-            },
-            host,
-        );
-    }
-    if response.status() != StatusCode::OK {
-        search_trace_status(response.status(), media);
-    }
-    match response.status() {
-        StatusCode::OK if current() => Ok(response),
-        StatusCode::TOO_MANY_REQUESTS => {
-            let seconds = response
-                .headers()
-                .get(header::RETRY_AFTER)
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.parse::<u64>().ok())
-                .unwrap_or(30)
-                .clamp(15, 300);
-            if let Ok(mut next) = NEXT.lock() {
-                *next = Some(Instant::now() + Duration::from_secs(seconds));
+    } else if url.as_str() == HOME {
+        "autocomplete"
+    } else if url.path() == "/download" {
+        "free_page"
+    } else if url.path() == "/statdownload/track" {
+        "file_status"
+    } else {
+        "track"
+    };
+    let retryable = !media && body.is_none();
+    for attempt in 0..=1 {
+        sleep_for_turn(current).await?;
+        crate::search_trace::event("bandcamp_request", || serde_json::json!({"stage":stage}));
+        let request = match &body {
+            Some(data) => client.post(url.clone()).json(data),
+            None => client.get(url.clone()),
+        };
+        let request = request.timeout(Duration::from_secs(if media { 45 } else { 15 }));
+        let canceled = async {
+            while current() {
+                tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            Err(MusicError::DiscoveryBusy)
+        };
+        let started = Instant::now();
+        let response = tokio::select! {
+            biased;
+            _ = canceled => return Err(MusicError::ProviderFailed),
+            response = request.send() => response,
+        }.map_err(|e| {
+            crate::search_trace::event("bandcamp_transport_error", || {
+                serde_json::json!({"connect": e.is_connect(), "timeout": e.is_timeout(), "stage": stage})
+            });
+            if e.is_timeout() {
+                MusicError::ProviderTimeout
+            } else {
+                MusicError::ProviderFailed
+            }
+        });
+        let retry = retryable
+            && attempt == 0
+            && match &response {
+                Err(MusicError::ProviderTimeout) => true,
+                Ok(value) => {
+                    transient(value.status()) && !value.headers().contains_key(header::RETRY_AFTER)
+                }
+                _ => false,
+            };
+        if retry && current() {
+            crate::search_trace::event(
+                "bandcamp_retry",
+                || serde_json::json!({"stage":stage,"status":response.ok().map(|r|r.status().as_u16())}),
+            );
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            continue;
         }
-        StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND => {
-            Err(MusicError::ProviderUnavailable)
+        let response = response?;
+        if let Some(host) = response.url().host_str() {
+            diagnostics::record(
+                ProviderId::Bandcamp,
+                if media {
+                    DomainRole::Media
+                } else if response.url().as_str() == HOME {
+                    DomainRole::Search
+                } else {
+                    DomainRole::Descriptor
+                },
+                host,
+            );
         }
-        _ => Err(MusicError::ProviderFailed),
+        crate::search_trace::event(
+            if response.status().is_success() {
+                "bandcamp_response"
+            } else {
+                "bandcamp_http_error"
+            },
+            || serde_json::json!({"status":response.status().as_u16(),"stage":stage,"elapsed_ms":started.elapsed().as_millis()}),
+        );
+        return match response.status() {
+            StatusCode::OK if current() => Ok(response),
+            StatusCode::TOO_MANY_REQUESTS => {
+                let seconds = response
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .unwrap_or(30)
+                    .clamp(15, 300);
+                if let Ok(mut next) = NEXT.lock() {
+                    *next = Some(Instant::now() + Duration::from_secs(seconds));
+                }
+                Err(MusicError::DiscoveryBusy)
+            }
+            StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND => {
+                Err(MusicError::ProviderUnavailable)
+            }
+            _ => Err(MusicError::ProviderFailed),
+        };
     }
+    Err(MusicError::ProviderFailed)
 }
 
-fn search_trace_status(status: StatusCode, media: bool) {
-    crate::search_trace::event(
-        "bandcamp_http_error",
-        || serde_json::json!({"status":status.as_u16(), "operation": if media { "media" } else { "public_page" }}),
-    );
+fn transient(status: StatusCode) -> bool {
+    matches!(
+        status,
+        StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
+    )
 }
 
 async fn bounded(
@@ -327,6 +371,16 @@ pub(super) fn prepare(
 #[cfg(test)]
 mod transport_tests {
     use super::*;
+
+    #[test]
+    fn retries_are_limited_to_gateway_and_availability_failures() {
+        for code in [403, 429, 302, 401, 404] {
+            assert!(!transient(StatusCode::from_u16(code).unwrap()));
+        }
+        for code in [502, 503, 504] {
+            assert!(transient(StatusCode::from_u16(code).unwrap()));
+        }
+    }
 
     #[test]
     fn canceled_operations_and_unapproved_hosts_do_not_dispatch() {
