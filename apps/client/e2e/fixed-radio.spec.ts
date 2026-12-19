@@ -17,6 +17,11 @@ for (const { theme, width, online } of [
         id: stationId, seed_kind: 'artist', seed_id: artistId, title: 'Fixture Station',
         source: 'user', updated_at: '2026-12-18T06:00:00Z', offline_playable: true,
       }
+      const savedPlaylist = {
+        id: '00000000-0000-4000-8000-000000000050', title: 'Fixture Station', revision: 51, item_count: 50,
+      }
+      let saved = false
+      let deleteAttempts = 0
       const titles = ['First synthetic track', 'Second synthetic track', ...(online ? Array.from({ length: 48 }, (_, i) => `Synthetic track ${i + 3}`) : [])]
       const tracks = titles.map((title, position) => ({
         kind: 'recording',
@@ -37,7 +42,20 @@ for (const { theme, width, online } of [
           if (name === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
           if (name === 'auth_connect') return { id: 'fixture-user', username: 'Listener', role: 'user', status: 'active', version: 1 }
           if (name === 'followed_artists') return []
-          if (name === 'playlist_page' || name === 'catalog_page') return { items: [], next_cursor: null }
+          if (name === 'catalog_page') return { items: [], next_cursor: null }
+          if (name === 'playlist_page') return { items: saved ? [savedPlaylist] : [], next_cursor: null }
+          if (name === 'playlist_items' && saved && args?.playlistId === savedPlaylist.id) {
+            return {
+              playlist: savedPlaylist, cached: false, next_cursor: null,
+              items: tracks.map((recording, position) => ({ id: recording.id, recording, recording_id: recording.id, position })),
+            }
+          }
+          if (name === 'playlist_delete') {
+            await Reflect.get(window, 'fixedRadioOperation')(`delete:${args?.playlistId}:${args?.baseVersion}:${args?.operationId}`)
+            if (++deleteAttempts === 1) throw new Error('SYNC_STORAGE_UNAVAILABLE')
+            saved = false
+            return null
+          }
           if (name === 'download_inventory_snapshot') {
             if (args?.recordingIds) await Reflect.get(window, 'fixedRadioOperation')('presence_batch')
             return {
@@ -53,8 +71,12 @@ for (const { theme, width, online } of [
             return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
           }
           if (name === 'download_queue') return []
+          if (name === 'download_start') {
+            await Reflect.get(window, 'fixedRadioOperation')(`download:${args?.recordingId}`)
+            return null
+          }
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
-          if (name === 'audio_open_catalog_source' || name === 'audio_prefetch_catalog_source') {
+          if (name === 'audio_open_catalog_source' || name === 'audio_prefetch_catalog_source' || name === 'audio_open_managed' || name === 'audio_open') {
             await Reflect.get(window, 'fixedRadioOperation')(name)
           }
           if (name === 'player_recording') return tracks.find(track => track.id === args?.recordingId) ?? null
@@ -66,7 +88,7 @@ for (const { theme, width, online } of [
           if (name === 'recommendations' || name === 'recommendation_cached') {
             const action = args?.action as { operation?: string }
             if (action.operation) await Reflect.get(window, 'fixedRadioOperation')(action.operation)
-            if (action.operation === 'radios') return { items: [station], has_more: false, cached: !online }
+            if (action.operation === 'radios') return { items: [station, { ...station, id: '00000000-0000-4000-8000-000000000021', seed_id: '00000000-0000-4000-8000-000000000011', title: 'Other station' }], has_more: false, cached: !online }
             if (action.operation === 'start') return {
               id: 'fixture-stream', station_id: stationId, revision: 1, snapshot_revision: 4,
               target_size: 50, snapshot_updated_at: '2026-12-18T06:00:00Z', state: online ? 'ready' : 'partial', cached: !online,
@@ -80,8 +102,9 @@ for (const { theme, width, online } of [
                 } : {}),
               })),
             }
-            if (action.operation === 'save_radio') return {
-              id: '00000000-0000-4000-8000-000000000050', title: 'Fixture Station', revision: 51, item_count: 50,
+            if (action.operation === 'save_radio') {
+              saved = true
+              return savedPlaylist
             }
             return { items: [], has_more: false }
           }
@@ -114,15 +137,59 @@ for (const { theme, width, online } of [
       await expect(rows.nth(47).locator('img')).toBeVisible()
       expect(operations).toContain('cover:https://cdn-images.dzcdn.net/images/cover/later/100x100.jpg')
       await page.screenshot({ path: info.outputPath('fixed-radio-late-cover.png') })
-      await page.getByRole('button', { name: 'Save as playlist' }).click()
+      await page.getByRole('button', { name: 'Download Fixture Station' }).click()
+      const downloads = () => operations.filter(operation => operation.startsWith('download:'))
+      await expect.poll(() => downloads()[0]).toBe('download:00000000-0000-4000-8000-000000010001')
+      expect(downloads()).not.toContain('download:00000000-0000-4000-8000-000000010000')
+      const save = page.getByRole('button', { name: 'Save as playlist' })
+      await expect(save.locator('svg.lucide-save')).toBeVisible()
+      await save.click()
       await expect.poll(() => operations.includes('save_radio')).toBe(true)
+      await expect(page.getByRole('button', { name: 'Fixture Station', exact: true })).toBeVisible()
+      await page.locator('#playlist-options').click()
+      await page.locator('#playlist-delete').click()
+      const confirm = page.locator('#playlist-delete-form button[type=submit]')
+      await confirm.click()
+      await expect(page.getByRole('alert').filter({ hasText: 'Could not delete the playlist.' })).toBeVisible()
+      await expect(confirm).toBeEnabled()
+      await confirm.click()
+      await expect(page.locator('#playlist-options')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Fixture Station', exact: true })).toHaveCount(0)
+      const attempts = operations.filter(operation => operation.startsWith('delete:'))
+      expect(attempts).toHaveLength(2)
+      expect(attempts[0]).toMatch(/^delete:00000000-0000-4000-8000-000000000050:51:[0-9a-f-]{36}$/)
+      expect(attempts[1]).toBe(attempts[0])
     } else {
       await expect(page.locator('#radio-page').getByText(/Offline: 1 of 2/)).toBeVisible()
       await expect(page.locator('#radio-page').getByRole('button', { name: 'Play Second synthetic track' })).toBeDisabled()
       expect(operations).not.toContain('audio_open_catalog_source')
+      await expect(page.getByRole('button', { name: 'Download Fixture Station' })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Save as playlist' })).toHaveCount(0)
     }
     expect(operations.filter(operation => operation === 'start')).toHaveLength(1)
     expect(operations).not.toContain('next')
     expect(operations).not.toContain('audio_prefetch_catalog_source')
+    const opens = () => operations.filter(operation => operation.startsWith('audio_open')).length
+    expect(opens()).toBe(0)
+    if (!online) {
+      await page.locator('#radio-page').getByRole('button', { name: 'Play First synthetic track' }).click()
+      await expect.poll(() => operations.includes('audio_open_managed')).toBe(true)
+      expect(operations).not.toContain('audio_open_catalog_source')
+      expect(operations.filter(operation => operation.startsWith('download:'))).toHaveLength(0)
+    } else {
+      // Explicit Play uses the previewed list without another station request.
+      await page.evaluate(() => { location.hash = '/recommendations/radio' })
+      await page.getByRole('button', { name: /Fixture Station/ }).first().click()
+      await page.locator('#radio-page').getByRole('button', { name: 'Play in order' }).click()
+      await expect.poll(opens).toBeGreaterThan(0)
+      expect(operations.filter(operation => operation === 'start')).toHaveLength(2)
+      const alreadyOpened = opens()
+      await page.evaluate(() => { location.hash = '/recommendations/radio' })
+      await page.getByRole('button', { name: /Other station/ }).first().click()
+      await expect(page.locator('#radio-page').getByText('Second synthetic track')).toBeVisible()
+      expect(opens()).toBe(alreadyOpened)
+      await page.goBack()
+      expect(opens()).toBe(alreadyOpened)
+    }
   })
 }

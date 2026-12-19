@@ -125,6 +125,16 @@ pub(super) async fn open_provider_audio(
         eprintln!("meowwave: playback {provider:?}: reusing temporary audio");
         audio
     } else {
+        if !crate::music::provider_policy::effective(
+            auth,
+            &scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+        )
+        .await
+        .enabled(provider)
+        {
+            return Err(AudioError::ExternalProviderUnavailable);
+        }
         eprintln!("meowwave: playback {provider:?}: preparing audio");
         let input = source.clone();
         let prepared = tauri::async_runtime::spawn_blocking(move || {
@@ -272,6 +282,16 @@ pub(super) async fn open_preview(
         return Err(AudioError::AudioProfileUnavailable);
     }
     let title_hint = title.clone();
+    if !crate::music::provider_policy::effective(
+        auth,
+        &scope,
+        meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+    )
+    .await
+    .enabled(candidate.provider)
+    {
+        return Err(AudioError::ExternalProviderUnavailable);
+    }
     let prepared = tauri::async_runtime::spawn_blocking(move || {
         let active = || *current.borrow() == generation;
         let mut audio =

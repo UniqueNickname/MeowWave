@@ -14,6 +14,7 @@ pub(crate) mod calendar;
 pub(crate) mod embedding;
 mod maintenance;
 mod preparation;
+mod process_usage;
 mod queue;
 mod radio;
 mod recommendations;

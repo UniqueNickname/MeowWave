@@ -240,3 +240,72 @@ fn thematic_recording_evidence_is_not_inferred_from_artist_tags() {
     candidate.tags.insert("live".into(), 1.0);
     assert!(!super::matches(&rock, &candidate));
 }
+
+#[test]
+fn measured_themes_preserve_year_genre_and_recording_evidence() {
+    use super::{assess, templates::Measurement, Predicate, ThemeMatch};
+    use meowwave_native_music::catalog_snapshot::signals::AudioFeatures;
+
+    let mut track = make_candidate("track", Some("artist"), None, None);
+    let features = AudioFeatures {
+        energy: Some(0.0),
+        ..Default::default()
+    };
+    let rule = Predicate {
+        decade: Some(2010),
+        tags_any: vec!["electronic".into()],
+        recording_tags_any: vec!["calm".into()],
+        excluded_tags: vec!["live".into()],
+        measurement: Some(Measurement::EnergyLow),
+        ..Default::default()
+    };
+    assert_eq!(assess(&rule, &track, Some(&features)), ThemeMatch::Missing);
+    track.first_date = Some("2015-01-01".into());
+    assert_eq!(assess(&rule, &track, Some(&features)), ThemeMatch::Missing);
+    track.tags.insert("electronic".into(), 1.0);
+    assert_eq!(assess(&rule, &track, None), ThemeMatch::Missing);
+    assert_eq!(assess(&rule, &track, Some(&features)), ThemeMatch::Measured);
+    track.tags.insert("live".into(), 1.0);
+    assert_eq!(assess(&rule, &track, Some(&features)), ThemeMatch::Rejected);
+}
+
+#[test]
+fn daily_membership_distinguishes_taste_from_catalog_novelty() {
+    let mut pool = empty_pool();
+    pool.followed.insert("followed".into());
+    pool.tags.insert("rock".into(), 1.0);
+    pool.negative.insert("hidden".into(), 1.0);
+    let mut known = make_candidate("known", Some("unrelated"), None, None);
+    known.familiar = true;
+    let artist = make_candidate("artist", Some("followed"), None, None);
+    let mut similar = make_candidate("tag", Some("other"), None, None);
+    similar.tags.insert("rock".into(), 1.0);
+    let near = make_candidate(
+        "near",
+        Some("other"),
+        Some(0.99),
+        Some(("model".into(), "v1".into())),
+    );
+    let wrong = make_candidate(
+        "wrong",
+        Some("other"),
+        Some(-0.9),
+        Some(("model".into(), "v1".into())),
+    );
+    let mut recent = make_candidate("recent", Some("unrelated"), None, None);
+    recent.first_date = Some("2026-12-17".into());
+    recent.source_quality = 1.0;
+    let hidden = make_candidate("hidden", Some("followed"), None, None);
+    let candidates = [known, artist, similar, near, wrong, recent, hidden];
+    let cal = super::Calibration::measure(&candidates, None);
+    let can_use = |i: usize| pool.daily_relevance(&candidates[i], &cal, false);
+    assert_eq!(
+        (0..7).map(can_use).collect::<Vec<_>>(),
+        [true, true, true, true, false, false, false]
+    );
+    // The earlier quality/novelty-only baseline gives the unrelated new
+    // track a positive score; the new membership check refuses to pad.
+    assert!(pool.score(&candidates[5], 1_797_511_200_000) > 0.2);
+    let cold = super::Calibration::measure(&[], None);
+    assert!(empty_pool().daily_relevance(&candidates[5], &cold, false));
+}

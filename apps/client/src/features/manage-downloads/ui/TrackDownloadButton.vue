@@ -18,7 +18,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
     <Check :size="19" aria-hidden="true" />
   </UiIconButton>
   <UiIconButton
-    v-else
+    v-else data-track-row-action="download"
     :compact="compact" :label="t(downloading ? 'trackDownloading' : 'trackDownload', { title })"
     :title="tooltip ?? t(downloading ? 'trackDownloading' : 'trackDownload', { title })"
     :disabled="disabled" :busy="downloading" @click="$emit('download')"

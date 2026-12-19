@@ -308,6 +308,16 @@ async fn serve_artwork(
         let Some(mbid) = mbid.and_then(|value| Uuid::parse_str(&value).ok()) else {
             continue;
         };
+        use meowwave_native_music::provider_registry::central::{SourceId, SourceOperation};
+        if !crate::source_policy::allows_new(
+            &catalog.database,
+            SourceOperation::Artwork,
+            SourceId::CoverArtArchive,
+        )
+        .await
+        {
+            return Ok(response(None, headers));
+        }
         if let Some(image) = service.fetch(kind, mbid, &mut next).await? {
             return Ok(response(Some(image), headers));
         }
