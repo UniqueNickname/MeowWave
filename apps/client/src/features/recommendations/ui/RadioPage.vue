@@ -12,7 +12,7 @@ import RadioHeader from './RadioHeader.vue'
 import RadioTrackRow from './RadioTrackRow.vue'
 
 const props = defineProps<{
-  station?: RadioView; requestedTitle?: string; canStart?: boolean; playing?: boolean; waiting?: boolean
+  station?: RadioView; requestedTitle?: string; canStart?: boolean; playing?: boolean; waiting?: boolean; wave?: boolean
   downloads?: DownloadItem[]; downloaded?: ReadonlySet<string>; pending?: ReadonlySet<string>; offline?: boolean; profile?: string
   prioritizeDownloads?: (resolve: () => string[]) => void
 }>()
@@ -78,7 +78,7 @@ const groups = computed(() => ([
   { label: 'radioUpcoming', rows: props.station?.upcoming ?? [] },
   { label: 'radioPlayed', rows: props.station?.played ?? [] },
 ] as const).filter(group => group.label === 'radioUpcoming' || group.rows.length > 0))
-const endedLabel = computed(() => !props.station?.fixedSnapshot
+const endedLabel = computed(() => props.station?.seedKind === 'wave' ? 'recommendationWaveRestart' : !props.station?.fixedSnapshot
   ? 'radioFindMore'
   : props.station.played.length > 0 ? 'radioReplay' : 'radioRetry')
 const downloads = computed(() => new Map(props.downloads?.map(item => [item.recording_id, item])))
@@ -129,10 +129,10 @@ function download(item: ContextItem) {
         {{ t('recommendationEmptyCollection') }}
       </p>
     </section>
-    <section v-else-if="station?.status === 'starting'" aria-busy="true" :aria-label="t('radioStarting')">
-      <h2>{{ t('radioTracks') }}</h2>
+    <section v-else-if="station?.status === 'starting'" aria-busy="true" :aria-label="t(wave ? 'recommendationWaveLoading' : 'radioStarting')">
+      <h2>{{ t(wave ? 'recommendationWaveTracks' : 'radioTracks') }}</h2>
       <p role="status" :class="$style.empty">
-        {{ t('radioStarting') }}
+        {{ t(wave ? 'recommendationWaveLoading' : 'radioStarting') }}
       </p>
       <UiTrackListSkeleton hide-header />
     </section>
@@ -143,6 +143,14 @@ function download(item: ContextItem) {
       </p>
       <UiButton variant="ghost" @click="$emit('retry')">
         {{ t('radioRetry') }}
+      </UiButton>
+    </section>
+    <section v-else-if="wave && station?.status === 'ended' && !station.current" :class="$style.now">
+      <p role="status">
+        {{ t('recommendationWaveEnded') }}
+      </p>
+      <UiButton v-if="!offline" variant="ghost" @click="$emit('retry')">
+        {{ t('recommendationWaveRestart') }}
       </UiButton>
     </section>
     <template v-else-if="station && station.status !== 'idle'">
@@ -156,7 +164,7 @@ function download(item: ContextItem) {
             />
           </li>
         </UiTrackList>
-        <div v-if="station.status === 'ended' || station.status === 'error'" :class="$style.controls">
+        <div v-if="(station.status === 'ended' || station.status === 'error') && (station.seedKind !== 'wave' || !offline)" :class="$style.controls">
           <UiButton variant="ghost" @click="$emit('retry')">
             {{ t(station.status === 'ended' ? endedLabel : 'radioRetry') }}
           </UiButton>
@@ -182,7 +190,7 @@ function download(item: ContextItem) {
     <section v-else :class="$style.now">
       <p>{{ requestedTitle || t('radioIdle') }}</p>
       <UiButton v-if="canStart" @click="$emit('start')">
-        {{ t('recommendationStartRadio') }}
+        {{ t(wave ? 'recommendationWaveStart' : 'recommendationOpenRadio') }}
       </UiButton>
       <UiButton variant="ghost" @click="$emit('home')">
         {{ t('home') }}

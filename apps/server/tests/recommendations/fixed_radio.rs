@@ -69,10 +69,29 @@ async fn full_snapshot_is_shared_across_devices_and_keeps_active_queue_pinned() 
     assert!(first["snapshot_updated_at"].is_string());
     assert_eq!(first["snapshot_updated_at"], same["snapshot_updated_at"]);
 
-    sqlx::query("UPDATE radio_snapshot_config SET target_size=5")
-        .execute(&db)
-        .await
-        .unwrap();
+    // A settings save neither changes the opened station nor queues a refresh.
+    const SETTINGS: &str = "/v1/admin/recommendation-settings";
+    let (status, settings) = call(&router, Method::GET, SETTINGS, Some(&a), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{settings}");
+    let mut config = settings["config"].clone();
+    config["generation"] = settings["effective_generation"].clone();
+    config["generation"]["radio_size"] = json!(5);
+    let (status, saved) = call(
+        &router,
+        Method::PUT,
+        SETTINGS,
+        Some(&a),
+        Some(Uuid::new_v4()),
+        Some(json!({"action":"save","version":settings["version"],"config":config})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let still_current = start(&router, &a, Uuid::new_v4(), &payload).await;
+    assert_eq!(still_current["snapshot_revision"], 1);
+    assert_eq!(
+        item_ids(still_current["items"].as_array().unwrap()),
+        ordered
+    );
     let refresh =
         json!({"kind":"radio","seed_kind":"artist","seed_id":ARTIST,"refresh_radio":true});
     let updated = start(&router, &b, Uuid::new_v4(), &refresh).await;

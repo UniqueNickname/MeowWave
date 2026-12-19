@@ -10,9 +10,10 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { collectionListeningContext, readPlaylistItems } from '../../../shared/platform'
 import { notify, UiAlbumCard, UiButton, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
+import { acousticPresentation } from '../model/acousticPresentation'
 import { historyPlayback } from '../model/historyPlayback'
 import { thematicArtwork } from '../model/thematicArtwork'
-import { thematicTitleKey } from '../model/thematicCollections'
+import { collectionArtworkKey, specializedTitleKey, thematicTitleKey } from '../model/thematicCollections'
 import { useCollectionHistory } from '../model/useCollectionHistory'
 import DailyMixCollage from './DailyMixCollage.vue'
 import RadioStationCard from './RadioStationCard.vue'
@@ -44,6 +45,7 @@ const { items, cursor, cached, loading, failed, load } = useCollectionHistory(
   () => props.profile,
   () => props.view,
   () => foreground.value && !props.full && !props.offline,
+  () => Boolean(props.full),
 )
 onActivated(() => {
   foreground.value = true
@@ -51,7 +53,10 @@ onActivated(() => {
   wasDeactivated = false
 })
 const title = computed(() => t(props.view === 'collections' ? 'historyRecentCollections' : 'historyFrequentCollections'))
-const cards = computed(() => props.full ? items.value : items.value.slice(0, 10))
+const visibleItems = computed(() => items.value.filter(item =>
+  item.release || item.artist || item.kind === 'liked' || item.station || item.collection || item.playlist_title))
+const cards = computed(() => props.full ? visibleItems.value : visibleItems.value.slice(0, 10))
+const hasMoreCards = computed(() => visibleItems.value.length > cards.value.length || Boolean(cursor.value && !cached.value))
 const pending = ref(false)
 let generation = 0
 watch([() => props.profile, () => props.view], () => { generation++; pending.value = false })
@@ -86,13 +91,22 @@ async function open(item: ListeningCollection) {
   }
 }
 
+function collectionTitle(collection: NonNullable<ListeningCollection['collection']>) {
+  if (collection.kind === 'daily_mix') return t('recommendationDailyMix')
+  if (collection.kind === 'weekly_releases') return t('recommendationWeekly')
+  const specialized = specializedTitleKey(collection.kind)
+  if (specialized) return t(specialized)
+  if (collection.kind === 'thematic') return t(thematicTitleKey(collection))
+  return acousticPresentation(t, collection).title
+}
+
 async function play(item: ListeningCollection) {
   if (!canPlay.value) return
   if (item.station) {
     if (radioEnabled.value) emit('radio', item.station.seed_kind, item.station.seed_id, item.station.title, false)
     return
   }
-  if (item.kind !== 'album' && item.kind !== 'artist' && item.kind !== 'liked' && item.kind !== 'playlist' && item.kind !== 'mix' && item.kind !== 'weekly' && item.kind !== 'thematic') return
+  if (item.kind !== 'album' && item.kind !== 'artist' && item.kind !== 'liked' && item.kind !== 'playlist' && item.kind !== 'mix' && item.kind !== 'weekly' && item.kind !== 'thematic' && item.kind !== 'acoustic' && item.kind !== 'discovery' && item.kind !== 'forgotten') return
   const token = generation
   pending.value = true
   try {
@@ -118,7 +132,7 @@ async function play(item: ListeningCollection) {
       :title="title"
       v-bind="full ? { count: cards.length } : { previousLabel: t('carouselPrevious'), nextLabel: t('carouselNext') }"
     >
-      <template v-if="!full && cards.length" #header-actions>
+      <template v-if="!full && cards.length && hasMoreCards" #header-actions>
         <UiButton variant="ghost" @click="$emit('showAll', view)">
           {{ t('recommendationShowAll') }}
         </UiButton>
@@ -147,8 +161,9 @@ async function play(item: ListeningCollection) {
           @open="open(item)" @play="play(item)"
         />
         <UiAlbumCard
-          v-else-if="item.collection" :title="t(item.collection.kind === 'daily_mix' ? 'recommendationDailyMix' : item.collection.kind === 'weekly_releases' ? 'recommendationWeekly' : thematicTitleKey(item.collection))"
-          subtitle="MeowWave" :artwork="item.collection.kind === 'thematic' ? thematicArtwork(item.collection.template_id ?? item.id) : undefined"
+          v-else-if="item.collection" :title="collectionTitle(item.collection)"
+          :multiline-subtitle="item.collection.kind === 'acoustic'"
+          :subtitle="item.collection.kind === 'acoustic' ? acousticPresentation(t, item.collection).artistPreview : 'MeowWave'" :artwork="(item.collection.kind === 'thematic' || item.collection.kind === 'acoustic' || specializedTitleKey(item.collection.kind)) ? thematicArtwork(collectionArtworkKey(item.collection)) : undefined"
           :play-label="canPlay ? t('collectionPlay') : undefined"
           @open="open(item)" @play="play(item)"
         >
@@ -167,16 +182,13 @@ async function play(item: ListeningCollection) {
           </template>
         </UiAlbumCard>
       </template>
-      <UiSkeleton v-if="loading && !cards.length" shape="square" />
+      <UiSkeleton v-if="loading && (!cards.length || (full && cursor))" shape="square" />
     </component>
     <p v-if="full && !loading && !failed && !cards.length">
       {{ t('historyEmptyCollections') }}
     </p>
     <UiButton v-if="full && failed" variant="ghost" :disabled="loading" @click="load(true)">
       {{ t('authRetry') }}
-    </UiButton>
-    <UiButton v-else-if="full && cursor" variant="ghost" :disabled="loading" @click="load()">
-      {{ t('recommendationMore') }}
     </UiButton>
   </div>
 </template>

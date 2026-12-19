@@ -73,7 +73,7 @@ pub(in crate::sync) async fn list_recent(
              FROM playback_attempts
              WHERE user_id = ?
                AND json_extract(context, '$.kind') IN
-                   ('track', 'album', 'playlist', 'radio', 'mix', 'weekly', 'thematic')
+                   ('track', 'album', 'playlist', 'radio', 'mix', 'weekly', 'thematic', 'acoustic', 'discovery', 'forgotten')
          )
          GROUP BY kind, entity_id
          HAVING entity_id IS NOT NULL

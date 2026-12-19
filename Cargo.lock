@@ -1074,6 +1074,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link",
 ]
 
 [[package]]
@@ -1285,6 +1286,7 @@ dependencies = [
  "icu_properties",
  "image",
  "jiff",
+ "libc",
  "meowwave-native-music",
  "reqwest",
  "rpassword",

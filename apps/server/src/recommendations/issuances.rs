@@ -15,16 +15,17 @@ pub(crate) async fn record_issuances(
     now: i64,
 ) -> Result<(), AuthFailure> {
     let day = pipeline::date_string(now);
-    for recording in recordings {
+    if !recordings.is_empty() {
+        let ids = serde_json::to_string(recordings).map_err(|_| AuthFailure::Unavailable)?;
         sqlx::query(
             "INSERT INTO recommendation_issuances (user_id, mechanism, day, recording_id, issued_at)
-             VALUES (?, ?, ?, ?, ?)
+             SELECT ?1,?2,?3,value,?5 FROM json_each(?4) WHERE true
              ON CONFLICT (user_id, mechanism, day, recording_id) DO NOTHING",
         )
         .bind(user)
         .bind(mechanism)
         .bind(&day)
-        .bind(recording)
+        .bind(ids)
         .bind(now)
         .execute(&mut *transaction)
         .await?;
