@@ -19,11 +19,11 @@ export function effectiveRows(snapshot: CentralSourcePolicy, draft: SourceDraft,
     .sort((a, b) => a.priority - b.priority)
 }
 
-export function moveCentralSource(snapshot: CentralSourcePolicy, draft: SourceDraft, operation: CentralSourceOperation, source: CentralSourceId, direction: -1 | 1): SourceDraft {
+export function moveCentralSource(snapshot: CentralSourcePolicy, draft: SourceDraft, operation: CentralSourceOperation, source: CentralSourceId, offset: number): SourceDraft {
   const rows = effectiveRows(snapshot, draft, operation)
   const from = rows.findIndex(row => row.source === source)
-  const to = from + direction
-  if (from < 0 || to < 0 || to >= rows.length) return draft
+  const to = from + offset
+  if (from < 0 || !Number.isInteger(offset) || offset === 0 || to < 0 || to >= rows.length) return draft
   const [row] = rows.splice(from, 1)
   rows.splice(to, 0, row!)
   const result = new Map(draft)

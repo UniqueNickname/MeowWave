@@ -117,9 +117,9 @@ function toggle(operation: CentralSourceOperation, id: CentralSourceId, enabled:
   saved.value = false
 }
 
-function move(operation: CentralSourceOperation, id: CentralSourceId, direction: -1 | 1) {
+function move(operation: CentralSourceOperation, id: CentralSourceId, offset: number) {
   if (!source.value) return
-  draft.value = moveCentralSource(source.value, draft.value, operation, id, direction)
+  draft.value = moveCentralSource(source.value, draft.value, operation, id, offset)
   saved.value = false
   const position = rows(operation).findIndex(row => row.source === id) + 1
   if (position > 0) moveNotice.value = t('sources.moved', { position })
@@ -151,7 +151,7 @@ function move(operation: CentralSourceOperation, id: CentralSourceId, direction:
           v-for="operation in centralOperations" :key="operation" prefix="central-source" :action="operation" heading="h2"
           :label="t(`centralSources.operations.${operation}`)" :rows="priorityRows(operation)"
           :disabled="busy || error === 'conflict'"
-          @toggle="(id, enabled) => toggle(operation, id, enabled)" @move="(id, direction) => move(operation, id, direction)"
+          @toggle="(id, enabled) => toggle(operation, id, enabled)" @move="(id, offset) => move(operation, id, offset)"
         />
       </form>
       <CentralSourceDetails :registry="source.registry" />

@@ -77,10 +77,10 @@ describe('music source settings', () => {
     const order = (mode: string) => Array.from(mount.querySelectorAll(`#sources-${mode}-title + ol [role="switch"]`), node => node.id)
     expect(order('playback')).toEqual(['source-soundcloud-playback', 'source-youtube-playback'])
     expect(order('download')).toEqual(['source-soundcloud-download', 'source-youtube-download'])
-    const move = mount.querySelector<HTMLButtonElement>('#source-youtube-playback-up')!
+    const move = mount.querySelector<HTMLButtonElement>('#source-youtube-playback-reorder')!
     move.focus()
-    move.click()
-    await vi.waitFor(() => expect(document.activeElement?.id).toBe('source-youtube-playback'))
+    move.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    await vi.waitFor(() => expect(document.activeElement).toBe(move))
     expect(order('playback')).toEqual(['source-youtube-playback', 'source-soundcloud-playback'])
     expect(order('download')).toEqual(['source-soundcloud-download', 'source-youtube-download'])
     await click('#source-soundcloud-download')

@@ -92,8 +92,8 @@ function toggle(source: MusicProvider, action: SourceAction, enabled: boolean) {
   report('')
 }
 
-function move(source: MusicProvider, action: SourceAction, direction: -1 | 1) {
-  draft.value = moveSource(rows.value, draft.value, action, source, direction)
+function move(source: MusicProvider, action: SourceAction, offset: number) {
+  draft.value = moveSource(rows.value, draft.value, action, source, offset)
   report(t('sources.moved', { position: orders.value[action].indexOf(source) + 1 }))
 }
 
@@ -192,7 +192,7 @@ onBeforeUnmount(() => { generation++ })
             v-for="action in actions" :key="action" prefix="source" :action="action"
             :label="t(`sources.actions.${action}`)" :rows="priorityRows(action)" :disabled="disabled"
             @toggle="(source, enabled) => toggle(source, action, enabled)"
-            @move="(source, direction) => move(source, action, direction)"
+            @move="(source, offset) => move(source, action, offset)"
           >
             <template #icon>
               <component :is="action === 'playback' ? Headphones : Download" :size="18" aria-hidden="true" />
