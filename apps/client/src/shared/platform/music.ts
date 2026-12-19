@@ -2,7 +2,7 @@ import type { AudioSnapshot, CollectionListeningContext } from './audio'
 import type { CatalogTrack } from './catalog'
 import { invoke } from './invoke'
 
-export type MusicProvider = 'youtube' | 'soundcloud' | 'hitmos_fm'
+export type MusicProvider = 'youtube' | 'soundcloud' | 'hitmos_fm' | 'bandcamp'
 export type MusicSearchProvider = MusicProvider | 'youtube_music' | 'youtube_music_album'
 export interface ExternalTrack {
   provider: MusicProvider

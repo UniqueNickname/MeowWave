@@ -11,11 +11,13 @@ export async function readDiscoverySourceOrder(action: SourceAction, sources = n
   const snapshot = await sources.readMusicSources().catch(() => undefined)
   if (!snapshot?.policy?.[action] || snapshot.invalid_policy) return []
   const choices = snapshot.policy[action]
-  const enabled = defaults.filter(provider => choices[provider]?.enabled !== false)
+  const advertised = action === 'playback' && snapshot.providers?.some(row => row.definition.source === 'bandcamp')
+  const candidates = advertised ? [...defaults, 'bandcamp' as const] : defaults
+  const enabled = candidates.filter(provider => choices[provider]?.enabled !== false)
   const priority = (provider: MusicProvider) => choices[provider]?.priority ?? 256
   const group = (providers: readonly MusicProvider[]): SourcePass => ({
     allows: provider => providers.includes(provider),
-    providers: discoveryProviders.filter(surface => providers.includes(surface === 'soundcloud' ? 'soundcloud' : 'youtube')),
+    providers: [...discoveryProviders, 'bandcamp' as const].filter(surface => providers.includes(surface === 'bandcamp' ? 'bandcamp' : surface === 'soundcloud' ? 'soundcloud' : 'youtube')),
   })
   if (!enabled.length) return []
   if (enabled.every(provider => priority(provider) === 256)) return [group(enabled)]

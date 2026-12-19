@@ -13,6 +13,7 @@ pub enum ProviderId {
     Soundcloud,
     HitmosFm,
     VkMusic,
+    Bandcamp,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -205,6 +206,25 @@ pub static REGISTRY: &[Provider] = &[
         check_host: Some(HITMOS_PAGE_HOST),
     },
     Provider {
+        id: ProviderId::Bandcamp,
+        display_key: "bandcamp",
+        source: Some(MusicProvider::Bandcamp),
+        search_surfaces: &[MusicSearchProvider::Bandcamp],
+        runtime: Runtime::Native,
+        windows: &[Capability::Search, Capability::Stream],
+        storage: &[],
+        android: &[],
+        declared_domains: &[
+            target("bandcamp.com", DomainRole::Search),
+            target("*.bandcamp.com", DomainRole::Descriptor),
+            target("t4.bcbits.com", DomainRole::Media),
+            target("t5.bcbits.com", DomainRole::Media),
+        ],
+        observation_coverage: ObservationCoverage::Partial,
+        default_automatic: true,
+        check_host: None,
+    },
+    Provider {
         id: ProviderId::VkMusic,
         display_key: "vk_music",
         source: None,
@@ -233,6 +253,7 @@ impl MusicProvider {
             Self::Youtube => 0,
             Self::Soundcloud => 1,
             Self::HitmosFm => 2,
+            Self::Bandcamp => 3,
         };
         &REGISTRY[index]
     }
@@ -265,13 +286,16 @@ mod tests {
                 assert!(std::ptr::eq(source.definition(), provider));
                 assert_eq!(MusicProvider::from_name(source.as_str()), Some(source));
                 assert_eq!(serde_json::to_value(source).unwrap(), source.as_str());
-                assert!(provider.supports(Platform::Storage, Capability::Download));
+                assert_eq!(
+                    provider.supports(Platform::Storage, Capability::Download),
+                    source != MusicProvider::Bandcamp
+                );
                 assert!(!provider.supports(Platform::Storage, Capability::Search));
             }
         }
-        assert_eq!(surfaces.len(), 5);
+        assert_eq!(surfaces.len(), 6);
         assert!(!MusicProvider::HitmosFm.definition().default_automatic);
-        assert!(REGISTRY[3].supports(Platform::Windows, Capability::Manual));
-        assert!(!REGISTRY[3].supports(Platform::Storage, Capability::Manual));
+        assert!(REGISTRY[4].supports(Platform::Windows, Capability::Manual));
+        assert!(!REGISTRY[4].supports(Platform::Storage, Capability::Manual));
     }
 }

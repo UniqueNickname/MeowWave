@@ -93,6 +93,7 @@ impl SearchPlan {
             .collect();
         queries.push((Youtube, focused_query(artist, title)));
         if policy != SearchPolicy::Download {
+            queries.push((MusicSearchProvider::Bandcamp, query.clone()));
             queries.push((Youtube, video_query(artist, title)));
         }
         for (artist, title) in identities.iter().skip(1).take(2) {
@@ -110,6 +111,9 @@ impl SearchPlan {
                 .filter(|character| !character.is_control())
                 .take(200)
                 .collect();
+            if policy != SearchPolicy::Download {
+                queries.push((MusicSearchProvider::Bandcamp, query.clone()));
+            }
             queries.push((YoutubeMusic, query.clone()));
             queries.push((Youtube, query));
         }
@@ -225,7 +229,8 @@ impl SearchPlan {
 
     /// Playback-only audition; never authorizes a persistent descriptor.
     pub fn preview_score(&self, candidate: &ExternalTrack) -> Option<(u8, Reverse<u64>)> {
-        if self.matches(candidate)
+        if candidate.provider == MusicProvider::Bandcamp
+            || self.matches(candidate)
             || !source_assessment::review_versions_compatible(
                 &self.identities[0].1,
                 &candidate.title,
@@ -312,7 +317,7 @@ mod tests {
             Some("Artist Song".into()),
             SearchPolicy::Playback,
         );
-        assert_eq!(plan.queries().len(), 5);
+        assert_eq!(plan.queries().len(), 6);
         assert_eq!(plan.titles().len(), 7);
     }
 
