@@ -305,3 +305,149 @@ async fn legacy_station_id_survives_a_recording_redirect_and_failed_refresh() {
     assert_eq!(reopened["snapshot_revision"], 1);
     assert_eq!(reopened["items"], first["items"]);
 }
+
+#[tokio::test]
+async fn saved_radio_copy_uses_standard_owner_scoped_playlist_deletion() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, router) = setup(dir.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let observer = login(&router, "Владелец", Uuid::new_v4()).await;
+    let owner = user_id(&db, "Владелец").await;
+    seed_catalog(&db, &owner, &device.to_string()).await;
+    sqlx::query(
+        "INSERT INTO users (id,username,username_key,password_hash,role,status,version,created_at,updated_at)
+         SELECT ?,'Bob','bob',password_hash,'user','active',1,0,0 FROM users WHERE id=?",
+    ).bind(Uuid::new_v4().to_string()).bind(&owner).execute(&db).await.unwrap();
+    let bob = login(&router, "Bob", Uuid::new_v4()).await;
+
+    let seed = json!({"kind":"radio","seed_kind":"artist","seed_id":ARTIST});
+    let before = start(&router, &token, Uuid::new_v4(), &seed).await;
+    let station = before["station_id"].as_str().unwrap();
+    let revision = before["snapshot_revision"].as_i64().unwrap();
+    let order = item_ids(before["items"].as_array().unwrap());
+    let track = order.first().unwrap();
+    let (status, saved) = call(
+        &router,
+        Method::POST,
+        &format!("/v1/me/recommendations/radios/{station}/snapshots/{revision}/playlist"),
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({"title":"Radio copy"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let id = saved["id"].as_str().unwrap();
+    let card = format!("/v1/me/playlists/{id}");
+    let (status, visible) = call(&router, Method::GET, &card, Some(&token), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(visible["id"], id);
+    assert_eq!(visible["revision"], 2);
+    let (status, _) = call(&router, Method::GET, &card, Some(&bob), None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = call(
+        &router,
+        Method::PUT,
+        &format!("/v1/me/likes/{track}"),
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({"active":true,"base_version":0})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let ordinary = Uuid::new_v4();
+    let (status, _) = call(
+        &router,
+        Method::POST,
+        "/v1/me/playlists",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({"id":ordinary,"title":"Ordinary"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let feed = "/v1/sync/pull";
+    let (status, published) = call(&router, Method::GET, feed, Some(&observer), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let changes = format!(
+        "{feed}?cursor={}",
+        published["next_cursor"].as_str().unwrap()
+    );
+    let push = "/v1/sync/push";
+    let request = |seq, version| {
+        json!({"operations":[{
+            "op_id":Uuid::new_v4(), "local_seq":seq,"entity_id":id,
+            "kind":"playlist_delete","base_version":version,"payload":{}
+        }]})
+    };
+    let deletion = request(2, 2);
+    let (status, foreign) = call(
+        &router,
+        Method::POST,
+        push,
+        Some(&bob),
+        None,
+        Some(deletion.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(foreign["receipts"][0]["code"], "PLAYLIST_NOT_FOUND");
+    assert!(foreign["receipts"][0].get("current").is_none());
+    let (_, stale) = call(
+        &router,
+        Method::POST,
+        push,
+        Some(&token),
+        None,
+        Some(request(1, 1)),
+    )
+    .await;
+    assert_eq!(stale["receipts"][0]["code"], "SYNC_CONFLICT");
+    for result in ["applied", "duplicate"] {
+        let (status, reply) = call(
+            &router,
+            Method::POST,
+            push,
+            Some(&token),
+            None,
+            Some(deletion.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(reply["receipts"][0]["status"], result, "{reply}");
+        assert_eq!(reply["receipts"][0]["version"], 3);
+    }
+    assert_eq!(
+        call(&router, Method::GET, &card, Some(&observer), None, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let (status, pulled) = call(&router, Method::GET, &changes, Some(&observer), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let updates = pulled["items"].as_array().unwrap();
+    assert_eq!(updates.len(), 1, "{pulled}");
+    assert_eq!(updates[0]["kind"], "playlist");
+    assert_eq!(updates[0]["action"], "delete");
+    assert_eq!(updates[0]["entity_id"], id);
+
+    let still_open = start(&router, &observer, Uuid::new_v4(), &seed).await;
+    assert_eq!(still_open["station_id"], station);
+    assert_eq!(item_ids(still_open["items"].as_array().unwrap()), order);
+    assert_eq!(still_open["radio_likes"][track]["active"], true);
+    assert_eq!(
+        call(
+            &router,
+            Method::GET,
+            &format!("/v1/me/playlists/{ordinary}"),
+            Some(&token),
+            None,
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+}

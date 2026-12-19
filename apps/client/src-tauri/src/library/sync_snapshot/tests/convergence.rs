@@ -380,3 +380,6 @@ async fn event_pending(
     .await
     .unwrap()
 }
+
+#[path = "radio_playlist_deletion.rs"]
+mod radio_playlist_deletion;
