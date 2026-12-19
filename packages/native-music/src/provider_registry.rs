@@ -117,8 +117,10 @@ const fn restricted(pattern: &'static str) -> DeclaredDomain {
     }
 }
 
+pub(crate) const HITMOS_MIRRORS: [&str; 3] = ["hitmos.fm", "hitmos.pro", "hitmo.net"];
 pub(crate) const HITMOS_PAGE_HOST: &str = "rus.hitmos.fm";
-pub(crate) const HITMOS_MEDIA_HOSTS: [(&str, &str, &str); 2] = [
+pub(crate) const HITMOS_MEDIA_HOSTS: [(&str, &str, &str); 3] = [
+    ("dw", ".hitmos.fm", "dw{1–3 digits}.hitmos.fm"),
     ("dwc", ".hitmos.fm", "dwc{1–3 digits}.hitmos.fm"),
     (
         "cdn",
@@ -140,8 +142,9 @@ pub fn vk_media_host(host: &str) -> bool {
     })
 }
 
-pub const CATALOG_INITIAL_SEARCH: [MusicSearchProvider; 3] = [
+pub const CATALOG_INITIAL_SEARCH: [MusicSearchProvider; 4] = [
     MusicSearchProvider::Soundcloud,
+    MusicSearchProvider::HitmosFm,
     MusicSearchProvider::YoutubeMusic,
     MusicSearchProvider::Youtube,
 ];
@@ -197,12 +200,16 @@ pub static REGISTRY: &[Provider] = &[
         storage: &[Capability::Download],
         android: &[],
         declared_domains: &[
+            target(HITMOS_MIRRORS[0], DomainRole::Search),
+            target(HITMOS_MIRRORS[1], DomainRole::Search),
+            target(HITMOS_MIRRORS[2], DomainRole::Search),
             target(HITMOS_PAGE_HOST, DomainRole::Search),
             restricted(HITMOS_MEDIA_HOSTS[0].2),
             restricted(HITMOS_MEDIA_HOSTS[1].2),
+            restricted(HITMOS_MEDIA_HOSTS[2].2),
         ],
         observation_coverage: ObservationCoverage::Partial,
-        default_automatic: false,
+        default_automatic: true,
         check_host: Some(HITMOS_PAGE_HOST),
     },
     Provider {
@@ -294,7 +301,7 @@ mod tests {
             }
         }
         assert_eq!(surfaces.len(), 6);
-        assert!(!MusicProvider::HitmosFm.definition().default_automatic);
+        assert!(MusicProvider::HitmosFm.definition().default_automatic);
         assert!(REGISTRY[4].supports(Platform::Windows, Capability::Manual));
         assert!(!REGISTRY[4].supports(Platform::Storage, Capability::Manual));
     }

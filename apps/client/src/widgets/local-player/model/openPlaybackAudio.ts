@@ -84,7 +84,7 @@ export async function openPlaybackAudio(
     }
   }
   const order = await readDiscoverySourceOrder('playback', transport.sources)
-  if (options.preparedSource && order[0]?.allows(options.preparedSource.provider)
+  if (options.preparedSource && order.passes[0]?.allows(options.preparedSource.provider)
     && await accept(options.preparedSource).catch(() => false)) return snapshot
   if (!current()) return null
   async function acceptPreview(candidate: ExternalTrack) {

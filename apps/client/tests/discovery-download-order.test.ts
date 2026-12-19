@@ -38,7 +38,7 @@ it('skips disabled download providers, including cached hints and album fallback
   mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
   await vi.waitFor(() => expect(mount.querySelector('#downloads-panel')?.textContent).toContain(track.title))
   expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.objectContaining({ provider: 'youtube' }))
-  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['soundcloud'])
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['soundcloud', 'hitmos_fm'])
 })
 
 it('tries the saved first download source instead of the playback order or a lower-priority hint', async () => {

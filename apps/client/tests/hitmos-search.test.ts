@@ -5,7 +5,7 @@ import { enter, mount, signIn, submit } from './support/authHarness'
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 describe('active audio providers', () => {
-  it('opens SoundCloud through the common player without searching retired Hitmos', async () => {
+  it('keeps manual external search separate from automatic Hitmo selection', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const base = { external_id: '123', channel: 'Artist', duration_ms: 90000 }
     const soundcloud = { ...base, provider: 'soundcloud', title: 'SoundCloud track' }

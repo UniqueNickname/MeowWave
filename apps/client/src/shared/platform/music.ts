@@ -1,5 +1,6 @@
 import type { AudioSnapshot, CollectionListeningContext } from './audio'
 import type { CatalogTrack } from './catalog'
+import type { SourceAction } from './source-settings'
 import { invoke } from './invoke'
 
 export type MusicProvider = 'youtube' | 'soundcloud' | 'hitmos_fm' | 'bandcamp'
@@ -19,12 +20,12 @@ export interface MusicTraceTrack {
   duration_ms: number | null
 }
 
-export function searchMusic(provider: MusicSearchProvider, query: string, playbackGeneration?: number, traceTrack?: MusicTraceTrack, expectedTitles?: string[]): Promise<ExternalTrack[]> {
-  return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }), ...(traceTrack ? { traceTrack } : {}), ...(expectedTitles?.length ? { expectedTitles } : {}) })
+export function searchMusic(provider: MusicSearchProvider, query: string, playbackGeneration?: number, traceTrack?: MusicTraceTrack, expectedTitles?: string[], operation?: SourceAction): Promise<ExternalTrack[]> {
+  return invoke('search_music', { provider, query, ...(operation ? { operation } : {}), ...(playbackGeneration === undefined ? {} : { playbackGeneration }), ...(traceTrack ? { traceTrack } : {}), ...(expectedTitles?.length ? { expectedTitles } : {}) })
 }
 
-export function checkMusicSource(track: ExternalTrack, background = false, traceTrack?: MusicTraceTrack): Promise<boolean> {
-  return invoke('check_music_source', { provider: track.provider, externalId: track.external_id, ...(background ? { background: true } : {}), ...(traceTrack ? { traceTrack } : {}) })
+export function checkMusicSource(track: ExternalTrack, background = false, traceTrack?: MusicTraceTrack, operation?: SourceAction): Promise<boolean> {
+  return invoke('check_music_source', { ...(operation ? { operation } : {}), provider: track.provider, externalId: track.external_id, ...(background ? { background: true } : {}), ...(traceTrack ? { traceTrack } : {}) })
 }
 
 export function reportMusicResolution(provider: MusicSearchProvider, candidates: number, matched: number, accepted: boolean): Promise<void> {
