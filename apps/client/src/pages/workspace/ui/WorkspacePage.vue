@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
 import { provideDiscoveryCredits, providePlaybackLikes, usePlaybackQueue } from '../../../entities/playback-queue'
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
-import { CollectionTrackActions, DownloadsPanel, provideDownloadInventory, usePriorityDownloadRows } from '../../../features/manage-downloads'
+import { CollectionTrackDownload, DownloadsPanel, provideDownloadInventory, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome, useRadioPreview } from '../../../features/recommendations'
 import { collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
@@ -357,8 +357,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <template #collection-download="{ title, tracks, count, offline }">
         <RecommendationDownloadActions :snapshot-id="recommendationRoute.id" :title="title" :tracks="tracks" :count="count" :offline="offline" />
       </template>
-      <template #track-actions="{ track, target, state }">
-        <CollectionTrackActions :target="target" :download="state" @download="player?.downloadRecording(track)" />
+      <template #track-download="{ track, state }">
+        <CollectionTrackDownload :title="track.title" :state="state" @download="player?.downloadRecording(track)" />
       </template>
     </RecommendationCollectionPage>
     <PlaylistTracks
@@ -403,8 +403,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <template v-if="downloadsSupported" #collection-download="{ id, title, tracks, count, offline }">
         <RecommendationDownloadActions :snapshot-id="id" :title="title" :tracks="tracks" :count="count" :offline="offline" />
       </template>
-      <template #track-actions="{ track, target, state }">
-        <CollectionTrackActions :target="target" :download="downloadsSupported ? state : undefined" @download="player?.downloadRecording(track)" />
+      <template #track-download="{ track, state }">
+        <CollectionTrackDownload :title="track.title" :state="downloadsSupported ? state : undefined" @download="player?.downloadRecording(track)" />
       </template>
     </RadioPage>
     <DownloadsPanel

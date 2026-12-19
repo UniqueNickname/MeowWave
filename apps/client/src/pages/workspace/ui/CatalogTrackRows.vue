@@ -4,8 +4,8 @@ import type { CatalogDestination, CatalogEntry, CatalogTrack, DiscoveryDestinati
 import { Heart } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { trackMenuTarget } from '../../../entities/playback-queue'
-import { CollectionTrackActions, usePriorityDownloadRows } from '../../../features/manage-downloads'
+import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
+import { TrackDownloadButton, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { UiIconButton } from '../../../shared/ui'
 
 const props = defineProps<{
@@ -48,11 +48,15 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
         >
           <Heart :size="19" aria-hidden="true" />
         </UiIconButton>
-        <CollectionTrackActions
-          :target="trackMenuTarget({ kind: 'catalog', recording: item.recording, localOnly: deviceSnapshot }, destination)"
-          :download="sourcePlayback && !deviceSnapshot ? { downloaded: downloadedIds?.has(item.recording.id), pending: pendingIds?.has(item.recording.id), disabled: downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy) } : undefined"
+        <TrackDownloadButton
+          v-if="sourcePlayback && !deviceSnapshot" :title="item.recording.title" compact
+          :downloaded="downloadedIds?.has(item.recording.id)" :downloading="pendingIds?.has(item.recording.id)"
+          :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
           @download="$emit('download', item.recording)"
         />
+      </template>
+      <template #menu>
+        <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording, localOnly: deviceSnapshot }, destination)" />
       </template>
       <template v-if="matchedIds.has(item.recording.id) || likeState(item.recording)?.conflict || (likeState(item.recording)?.pending && !likesPending)" #feedback>
         <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>

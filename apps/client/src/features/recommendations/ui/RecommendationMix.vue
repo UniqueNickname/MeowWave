@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, DiscoveryDestination } from '../../../shared/platform'
 import { Heart } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { catalogPlaybackTracks, trackMenuTarget } from '../../../entities/playback-queue'
+import { catalogPlaybackTracks, TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { UiIconButton, UiTrackList } from '../../../shared/ui'
 
 const props = defineProps<{
@@ -25,7 +25,7 @@ const emit = defineEmits<{
   open: [destination: CatalogDestination | DiscoveryDestination]
 }>()
 defineSlots<{
-  'track-actions': (props: { track: CatalogTrack; target: TrackMenuTarget; state?: { downloaded: boolean; pending?: boolean; disabled: boolean } }) => unknown
+  'track-download': (props: { track: CatalogTrack; state?: { downloaded: boolean; pending?: boolean; disabled: boolean } }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
@@ -57,9 +57,12 @@ function play(id: string) {
             <Heart :size="18" aria-hidden="true" :fill="likeState(track)?.active ? 'currentColor' : 'none'" />
           </UiIconButton>
           <slot
-            name="track-actions" :track="track" :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })"
+            name="track-download" :track="track"
             :state="enabled ? { downloaded: downloaded.has(track.id), pending: pending?.has(track.id), disabled: offline && !downloaded.has(track.id) || downloaded.has(track.id) && busy } : undefined"
           />
+        </template>
+        <template #menu>
+          <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })" />
         </template>
       </CatalogRow>
     </li>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, CollectionListeningContext, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { CollectionSnapshot, SnapshotKind } from '../model/collectionSnapshot'
@@ -43,7 +43,7 @@ const emit = defineEmits<{
 }>()
 defineSlots<{
   'collection-download': (props: { title: string; tracks: CatalogTrack[]; count: number; offline: boolean }) => unknown
-  'track-actions': (props: { track: CatalogTrack; target: TrackMenuTarget; state?: { downloaded: boolean; pending?: boolean; disabled: boolean } }) => unknown
+  'track-download': (props: { track: CatalogTrack; state?: { downloaded: boolean; pending?: boolean; disabled: boolean } }) => unknown
 }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const snapshot = ref<CollectionSnapshot>()
@@ -248,8 +248,8 @@ async function save() {
         @play="(tracks, index) => $emit('play', tracks, index, undefined, context)" @open="$emit('open', $event)"
         @like="$emit('like', $event)"
       >
-        <template #track-actions="row">
-          <slot name="track-actions" v-bind="row" />
+        <template #track-download="row">
+          <slot name="track-download" v-bind="row" />
         </template>
       </RecommendationMix>
       <p v-else>

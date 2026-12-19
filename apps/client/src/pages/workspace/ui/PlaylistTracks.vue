@@ -8,7 +8,7 @@ import { Ellipsis, Image as ImageIcon, Pencil, Trash2 } from '@lucide/vue'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { catalogPlaybackTracks } from '../../../entities/playback-queue'
+import { catalogPlaybackTracks, TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { editPlaylist, movePlaylistItem, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiModal, UiTrackList, UiTrackRow } from '../../../shared/ui'
@@ -377,7 +377,7 @@ onUnmounted(() => { disposed = true })
     <p v-if="changesPending || playlist?.metadata_status === 'pending'" role="status">
       {{ t('playlistChangesPending') }}
     </p>
-    <UiTrackList v-if="items.length" ordered show-added actions-width="16rem">
+    <UiTrackList v-if="items.length" ordered show-added actions-width="13rem">
       <li v-for="(item, index) in items" :key="item.id">
         <CatalogRow
           v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }"
@@ -395,6 +395,9 @@ onUnmounted(() => { disposed = true })
               @download="emit('download', $event)" @toggle-like="emit('toggleLike', $event)"
               @enqueue="emit('enqueue', $event)" @move="move(index, $event)" @remove="edit(item.id)"
             />
+          </template>
+          <template #menu>
+            <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording })" />
           </template>
         </CatalogRow>
         <UiTrackRow v-else show-added :position="index + 1" :title="t('playlistTrackUnavailable')">

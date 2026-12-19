@@ -1,21 +1,26 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../i18n'
 import { Clock3 } from '@lucide/vue'
+import { computed, provide } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-defineProps<{ ordered?: boolean; actionsWidth?: string; hideHeader?: boolean; showAdded?: boolean; compact?: boolean }>()
+import { trackListHideAlbum } from './trackListLayout'
+
+const props = defineProps<{ ordered?: boolean; actionsWidth?: string; hideHeader?: boolean; hideAlbum?: boolean; showAdded?: boolean; compact?: boolean }>()
+provide(trackListHideAlbum, computed(() => Boolean(props.hideAlbum)))
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
-  <div :class="[$style.list, { [$style['with-added']]: showAdded, [$style.compact]: compact }]" :style="{ '--track-list-actions': actionsWidth }">
-    <div v-if="!hideHeader" :class="$style.header" aria-hidden="true">
+  <div data-track-list :class="[$style.list, { [$style['with-added']]: showAdded, [$style['without-album']]: hideAlbum, [$style.compact]: compact }]" :style="{ '--track-list-actions': actionsWidth }">
+    <div v-if="!hideHeader" data-track-list-header :class="$style.header" aria-hidden="true">
       <span :class="$style.number">#</span>
       <span>{{ t('trackListTitle') }}</span>
-      <span v-if="!compact" :class="$style.album">{{ t('trackListAlbum') }}</span>
+      <span v-if="!compact && !hideAlbum" data-track-list-album :class="$style.album">{{ t('trackListAlbum') }}</span>
       <span v-if="showAdded && !compact" :class="$style.added">{{ t('playlistAddedAt') }}</span>
-      <span v-if="!compact" :class="$style.duration"><Clock3 :size="15" /></span>
       <span :class="$style.actions" />
+      <span v-if="!compact" data-track-list-duration :class="$style.duration"><Clock3 :size="15" /></span>
+      <span v-if="!compact" :class="$style.menu" />
     </div>
     <component :is="ordered ? 'ol' : 'ul'" :class="$style.items">
       <slot />
@@ -25,6 +30,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 <style module lang="scss">
 @use '../styles/typography' as type;
+@use 'track-list-layout' as layout;
 
 .list {
   container: track-list / inline-size;
@@ -33,18 +39,26 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 .header {
   display: grid;
-  grid-template-columns: var(--track-list-columns, 2rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem var(--track-list-actions, 8rem));
   align-items: center;
   gap: var(--space-sm);
   padding: var(--space-sm);
   border-block-end: 1px solid var(--color-panel-border);
   color: var(--color-text-secondary);
 
+  @include layout.columns;
   @include type.text-style(compact);
 }
 
-.with-added {
-  --track-list-columns: 2rem minmax(0, 2fr) minmax(0, 1fr) 6.5rem 3.5rem var(--track-list-actions, 8rem);
+:where(.with-added:not(.without-album)) .header {
+  @include layout.columns($added: 6.5rem);
+}
+
+:where(.without-album:not(.with-added)) .header {
+  @include layout.columns($album: null);
+}
+
+:where(.with-added.without-album) .header {
+  @include layout.columns($album: null, $added: 6.5rem);
 }
 
 .number {
@@ -63,8 +77,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 }
 
 @container track-list (width <= 40rem) {
-  .header {
-    grid-template-columns: 2rem minmax(0, 1fr) 3rem var(--track-list-actions, 8rem);
+  .list .header {
+    @include layout.narrow-columns;
   }
 
   .album, .added {
@@ -73,16 +87,16 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 }
 
 @container track-list (width <= 30rem) {
-  .header {
-    grid-template-columns: 2rem minmax(0, 1fr) 3rem;
+  .list .header {
+    grid-template-columns: 2rem minmax(0, 1fr);
   }
 
-  .actions {
+  .actions, .duration, .menu {
     display: none;
   }
 }
 
-.compact .header {
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+.list.compact .header {
+  @include layout.compact-columns;
 }
 </style>
