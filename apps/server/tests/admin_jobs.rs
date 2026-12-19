@@ -348,3 +348,6 @@ mod recommendation_diagnostics;
 
 #[path = "admin_jobs/source_policy.rs"]
 mod source_policy;
+
+#[path = "admin_jobs/recording_metadata.rs"]
+mod recording_metadata;

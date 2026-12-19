@@ -1725,6 +1725,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/recordings/{recording_id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        /** Текущая ревизия записи и ручные блокировки. Только администратор. */
+        get: operations["readRecordingMetadataLocks"];
+        /** Изменить и заблокировать поле либо снять блокировку при совпадении ревизии */
+        put: operations["editRecordingMetadata"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/recommendation-settings": {
         parameters: {
             query?: never;
@@ -2686,6 +2706,39 @@ export interface components {
             }[];
             /** @description Известные домены, не расширяют сетевые разрешения адаптера. */
             declared_domains: string[];
+        };
+        /** @enum {string} */
+        RecordingMetadataField: "title" | "duration_ms" | "version_kind" | "explicit";
+        RecordingMetadataLocks: {
+            revision: number;
+            locks: {
+                field: components["schemas"]["RecordingMetadataField"];
+                revision: number;
+            }[];
+        };
+        RecordingMetadataChange: {
+            revision: number;
+            edit: {
+                /** @constant */
+                operation: "set_title";
+                value: string;
+            } | {
+                /** @constant */
+                operation: "set_duration_ms";
+                value: number;
+            } | {
+                /** @constant */
+                operation: "set_version_kind";
+                value: string;
+            } | {
+                /** @constant */
+                operation: "set_explicit";
+                value: boolean;
+            } | {
+                /** @constant */
+                operation: "unlock";
+                field: components["schemas"]["RecordingMetadataField"];
+            };
         };
         CentralSourcePolicy: {
             version: number;
@@ -7657,6 +7710,67 @@ export interface operations {
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readRecordingMetadataLocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Текущая ревизия */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingMetadataLocks"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    editRecordingMetadata: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordingMetadataChange"];
+            };
+        };
+        responses: {
+            /** @description Сохранённая ревизия */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingMetadataLocks"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
         };

@@ -15,6 +15,7 @@ mod deletion_data;
 mod jobs;
 mod recommendation_diagnostics;
 mod recommendation_settings;
+mod recording_metadata;
 mod source_policy;
 pub(crate) use jobs::job_json_by_id;
 
@@ -47,6 +48,10 @@ pub(crate) fn router(
         .route(
             "/v1/admin/source-policy",
             get(source_policy::get).put(source_policy::put),
+        )
+        .route(
+            "/v1/admin/recordings/{recording_id}/metadata",
+            get(recording_metadata::get).put(recording_metadata::put),
         )
         .route(
             "/v1/admin/users",

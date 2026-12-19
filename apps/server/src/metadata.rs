@@ -12,12 +12,15 @@ use uuid::Uuid;
 
 pub mod aliases;
 mod backoff;
+pub(crate) mod candidate;
 mod query;
 use query::{discovery_query, phrase, recording_query};
 pub mod deezer;
 mod dto;
+pub(crate) mod identity;
 pub(crate) mod release_discovery;
 pub mod resolver;
+mod single_flight;
 pub(crate) mod source;
 pub use dto::{
     Alias, Artist, ArtistCredit, Medium, Recording, RecordingPage, Release, ReleaseGroup,

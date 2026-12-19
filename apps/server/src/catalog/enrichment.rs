@@ -1,5 +1,4 @@
 //! Durable metadata review queue. No source is promoted on descriptive similarity.
-use serde_json::json;
 use sqlx::SqliteConnection;
 
 use crate::{
@@ -175,12 +174,13 @@ async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
                 .collect::<Vec<_>>();
             candidates.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.id.cmp(&b.1.id)));
             candidates.dedup_by_key(|entry| entry.1.id);
-            let candidates = candidates.into_iter().take(5).map(|(score,r)|json!({
-                "mbid":r.id,"score":score,"title":r.title,"duration_ms":r.length,
-                "artists":r.artist_credit.iter().map(|credit|&credit.name).collect::<Vec<_>>(),
-                "disambiguation":r.disambiguation,
-                "releases":r.releases.iter().take(10).map(|release|json!({"mbid":release.id,"title":release.title})).collect::<Vec<_>>()
-            })).collect::<Vec<_>>();
+            let candidates = candidates
+                .into_iter()
+                .take(5)
+                .map(|(score, value)| {
+                    crate::metadata::candidate::ReviewCandidate::new(value, score, now)
+                })
+                .collect::<Vec<_>>();
             let payload =
                 serde_json::to_string(&candidates).map_err(|_| AuthFailure::Unavailable)?;
             if payload.len() > 262144 {

@@ -53,106 +53,31 @@ pub(super) async fn revision(db: &mut SqliteConnection, id: Uuid) -> Result<i64,
     )
 }
 
-pub(super) enum Match {
-    Missing,
-    Ambiguous,
-    Verified(Box<Track>),
-}
-
-pub(super) async fn match_isrc(
+/// ISRC can raise a review conflict but cannot bind a Spotify reference to
+/// a recording in another namespace, even with matching names and duration.
+pub(super) async fn has_isrc_conflict(
     db: &mut SqliteConnection,
     row: &Row,
-    unique_snapshot: bool,
-) -> Result<Match, AuthFailure> {
+) -> Result<bool, AuthFailure> {
     let Some(isrc) = &row.isrc else {
-        return Ok(Match::Missing);
+        return Ok(false);
     };
-    let candidates: Vec<(String, bool)> = sqlx::query_as(
-        "SELECT e.entity_id, max(e.locked_by IS NOT NULL OR
-             (e.origin IN ('musicbrainz', 'local_catalog') AND e.confidence > 0))
-         FROM catalog_isrc_evidence f JOIN metadata_evidence e ON e.id=f.evidence_id
-         WHERE f.isrc=? GROUP BY e.entity_id LIMIT 17",
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM catalog_isrc_evidence f
+         JOIN metadata_evidence e ON e.id=f.evidence_id
+         WHERE f.isrc=? AND e.kind='recording')",
     )
-    .bind(isrc)
-    .fetch_all(&mut *db)
-    .await?;
-    if candidates.is_empty() {
-        return Ok(Match::Missing);
-    }
-    if candidates.len() >= 17 || !unique_snapshot {
-        return Ok(Match::Ambiguous);
-    }
-    let mut distinct = BTreeMap::new();
-    for (id, trusted) in candidates {
-        // Stale evidence or a broken redirect cannot be used as proof.
-        let Some(track) = resolve_track(db, &id).await? else {
-            return Ok(Match::Ambiguous);
-        };
-        distinct
-            .entry(track.id)
-            .and_modify(|(_, trusted_before)| *trusted_before |= trusted)
-            .or_insert((track, trusted));
-    }
-    if distinct.len() != 1 {
-        return Ok(Match::Ambiguous);
-    }
-    let (track, trusted) = distinct
-        .into_values()
-        .next()
-        .ok_or(AuthFailure::Unavailable)?;
-    let artist_matches = track.artists.len() == 1
-        && row.artist_id.is_some()
-        && row
-            .artist_display
-            .as_deref()
-            .is_some_and(|name| search_key(name) == search_key(&track.artists[0].name));
-    // Both records have the same entire title, never a version-stripped title.
-    // Seed has no version or edition proof, so don't pair with a declared one.
-    if !trusted
-        || !artist_matches
-        || search_key(&row.title) != search_key(&track.title)
-        || track.version_kind != "unknown"
-        || !track
-            .duration_ms
-            .zip(row.duration_ms)
-            .is_some_and(|(a, b)| a.abs_diff(b) <= 2_000)
-        || track
-            .explicit
-            .zip(row.explicit)
-            .is_some_and(|(a, b)| a != b)
-    {
-        return Ok(Match::Ambiguous);
-    }
-    let blocked: bool = sqlx::query_scalar(
-        "WITH RECURSIVE family(id) AS (SELECT ? UNION
-              SELECT r.id FROM recordings r JOIN family f ON f.id=r.merged_to)
-         SELECT EXISTS(SELECT 1 FROM catalog_external_ids x JOIN family f ON f.id=x.recording_id
-                       WHERE x.provider='spotify')
-             OR EXISTS(SELECT 1 FROM release_tracks t JOIN family f ON f.id=t.recording_id)
-             OR EXISTS(SELECT 1 FROM metadata_evidence e JOIN family f ON f.id=e.entity_id
-                       WHERE e.kind='recording' AND e.locked_by IS NOT NULL)
-             OR EXISTS(SELECT 1 FROM catalog_isrc_evidence i
-                       JOIN metadata_evidence e ON e.id=i.evidence_id JOIN family f ON f.id=e.entity_id
-                       WHERE i.isrc<>?)",
-    )
-    .bind(track.id.to_string())
     .bind(isrc)
     .fetch_one(db)
-    .await?;
-    Ok(if blocked {
-        Match::Ambiguous
-    } else {
-        Match::Verified(Box::new(track))
-    })
+    .await?)
 }
 
-pub(super) async fn remember(
+async fn remember(
     db: &mut SqliteConnection,
     key: &str,
     id: Uuid,
     row: &Row,
     snapshot: &str,
-    provisional: bool,
 ) -> Result<(), AuthFailure> {
     sqlx::query(
         "INSERT INTO catalog_external_ids (provider, entity_kind, external_id, recording_id, verified)
@@ -162,7 +87,7 @@ pub(super) async fn remember(
         (
             "local_catalog_ref",
             Some(json!({
-                "external_id": key, "snapshot_id": snapshot, "provisional": provisional,
+                "external_id": key, "snapshot_id": snapshot, "provisional": true,
                 "album_display": row.album_display, "album_external_id": row.album_id,
                 "artist_display": row.artist_display, "artist_external_id": row.artist_id,
             })),
@@ -223,7 +148,7 @@ pub(super) async fn create(
             .execute(&mut *db)
             .await?;
     }
-    remember(db, key, id, row, snapshot, true).await?;
+    remember(db, key, id, row, snapshot).await?;
     publish_new_recording(db, &id_str, now).await?;
     resolve_track(db, &id_str)
         .await?

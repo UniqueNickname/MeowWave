@@ -127,7 +127,9 @@ async fn parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_suc
         id: None,
         offset: 0,
     };
-    assert!(!provider.discover(query()).await.unwrap().partial);
+    let (left, right) = tokio::join!(provider.discover(query()), provider.discover(query()));
+    assert!(!left.unwrap().partial);
+    assert!(!right.unwrap().partial);
     assert!(!provider.discover(query()).await.unwrap().partial);
     assert_eq!(calls.load(Ordering::SeqCst), 3);
     task.abort();

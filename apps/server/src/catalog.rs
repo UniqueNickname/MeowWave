@@ -33,6 +33,7 @@ pub(crate) mod enrichment;
 mod local_identity;
 pub(crate) use local_identity::configured_root as recommendation_snapshot_root;
 pub use local_identity::verified_recommendation_links;
+pub(crate) mod manual_metadata;
 mod metadata_api;
 mod projection;
 mod proposals;

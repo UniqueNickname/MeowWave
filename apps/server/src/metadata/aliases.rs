@@ -324,13 +324,11 @@ async fn add_itunes(
     (aliases, complete)
 }
 
-pub(crate) async fn resolve(
+async fn cached_aliases(
     database: &SqlitePool,
-    deezer: &Deezer,
-    musicbrainz: Option<&MusicBrainz>,
     id: &str,
-) -> Result<DiscoveryTrack, MetadataError> {
-    let now = crate::auth::now_ms().ok_or(MetadataError::Unavailable)?;
+    now: i64,
+) -> Result<Option<DiscoveryTrack>, MetadataError> {
     let cached: Option<String> = sqlx::query_scalar(
         "SELECT payload FROM discovery_search_aliases WHERE discovery_id=? AND expires_at>=? AND observed_at<=?",
     )
@@ -339,10 +337,26 @@ pub(crate) async fn resolve(
     .bind(now)
     .fetch_optional(database)
     .await?;
-    if let Some(payload) = cached {
-        return serde_json::from_str(&payload).map_err(|_| MetadataError::InvalidResponse);
-    }
+    cached
+        .map(|payload| serde_json::from_str(&payload).map_err(|_| MetadataError::InvalidResponse))
+        .transpose()
+}
 
+pub(crate) async fn resolve(
+    database: &SqlitePool,
+    deezer: &Deezer,
+    musicbrainz: Option<&MusicBrainz>,
+    id: &str,
+) -> Result<DiscoveryTrack, MetadataError> {
+    let now = crate::auth::now_ms().ok_or(MetadataError::Unavailable)?;
+    if let Some(cached) = cached_aliases(database, id, now).await? {
+        return Ok(cached);
+    }
+    let _refresh = deezer.alias_flight.enter(id).await?;
+    let now = crate::auth::now_ms().ok_or(MetadataError::Unavailable)?;
+    if let Some(cached) = cached_aliases(database, id, now).await? {
+        return Ok(cached);
+    }
     let mut evidence = deezer.alias_evidence(id).await?;
     let isrc = evidence.isrc.as_deref().filter(|value| valid_isrc(value));
     let mut aliases = Vec::new();

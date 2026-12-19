@@ -18,6 +18,7 @@ use crate::{
     metadata::{
         aliases,
         deezer::{DiscoveryQuery, DiscoveryResult, Scope},
+        identity::{Entity, ExternalKey},
         DiscoveryScope, MetadataError,
     },
 };
@@ -242,10 +243,7 @@ pub(super) async fn import_artist(
 ) -> Result<Response, AuthFailure> {
     let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    if !(1..=20).contains(&provider_id.len())
-        || provider_id.starts_with('0')
-        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
-    {
+    if ExternalKey::deezer(Entity::Artist, &provider_id).is_none() {
         return Err(AuthFailure::Validation);
     }
     charge_import(&catalog, source, &headers).await?;
@@ -282,10 +280,7 @@ pub(super) async fn import_album(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
     let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
-    if !(1..=20).contains(&provider_id.len())
-        || provider_id.starts_with('0')
-        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
-    {
+    if ExternalKey::deezer(Entity::Release, &provider_id).is_none() {
         return Err(AuthFailure::Validation);
     }
     local_peer(source)?;
@@ -332,10 +327,7 @@ pub(super) async fn import_recording(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
     let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
-    if !(1..=20).contains(&provider_id.len())
-        || provider_id.starts_with('0')
-        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
-    {
+    if ExternalKey::deezer(Entity::Recording, &provider_id).is_none() {
         return Err(AuthFailure::Validation);
     }
     let user = authenticate(&catalog, source, &headers).await?;

@@ -2903,6 +2903,36 @@
         "403": {$ref: "#/components/responses/Error403"}
         "409": {$ref: "#/components/responses/Error409"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/recordings/{recording_id}/metadata":
+    parameters:
+      - {name: recording_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readRecordingMetadataLocks
+      summary: "Текущая ревизия записи и ручные блокировки. Только администратор."
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Текущая ревизия", content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataLocks"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: editRecordingMetadata
+      summary: "Изменить и заблокировать поле либо снять блокировку при совпадении ревизии"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataChange"}}}
+      responses:
+        "200": {description: "Сохранённая ревизия", content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataLocks"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/admin/recommendation-settings":
     get:
       operationId: readRecommendationSettings
@@ -4536,6 +4566,60 @@
               operation: {$ref: "#/components/schemas/CentralSourceOperation"}
               surface: {type: string, enum: [server, windows, storage, android]}
         declared_domains: {type: array, items: {type: string}, description: "Известные домены, не расширяют сетевые разрешения адаптера."}
+    RecordingMetadataField:
+      type: string
+      enum: [title, duration_ms, version_kind, explicit]
+    RecordingMetadataLocks:
+      type: object
+      required: [revision, locks]
+      properties:
+        revision: {type: integer, minimum: 1}
+        locks:
+          type: array
+          items:
+            type: object
+            required: [field, revision]
+            properties:
+              field: {$ref: "#/components/schemas/RecordingMetadataField"}
+              revision: {type: integer, minimum: 1}
+    RecordingMetadataChange:
+      type: object
+      additionalProperties: false
+      required: [revision, edit]
+      properties:
+        revision: {type: integer, minimum: 1}
+        edit:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_title}
+                value: {type: string, minLength: 1, maxLength: 300}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_duration_ms}
+                value: {type: integer, minimum: 1, maximum: 86400000}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_version_kind}
+                value: {type: string, minLength: 1, maxLength: 64}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_explicit}
+                value: {type: boolean}
+            - type: object
+              additionalProperties: false
+              required: [operation, field]
+              properties:
+                operation: {const: unlock}
+                field: {$ref: "#/components/schemas/RecordingMetadataField"}
     CentralSourcePolicy:
       type: object
       additionalProperties: false

@@ -17,7 +17,10 @@ use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use super::{resolve_track, Catalog, Track};
-use crate::auth::{local_peer, require_active, AuthFailure};
+use crate::{
+    auth::{local_peer, require_active, AuthFailure},
+    metadata::identity::{Entity, ExternalKey},
+};
 
 mod canonical;
 pub use canonical::verified_recommendation_links;
@@ -99,14 +102,11 @@ struct ResponseBody {
 enum Seed {
     Unavailable,
     Missing,
-    Found {
-        row: snapshot::Row,
-        unique_isrc: bool,
-    },
+    Found(snapshot::Row),
 }
 
 pub(super) fn valid_external_id(id: &str) -> bool {
-    id.len() == 22 && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    ExternalKey::spotify(Entity::Recording, id).is_some()
 }
 
 impl Runtime {
@@ -240,13 +240,7 @@ async fn resolve_batch(
         seeds.push(match (reference, snapshot.as_mut().filter(|_| miss)) {
             (RecordingRef::Catalog { external_id, .. }, Some(view)) => {
                 match view.track(external_id).await {
-                    Ok(Some(row)) => {
-                        let unique_isrc = match &row.isrc {
-                            Some(isrc) => view.unique_isrc(isrc).await.unwrap_or(false),
-                            None => false,
-                        };
-                        Seed::Found { row, unique_isrc }
-                    }
+                    Ok(Some(row)) => Seed::Found(row),
                     Ok(None) => Seed::Missing,
                     Err(_) => Seed::Unavailable,
                 }
@@ -317,21 +311,14 @@ async fn resolve_one(
         canonical::Exact::Unverified => return Ok(ResultItem::Ambiguous),
         canonical::Exact::Missing => {}
     }
-    let (row, unique_isrc) = match seed {
+    let row = match seed {
         Seed::Unavailable => return Ok(ResultItem::SnapshotUnavailable),
         Seed::Missing => return Ok(ResultItem::Missing),
-        Seed::Found { row, unique_isrc } => (row, unique_isrc),
+        Seed::Found(row) => row,
     };
     let snapshot_id = snapshot_id.ok_or(AuthFailure::Unavailable)?;
-    match canonical::match_isrc(db, &row, unique_isrc).await? {
-        canonical::Match::Ambiguous => return Ok(ResultItem::Ambiguous),
-        canonical::Match::Verified(track) => {
-            if materialize {
-                canonical::remember(db, external_id, track.id, &row, snapshot_id, false).await?;
-            }
-            return canonical_result(db, track).await;
-        }
-        canonical::Match::Missing => {}
+    if canonical::has_isrc_conflict(db, &row).await? {
+        return Ok(ResultItem::Ambiguous);
     }
     if materialize {
         let track = canonical::create(db, external_id, &row, snapshot_id).await?;
