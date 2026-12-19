@@ -7,6 +7,9 @@ use super::catalog::Recording;
 use super::{AuthClient, AuthError};
 
 mod cache;
+mod deletion;
+#[cfg(all(test, windows))]
+pub(in crate::library) use deletion::queue as queue_deletion;
 mod items_online;
 pub(crate) mod outbox;
 
@@ -244,9 +247,7 @@ pub(crate) async fn playlist_delete(
     operation_id: Uuid,
     base_version: i64,
 ) -> Result<(), AuthError> {
-    let current = state.lock_session().await;
-    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
-    outbox::delete(&state, session, playlist_id, operation_id, base_version).await
+    deletion::queue(&state, playlist_id, operation_id, base_version).await
 }
 
 #[tauri::command]
@@ -400,7 +401,9 @@ pub(super) async fn read_playlist_page(
     if cursor.is_none() && cache::can_fallback(&online) {
         return cache::list(state, session, None).await;
     }
-    online
+    let mut page = online?;
+    cache::hide_pending_deletions(state, session, &mut page).await?;
+    Ok(page)
 }
 
 #[tauri::command]

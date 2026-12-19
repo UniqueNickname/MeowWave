@@ -5,6 +5,7 @@ import { ref, watch } from 'vue'
 const props = withDefaults(defineProps<{
   title: string
   subtitle?: string
+  multilineSubtitle?: boolean
   artwork?: string | null
   shape?: 'square' | 'circle'
   interactive?: boolean
@@ -36,7 +37,9 @@ watch(() => props.artwork, () => { failed.value = false })
         </slot>
       </span>
       <strong :title="title"><slot name="title">{{ title }}</slot></strong>
-      <span v-if="subtitle || $slots.subtitle" :class="$style.subtitle" :title="subtitle"><slot name="subtitle">{{ subtitle }}</slot></span>
+      <span v-if="subtitle || $slots.subtitle" :class="[$style.subtitle, { [$style.multiline]: multilineSubtitle }]" :title="subtitle">
+        <slot name="subtitle">{{ subtitle }}</slot>
+      </span>
     </component>
     <button v-if="playLabel" type="button" :class="$style.play" :aria-label="playLabel" :title="playLabel" :disabled="disabled" @click="$emit('play')">
       <Play :size="20" aria-hidden="true" />
@@ -130,6 +133,14 @@ button.content:disabled {
   color: var(--color-text-secondary);
 
   @include type.text-style(compact);
+}
+
+.subtitle.multiline {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .play {
