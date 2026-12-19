@@ -2,6 +2,7 @@
 //! command-line argument, URL, or log. The operator controls the private root.
 use std::{fs, io::Write, time::Duration};
 
+use meowwave_native_music::provider_registry::central::SourceSnapshot;
 use reqwest::{Client, Response, StatusCode, Url};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::json;
@@ -40,6 +41,7 @@ pub struct Policy {
     pub revision: i64,
     pub disk_budget_bytes: u64,
     pub max_concurrent_jobs: u32,
+    pub source_policy: Option<SourceSnapshot>,
 }
 
 fn valid_token(token: &str) -> bool {

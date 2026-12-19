@@ -57,7 +57,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
                 :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playContext', item)"
               >
                 <template #actions>
-                  <UiIconButton v-if="likeState(item.track.recording)" compact :label="t('trackLike', { title: item.track.recording.title })" :pressed="likeState(item.track.recording)?.active" :disabled="likeSaving || likeState(item.track.recording)?.conflict" @click="$emit('like', item.track.recording)">
+                  <UiIconButton v-if="likeState(item.track.recording)" compact data-track-row-action="like" :label="t('trackLike', { title: item.track.recording.title })" :pressed="likeState(item.track.recording)?.active" :disabled="likeSaving || likeState(item.track.recording)?.conflict" @click="$emit('like', item.track.recording)">
                     <Heart :size="18" aria-hidden="true" :fill="likeState(item.track.recording)?.active ? 'currentColor' : 'none'" />
                   </UiIconButton>
                   <TrackDownloadButton
@@ -94,7 +94,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
               :play-label="localAudio ? t('trackPlay', { title: item.recording.title }) : undefined" @play="$emit('playItem', item.id)"
             >
               <template #actions>
-                <UiIconButton v-if="likeState(item.recording)" compact :label="t('trackLike', { title: item.recording.title })" :pressed="likeState(item.recording)?.active" :disabled="likeSaving || likeState(item.recording)?.conflict" @click="$emit('like', item.recording)">
+                <UiIconButton v-if="likeState(item.recording)" compact data-track-row-action="like" :label="t('trackLike', { title: item.recording.title })" :pressed="likeState(item.recording)?.active" :disabled="likeSaving || likeState(item.recording)?.conflict" @click="$emit('like', item.recording)">
                   <Heart :size="18" aria-hidden="true" :fill="likeState(item.recording)?.active ? 'currentColor' : 'none'" />
                 </UiIconButton>
                 <TrackDownloadButton
@@ -128,7 +128,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
             :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playRecent', item.track)"
           >
             <template #actions>
-              <UiIconButton v-if="likeState(item.track.recording)" compact :label="t('trackLike', { title: item.track.recording.title })" :pressed="likeState(item.track.recording)?.active" :disabled="likeSaving || likeState(item.track.recording)?.conflict" @click="$emit('like', item.track.recording)">
+              <UiIconButton v-if="likeState(item.track.recording)" compact data-track-row-action="like" :label="t('trackLike', { title: item.track.recording.title })" :pressed="likeState(item.track.recording)?.active" :disabled="likeSaving || likeState(item.track.recording)?.conflict" @click="$emit('like', item.track.recording)">
                 <Heart :size="18" aria-hidden="true" :fill="likeState(item.track.recording)?.active ? 'currentColor' : 'none'" />
               </UiIconButton>
               <TrackDownloadButton

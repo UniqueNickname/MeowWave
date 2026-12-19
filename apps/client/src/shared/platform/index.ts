@@ -17,6 +17,13 @@ export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './l
 export { checkMusicSource, type ExternalPublication, type ExternalTrack, lookupMusicSources, type MusicProvider, type MusicSearchProvider, openCatalogSource, openExternalAudio, publishExternalRecording, requestExternalAction, searchMusic } from './music'
 export { nativePlaybackSources, type PlaybackSources } from "./playbackSources"
 export { createPlaylist, deletePlaylist, editPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
+export {
+  changeRecommendationJob, enqueueRecommendationJobs, previewRecommendationTuning, readRecommendationHistory,
+  readRecommendationJobs, readRecommendationSettings, readRecommendationTuning, type RecommendationDiagnosticsHistory,
+  type RecommendationGenerationPolicy, type RecommendationJob, type RecommendationJobInput,
+  type RecommendationRule, type RecommendationSettings, type RecommendationSettingsChange, type RecommendationTuning,
+  type RecommendationTuningChange, saveRecommendationSettings, saveRecommendationTuning,
+} from './recommendation-admin'
 export { createPlatformAdapter, getNativeRuntime, type PlatformAdapter, type PlatformCapabilities, platformCapabilities, providePlatformAdapter, type RuntimeInfo, usePlatformAdapter, usePlatformCapabilities } from './runtime'
 export { type PlatformServices, type PlaybackTransport, requirePlatformService } from './services'
 export { type AudioProviderId, type DomainRole, type ObservedSourceDomain, probeMusicProvider, readMusicSources, saveMusicSources, type SourceAction, type SourceChoice, type SourcePolicies, type SourceSettingsRow, type SourceSettingsSnapshot } from './source-settings'

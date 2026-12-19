@@ -8,6 +8,7 @@ fn policy(revision: i64) -> Policy {
         auto_fill_enabled: false,
         disk_budget_bytes: 1024,
         max_concurrent_jobs: 1,
+        source_policy: None,
     }
 }
 
