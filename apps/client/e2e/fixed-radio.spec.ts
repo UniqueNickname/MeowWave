@@ -43,7 +43,10 @@ for (const { theme, width, online } of [
           if (name === 'auth_connect') return { id: 'fixture-user', username: 'Listener', role: 'user', status: 'active', version: 1 }
           if (name === 'followed_artists') return []
           if (name === 'catalog_page') return { items: [], next_cursor: null }
-          if (name === 'playlist_page') return { items: saved ? [savedPlaylist] : [], next_cursor: null }
+          if (name === 'playlist_page') {
+            if (saved) await Reflect.get(window, 'fixedRadioOperation')('stale_playlist_page')
+            return { items: [], next_cursor: null, cached: saved }
+          }
           if (name === 'playlist_items' && saved && args?.playlistId === savedPlaylist.id) {
             return {
               playlist: savedPlaylist, cached: false, next_cursor: null,
@@ -145,7 +148,15 @@ for (const { theme, width, online } of [
       await expect(save.locator('svg.lucide-save')).toBeVisible()
       await save.click()
       await expect.poll(() => operations.includes('save_radio')).toBe(true)
-      await expect(page.getByRole('button', { name: 'Fixture Station', exact: true })).toBeVisible()
+      await expect.poll(() => operations.includes('stale_playlist_page')).toBe(true)
+      const sidebarPlaylist = page.locator('#media-library').getByRole('button', { name: 'Fixture Station', exact: true })
+      await expect(sidebarPlaylist).toBeVisible()
+      await page.evaluate(() => { location.hash = '/' })
+      await expect(page.getByRole('main').getByRole('button', { name: 'Fixture Station Tracks 50', exact: true })).toBeVisible()
+      await page.evaluate(() => { location.hash = '/library/playlists' })
+      await expect(page.getByRole('main').getByRole('button', { name: 'Fixture Station Tracks 50', exact: true })).toBeVisible()
+      await page.screenshot({ path: info.outputPath('fixed-radio-saved-playlist-library.png') })
+      await sidebarPlaylist.click()
       await page.locator('#playlist-options').click()
       await page.locator('#playlist-delete').click()
       const confirm = page.locator('#playlist-delete-form button[type=submit]')
