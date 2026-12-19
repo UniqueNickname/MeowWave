@@ -18,6 +18,7 @@ pub enum SourceId {
     Soundcloud,
     HitmosFm,
     VkMusic,
+    Bandcamp,
 }
 
 impl From<crate::MusicProvider> for SourceId {
@@ -26,6 +27,7 @@ impl From<crate::MusicProvider> for SourceId {
             crate::MusicProvider::Youtube => Self::Youtube,
             crate::MusicProvider::Soundcloud => Self::Soundcloud,
             crate::MusicProvider::HitmosFm => Self::HitmosFm,
+            crate::MusicProvider::Bandcamp => Self::Bandcamp,
         }
     }
 }
@@ -113,6 +115,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             ProviderId::Soundcloud => SourceId::Soundcloud,
             ProviderId::HitmosFm => SourceId::HitmosFm,
             ProviderId::VkMusic => SourceId::VkMusic,
+            ProviderId::Bandcamp => SourceId::Bandcamp,
         };
         let mut admissions = Vec::new();
         for (platform, surface) in [
@@ -304,6 +307,31 @@ mod tests {
             ),
             Err(InvalidRules::InvalidPriority)
         );
+    }
+
+    #[test]
+    fn bandcamp_defaults_to_enabled_and_separates_playback_from_download() {
+        let registry = definitions();
+        let defaults = resolve(1, &[], &registry, |_, _| true);
+        assert!(defaults.allows(Playback, SourceId::Bandcamp));
+        assert!(defaults.allows(Download, SourceId::Bandcamp));
+        assert_eq!(
+            validate_rules(&[rule(Download, SourceId::Bandcamp, true)], &registry),
+            Ok(())
+        );
+        assert_eq!(
+            validate_rules(&[rule(Metadata, SourceId::Bandcamp, true)], &registry),
+            Err(InvalidRules::Unsupported)
+        );
+        let playback_only = resolve(
+            2,
+            &[rule(Download, SourceId::Bandcamp, false)],
+            &registry,
+            |_, _| true,
+        );
+        assert!(playback_only.allows(Playback, SourceId::Bandcamp));
+        assert!(!playback_only.allows(Download, SourceId::Bandcamp));
+        assert!(crate::source_resolution::descriptor_provider("bandcamp", "artist/song").is_none());
     }
 
     #[test]

@@ -124,6 +124,10 @@ pub(super) async fn acquire(
                 authentication_required = true;
                 continue;
             }
+            Err(MusicError::YtDlpMissing) => {
+                last_error = AudioError::ExternalYtDlpMissing;
+                continue;
+            }
             Err(_) => continue,
         };
         if !job.progress(0) {
@@ -234,6 +238,7 @@ fn retry_source(error: AudioError) -> bool {
         AudioError::ExternalSourceMissing
             | AudioError::ExternalAudioUnavailable
             | AudioError::ExternalProviderUnavailable
+            | AudioError::ExternalYtDlpMissing
             | AudioError::ExternalProviderAuthenticationRequired
             | AudioError::DownloadIdentityMismatch
             | AudioError::DownloadSourceReviewRequired
@@ -363,6 +368,7 @@ pub(super) async fn download(
                         AudioError::ExternalProviderAuthenticationRequired
                     }
                     MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                    MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
                     _ => AudioError::ExternalAudioUnavailable,
                 };
                 continue;

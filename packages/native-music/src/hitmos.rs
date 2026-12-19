@@ -420,7 +420,11 @@ pub(super) fn prepare(
         }
         output.flush().map_err(|_| MusicError::ProviderFailed)?;
         drop(output);
-        Ok(super::PreparedAudio { path, directory })
+        Ok(super::PreparedAudio {
+            path,
+            directory,
+            expected_duration_ms: None,
+        })
     })
 }
 

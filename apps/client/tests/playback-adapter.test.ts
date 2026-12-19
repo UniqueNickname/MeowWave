@@ -135,3 +135,15 @@ describe('injected playback transport', () => {
     expect(playback.openManaged).toHaveBeenCalledExactlyOnceWith('new-profile', 9)
   })
 })
+
+it('explains central restrictions when the only locally enabled source is blocked', async () => {
+  const { engine, playback } = fixture()
+  const off = { enabled: false, priority: null }
+  playback.sources.readMusicSources.mockResolvedValue({
+    policy: { playback: { youtube: off, soundcloud: off, hitmos_fm: off, bandcamp: off }, download: {} },
+    skipped: { bandcamp: 'central_disabled' },
+  })
+  await expect(engine.openTrack(discovery, context)).rejects.toThrow('PLAYBACK_SOURCES_BLOCKED')
+  expect(playback.sources.searchMusic).not.toHaveBeenCalled()
+  expect(playback.openExternal).not.toHaveBeenCalled()
+})

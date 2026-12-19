@@ -10,18 +10,21 @@ const defaults = [...new Set(automaticProviders.map(sourceOf))]
 export async function readDiscoverySourceOrder(action: SourceAction, sources = nativePlaybackSources) {
   const snapshot = await sources.readMusicSources(action).catch(() => undefined)
   const choices = snapshot?.invalid_policy ? undefined : snapshot?.policy?.[action]
+  const bandcamp = choices?.bandcamp !== undefined
+  const surfaces = bandcamp ? [...automaticProviders, 'bandcamp' as const] : automaticProviders
+  const candidates = bandcamp ? [...defaults, 'bandcamp' as const] : defaults
   const reason = (provider: MusicProvider) => {
     if (!choices) return 'local_unavailable' as const
     return snapshot?.skipped?.[provider] ?? (choices[provider]?.enabled === false ? 'local_disabled' as const : undefined)
   }
   const priority = (provider: MusicProvider) => choices?.[provider]?.priority ?? 256
-  const enabled = defaults.filter(provider => !reason(provider)).sort((a, b) => priority(a) - priority(b))
+  const enabled = candidates.filter(provider => !reason(provider)).sort((a, b) => priority(a) - priority(b))
   const ranks = [...new Set(enabled.map(priority))]
   const passes: SourcePass[] = ranks.map(rank => {
     const allows = (provider: MusicProvider) => enabled.includes(provider) && priority(provider) === rank
-    return { allows, providers: automaticProviders.filter(surface => allows(sourceOf(surface))) }
+    return { allows, providers: surfaces.filter(surface => allows(sourceOf(surface))) }
   })
-  return { passes, reason, action }
+  return { passes, reason, action, candidates }
 }
 
 type DiscoveryOrder = Awaited<ReturnType<typeof readDiscoverySourceOrder>>
@@ -48,7 +51,7 @@ export async function resolveOrderedDiscoveryTrack(
   }
   async function finish(accepted: boolean) {
     if (trace) {
-      for (const provider of defaults) {
+      for (const provider of order.candidates) {
         if (attempted.has(provider)) continue
         const reason = order.reason(provider) ?? (!current() ? 'canceled' : accepted ? 'source_selected' : 'not_planned')
         await trace.report({ stage: 'provider_search_skipped', provider, operation: order.action, reason })
