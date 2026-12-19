@@ -28,7 +28,27 @@ impl Default for ProviderChoice {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(transparent)]
-pub struct ProviderPolicy(BTreeMap<MusicProvider, ProviderChoice>);
+pub struct ProviderPolicy(
+    BTreeMap<MusicProvider, ProviderChoice>,
+    // Diagnostic context is never persisted to device settings.
+    #[serde(skip)] BTreeMap<MusicProvider, SkipReason>,
+);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkipReason {
+    LocalDisabled,
+    LocalUnavailable,
+    CentralDisabled,
+    CentralUnavailable,
+    MissingRule,
+    ManualOnly,
+    UnsupportedOperation,
+    InvalidTarget,
+    SourceSelected,
+    Canceled,
+    NotPlanned,
+}
 
 impl ProviderPolicy {
     pub fn unavailable() -> Self {
@@ -46,6 +66,11 @@ impl ProviderPolicy {
                     )
                 })
                 .collect(),
+            super::REGISTRY
+                .iter()
+                .filter_map(|p| p.source)
+                .map(|source| (source, SkipReason::LocalUnavailable))
+                .collect(),
         )
     }
 
@@ -53,11 +78,38 @@ impl ProviderPolicy {
         self.0.get(&provider).is_none_or(|choice| choice.enabled)
     }
 
-    pub(crate) fn search_enabled(&self, provider: MusicProvider) -> bool {
+    pub fn disabled_reason(&self, provider: MusicProvider) -> Option<SkipReason> {
+        (!self.enabled(provider)).then(|| {
+            self.1
+                .get(&provider)
+                .copied()
+                .unwrap_or(SkipReason::LocalDisabled)
+        })
+    }
+
+    pub fn search_skip(
+        &self,
+        provider: MusicProvider,
+        operation: SourceOperation,
+    ) -> Option<SkipReason> {
+        if let Some(reason) = self.disabled_reason(provider) {
+            return Some(reason);
+        }
         let definition = provider.definition();
-        self.enabled(provider)
-            && definition.default_automatic
-            && definition.supports(Platform::Windows, Capability::Search)
+        if !definition.default_automatic {
+            return Some(SkipReason::ManualOnly);
+        }
+        let capability = match operation {
+            SourceOperation::Download => Capability::Download,
+            SourceOperation::Playback => Capability::Stream,
+            _ => return Some(SkipReason::UnsupportedOperation),
+        };
+        if !definition.supports(Platform::Windows, Capability::Search)
+            || !definition.supports(Platform::Windows, capability)
+        {
+            return Some(SkipReason::UnsupportedOperation);
+        }
+        None
     }
 
     pub fn priority(&self, provider: MusicProvider) -> u16 {
@@ -74,14 +126,21 @@ impl ProviderPolicy {
         let mut allowed = Vec::new();
         let mut effective = Self::unavailable();
         for provider in super::REGISTRY.iter().filter_map(|p| p.source) {
-            if self.enabled(provider) {
-                if let Some(rule) = snapshot
-                    .rule(operation, provider.into())
-                    .filter(|r| r.enabled)
-                {
+            let reason = if let Some(reason) = self.disabled_reason(provider) {
+                reason
+            } else if snapshot.version <= 0 {
+                SkipReason::CentralUnavailable
+            } else if let Some(rule) = snapshot.rule(operation, provider.into()) {
+                if rule.enabled {
                     allowed.push(((rule.priority, self.priority(provider)), provider));
+                    effective.1.remove(&provider);
+                    continue;
                 }
-            }
+                SkipReason::CentralDisabled
+            } else {
+                SkipReason::MissingRule
+            };
+            effective.1.insert(provider, reason);
         }
         allowed.sort_by_key(|(ranks, _)| *ranks);
         let mut previous = None;
@@ -209,7 +268,12 @@ mod tests {
         assert!(config.download.enabled(MusicProvider::Soundcloud));
         assert_eq!(config.download.priority(MusicProvider::Youtube), 1);
         assert!(config.playback.enabled(MusicProvider::HitmosFm));
-        assert!(!config.playback.search_enabled(MusicProvider::HitmosFm));
+        assert_eq!(
+            config
+                .playback
+                .search_skip(MusicProvider::HitmosFm, SourceOperation::Playback),
+            None
+        );
         assert!(StorageSourcePolicy::default()
             .descriptors
             .enabled(MusicProvider::Soundcloud));

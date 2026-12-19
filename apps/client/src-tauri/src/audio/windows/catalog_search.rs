@@ -1,3 +1,4 @@
+use meowwave_native_music::provider_registry::policy::SkipReason;
 use std::collections::HashSet;
 
 use meowwave_native_music::{
@@ -61,6 +62,7 @@ pub(super) async fn open_discovered(
         )
         .await;
         let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            plan.trace_skipped(trace.as_ref(), &policy, &attempted, SkipReason::NotPlanned);
             break;
         };
         if *epoch.borrow() != generation {
@@ -77,6 +79,7 @@ pub(super) async fn open_discovered(
             Some(generation),
             Some(trace_track.clone()),
             Some(titles.clone()),
+            None,
         )
         .await
         {
@@ -185,6 +188,12 @@ pub(super) async fn open_discovered(
                             serde_json::json!({"duration_ms": snapshot.duration_ms}),
                         );
                     }
+                    plan.trace_skipped(
+                        trace.as_ref(),
+                        &policy,
+                        &attempted,
+                        SkipReason::SourceSelected,
+                    );
                     super::provider::remember_playable(
                         auth,
                         resolved,

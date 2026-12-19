@@ -1,3 +1,4 @@
+use meowwave_native_music::provider_registry::{central::SourceOperation, policy::SkipReason};
 use meowwave_native_music::{
     audio_provenance::{AudioOrigin, AudioProvenance, Delivery, Method},
     search_trace::{self, SearchTrace},
@@ -23,12 +24,8 @@ pub(super) async fn acquire(
     search: Option<PlaybackSearch>,
 ) -> Result<(), AudioError> {
     statistics::select(&job.scope);
-    let policy = crate::music::provider_policy::effective(
-        auth,
-        &job.scope,
-        meowwave_native_music::provider_registry::central::SourceOperation::Download,
-    )
-    .await;
+    let policy =
+        crate::music::provider_policy::effective(auth, &job.scope, SourceOperation::Download).await;
     policy.order(&mut sources, |resolved| resolved.source.provider);
     let trace = search
         .as_ref()
@@ -83,13 +80,11 @@ pub(super) async fn acquire(
     let mut authentication_required =
         last_error == AudioError::ExternalProviderAuthenticationRequired;
     loop {
-        let policy = crate::music::provider_policy::effective(
-            auth,
-            &job.scope,
-            meowwave_native_music::provider_registry::central::SourceOperation::Download,
-        )
-        .await;
+        let policy =
+            crate::music::provider_policy::effective(auth, &job.scope, SourceOperation::Download)
+                .await;
         let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            plan.trace_skipped(trace.as_ref(), &policy, &attempted, SkipReason::NotPlanned);
             break;
         };
         if !job.progress(0) {
@@ -192,7 +187,15 @@ pub(super) async fn acquire(
             continue;
         }
         match download(auth, job, candidates, false).await {
-            Ok(()) => return Ok(()),
+            Ok(()) => {
+                plan.trace_skipped(
+                    trace.as_ref(),
+                    &policy,
+                    &attempted,
+                    SkipReason::SourceSelected,
+                );
+                return Ok(());
+            }
             Err(error) if retry_source(error) => {
                 authentication_required |=
                     error == AudioError::ExternalProviderAuthenticationRequired;
@@ -306,13 +309,9 @@ pub(super) async fn download(
             let expected = if job.ignore_duration { None } else { expected };
             (profile.managed_directory()?, expected)
         };
-        if !crate::music::provider_policy::effective(
-            auth,
-            &job.scope,
-            meowwave_native_music::provider_registry::central::SourceOperation::Download,
-        )
-        .await
-        .enabled(resolved.source.provider)
+        if !crate::music::provider_policy::effective(auth, &job.scope, SourceOperation::Download)
+            .await
+            .enabled(resolved.source.provider)
         {
             record(Outcome::Disabled);
             continue;
