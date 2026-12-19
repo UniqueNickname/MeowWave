@@ -369,7 +369,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :downloaded-ids="inventory.downloadedIds.value" :pending-ids="pendingDownloadIds" :download-items="inventory.downloadItems.value"
       :like-state="likeState" :like-saving="likeSaving"
       @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, collectionListeningContext('playlist', selectedPlaylist?.id))" @download="recording => player?.downloadRecording(recording)"
-      @collection-subtitle="collectionSubtitle = $event" @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist" @open="openCatalog"
+      @collection-subtitle="collectionSubtitle = $event" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist" @open="openCatalog"
     />
     <LibraryBrowse
       v-else-if="isLibrarySection(section) && account.status === 'active'" :section="section"

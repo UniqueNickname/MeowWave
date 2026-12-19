@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { CollectionCache } from '../../../shared/collections'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogTrack, DiscoveryDestination, DownloadItem, Playlist } from '../../../shared/platform'
+import type { CatalogDestination, CatalogTrack, DiscoveryDestination, DownloadItem, Playlist, PlaylistItem } from '../../../shared/platform'
 import type { PlaylistCollection } from '../model/playlistCollection'
 import { Ellipsis, Image as ImageIcon, Pencil, Trash2 } from '@lucide/vue'
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks, TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { usePriorityDownloadRows } from '../../../features/manage-downloads'
-import { editPlaylist, movePlaylistItem, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
+import { editPlaylist, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiModal, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { playlistDuration, playlistPlayback } from '../model/playlistCollection'
 import { usePlaylistContents } from '../model/usePlaylistContents'
@@ -35,7 +35,7 @@ const props = defineProps<{
   updateLibrary: () => Promise<void>
   removePlaylist: (playlist: Playlist, operationId: string, cached: boolean) => Promise<void>
 }>()
-const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; open: [destination: CatalogDestination | DiscoveryDestination]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
+const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; open: [destination: CatalogDestination | DiscoveryDestination]; download: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const editError = ref<keyof Messages>()
 const editing = ref(false)
@@ -53,7 +53,7 @@ const trackEditDisabled = computed(() => editDisabled.value || loading.value || 
 const optionsOpen = ref(false)
 const playingCollection = ref(false)
 const coverOpen = ref(false)
-let disposed = false
+const disposed = false
 
 const complete = computed(() => playlist.value && items.value.length === playlist.value.item_count ? items.value : undefined)
 
@@ -105,7 +105,7 @@ const deleteForm = ref<HTMLFormElement>()
 const deleteTrigger = ref<InstanceType<typeof UiButton>>()
 let deleteOperation: { version: number; id: string } | undefined
 let renameOperation: { body: string; version: number; id: string } | undefined
-const pending = new Map<string, { key: string, version: number, cached: boolean }>()
+const pendingRemovals = new Map<string, { key: string, version: number, cached: boolean }>()
 
 function openOptions() {
   optionsOpen.value = true
@@ -263,48 +263,52 @@ async function removePlaylist() {
   }
 }
 
-function move(index: number, direction: -1 | 1) {
-  const item = items.value[index]
-  const neighbor = items.value[index + direction]
-  if (!item || !neighbor) return
-  const anchor = direction === -1 ? items.value[index - 2]?.id ?? null : neighbor.id
-  void edit(item.id, anchor)
+function canRemoveTrack(itemId: string) {
+  return !disposed && !trackEditDisabled.value && !deleteCard.value && version.value !== null
+    && items.value.some(item => item.id === itemId && !item.pending_insertion)
 }
 
-// An omitted anchor means remove. A null anchor moves the position to the start.
-async function edit(itemId: string, anchor?: string | null) {
-  if (trackEditDisabled.value || version.value === null) return
-  const removing = anchor === undefined
-  const editId = JSON.stringify([removing ? 'remove' : 'move', itemId, anchor])
-  const operation = pending.get(editId) ?? { key: crypto.randomUUID(), version: version.value, cached: cached.value }
-  pending.set(editId, operation)
+function menuTarget(item: PlaylistItem): TrackMenuTarget {
+  const target = item.recording
+    ? trackMenuTarget({ kind: 'catalog', recording: item.recording })
+    : { title: t('playlistTrackUnavailable') }
+  return {
+    ...target,
+    playlistRemove: {
+      disabled: () => !canRemoveTrack(item.id),
+      run: () => { void removeTrack(item.id) },
+    },
+  }
+}
+
+async function removeTrack(itemId: string) {
+  const revision = version.value
+  if (revision === null || !canRemoveTrack(itemId)) return
+  const operation = pendingRemovals.get(itemId) ?? { key: crypto.randomUUID(), version: revision, cached: cached.value }
+  pendingRemovals.set(itemId, operation)
   editing.value = true
   editError.value = undefined
   try {
-    const playlist = removing
-      ? await removePlaylistItem(props.playlistId, operation.key, itemId, operation.version, operation.cached)
-      : await movePlaylistItem(props.playlistId, operation.key, itemId, anchor, operation.version, operation.cached)
+    const updated = await removePlaylistItem(props.playlistId, operation.key, itemId, operation.version, operation.cached)
     if (disposed) return
-    pending.delete(editId)
-    if (removing) items.value = items.value.filter(item => item.id !== itemId)
-    emit('refreshed', playlist)
+    pendingRemovals.delete(itemId)
+    items.value = items.value.filter(item => item.id !== itemId)
+    emit('refreshed', updated)
     await load()
   } catch (reason) {
     if (disposed) return
     if (reason === 'SYNC_CONFLICT') {
-      pending.delete(editId)
+      pendingRemovals.delete(itemId)
       editError.value = 'playlistChanged'
       await load()
     } else {
-      editError.value = removing ? 'playlistRemoveError' : 'playlistMoveError'
+      editError.value = 'playlistRemoveError'
       if (requiresProfileRefresh(reason)) emit('expired')
     }
   } finally {
     editing.value = false
   }
 }
-
-onUnmounted(() => { disposed = true })
 </script>
 
 <template>
@@ -377,7 +381,7 @@ onUnmounted(() => { disposed = true })
     <p v-if="changesPending || playlist?.metadata_status === 'pending'" role="status">
       {{ t('playlistChangesPending') }}
     </p>
-    <UiTrackList v-if="items.length" ordered show-added actions-width="13rem">
+    <UiTrackList v-if="items.length" ordered show-added>
       <li v-for="(item, index) in items" :key="item.id">
         <CatalogRow
           v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }"
@@ -389,27 +393,16 @@ onUnmounted(() => { disposed = true })
             <PlaylistTrackActions
               :recording="item.recording" :title="item.recording.title" :source-playback="sourcePlayback"
               :audio-busy="audioBusy" :download-busy="downloadBusy" :downloaded="downloadedIds?.has(item.recording.id)" :downloading="pendingIds?.has(item.recording.id)" :like="likeState(item.recording)" :like-saving="likeSaving"
-              :move-up-disabled="trackEditDisabled || Boolean(deleteCard) || index === 0"
-              :move-down-disabled="trackEditDisabled || Boolean(deleteCard) || index === items.length - 1"
-              :remove-disabled="trackEditDisabled || Boolean(deleteCard) || Boolean(item.pending_insertion)"
               @download="emit('download', $event)" @toggle-like="emit('toggleLike', $event)"
-              @enqueue="emit('enqueue', $event)" @move="move(index, $event)" @remove="edit(item.id)"
             />
           </template>
           <template #menu>
-            <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording })" />
+            <TrackMenuButton :target="menuTarget(item)" />
           </template>
         </CatalogRow>
         <UiTrackRow v-else show-added :position="index + 1" :title="t('playlistTrackUnavailable')">
-          <template #actions>
-            <PlaylistTrackActions
-              :title="t('playlistTrackUnavailable')" :source-playback="false" :audio-busy="audioBusy"
-              :download-busy="downloadBusy" :like-saving="likeSaving"
-              :move-up-disabled="trackEditDisabled || Boolean(deleteCard) || index === 0"
-              :move-down-disabled="trackEditDisabled || Boolean(deleteCard) || index === items.length - 1"
-              :remove-disabled="trackEditDisabled || Boolean(deleteCard) || Boolean(item.pending_insertion)"
-              @move="move(index, $event)" @remove="edit(item.id)"
-            />
+          <template #menu>
+            <TrackMenuButton :target="menuTarget(item)" />
           </template>
         </UiTrackRow>
       </li>
