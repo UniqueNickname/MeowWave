@@ -324,7 +324,13 @@ fn artist_page(html: &str, url: &Url) -> Option<Page> {
         else {
             continue;
         };
-        rows.push(serde_json::json!({"id":raw.parse::<u64>().ok(),"type":"album","title":title,"page_url":attribute(item,"href="),"band_id":attribute(item,"data-band-id=").and_then(|v|v.parse::<u64>().ok())}));
+        rows.push(serde_json::json!({
+            "id": raw.parse::<u64>().ok(),
+            "type": "album",
+            "title": title,
+            "page_url": attribute(item, "href="),
+            "band_id": attribute(item, "data-band-id=").and_then(|v| v.parse::<u64>().ok()),
+        }));
     }
     if let Some(Value::Array(extra)) = data(html, "data-client-items=") {
         rows.extend(extra)

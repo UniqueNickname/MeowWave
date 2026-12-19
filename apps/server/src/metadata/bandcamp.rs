@@ -94,12 +94,25 @@ impl Bandcamp {
                 Scope::Recording => "t",
                 _ => "",
             };
-            self.http.post(url.clone()).json(&serde_json::json!({"search_text":query,"search_filter":filter,"full_page":false,"fan_id":null}))
+            self.http.post(url.clone()).json(&serde_json::json!({
+                "search_text": query,
+                "search_filter": filter,
+                "full_page": false,
+                "fan_id": null,
+            }))
         } else {
             self.http.get(url.clone())
         };
         if !BANDCAMP.permitted(&self.db).await {
             return Err(MetadataError::Unavailable);
+        }
+        if super::debug_enabled() {
+            let stage = if search.is_some() {
+                "autocomplete"
+            } else {
+                "page"
+            };
+            eprintln!("Metadata discovery: source=bandcamp stage={stage}");
         }
         let mut response = request
             .send()
@@ -149,6 +162,7 @@ impl Bandcamp {
     async fn fetch(
         self: &std::sync::Arc<Self>,
         q: &DiscoveryQuery,
+        deadline: Instant,
     ) -> Result<parse::Page, MetadataError> {
         if let Some(id) = &q.id {
             let location: Option<String> =
@@ -186,7 +200,13 @@ impl Bandcamp {
             tasks.spawn(async move { (index, this.page(&url, Some(&id)).await) });
         }
         let mut tracks = Vec::new();
-        while let Some(outcome) = tasks.join_next().await {
+        // One slow detail page must not discard verified results from the same search.
+        while !tasks.is_empty() {
+            let Ok(Some(outcome)) = tokio::time::timeout_at(deadline, tasks.join_next()).await
+            else {
+                page.result.partial = true;
+                break;
+            };
             match outcome {
                 Ok((i, Ok(detail))) => {
                     page.locators.extend(detail.locators);
@@ -204,6 +224,29 @@ impl Bandcamp {
         self: &std::sync::Arc<Self>,
         query: &DiscoveryQuery,
     ) -> Result<DiscoveryResult, MetadataError> {
+        self.discover_with_budget(query, Duration::from_secs(18))
+            .await
+    }
+
+    pub(crate) async fn discover_with_budget(
+        self: &std::sync::Arc<Self>,
+        query: &DiscoveryQuery,
+        budget: Duration,
+    ) -> Result<DiscoveryResult, MetadataError> {
+        let deadline = Instant::now() + budget;
+        tokio::time::timeout_at(
+            deadline,
+            self.lookup(query, deadline - Duration::from_millis(250)),
+        )
+        .await
+        .unwrap_or(Err(MetadataError::Unavailable))
+    }
+
+    async fn lookup(
+        self: &std::sync::Arc<Self>,
+        query: &DiscoveryQuery,
+        deadline: Instant,
+    ) -> Result<DiscoveryResult, MetadataError> {
         if !BANDCAMP.permitted(&self.db).await {
             return Err(MetadataError::Unavailable);
         }
@@ -219,7 +262,7 @@ impl Bandcamp {
                 return Ok(value.clone());
             }
         }
-        let page = self.fetch(query).await?;
+        let page = self.fetch(query, deadline).await?;
         if !page.locators.is_empty() {
             let mut tx = self.db.begin().await?;
             for (id, url) in page.locators {

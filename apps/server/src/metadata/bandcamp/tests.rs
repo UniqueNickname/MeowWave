@@ -34,9 +34,15 @@ async fn exact_lookup_only_follows_observed_pages_and_rechecks_policy() {
     let mut bc = Bandcamp::new(db.clone()).unwrap();
     bc.fixture = Some(Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap());
     let bc = Arc::new(bc);
-    let app=Router::new().route("/api/bcsearch_public_api/1/autocomplete_elastic",post(||async{
-    Json(serde_json::json!({"auto":{"results":[{"type":"t","name":"Song","id":42,"item_url_path":"https://fixture.bandcamp.com/track/song"}]}}))
- })).route("/track/song",get(||async{SONG}));
+    let app = Router::new()
+        .route("/api/bcsearch_public_api/1/autocomplete_elastic", post(|| async {
+            Json(serde_json::json!({"auto":{"results":[
+                {"type":"t","name":"Song","id":42,"item_url_path":"https://fixture.bandcamp.com/track/song"},
+                {"type":"t","name":"Slow","id":43,"item_url_path":"https://fixture.bandcamp.com/track/slow"}
+            ]}}))
+        }))
+        .route("/track/song", get(|| async { SONG }))
+        .route("/track/slow", get(|| std::future::pending::<String>()));
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let exact = DiscoveryQuery {
         q: None,
@@ -51,7 +57,11 @@ async fn exact_lookup_only_follows_observed_pages_and_rechecks_policy() {
         offset: 0,
     };
     assert!(bc.discover(&exact).await.unwrap().tracks.is_empty());
-    let found = bc.discover(&query).await.unwrap();
+    let found = bc
+        .discover_with_budget(&query, Duration::from_secs(3))
+        .await
+        .unwrap();
+    assert!(found.partial);
     assert_eq!(found.tracks[0].id, "bc-t-42");
     assert_eq!(bc.discover(&exact).await.unwrap().tracks[0].title, "Song");
     sqlx::query("UPDATE central_source_policy SET overrides=?")

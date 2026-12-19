@@ -66,6 +66,12 @@ pub(in crate::catalog) async fn resolve(
         candidates.push(SourceId::Bandcamp)
     }
     let order = metadata_order(&catalog.database, candidates).await;
+    if crate::metadata::debug_enabled() {
+        eprintln!(
+            "Metadata discovery: scope={:?} stage=plan providers={order:?} offset={}",
+            query.scope, query.offset
+        );
+    }
     if order.is_empty() {
         return Err(MetadataError::Unavailable);
     }
@@ -79,9 +85,9 @@ pub(in crate::catalog) async fn resolve(
         let provider = catalog.bandcamp.as_ref()?;
         let seconds = if first == SourceId::Bandcamp { 18 } else { 4 };
         Some(
-            timeout(Duration::from_secs(seconds), provider.discover(&query))
-                .await
-                .unwrap_or(Err(MetadataError::Unavailable)),
+            provider
+                .discover_with_budget(&query, Duration::from_secs(seconds))
+                .await,
         )
     };
     let deezer = async {
@@ -100,6 +106,15 @@ pub(in crate::catalog) async fn resolve(
         )
     };
     let (bc, dz) = tokio::join!(bandcamp, deezer);
+    if crate::metadata::debug_enabled() {
+        for (name, outcome) in [("bandcamp", &bc), ("deezer", &dz)] {
+            match outcome {
+                Some(Ok(result)) => eprintln!("Metadata discovery: stage=provider source={name} artists={} albums={} tracks={} partial={}", result.artists.len(),result.albums.len(),result.tracks.len(),result.partial),
+                Some(Err(error)) => eprintln!("Metadata discovery: stage=provider source={name} error={error}"),
+                None => {}
+            }
+        }
+    }
     if first == SourceId::Bandcamp {
         merge(bc, dz)
     } else {
