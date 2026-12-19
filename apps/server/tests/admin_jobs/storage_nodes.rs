@@ -219,6 +219,7 @@ async fn connecting_storage_recovers_local_library_without_repeating_every_heart
                 ('healthy', 'Healthy', 'healthy', 'studio', 0, 1),
                 ('offline', 'Offline', 'offline', 'studio', 0, 1);
          INSERT INTO storage_recording_intents VALUES ('offline', 0);
+         INSERT INTO storage_manual_requests VALUES ('track',0), ('healthy',0);
          INSERT INTO device_availability (user_id, device_id, recording_id, state, version, checked_at)
          SELECT user_id, id, 'track', 'available', 1, 0 FROM devices LIMIT 1;
          INSERT INTO device_availability (user_id, device_id, recording_id, state, version, checked_at)

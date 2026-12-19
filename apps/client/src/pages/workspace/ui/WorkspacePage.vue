@@ -78,7 +78,7 @@ provideDailyMixArtwork(() => JSON.stringify([session.serverUrl.value, account.id
 const metadataStore = provideTrackMetadata(() => JSON.stringify([session.serverUrl.value, account.id]), () => libraryRevision)
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }), metadataStore)
 const { items: queueItems, saveFailed } = queue
-const playlists = usePlaylists(() => account.status === 'active', session.loadProfile, updateLibrary)
+const playlists = usePlaylists(() => account.status === 'active', session.loadProfile, updateLibrary, () => JSON.stringify([session.serverUrl.value, account.id]))
 const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const {
@@ -145,6 +145,10 @@ watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (!selectedPlaylist.value && view.value.kind === 'liked' && !loading.value) void refreshCatalog()
 })
 
+function openSavedPlaylist(playlist: Playlist) {
+  playlists.rememberSaved(playlist)
+  openPlaylist(playlist)
+}
 function refreshPlaylist(playlist: Playlist) {
   playlists.update(playlist)
   if (selectedPlaylist.value?.id === playlist.id) selectedPlaylist.value = playlist
@@ -352,7 +356,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :active-recording="player?.activeRecordingId" :playing="player?.playing" :like-state="likeState"
       @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
       @open="openCatalog" @like="toggleLike"
-      @saved="playlist => { openPlaylist(playlist); void playlists.load(true); void updateLibrary().catch(() => undefined) }"
+      @saved="openSavedPlaylist"
     >
       <template #collection-download="{ title, tracks, count, offline }">
         <RecommendationDownloadActions :snapshot-id="recommendationRoute.id" :title="title" :tracks="tracks" :count="count" :offline="offline" />
@@ -398,7 +402,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :waiting="Boolean(player?.busy || player?.phase)" @start="route.name === 'wave' ? startWave(false) : radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title)"
       @home="openHome" @retry="retryRadio" @play="playRadioSnapshot(false, Boolean(account.network_reauth_required || radioStation?.snapshot?.cached), $event)"
       @replay="playRadioSnapshot"
-      @saved="playlist => { openPlaylist(playlist); void playlists.load(true); void updateLibrary().catch(() => undefined) }"
+      @saved="openSavedPlaylist"
     >
       <template v-if="downloadsSupported" #collection-download="{ id, title, tracks, count, offline }">
         <RecommendationDownloadActions :snapshot-id="id" :title="title" :tracks="tracks" :count="count" :offline="offline" />

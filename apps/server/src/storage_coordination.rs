@@ -13,6 +13,7 @@ mod artwork_override;
 mod client_priority;
 mod complete;
 mod delete;
+pub(crate) mod download_requests;
 mod fallback;
 mod inventory;
 mod lyrics;

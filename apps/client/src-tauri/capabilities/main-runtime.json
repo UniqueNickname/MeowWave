@@ -99,6 +99,7 @@
     "allow-match-discovery-candidates",
     "allow-remember-discovery-source",
     "allow-download-start",
+    "allow-request-storage-downloads",
     "allow-download-import-file",
     "allow-download-review-candidates",
     "allow-download-review-open",

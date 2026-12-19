@@ -56,6 +56,10 @@ export interface DownloadItem {
   file_details?: DownloadFileDetails | null
 }
 
+export function requestStorageDownloads(recordingIds: string[]): Promise<void> {
+  return invoke('request_storage_downloads', { recordingIds })
+}
+
 export function startDownload(recordingId: string, youtubeId?: string, ignoreDuration = false): Promise<void> {
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }

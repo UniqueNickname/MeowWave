@@ -26,6 +26,8 @@ pub(crate) mod recommendations;
 pub(crate) mod source_policy_admin;
 pub(crate) mod storage_admin;
 #[cfg(windows)]
+pub(crate) mod storage_audio_sync;
+#[cfg(windows)]
 pub(crate) mod storage_fallback;
 pub(crate) mod sync_snapshot;
 pub(crate) mod yandex;
