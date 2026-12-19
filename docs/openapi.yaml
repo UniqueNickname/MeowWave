@@ -1843,7 +1843,7 @@
       "summary": "Опубликованные персональные подборки"
       "description": "Доступ в пределах описанного сценария."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["daily_mix","weekly_releases","thematic"]}}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["daily_mix","weekly_releases","thematic","acoustic","discovery","forgotten"]}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -2768,6 +2768,210 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/recommendation-jobs":
+    get:
+      operationId: listRecommendationJobs
+      summary: "Текущие и недавние ручные пересборки своего профиля"
+      security: [{"deviceToken":[]}]
+      responses:
+        "200": {description: "Только администратор.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJobList"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+    post:
+      operationId: enqueueRecommendationJobs
+      summary: "Поместить пересборку своего профиля в общую очередь"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJobInput"}}}
+      responses:
+        "202": {description: "Поставлено в очередь или объединено с текущей задачей.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJobList"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-jobs/{job_id}/cancel":
+    post:
+      operationId: cancelRecommendationJob
+      summary: "Отменить ручную пересборку до публикации"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: job_id, in: path, required: true, schema: {type: string, format: uuid}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "Задача отменена или ожидает окончания текущей попытки.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJob"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-jobs/{job_id}/retry":
+    post:
+      operationId: retryRecommendationJob
+      summary: "Повторить неудачную или отменённую задачу своего профиля"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: job_id, in: path, required: true, schema: {type: string, format: uuid}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "202": {description: "Новая попытка ждёт в общей очереди.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJob"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-diagnostics/history":
+    get:
+      operationId: getRecommendationDiagnosticHistory
+      summary: "История попыток генерации и недавних ревизий своего профиля"
+      security: [{"deviceToken":[]}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 40}}
+        - {name: cursor, in: query, schema: {type: string, maxLength: 1024}}
+      responses:
+        "200": {description: "Ограниченная история текущего администратора.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationDiagnosticsHistory"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+  "/v1/admin/recommendation-diagnostics/tuning":
+    get:
+      operationId: getRecommendationTuning
+      summary: "Текущие и базовые веса ранжирования"
+      security: [{"deviceToken":[]}]
+      responses:
+        "200": {description: "Только администратор.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningOverview"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+    put:
+      operationId: putRecommendationTuning
+      summary: "Изменить веса для будущих генераций без публикации"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningChange"}}}
+      responses:
+        "200": {description: "Настройки сохранены.", content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer}}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-diagnostics/tuning/preview":
+    post:
+      operationId: previewRecommendationTuning
+      summary: "Проверить черновик настроек без запуска генерации"
+      security: [{"deviceToken":[]}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningChange"}}}
+      responses:
+        "200": {description: "Корректный черновик.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningOverview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/source-policy":
+    get:
+      operationId: readEffectiveSourcePolicy
+      summary: "Эффективная политика источников для Windows"
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Текущая проекция без секретов; не использовать старый ответ как разрешение на новые внешние запросы.", content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourceSnapshot"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/source-policy":
+    get:
+      operationId: readCentralSourcePolicy
+      summary: "Реестр, сохранённые настройки и эффективная политика"
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Только admin", content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourcePolicy"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: replaceCentralSourcePolicy
+      summary: "Атомарно заменить правила при совпадении версии"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourceSnapshot"}}}
+      responses:
+        "200":
+          description: "Версия сохранённой политики"
+          content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer, minimum: 1}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/recordings/{recording_id}/metadata":
+    parameters:
+      - {name: recording_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readRecordingMetadataLocks
+      summary: "Текущая ревизия записи и ручные блокировки. Только администратор."
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Текущая ревизия", content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataLocks"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: editRecordingMetadata
+      summary: "Изменить и заблокировать поле либо снять блокировку при совпадении ревизии"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataChange"}}}
+      responses:
+        "200": {description: "Сохранённая ревизия", content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataLocks"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/recommendation-settings":
+    get:
+      operationId: readRecommendationSettings
+      summary: "Чтение расписания и политики рекомендаций"
+      security: [{"deviceToken":[]}]
+      responses:
+        "200":
+          description: "Настройки и агрегированное состояние. Только admin."
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/RecommendationSettings"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "503": {"$ref":"#/components/responses/Error503"}
+    put:
+      operationId: saveRecommendationSettings
+      summary: "Сохранение или сброс без постановки пересборки"
+      security: [{"deviceToken":[]}]
+      parameters: [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/RecommendationSettingsChange"}
+      responses:
+        "200":
+          description: "Сохранённая версия"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version: {type: integer, minimum: 1}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "409": {"$ref":"#/components/responses/Error409"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/admin/schedule":
     "get":
       "operationId": "getSchedule"
@@ -4296,6 +4500,190 @@
           "schema":
             "$ref": "#/components/schemas/Error"
   "schemas":
+    RecommendationRule:
+      type: object
+      additionalProperties: false
+      required: [kind, enabled, interval_days, timezone, local_time]
+      properties:
+        kind: {type: string, enum: [prepare, daily_mix, weekly_releases, thematic, acoustic, discovery, forgotten, radio_recording, radio_artist]}
+        enabled: {type: boolean}
+        interval_days: {type: integer, minimum: 1, maximum: 90}
+        timezone: {type: ["string","null"], maxLength: 64}
+        local_time: {type: ["string","null"], pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+    RecommendationGenerationPolicy:
+      type: object
+      additionalProperties: false
+      required: [daily_size, daily_familiar_pct, thematic_size, thematic_count, thematic_familiar_pct, weekly_home_size, acoustic_size, acoustic_count, acoustic_familiar_pct, discovery_size, forgotten_size, radio_size, radio_familiar_pct]
+      properties:
+        daily_size: {type: integer, minimum: 1, maximum: 50}
+        daily_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+        thematic_size: {type: integer, minimum: 1, maximum: 40}
+        thematic_count: {type: integer, minimum: 1, maximum: 6}
+        thematic_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+        weekly_home_size: {type: integer, minimum: 1, maximum: 30}
+        acoustic_size: {type: integer, minimum: 3, maximum: 40}
+        acoustic_count: {type: integer, minimum: 1, maximum: 5}
+        acoustic_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+        discovery_size: {type: integer, minimum: 3, maximum: 40}
+        forgotten_size: {type: integer, minimum: 3, maximum: 40}
+        radio_size: {type: integer, minimum: 1, maximum: 50}
+        radio_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+    CentralSourceOperation:
+      type: string
+      enum: [metadata, artwork, playback, download, lyrics]
+    CentralSourceId:
+      type: string
+      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music]
+    CentralSourceRule:
+      type: object
+      additionalProperties: false
+      required: [operation, source, enabled, priority]
+      properties:
+        operation: {$ref: "#/components/schemas/CentralSourceOperation"}
+        source: {$ref: "#/components/schemas/CentralSourceId"}
+        enabled: {type: boolean}
+        priority: {type: integer, minimum: 0, maximum: 100, description: "Меньше — раньше. Равные значения сохраняют существующий порядок или локальный приоритет."}
+    CentralSourceSnapshot:
+      type: object
+      additionalProperties: false
+      required: [version, rules]
+      properties:
+        version: {type: integer, minimum: 1}
+        rules: {type: array, maxItems: 64, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+    CentralSourceDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, admissions, declared_domains]
+      properties:
+        id: {$ref: "#/components/schemas/CentralSourceId"}
+        admissions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, surface]
+            properties:
+              operation: {$ref: "#/components/schemas/CentralSourceOperation"}
+              surface: {type: string, enum: [server, windows, storage, android]}
+        declared_domains: {type: array, items: {type: string}, description: "Известные домены, не расширяют сетевые разрешения адаптера."}
+    RecordingMetadataField:
+      type: string
+      enum: [title, duration_ms, version_kind, explicit]
+    RecordingMetadataLocks:
+      type: object
+      required: [revision, locks]
+      properties:
+        revision: {type: integer, minimum: 1}
+        locks:
+          type: array
+          items:
+            type: object
+            required: [field, revision]
+            properties:
+              field: {$ref: "#/components/schemas/RecordingMetadataField"}
+              revision: {type: integer, minimum: 1}
+    RecordingMetadataChange:
+      type: object
+      additionalProperties: false
+      required: [revision, edit]
+      properties:
+        revision: {type: integer, minimum: 1}
+        edit:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_title}
+                value: {type: string, minLength: 1, maxLength: 300}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_duration_ms}
+                value: {type: integer, minimum: 1, maximum: 86400000}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_version_kind}
+                value: {type: string, minLength: 1, maxLength: 64}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_explicit}
+                value: {type: boolean}
+            - type: object
+              additionalProperties: false
+              required: [operation, field]
+              properties:
+                operation: {const: unlock}
+                field: {$ref: "#/components/schemas/RecordingMetadataField"}
+    CentralSourcePolicy:
+      type: object
+      additionalProperties: false
+      required: [version, rules, registry, effective]
+      properties:
+        version: {type: integer, minimum: 1}
+        rules: {type: array, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+        registry: {type: array, items: {$ref: "#/components/schemas/CentralSourceDefinition"}}
+        effective: {type: array, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+    RecommendationSettingsConfig:
+      type: object
+      additionalProperties: false
+      required: [rules, dispatch, freshness, generation]
+      properties:
+        rules: {type: array, minItems: 9, maxItems: 9, items: {"$ref": "#/components/schemas/RecommendationRule"}}
+        dispatch:
+          type: object
+          additionalProperties: false
+          required: [max_concurrent, pause_ms]
+          properties:
+            max_concurrent: {type: integer, minimum: 1, maximum: 2}
+            pause_ms: {type: integer, minimum: 0, maximum: 30000}
+        freshness:
+          type: object
+          additionalProperties: false
+          required: [recording, artist]
+          properties:
+            recording: {type: integer, minimum: 1, maximum: 30}
+            artist: {type: integer, minimum: 1, maximum: 30}
+        generation:
+          oneOf: [{"$ref": "#/components/schemas/RecommendationGenerationPolicy"}, {type: "null"}]
+    RecommendationSettingsChange:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, version, config]
+          properties:
+            action: {type: string, enum: [save]}
+            version: {type: integer, minimum: 1}
+            config: {"$ref": "#/components/schemas/RecommendationSettingsConfig"}
+        - type: object
+          additionalProperties: false
+          required: [action, version]
+          properties:
+            action: {type: string, enum: [reset]}
+            version: {type: integer, minimum: 1}
+    RecommendationSettings:
+      type: object
+      required: [version, server_timezone, server_time, config, effective_generation, timing]
+      properties:
+        version: {type: integer, minimum: 1}
+        server_timezone: {type: string}
+        server_time: {type: string}
+        config: {"$ref": "#/components/schemas/RecommendationSettingsConfig"}
+        effective_generation: {"$ref": "#/components/schemas/RecommendationGenerationPolicy"}
+        timing:
+          type: object
+          additionalProperties:
+            type: object
+            required: [next_due, last_success]
+            properties:
+              next_due: {type: ["string","null"], format: date-time}
+              last_success: {type: ["string","null"], format: date-time}
+
     "ReleaseProjection": {"type":"object","required":["release","tracks"],"properties":{"release":{"$ref":"#/components/schemas/Release"},"tracks":{"type":"array","maxItems":500,"items":{"type":"object","required":["disc","position","recording_id","title","number"],"properties":{"disc":{"type":"integer","minimum":1},"position":{"type":"integer","minimum":1},"recording_id":{"type":"string","format":"uuid"},"title":{"type":["string","null"]},"number":{"type":["string","null"]}}}}}}
     "DiscoveryArtist": {"type":"object","required":["id","name","artwork"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_count":{"type":"integer","minimum":0}}}
     "DiscoveryAlbum": {"type":"object","required":["id","title","artist","artwork"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryArtist"},{"type":"null"}]},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_date":{"type":"string"},"release_type":{"type":"string"}}}
@@ -5235,7 +5623,7 @@
       "properties":
         "kind":
           "type": "string"
-          "enum": ["track","album","artist","liked","playlist","wave","radio","mix","weekly","thematic","queue"]
+          "enum": ["track","album","artist","liked","playlist","wave","radio","mix","weekly","thematic","acoustic","discovery","forgotten","queue"]
         "id":
           "type": "string"
           "format": "uuid"
@@ -5383,7 +5771,7 @@
           "format": "uuid"
         "kind":
           "type": "string"
-          "enum": ["track","album","artist","liked","playlist","radio","mix","weekly","thematic"]
+          "enum": ["track","album","artist","liked","playlist","radio","mix","weekly","thematic","acoustic","discovery","forgotten"]
         "last_played_at":
           "type": "string"
           "format": "date-time"
@@ -5412,7 +5800,7 @@
           "format": "uuid"
         "kind":
           "type": "string"
-          "enum": ["daily_mix","weekly_releases","thematic"]
+          "enum": ["daily_mix","weekly_releases","thematic","acoustic","discovery","forgotten"]
         "slot":
           "type": "string"
         "published_at":
@@ -5425,6 +5813,9 @@
           "type": "string"
         "template_id":
           "type": "string"
+        "series_id":
+          "type": "string"
+          "format": "uuid"
         "title_vars":
           "type": "object"
           "additionalProperties": true
@@ -5795,13 +6186,175 @@
         "error_code":
           "type": "string"
       "required": ["id","kind","scope","slot","status","attempt","next_attempt_at"]
+    "RecommendationJobInput":
+      type: object
+      additionalProperties: false
+      required: ["target"]
+      properties:
+        target: {type: string, enum: [daily_mix, weekly_releases, thematic, acoustic, discovery, forgotten, radio_station, all_radio, all_periodic]}
+        station_id: {type: string, format: uuid, description: "Обязателен только для radio_station."}
+        confirm_bulk: {type: boolean, description: "Обязательное true для all_radio и all_periodic."}
+    "RecommendationJob":
+      type: object
+      required: [id, kind, scope, slot, status, attempt, next_attempt_at, revision, pending_rerun]
+      properties:
+        id: {type: string}
+        kind: {type: string}
+        scope: {type: string}
+        slot: {type: string}
+        status: {type: string, enum: [queued, running, retry, succeeded, failed, superseded, cancelling, cancelled]}
+        attempt: {type: integer}
+        next_attempt_at: {type: string, format: date-time}
+        revision: {type: integer}
+        pending_rerun: {type: boolean}
+        enqueued_at: {type: string, format: date-time}
+        last_started_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time}
+        error_code: {type: string}
+        collection_id: {type: string, format: uuid, description: "Опубликованный результат именно этого успешного запуска для Микса дня или Новинок недели."}
+        progress: {type: object, required: [finished, dispatched], properties: {finished: {type: integer}, dispatched: {type: integer}}}
+    RecommendationDiagnosticJob:
+      type: object
+      required: [kind, revision, attempt, outcome, scheduled_ms, queued_ms, start_ms, finish_ms, queue_wait_ms, wall_ms]
+      properties:
+        kind: {type: string}
+        outcome: {type: string, enum: [running, retry, succeeded, failed, superseded, cancelled, lease_lost, continued]}
+        revision: {type: integer}
+        attempt: {type: integer}
+        scheduled_ms: {type: integer}
+        queued_ms: {type: [integer, "null"]}
+        start_ms: {type: [integer, "null"]}
+        finish_ms: {type: [integer, "null"]}
+        queue_wait_ms: {type: [integer, "null"]}
+        wall_ms: {type: [integer, "null"]}
+        process_cpu_ms:
+          type: [integer, "null"]
+          description: CPU used by the entire server process during this attempt, not a job-exclusive measurement.
+        process_peak_rss_bytes:
+          type: [integer, "null"]
+          description: Lifetime resident-memory peak of the server process sampled at the end of the attempt.
+        theme_summary:
+          type: [object, "null"]
+          required: [evaluated, published, insufficient_evidence, insufficient_after_diversity, overlap, theme_limit]
+          properties:
+            evaluated: {type: integer}
+            published: {type: integer}
+            insufficient_evidence: {type: integer}
+            insufficient_after_diversity: {type: integer}
+            overlap: {type: integer}
+            theme_limit: {type: integer}
+    RecommendationDiagnosticRevision:
+      type: object
+      required: [kind, revision, outcome, published_ms, counts, selected_scoring, catalog, embedding_coverage, tuning_revision, template_evidence, explanations]
+      properties:
+        kind: {type: string}
+        revision: {type: integer}
+        outcome: {type: string}
+        published_ms: {type: integer}
+        tuning_revision: {type: [integer, "null"]}
+        counts:
+          type: [object, "null"]
+          required: [retrieved, eligible, selected, rejections]
+          properties:
+            retrieved: {type: [integer, "null"]}
+            eligible: {type: [integer, "null"]}
+            selected: {type: integer}
+            rejections: {type: [object, "null"], additionalProperties: {type: integer}}
+        selected_scoring:
+          type: [object, "null"]
+          required: [denominator, metadata, tags, embedding]
+          properties:
+            denominator: {type: integer}
+            metadata: {type: integer}
+            tags: {type: integer}
+            embedding: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticSpace"}}
+        embedding_coverage:
+          type: [object, "null"]
+          required: [denominator, compatible, without_compatible_vector, by_model]
+          properties:
+            denominator: {type: integer}
+            compatible: {type: integer}
+            without_compatible_vector: {type: integer}
+            by_model: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticSpace"}}
+        catalog:
+          type: [object, "null"]
+          required: [status]
+          properties:
+            status: {type: string}
+            generation: {type: string}
+            requested: {type: integer}
+            verified_links: {type: integer}
+            feature_rows: {type: integer}
+        template_evidence: {type: [object, "null"], additionalProperties: {type: integer}}
+        explanations:
+          type: [array, "null"]
+          items:
+            type: object
+            required: [position, terms, cooldown, tie_break]
+            properties:
+              position: {type: integer}
+              terms: {type: object, additionalProperties: {type: [number, "null"]}}
+              cooldown: {type: number}
+              tie_break: {type: number}
+    RecommendationDiagnosticSpace:
+      type: object
+      required: [model_id, version, count]
+      properties:
+        model_id: {type: string}
+        version: {type: string}
+        count: {type: integer}
+    RecommendationDiagnosticsHistory:
+      type: object
+      required: [items, revisions, next_cursor, has_more, measurement_scope, unmeasured]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticJob"}}
+        revisions: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticRevision"}}
+        next_cursor: {type: [string, "null"]}
+        has_more: {type: boolean}
+        measurement_scope: {type: string, enum: [attempt_timestamps]}
+        unmeasured: {type: array, items: {type: string}}
+    RecommendationTuningPolicy:
+      type: object
+      required: [novelty_percent, preference_percent]
+      additionalProperties: false
+      properties:
+        novelty_percent: {type: integer, minimum: 75, maximum: 125}
+        preference_percent: {type: integer, minimum: 75, maximum: 125}
+    RecommendationTuning:
+      type: object
+      required: [daily, thematic, daily_tag_match_percent]
+      additionalProperties: false
+      properties:
+        daily: {$ref: "#/components/schemas/RecommendationTuningPolicy"}
+        thematic: {$ref: "#/components/schemas/RecommendationTuningPolicy"}
+        daily_tag_match_percent: {type: integer, minimum: 8, maximum: 16}
+    RecommendationTuningChange:
+      type: object
+      required: [version]
+      additionalProperties: false
+      properties:
+        version: {type: integer, minimum: 0}
+        config: {$ref: "#/components/schemas/RecommendationTuning"}
+        reset: {type: boolean}
+    RecommendationTuningOverview:
+      type: object
+      required: [version, config, defaults]
+      properties:
+        version: {type: integer}
+        config: {$ref: "#/components/schemas/RecommendationTuning"}
+        defaults: {$ref: "#/components/schemas/RecommendationTuning"}
+    "RecommendationJobList":
+      type: object
+      required: ["items"]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/RecommendationJob"}}
     "JobInput":
       "type": "object"
       "additionalProperties": false
       "properties":
         "kind":
           "type": "string"
-          "enum": ["daily_mix","weekly_releases","radio_seeds","radio_snapshots","thematic","listening_aggregate","taste_refresh"]
+          "enum": ["daily_mix","weekly_releases","radio_seeds","radio_snapshots","thematic","acoustic","discovery","forgotten","listening_aggregate","taste_refresh"]
         "user_id":
           "type": "string"
           "format": "uuid"
@@ -5832,6 +6385,7 @@
       "type": "object"
       "additionalProperties": false
       "properties":
+        "source_policy": {"$ref":"#/components/schemas/CentralSourceSnapshot"}
         "auto_fill_enabled":
           "type": "boolean"
         "revision":
