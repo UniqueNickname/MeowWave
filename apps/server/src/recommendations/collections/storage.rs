@@ -10,6 +10,7 @@ use uuid::Uuid;
 const MAX_RUNS: usize = pipeline::TEMPLATE_LIMIT + 2 + 5;
 const MAX_ITEMS_PER_RUN: usize = 1_000;
 
+#[derive(serde::Serialize)]
 pub(in crate::recommendations) struct RunItem {
     pub(in crate::recommendations) recording_id: String,
     pub(in crate::recommendations) release_id: Option<String>,
@@ -221,21 +222,20 @@ pub(in crate::recommendations) async fn publish(
         if inserted.rows_affected() == 0 {
             continue;
         }
-        for (position, item) in run.items.iter().enumerate() {
+        if !run.items.is_empty() {
+            // MAX_ITEMS_PER_RUN bounds the payload. One statement preserves
+            // exact positions, nulls, foreign keys and transaction rollback.
+            let items = serde_json::to_string(&run.items).map_err(|_| AuthFailure::Unavailable)?;
             sqlx::query(
                 "INSERT INTO recommendation_run_items
                     (run_id,position,recording_id,release_id,home_position,scoring_source)
-                 VALUES (?,?,?,?,?,?)",
+                 SELECT ?,CAST(key AS INTEGER),json_extract(value,'$.recording_id'),
+                        json_extract(value,'$.release_id'),json_extract(value,'$.home_position'),
+                        json_extract(value,'$.scoring_source')
+                 FROM json_each(?) ORDER BY CAST(key AS INTEGER)",
             )
             .bind(&id)
-            .bind(position as i64)
-            .bind(&item.recording_id)
-            .bind(&item.release_id)
-            .bind(item.home_position)
-            .bind(
-                serde_json::to_string(&item.scoring_source)
-                    .map_err(|_| AuthFailure::Unavailable)?,
-            )
+            .bind(items)
             .execute(&mut *db)
             .await?;
         }
