@@ -15,6 +15,16 @@ pub(super) enum Exact {
     Verified(Box<Track>),
 }
 
+pub(super) async fn has_exact(db: &mut SqliteConnection, key: &str) -> Result<bool, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM catalog_external_ids
+         WHERE provider='spotify' AND entity_kind='recording' AND external_id=?)",
+    )
+    .bind(key)
+    .fetch_one(db)
+    .await?)
+}
+
 pub(super) async fn exact(db: &mut SqliteConnection, key: &str) -> Result<Exact, AuthFailure> {
     let row: Option<(String, bool)> = sqlx::query_as(
         "SELECT recording_id, verified FROM catalog_external_ids

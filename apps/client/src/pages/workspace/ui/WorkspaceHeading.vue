@@ -27,6 +27,7 @@ const featured = computed(() => props.section === 'catalog' && (Boolean(props.pl
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || ((props.view.kind === 'discovery' || props.view.kind === 'local_entity') && props.view.scope === 'artist')))
 const title = computed(() => {
   if (props.titleOverride) return props.titleOverride
+  if (props.section === 'central-source-settings') return t('centralSources.title')
   if (props.section === 'source-settings') return t('sources.title')
   if (props.section === 'radio') return t('radioTitle')
   if (props.section === 'history') return t('historyRecentCollections')
@@ -40,6 +41,7 @@ const title = computed(() => {
     if (props.view.kind === 'recent' && props.username) return t(greeting.value, { username: props.username })
     if ('title' in props.view) return props.view.title
   }
+  if (props.section === 'recommendation-settings') return t('recAdmin.title')
   return t(props.section === 'account' ? 'settingsAccount' : props.section === 'general-settings' ? 'settingsGeneral' : props.section === 'storage-settings' ? 'settingsStorage' : props.section === 'settings' ? 'settings' : props.section === 'import' ? 'importTitle' : props.section === 'downloads' ? 'downloadsTitle' : props.view.kind === 'search' ? 'catalogResults' : props.view.kind === 'liked' ? 'libraryLikedTracks' : 'home')
 })
 const label = computed(() => {

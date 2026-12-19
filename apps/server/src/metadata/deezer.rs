@@ -124,6 +124,7 @@ struct Cached {
 }
 
 pub struct Deezer {
+    database: Option<sqlx::SqlitePool>,
     http: Client,
     base: String,
     ytm_base: String,
@@ -135,7 +136,16 @@ pub struct Deezer {
 }
 
 impl Deezer {
-    pub fn new() -> Result<Self, MetadataError> {
+    #[cfg(test)]
+    fn new() -> Result<Self, MetadataError> {
+        Self::build(None)
+    }
+
+    pub(crate) fn with_source_policy(database: sqlx::SqlitePool) -> Result<Self, MetadataError> {
+        Self::build(Some(database))
+    }
+
+    fn build(database: Option<sqlx::SqlitePool>) -> Result<Self, MetadataError> {
         let http = Client::builder()
             .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
             .redirect(Policy::none())
@@ -145,6 +155,7 @@ impl Deezer {
             .build()
             .map_err(|_| MetadataError::Unavailable)?;
         Ok(Self {
+            database,
             http,
             base: BASE.into(),
             ytm_base: "https://music.youtube.com".into(),
@@ -154,6 +165,22 @@ impl Deezer {
             admission: Semaphore::new(6),
             next_request: Mutex::new(Instant::now()),
         })
+    }
+
+    pub(crate) async fn admit_network(
+        &self,
+        source: super::source::NetworkSource,
+    ) -> Result<(), MetadataError> {
+        match &self.database {
+            Some(database) if source.permitted(database).await => Ok(()),
+            #[cfg(test)]
+            None => Ok(()),
+            _ => Err(MetadataError::Unavailable),
+        }
+    }
+
+    pub(crate) async fn available_for_background(&self) -> bool {
+        self.ready_for_background() && self.admit_network(super::source::DEEZER).await.is_ok()
     }
 
     pub async fn discover(&self, query: DiscoveryQuery) -> Result<DiscoveryResult, MetadataError> {

@@ -294,3 +294,40 @@ async fn benchmark_enrichment_local_path() {
         times[49], times[94]
     );
 }
+
+#[tokio::test]
+async fn disabled_musicbrainz_does_not_claim_a_background_job() {
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("metadata.sqlite"))
+        .await
+        .unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision) VALUES(?,'Fixture','fixture','unknown',0,1)")
+        .bind(&id).execute(&db).await.unwrap();
+    let mut conn = db.acquire().await.unwrap();
+    super::enqueue(&mut conn, &id).await.unwrap();
+    drop(conn);
+    sqlx::query("UPDATE central_source_policy SET overrides=?")
+        .bind(r#"[{"source":"musicbrainz","operation":"metadata","enabled":false,"priority":100}]"#)
+        .execute(&db)
+        .await
+        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (router, mut catalog) = crate::catalog::router(
+        db.clone(),
+        <chacha20poly1305::XChaCha20Poly1305 as chacha20poly1305::KeyInit>::new(&[3; 32].into()),
+    );
+    drop(router);
+    std::sync::Arc::get_mut(&mut catalog).unwrap().metadata = Some(
+        crate::metadata::MusicBrainz::for_local_test(db.clone(), listener.local_addr().unwrap()),
+    );
+    super::process(&catalog).await.unwrap();
+    let job: (String, i64, i64) = sqlx::query_as(
+        "SELECT status, attempt, next_attempt_at FROM metadata_enrichment WHERE recording_id=?",
+    )
+    .bind(&id)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(job, ("pending".into(), 0, 0));
+}

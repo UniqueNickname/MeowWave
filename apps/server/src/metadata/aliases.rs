@@ -1,4 +1,5 @@
 //! Alternate titles are evidence from the same recording or release, not translations.
+use meowwave_native_music::provider_registry::central::SourceId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -239,6 +240,7 @@ async fn from_itunes(
     if country == "JP" {
         request = request.query(&[("lang", "ja_jp")]);
     }
+    provider.admit_network(super::source::ITUNES).await?;
     let response = request
         .send()
         .await
@@ -248,6 +250,78 @@ async fn from_itunes(
     }
     let data: Value = super::read_json(response).await?;
     Ok(itunes_alias(&data, evidence))
+}
+
+async fn source_order(
+    database: &SqlitePool,
+    has_musicbrainz: bool,
+    has_yandex: bool,
+) -> Vec<SourceId> {
+    let mut sources = Vec::with_capacity(3);
+    if has_musicbrainz {
+        sources.push(SourceId::Musicbrainz);
+    }
+    if has_yandex {
+        sources.push(SourceId::YandexMusic);
+    }
+    sources.push(SourceId::Itunes);
+    super::source::metadata_order(database, sources).await
+}
+
+async fn add_itunes(
+    deezer: &Deezer,
+    evidence: &AliasEvidence,
+    isrc: Option<&str>,
+    mut aliases: Vec<SearchAlias>,
+) -> (Vec<SearchAlias>, bool) {
+    let mut complete = true;
+    // A public catalogue lookup is used only for metadata, never previews.
+    // The ISRC prefix is just a region hint; Japan is also tried independently.
+    let mut regions = vec!["JP"];
+    if let Some(region) = isrc.and_then(|value| value.get(..2)) {
+        if region != "JP" {
+            regions.push(region);
+        }
+    }
+    for country in regions {
+        if aliases.len() >= LIMIT {
+            break;
+        }
+        match from_itunes(deezer, evidence, country).await {
+            Ok(Some(alias)) => itunes::row_aliases(&alias, evidence, &mut aliases),
+            Ok(None) => {}
+            Err(error) => {
+                eprintln!("iTunes alias lookup: {error}");
+                complete = false;
+            }
+        }
+    }
+    if !aliases
+        .iter()
+        .any(|alias| alias.title != evidence.track.title)
+    {
+        match itunes::search_localized(deezer, evidence).await {
+            Ok(values) => {
+                // Prefer a verified localized title to artist-only aliases.
+                let mut preferred = values;
+                for alias in aliases {
+                    add_alias(
+                        &mut preferred,
+                        &evidence.track,
+                        alias.title,
+                        alias.artist,
+                        alias.album,
+                    );
+                }
+                aliases = preferred;
+            }
+            Err(error) => {
+                eprintln!("iTunes title lookup: {error}");
+                complete = false;
+            }
+        }
+    }
+    (aliases, complete)
 }
 
 pub(crate) async fn resolve(
@@ -273,88 +347,72 @@ pub(crate) async fn resolve(
     let isrc = evidence.isrc.as_deref().filter(|value| valid_isrc(value));
     let mut aliases = Vec::new();
     let mut complete = true;
-    if let (Some(provider), Some(isrc)) = (musicbrainz, isrc) {
-        match from_musicbrainz(provider, &evidence, isrc).await {
-            Ok(values) => aliases = values,
-            Err(error) => {
-                // Transport failures and backoff are reported once by MusicBrainz itself.
-                if !matches!(
-                    error,
-                    MetadataError::Unavailable | MetadataError::RateLimited | MetadataError::Busy
-                ) {
-                    eprintln!("MusicBrainz alias lookup: {error}");
-                }
-                complete = false;
-            }
-        }
-    }
-
-    if let Some(isrc) = isrc.filter(|_| Deezer::yandex_enabled()) {
-        match deezer
-            .yandex_alias(
-                isrc,
-                evidence.track.duration_ms,
-                &evidence.track.artist.name,
-                &evidence.track.title,
-            )
-            .await
-        {
-            Ok(Some(alias)) => add_alias(
-                &mut aliases,
-                &evidence.track,
-                alias.title,
-                alias.artist,
-                alias.album,
-            ),
-            Ok(None) => {}
-            Err(_) => complete = false,
-        }
-    }
-
-    // A public catalogue lookup is used only for metadata, never previews.
-    // The ISRC prefix is just a region hint; Japan is also tried independently.
-    let mut regions = vec!["JP"];
-    if let Some(region) = isrc.and_then(|value| value.get(..2)) {
-        if region != "JP" {
-            regions.push(region);
-        }
-    }
-    for country in regions {
-        if aliases.len() >= LIMIT {
-            break;
-        }
-        match from_itunes(deezer, &evidence, country).await {
-            Ok(Some(alias)) => itunes::row_aliases(&alias, &evidence, &mut aliases),
-            Ok(None) => {}
-            Err(error) => {
-                eprintln!("iTunes alias lookup: {error}");
-                complete = false;
-            }
-        }
-    }
-    if !aliases
-        .iter()
-        .any(|alias| alias.title != evidence.track.title)
+    for source in source_order(
+        database,
+        musicbrainz.is_some() && isrc.is_some(),
+        isrc.is_some() && Deezer::yandex_enabled(),
+    )
+    .await
     {
-        match itunes::search_localized(deezer, &evidence).await {
-            Ok(values) => {
-                // Prefer a verified localized title to artist-only aliases.
-                let mut preferred = values;
-                for alias in aliases {
-                    add_alias(
-                        &mut preferred,
+        match source {
+            SourceId::Musicbrainz => {
+                let (Some(provider), Some(isrc)) = (musicbrainz, isrc) else {
+                    continue;
+                };
+                match from_musicbrainz(provider, &evidence, isrc).await {
+                    Ok(values) => {
+                        for value in values {
+                            add_alias(
+                                &mut aliases,
+                                &evidence.track,
+                                value.title,
+                                value.artist,
+                                value.album,
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        // Transport failures and backoff are reported by MusicBrainz itself.
+                        if !matches!(
+                            error,
+                            MetadataError::Unavailable
+                                | MetadataError::RateLimited
+                                | MetadataError::Busy
+                        ) {
+                            eprintln!("MusicBrainz alias lookup: {error}");
+                        }
+                        complete = false;
+                    }
+                }
+            }
+            SourceId::YandexMusic => {
+                let Some(isrc) = isrc else { continue };
+                match deezer
+                    .yandex_alias(
+                        isrc,
+                        evidence.track.duration_ms,
+                        &evidence.track.artist.name,
+                        &evidence.track.title,
+                    )
+                    .await
+                {
+                    Ok(Some(alias)) => add_alias(
+                        &mut aliases,
                         &evidence.track,
                         alias.title,
                         alias.artist,
                         alias.album,
-                    );
+                    ),
+                    Ok(None) => {}
+                    Err(_) => complete = false,
                 }
-                aliases = preferred;
             }
-            Err(error) => {
-                eprintln!("iTunes title lookup: {error}");
-                complete = false;
+            SourceId::Itunes => {
+                let (values, finished) = add_itunes(deezer, &evidence, isrc, aliases).await;
+                aliases = values;
+                complete &= finished;
             }
+            _ => {}
         }
     }
     if let Some(artists) = &evidence.track.contributors {

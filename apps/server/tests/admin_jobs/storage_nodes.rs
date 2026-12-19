@@ -44,19 +44,24 @@ async fn storage_pairing_is_single_use_and_revocation_preserves_inventory() {
         "disk_free_bytes": 75
     });
     let beat = "/v1/storage/heartbeat";
-    assert_eq!(
-        call_key(
-            &router,
-            Method::POST,
-            beat,
-            Some(credential),
-            None,
-            Some(&heartbeat)
-        )
-        .await
-        .0,
-        StatusCode::OK
-    );
+    let (status, checked_policy) = call_key(
+        &router,
+        Method::POST,
+        beat,
+        Some(credential),
+        None,
+        Some(&heartbeat),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let visible = &checked_policy["source_policy"];
+    assert_eq!(visible["version"], 1);
+    let rules = visible["rules"].as_array().unwrap();
+    assert!(rules
+        .iter()
+        .any(|rule| rule["source"] == "youtube" && rule["operation"] == "download"));
+    assert!(rules.iter().all(|rule| rule["operation"] != "playback"));
+    assert!(visible.get("credential").is_none());
     assert_eq!(
         call_key(
             &router,

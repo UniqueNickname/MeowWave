@@ -22,6 +22,9 @@ pub(crate) enum CollectionKind {
     DailyMix,
     WeeklyReleases,
     Thematic,
+    Acoustic,
+    Discovery,
+    Forgotten,
 }
 
 #[derive(Deserialize)]
@@ -83,6 +86,9 @@ pub(crate) enum Action {
         operation_id: Uuid,
         refresh_radio: Option<bool>,
     },
+    StartWave {
+        operation_id: Uuid,
+    },
     Next {
         stream_id: Uuid,
         revision: i64,
@@ -114,6 +120,9 @@ impl Request {
                     CollectionKind::DailyMix => ("daily_mix", "3"),
                     CollectionKind::WeeklyReleases => ("weekly_releases", "3"),
                     CollectionKind::Thematic => ("thematic", "6"),
+                    CollectionKind::Acoustic => ("acoustic", "5"),
+                    CollectionKind::Discovery => ("discovery", "3"),
+                    CollectionKind::Forgotten => ("forgotten", "3"),
                 };
                 query.push(("kind", kind.to_owned()));
                 query.push(("limit", limit.to_owned()));
@@ -193,6 +202,12 @@ impl Request {
                     data["refresh_radio"] = json!(true);
                 }
                 body = Some(data);
+                format!("{BASE}/streams")
+            }
+            Action::StartWave { operation_id: id } => {
+                method = Method::POST;
+                operation_id = Some(id);
+                body = Some(json!({"kind": "wave"}));
                 format!("{BASE}/streams")
             }
             Action::Next {

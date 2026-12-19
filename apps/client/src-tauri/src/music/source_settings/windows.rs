@@ -192,7 +192,17 @@ pub(super) async fn probe(
     provider: MusicProvider,
 ) -> Result<Value, &'static str> {
     let scope = checked_scope(auth, Some(expected)).await?;
-    let policy = provider_policy::load(&scope).await;
+    use meowwave_native_music::provider_registry::central::SourceOperation;
+    let local = provider_policy::load(&scope).await;
+    let central = crate::music::central_policy::fresh(auth).await;
+    let policy = DeviceSourcePolicies {
+        playback: local
+            .playback
+            .intersect(&central, SourceOperation::Playback),
+        download: local
+            .download
+            .intersect(&central, SourceOperation::Download),
+    };
     let started = Instant::now();
     let operation = uuid::Uuid::new_v4();
     let host = match check_host(provider, &policy) {

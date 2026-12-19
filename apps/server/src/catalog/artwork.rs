@@ -72,11 +72,15 @@ impl ArtworkService {
         kind: &'static str,
         mbid: Uuid,
         next: &mut Instant,
+        database: &sqlx::SqlitePool,
     ) -> Result<Option<Image>, AuthFailure> {
         if *next > Instant::now() + Duration::from_secs(2) {
             return Err(AuthFailure::RateLimited(60));
         }
         tokio::time::sleep_until(*next).await;
+        if !crate::metadata::source::CAA.permitted(database).await {
+            return Ok(None);
+        }
         *next = Instant::now() + Duration::from_secs(1);
         let mut response = self
             .http
@@ -308,7 +312,10 @@ async fn serve_artwork(
         let Some(mbid) = mbid.and_then(|value| Uuid::parse_str(&value).ok()) else {
             continue;
         };
-        if let Some(image) = service.fetch(kind, mbid, &mut next).await? {
+        if let Some(image) = service
+            .fetch(kind, mbid, &mut next, &catalog.database)
+            .await?
+        {
             return Ok(response(Some(image), headers));
         }
     }

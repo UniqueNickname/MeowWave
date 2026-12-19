@@ -9,11 +9,10 @@ const DAY_MS: i64 = 86_400_000;
 const RETRY_MS: i64 = 900_000;
 
 pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailure> {
-    if !catalog
-        .discovery
-        .as_ref()
-        .is_some_and(|provider| provider.ready_for_background())
-    {
+    let Some(provider) = catalog.discovery.as_ref() else {
+        return Ok(());
+    };
+    if !provider.available_for_background().await {
         return Ok(());
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -68,13 +67,12 @@ pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailu
 }
 
 pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
-    let Some(provider) = catalog
-        .metadata
-        .as_ref()
-        .filter(|p| p.ready_for_background())
-    else {
+    let Some(provider) = catalog.metadata.as_ref() else {
         return Ok(());
     };
+    if !provider.available_for_background().await {
+        return Ok(());
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String)> = sqlx::query_as(
         "WITH interest(artist_id) AS (
