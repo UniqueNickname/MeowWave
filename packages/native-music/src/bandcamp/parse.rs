@@ -57,7 +57,14 @@ pub(super) fn media_url(url: &Url) -> bool {
         && url.path().starts_with("/stream/")
 }
 
-pub(super) fn candidates(body: &[u8]) -> Result<Vec<(String, u64)>, MusicError> {
+pub(super) struct Hint {
+    pub(super) key: String,
+    pub(super) id: u64,
+    pub(super) name: String,
+    pub(super) artist: String,
+}
+
+pub(super) fn candidates(body: &[u8]) -> Result<Vec<Hint>, MusicError> {
     let root: Value = serde_json::from_slice(body).map_err(|_| MusicError::ProviderFailed)?;
     let rows = root
         .pointer("/auto/results")
@@ -72,13 +79,18 @@ pub(super) fn candidates(body: &[u8]) -> Result<Vec<(String, u64)>, MusicError> 
             let id = row["id"].as_u64().filter(|id| *id > 0)?;
             let url = Url::parse(row["item_url_path"].as_str()?).ok()?;
             let key = canonical_key(&url)?;
-            (seen.insert((key.clone(), id))).then_some((key, id))
+            seen.insert((key.clone(), id)).then(|| Hint {
+                key,
+                id,
+                name: label(&row["name"]).unwrap_or_default(),
+                artist: label(&row["band_name"]).unwrap_or_default(),
+            })
         })
         .take(8)
         .collect())
 }
 
-fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
+pub(super) fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
     let start = html.find(name)? + name.len();
     let value = html[start..].trim_start();
     let quote = value.chars().next()?;
@@ -86,7 +98,7 @@ fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
     value[1..].split_once(quote).map(|(value, _)| value)
 }
 
-fn entities(mut input: &str) -> String {
+pub(super) fn entities(mut input: &str) -> String {
     let mut result = String::with_capacity(input.len());
     while let Some(i) = input.find('&') {
         result.push_str(&input[..i]);
@@ -120,7 +132,7 @@ fn entities(mut input: &str) -> String {
     result
 }
 
-fn enabled(value: &Value) -> bool {
+pub(super) fn enabled(value: &Value) -> bool {
     value.as_bool() == Some(true) || value.as_u64() == Some(1)
 }
 
@@ -133,6 +145,7 @@ fn label(value: &Value) -> Option<String> {
 pub(super) struct Playable {
     pub(super) track: ExternalTrack,
     pub(super) stream: Url,
+    pub(super) free_page: Option<Url>,
 }
 
 pub(super) fn detail(
@@ -151,7 +164,8 @@ pub(super) fn detail(
         ]
         .iter()
         .any(|name| enabled(&root[*name]))
-        || enabled(&root["current"]["is_set_price_only"])
+        || enabled(&root["current"]["private"])
+        || enabled(&root["current"]["killed"])
     {
         return Err(MusicError::ProviderUnavailable);
     }
@@ -170,7 +184,19 @@ pub(super) fn detail(
                 .find(|track| track["track_id"].as_u64() == Some(id))
         })
         .ok_or(MusicError::ProviderUnavailable)?;
-    if !enabled(&row["streaming"]) || enabled(&row["is_preview"]) || enabled(&row["is_preorder"]) {
+    if !enabled(&row["streaming"])
+        || [
+            "is_preview",
+            "is_preorder",
+            "is_capped",
+            "private",
+            "is_draft",
+            "unreleased_track",
+            "album_preorder",
+        ]
+        .iter()
+        .any(|name| enabled(&row[*name]))
+    {
         return Err(MusicError::ProviderUnavailable);
     }
     let artist = label(&row["artist"])
@@ -197,6 +223,7 @@ pub(super) fn detail(
             duration_ms: Some((duration * 1000.0).round() as u64),
         },
         stream,
+        free_page: super::download::free_page(&root, row, id),
     })
 }
 
@@ -239,7 +266,11 @@ mod tests {
             {"type":"t","id":43,"item_url_path":"https://other.example/track/one"}
         ]}});
         assert_eq!(
-            candidates(&serde_json::to_vec(&fixture).unwrap()).unwrap(),
+            candidates(&serde_json::to_vec(&fixture).unwrap())
+                .unwrap()
+                .into_iter()
+                .map(|h| (h.key, h.id))
+                .collect::<Vec<_>>(),
             vec![("eva/one".to_owned(), 42)]
         );
         assert!(candidates(b"{}").is_err());

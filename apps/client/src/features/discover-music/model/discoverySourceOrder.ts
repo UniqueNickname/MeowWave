@@ -10,7 +10,7 @@ const defaults = [...new Set(automaticProviders.map(sourceOf))]
 export async function readDiscoverySourceOrder(action: SourceAction, sources = nativePlaybackSources) {
   const snapshot = await sources.readMusicSources(action).catch(() => undefined)
   const choices = snapshot?.invalid_policy ? undefined : snapshot?.policy?.[action]
-  const bandcamp = action === 'playback' && snapshot?.providers?.some(row => row.definition.source === 'bandcamp')
+  const bandcamp = choices?.bandcamp !== undefined
   const surfaces = bandcamp ? [...automaticProviders, 'bandcamp' as const] : automaticProviders
   const candidates = bandcamp ? [...defaults, 'bandcamp' as const] : defaults
   const reason = (provider: MusicProvider) => {

@@ -18,9 +18,6 @@ pub(super) async fn remember_playable(
         eprintln!("meowwave: could not remember playable source: {error:?}");
         return;
     }
-    if resolved.source.provider == crate::music::MusicProvider::Bandcamp {
-        return;
-    }
     if let Some(app) = app.cloned() {
         tauri::async_runtime::spawn(async move {
             let auth = app.state::<AuthClient>();
@@ -68,9 +65,7 @@ pub(in crate::audio) async fn open_external(
             .as_ref()
             .ok()
             .and_then(Option::as_ref)
-            .filter(|snapshot| {
-                snapshot.error.is_none() && provider != crate::music::MusicProvider::Bandcamp
-            })
+            .filter(|snapshot| snapshot.error.is_none())
         {
             let _ = crate::library::catalog::observations::enqueue(
                 auth,
@@ -118,13 +113,11 @@ pub(super) async fn open_provider_audio(
     {
         return Err(AudioError::AudioProfileUnavailable);
     }
-    let observation = (recording.is_none()
-        && source.provider != crate::music::MusicProvider::Bandcamp)
-        .then(|| SourceRef {
-            provider: source.provider,
-            external_key: source.external_key.clone(),
-            title: title.clone(),
-        });
+    let observation = recording.is_none().then(|| SourceRef {
+        provider: source.provider,
+        external_key: source.external_key.clone(),
+        title: title.clone(),
+    });
     let title_hint = title.clone();
     let provider = source.provider;
     if !crate::music::provider_policy::effective(

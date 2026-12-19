@@ -52,14 +52,12 @@ pub(crate) async fn remember(
     .bind(resolved.source.provider.as_str())
     .bind(&resolved.source.external_key)
     .bind(Uuid::new_v4().to_string())
-    .bind(resolved.source.provider != MusicProvider::Bandcamp)
+    .bind(true)
     .execute(&mut db)
     .await
     .map_err(storage_error)?;
     #[cfg(windows)]
-    if resolved.source.provider != MusicProvider::Bandcamp {
-        auth.wake.notice(crate::profile_work::wake::Lane::Reports);
-    }
+    auth.wake.notice(crate::profile_work::wake::Lane::Reports);
     Ok(())
 }
 
@@ -89,7 +87,7 @@ pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<Resolv
             external_key: key,
         },
         scope: scope.clone(),
-        registered: !pending && provider != MusicProvider::Bandcamp,
+        registered: !pending,
     })
 }
 

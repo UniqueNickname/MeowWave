@@ -80,7 +80,7 @@ impl AudioOrigin {
             ProviderId::Youtube => MusicProvider::Youtube.valid_id(&self.external_key),
             ProviderId::Soundcloud => MusicProvider::Soundcloud.valid_id(&self.external_key),
             ProviderId::HitmosFm => MusicProvider::HitmosFm.valid_id(&self.external_key),
-            ProviderId::Bandcamp => false,
+            ProviderId::Bandcamp => MusicProvider::Bandcamp.valid_id(&self.external_key),
             ProviderId::VkMusic => {
                 valid_vk_key(&self.external_key) && self.method == Method::ManualSelection
             }

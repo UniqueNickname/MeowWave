@@ -218,18 +218,20 @@ pub static REGISTRY: &[Provider] = &[
         source: Some(MusicProvider::Bandcamp),
         search_surfaces: &[MusicSearchProvider::Bandcamp],
         runtime: Runtime::Native,
-        windows: &[Capability::Search, Capability::Stream],
-        storage: &[],
+        windows: &[Capability::Search, Capability::Stream, Capability::Download],
+        storage: &[Capability::Download],
         android: &[],
         declared_domains: &[
             target("bandcamp.com", DomainRole::Search),
             target("*.bandcamp.com", DomainRole::Descriptor),
             target("t4.bcbits.com", DomainRole::Media),
             target("t5.bcbits.com", DomainRole::Media),
+            target("popplers{1–2 digits}.bandcamp.com", DomainRole::Descriptor),
+            restricted("p{1–2 digits}.bcbits.com"),
         ],
         observation_coverage: ObservationCoverage::Partial,
         default_automatic: true,
-        check_host: None,
+        check_host: Some("bandcamp.com"),
     },
     Provider {
         id: ProviderId::VkMusic,
@@ -293,10 +295,7 @@ mod tests {
                 assert!(std::ptr::eq(source.definition(), provider));
                 assert_eq!(MusicProvider::from_name(source.as_str()), Some(source));
                 assert_eq!(serde_json::to_value(source).unwrap(), source.as_str());
-                assert_eq!(
-                    provider.supports(Platform::Storage, Capability::Download),
-                    source != MusicProvider::Bandcamp
-                );
+                assert!(provider.supports(Platform::Storage, Capability::Download));
                 assert!(!provider.supports(Platform::Storage, Capability::Search));
             }
         }

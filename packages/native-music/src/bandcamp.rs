@@ -1,5 +1,7 @@
-//! Bandcamp playback only: resolve a fresh public stream, never a managed download.
+//! Resolve ephemeral playback and free-download offers independently.
+mod download;
 mod parse;
+mod search;
 
 use crate::provider_registry::{diagnostics, DomainRole, ProviderId};
 use crate::{ExternalTrack, MusicError, PreparedAudio};
@@ -48,7 +50,6 @@ async fn sleep_for_turn(current: &impl Fn() -> bool) -> Result<(), MusicError> {
 // autocomplete, candidate pages, and media. Keep it on the same Tokio runtime.
 fn client() -> Result<Client, MusicError> {
     Client::builder()
-        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(5))
         .user_agent("MeowWave/0.1")
@@ -64,9 +65,9 @@ async fn request(
     current: &impl Fn() -> bool,
 ) -> Result<Response, MusicError> {
     if !(if media {
-        parse::media_url(&url)
+        parse::media_url(&url) || download::media(&url)
     } else {
-        url.as_str() == HOME || parse::canonical_key(&url).is_some()
+        url.as_str() == HOME || parse::canonical_key(&url).is_some() || download::endpoint(&url)
     }) {
         return Err(MusicError::ProviderUnavailable);
     }
@@ -75,7 +76,7 @@ async fn request(
         Some(data) => client.post(url).json(&data),
         None => client.get(url),
     };
-    let request = request.timeout(Duration::from_secs(if media { 35 } else { 10 }));
+    let request = request.timeout(Duration::from_secs(if media { 45 } else { 15 }));
     let canceled = async {
         while current() {
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -100,8 +101,10 @@ async fn request(
             ProviderId::Bandcamp,
             if media {
                 DomainRole::Media
-            } else {
+            } else if response.url().as_str() == HOME {
                 DomainRole::Search
+            } else {
+                DomainRole::Descriptor
             },
             host,
         );
@@ -183,6 +186,7 @@ async fn resolve(
 
 pub(super) fn search(
     query: &str,
+    titles: &[String],
     current: impl Fn() -> bool,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     let query = query.trim();
@@ -200,19 +204,13 @@ pub(super) fn search(
                 resolve(&client, route, Some(id), &current).await?.track,
             ]);
         }
-        let body = serde_json::json!({"search_text":query,"search_filter":"t","full_page":false,"fan_id":null});
-        let response = request(
-            &client,
-            Url::parse(HOME).map_err(|_| MusicError::ProviderFailed)?,
-            Some(body),
-            false,
-            &current,
-        )
-        .await?;
-        let choices = parse::candidates(&bounded(response, PAGE_LIMIT, &current).await?)?;
+        let choices = search::choices(&client, query, titles, &current).await?;
         let mut results = Vec::new();
         let mut failure = None;
         for (key, id) in choices.into_iter().take(5) {
+            if !current() {
+                return Err(MusicError::ProviderFailed);
+            }
             match resolve(&client, &key, Some(id), &current).await {
                 Ok(playable) => results.push(playable.track),
                 Err(MusicError::DiscoveryBusy) => {
@@ -242,8 +240,20 @@ pub(super) fn probe(id: &str) -> Result<(), MusicError> {
     })
 }
 
+pub(super) fn probe_download(id: &str) -> Result<(), MusicError> {
+    let (number, route) = parse::descriptor(id).ok_or(MusicError::InvalidQuery)?;
+    run(async {
+        let client = client()?;
+        let resolved = resolve(&client, route, Some(number), &|| true).await?;
+        download::resolve(&client, resolved.free_page, number, route, &|| true)
+            .await
+            .map(|_| ())
+    })
+}
+
 pub(super) fn prepare(
     id: &str,
+    root: Option<&std::path::Path>,
     progress: impl Fn(u64) -> bool,
 ) -> Result<PreparedAudio, MusicError> {
     run(async {
@@ -252,8 +262,12 @@ pub(super) fn prepare(
         let (number, route) = parse::descriptor(id).ok_or(MusicError::InvalidQuery)?;
         let resolved = resolve(&client, route, Some(number), &current).await?;
         let expected_duration_ms = resolved.track.duration_ms;
-        let stream = resolved.stream;
-        let mut response = request(&client, stream, None, true, &current).await?;
+        let media = if root.is_some() {
+            download::resolve(&client, resolved.free_page, number, route, &current).await?
+        } else {
+            resolved.stream
+        };
+        let mut response = request(&client, media, None, true, &current).await?;
         let mime = response
             .headers()
             .get(header::CONTENT_TYPE)
@@ -268,8 +282,12 @@ pub(super) fn prepare(
         {
             return Err(MusicError::ProviderUnavailable);
         }
-        let directory = tempfile::tempdir().map_err(|_| MusicError::ProviderFailed)?;
-        let path = directory.path().join("playback.mp3");
+        let directory = match root {
+            Some(root) => tempfile::tempdir_in(root),
+            None => tempfile::tempdir(),
+        }
+        .map_err(|_| MusicError::ProviderFailed)?;
+        let path = directory.path().join("audio.mp3");
         let mut file = std::fs::File::create(&path).map_err(|_| MusicError::ProviderFailed)?;
         let mut size = 0usize;
         let mut signature = Vec::with_capacity(3);
@@ -289,7 +307,9 @@ pub(super) fn prepare(
             file.write_all(&chunk)
                 .map_err(|_| MusicError::ProviderFailed)?;
         }
-        if signature.len() < 3
+        if !progress(size as u64)
+            || size < 1024
+            || signature.len() < 3
             || !(signature.starts_with(b"ID3")
                 || signature[0] == 0xff && signature[1] & 0xe0 == 0xe0)
         {

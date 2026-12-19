@@ -3373,7 +3373,7 @@ export interface components {
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmos_fm";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp";
                 external_key: string;
             };
         };
@@ -4423,7 +4423,7 @@ export interface components {
         };
         AudioOrigin: {
             /** @enum {unknown} */
-            provider: "youtube" | "soundcloud" | "hitmos_fm" | "vk_music";
+            provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "vk_music";
             external_key: string;
             canonical_url?: string | null;
             /** @enum {unknown} */
@@ -4667,7 +4667,7 @@ export interface components {
             state: "available" | "missing" | "removed";
             download?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmos_fm";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp";
                 external_key: string;
                 duration_ms: number;
                 placement?: components["schemas"]["StorageJobPlacement"];
@@ -5596,7 +5596,7 @@ export interface operations {
     lookupMusicSources: {
         parameters: {
             query: {
-                provider: "youtube" | "soundcloud" | "hitmos_fm";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp";
                 external_keys: string;
             };
             header?: never;
@@ -8489,7 +8489,7 @@ export interface operations {
                     fence: number;
                     samples: {
                         /** @enum {string} */
-                        provider: "youtube" | "soundcloud" | "hitmos_fm";
+                        provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp";
                         /** @enum {string} */
                         outcome: "success" | "canceled" | "disabled" | "unsupported" | "timeout" | "mismatch" | "unavailable" | "authentication" | "local_failure";
                         elapsed_ms: number;
@@ -8552,7 +8552,7 @@ export interface operations {
                         };
                         files: {
                             /** @enum {string} */
-                            origin: "youtube" | "soundcloud" | "hitmos_fm" | "vk_music" | "manual" | "import" | "unknown";
+                            origin: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "vk_music" | "manual" | "import" | "unknown";
                             files: number;
                             bytes: number;
                         }[];

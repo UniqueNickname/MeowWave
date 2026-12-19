@@ -749,7 +749,7 @@
       "summary": "Поиск канонических записей по источникам"
       "description": "Точное сопоставление provider и external_key (до 50 ключей через запятую). Не создаёт записей, неизвестные ключи пропускаются."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmos_fm"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
+      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -3201,13 +3201,13 @@
                 "samples":
                   "type": "array"
                   "minItems": 1
-                  "maxItems": 3
+                  "maxItems": 4
                   "items":
                     "type": "object"
                     "additionalProperties": false
                     "required": ["provider","outcome","elapsed_ms"]
                     "properties":
-                      "provider": {"type":"string","enum":["youtube","soundcloud","hitmos_fm"]}
+                      "provider": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp"]}
                       "outcome": {"type":"string","enum":["success","canceled","disabled","unsupported","timeout","mismatch","unavailable","authentication","local_failure"]}
                       "elapsed_ms": {"type":"integer","minimum":0,"maximum":900000}
       "responses":
@@ -3272,7 +3272,7 @@
                       "type": "object"
                       "required": ["origin","files","bytes"]
                       "properties":
-                        "origin": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","vk_music","manual","import","unknown"]}
+                        "origin": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","vk_music","manual","import","unknown"]}
                         "files": {"type":"integer","minimum":1}
                         "bytes": {"type":"integer","minimum":1}
         "400":
@@ -5454,10 +5454,10 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud","hitmos_fm"]
+              "enum": ["youtube","soundcloud","hitmos_fm","bandcamp"]
             "external_key":
               "type": "string"
-              "pattern": "^(?:[A-Za-z0-9_-]{11}|[1-9][0-9]{0,19})$"
+              "pattern": "^(?:[A-Za-z0-9_-]{11}|[1-9][0-9]{0,19}(?::[a-z0-9-]{1,63}/[a-z0-9-]{1,128})?)$"
           "required": ["provider","external_key"]
       "required": ["title","artists","version_kind","provenance"]
     "Preferences":
@@ -6690,7 +6690,7 @@
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
-    "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","vk_music"]},"external_key":{"type":"string","maxLength":41},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
+    "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","bandcamp","vk_music"]},"external_key":{"type":"string","maxLength":213},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
     "MeasuredAudio": {"type":"object","additionalProperties":false,"properties":{"container":{"type":"string","maxLength":32},"codec":{"type":"string","maxLength":32},"bitrate":{"type":["integer","null"],"minimum":1},"sample_rate":{"type":["integer","null"],"minimum":1}},"required":["container","codec"]}
     "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"origin":{"oneOf":[{"$ref":"#/components/schemas/AudioOrigin"},{"type":"null"}]},"measured_audio":{"oneOf":[{"$ref":"#/components/schemas/MeasuredAudio"},{"type":"null"}]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
@@ -6955,7 +6955,7 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud","hitmos_fm"]
+              "enum": ["youtube","soundcloud","hitmos_fm","bandcamp"]
             "external_key":
               "type": "string"
             "duration_ms":

@@ -310,12 +310,17 @@ mod tests {
     }
 
     #[test]
-    fn bandcamp_starts_disabled_and_can_only_enable_playback() {
+    fn bandcamp_starts_disabled_and_separates_playback_from_download() {
         let registry = definitions();
         let defaults = resolve(1, &[], &registry, |_, _| true);
         assert!(!defaults.allows(Playback, SourceId::Bandcamp));
+        assert!(!defaults.allows(Download, SourceId::Bandcamp));
         assert_eq!(
             validate_rules(&[rule(Download, SourceId::Bandcamp, true)], &registry),
+            Ok(())
+        );
+        assert_eq!(
+            validate_rules(&[rule(Metadata, SourceId::Bandcamp, true)], &registry),
             Err(InvalidRules::Unsupported)
         );
         let enabled = resolve(

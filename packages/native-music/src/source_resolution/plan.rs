@@ -96,8 +96,8 @@ impl SearchPlan {
             .map(|provider| (provider, query.clone()))
             .collect();
         queries.push((Youtube, focused_query(artist, title)));
+        queries.push((MusicSearchProvider::Bandcamp, query.clone()));
         if policy != SearchPolicy::Download {
-            queries.push((MusicSearchProvider::Bandcamp, query.clone()));
             queries.push((Youtube, video_query(artist, title)));
         }
         for (artist, title) in identities.iter().skip(1).take(2) {
@@ -115,9 +115,7 @@ impl SearchPlan {
                 .filter(|character| !character.is_control())
                 .take(200)
                 .collect();
-            if policy != SearchPolicy::Download {
-                queries.push((MusicSearchProvider::Bandcamp, query.clone()));
-            }
+            queries.push((MusicSearchProvider::Bandcamp, query.clone()));
             queries.push((YoutubeMusic, query.clone()));
             queries.push((Youtube, query));
         }
@@ -378,7 +376,7 @@ mod tests {
             serde_json::from_str(r#"{"youtube":{"priority":0},"soundcloud":{"priority":1}}"#)
                 .unwrap();
         let soundcloud_only: ProviderPolicy =
-            serde_json::from_str(r#"{"youtube":{"enabled":false},"hitmos_fm":{"enabled":false}}"#)
+            serde_json::from_str(r#"{"youtube":{"enabled":false},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":false}}"#)
                 .unwrap();
         let mut attempted = HashSet::new();
         assert!(plan

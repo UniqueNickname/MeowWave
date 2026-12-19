@@ -98,7 +98,7 @@ impl MusicSearchProvider {
             return Err(MusicError::ProviderFailed);
         }
         let result = match self {
-            Self::Bandcamp => bandcamp::search(query, current),
+            Self::Bandcamp => bandcamp::search(query, titles, current),
             Self::HitmosFm => hitmos::search(self.source(), query, current),
             _ => ytdlp::search(self, query, titles, current),
         };
@@ -182,6 +182,14 @@ impl MusicProvider {
         result
     }
 
+    pub fn probe_download(self, external_id: &str) -> Result<(), MusicError> {
+        if self == Self::Bandcamp {
+            bandcamp::probe_download(external_id)
+        } else {
+            self.probe(external_id)
+        }
+    }
+
     pub fn prepare_playback(
         self,
         external_id: &str,
@@ -193,7 +201,7 @@ impl MusicProvider {
         }
         match self {
             Self::HitmosFm => hitmos::prepare(self, external_id, title_hint, None, progress),
-            Self::Bandcamp => bandcamp::prepare(external_id, progress),
+            Self::Bandcamp => bandcamp::prepare(external_id, None, progress),
             _ => ytdlp::prepare(self, external_id, None, progress),
         }
     }
@@ -210,7 +218,7 @@ impl MusicProvider {
             || serde_json::json!({"provider": self, "external_id": search_trace::source_id(self, external_id)}),
         );
         let result = match self {
-            Self::Bandcamp => Err(MusicError::ProviderUnavailable),
+            Self::Bandcamp => bandcamp::prepare(external_id, Some(directory), progress),
             Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, Some(directory), progress)
             }
