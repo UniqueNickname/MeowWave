@@ -37,7 +37,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
     </UiIconButton>
   </div>
   <div v-if="recording && (like || sourcePlayback)" :class="$style['track-controls']">
-    <UiIconButton v-if="recording && like" compact :label="t('trackLike', { title })" :pressed="like.active" :disabled="likeSaving || like.conflict" :class="$style.like" @click="$emit('toggleLike', recording)">
+    <UiIconButton v-if="recording && like" compact data-track-row-action="like" :label="t('trackLike', { title })" :pressed="like.active" :disabled="likeSaving || like.conflict" :class="$style.like" @click="$emit('toggleLike', recording)">
       <Heart :size="18" aria-hidden="true" />
     </UiIconButton>
     <TrackDownloadButton

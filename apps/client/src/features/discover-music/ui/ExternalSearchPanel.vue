@@ -313,7 +313,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
               </UiIconButton>
               <PlaybackLikeButton :track="{ kind: 'external', track }">
                 <UiIconButton
-                  compact :label="t('trackLike', { title: track.title })"
+                  compact data-track-row-action="like" :label="t('trackLike', { title: track.title })"
                   :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
                   :pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
                   :class="$style.like" @click="requestAction(track, 'like')"

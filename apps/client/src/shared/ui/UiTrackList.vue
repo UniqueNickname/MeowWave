@@ -35,6 +35,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 .list {
   container: track-list / inline-size;
   min-inline-size: 0;
+
+  @include layout.menu-size;
 }
 
 .header {
@@ -67,7 +69,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 .duration {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
 }
 
 .items {

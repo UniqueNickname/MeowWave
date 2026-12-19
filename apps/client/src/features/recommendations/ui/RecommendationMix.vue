@@ -51,7 +51,7 @@ function play(id: string) {
       >
         <template #actions>
           <UiIconButton
-            :label="t('recommendationTrackLike', { title: track.title })"
+            data-track-row-action="like" :label="t('recommendationTrackLike', { title: track.title })"
             :pressed="Boolean(likeState(track)?.active)" :disabled="!likeState(track) || likeState(track)?.conflict" @click="$emit('like', track)"
           >
             <Heart :size="18" aria-hidden="true" :fill="likeState(track)?.active ? 'currentColor' : 'none'" />

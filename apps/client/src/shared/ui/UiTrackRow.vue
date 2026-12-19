@@ -96,6 +96,7 @@ watch(() => props.artwork, () => { failed.value = false })
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-control);
 
+  @include layout.menu-size;
   @include layout.columns;
 }
 
@@ -113,6 +114,15 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .row:hover, .row:focus-within {
   background: var(--color-hover);
+}
+
+// Reserve the action space and keep the controls in the tab order. Reveal the
+// whole row on keyboard focus, without hiding pressed or downloading states.
+@media (hover: hover) and (pointer: fine) {
+  .row:not(:hover, :has(:focus-visible)) .actions :global([data-track-row-action='like']:not([aria-pressed='true'], [aria-busy='true'])),
+  .row:not(:hover, :has(:focus-visible)) .actions :global([data-track-row-action='download']:not([aria-busy='true'])) {
+    opacity: 0;
+  }
 }
 
 .row.active {
@@ -235,7 +245,7 @@ button.position:disabled {
 }
 
 .duration {
-  @include type.text-align-end;
+  @include type.text-align-center;
   @include type.text-tabular;
 }
 
@@ -250,7 +260,7 @@ button.position:disabled {
 
 .menu {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
 }
 
 .feedback {
@@ -287,7 +297,7 @@ button.position:disabled {
   .duration {
     display: grid;
     align-items: center;
-    min-block-size: var(--control-size-compact);
+    min-block-size: var(--track-list-menu-size);
   }
 }
 

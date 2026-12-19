@@ -43,7 +43,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
       <template #actions>
         <UiIconButton
           v-if="likeState(item.recording)" :disabled="likeSaving || likeState(item.recording)?.conflict" compact
-          :label="t('trackLike', { title: item.recording.title })" :pressed="likeState(item.recording)?.active" :class="$style.like"
+          data-track-row-action="like" :label="t('trackLike', { title: item.recording.title })" :pressed="likeState(item.recording)?.active" :class="$style.like"
           @click="$emit('toggleLike', item.recording)"
         >
           <Heart :size="19" aria-hidden="true" />
