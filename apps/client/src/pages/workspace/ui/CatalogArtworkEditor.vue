@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ArtworkAdminState, ArtworkEdit, ArtworkOption, CatalogArtworkTarget } from '../../../shared/platform'
-import { ImagePlus } from '@lucide/vue'
 import { onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { changeArtwork, invalidateArtworkChoice, previewArtworkOption, readArtworkOptions, uploadArtwork } from '../../../shared/platform'
-import { UiAlbumCard, UiButton, UiFileUpload, UiIconButton, UiModal, UiSkeleton, UiSwitch } from '../../../shared/ui'
+import { UiAlbumCard, UiButton, UiFileUpload, UiModal, UiSkeleton, UiSwitch } from '../../../shared/ui'
 
 const props = defineProps<{ target: CatalogArtworkTarget }>()
 const emit = defineEmits<{ updated: [] }>()
@@ -60,6 +59,8 @@ function show() {
   open.value = true
   void load()
 }
+
+defineExpose({ show })
 
 function close() {
   generation++
@@ -126,10 +127,6 @@ function chooseFile(event: Event) {
 </script>
 
 <template>
-  <UiIconButton :label="t('catalogArtworkAdmin.edit')" @click="show">
-    <ImagePlus :size="20" aria-hidden="true" />
-  </UiIconButton>
-
   <UiModal v-if="open" size="wide" aria-labelledby="catalog-artwork-admin-title" :dismissible="!busy" @close="close">
     <section :class="$style.editor" :aria-busy="busy || loading">
       <h2 id="catalog-artwork-admin-title">

@@ -22,7 +22,7 @@ onMounted(() => {
   greetingTimer = setInterval(() => { greeting.value = homeGreetingKey(new Date()) }, 30_000)
 })
 onUnmounted(() => clearInterval(greetingTimer))
-defineExpose({ focus: () => heading.value?.focus({ preventScroll: true }) })
+
 const linkedArtwork = ref<string | null>(null)
 const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'discovery'].includes(props.view.kind) || !!linkedArtwork.value))
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || ((props.view.kind === 'discovery' || props.view.kind === 'local_entity') && props.view.scope === 'artist')))
@@ -103,6 +103,13 @@ const artworkTarget = computed<CatalogArtworkTarget | undefined>(() => {
   if (view.kind === 'discovery') return linkedTarget.value
   return view.kind === 'artist' || view.kind === 'release' ? { kind: view.kind, id: view.id } : undefined
 })
+const artworkEditor = ref<InstanceType<typeof CatalogArtworkEditor>>()
+const canEditArtwork = computed(() => Boolean(props.editArtwork && artworkTarget.value))
+defineExpose({
+  focus: () => heading.value?.focus({ preventScroll: true }),
+  canEditArtwork,
+  openArtworkEditor: () => { if (canEditArtwork.value) artworkEditor.value?.show() },
+})
 const artworkRevision = ref(0)
 watch([artworkTarget, artworkRevision, () => props.artworkProfile, () => props.artworkOffline], ([target], _, onCleanup) => {
   catalogOverride.value = undefined
@@ -133,10 +140,6 @@ watch([releaseId, artworkRevision, () => props.artworkProfile, () => props.artwo
     <h1 id="workspace-heading" ref="heading" :class="view.kind === 'local_entity' && !linkedArtwork && $style['local-title']" tabindex="-1">
       {{ title }}
     </h1>
-    <CatalogArtworkEditor
-      v-if="editArtwork && artworkTarget" :key="`${artworkProfile}:${artworkTarget.kind}:${artworkTarget.id}`"
-      :target="artworkTarget" @updated="artworkRevision++"
-    />
     <template v-if="albumArtists.length" #details>
       <template v-for="(destination, index) in albumArtists" :key="`${destination.kind}:${destination.id}`">
         <span v-if="index">, </span>
@@ -150,6 +153,11 @@ watch([releaseId, artworkRevision, () => props.artworkProfile, () => props.artwo
       {{ playlist.description }}
     </p>
   </UiCollectionHeader>
+  <CatalogArtworkEditor
+    v-if="canEditArtwork && artworkTarget" ref="artworkEditor"
+    :key="`${artworkProfile}:${artworkTarget.kind}:${artworkTarget.id}`"
+    :target="artworkTarget" @updated="artworkRevision++"
+  />
 </template>
 
 <style module lang="scss">

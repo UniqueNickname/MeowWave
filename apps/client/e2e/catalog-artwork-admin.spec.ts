@@ -51,11 +51,21 @@ for (const { role, theme, width } of [
     await page.setViewportSize({ width, height: 920 })
     await page.goto('/')
     await page.getByRole('button', { name: 'Fixture Artist', exact: true }).click()
-    const edit = page.getByRole('button', { name: 'Change artwork' })
+    const actions = page.getByRole('button', { name: 'More actions for Fixture Artist' })
+    const header = page.locator('#workspace-heading').locator('..')
+    await expect(header.getByRole('button', { name: 'Change artwork' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open radio', exact: true })).toHaveCount(0)
+    await actions.focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('menuitem', { name: 'Open radio' })).toBeFocused()
+    const edit = page.getByRole('menuitem', { name: 'Change artwork' })
     if (role !== 'admin') {
       await expect(edit).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(actions).toBeFocused()
       return
     }
+    await page.screenshot({ path: info.outputPath('catalog-artwork-menu.png') })
     await edit.click()
     const dialog = page.getByRole('dialog', { name: 'Artwork', exact: true })
     await expect(dialog.getByRole('button', { name: /Deezer · artist/ })).toBeEnabled()
@@ -75,5 +85,6 @@ for (const { role, theme, width } of [
     await expect(lock).toHaveAttribute('aria-checked', 'false')
     await dialog.getByRole('button', { name: 'Done' }).click()
     await expect(dialog).toHaveCount(0)
+    await expect(actions).toBeFocused()
   })
 }
