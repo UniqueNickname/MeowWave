@@ -87,6 +87,7 @@ enum ContextKind {
     Mix,
     Weekly,
     Thematic,
+    Acoustic,
     Queue,
 }
 

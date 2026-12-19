@@ -95,7 +95,7 @@ fn unambiguous(mut tracks: Vec<DiscoveryTrack>) -> Option<DiscoveryTrack> {
     let first = tracks.pop()?;
     tracks
         .iter()
-        .all(|track| track.artist.id == first.artist.id)
+        .all(|track| track.id == first.id && track.artist.id == first.artist.id)
         .then_some(first)
 }
 

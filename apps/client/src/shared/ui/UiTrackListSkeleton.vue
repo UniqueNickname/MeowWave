@@ -5,13 +5,13 @@ import UiSkeleton from './UiSkeleton.vue'
 import UiTrackList from './UiTrackList.vue'
 import UiTrackRow from './UiTrackRow.vue'
 
-withDefaults(defineProps<{ rows?: number; hideHeader?: boolean; actions?: number }>(), { rows: 5, actions: 3 })
+withDefaults(defineProps<{ rows?: number; hideHeader?: boolean; hideAlbum?: boolean; actions?: number }>(), { rows: 5, actions: 3 })
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
   <div role="status" :aria-label="t('loadingContent')" data-track-list-skeleton :class="$style.loading">
-    <UiTrackList :hide-header="hideHeader">
+    <UiTrackList :hide-header="hideHeader" :hide-album="hideAlbum">
       <li v-for="index in rows" :key="index" aria-hidden="true">
         <UiTrackRow title="">
           <template #position>
@@ -33,7 +33,10 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
             <UiSkeleton :class="[$style.line, $style.duration]" />
           </template>
           <template #actions>
-            <span v-for="action in actions" :key="action" :class="$style.action"><UiSkeleton shape="circle" /></span>
+            <span v-for="action in Math.max(0, actions - 1)" :key="action" :class="$style.action"><UiSkeleton shape="circle" /></span>
+          </template>
+          <template v-if="actions" #menu>
+            <span :class="$style.action"><UiSkeleton shape="circle" /></span>
           </template>
         </UiTrackRow>
       </li>

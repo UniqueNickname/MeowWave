@@ -3,28 +3,117 @@
 use super::{
     days_from_date, embedding_scoring, relevance::Calibration, tags, Candidate, Pool, DAY_MS,
 };
-use crate::recommendations::models::SeedKind;
+use crate::recommendations::{models::SeedKind, tuning::Policy};
 
 #[derive(Clone, Copy)]
 pub(crate) enum PersonalPolicy {
-    Mix,
+    Mix(Policy),
     Wave,
-    Theme,
+    Theme(Policy),
 }
 
 impl PersonalPolicy {
     fn weights(self) -> [f64; 6] {
         // novelty, source, affinity, tags, freshness, audio. Values are bound
         // to the recommendation config version, not client-provided.
-        match self {
-            Self::Mix => [0.12, 0.10, 0.24, 0.24, 0.05, 0.25],
-            Self::Wave => [0.22, 0.09, 0.18, 0.18, 0.04, 0.29],
-            Self::Theme => [0.18, 0.10, 0.14, 0.32, 0.05, 0.21],
-        }
+        let (mut weights, policy) = match self {
+            Self::Mix(policy) => ([0.12, 0.10, 0.24, 0.24, 0.05, 0.25], policy),
+            Self::Theme(policy) => ([0.18, 0.10, 0.14, 0.32, 0.05, 0.21], policy),
+            Self::Wave => return [0.22, 0.09, 0.18, 0.18, 0.04, 0.29],
+        };
+        weights[0] *= f64::from(policy.novelty_percent) / 100.0;
+        let preference = f64::from(policy.preference_percent) / 100.0;
+        weights[2] *= preference;
+        weights[3] *= preference;
+        weights
     }
 }
 
 impl Pool {
+    pub(crate) fn has_taste(&self, calibration: &Calibration<'_>) -> bool {
+        self.affinity.values().any(|value| *value > 0.0)
+            || !self.followed.is_empty()
+            || !self.tags.is_empty()
+            || calibration.has_samples()
+    }
+
+    pub(crate) fn taste_artist_seeds(&self) -> Vec<&str> {
+        let mut candidates: Vec<_> = self
+            .followed
+            .iter()
+            .chain(self.affinity.keys())
+            .map(String::as_str)
+            .collect();
+        candidates.sort_unstable_by(|a, b| {
+            self.artist_affinity(b)
+                .total_cmp(&self.artist_affinity(a))
+                .then(a.cmp(b))
+        });
+        candidates.dedup();
+        candidates.truncate(40);
+        candidates
+    }
+
+    pub(crate) fn daily_relevance(
+        &self,
+        item: &Candidate,
+        calibration: &Calibration<'_>,
+        known_neighbor: bool,
+    ) -> bool {
+        self.daily_relevance_at(item, calibration, known_neighbor, 8)
+    }
+
+    pub(crate) fn daily_relevance_at(
+        &self,
+        item: &Candidate,
+        calibration: &Calibration<'_>,
+        known_neighbor: bool,
+        threshold_percent: u8,
+    ) -> bool {
+        if self
+            .negative
+            .get(&item.id)
+            .is_some_and(|value| *value >= 1.0)
+        {
+            return false;
+        }
+        item.familiar
+            || known_neighbor
+            || !self.has_taste(calibration)
+            || item
+                .artists
+                .iter()
+                .any(|artist| self.artist_affinity(artist) > 0.0)
+            || tags::similarity(&self.tags, &item.tags)
+                .is_some_and(|value| value >= f64::from(threshold_percent) / 100.0)
+            || calibration.cluster_support(item).is_some()
+    }
+
+    pub(crate) fn daily_score(
+        &self,
+        item: &Candidate,
+        now: i64,
+        calibration: &Calibration<'_>,
+        policy: Policy,
+    ) -> f64 {
+        self.personal_score(item, now, PersonalPolicy::Mix(policy), calibration)
+            + self.daily_bonus(item)
+    }
+
+    fn daily_bonus(&self, item: &Candidate) -> f64 {
+        if item.familiar {
+            if item.liked {
+                0.035
+            } else {
+                0.0
+            }
+        } else if !item.downloaded {
+            0.025
+        } else {
+            0.0
+        }
+    }
+
     pub(crate) fn release_affinity(&self, artist: Option<&String>) -> Option<f64> {
         let artist = artist?;
         (!self.affinity.is_empty() || !self.followed.is_empty())
@@ -46,6 +135,18 @@ impl Pool {
         } else {
             base
         }
+    }
+
+    pub(in crate::recommendations) fn acoustic_penalty(&self, candidate: &Candidate) -> f64 {
+        self.penalty(candidate)
+    }
+
+    pub(in crate::recommendations) fn acoustic_novelty(
+        &self,
+        candidate: &Candidate,
+        now: i64,
+    ) -> f64 {
+        self.novelty(&candidate.id, now)
     }
 
     fn novelty(&self, id: &str, now: i64) -> f64 {
@@ -92,7 +193,12 @@ impl Pool {
         let embedding = candidate
             .embedding_cosine
             .map(|cosine| (1.0 + cosine) / 2.0);
-        self.personal_terms(candidate, now, PersonalPolicy::Mix, embedding)
+        self.personal_terms(
+            candidate,
+            now,
+            PersonalPolicy::Mix(crate::recommendations::tuning::Tuning::default().daily),
+            embedding,
+        )
     }
 
     fn personal_terms(
@@ -102,6 +208,22 @@ impl Pool {
         policy: PersonalPolicy,
         embedding: Option<f64>,
     ) -> f64 {
+        let terms = self.evidence_terms(candidate, now, embedding);
+        let (score, weights) = policy
+            .weights()
+            .into_iter()
+            .zip(terms)
+            .filter_map(|(weight, value)| value.map(|value| (weight * value, weight)))
+            .fold((0.0, 0.0), |(s, w), (x, d)| (s + x, w + d));
+        (score / weights - 0.35 * self.penalty(candidate)).clamp(0.0, 1.0)
+    }
+
+    fn evidence_terms(
+        &self,
+        candidate: &Candidate,
+        now: i64,
+        embedding: Option<f64>,
+    ) -> [Option<f64>; 6] {
         let affinity = (!self.affinity.is_empty() || !self.followed.is_empty())
             .then(|| {
                 candidate
@@ -111,21 +233,41 @@ impl Pool {
                     .reduce(f64::max)
             })
             .flatten();
-        let terms = [
+        [
             Some(self.novelty(&candidate.id, now)),
             Some(candidate.source_quality),
             affinity,
             tags::similarity(&self.tags, &candidate.tags),
             self.freshness(candidate, now),
             embedding,
-        ];
-        let (score, weights) = policy
-            .weights()
+        ]
+    }
+
+    pub(crate) fn explain_daily(
+        &self,
+        candidate: &Candidate,
+        now: i64,
+        calibration: &Calibration<'_>,
+        policy: Policy,
+    ) -> serde_json::Value {
+        let terms = self.evidence_terms(candidate, now, calibration.signal(candidate));
+        let weights = PersonalPolicy::Mix(policy).weights();
+        let total: f64 = weights
             .into_iter()
             .zip(terms)
-            .filter_map(|(weight, value)| value.map(|value| (weight * value, weight)))
-            .fold((0.0, 0.0), |(s, w), (x, d)| (s + x, w + d));
-        (score / weights - 0.35 * self.penalty(candidate)).clamp(0.0, 1.0)
+            .filter_map(|(w, t)| t.map(|_| w))
+            .sum();
+        let contributions: Vec<_> = weights
+            .into_iter()
+            .zip(terms)
+            .map(|(w, term)| term.map(|term| w * term / total))
+            .collect();
+        serde_json::json!({
+            "novelty":contributions[0],"source_quality":contributions[1],
+            "affinity":contributions[2],"tags":contributions[3],"freshness":contributions[4],
+            "audio":contributions[5],"negative_feedback":-0.35*self.penalty(candidate),
+            "known_or_new_bonus":self.daily_bonus(candidate),"identity_confidence":null
+        })
     }
 
     pub(crate) fn station_calibration<'a>(

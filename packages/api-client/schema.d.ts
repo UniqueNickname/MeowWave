@@ -1586,6 +1586,183 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/recommendation-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Текущие и недавние ручные пересборки своего профиля */
+        get: operations["listRecommendationJobs"];
+        put?: never;
+        /** Поместить пересборку своего профиля в общую очередь */
+        post: operations["enqueueRecommendationJobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отменить ручную пересборку до публикации */
+        post: operations["cancelRecommendationJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Повторить неудачную или отменённую задачу своего профиля */
+        post: operations["retryRecommendationJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-diagnostics/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** История попыток генерации и недавних ревизий своего профиля */
+        get: operations["getRecommendationDiagnosticHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-diagnostics/tuning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Текущие и базовые веса ранжирования */
+        get: operations["getRecommendationTuning"];
+        /** Изменить веса для будущих генераций без публикации */
+        put: operations["putRecommendationTuning"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-diagnostics/tuning/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Проверить черновик настроек без запуска генерации */
+        post: operations["previewRecommendationTuning"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/source-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Эффективная политика источников для Windows */
+        get: operations["readEffectiveSourcePolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/source-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Реестр, сохранённые настройки и эффективная политика */
+        get: operations["readCentralSourcePolicy"];
+        /** Атомарно заменить правила при совпадении версии */
+        put: operations["replaceCentralSourcePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recordings/{recording_id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        /** Текущая ревизия записи и ручные блокировки. Только администратор. */
+        get: operations["readRecordingMetadataLocks"];
+        /** Изменить и заблокировать поле либо снять блокировку при совпадении ревизии */
+        put: operations["editRecordingMetadata"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/recommendation-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Чтение расписания и политики рекомендаций */
+        get: operations["readRecommendationSettings"];
+        /** Сохранение или сброс без постановки пересборки */
+        put: operations["saveRecommendationSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/schedule": {
         parameters: {
             query?: never;
@@ -2482,6 +2659,130 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        RecommendationRule: {
+            /** @enum {string} */
+            kind: "prepare" | "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten" | "radio_recording" | "radio_artist";
+            enabled: boolean;
+            interval_days: number;
+            timezone: string | null;
+            local_time: string | null;
+        };
+        RecommendationGenerationPolicy: {
+            daily_size: number;
+            daily_familiar_pct: number;
+            thematic_size: number;
+            thematic_count: number;
+            thematic_familiar_pct: number;
+            weekly_home_size: number;
+            acoustic_size: number;
+            acoustic_count: number;
+            acoustic_familiar_pct: number;
+            discovery_size: number;
+            forgotten_size: number;
+            radio_size: number;
+            radio_familiar_pct: number;
+        };
+        /** @enum {string} */
+        CentralSourceOperation: "metadata" | "artwork" | "playback" | "download" | "lyrics";
+        /** @enum {string} */
+        CentralSourceId: "musicbrainz" | "deezer" | "itunes" | "yandex_music" | "cover_art_archive" | "lrclib" | "youtube" | "soundcloud" | "hitmos_fm" | "vk_music";
+        CentralSourceRule: {
+            operation: components["schemas"]["CentralSourceOperation"];
+            source: components["schemas"]["CentralSourceId"];
+            enabled: boolean;
+            /** @description Меньше — раньше. Равные значения сохраняют существующий порядок или локальный приоритет. */
+            priority: number;
+        };
+        CentralSourceSnapshot: {
+            version: number;
+            rules: components["schemas"]["CentralSourceRule"][];
+        };
+        CentralSourceDefinition: {
+            id: components["schemas"]["CentralSourceId"];
+            admissions: {
+                operation: components["schemas"]["CentralSourceOperation"];
+                /** @enum {string} */
+                surface: "server" | "windows" | "storage" | "android";
+            }[];
+            /** @description Известные домены, не расширяют сетевые разрешения адаптера. */
+            declared_domains: string[];
+        };
+        /** @enum {string} */
+        RecordingMetadataField: "title" | "duration_ms" | "version_kind" | "explicit";
+        RecordingMetadataLocks: {
+            revision: number;
+            locks: {
+                field: components["schemas"]["RecordingMetadataField"];
+                revision: number;
+            }[];
+        };
+        RecordingMetadataChange: {
+            revision: number;
+            edit: {
+                /** @constant */
+                operation: "set_title";
+                value: string;
+            } | {
+                /** @constant */
+                operation: "set_duration_ms";
+                value: number;
+            } | {
+                /** @constant */
+                operation: "set_version_kind";
+                value: string;
+            } | {
+                /** @constant */
+                operation: "set_explicit";
+                value: boolean;
+            } | {
+                /** @constant */
+                operation: "unlock";
+                field: components["schemas"]["RecordingMetadataField"];
+            };
+        };
+        CentralSourcePolicy: {
+            version: number;
+            rules: components["schemas"]["CentralSourceRule"][];
+            registry: components["schemas"]["CentralSourceDefinition"][];
+            effective: components["schemas"]["CentralSourceRule"][];
+        };
+        RecommendationSettingsConfig: {
+            rules: components["schemas"]["RecommendationRule"][];
+            dispatch: {
+                max_concurrent: number;
+                pause_ms: number;
+            };
+            freshness: {
+                recording: number;
+                artist: number;
+            };
+            generation: components["schemas"]["RecommendationGenerationPolicy"] | null;
+        };
+        RecommendationSettingsChange: {
+            /** @enum {string} */
+            action: "save";
+            version: number;
+            config: components["schemas"]["RecommendationSettingsConfig"];
+        } | {
+            /** @enum {string} */
+            action: "reset";
+            version: number;
+        };
+        RecommendationSettings: {
+            version: number;
+            server_timezone: string;
+            server_time: string;
+            config: components["schemas"]["RecommendationSettingsConfig"];
+            effective_generation: components["schemas"]["RecommendationGenerationPolicy"];
+            timing: {
+                [key: string]: {
+                    /** Format: date-time */
+                    next_due: string | null;
+                    /** Format: date-time */
+                    last_success: string | null;
+                };
+            };
+        };
         ReleaseProjection: {
             release: components["schemas"]["Release"];
             tracks: {
@@ -3035,7 +3336,7 @@ export interface components {
         };
         PlaybackContext: {
             /** @enum {string} */
-            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "queue";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "acoustic" | "discovery" | "forgotten" | "queue";
             /** Format: uuid */
             id?: string;
         };
@@ -3100,7 +3401,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic" | "acoustic" | "discovery" | "forgotten";
             /** Format: date-time */
             last_played_at: string;
             identity_key?: string;
@@ -3115,7 +3416,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "daily_mix" | "weekly_releases" | "thematic";
+            kind: "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten";
             slot: string;
             /** Format: date-time */
             published_at: string;
@@ -3123,6 +3424,8 @@ export interface components {
             state: "ready" | "partial" | "stale";
             config_version: string;
             template_id?: string;
+            /** Format: uuid */
+            series_id?: string;
             title_vars?: {
                 [key: string]: unknown;
             };
@@ -3430,9 +3733,155 @@ export interface components {
             next_attempt_at: string;
             error_code?: string;
         };
+        RecommendationJobInput: {
+            /** @enum {string} */
+            target: "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten" | "radio_station" | "all_radio" | "all_periodic";
+            /**
+             * Format: uuid
+             * @description Обязателен только для radio_station.
+             */
+            station_id?: string;
+            /** @description Обязательное true для all_radio и all_periodic. */
+            confirm_bulk?: boolean;
+        };
+        RecommendationJob: {
+            id: string;
+            kind: string;
+            scope: string;
+            slot: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "retry" | "succeeded" | "failed" | "superseded" | "cancelling" | "cancelled";
+            attempt: number;
+            /** Format: date-time */
+            next_attempt_at: string;
+            revision: number;
+            pending_rerun: boolean;
+            /** Format: date-time */
+            enqueued_at?: string;
+            /** Format: date-time */
+            last_started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            error_code?: string;
+            /**
+             * Format: uuid
+             * @description Опубликованный результат именно этого успешного запуска для Микса дня или Новинок недели.
+             */
+            collection_id?: string;
+            progress?: {
+                finished: number;
+                dispatched: number;
+            };
+        };
+        RecommendationDiagnosticJob: {
+            kind: string;
+            /** @enum {string} */
+            outcome: "running" | "retry" | "succeeded" | "failed" | "superseded" | "cancelled" | "lease_lost" | "continued";
+            revision: number;
+            attempt: number;
+            scheduled_ms: number;
+            queued_ms: number | null;
+            start_ms: number | null;
+            finish_ms: number | null;
+            queue_wait_ms: number | null;
+            wall_ms: number | null;
+            /** @description CPU used by the entire server process during this attempt, not a job-exclusive measurement. */
+            process_cpu_ms?: number | null;
+            /** @description Lifetime resident-memory peak of the server process sampled at the end of the attempt. */
+            process_peak_rss_bytes?: number | null;
+            theme_summary?: {
+                evaluated: number;
+                published: number;
+                insufficient_evidence: number;
+                insufficient_after_diversity: number;
+                overlap: number;
+                theme_limit: number;
+            } | null;
+        };
+        RecommendationDiagnosticRevision: {
+            kind: string;
+            revision: number;
+            outcome: string;
+            published_ms: number;
+            tuning_revision: number | null;
+            counts: {
+                retrieved: number | null;
+                eligible: number | null;
+                selected: number;
+                rejections: {
+                    [key: string]: number;
+                } | null;
+            } | null;
+            selected_scoring: {
+                denominator: number;
+                metadata: number;
+                tags: number;
+                embedding: components["schemas"]["RecommendationDiagnosticSpace"][];
+            } | null;
+            embedding_coverage: {
+                denominator: number;
+                compatible: number;
+                without_compatible_vector: number;
+                by_model: components["schemas"]["RecommendationDiagnosticSpace"][];
+            } | null;
+            catalog: {
+                status: string;
+                generation?: string;
+                requested?: number;
+                verified_links?: number;
+                feature_rows?: number;
+            } | null;
+            template_evidence: {
+                [key: string]: number;
+            } | null;
+            explanations: {
+                position: number;
+                terms: {
+                    [key: string]: number | null;
+                };
+                cooldown: number;
+                tie_break: number;
+            }[] | null;
+        };
+        RecommendationDiagnosticSpace: {
+            model_id: string;
+            version: string;
+            count: number;
+        };
+        RecommendationDiagnosticsHistory: {
+            items: components["schemas"]["RecommendationDiagnosticJob"][];
+            revisions: components["schemas"]["RecommendationDiagnosticRevision"][];
+            next_cursor: string | null;
+            has_more: boolean;
+            /** @enum {string} */
+            measurement_scope: "attempt_timestamps";
+            unmeasured: string[];
+        };
+        RecommendationTuningPolicy: {
+            novelty_percent: number;
+            preference_percent: number;
+        };
+        RecommendationTuning: {
+            daily: components["schemas"]["RecommendationTuningPolicy"];
+            thematic: components["schemas"]["RecommendationTuningPolicy"];
+            daily_tag_match_percent: number;
+        };
+        RecommendationTuningChange: {
+            version: number;
+            config?: components["schemas"]["RecommendationTuning"];
+            reset?: boolean;
+        };
+        RecommendationTuningOverview: {
+            version: number;
+            config: components["schemas"]["RecommendationTuning"];
+            defaults: components["schemas"]["RecommendationTuning"];
+        };
+        RecommendationJobList: {
+            items: components["schemas"]["RecommendationJob"][];
+        };
         JobInput: {
             /** @enum {string} */
-            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "radio_snapshots" | "thematic" | "listening_aggregate" | "taste_refresh";
+            kind: "daily_mix" | "weekly_releases" | "radio_seeds" | "radio_snapshots" | "thematic" | "acoustic" | "discovery" | "forgotten" | "listening_aggregate" | "taste_refresh";
             /** Format: uuid */
             user_id?: string;
             /**
@@ -3454,6 +3903,7 @@ export interface components {
             version: number;
         };
         StoragePolicy: {
+            source_policy?: components["schemas"]["CentralSourceSnapshot"];
             auto_fill_enabled: boolean;
             revision: number;
             disk_budget_bytes: number;
@@ -6000,7 +6450,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
-                kind?: "daily_mix" | "weekly_releases" | "thematic";
+                kind?: "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten";
             };
             header?: never;
             path?: never;
@@ -6965,6 +7415,419 @@ export interface operations {
             404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    listRecommendationJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Только администратор. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationJobList"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+        };
+    };
+    enqueueRecommendationJobs: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationJobInput"];
+            };
+        };
+        responses: {
+            /** @description Поставлено в очередь или объединено с текущей задачей. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationJobList"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+        };
+    };
+    cancelRecommendationJob: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Задача отменена или ожидает окончания текущей попытки. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationJob"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+        };
+    };
+    retryRecommendationJob: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Новая попытка ждёт в общей очереди. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationJob"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+        };
+    };
+    getRecommendationDiagnosticHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ограниченная история текущего администратора. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationDiagnosticsHistory"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+        };
+    };
+    getRecommendationTuning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Только администратор. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationTuningOverview"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+        };
+    };
+    putRecommendationTuning: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationTuningChange"];
+            };
+        };
+        responses: {
+            /** @description Настройки сохранены. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+        };
+    };
+    previewRecommendationTuning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationTuningChange"];
+            };
+        };
+        responses: {
+            /** @description Корректный черновик. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationTuningOverview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+        };
+    };
+    readEffectiveSourcePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Текущая проекция без секретов; не использовать старый ответ как разрешение на новые внешние запросы. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralSourceSnapshot"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readCentralSourcePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Только admin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralSourcePolicy"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    replaceCentralSourcePolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CentralSourceSnapshot"];
+            };
+        };
+        responses: {
+            /** @description Версия сохранённой политики */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readRecordingMetadataLocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Текущая ревизия */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingMetadataLocks"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    editRecordingMetadata: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordingMetadataChange"];
+            };
+        };
+        responses: {
+            /** @description Сохранённая ревизия */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingMetadataLocks"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readRecommendationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Настройки и агрегированное состояние. Только admin. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecommendationSettings"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    saveRecommendationSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationSettingsChange"];
+            };
+        };
+        responses: {
+            /** @description Сохранённая версия */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
         };
     };
