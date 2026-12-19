@@ -53,6 +53,8 @@ export async function submitDiscoveryAction(
       const count = await rememberDurationCandidates(evidence, candidates).catch(() => 0)
       reviewRequired ||= count > 0
     })
+  } else if (track.id.startsWith('ne-t-')) {
+    await resolveOrderedDiscoveryTrack(await readDiscoverySourceOrder('playback'), track, accept, current)
   } else {
     await resolveDiscoveryTrack(track, accept, current)
   }

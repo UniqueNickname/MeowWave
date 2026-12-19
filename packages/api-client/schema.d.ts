@@ -269,7 +269,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Поиск внешнего каталога метаданных */
+        /**
+         * Поиск внешнего каталога метаданных
+         * @description Результаты разрешённых источников сортируются по приоритету. Числовые ID относятся к Deezer; NetEase использует префиксы ne-b- для исполнителя, ne-a- для альбома и ne-t- для записи.
+         */
         get: operations["discoverExternalCatalog"];
         put?: never;
         post?: never;

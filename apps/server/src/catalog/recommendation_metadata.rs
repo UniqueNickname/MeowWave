@@ -250,6 +250,7 @@ mod tests {
         let catalog = Catalog {
             database: database.clone(),
             cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
+            netease: None,
             embedding_attempts: Default::default(),
             embedding_claim_attempts: Default::default(),
             metadata_import_attempts: Default::default(),

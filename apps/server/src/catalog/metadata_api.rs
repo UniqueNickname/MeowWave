@@ -1,3 +1,5 @@
+pub(super) mod discovery;
+use meowwave_native_music::discovery_id::Entity as DiscoveryEntity;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
@@ -18,7 +20,6 @@ use crate::{
     metadata::{
         aliases,
         deezer::{DiscoveryQuery, DiscoveryResult, Scope},
-        identity::{Entity, ExternalKey},
         DiscoveryScope, MetadataError,
     },
 };
@@ -194,29 +195,7 @@ pub(super) async fn discover(
         );
         return Err(error);
     }
-    let provider = catalog.discovery.as_ref().ok_or_else(|| {
-        eprintln!("Metadata discovery: scope={scope:?} stage=provider_disabled");
-        AuthFailure::Unavailable
-    })?;
-    let result = if matches!(query.scope, Scope::RecordingAliases) {
-        query.validate().map_err(failure)?;
-        let id = query.id.as_deref().ok_or(AuthFailure::Validation)?;
-        let track = aliases::resolve(&catalog.database, provider, catalog.metadata.as_ref(), id)
-            .await
-            .map_err(failure)?;
-        DiscoveryResult {
-            tracks: vec![track],
-            ..Default::default()
-        }
-    } else {
-        provider.discover(query).await.map_err(|error| {
-            eprintln!(
-                "Metadata discovery: scope={scope:?} stage=provider error={error} elapsed_ms={}",
-                started.elapsed().as_millis()
-            );
-            failure(error)
-        })?
-    };
+    let result = discovery::resolve(&catalog, query).await.map_err(failure)?;
     if crate::metadata::debug_enabled() {
         eprintln!(
             "Metadata discovery: scope={scope:?} stage=complete elapsed_ms={} partial={}",
@@ -243,11 +222,11 @@ pub(super) async fn import_artist(
 ) -> Result<Response, AuthFailure> {
     let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    if ExternalKey::deezer(Entity::Artist, &provider_id).is_none() {
+    if !DiscoveryEntity::Artist.valid(&provider_id) {
         return Err(AuthFailure::Validation);
     }
     charge_import(&catalog, source, &headers).await?;
-    if query.radio {
+    if query.radio && DiscoveryEntity::Artist.number(&provider_id).is_none() {
         let identity =
             super::recommendation_artists::prepare(&catalog, &provider_id, &headers).await?;
         return Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response());
@@ -261,11 +240,23 @@ pub(super) async fn import_artist(
             return Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response());
         }
     }
-    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let artist = provider
-        .artist_identity(&provider_id)
-        .await
-        .map_err(failure)?;
+    let artist = if DiscoveryEntity::Artist.number(&provider_id).is_some() {
+        discovery::netease_page(&catalog, Scope::Artist, &provider_id)
+            .await
+            .map_err(failure)?
+            .artists
+            .into_iter()
+            .find(|item| item.id == provider_id)
+            .ok_or(AuthFailure::ArtistNotFound)?
+    } else {
+        catalog
+            .discovery
+            .as_ref()
+            .ok_or(AuthFailure::Unavailable)?
+            .artist_identity(&provider_id)
+            .await
+            .map_err(failure)?
+    };
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     require_active(&mut *tx, &headers).await?;
     let identity = artist_identity::import(&mut tx, artist).await?;
@@ -280,7 +271,7 @@ pub(super) async fn import_album(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
     let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
-    if ExternalKey::deezer(Entity::Release, &provider_id).is_none() {
+    if !DiscoveryEntity::Album.valid(&provider_id) {
         return Err(AuthFailure::Validation);
     }
     local_peer(source)?;
@@ -294,11 +285,23 @@ pub(super) async fn import_album(
         }
     }
     charge_import(&catalog, source, &headers).await?;
-    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let album = provider
-        .album_identity(&provider_id)
-        .await
-        .map_err(failure)?;
+    let album = if DiscoveryEntity::Album.number(&provider_id).is_some() {
+        discovery::netease_page(&catalog, Scope::Release, &provider_id)
+            .await
+            .map_err(failure)?
+            .albums
+            .into_iter()
+            .find(|item| item.id == provider_id)
+            .ok_or(AuthFailure::ReleaseNotFound)?
+    } else {
+        catalog
+            .discovery
+            .as_ref()
+            .ok_or(AuthFailure::Unavailable)?
+            .album_identity(&provider_id)
+            .await
+            .map_err(failure)?
+    };
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     require_active(&mut *tx, &headers).await?;
     let release = album_identity::import(&mut tx, album).await?;
@@ -327,7 +330,7 @@ pub(super) async fn import_recording(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
     let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
-    if ExternalKey::deezer(Entity::Recording, &provider_id).is_none() {
+    if !DiscoveryEntity::Track.valid(&provider_id) {
         return Err(AuthFailure::Validation);
     }
     let user = authenticate(&catalog, source, &headers).await?;
@@ -337,7 +340,7 @@ pub(super) async fn import_recording(
         if let Some(track) = super::resolve_track(&mut tx, &id).await? {
             let imported: bool = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM metadata_evidence
-                 WHERE kind='recording' AND entity_id IN (?, ?) AND field='metadata' AND origin='deezer'
+                 WHERE kind='recording' AND entity_id IN (?, ?) AND field='metadata' AND origin IN ('deezer','netease')
                    AND json_extract(value, '$.discovery_id')=?)",
             )
             .bind(&id)
@@ -353,16 +356,17 @@ pub(super) async fn import_recording(
         tx.commit().await?;
     }
     consume_import(&catalog, user)?;
-    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let result = provider
-        .discover(DiscoveryQuery {
+    let result = discovery::resolve(
+        &catalog,
+        DiscoveryQuery {
             q: None,
             scope: Scope::Recording,
             id: Some(provider_id.clone()),
             offset: 0,
-        })
-        .await
-        .map_err(failure)?;
+        },
+    )
+    .await
+    .map_err(failure)?;
     if result.partial {
         return Err(AuthFailure::Unavailable);
     }

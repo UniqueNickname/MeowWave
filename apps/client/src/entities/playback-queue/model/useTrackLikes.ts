@@ -9,7 +9,7 @@ interface Token { revision: number; profile: string }
 interface Alias { revision: number; state: DiscoveryTrackState }
 const budget = 20000
 const batchSize = 100
-const discoveryId = /^[1-9]\d{0,19}$/
+const discoveryId = /^(?:ne-t-)?[1-9]\d{0,19}$/
 
 function boundedSet<K, V>(map: Map<K, V>, key: K, value: V, limit = budget) {
   map.delete(key)

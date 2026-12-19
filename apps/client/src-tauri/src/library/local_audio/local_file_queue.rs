@@ -46,11 +46,10 @@ pub(crate) async fn enqueue(
 
 fn validate_target(request: &FileImportRequest) -> Result<(), AudioError> {
     if request.recording_id.is_none()
-        && !request.discovery_id.as_deref().is_some_and(|id| {
-            (1..=20).contains(&id.len())
-                && !id.starts_with('0')
-                && id.bytes().all(|byte| byte.is_ascii_digit())
-        })
+        && !request
+            .discovery_id
+            .as_deref()
+            .is_some_and(|id| meowwave_native_music::discovery_id::Entity::Track.valid(id))
     {
         return Err(AudioError::ExternalSourceMissing);
     }

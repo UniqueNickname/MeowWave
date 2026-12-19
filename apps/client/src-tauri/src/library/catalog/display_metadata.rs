@@ -35,12 +35,10 @@ impl DisplayMetadata {
         if !valid_text(&self.title, 300) || !valid_text(&self.artist, 128) {
             return None;
         }
-        let valid_id = |id: &String| {
-            (1..=20).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_digit())
-        };
-        self.discovery_id = self.discovery_id.filter(valid_id);
-        self.artist_id = self.artist_id.filter(valid_id);
-        self.album_id = self.album_id.filter(valid_id);
+        use meowwave_native_music::discovery_id::Entity;
+        self.discovery_id = self.discovery_id.filter(|id| Entity::Track.valid(id));
+        self.artist_id = self.artist_id.filter(|id| Entity::Artist.valid(id));
+        self.album_id = self.album_id.filter(|id| Entity::Album.valid(id));
         self.album = self.album.filter(|album| valid_text(album, 300));
         self.artwork_url = self
             .artwork_url

@@ -75,6 +75,7 @@ pub(crate) struct Catalog {
     discovery_artwork_attempts: Mutex<Limiter<String>>,
     metadata: Option<crate::metadata::MusicBrainz>,
     discovery: Option<crate::metadata::deezer::Deezer>,
+    netease: Option<Arc<crate::metadata::netease::Netease>>,
     artwork: Option<artwork::ArtworkService>,
     local_identity: local_identity::Runtime,
 }
@@ -168,6 +169,9 @@ pub(crate) fn router(
         }
     );
     let catalog = Arc::new(Catalog {
+        netease: crate::metadata::netease::Netease::new(database.clone())
+            .ok()
+            .map(Arc::new),
         database,
         cursor_cipher,
         embedding_attempts: Mutex::default(),

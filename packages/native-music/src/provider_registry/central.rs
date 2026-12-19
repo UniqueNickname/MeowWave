@@ -135,7 +135,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
                 }
             }
         }
-        if id == SourceId::Youtube {
+        if matches!(id, SourceId::Youtube | SourceId::Netease) {
             admissions.push(Admission {
                 operation: Metadata,
                 surface: Server,
@@ -338,9 +338,10 @@ mod tests {
     }
 
     #[test]
-    fn netease_defaults_to_enabled_for_both_independent_audio_operations() {
+    fn netease_metadata_and_audio_have_independent_default_rules() {
         let registry = definitions();
         let default = resolve(1, &[], &registry, |_, _| true);
+        assert!(default.allows(Metadata, SourceId::Netease));
         assert!(default.allows(Playback, SourceId::Netease));
         assert!(default.allows(Download, SourceId::Netease));
         let changed = resolve(
@@ -353,7 +354,7 @@ mod tests {
         assert!(!changed.allows(Download, SourceId::Netease));
         assert_eq!(
             validate_rules(&[rule(Metadata, SourceId::Netease, true)], &registry),
-            Err(InvalidRules::Unsupported)
+            Ok(())
         );
         assert_eq!(
             crate::source_resolution::descriptor_provider("netease", "12345678"),

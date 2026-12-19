@@ -10,6 +10,7 @@ const localizedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p
 const quoteCharacters = /["\r\n]/g
 
 const queryWhitespace = /\s+/g
+const neteaseTrackId = /^ne-t-([1-9]\d{0,19})$/
 
 function queryKey(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(queryWhitespace, ' ')
@@ -164,7 +165,10 @@ export async function resolveDiscoveryTrack(
 
     for (const provider of policy?.providers ?? automaticProviders) {
       if (!isCurrent()) return false
-      if (await search(provider, query)) return true
+      // A namespaced metadata row carries the exact audio provider ID;
+      // still pass it through policy, availability and native matching.
+      const exact = provider === 'netease' ? neteaseTrackId.exec(track.id)?.[1] : undefined
+      if (await search(provider, exact ?? query)) return true
     }
     // A short title can be drowned out by unrelated artist/channel results.
     // Keep the artist and album in the focused query; native matching is unchanged.

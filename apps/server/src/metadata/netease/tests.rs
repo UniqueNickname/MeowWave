@@ -1,0 +1,103 @@
+use super::*;
+use axum::{extract::Query, routing::get, Json, Router};
+use serde_json::json;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
+
+#[tokio::test]
+async fn public_metadata_dispatch_uses_default_policy_after_cache_and_scopes_ids() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&temp.path().join("net.sqlite"))
+        .await
+        .unwrap();
+    let requests = Arc::new(AtomicUsize::new(0));
+    let fixture = Router::new()
+        .route("/api/search/get", get({
+            let requests = Arc::clone(&requests);
+            move |Query(query): Query<HashMap<String, String>>| {
+                let requests = Arc::clone(&requests);
+                async move {
+                    requests.fetch_add(1, Ordering::SeqCst);
+                    assert_eq!(query["type"], "1");
+                    assert_eq!(query["s"], "空の歌");
+                    Json(json!({"code":200,"result":{"songCount":1,"songs":[{
+                        "id":42,"name":"空の歌 (Live)","duration":180_000,"fee":1,
+                        "artists":[{"id":12,"name":"名前"}],
+                        "album":{"id":73,"name":"ライブ"}
+                    }]}}))
+                }
+            }
+        }))
+        .route("/api/song/detail/", get(|| async {
+            // Upstream may not return the requested ID.
+            Json(json!({"code":200,"songs":[{
+                "id":41,"name":"Wrong track","duration":180_000,"artists":[{"id":12,"name":"名前"}]
+            }]}))
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, fixture).await.unwrap() });
+    let provider = Netease::build(db.clone(), base, false).unwrap();
+    let q = DiscoveryQuery {
+        q: Some("空の歌".into()),
+        scope: Scope::Recording,
+        id: None,
+        offset: 0,
+    };
+    let first = provider.discover(&q).await.unwrap();
+    assert_eq!(first.tracks[0].id, "ne-t-42");
+    assert_eq!(first.tracks[0].title, "空の歌 (Live)");
+    assert_eq!(first.tracks[0].artist.id, "ne-b-12");
+    assert_eq!(first.tracks[0].album.as_ref().unwrap().id, "ne-a-73");
+    assert!(first.tracks[0].album.as_ref().unwrap().artwork.is_none());
+
+    let exact = DiscoveryQuery {
+        q: None,
+        scope: Scope::Recording,
+        id: Some("ne-t-42".into()),
+        offset: 0,
+    };
+    assert!(provider.discover(&exact).await.unwrap().tracks.is_empty());
+    let wrong_kind = DiscoveryQuery {
+        scope: Scope::Artist,
+        ..exact
+    };
+    assert!(matches!(
+        provider.discover(&wrong_kind).await,
+        Err(MetadataError::Invalid)
+    ));
+
+    sqlx::query("UPDATE central_source_policy SET overrides=? WHERE id=1")
+        .bind(r#"[{"operation":"metadata","source":"netease","enabled":false,"priority":0}]"#)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(
+        provider.discover(&q).await.is_ok(),
+        "existing cache remains readable"
+    );
+    let uncached = DiscoveryQuery {
+        q: Some("other".into()),
+        ..q
+    };
+    // No live network request after submitting the admin override.
+    assert!(provider.discover(&uncached).await.is_err());
+    assert_eq!(requests.load(Ordering::SeqCst), 1);
+    server.abort();
+}
+
+#[test]
+fn album_payload_with_short_fields_preserves_metadata_and_never_projects_media() {
+    let payload = json!({
+        "id":33,"name":"Song","dt":155587,"ar":[{"id":17,"name":"Artist"}],
+        "al":{"id":23,"name":"Album","picUrl":"https://example.invalid/cover.png"},
+        "mp3Url":"https://example.invalid/private.mp3"
+    });
+    let track = mapping::track(&payload).unwrap();
+    assert_eq!(track.duration_ms, 155587);
+    let json = serde_json::to_string(&track).unwrap();
+    assert!(!json.contains("example.invalid"));
+    assert_eq!(track.album.unwrap().artist.unwrap().id, "ne-b-17");
+}
