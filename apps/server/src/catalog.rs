@@ -26,6 +26,7 @@ use crate::rate_limit::Limiter;
 mod album_identity;
 pub(crate) mod artist_identity;
 mod artwork;
+pub(crate) mod artwork_override;
 pub(crate) mod daily_discovery;
 mod embedding_analysis;
 mod embeddings;
@@ -180,6 +181,22 @@ pub(crate) fn router(
         local_identity: local_identity::Runtime::configured(),
     });
     let router = Router::new()
+        .route(
+            "/v1/catalog/artwork-target/{kind}/{discovery_id}",
+            get(artwork::linked_target),
+        )
+        .route(
+            "/v1/admin/artwork/{kind}/{id}/preview/{choice}",
+            get(artwork::preview),
+        )
+        .route(
+            "/v1/catalog/releases/{release_id}/artwork-override",
+            get(artwork::release_override_artwork),
+        )
+        .route(
+            "/v1/catalog/artists/{artist_id}/artwork",
+            get(artwork::artist_artwork),
+        )
         .route(
             "/v1/catalog/recordings/{recording_id}/artwork",
             get(artwork::recording_artwork),

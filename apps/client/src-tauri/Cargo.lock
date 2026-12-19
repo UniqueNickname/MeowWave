@@ -2573,6 +2573,7 @@ dependencies = [
  "ed25519-dalek",
  "icu_casemap",
  "icu_normalizer",
+ "image",
  "meowwave-native-music",
  "meowwave-server",
  "reqwest",

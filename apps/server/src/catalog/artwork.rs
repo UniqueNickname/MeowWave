@@ -14,7 +14,10 @@ use uuid::Uuid;
 use super::Catalog;
 use crate::auth::{local_peer, require_active, AuthFailure};
 
-mod discovery;
+pub(super) mod candidates;
+pub(super) mod discovery;
+mod manual;
+use super::artwork_override::Kind;
 
 const MAX_RESPONSE: usize = 2 * 1024 * 1024;
 const MAX_THUMBNAIL: usize = 256 * 1024;
@@ -28,8 +31,6 @@ struct Image {
     digest: String,
     bytes: Vec<u8>,
 }
-
-type Source = (Option<String>, Option<String>);
 
 fn trusted_redirect(url: &reqwest::Url) -> bool {
     url.scheme() == "https"
@@ -51,7 +52,7 @@ impl ArtworkService {
             ))
             .https_only(true)
             .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(6))
             .redirect(Policy::custom(|attempt| {
                 if attempt.previous().len() < 5 && trusted_redirect(attempt.url()) {
                     attempt.follow()
@@ -171,14 +172,6 @@ fn digest_hex(bytes: &[u8]) -> String {
     result
 }
 
-async fn source(catalog: &Catalog, id: &str) -> Result<Source, AuthFailure> {
-    sqlx::query_as("SELECT
-        (SELECT external_id FROM catalog_external_ids WHERE release_id=r.id AND provider='musicbrainz'),
-        (SELECT external_id FROM catalog_external_ids WHERE release_group_id=r.group_id AND provider='musicbrainz')
-        FROM releases r WHERE r.id=?")
-        .bind(id).fetch_optional(&catalog.database).await?.ok_or(AuthFailure::ReleaseNotFound)
-}
-
 fn response(image: Option<Image>, headers: &HeaderMap) -> Response {
     let Some(image) = image else {
         return StatusCode::NO_CONTENT.into_response();
@@ -217,7 +210,97 @@ pub(super) async fn get_artwork(
 ) -> Result<Response, AuthFailure> {
     let Path(release) = path.map_err(|_| AuthFailure::Validation)?;
     let account = authorize(&catalog, peer, &headers).await?;
-    serve_artwork(&catalog, &headers, &release.to_string(), &account).await
+    serve_artwork(&catalog, &headers, release, &account).await
+}
+
+pub(super) async fn linked_target(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<(Kind, String)>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    use crate::metadata::identity::{Entity, ExternalKey};
+    let Path((kind, discovery_id)) = path.map_err(|_| AuthFailure::Validation)?;
+    let (entity, query) = match kind {
+        Kind::Artist => (
+            Entity::Artist,
+            "SELECT artist_id FROM discovery_artist_identities WHERE discovery_id=?",
+        ),
+        Kind::Release => (
+            Entity::Release,
+            "SELECT release_id FROM discovery_album_identities WHERE discovery_id=?",
+        ),
+    };
+    let key = ExternalKey::deezer(entity, &discovery_id).ok_or(AuthFailure::Validation)?;
+    authorize(&catalog, peer, &headers).await?;
+    let id: Option<String> = sqlx::query_scalar(query)
+        .bind(key.id())
+        .fetch_optional(&catalog.database)
+        .await?;
+    Ok(crate::operations::respond(
+        StatusCode::OK,
+        Some(serde_json::json!({"id":id})),
+    ))
+}
+
+pub(super) async fn artist_artwork(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(artist) = path.map_err(|_| AuthFailure::Validation)?;
+    let account = authorize(&catalog, peer, &headers).await?;
+    let current = manual::current(&catalog, Kind::Artist, artist).await?;
+    Ok(response(
+        manual::fetch(&catalog, &current, &account).await?,
+        &headers,
+    ))
+}
+
+pub(super) async fn release_override_artwork(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(release) = path.map_err(|_| AuthFailure::Validation)?;
+    let account = authorize(&catalog, peer, &headers).await?;
+    let current = manual::current(&catalog, Kind::Release, release).await?;
+    Ok(response(
+        manual::fetch(&catalog, &current, &account).await?,
+        &headers,
+    ))
+}
+
+pub(super) async fn preview(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<(Kind, Uuid, super::artwork_override::Choice)>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    use super::artwork_override::{available, Current, Target};
+    use meowwave_native_music::provider_registry::central::SourceSurface;
+
+    local_peer(peer)?;
+    let Path((kind, id, choice)) = path.map_err(|_| AuthFailure::Validation)?;
+    let mut tx = catalog.database.begin().await?;
+    let (account, _) = crate::auth::require_admin(&mut *tx, &headers).await?;
+    let policy = crate::source_policy::for_surface(&mut tx, SourceSurface::Server).await?;
+    let selection = available(&mut tx, Target { kind, id }, &policy)
+        .await?
+        .into_iter()
+        .find_map(|(_, candidate)| (candidate.choice == choice).then_some(candidate))
+        .ok_or(AuthFailure::Validation)?;
+    tx.commit().await?;
+    let current = Current {
+        selection: Some(selection),
+        ..Current::default()
+    };
+    Ok(response(
+        manual::fetch(&catalog, &current, &account).await?,
+        &headers,
+    ))
 }
 
 pub(super) async fn recording_artwork(
@@ -241,8 +324,8 @@ pub(super) async fn recording_artwork(
     .fetch_optional(&catalog.database)
     .await?;
     let mut upstream_error = None;
-    if let Some(id) = release {
-        match serve_artwork(&catalog, &headers, &id, &account).await {
+    if let Some(id) = release.and_then(|id| Uuid::parse_str(&id).ok()) {
+        match serve_artwork(&catalog, &headers, id, &account).await {
             Ok(result) if result.status() != StatusCode::NO_CONTENT => return Ok(result),
             Ok(_) => {}
             Err(error) => upstream_error = Some(error),
@@ -286,40 +369,28 @@ async fn authorize(
 async fn serve_artwork(
     catalog: &Catalog,
     headers: &HeaderMap,
-    id: &str,
+    id: Uuid,
     account: &str,
 ) -> Result<Response, AuthFailure> {
-    let (release_mbid, group_mbid) = source(catalog, id).await?;
-    let known: Option<String> =
-        sqlx::query_scalar("SELECT artwork FROM discovery_album_identities WHERE release_id=?")
-            .bind(id)
-            .fetch_optional(&catalog.database)
-            .await?
-            .flatten();
-    if let Some(url) = known {
-        return discovery::known_cover(catalog, headers, &url, account).await;
+    let current = manual::current(catalog, Kind::Release, id).await?;
+    match manual::fetch(catalog, &current, account).await {
+        Ok(Some(image)) => return Ok(response(Some(image), headers)),
+        Err(error) if current.locked => return Err(error),
+        _ if current.locked => return Ok(response(None, headers)),
+        _ => {}
     }
-    if release_mbid.is_none() && group_mbid.is_none() {
+    let evidence = candidates::ReleaseEvidence::load(&catalog.database, &id.to_string()).await?;
+    let Some(policy) = crate::source_policy::server_rules(&catalog.database).await else {
         return Ok(response(None, headers));
-    }
-    let service = catalog.artwork.as_ref().ok_or(AuthFailure::Unavailable)?;
-    // One upstream image operation at a time; callers can keep a placeholder.
-    let mut next = service
-        .next
-        .try_lock()
-        .map_err(|_| AuthFailure::RateLimited(1))?;
-    for (kind, mbid) in [("release", release_mbid), ("release-group", group_mbid)] {
-        let Some(mbid) = mbid.and_then(|value| Uuid::parse_str(&value).ok()) else {
-            continue;
-        };
-        if let Some(image) = service
-            .fetch(kind, mbid, &mut next, &catalog.database)
-            .await?
-        {
-            return Ok(response(Some(image), headers));
-        }
-    }
-    Ok(response(None, headers))
+    };
+    let ordered = evidence.ordered(&policy);
+    let image = tokio::time::timeout(
+        Duration::from_secs(15),
+        candidates::first_available(&ordered, |candidate| candidate.fetch(catalog, account)),
+    )
+    .await
+    .map_err(|_| AuthFailure::Unavailable)??;
+    Ok(response(image, headers))
 }
 
 #[cfg(test)]

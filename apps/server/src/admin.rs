@@ -10,6 +10,7 @@ use sqlx::SqlitePool;
 use crate::auth::{OfflineGrant, PasswordChecks};
 
 mod accounts;
+mod artwork;
 mod deletion;
 mod deletion_data;
 mod jobs;
@@ -44,6 +45,10 @@ pub(crate) fn router(
         receipt_cipher,
     };
     Ok(Router::new()
+        .route(
+            "/v1/admin/artwork/{kind}/{id}",
+            get(artwork::get).put(artwork::put),
+        )
         .route("/v1/admin/status", get(accounts::status))
         .route(
             "/v1/admin/source-policy",

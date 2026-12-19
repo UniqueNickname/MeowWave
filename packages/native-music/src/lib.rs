@@ -1,6 +1,7 @@
 //! Portable native music source adapters shared by Client and Storage.
 use serde::{Deserialize, Serialize};
 
+pub mod artwork_upload;
 pub mod audio_provenance;
 #[cfg(feature = "catalog-snapshot")]
 pub mod catalog_snapshot;
