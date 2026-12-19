@@ -116,6 +116,9 @@ async fn get(
     path: &str,
     params: &[(&str, &str)],
 ) -> Result<Value, MetadataError> {
+    provider
+        .admit_network(crate::metadata::source::ITUNES)
+        .await?;
     let response = provider
         .metadata_http()
         .get(format!("https://itunes.apple.com/{path}"))

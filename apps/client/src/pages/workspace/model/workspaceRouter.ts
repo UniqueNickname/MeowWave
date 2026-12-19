@@ -55,6 +55,7 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       record('local-entity', '/catalog/local/:scope(artist|release|recording)/:id', 'catalog'),
       record('discovery-artist', '/discovery/artist/:id', 'catalog'),
       record('discovery-release', '/discovery/album/:id', 'catalog'),
+      { path: '/settings/data-sources', redirect: { name: 'source-settings', query: { scope: 'global' } } },
       { path: '/account', redirect: { name: 'account' } },
       { path: '/import', redirect: { name: 'import' } },
       { path: '/:pathMatch(.*)*', redirect: { name: 'catalog' } },

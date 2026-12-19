@@ -10,7 +10,7 @@ import { useAccountSession } from '../features/account-session'
 import { useLibrarySync } from '../features/library-sync'
 import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
-import { RecommendationSettingsPage, SettingsPage, SourceSettingsPage, StorageSettingsPage } from '../pages/settings'
+import { RecommendationSettingsPage, SettingsPage, SourcesSettingsPage, StorageSettingsPage } from '../pages/settings'
 import { routeSection, sectionLocation, WorkspacePage } from '../pages/workspace'
 import { applyLocale } from '../shared/i18n'
 import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter } from '../shared/platform'
@@ -57,9 +57,11 @@ const section = computed(() => routeSection(route))
 const canManageStorage = computed(() => account.value?.status === 'active' && account.value.role === 'admin')
 const canManageRecommendations = computed(() => canManageStorage.value && desktopAdmin.value === true)
 const canManageSources = computed(() => account.value?.status === 'active' && supportsSourceSettings.value === true)
+const canOpenSources = computed(() => canManageSources.value || canManageRecommendations.value)
 const settingsChild = computed(() => ['general-settings', 'source-settings', 'storage-settings', 'recommendation-settings', 'account', 'import'].includes(section.value))
 function allowed(next: WorkspaceSection): WorkspaceSection {
-  if (next === 'source-settings' && (account.value?.status !== 'active' || supportsSourceSettings.value === false)) return 'settings'
+  if (next === 'source-settings' && (account.value?.status !== 'active'
+    || (supportsSourceSettings.value === false && (!canManageStorage.value || desktopAdmin.value === false)))) return 'settings'
   if (next === 'storage-settings' && !canManageStorage.value) return 'settings'
   if (next === 'recommendation-settings' && (!canManageStorage.value || desktopAdmin.value === false)) return 'settings'
   if (next === 'import' && account.value?.status !== 'active') return 'settings'
@@ -71,8 +73,15 @@ function navigate(requested: WorkspaceSection, replace = false) {
   void (replace ? router.replace(target) : router.push(target))
 }
 
+function selectSourceScope(scope: 'device' | 'global') {
+  void router.replace({ name: 'source-settings', query: scope === 'global' ? { scope } : {} })
+}
+
 function enforceSection() {
-  if (account.value && allowed(section.value) !== section.value) navigate('settings', true)
+  if (!account.value) return
+  if (allowed(section.value) !== section.value) navigate('settings', true)
+  else if (section.value === 'source-settings' && route.query.scope === 'global'
+    && (!canManageStorage.value || desktopAdmin.value === false)) selectSourceScope('device')
 }
 
 watch(section, async () => {
@@ -80,7 +89,7 @@ watch(section, async () => {
   await nextTick()
   document.querySelector<HTMLElement>('#workspace-heading, #standalone-settings-heading')?.focus({ preventScroll: true })
 })
-watch([supportsSourceSettings, desktopAdmin], enforceSection)
+watch([supportsSourceSettings, desktopAdmin, () => route.query.scope], enforceSection)
 watch(account, (current, previous) => {
   if (!current && previous) navigate('catalog', true)
   else if (current) enforceSection()
@@ -126,15 +135,17 @@ watchSyncEffect(() => applyTheme(theme.value))
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('settings') }}
       </UiButton>
       <SettingsPage
-        v-if="section === 'settings'" :can-import="account.status === 'active'" :can-sources="canManageSources" :can-storage="canManageStorage" :can-recommendations="canManageRecommendations" can-account
+        v-if="section === 'settings'" :can-import="account.status === 'active'" :can-sources="canOpenSources" :can-storage="canManageStorage" :can-recommendations="canManageRecommendations" can-account
         @open-general="navigate('general-settings')" @open-sources="navigate('source-settings')" @open-storage="navigate('storage-settings')"
         @open-recommendations="navigate('recommendation-settings')"
         @open-import="navigate('import')" @open-account="navigate('account')"
       />
       <PreferencesPanel v-else-if="section === 'general-settings'" v-model="theme" />
-      <SourceSettingsPage
-        v-else-if="section === 'source-settings' && canManageSources"
-        :can-storage="canManageStorage" @open-storage="navigate('storage-settings')"
+      <SourcesSettingsPage
+        v-else-if="section === 'source-settings' && canOpenSources"
+        :can-device="canManageSources" :can-global="canManageRecommendations" :can-storage="canManageStorage"
+        :scope="route.query.scope === 'global' ? 'global' : 'device'"
+        @select-scope="selectSourceScope" @open-storage="navigate('storage-settings')" @expired="session.loadProfile"
       />
       <StorageSettingsPage v-else-if="section === 'storage-settings' && canManageStorage" :key="account.id" @expired="session.loadProfile" />
       <RecommendationSettingsPage v-else-if="section === 'recommendation-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" @open-collection="(kind, id) => router.push({ name: 'recommendation', params: { kind, id } })" />

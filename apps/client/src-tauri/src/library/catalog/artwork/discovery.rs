@@ -165,7 +165,23 @@ impl DiscoveryArtwork {
         }
         let bytes = match legacy {
             Some(bytes) => Some(bytes),
-            None => self.get(url).await.and_then(|image| files::decode(&image)),
+            None => {
+                use meowwave_native_music::provider_registry::central::{
+                    SourceId, SourceOperation,
+                };
+                if crate::music::central_policy::allows(
+                    state,
+                    SourceOperation::Artwork,
+                    SourceId::Deezer,
+                )
+                .await
+                {
+                    hold_profile_scope(state, scope).await?;
+                    self.get(url).await.and_then(|image| files::decode(&image))
+                } else {
+                    None
+                }
+            }
         };
         let Some(bytes) = bytes else {
             hold_profile_scope(state, scope).await?;

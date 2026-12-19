@@ -103,6 +103,8 @@ export type NativeCommand =
   | 'set_music_source_settings'
   | 'set_playlist_download_enabled'
   | 'set_saved_album'
+  | 'source_policy_admin_read'
+  | 'source_policy_admin_write'
   | 'storage_admin_batch'
   | 'storage_admin_cancel'
   | 'storage_admin_cancel_job'

@@ -1044,8 +1044,10 @@
     }
   },
   "sources": {
-    "title": "Music sources",
-    "directoryDescription": "Provider access, order, and connection diagnostics",
+    "title": "Sources",
+    "directoryDescription": "Search order, access, and provider diagnostics",
+    "deviceTab": "On this device",
+    "globalTab": "For everyone",
     "description": "These choices apply to this profile on this device. Local files and available shared Storage are still tried first.",
     "priorityTitle": "Search order",
     "priorityHint": "Sources are tried from top to bottom. Disabled sources are skipped.",
@@ -1072,8 +1074,8 @@
     "manualOnly": "Manual selection only; not used for automatic playback or downloads.",
     "position": "Priority {position}",
     "moved": "Moved to position {position}.",
-    "up": "Move {source} up for {mode}",
-    "down": "Move {source} down for {mode}",
+    "reorder": "Reorder {source}",
+    "reorderKeys": "Drag within this list, or use the up and down arrow keys. Home moves to the top; End moves to the bottom.",
     "domains": "Domains and observations",
     "declared": "Declared endpoints",
     "declaredNote": "Known endpoints and restricted patterns, not a complete list of network traffic.",
@@ -1135,12 +1137,19 @@
       "import": "Imported file"
     },
     "names": {
+      "musicbrainz": "MusicBrainz",
+      "deezer": "Deezer",
+      "itunes": "iTunes Search",
+      "yandex_music": "Yandex Music",
+      "cover_art_archive": "Cover Art Archive",
+      "lrclib": "LRCLIB",
       "youtube": "YouTube",
       "soundcloud": "SoundCloud",
       "hitmos_fm": "Hitmos FM",
       "vk_music": "VK Music"
     },
     "platforms": {
+      "server": "Server",
       "windows": "Windows client",
       "storage": "Shared Storage node",
       "android": "Android"
@@ -1235,6 +1244,32 @@
       "cancelling": "Cancelling",
       "cancelled": "Cancelled"
     }
+  },
+  "centralSources": {
+    "title": "Data sources",
+    "directory": "Set which sources the server, clients, and Storage may use.",
+    "description": "Set the allowed sources and their priority for each operation. Existing downloads and cached data stay on the device.",
+    "operations": {
+      "metadata": "Metadata",
+      "artwork": "Artwork",
+      "playback": "Music playback",
+      "download": "Music downloads",
+      "lyrics": "Lyrics"
+    },
+    "scope": "Applies to all profiles and supported devices.",
+    "registry": "Source details",
+    "diagnosticsNote": "Audio checks and statistics are under “On this device”. There are no global counters here.",
+    "deniedByPolicy": "Disabled in saved settings",
+    "notAvailable": "Not available on this installation",
+    "discardAndReload": "Discard changes and reload",
+    "save": "Save policy",
+    "wait": "Saving…",
+    "conflict": "Another administrator saved a newer version. Reload before editing again.",
+    "offline": "The server is offline.",
+    "denied": "Only an active administrator can manage data sources.",
+    "invalid": "The server rejected these rules. Review the settings and try again.",
+    "error": "Could not load or save the source policy.",
+    "refreshFailed": "The policy was saved, but could not be reloaded."
   },
   "recAdmin": {
     "cancel": "Cancel",
