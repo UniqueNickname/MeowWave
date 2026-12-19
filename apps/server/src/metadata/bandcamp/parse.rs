@@ -193,19 +193,17 @@ fn track(
     let duration = row["duration"]
         .as_f64()
         .filter(|s| (1.0..=1200.0).contains(s))?;
-    let mut credit = by.clone();
     // A label/compilation owner is not an identity for a differently credited artist.
     if let Some(name) = text(&row["artist"], 128) {
         if name != by.name {
             return None;
         }
-        credit.name = name;
     }
     Some(DiscoveryTrack {
         id: Entity::Track.bandcamp(number(&row["track_id"])?),
         title: text(&row["title"], 300)?,
-        artist: credit,
-        contributors: None,
+        artist: by.clone(),
+        contributors: Some(Vec::new()),
         album: release.clone(),
         duration_ms: (duration * 1000.).round() as u64,
         explicit: None,
@@ -231,6 +229,13 @@ fn release_page(html: &str, url: &Url, entity: Entity) -> Option<Page> {
         text(&root["artist"], 128)?,
         url,
     )?;
+    if let Some(band) = data(html, "data-band=") {
+        if number(&band["id"])? != number(&current["band_id"])?
+            || text(&band["name"], 128)? != by.name
+        {
+            return None;
+        }
+    }
     let release = match entity {
         Entity::Album if root["item_type"] == "album" => {
             let mut value = album(id, text(&current["title"], 300)?, &by);

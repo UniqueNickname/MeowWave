@@ -312,3 +312,41 @@ async fn imported_recording_and_release_do_not_require_external_providers() {
         .unwrap();
     assert_eq!(miss.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
+
+#[tokio::test]
+async fn bandcamp_and_deezer_recordings_with_equal_numbers_stay_distinct() {
+    use crate::catalog::recommendation_artists::{discovery_recording_id, import_recording};
+    use crate::metadata::deezer::{DiscoveryArtist, DiscoveryTrack};
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&dir.path().join("catalog.sqlite"))
+        .await
+        .unwrap();
+    let mut tx = db.begin().await.unwrap();
+    for (id, artist, origin) in [("42", "25", "deezer"), ("bc-t-42", "bc-b-25", "bandcamp")] {
+        let track = DiscoveryTrack {
+            id: id.into(),
+            title: "Song".into(),
+            artist: DiscoveryArtist {
+                id: artist.into(),
+                name: "Artist".into(),
+                artwork: None,
+                release_count: None,
+            },
+            contributors: Some(vec![]),
+            album: None,
+            duration_ms: 136000,
+            explicit: None,
+            search_aliases: None,
+        };
+        import_recording(&mut tx, track, 1).await.unwrap();
+        let projected:(String,String)=sqlx::query_as("SELECT json_extract(m.metadata,'$.discovery_id'), e.origin FROM catalog_track_metadata m JOIN metadata_evidence e ON e.entity_id=m.recording_id WHERE m.recording_id=?")
+            .bind(discovery_recording_id(id)).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(projected, (id.into(), origin.into()));
+    }
+    let artists: i64 =
+        sqlx::query_scalar("SELECT COUNT(DISTINCT artist_id) FROM discovery_artist_identities")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(artists, 2);
+}

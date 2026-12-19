@@ -50,6 +50,7 @@ async fn exact_lookup_only_follows_observed_pages_and_rechecks_policy() {
         id: None,
         offset: 0,
     };
+    assert!(bc.discover(&exact).await.unwrap().tracks.is_empty());
     let found = bc.discover(&query).await.unwrap();
     assert_eq!(found.tracks[0].id, "bc-t-42");
     assert_eq!(bc.discover(&exact).await.unwrap().tracks[0].title, "Song");
@@ -61,4 +62,22 @@ async fn exact_lookup_only_follows_observed_pages_and_rechecks_policy() {
     assert!(bc.discover(&query).await.is_err());
     assert!(bc.discover(&exact).await.is_err());
     server.abort();
+}
+
+#[test]
+fn artist_and_album_keep_only_verified_release_and_track_links() {
+    let artist = br#"<div data-band='{"id":25,"name":"Artist"}' data-client-items='[{"type":"album","id":22,"title":"Release","page_url":"/album/release","band_id":25},{"type":"album","id":23,"title":"Other","page_url":"/album/other","band_id":26}]'></div>"#;
+    let url = Url::parse("https://fixture.bandcamp.com/music").unwrap();
+    let page = parse::detail(artist, &url, Some("bc-b-25")).unwrap();
+    assert_eq!(page.result.albums.len(), 1);
+    let album = br#"<div data-band='{"id":25,"name":"Artist"}' data-tralbum='{"item_type":"album","url":"https://fixture.bandcamp.com/album/release","id":22,"current":{"id":22,"band_id":25,"title":"Release","release_date":"14 Mar 2011 00:00:00 GMT"},"artist":"Artist","trackinfo":[{"track_id":42,"title":"Song","title_link":"/track/song","duration":136.62},{"track_id":43,"title":"Other","title_link":"https://other.bandcamp.com/track/song","duration":132}]}'></div>"#;
+    let location = Url::parse(&page.locators["bc-a-22"]).unwrap();
+    let release = parse::detail(album, &location, Some("bc-a-22")).unwrap();
+    assert_eq!(
+        release.result.albums[0].release_date.as_deref(),
+        Some("2011-03-14")
+    );
+    assert_eq!(release.result.tracks.len(), 1);
+    assert_eq!(release.result.tracks[0].id, "bc-t-42");
+    assert!(release.result.partial);
 }

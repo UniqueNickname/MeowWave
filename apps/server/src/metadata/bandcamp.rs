@@ -46,8 +46,8 @@ impl Bandcamp {
         let http = Client::builder()
             .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
             .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(4))
-            .timeout(Duration::from_secs(10))
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(12))
             .build()
             .map_err(|_| MetadataError::Unavailable)?;
         Ok(Self {
@@ -235,6 +235,9 @@ impl Bandcamp {
                 && result.artists.is_empty()
                 && result.albums.is_empty()
             {
+                if query.id.is_some() {
+                    return Ok(result);
+                }
                 30
             } else {
                 300

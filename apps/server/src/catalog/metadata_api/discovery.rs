@@ -26,7 +26,7 @@ pub(super) async fn bandcamp_page(
         .await
 }
 
-pub(super) async fn resolve(
+pub(in crate::catalog) async fn resolve(
     catalog: &Catalog,
     query: DiscoveryQuery,
 ) -> Result<DiscoveryResult, MetadataError> {
@@ -126,5 +126,13 @@ fn merge(
         }
         (None, Some(value)) | (Some(value), _) => value,
         _ => Err(MetadataError::Unavailable),
+    }
+}
+
+pub(in crate::catalog) fn origin(id: &str) -> &'static str {
+    if DiscoveryEntity::Track.number(id).is_some() {
+        "bandcamp"
+    } else {
+        "deezer"
     }
 }

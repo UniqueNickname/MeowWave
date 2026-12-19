@@ -4,10 +4,7 @@ use uuid::Uuid;
 
 use crate::{
     auth::{now_ms, AuthFailure},
-    metadata::{
-        deezer::DiscoveryArtist,
-        identity::{Entity, ExternalKey},
-    },
+    metadata::deezer::DiscoveryArtist,
 };
 
 #[derive(Clone, Debug, Deserialize, Serialize, sqlx::FromRow)]
@@ -51,7 +48,7 @@ pub(super) async fn import(
     database: &mut SqliteConnection,
     artist: DiscoveryArtist,
 ) -> Result<ArtistIdentity, AuthFailure> {
-    if ExternalKey::deezer(Entity::Artist, &artist.id).is_none() {
+    if !meowwave_native_music::discovery_id::Entity::Artist.valid(&artist.id) {
         return Err(AuthFailure::Validation);
     }
     if let Some(mut identity) = by_discovery(database, &artist.id).await? {
