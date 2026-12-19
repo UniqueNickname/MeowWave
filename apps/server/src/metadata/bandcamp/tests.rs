@@ -42,7 +42,7 @@ async fn exact_lookup_only_follows_observed_pages_and_rechecks_policy() {
             ]}}))
         }))
         .route("/track/song", get(|| async { SONG }))
-        .route("/track/slow", get(|| std::future::pending::<String>()));
+        .route("/track/slow", get(std::future::pending::<String>));
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let exact = DiscoveryQuery {
         q: None,
