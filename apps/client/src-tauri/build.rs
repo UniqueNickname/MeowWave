@@ -10,6 +10,8 @@ fn main() {
             "auth_revoke_device",
             "recommendation_admin_read",
             "recommendation_admin_save",
+            "source_policy_admin_read",
+            "source_policy_admin_write",
             "recommendation_admin_jobs",
             "storage_admin_overview",
             "storage_admin_source_statistics",

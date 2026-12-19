@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { ChevronRight, HardDrive, RadioTower, Settings2, SlidersHorizontal, Upload, UserRound } from '@lucide/vue'
+import { ChevronRight, Database, HardDrive, RadioTower, Settings2, SlidersHorizontal, Upload, UserRound } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton } from '../../../shared/ui'
 
-defineProps<{ canImport?: boolean; canSources?: boolean; canStorage?: boolean; canRecommendations?: boolean; canAccount?: boolean }>()
-defineEmits<{ openGeneral: []; openSources: []; openImport: []; openStorage: []; openRecommendations: []; openAccount: [] }>()
+defineProps<{ canImport?: boolean; canSources?: boolean; canCentralSources?: boolean; canStorage?: boolean; canRecommendations?: boolean; canAccount?: boolean }>()
+defineEmits<{ openGeneral: []; openSources: []; openCentralSources: []; openImport: []; openStorage: []; openRecommendations: []; openAccount: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
@@ -24,6 +24,14 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
       <span :class="$style.copy">
         <strong>{{ t('sources.title') }}</strong>
         <span>{{ t('sources.directoryDescription') }}</span>
+      </span>
+      <ChevronRight :size="18" aria-hidden="true" />
+    </UiButton>
+    <UiButton v-if="canCentralSources" id="open-central-source-settings" :class="$style.entry" @click="$emit('openCentralSources')">
+      <Database :size="24" aria-hidden="true" />
+      <span :class="$style.copy">
+        <strong>{{ t('centralSources.title') }}</strong>
+        <span>{{ t('centralSources.directory') }}</span>
       </span>
       <ChevronRight :size="18" aria-hidden="true" />
     </UiButton>

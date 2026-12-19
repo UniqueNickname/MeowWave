@@ -16,6 +16,7 @@ const sectionPaths: Record<WorkspaceSection, string> = {
   'settings': '/settings',
   'general-settings': '/settings/general',
   'source-settings': '/settings/sources',
+  'central-source-settings': '/settings/data-sources',
   'storage-settings': '/settings/storage',
   'recommendation-settings': '/settings/recommendations',
   'account': '/settings/account',

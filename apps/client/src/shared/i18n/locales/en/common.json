@@ -1135,12 +1135,19 @@
       "import": "Imported file"
     },
     "names": {
+      "musicbrainz": "MusicBrainz",
+      "deezer": "Deezer",
+      "itunes": "iTunes Search",
+      "yandex_music": "Yandex Music",
+      "cover_art_archive": "Cover Art Archive",
+      "lrclib": "LRCLIB",
       "youtube": "YouTube",
       "soundcloud": "SoundCloud",
       "hitmos_fm": "Hitmos FM",
       "vk_music": "VK Music"
     },
     "platforms": {
+      "server": "Server",
       "windows": "Windows client",
       "storage": "Shared Storage node",
       "android": "Android"
@@ -1235,6 +1242,32 @@
       "cancelling": "Cancelling",
       "cancelled": "Cancelled"
     }
+  },
+  "centralSources": {
+    "title": "Data sources",
+    "directory": "Set which sources the server, clients, and Storage may use.",
+    "description": "Set the allowed sources and their priority for each operation. Existing downloads and cached data stay on the device.",
+    "operations": {
+      "metadata": "Metadata",
+      "artwork": "Artwork",
+      "playback": "Music playback",
+      "download": "Music downloads",
+      "lyrics": "Lyrics"
+    },
+    "scope": "Applies to all profiles and supported devices.",
+    "registry": "Source details",
+    "diagnosticsNote": "Global checks, counters, and recent errors are not available here. For on-device audio checks and statistics, open Music Sources.",
+    "deniedByPolicy": "Disabled in saved settings",
+    "notAvailable": "Not available on this installation",
+    "discardAndReload": "Discard changes and reload",
+    "save": "Save policy",
+    "wait": "Saving…",
+    "conflict": "Another administrator saved a newer version. Reload before editing again.",
+    "offline": "The server is offline.",
+    "denied": "Only an active administrator can manage data sources.",
+    "invalid": "The server rejected these rules. Review the settings and try again.",
+    "error": "Could not load or save the source policy.",
+    "refreshFailed": "The policy was saved, but could not be reloaded."
   },
   "recAdmin": {
     "cancel": "Cancel",

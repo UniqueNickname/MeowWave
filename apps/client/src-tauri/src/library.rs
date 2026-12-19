@@ -23,6 +23,7 @@ pub(crate) mod profile_db;
 pub(crate) mod projection_keys;
 pub(crate) mod recommendation_admin;
 pub(crate) mod recommendations;
+pub(crate) mod source_policy_admin;
 pub(crate) mod storage_admin;
 #[cfg(windows)]
 pub(crate) mod storage_fallback;

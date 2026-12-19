@@ -7,6 +7,7 @@ export {
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
 export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogNavigationDestination, type CatalogSearchEntry, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, localCatalogDestination, type LocalCatalogDestination, type LocalCatalogHit, type LocalCatalogView, type MetadataCandidate, readCatalogPage, readCatalogSearchPage, readDiscoveryAlbum, readFollowedArtist, readFollowedArtists, readLocalCatalogEntity, readSavedAlbum, releaseDestination, resolveLocalRecording, type SavedAlbumState, searchMetadata, setDiscoveryAlbum, setFollowedArtist, setSavedAlbum, type SnapshotStatus } from './catalog'
+export * from './central-source-policy'
 export { changeDeviceCatalog, deviceCatalogRevision, type DeviceCatalogStatus, readDeviceCatalog } from './device-catalog'
 export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack, readDiscoverySource, rememberDiscoverySource } from './discovery'
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'

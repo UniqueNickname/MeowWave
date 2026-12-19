@@ -10,7 +10,7 @@ import { useAccountSession } from '../features/account-session'
 import { useLibrarySync } from '../features/library-sync'
 import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
-import { RecommendationSettingsPage, SettingsPage, SourceSettingsPage, StorageSettingsPage } from '../pages/settings'
+import { CentralSourceSettingsPage, RecommendationSettingsPage, SettingsPage, SourceSettingsPage, StorageSettingsPage } from '../pages/settings'
 import { routeSection, sectionLocation, WorkspacePage } from '../pages/workspace'
 import { applyLocale } from '../shared/i18n'
 import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter } from '../shared/platform'
@@ -57,9 +57,10 @@ const section = computed(() => routeSection(route))
 const canManageStorage = computed(() => account.value?.status === 'active' && account.value.role === 'admin')
 const canManageRecommendations = computed(() => canManageStorage.value && desktopAdmin.value === true)
 const canManageSources = computed(() => account.value?.status === 'active' && supportsSourceSettings.value === true)
-const settingsChild = computed(() => ['general-settings', 'source-settings', 'storage-settings', 'recommendation-settings', 'account', 'import'].includes(section.value))
+const settingsChild = computed(() => ['general-settings', 'source-settings', 'central-source-settings', 'storage-settings', 'recommendation-settings', 'account', 'import'].includes(section.value))
 function allowed(next: WorkspaceSection): WorkspaceSection {
   if (next === 'source-settings' && (account.value?.status !== 'active' || supportsSourceSettings.value === false)) return 'settings'
+  if (next === 'central-source-settings' && (!canManageStorage.value || desktopAdmin.value === false)) return 'settings'
   if (next === 'storage-settings' && !canManageStorage.value) return 'settings'
   if (next === 'recommendation-settings' && (!canManageStorage.value || desktopAdmin.value === false)) return 'settings'
   if (next === 'import' && account.value?.status !== 'active') return 'settings'
@@ -126,9 +127,9 @@ watchSyncEffect(() => applyTheme(theme.value))
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('settings') }}
       </UiButton>
       <SettingsPage
-        v-if="section === 'settings'" :can-import="account.status === 'active'" :can-sources="canManageSources" :can-storage="canManageStorage" :can-recommendations="canManageRecommendations" can-account
+        v-if="section === 'settings'" :can-import="account.status === 'active'" :can-sources="canManageSources" :can-central-sources="canManageRecommendations" :can-storage="canManageStorage" :can-recommendations="canManageRecommendations" can-account
         @open-general="navigate('general-settings')" @open-sources="navigate('source-settings')" @open-storage="navigate('storage-settings')"
-        @open-recommendations="navigate('recommendation-settings')"
+        @open-central-sources="navigate('central-source-settings')" @open-recommendations="navigate('recommendation-settings')"
         @open-import="navigate('import')" @open-account="navigate('account')"
       />
       <PreferencesPanel v-else-if="section === 'general-settings'" v-model="theme" />
@@ -136,6 +137,7 @@ watchSyncEffect(() => applyTheme(theme.value))
         v-else-if="section === 'source-settings' && canManageSources"
         :can-storage="canManageStorage" @open-storage="navigate('storage-settings')"
       />
+      <CentralSourceSettingsPage v-else-if="section === 'central-source-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" />
       <StorageSettingsPage v-else-if="section === 'storage-settings' && canManageStorage" :key="account.id" @expired="session.loadProfile" />
       <RecommendationSettingsPage v-else-if="section === 'recommendation-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" @open-collection="(kind, id) => router.push({ name: 'recommendation', params: { kind, id } })" />
       <ImportPanel v-else-if="section === 'import' && account.status === 'active'" />

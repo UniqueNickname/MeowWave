@@ -1,26 +1,25 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="Source extends string">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { MusicProvider, SourceAction, SourcePolicies } from '../../../shared/platform'
-import { ArrowDown, ArrowUp, Download, Headphones } from '@lucide/vue'
+import { ArrowDown, ArrowUp } from '@lucide/vue'
 import { nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiIconButton, UiSwitch } from '../../../shared/ui'
-import { choice } from '../model/musicSourceOrder'
 
 const props = defineProps<{
-  action: SourceAction
-  order: MusicProvider[]
-  limited: MusicProvider[]
-  policy: SourcePolicies
+  prefix: string
+  action: string
+  label: string
+  heading?: 'h2' | 'h3'
+  rows: readonly { source: Source; name: string; enabled: boolean; note?: string }[]
   disabled: boolean
 }>()
 const emit = defineEmits<{
-  toggle: [source: MusicProvider, enabled: boolean]
-  move: [source: MusicProvider, direction: -1 | 1]
+  toggle: [source: Source, enabled: boolean]
+  move: [source: Source, direction: -1 | 1]
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
-async function move(event: MouseEvent, source: MusicProvider, direction: -1 | 1) {
+async function move(event: MouseEvent, source: Source, direction: -1 | 1) {
   const button = event.currentTarget as HTMLButtonElement
   const toggle = button.closest('li')?.querySelector<HTMLButtonElement>('[role="switch"]')
   const hadFocus = button === document.activeElement
@@ -31,51 +30,51 @@ async function move(event: MouseEvent, source: MusicProvider, direction: -1 | 1)
   }
 }
 
-function moveLabel(direction: 'up' | 'down', source: MusicProvider) {
+function moveLabel(direction: 'up' | 'down', name: string) {
   return t(`sources.${direction}`, {
-    source: t(`sources.names.${source}`),
-    mode: t(`sources.actions.${props.action}`),
+    source: name,
+    mode: props.label,
   })
 }
 </script>
 
 <template>
-  <section :class="$style.list" :aria-labelledby="`sources-${action}-title`">
-    <h3 :id="`sources-${action}-title`">
-      <component :is="action === 'playback' ? Headphones : Download" :size="18" aria-hidden="true" />
-      {{ t(`sources.actions.${action}`) }}
-    </h3>
-    <ol v-if="order.length" role="list">
-      <li v-for="(source, index) in order" :key="source">
+  <section :class="$style.list" :aria-labelledby="`${prefix === 'source' ? 'sources' : prefix}-${action}-title`">
+    <component :is="heading ?? 'h3'" :id="`${prefix === 'source' ? 'sources' : prefix}-${action}-title`">
+      <slot name="icon" />
+      {{ label }}
+    </component>
+    <ol v-if="rows.length" role="list">
+      <li v-for="({ source, name, enabled, note }, index) in rows" :key="source">
         <span :class="$style.rank" :aria-label="t('sources.position', { position: index + 1 })">{{ index + 1 }}</span>
         <div :class="$style.name">
-          <span>{{ t(`sources.names.${source}`) }}</span>
-          <span v-if="limited.includes(source)" :class="$style.note">{{ t('sources.limitedLabel') }}</span>
+          <span>{{ name }}</span>
+          <span v-if="note" :class="$style.note">{{ note }}</span>
         </div>
         <UiSwitch
-          :id="`source-${source}-${action}`"
-          :model-value="choice(policy, source, action).enabled"
-          :label="`${t(`sources.names.${source}`)}: ${t(`sources.actions.${action}`)}`"
+          :id="`${prefix}-${source}-${action}`"
+          :model-value="enabled"
+          :label="`${name}: ${label}`"
           :disabled="disabled"
           @update:model-value="emit('toggle', source, $event)"
         />
         <div :class="$style.reorder">
           <UiIconButton
-            :id="`source-${source}-${action}-up`" :label="moveLabel('up', source)"
+            :id="`${prefix}-${source}-${action}-up`" :label="moveLabel('up', name)"
             :disabled="disabled || index === 0" compact @click="move($event, source, -1)"
           >
             <ArrowUp :size="16" aria-hidden="true" />
           </UiIconButton>
           <UiIconButton
-            :id="`source-${source}-${action}-down`" :label="moveLabel('down', source)"
-            :disabled="disabled || index === order.length - 1" compact @click="move($event, source, 1)"
+            :id="`${prefix}-${source}-${action}-down`" :label="moveLabel('down', name)"
+            :disabled="disabled || index === rows.length - 1" compact @click="move($event, source, 1)"
           >
             <ArrowDown :size="16" aria-hidden="true" />
           </UiIconButton>
         </div>
       </li>
     </ol>
-    <p v-else>
+    <p v-else :class="$style.empty">
       {{ t('sources.noAutomatic') }}
     </p>
   </section>
@@ -93,7 +92,7 @@ function moveLabel(direction: 'up' | 'down', source: MusicProvider) {
   background: var(--color-surface);
 }
 
-.list h3,
+.list :is(h2, h3),
 .list li {
   display: flex;
   flex-wrap: wrap;
@@ -101,11 +100,16 @@ function moveLabel(direction: 'up' | 'down', source: MusicProvider) {
   gap: var(--space-xs) var(--space-sm);
 }
 
-.list h3 {
+.list :is(h2, h3) {
   @include type.text-style(section);
 
   padding: var(--space-xs);
   margin: 0;
+}
+
+.empty {
+  margin: var(--space-xs);
+  color: var(--color-text-secondary);
 }
 
 .list ol {
