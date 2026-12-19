@@ -269,7 +269,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Поиск внешнего каталога метаданных */
+        /**
+         * Поиск внешнего каталога метаданных
+         * @description Первую страницу формируют разрешённые источники в порядке приоритета. Следующие страницы доступны у Deezer. Числовые ID относятся к Deezer. Для Bandcamp используйте полученные от сервера ID bc-b-… (artist), bc-a-… (release), bc-t-… (recording) с соответствующим scope. Параметр q также принимает прямую HTTPS-ссылку на /music, /album/… или /track/… на поддомене bandcamp.com без параметров.
+         */
         get: operations["discoverExternalCatalog"];
         put?: never;
         post?: never;

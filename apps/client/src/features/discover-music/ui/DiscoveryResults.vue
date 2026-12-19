@@ -21,7 +21,6 @@ import { useDiscographyEvidence } from '../model/useDiscographyEvidence'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useMetadataReleaseAction } from '../model/useMetadataReleaseAction'
 
-const artistProvider = (id?: string | null) => id?.startsWith('bc-b-') ? 'Bandcamp' : id ? 'Deezer' : undefined
 const props = defineProps<{
   result: DiscoveryResult
   search?: boolean
@@ -68,6 +67,7 @@ defineSlots<{
   }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const artistProvider = (id?: string | null) => id?.startsWith('bc-b-') ? 'Bandcamp' : id ? 'Deezer' : undefined
 const artistHero = computed(() => {
   const destination = props.destination
   return destination?.scope === 'artist'
