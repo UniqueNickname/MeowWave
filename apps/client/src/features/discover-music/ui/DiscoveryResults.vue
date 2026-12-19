@@ -21,6 +21,7 @@ import { useDiscographyEvidence } from '../model/useDiscographyEvidence'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useMetadataReleaseAction } from '../model/useMetadataReleaseAction'
 
+const artistProvider = (id?: string | null) => id?.startsWith('bc-b-') ? 'Bandcamp' : id ? 'Deezer' : undefined
 const props = defineProps<{
   result: DiscoveryResult
   search?: boolean
@@ -353,9 +354,9 @@ async function like(track: DiscoveryTrack) {
         :subtitle="t('catalogSnapshotArtistRef', { id: entry.external_id.slice(-8) })"
         @open="$emit('open', localCatalogDestination(entry))"
       />
-      <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" :artist-subtitle="entry.artist.discovery_id ? 'Deezer' : undefined" @open="$emit('open', $event)" />
+      <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" :artist-subtitle="artistProvider(entry.artist.discovery_id)" @open="$emit('open', $event)" />
       <UiArtistCard
-        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)" subtitle="Deezer"
+        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)" :subtitle="artistProvider(artist.id)"
         @open="$emit('open', { kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artwork(artist.artwork) })"
       />
       <UiArtistCard v-for="[id, name] in artistLabels" :key="id" :title="name" :interactive="false" />

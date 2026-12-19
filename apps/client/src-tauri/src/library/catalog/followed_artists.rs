@@ -23,7 +23,7 @@ fn storage_error(_: sqlx::Error) -> AuthError {
 }
 
 fn valid_provider_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 20 && id.bytes().all(|byte| byte.is_ascii_digit())
+    meowwave_native_music::discovery_id::Entity::Artist.valid(id)
 }
 
 async fn resolve(
