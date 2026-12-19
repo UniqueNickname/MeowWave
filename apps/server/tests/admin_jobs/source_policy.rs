@@ -162,3 +162,58 @@ async fn central_source_policy_authorization_revision_replay_and_restart() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(persisted, current);
 }
+
+#[tokio::test]
+async fn storage_admission_changes_fence_old_acquisition_policy_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, app) = setup(dir.path()).await;
+    let owner = owner_token(&app).await;
+    let current = || async {
+        sqlx::query_scalar::<_, i64>("SELECT revision FROM storage_policy WHERE singleton = 1")
+            .fetch_one(&db)
+            .await
+            .unwrap()
+    };
+    let initial = current().await;
+    let playback_only = json!({"version":1,"rules":[
+        {"operation":"playback","source":"youtube","enabled":false,"priority":50}
+    ]});
+    let (status, reply) = call_key(
+        &app,
+        Method::PUT,
+        ADMIN,
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&playback_only),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    assert_eq!(
+        current().await,
+        initial,
+        "Windows-only changes do not fence Storage"
+    );
+
+    let disabled_download = json!({"version":2,"rules":[
+        {"operation":"playback","source":"youtube","enabled":false,"priority":50},
+        {"operation":"download","source":"youtube","enabled":false,"priority":50}
+    ]});
+    let key = Uuid::new_v4();
+    for _ in 0..2 {
+        let (status, reply) = call_key(
+            &app,
+            Method::PUT,
+            ADMIN,
+            Some(&owner),
+            Some(key),
+            Some(&disabled_download),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{reply}");
+        assert_eq!(
+            current().await,
+            initial + 1,
+            "Storage must not keep using an old download policy"
+        );
+    }
+}

@@ -120,21 +120,21 @@ pub(super) async fn open_provider_audio(
     });
     let title_hint = title.clone();
     let provider = source.provider;
+    if !crate::music::provider_policy::effective(
+        auth,
+        &scope,
+        meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+    )
+    .await
+    .enabled(provider)
+    {
+        return Err(AudioError::ExternalProviderUnavailable);
+    }
     let cached = service.recent_audio.lock().await.get(&scope, &source);
     let audio = if let Some(audio) = cached {
         eprintln!("meowwave: playback {provider:?}: reusing temporary audio");
         audio
     } else {
-        if !crate::music::provider_policy::effective(
-            auth,
-            &scope,
-            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
-        )
-        .await
-        .enabled(provider)
-        {
-            return Err(AudioError::ExternalProviderUnavailable);
-        }
         eprintln!("meowwave: playback {provider:?}: preparing audio");
         let input = source.clone();
         let prepared = tauri::async_runtime::spawn_blocking(move || {
