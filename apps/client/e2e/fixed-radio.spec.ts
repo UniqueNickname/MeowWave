@@ -17,6 +17,11 @@ for (const { theme, width, online } of [
         id: stationId, seed_kind: 'artist', seed_id: artistId, title: 'Fixture Station',
         source: 'user', updated_at: '2026-12-18T06:00:00Z', offline_playable: true,
       }
+      const savedPlaylist = {
+        id: '00000000-0000-4000-8000-000000000050', title: 'Fixture Station', revision: 51, item_count: 50,
+      }
+      let saved = false
+      let deleteAttempts = 0
       const titles = ['First synthetic track', 'Second synthetic track', ...(online ? Array.from({ length: 48 }, (_, i) => `Synthetic track ${i + 3}`) : [])]
       const tracks = titles.map((title, position) => ({
         kind: 'recording',
@@ -37,7 +42,20 @@ for (const { theme, width, online } of [
           if (name === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
           if (name === 'auth_connect') return { id: 'fixture-user', username: 'Listener', role: 'user', status: 'active', version: 1 }
           if (name === 'followed_artists') return []
-          if (name === 'playlist_page' || name === 'catalog_page') return { items: [], next_cursor: null }
+          if (name === 'catalog_page') return { items: [], next_cursor: null }
+          if (name === 'playlist_page') return { items: saved ? [savedPlaylist] : [], next_cursor: null }
+          if (name === 'playlist_items' && saved && args?.playlistId === savedPlaylist.id) {
+            return {
+              playlist: savedPlaylist, cached: false, next_cursor: null,
+              items: tracks.map((recording, position) => ({ id: recording.id, recording, recording_id: recording.id, position })),
+            }
+          }
+          if (name === 'playlist_delete') {
+            await Reflect.get(window, 'fixedRadioOperation')(`delete:${args?.playlistId}:${args?.baseVersion}:${args?.operationId}`)
+            if (++deleteAttempts === 1) throw new Error('SYNC_STORAGE_UNAVAILABLE')
+            saved = false
+            return null
+          }
           if (name === 'download_inventory_snapshot') {
             if (args?.recordingIds) await Reflect.get(window, 'fixedRadioOperation')('presence_batch')
             return {
@@ -84,8 +102,9 @@ for (const { theme, width, online } of [
                 } : {}),
               })),
             }
-            if (action.operation === 'save_radio') return {
-              id: '00000000-0000-4000-8000-000000000050', title: 'Fixture Station', revision: 51, item_count: 50,
+            if (action.operation === 'save_radio') {
+              saved = true
+              return savedPlaylist
             }
             return { items: [], has_more: false }
           }
@@ -126,6 +145,20 @@ for (const { theme, width, online } of [
       await expect(save.locator('svg.lucide-save')).toBeVisible()
       await save.click()
       await expect.poll(() => operations.includes('save_radio')).toBe(true)
+      await expect(page.getByRole('button', { name: 'Fixture Station', exact: true })).toBeVisible()
+      await page.locator('#playlist-options').click()
+      await page.locator('#playlist-delete').click()
+      const confirm = page.locator('#playlist-delete-form button[type=submit]')
+      await confirm.click()
+      await expect(page.getByRole('alert').filter({ hasText: 'Could not delete the playlist.' })).toBeVisible()
+      await expect(confirm).toBeEnabled()
+      await confirm.click()
+      await expect(page.locator('#playlist-options')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Fixture Station', exact: true })).toHaveCount(0)
+      const attempts = operations.filter(operation => operation.startsWith('delete:'))
+      expect(attempts).toHaveLength(2)
+      expect(attempts[0]).toMatch(/^delete:00000000-0000-4000-8000-000000000050:51:[0-9a-f-]{36}$/)
+      expect(attempts[1]).toBe(attempts[0])
     } else {
       await expect(page.locator('#radio-page').getByText(/Offline: 1 of 2/)).toBeVisible()
       await expect(page.locator('#radio-page').getByRole('button', { name: 'Play Second synthetic track' })).toBeDisabled()
