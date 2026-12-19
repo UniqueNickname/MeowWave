@@ -366,15 +366,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/en/common.json": {
-    "mtime": 1797705872.745993,
-    "seen": 1797706357.9716856,
-    "ast_hash": "e23779f4915e9c065567ca376707ea68",
+    "mtime": 1797707224.4466946,
+    "seen": 1797707235.2096252,
+    "ast_hash": "e2723886539781691cfd04e58995cffc",
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/ru/common.json": {
-    "mtime": 1797705872.745993,
-    "seen": 1797706357.9716892,
-    "ast_hash": "a597dd5811627e927ea1f2ec4251715c",
+    "mtime": 1797707224.4484804,
+    "seen": 1797707235.2096276,
+    "ast_hash": "af756824f4f14b1ad1ff86cb9935b682",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/audio.ts": {
@@ -2166,9 +2166,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/local-player/model/playbackErrors.ts": {
-    "mtime": 1797705872.7537622,
-    "seen": 1797706357.9739497,
-    "ast_hash": "efa1a4bbc19c46a0abd0a4df01f613dc",
+    "mtime": 1797707224.4520123,
+    "seen": 1797707235.2144716,
+    "ast_hash": "4315377cad254169559f54331bf5c937",
     "semantic_hash": ""
   },
   "apps/client/src/widgets/local-player/model/usePlayerArtwork.ts": {
@@ -2460,9 +2460,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/local-player/model/openPlaybackAudio.ts": {
-    "mtime": 1797705872.7537622,
-    "seen": 1797706357.9739332,
-    "ast_hash": "ca85cb1f85ae37c01bc165b016e25fb1",
+    "mtime": 1797707224.4504447,
+    "seen": 1797707235.2143984,
+    "ast_hash": "c57fe86a18e57715c43393bc393a85b0",
     "semantic_hash": ""
   },
   "apps/client/src/features/discover-music/model/resolveAlbumSource.ts": {
@@ -4938,9 +4938,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/settings/ui/SourceSettingsPage.vue": {
-    "mtime": 1797705872.7399044,
-    "seen": 1797706357.9716022,
-    "ast_hash": "a20c9edea9007fe9615369960fce2d70",
+    "mtime": 1797707224.446535,
+    "seen": 1797707235.2074904,
+    "ast_hash": "cc863f7c7229bf32b2bfac79b2fbfafa",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/source-settings.ts": {
@@ -5802,15 +5802,15 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/provider_registry/central.rs": {
-    "mtime": 1797706007.9756722,
-    "seen": 1797706357.9751942,
-    "ast_hash": "f4184590accfc76037553242b9d4f951",
+    "mtime": 1797707224.4548795,
+    "seen": 1797707235.2334063,
+    "ast_hash": "5dbeb7ac21f8365b1f67a3e7a716a6f8",
     "semantic_hash": ""
   },
   "docs/ADMIN.md": {
-    "mtime": 1797706162.3106804,
-    "seen": 1797706357.975229,
-    "ast_hash": "eb59bae93b0c4ae02e1427ca115eada4",
+    "mtime": 1797707224.4543495,
+    "seen": 1797707235.2347975,
+    "ast_hash": "3f52aefaaadb8593fa3a22c96857bceb",
     "semantic_hash": ""
   },
   "docs/ARTWORK.md": {
@@ -5826,9 +5826,9 @@
     "semantic_hash": ""
   },
   "docs/MUSIC_PROVIDERS.md": {
-    "mtime": 1797706162.30552,
-    "seen": 1797706357.9752388,
-    "ast_hash": "f814ddaffd68efb4cb027bae09bda7ee",
+    "mtime": 1797707224.4545076,
+    "seen": 1797707235.234927,
+    "ast_hash": "dd4a077eed06304fba9e2a1c1d4a81ae",
     "semantic_hash": ""
   },
   "apps/client/e2e/central-source-policy.spec.ts": {
@@ -5844,9 +5844,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/settings/model/centralSourcePolicy.ts": {
-    "mtime": 1797705872.73981,
-    "seen": 1797706357.9715886,
-    "ast_hash": "bbad3b9ea94e87bec3892cf4dfa62189",
+    "mtime": 1797707224.4462917,
+    "seen": 1797707235.207275,
+    "ast_hash": "c45458efd6dca0e035a79d2bfaaa374c",
     "semantic_hash": ""
   },
   "apps/client/src/pages/settings/ui/CentralSourceDetails.vue": {
@@ -5856,9 +5856,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/settings/ui/CentralSourceSettingsPage.vue": {
-    "mtime": 1797705872.7399044,
-    "seen": 1797706357.9715936,
-    "ast_hash": "8293c6b785280a7052cb8362519ab7c0",
+    "mtime": 1797707224.446431,
+    "seen": 1797707235.20735,
+    "ast_hash": "87dd23d9d32c21bf27591313b6077ccb",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/central-source-policy.ts": {
@@ -5958,9 +5958,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/central-source-policy.test.ts": {
-    "mtime": 1797705872.757055,
-    "seen": 1797706357.9740255,
-    "ast_hash": "a658c5b3a198b1a149fbd15b4ad416d3",
+    "mtime": 1797707224.452118,
+    "seen": 1797707235.2156374,
+    "ast_hash": "58cdbd7999a48e2d190d0f3c023ac04d",
     "semantic_hash": ""
   },
   "apps/client/tests/collection-download-presence.test.ts": {
@@ -6120,9 +6120,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/music-source-settings.test.ts": {
-    "mtime": 1797705872.757893,
-    "seen": 1797706357.9743178,
-    "ast_hash": "6fc23b194354ffb64464e5129156b97d",
+    "mtime": 1797707224.4527848,
+    "seen": 1797707235.2167573,
+    "ast_hash": "9050dd35e0726fd787b785115e13eb77",
     "semantic_hash": ""
   },
   "apps/client/tests/offline-artist-links.test.ts": {
@@ -6198,9 +6198,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/settings/ui/SourcesSettingsPage.vue": {
-    "mtime": 1797705872.7399044,
-    "seen": 1797706357.9716067,
-    "ast_hash": "fb1858a1a96e9caa3f8dbc69b8850857",
+    "mtime": 1797707224.4466157,
+    "seen": 1797707235.20753,
+    "ast_hash": "203e06667667c5f8c8f682577c4b2012",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/artwork/candidates.rs": {
@@ -6414,9 +6414,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/playback-adapter.test.ts": {
-    "mtime": 1797705872.757893,
-    "seen": 1797706357.9743235,
-    "ast_hash": "c39808ba65b8dfe161a03af0d4f1d05e",
+    "mtime": 1797707224.4542453,
+    "seen": 1797707235.2168179,
+    "ast_hash": "37623a4119e3a5699c2f3812866899e6",
     "semantic_hash": ""
   },
   "apps/client/tests/playback-transition.test.ts": {
@@ -6432,9 +6432,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/tests/hitmo_dispatch.rs": {
-    "mtime": 1797705872.9172764,
-    "seen": 1797706357.9752207,
-    "ast_hash": "db20631a6ed01b9664d68db94780b340",
+    "mtime": 1797707224.4561656,
+    "seen": 1797707235.2345963,
+    "ast_hash": "59e6c9f4b1c47df0c992da40a980e252",
     "semantic_hash": ""
   },
   "apps/client/src/features/discover-music/model/discoveryErrors.ts": {
@@ -6486,9 +6486,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/tests/bandcamp_dispatch.rs": {
-    "mtime": 1797706067.180944,
-    "seen": 1797706357.9752166,
-    "ast_hash": "7c39dd5c16648ae9a9fb1d762f4fbf4f",
+    "mtime": 1797707224.4560757,
+    "seen": 1797707235.2345595,
+    "ast_hash": "f7f88e5ff82d528b1469a725378be7e8",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {
