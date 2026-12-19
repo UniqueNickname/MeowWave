@@ -49,9 +49,12 @@ pub(super) async fn open_discovered(
         SearchPolicy::Playback,
     )
     .with_provider_policy(
-        &crate::music::provider_policy::load(&target.scope)
-            .await
-            .playback,
+        &crate::music::provider_policy::effective(
+            auth,
+            &target.scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+        )
+        .await,
     );
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();

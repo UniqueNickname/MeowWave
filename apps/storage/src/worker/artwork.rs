@@ -2,6 +2,9 @@
 use std::{fs::File, io::Write, time::Duration};
 
 use meowwave_native_music::matching::matches_metadata;
+use meowwave_native_music::provider_registry::central::{
+    SourceId, SourceOperation, SourceSnapshot,
+};
 use reqwest::{Client, Url};
 use serde_json::Value;
 
@@ -89,8 +92,15 @@ pub(super) async fn known_album(target: &Target, limit: usize) -> Option<Vec<u8>
     bytes(&client, url, limit).await
 }
 
-pub(super) async fn discover(target: &Target, placement: &mut Placement) -> Vec<Sidecar> {
+pub(super) async fn discover(
+    target: &Target,
+    placement: &mut Placement,
+    policy: &SourceSnapshot,
+) -> Vec<Sidecar> {
     let mut images = Vec::new();
+    if !policy.allows(SourceOperation::Artwork, SourceId::Deezer) {
+        return images;
+    }
     if let Ok(client) = Client::builder()
         .https_only(true)
         .no_proxy()
@@ -111,7 +121,7 @@ pub(super) async fn discover(target: &Target, placement: &mut Placement) -> Vec<
             }
         }
     }
-    if images.len() < 2 {
+    if images.len() < 2 && policy.allows(SourceOperation::Metadata, SourceId::Deezer) {
         for image in lookup(target, placement).await {
             if !images
                 .iter()

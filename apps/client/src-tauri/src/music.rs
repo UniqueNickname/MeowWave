@@ -8,6 +8,7 @@ use tokio::sync::{Mutex, Semaphore};
 
 use crate::{auth::AuthClient, library::local_profile::profile_scope};
 
+pub(crate) mod central_policy;
 mod discovery_cache;
 #[cfg(windows)]
 pub(crate) mod provider_policy;
@@ -106,7 +107,7 @@ pub(crate) async fn search_music(
         .try_state::<crate::audio::AudioService>()
         .map(|service| service.playback_generation());
     #[cfg(not(windows))]
-    let _ = (app, playback_generation);
+    let _ = app;
     let current = move || {
         #[cfg(windows)]
         if let Some(expected) = playback_generation {
@@ -142,6 +143,19 @@ pub(crate) async fn search_music(
             }));
         }
         return Ok(tracks);
+    }
+    use meowwave_native_music::provider_registry::central::SourceOperation;
+    let policy = central_policy::fresh(&auth).await;
+    let source = provider.source().into();
+    if !(policy.allows(SourceOperation::Playback, source)
+        || (!background
+            && playback_generation.is_none()
+            && policy.allows(SourceOperation::Download, source)))
+    {
+        return Err(MusicError::ProviderUnavailable);
+    }
+    if !current() || profile_scope(&auth).await.ok().as_ref() != Some(&scope) {
+        return Ok(Vec::new());
     }
     if !background {
         eprintln!("meowwave: search {provider:?} query={query:?}: started");

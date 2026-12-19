@@ -216,6 +216,13 @@ pub(crate) async fn finish(
         .await
         .map_err(storage_error)?;
     if result.is_ok() {
+        if let Some(id) = recording {
+            crate::library::storage_audio_sync::explicit(&mut tx, scope.device, id)
+                .await
+                .map_err(storage_error)?;
+            auth.wake.notice(crate::profile_work::wake::Lane::Reports);
+        }
+
         sqlx::query(
             "UPDATE provider_observations SET download_requested=0,download_error=NULL
              WHERE device_id=?1 AND download_requested=1 AND

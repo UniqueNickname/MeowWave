@@ -181,6 +181,7 @@ impl Storage {
         client: &Client,
         credentials: &Credentials,
         service: &LyricsService,
+        network_allowed: bool,
     ) -> Result<()> {
         let Ok(_lyrics) = self.lyrics_slot.try_acquire() else {
             return Ok(());
@@ -198,7 +199,7 @@ impl Storage {
             return Ok(());
         };
         let mut outcome = self
-            .acquire_lyrics(service, &target)
+            .acquire_lyrics(service, &target, network_allowed)
             .await
             .unwrap_or_else(|_| json!({"status":"retry"}));
         outcome["generation"] = json!(credentials.generation);
@@ -209,7 +210,12 @@ impl Storage {
         Ok(())
     }
 
-    async fn acquire_lyrics(&self, service: &LyricsService, target: &Target) -> Result<Value> {
+    async fn acquire_lyrics(
+        &self,
+        service: &LyricsService,
+        target: &Target,
+        network_allowed: bool,
+    ) -> Result<Value> {
         if target.query.len() > 4096 || Uuid::parse_str(&target.recording_id).is_err() {
             return Err("invalid lyrics target".into());
         }
@@ -236,6 +242,12 @@ impl Storage {
                 .await?;
             restore_text_sidecar(&path, manifest, Some(manifest));
             return ready(&path, manifest);
+        }
+        if !network_allowed {
+            return usable.map_or_else(
+                || Ok(json!({"status":"retry"})),
+                |manifest| ready(&path, manifest),
+            );
         }
         if fs2::available_space(&self.root)? < self.reserve.saturating_add(2 * LIMIT as u64) {
             return Err("insufficient space for lyrics".into());

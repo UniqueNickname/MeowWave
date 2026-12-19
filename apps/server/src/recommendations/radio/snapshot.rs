@@ -151,10 +151,14 @@ pub(crate) async fn prepare(
     now: i64,
     probe_catalog: bool,
 ) -> Result<(Snapshot, Vec<Candidate>), AuthFailure> {
-    let target_size: i64 =
+    let (policy_revision, overrides) = crate::recommendations::settings::read(db).await?;
+    let target_size: i64 = if let Some(policy) = overrides {
+        i64::from(policy.radio_size)
+    } else {
         sqlx::query_scalar("SELECT target_size FROM radio_snapshot_config WHERE id=1")
             .fetch_one(&mut *db)
-            .await?;
+            .await?
+    };
     let limit = usize::try_from(target_size).map_err(|_| AuthFailure::Unavailable)?;
     let previous = super::stations::find_station(db, user, kind, seed).await?;
     let (revision, old_ids) = match previous {
@@ -164,6 +168,7 @@ pub(crate) async fn prepare(
     let candidates =
         super::queue::select(db, user, kind, seed, limit, now, (revision + 1, &old_ids)).await?;
     let mut evidence = generation::item_evidence(db, user, &candidates, probe_catalog).await?;
+    evidence["settings_revision"] = serde_json::json!(policy_revision);
     evidence["station_policy"] = serde_json::json!("fixed-radio-v2");
     let items: Vec<_> = candidates
         .iter()

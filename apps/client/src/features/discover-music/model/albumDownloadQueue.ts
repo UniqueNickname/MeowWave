@@ -3,7 +3,7 @@ import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, inject, onScopeDispose, provide, reactive, shallowReactive, watch } from 'vue'
 import { enforceCollectionSize, walkPages } from '../../../shared/collections'
-import { discardDownload, isDownloadSourceError, isPendingDownload, readDownloadQueue, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, isDownloadSourceError, isPendingDownload, readDownloadQueue, requestStorageDownloads, startDownload } from '../../../shared/platform/downloads'
 import { submitDiscoveryAction, submitManualYoutubeDownload } from './submitDiscoveryAction'
 
 type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
@@ -123,7 +123,7 @@ export function provideAlbumDownloadQueue(
     fetching.set(collection.id, request)
     const current = () => attempt === generation && fetching.get(collection.id) === request
     const tracks = new Set<string>()
-    function addPage(page: Track[]) {
+    async function addPage(page: Track[]) {
       const unique = page.filter((entry) => {
         const key = jobId(entry)
         if (tracks.has(key)) return false
@@ -131,16 +131,19 @@ export function provideAlbumDownloadQueue(
         return true
       })
       enforceCollectionSize(tracks.size)
-      enqueue(unique, collection.id)
+      const catalogIds = unique.flatMap(entry => entry.kind === 'catalog' ? [entry.track.id] : [])
+      for (let i = 0; i < catalogIds.length && current(); i += 500)
+        await requestStorageDownloads(catalogIds.slice(i, i + 500))
+      if (current()) enqueue(unique, collection.id)
     }
     try {
-      addPage(entries)
+      await addPage(entries)
       if (cursor !== null) {
         await walkPages<Cursor | null>(cursor, async (next, signal) => {
           if (next === null) return null
           const page = await load(next, signal)
           if (!current() || signal.aborted) return null
-          addPage(page.entries)
+          await addPage(page.entries)
           return page.next
         }, { active: current, signal: request.signal, repeatedMessage: 'Repeated album page' })
       }
