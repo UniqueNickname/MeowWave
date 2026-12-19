@@ -10,6 +10,7 @@ export function exhaustedSources(reason: unknown) {
 export function message(reason: unknown): keyof Messages {
   if (reason instanceof Error) reason = reason.message
   switch (reason) {
+    case 'PLAYBACK_SOURCES_BLOCKED': return 'musicPlaybackBlocked'
     case 'EXTERNAL_SOURCE_MISSING': return 'musicSourceMissing'
     case 'EXTERNAL_PROVIDER_UNAVAILABLE': return 'musicProviderUnavailable'
     case 'EXTERNAL_YT_DLP_MISSING': return 'musicProviderMissing'

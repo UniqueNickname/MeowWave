@@ -258,7 +258,7 @@ pub fn resolve(
                 .unwrap_or(SourceRule {
                     operation,
                     source: definition.id,
-                    enabled: definition.id != SourceId::Bandcamp,
+                    enabled: true,
                     // Equal unconfigured scores preserve each adapter's existing order.
                     priority: 100,
                 });
@@ -310,11 +310,11 @@ mod tests {
     }
 
     #[test]
-    fn bandcamp_starts_disabled_and_separates_playback_from_download() {
+    fn bandcamp_defaults_to_enabled_and_separates_playback_from_download() {
         let registry = definitions();
         let defaults = resolve(1, &[], &registry, |_, _| true);
-        assert!(!defaults.allows(Playback, SourceId::Bandcamp));
-        assert!(!defaults.allows(Download, SourceId::Bandcamp));
+        assert!(defaults.allows(Playback, SourceId::Bandcamp));
+        assert!(defaults.allows(Download, SourceId::Bandcamp));
         assert_eq!(
             validate_rules(&[rule(Download, SourceId::Bandcamp, true)], &registry),
             Ok(())
@@ -323,14 +323,14 @@ mod tests {
             validate_rules(&[rule(Metadata, SourceId::Bandcamp, true)], &registry),
             Err(InvalidRules::Unsupported)
         );
-        let enabled = resolve(
+        let playback_only = resolve(
             2,
-            &[rule(Playback, SourceId::Bandcamp, true)],
+            &[rule(Download, SourceId::Bandcamp, false)],
             &registry,
             |_, _| true,
         );
-        assert!(enabled.allows(Playback, SourceId::Bandcamp));
-        assert!(!enabled.allows(Download, SourceId::Bandcamp));
+        assert!(playback_only.allows(Playback, SourceId::Bandcamp));
+        assert!(!playback_only.allows(Download, SourceId::Bandcamp));
         assert!(crate::source_resolution::descriptor_provider("bandcamp", "artist/song").is_none());
     }
 

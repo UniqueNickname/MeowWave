@@ -34,10 +34,17 @@ fn bandcamp_download_is_independent_and_revocable() {
             .0,
         MusicSearchProvider::Bandcamp
     );
-    assert!(!active.playback.enabled(MusicProvider::Bandcamp));
-    assert!(!policy(&[]).download.enabled(MusicProvider::Bandcamp));
+    let defaults = policy(&[]);
+    assert!(defaults.playback.enabled(MusicProvider::Bandcamp));
+    assert!(defaults.download.enabled(MusicProvider::Bandcamp));
+    let revoked = policy(&[SourceRule {
+        enabled: false,
+        ..rules[0]
+    }]);
+    assert!(revoked.playback.enabled(MusicProvider::Bandcamp));
+    assert!(!revoked.download.enabled(MusicProvider::Bandcamp));
     assert_eq!(
-        plan.next_permitted_query(&policy(&[]).download, &mut tried)
+        plan.next_permitted_query(&revoked.download, &mut tried)
             .unwrap()
             .0,
         MusicSearchProvider::Soundcloud
@@ -59,4 +66,28 @@ fn stable_identity_survives_storage_without_credentials() {
         Some(origin)
     );
     assert!(descriptor_provider("bandcamp", "42:artist/song?sig=x").is_none());
+}
+
+#[test]
+fn only_bandcamp_locally_enabled_uses_server_defaults_for_sneaky_snitch() {
+    let device: DeviceSourcePolicies = serde_json::from_str(
+        r#"{"playback":{"youtube":{"enabled":false},"soundcloud":{"enabled":false},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":true}}}"#,
+    ).unwrap();
+    let effective = device.intersect(&resolve(1, &[], &definitions(), |_, _| true));
+    let plan = SearchPlan::new(
+        "Kevin MacLeod",
+        "Sneaky Snitch",
+        136000,
+        [],
+        None,
+        SearchPolicy::Playback,
+    )
+    .with_provider_policy(&effective.playback);
+    assert_eq!(
+        plan.queries(),
+        &[(
+            MusicSearchProvider::Bandcamp,
+            "Kevin MacLeod Sneaky Snitch".into()
+        )]
+    );
 }
