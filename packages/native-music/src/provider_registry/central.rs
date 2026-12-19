@@ -307,15 +307,20 @@ mod tests {
     }
 
     #[test]
-    fn unadmitted_bandcamp_audio_cannot_be_enabled_or_used_as_a_storage_descriptor() {
-        for operation in ["playback", "download"] {
-            let input = serde_json::json!({
-                "operation": operation, "source": "bandcamp", "enabled": true, "priority": 0,
-            });
-            assert!(serde_json::from_value::<SourceRule>(input).is_err());
+    fn unadmitted_audio_cannot_be_enabled_or_used_as_a_storage_descriptor() {
+        for provider in ["bandcamp", "netease"] {
+            for operation in ["playback", "download"] {
+                let input = serde_json::json!({
+                    "operation": operation, "source": provider, "enabled": true, "priority": 0,
+                });
+                assert!(
+                    serde_json::from_value::<SourceRule>(input).is_err(),
+                    "{provider} must not be admitted for {operation}",
+                );
+            }
+            assert!(crate::MusicProvider::from_name(provider).is_none());
+            assert!(crate::source_resolution::descriptor_provider(provider, "12345678").is_none());
         }
-        assert!(crate::MusicProvider::from_name("bandcamp").is_none());
-        assert!(crate::source_resolution::descriptor_provider("bandcamp", "12345678").is_none());
     }
 
     #[test]
