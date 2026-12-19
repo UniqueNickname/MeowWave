@@ -207,3 +207,48 @@ async fn admin_upload_requires_live_storage_and_reset_preserves_the_verified_byt
     .unwrap();
     assert_eq!(saved, 1);
 }
+
+#[tokio::test]
+async fn deezer_preview_exposes_only_the_exact_artists_artwork_to_admins() {
+    let directory = tempfile::tempdir().unwrap();
+    let (db, app) = setup(directory.path()).await;
+    let owner = owner_token(&app).await;
+    create_user(&app, &owner, "Preview listener").await;
+    let login = login(&app, "Preview listener", "a replacement synthetic password").await;
+    let listener = login["access_token"].as_str().unwrap();
+    let artist = Uuid::new_v4();
+    let other = Uuid::new_v4();
+    let exact_url = "https://cdn-images.dzcdn.net/images/artist/exact/500x500-000000-80-0-0.jpg";
+    for (id, external, artwork) in [
+        (artist, "123", exact_url),
+        (
+            other,
+            "456",
+            "https://example.invalid/images/artist/other.jpg",
+        ),
+    ] {
+        sqlx::query("INSERT INTO artists (id,name,sort_key,created_at) VALUES (?,'Same name','same name',1)")
+            .bind(id.to_string()).execute(&db).await.unwrap();
+        sqlx::query("INSERT INTO discovery_artist_identities (discovery_id,artist_id,artwork) VALUES (?,?,?)")
+            .bind(external).bind(id.to_string()).bind(artwork).execute(&db).await.unwrap();
+    }
+    let path = format!("/v1/admin/artwork/artist/{artist}");
+    let (status, data) = call_key(&app, Method::GET, &path, Some(&owner), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(data["options"][0]["choice"], "deezer_artist");
+    assert_eq!(data["options"][0]["preview_url"], exact_url);
+    let (_, data) = call_key(
+        &app,
+        Method::GET,
+        &format!("/v1/admin/artwork/artist/{other}"),
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(data["options"], json!([]));
+    for path in [path.clone(), format!("{path}/preview/deezer_artist")] {
+        let (status, _) = call_key(&app, Method::GET, &path, Some(listener), None, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+}

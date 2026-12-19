@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ArtworkAdminState, ArtworkEdit, ArtworkOption, CatalogArtworkTarget } from '../../../shared/platform'
-import { onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { changeArtwork, invalidateArtworkChoice, previewArtworkOption, readArtworkOptions, uploadArtwork } from '../../../shared/platform'
 import { UiAlbumCard, UiButton, UiFileUpload, UiModal, UiSkeleton, UiSwitch } from '../../../shared/ui'
@@ -16,6 +16,8 @@ const unavailable = ref(false)
 const issue = ref<'loadError' | 'saveError' | 'invalidFile' | 'conflict' | 'uploadError'>()
 const current = ref<ArtworkAdminState>()
 const previews = ref<Partial<Record<ArtworkOption, string | null>>>({})
+const availablePreviews = computed(() => current.value?.options.filter(option => previews.value[option.choice]) ?? [])
+const missingPreview = computed(() => current.value?.options.some(option => previews.value[option.choice] === null) ?? false)
 const picker = ref<HTMLInputElement>()
 let generation = 0
 onScopeDispose(() => { generation++ })
@@ -38,7 +40,7 @@ async function load() {
     unavailable.value = false
     for (const option of options.options) {
       if (stamp !== generation) return
-      const artwork = await previewArtworkOption(props.target, option.choice).catch(() => null)
+      const artwork = await previewArtworkOption(props.target, option)
       if (stamp !== generation) return
       previews.value = { ...previews.value, [option.choice]: artwork }
     }
@@ -142,21 +144,31 @@ function chooseFile(event: Event) {
         <p v-if="current.selected" role="status">
           {{ t('catalogArtworkAdmin.selected', { source: t(`catalogArtworkAdmin.sources.${current.selected}`) }) }}
         </p>
-        <div v-if="current.options.length" :class="$style.options">
+        <div v-if="availablePreviews.length" :class="$style.options">
           <UiAlbumCard
-            v-for="option in current.options" :key="option.choice"
+            v-for="option in availablePreviews" :key="option.choice"
             :title="t(`catalogArtworkAdmin.sources.${option.choice}`)"
-            :subtitle="t('catalogArtworkAdmin.thumbnail', { size: option.max_pixels })"
+            :subtitle="t('catalogArtworkAdmin.preview')"
             :artwork="previews[option.choice] ?? null" :pressed="current.selected === option.choice"
-            :disabled="busy || issue === 'conflict' || !previews[option.choice]"
+            :disabled="busy || issue === 'conflict'"
             @open="edit({ operation: 'select', choice: option.choice })"
           />
         </div>
-        <UiSkeleton v-else-if="loading" shape="square" />
+        <div v-else-if="loading" :class="$style.options">
+          <UiSkeleton shape="square" />
+        </div>
+        <div v-if="missingPreview && !loading" :class="$style.controls">
+          <p role="status">
+            {{ t('catalogArtworkAdmin.previewUnavailable') }}
+          </p>
+          <UiButton variant="ghost" :disabled="busy" @click="load">
+            {{ t('authRetry') }}
+          </UiButton>
+        </div>
         <input ref="picker" type="file" accept="image/png,image/jpeg,image/webp" hidden :disabled="busy || issue === 'conflict'" @change="chooseFile">
         <UiFileUpload
-          :title="t('catalogArtworkAdmin.upload')" :hint="t('catalogArtworkAdmin.storageHint')"
-          formats="PNG · JPEG · WebP" compact :disabled="busy || issue === 'conflict'"
+          :title="t('catalogArtworkAdmin.upload')" :hint="t('catalogArtworkAdmin.uploadHint')"
+          formats="PNG · JPEG · WebP" :disabled="busy || issue === 'conflict'"
           @pick="picker?.click()" @files="take"
         />
         <div :class="$style.controls">

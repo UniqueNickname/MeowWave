@@ -4679,6 +4679,10 @@
               choice: {$ref: "#/components/schemas/CatalogArtworkOption"}
               variant: {type: string, enum: [thumbnail]}
               max_pixels: {type: integer, minimum: 1}
+              preview_url:
+                type: string
+                format: uri
+                description: Exact linked Deezer artwork URL, when present; used by the client artwork cache.
     CatalogArtworkEdit:
       type: object
       additionalProperties: false

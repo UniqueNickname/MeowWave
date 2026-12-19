@@ -2835,6 +2835,11 @@ export interface components {
                 /** @enum {string} */
                 variant: "thumbnail";
                 max_pixels: number;
+                /**
+                 * Format: uri
+                 * @description Exact linked Deezer artwork URL, when present; used by the client artwork cache.
+                 */
+                preview_url?: string;
             }[];
         };
         CatalogArtworkEdit: {

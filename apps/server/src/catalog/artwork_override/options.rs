@@ -20,6 +20,9 @@ pub(crate) struct OptionView {
     pub(crate) choice: Choice,
     pub(crate) variant: &'static str,
     pub(crate) max_pixels: u16,
+    // Already validated against the exact Deezer artist or release link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) preview_url: Option<String>,
 }
 
 impl From<Candidate> for Selection {
@@ -90,6 +93,7 @@ pub(crate) async fn available(
                 choice: s.choice,
                 variant: "thumbnail",
                 max_pixels: 256,
+                preview_url: s.remote_url.clone(),
             };
             (view, s)
         })

@@ -15,10 +15,11 @@ for (const { role, theme, width } of [
       let selected: string | null = null
       let locked = false
       let revision = 0
-      const options = [{ choice: 'deezer_artist', variant: 'thumbnail', max_pixels: 256 }]
+      const previewUrl = 'https://cdn-images.dzcdn.net/images/artist/exact-artist/500x500-000000-80-0-0.jpg'
+      const options = [{ choice: 'deezer_artist', variant: 'thumbnail', max_pixels: 256, preview_url: previewUrl }]
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        async invoke(name: string, args?: { change?: { edit: { operation: string; locked?: boolean } } }) {
+        async invoke(name: string, args?: { url?: string; localOnly?: boolean; change?: { edit: { operation: string; locked?: boolean } } }) {
           if (name === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
           if (name === 'auth_connect' || name === 'auth_profile') return { id: 'fixture-user', username: 'Listener', role, status: 'active', version: 1 }
           if (name === 'followed_artists') return [artist]
@@ -27,7 +28,11 @@ for (const { role, theme, width } of [
           if (name === 'playlist_page' || name === 'catalog_page' || name === 'recommendations' || name === 'recommendation_cached') return { items: [], next_cursor: null }
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (name === 'catalog_artwork_override') return { artwork: selected ? cover : null, locked }
-          if (name === 'catalog_artwork_admin_preview') return cover
+          if (name === 'catalog_artwork_admin_preview') {
+            if (theme === 'dark') throw new Error('Server preview unavailable')
+            return cover
+          }
+          if (name === 'discovery_artwork' && args?.url === previewUrl && !args.localOnly) return cover
           if (name === 'catalog_artwork_admin_read') return { selected, locked, revision, options }
           if (name === 'catalog_artwork_admin_write') {
             const edit = args?.change?.edit
@@ -68,13 +73,20 @@ for (const { role, theme, width } of [
     await page.screenshot({ path: info.outputPath('catalog-artwork-menu.png') })
     await edit.click()
     const dialog = page.getByRole('dialog', { name: 'Artwork', exact: true })
-    await expect(dialog.getByRole('button', { name: /Deezer · artist/ })).toBeEnabled()
+    const preview = dialog.getByRole('button', { name: /Deezer · artist/ })
+    await expect(preview).toBeEnabled()
+    await expect.poll(() => preview.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+    const upload = dialog.getByRole('button', { name: /Upload an image/ })
+    await expect(upload.locator('svg')).toBeVisible()
     await dialog.getByRole('button', { name: /Deezer · artist/ }).click()
     await expect(dialog.getByText('Selected: Deezer · artist')).toBeVisible()
     const lock = dialog.getByRole('switch', { name: 'Lock automatic replacement' })
     await lock.click()
     await expect(lock).toHaveAttribute('aria-checked', 'true')
-    await dialog.locator('input[type=file]').setInputFiles({
+    const chooserPromise = page.waitForEvent('filechooser')
+    await upload.click()
+    const chooser = await chooserPromise
+    await chooser.setFiles({
       name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqlsAAAAASUVORK5CYII=', 'base64',
       ),

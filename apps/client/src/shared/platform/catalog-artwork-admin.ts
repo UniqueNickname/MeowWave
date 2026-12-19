@@ -1,5 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core'
 import { reactive } from 'vue'
+import { readDiscoveryArtwork } from './discovery'
 import { invoke } from './invoke'
 
 export interface CatalogArtworkTarget {
@@ -8,11 +9,18 @@ export interface CatalogArtworkTarget {
 }
 
 export type ArtworkOption = 'caa_edition' | 'caa_group' | 'deezer_edition' | 'deezer_artist'
+export interface ArtworkPreviewOption {
+  choice: ArtworkOption
+  variant: 'thumbnail'
+  max_pixels: number
+  preview_url?: string
+}
+
 export interface ArtworkAdminState {
   revision: number
   locked: boolean
   selected: ArtworkOption | 'upload' | null
-  options: { choice: ArtworkOption; variant: 'thumbnail'; max_pixels: number }[]
+  options: ArtworkPreviewOption[]
 }
 export type ArtworkEdit = { operation: 'select'; choice: ArtworkOption }
   | { operation: 'set_lock'; locked: boolean }
@@ -47,8 +55,28 @@ export function readArtworkOptions(target: CatalogArtworkTarget): Promise<Artwor
   return invoke('catalog_artwork_admin_read', { target })
 }
 
-export function previewArtworkOption(target: CatalogArtworkTarget, choice: ArtworkOption): Promise<string | null> {
-  return invoke('catalog_artwork_admin_preview', { target, choice })
+async function decodedArtwork(url: string | null) {
+  if (!url) return null
+  const image = new Image()
+  image.src = url
+  try {
+    await image.decode()
+    return url
+  }
+  catch {
+    return null
+  }
+}
+
+export async function previewArtworkOption(target: CatalogArtworkTarget, option: ArtworkPreviewOption): Promise<string | null> {
+  const deezerUrl = option.choice === 'deezer_artist' || option.choice === 'deezer_edition' ? option.preview_url : undefined
+  const cached = deezerUrl ? await readDiscoveryArtwork(deezerUrl, true).catch(() => null) : null
+  if (cached && await decodedArtwork(cached)) return cached
+
+  const preview = await invoke<string | null>('catalog_artwork_admin_preview', { target, choice: option.choice }).catch(() => null)
+  if (preview && await decodedArtwork(preview)) return preview
+
+  return deezerUrl ? decodedArtwork(await readDiscoveryArtwork(deezerUrl).catch(() => null)) : null
 }
 
 export function changeArtwork(target: CatalogArtworkTarget, revision: number, edit: ArtworkEdit, requestId: string): Promise<ArtworkAdminState> {
