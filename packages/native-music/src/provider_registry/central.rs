@@ -19,6 +19,7 @@ pub enum SourceId {
     HitmosFm,
     VkMusic,
     Bandcamp,
+    Netease,
 }
 
 impl From<crate::MusicProvider> for SourceId {
@@ -28,6 +29,7 @@ impl From<crate::MusicProvider> for SourceId {
             crate::MusicProvider::Soundcloud => Self::Soundcloud,
             crate::MusicProvider::HitmosFm => Self::HitmosFm,
             crate::MusicProvider::Bandcamp => Self::Bandcamp,
+            crate::MusicProvider::Netease => Self::Netease,
         }
     }
 }
@@ -116,6 +118,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             ProviderId::HitmosFm => SourceId::HitmosFm,
             ProviderId::VkMusic => SourceId::VkMusic,
             ProviderId::Bandcamp => SourceId::Bandcamp,
+            ProviderId::Netease => SourceId::Netease,
         };
         let mut admissions = Vec::new();
         for (platform, surface) in [
@@ -335,18 +338,27 @@ mod tests {
     }
 
     #[test]
-    fn netease_audio_cannot_be_enabled_or_used_as_a_storage_descriptor() {
-        for operation in ["playback", "download"] {
-            let input = serde_json::json!({
-                "operation": operation, "source": "netease", "enabled": true, "priority": 0,
-            });
-            assert!(
-                serde_json::from_value::<SourceRule>(input).is_err(),
-                "NetEase must not be admitted for {operation}",
-            );
-        }
-        assert!(crate::MusicProvider::from_name("netease").is_none());
-        assert!(crate::source_resolution::descriptor_provider("netease", "12345678").is_none());
+    fn netease_defaults_to_enabled_for_both_independent_audio_operations() {
+        let registry = definitions();
+        let default = resolve(1, &[], &registry, |_, _| true);
+        assert!(default.allows(Playback, SourceId::Netease));
+        assert!(default.allows(Download, SourceId::Netease));
+        let changed = resolve(
+            2,
+            &[rule(Download, SourceId::Netease, false)],
+            &registry,
+            |_, _| true,
+        );
+        assert!(changed.allows(Playback, SourceId::Netease));
+        assert!(!changed.allows(Download, SourceId::Netease));
+        assert_eq!(
+            validate_rules(&[rule(Metadata, SourceId::Netease, true)], &registry),
+            Err(InvalidRules::Unsupported)
+        );
+        assert_eq!(
+            crate::source_resolution::descriptor_provider("netease", "12345678"),
+            Some(crate::MusicProvider::Netease)
+        );
     }
 
     #[test]

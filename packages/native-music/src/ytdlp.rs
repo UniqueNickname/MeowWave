@@ -17,6 +17,7 @@ mod albums;
 mod manual;
 mod metadata;
 mod metadata_cache;
+pub(super) mod netease;
 mod stderr;
 pub(super) use manual::probe_youtube_duration;
 #[cfg(test)]
@@ -142,6 +143,7 @@ fn search_target(
     match provider {
         MusicSearchProvider::HitmosFm
         | MusicSearchProvider::Bandcamp
+        | MusicSearchProvider::Netease
         | MusicSearchProvider::YoutubeMusicAlbum => Err(MusicError::ProviderUnavailable),
         MusicSearchProvider::Youtube => Ok(format!("ytsearch{limit}:{query}")),
         MusicSearchProvider::Soundcloud => Ok(format!("scsearch{RESULT_LIMIT}:{query}")),
@@ -252,7 +254,7 @@ fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static s
         return Err(MusicError::InvalidQuery);
     }
     Ok(match provider {
-        MusicProvider::HitmosFm | MusicProvider::Bandcamp => {
+        MusicProvider::HitmosFm | MusicProvider::Bandcamp | MusicProvider::Netease => {
             return Err(MusicError::ProviderUnavailable);
         }
         MusicProvider::Youtube => (

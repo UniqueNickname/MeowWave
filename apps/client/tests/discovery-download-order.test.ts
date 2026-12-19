@@ -64,26 +64,26 @@ it('tries the saved first download source instead of the playback order or a low
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['youtube_music'])
 })
 
-it('dispatches Bandcamp from effective download policy without a settings registry and falls back on a paid track', async () => {
+it.each([['bandcamp', '42:artist/song'], ['netease', '3402808010']])('dispatches %s from download policy and falls back on a restricted track', async (provider, id) => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
-  const bandcamp = { provider: 'bandcamp', external_id: '42:artist/song', title: track.title, artists: [artist.name], channel: null, duration_ms: 180000 }
+  const candidate = { provider, external_id: id, title: track.title, artists: [artist.name], channel: null, duration_ms: 180000 }
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'catalog_discovery') return catalog
     if (command === 'discovery_artwork') return thumbnail
     if (command === 'music_source_settings') return { policy: {
-      playback: { bandcamp: { enabled: false, priority: null } },
-      download: { bandcamp: { enabled: true, priority: 0 }, soundcloud: { enabled: true, priority: 1 } },
+      playback: { [provider]: { enabled: false, priority: null } },
+      download: { [provider]: { enabled: true, priority: 0 }, soundcloud: { enabled: true, priority: 1 } },
     } }
     if (command === 'discovery_source_hint') return null
-    if (command === 'search_music') return (args as { provider: string }).provider === 'bandcamp'
-      ? [bandcamp] : [{ ...bandcamp, provider: 'soundcloud', external_id: '123' }]
+    if (command === 'search_music') return (args as { provider: string }).provider === provider
+      ? [candidate] : [{ ...candidate, provider: 'soundcloud', external_id: '123' }]
     if (command === 'match_discovery_candidates') return (args as { tracks: unknown[] }).tracks
-    if (command === 'check_music_source') return (args as { provider: string }).provider !== 'bandcamp'
+    if (command === 'check_music_source') return (args as { provider: string }).provider !== provider
     return fallback(command, args)
   })
   await search()
   mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Download Example Song"]')!.click()
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({ provider: 'soundcloud' })))
-  expect(invoke).toHaveBeenCalledWith('check_music_source', expect.objectContaining({ provider: 'bandcamp', operation: 'download' }))
-  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['bandcamp', 'soundcloud'])
+  expect(invoke).toHaveBeenCalledWith('check_music_source', expect.objectContaining({ provider, operation: 'download' }))
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual([provider, 'soundcloud'])
 })

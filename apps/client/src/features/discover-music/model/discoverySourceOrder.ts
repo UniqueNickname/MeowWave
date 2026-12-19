@@ -10,9 +10,9 @@ const defaults = [...new Set(automaticProviders.map(sourceOf))]
 export async function readDiscoverySourceOrder(action: SourceAction, sources = nativePlaybackSources) {
   const snapshot = await sources.readMusicSources(action).catch(() => undefined)
   const choices = snapshot?.invalid_policy ? undefined : snapshot?.policy?.[action]
-  const bandcamp = choices?.bandcamp !== undefined
-  const surfaces = bandcamp ? [...automaticProviders, 'bandcamp' as const] : automaticProviders
-  const candidates = bandcamp ? [...defaults, 'bandcamp' as const] : defaults
+  const extra = (['bandcamp', 'netease'] as const).filter(provider => choices?.[provider] !== undefined)
+  const surfaces = [...automaticProviders, ...extra]
+  const candidates = [...defaults, ...extra]
   const reason = (provider: MusicProvider) => {
     if (!choices) return 'local_unavailable' as const
     return snapshot?.skipped?.[provider] ?? (choices[provider]?.enabled === false ? 'local_disabled' as const : undefined)

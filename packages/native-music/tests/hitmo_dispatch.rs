@@ -50,6 +50,7 @@ fn automatic_download_dispatches_hitmo_independently_of_youtube() {
         ))
     );
     assert_eq!(next().unwrap().0, MusicSearchProvider::Bandcamp);
+    assert_eq!(next().unwrap().0, MusicSearchProvider::Netease);
     assert_eq!(next(), None);
     let preferred = device.intersect(&policy(&[SourceRule {
         operation: SourceOperation::Download,
@@ -95,7 +96,11 @@ fn disabled_or_missing_download_rule_never_borrows_playback_permission() {
         .collect::<BTreeSet<_>>();
     assert_eq!(
         allowed,
-        BTreeSet::from([MusicProvider::Youtube, MusicProvider::Bandcamp])
+        BTreeSet::from([
+            MusicProvider::Youtube,
+            MusicProvider::Bandcamp,
+            MusicProvider::Netease
+        ])
     );
     for operation in [SearchPolicy::Playback, SearchPolicy::Prefetch] {
         assert!(plan(operation)
