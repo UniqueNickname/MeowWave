@@ -67,12 +67,62 @@ pub(in crate::library) async fn delete(
     operation_id: Uuid,
     base_version: i64,
 ) -> Result<(), AuthError> {
+    delete_checked(
+        state,
+        session,
+        playlist_id,
+        operation_id,
+        base_version,
+        false,
+    )
+    .await
+}
+
+// Only the authenticated playlist reader can provide this confirmation.
+// Recheck the local projection under the same lock as the outbox insertion.
+pub(in crate::library::playlists) async fn delete_confirmed(
+    state: &AuthClient,
+    session: &Session,
+    playlist_id: Uuid,
+    operation_id: Uuid,
+    base_version: i64,
+) -> Result<(), AuthError> {
+    delete_checked(
+        state,
+        session,
+        playlist_id,
+        operation_id,
+        base_version,
+        true,
+    )
+    .await
+}
+
+async fn delete_checked(
+    state: &AuthClient,
+    session: &Session,
+    playlist_id: Uuid,
+    operation_id: Uuid,
+    base_version: i64,
+    online_confirmed: bool,
+) -> Result<(), AuthError> {
     if base_version < 1 {
         return Err(AuthError::ValidationFailed);
     }
     let id = playlist_id.to_string();
     let operation = operation_id.to_string();
-    let mut database = cache::open(state, session).await?;
+    let mut database = match cache::open(state, session).await {
+        // The live playlist may have been saved before the first library sync.
+        Err(AuthError::ServerUnreachable) if online_confirmed && session.can_read_offline() => {
+            open_database(&profile_path(
+                &state.data_root,
+                &session.origin,
+                session.user.id,
+            ))
+            .await?
+        }
+        result => result?,
+    };
     let mut transaction = database
         .begin_with("BEGIN IMMEDIATE")
         .await
@@ -89,13 +139,17 @@ pub(in crate::library) async fn delete(
         }
         return Ok(());
     }
-    let playlist = cache::projected_playlist(&mut transaction, &id).await?;
-    if playlist.revision != base_version || playlist.creation_status.is_some() {
-        return Err(AuthError::SyncConflict);
+    match cache::projected_playlist(&mut transaction, &id).await {
+        Ok(playlist) if playlist.revision == base_version && playlist.creation_status.is_none() => {
+        }
+        Ok(_) => return Err(AuthError::SyncConflict),
+        Err(AuthError::PlaylistNotFound) if online_confirmed => {}
+        Err(error) => return Err(error),
     }
     let blocked: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM outbox WHERE entity_id = ? AND state = 'conflict'
-                       AND kind IN ('playlist_edit', 'playlist_item', 'playlist_delete'))",
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE entity_id = ?
+                       AND (kind = 'playlist_delete'
+                       OR (state = 'conflict' AND kind IN ('playlist_edit', 'playlist_item'))))",
     )
     .bind(&id)
     .fetch_one(&mut *transaction)

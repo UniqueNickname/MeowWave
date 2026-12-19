@@ -2624,6 +2624,7 @@ dependencies = [
  "icu_properties",
  "image",
  "jiff 0.2.46",
+ "libc",
  "meowwave-native-music",
  "reqwest",
  "rpassword",

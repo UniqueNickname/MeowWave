@@ -102,20 +102,28 @@ async fn matching_ids(
                 JOIN recommendation_credits c ON c.artist_id = t.artist_id AND c.role = 'credited'
          ), recording_tagged AS (
             SELECT t.recording_id FROM json_each(?2) j JOIN recording_tags t ON t.tag = j.value
-         )
-         SELECT r.id FROM recordings r
+         ), eligible AS (
+         SELECT r.id, r.added_at, coalesce((
+             SELECT c.artist_id FROM recommendation_credits c
+             WHERE c.recording_id=r.id AND c.role='credited'
+             ORDER BY c.position,c.artist_id LIMIT 1
+         ), r.id) AS lead_artist FROM recordings r
          WHERE r.merged_to IS NULL
            AND (?1 = '[]' OR r.id IN (SELECT recording_id FROM tagged))
            AND (?2 = '[]' OR r.id IN (SELECT recording_id FROM recording_tagged))
            AND ((?3 IS NULL AND ?4 IS NULL) OR EXISTS (
              SELECT 1 FROM release_tracks t JOIN releases rel ON rel.id = t.release_id
              JOIN release_groups g ON g.id = rel.group_id
-             WHERE t.recording_id = r.id AND g.date_precision = 'day'
+             WHERE t.recording_id = r.id AND g.date_precision IN ('day','month','year')
+               AND g.first_date IS NOT NULL
              GROUP BY t.recording_id
              HAVING (?3 IS NULL OR CAST(substr(min(g.first_date),1,4) AS INTEGER) >= ?3)
                 AND (?4 IS NULL OR CAST(substr(min(g.first_date),1,4) AS INTEGER) <= ?4)
            ))
-         ORDER BY r.added_at DESC, r.id LIMIT ?5",
+         )
+         SELECT id FROM eligible
+         ORDER BY row_number() OVER (PARTITION BY lead_artist ORDER BY added_at DESC,id),
+                  added_at DESC,id LIMIT ?5",
     )
     .bind(tags)
     .bind(recording_tags)

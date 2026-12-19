@@ -141,6 +141,9 @@ function duration(milliseconds: number) {
     <template v-if="$slots.actions" #actions>
       <slot name="actions" />
     </template>
+    <template v-if="$slots.menu" #menu>
+      <slot name="menu" />
+    </template>
     <template v-if="$slots.feedback" #feedback>
       <slot name="feedback" />
     </template>

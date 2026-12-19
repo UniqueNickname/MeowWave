@@ -77,7 +77,12 @@ pub(in crate::audio) async fn open_catalog_source(
         }
         // Storage is authoritative when its copy is available. Reuse the last
         // successful external descriptor only if shared playback cannot open.
-        let policy = crate::music::provider_policy::load(&scope).await.playback;
+        let policy = crate::music::provider_policy::effective(
+            auth,
+            &scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+        )
+        .await;
         if let Some(resolved) = verified_sources::read(&scope, recording)
             .await
             .filter(|source| policy.enabled(source.source.provider))

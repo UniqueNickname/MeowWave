@@ -46,7 +46,12 @@ pub(in crate::audio) async fn prefetch_catalog_source(
             return Ok(current());
         }
     }
-    let policy = crate::music::provider_policy::load(&scope).await.playback;
+    let policy = crate::music::provider_policy::effective(
+        auth,
+        &scope,
+        meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+    )
+    .await;
     if storage::has_available(auth, recording).await
         || verified_sources::read(&scope, recording)
             .await

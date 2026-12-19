@@ -165,6 +165,17 @@ impl<'a> Calibration<'a> {
         )
     }
 
+    pub(super) fn has_samples(&self) -> bool {
+        !self.by_space.is_empty()
+    }
+
+    pub(crate) fn cluster_support(&self, candidate: &Candidate) -> Option<f64> {
+        match self.evidence(candidate) {
+            Evidence::Supported(value) => Some(0.55 + 0.45 * value),
+            _ => None,
+        }
+    }
+
     pub(super) fn signal(&self, candidate: &Candidate) -> Option<f64> {
         match self.evidence(candidate) {
             Evidence::Missing => None,
