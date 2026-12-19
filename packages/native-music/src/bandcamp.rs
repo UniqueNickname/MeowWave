@@ -44,7 +44,20 @@ async fn sleep_for_turn(current: &impl Fn() -> bool) -> Result<(), MusicError> {
     current().then_some(()).ok_or(MusicError::ProviderFailed)
 }
 
+// One reqwest client per native operation shares its connection pool across
+// autocomplete, candidate pages, and media. Keep it on the same Tokio runtime.
+fn client() -> Result<Client, MusicError> {
+    Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(5))
+        .user_agent("MeowWave/0.1")
+        .build()
+        .map_err(|_| MusicError::ProviderFailed)
+}
+
 async fn request(
+    client: &Client,
     url: Url,
     body: Option<serde_json::Value>,
     media: bool,
@@ -58,19 +71,24 @@ async fn request(
         return Err(MusicError::ProviderUnavailable);
     }
     sleep_for_turn(current).await?;
-    let client = Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(if media { 35 } else { 10 }))
-        .user_agent("MeowWave/0.1")
-        .build()
-        .map_err(|_| MusicError::ProviderFailed)?;
     let request = match body {
         Some(data) => client.post(url).json(&data),
         None => client.get(url),
     };
-    let response = request.send().await.map_err(|e| {
+    let request = request.timeout(Duration::from_secs(if media { 35 } else { 10 }));
+    let canceled = async {
+        while current() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let response = tokio::select! {
+        biased;
+        _ = canceled => return Err(MusicError::ProviderFailed),
+        response = request.send() => response,
+    }.map_err(|e| {
+        crate::search_trace::event("bandcamp_transport_error", || {
+            serde_json::json!({"connect": e.is_connect(), "timeout": e.is_timeout(), "media": media})
+        });
         if e.is_timeout() {
             MusicError::ProviderTimeout
         } else {
@@ -148,12 +166,13 @@ async fn bounded(
 }
 
 async fn resolve(
+    client: &Client,
     key: &str,
     id: Option<u64>,
     current: &impl Fn() -> bool,
 ) -> Result<parse::Playable, MusicError> {
     let url = parse::page_url(key).ok_or(MusicError::InvalidQuery)?;
-    let response = request(url, None, false, current).await?;
+    let response = request(client, url, None, false, current).await?;
     let html = bounded(response, PAGE_LIMIT, current).await?;
     parse::detail(
         key,
@@ -171,15 +190,19 @@ pub(super) fn search(
         return Err(MusicError::InvalidQuery);
     }
     run(async {
+        let client = client()?;
         if let Ok(url) = Url::parse(query) {
             let route = parse::canonical_key(&url).ok_or(MusicError::InvalidQuery)?;
-            return Ok(vec![resolve(&route, None, &current).await?.track]);
+            return Ok(vec![resolve(&client, &route, None, &current).await?.track]);
         }
         if let Some((id, route)) = parse::descriptor(query) {
-            return Ok(vec![resolve(route, Some(id), &current).await?.track]);
+            return Ok(vec![
+                resolve(&client, route, Some(id), &current).await?.track,
+            ]);
         }
         let body = serde_json::json!({"search_text":query,"search_filter":"t","full_page":false,"fan_id":null});
         let response = request(
+            &client,
             Url::parse(HOME).map_err(|_| MusicError::ProviderFailed)?,
             Some(body),
             false,
@@ -190,7 +213,7 @@ pub(super) fn search(
         let mut results = Vec::new();
         let mut failure = None;
         for (key, id) in choices.into_iter().take(5) {
-            match resolve(&key, Some(id), &current).await {
+            match resolve(&client, &key, Some(id), &current).await {
                 Ok(playable) => results.push(playable.track),
                 Err(MusicError::DiscoveryBusy) => {
                     failure = Some(MusicError::DiscoveryBusy);
@@ -211,7 +234,12 @@ pub(super) fn search(
 
 pub(super) fn probe(id: &str) -> Result<(), MusicError> {
     let (number, route) = parse::descriptor(id).ok_or(MusicError::InvalidQuery)?;
-    run(async { resolve(route, Some(number), &|| true).await.map(|_| ()) })
+    run(async {
+        let client = client()?;
+        resolve(&client, route, Some(number), &|| true)
+            .await
+            .map(|_| ())
+    })
 }
 
 pub(super) fn prepare(
@@ -219,12 +247,13 @@ pub(super) fn prepare(
     progress: impl Fn(u64) -> bool,
 ) -> Result<PreparedAudio, MusicError> {
     run(async {
+        let client = client()?;
         let current = || progress(0);
         let (number, route) = parse::descriptor(id).ok_or(MusicError::InvalidQuery)?;
-        let resolved = resolve(route, Some(number), &current).await?;
+        let resolved = resolve(&client, route, Some(number), &current).await?;
         let expected_duration_ms = resolved.track.duration_ms;
         let stream = resolved.stream;
-        let mut response = request(stream, None, true, &current).await?;
+        let mut response = request(&client, stream, None, true, &current).await?;
         let mime = response
             .headers()
             .get(header::CONTENT_TYPE)
@@ -273,4 +302,28 @@ pub(super) fn prepare(
             expected_duration_ms,
         })
     })
+}
+
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+
+    #[test]
+    fn canceled_operations_and_unapproved_hosts_do_not_dispatch() {
+        let result = run(async {
+            let client = client()?;
+            let url = Url::parse(HOME).unwrap();
+            assert!(matches!(
+                request(&client, url, None, false, &|| false).await,
+                Err(MusicError::ProviderFailed)
+            ));
+            let unapproved = Url::parse("https://not-bandcamp.example/track/a").unwrap();
+            assert!(matches!(
+                request(&client, unapproved, None, false, &|| true).await,
+                Err(MusicError::ProviderUnavailable)
+            ));
+            Ok(())
+        });
+        assert!(result.is_ok());
+    }
 }

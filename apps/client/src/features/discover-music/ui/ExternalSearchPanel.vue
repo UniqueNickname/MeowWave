@@ -10,9 +10,9 @@ import { PlaybackLikeButton, TrackMenuButton, trackMenuTarget } from '../../../e
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { discoveryErrorMessage } from '../model/discoveryErrors'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { discoveryProviders } from '../model/resolveDiscoveryTrack'
-import { discoveryErrorMessage } from '../model/discoveryErrors'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 
 const props = defineProps<{ query: string; revision: number; audioBusy: boolean; activeTrackKey?: string; playing?: boolean; downloadItems?: DownloadItem[]; queuedDownloads?: QueuedDownload[]; downloadBusy?: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
