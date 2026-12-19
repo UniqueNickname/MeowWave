@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod artwork_upload;
 pub mod audio_provenance;
+mod bandcamp;
 #[cfg(feature = "catalog-snapshot")]
 pub mod catalog_snapshot;
 mod hitmos;
@@ -22,6 +23,7 @@ pub enum MusicProvider {
     Youtube,
     Soundcloud,
     HitmosFm,
+    Bandcamp,
 }
 
 /// Discovery surfaces are separate from the stable audio-source namespace.
@@ -33,12 +35,14 @@ pub enum MusicSearchProvider {
     YoutubeMusicAlbum,
     Soundcloud,
     HitmosFm,
+    Bandcamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum MusicError {
     ProviderUnavailable,
+    YtDlpMissing,
     ProviderAuthenticationRequired,
     ProviderTimeout,
     ProviderFailed,
@@ -62,6 +66,7 @@ pub struct ExternalTrack {
 pub struct PreparedAudio {
     pub path: std::path::PathBuf,
     pub directory: tempfile::TempDir,
+    pub expected_duration_ms: Option<u64>,
 }
 
 impl MusicSearchProvider {
@@ -93,6 +98,7 @@ impl MusicSearchProvider {
             return Err(MusicError::ProviderFailed);
         }
         let result = match self {
+            Self::Bandcamp => bandcamp::search(query, current),
             Self::HitmosFm => hitmos::search(self.source(), query, current),
             _ => ytdlp::search(self, query, titles, current),
         };
@@ -112,6 +118,7 @@ impl MusicSearchProvider {
             Self::Youtube | Self::YoutubeMusic | Self::YoutubeMusicAlbum => MusicProvider::Youtube,
             Self::Soundcloud => MusicProvider::Soundcloud,
             Self::HitmosFm => MusicProvider::HitmosFm,
+            Self::Bandcamp => MusicProvider::Bandcamp,
         }
     }
 }
@@ -127,6 +134,7 @@ impl MusicProvider {
             Self::Youtube => "youtube",
             Self::Soundcloud => "soundcloud",
             Self::HitmosFm => "hitmos_fm",
+            Self::Bandcamp => "bandcamp",
         }
     }
 
@@ -135,6 +143,7 @@ impl MusicProvider {
             "youtube" => Some(Self::Youtube),
             "soundcloud" => Some(Self::Soundcloud),
             "hitmos_fm" => Some(Self::HitmosFm),
+            "bandcamp" => Some(Self::Bandcamp),
             _ => None,
         }
     }
@@ -147,6 +156,7 @@ impl MusicProvider {
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
             }
+            Self::Bandcamp => bandcamp::valid_id(id),
             Self::Soundcloud | Self::HitmosFm => {
                 (1..=20).contains(&id.len())
                     && !id.starts_with('0')
@@ -157,6 +167,7 @@ impl MusicProvider {
 
     pub fn probe(self, external_id: &str) -> Result<(), MusicError> {
         let result = match self {
+            Self::Bandcamp => bandcamp::probe(external_id),
             Self::HitmosFm => hitmos::probe(self, external_id),
             _ => ytdlp::probe(self, external_id),
         };
@@ -182,6 +193,7 @@ impl MusicProvider {
         }
         match self {
             Self::HitmosFm => hitmos::prepare(self, external_id, title_hint, None, progress),
+            Self::Bandcamp => bandcamp::prepare(external_id, progress),
             _ => ytdlp::prepare(self, external_id, None, progress),
         }
     }
@@ -198,6 +210,7 @@ impl MusicProvider {
             || serde_json::json!({"provider": self, "external_id": search_trace::source_id(self, external_id)}),
         );
         let result = match self {
+            Self::Bandcamp => Err(MusicError::ProviderUnavailable),
             Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, Some(directory), progress)
             }

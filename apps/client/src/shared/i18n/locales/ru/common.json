@@ -520,7 +520,8 @@
   "discoveryPartial": "Часть каталожных результатов недоступна.",
   "discoverySearchFiles": "Найти аудиофайлы",
   "musicPartialSearch": "Некоторые источники недоступны: {providers}. Показаны остальные результаты.",
-  "musicProviderMissing": "yt-dlp не найден. Установите его и перезапустите MeowWave.",
+  "musicProviderUnavailable": "Источник аудио недоступен.",
+  "musicProviderMissing": "yt-dlp не найден. Проверьте, доступен ли установленный файл MeowWave.",
   "musicProviderTimeout": "Источник не ответил вовремя. Повторите поиск.",
   "musicProviderBusy": "Предыдущий запрос ещё выполняется. Повторите поиск.",
   "musicSearchFailed": "Не удалось получить результаты поиска музыки.",
@@ -1170,6 +1171,7 @@
       "youtube": "YouTube",
       "soundcloud": "SoundCloud",
       "hitmos_fm": "Hitmos FM",
+      "bandcamp": "Bandcamp",
       "vk_music": "VK Music"
     },
     "platforms": {
@@ -1214,6 +1216,7 @@
       "network_error": "Не удалось подключиться"
     },
     "errors": {
+      "YT_DLP_MISSING": "yt-dlp не найден",
       "PROVIDER_UNAVAILABLE": "Источник недоступен",
       "PROVIDER_AUTHENTICATION_REQUIRED": "Источник требует входа",
       "PROVIDER_TIMEOUT": "Истекло время ожидания",

@@ -76,13 +76,22 @@ pub(super) async fn acquire(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Download,
-    )
-    .with_provider_policy(&policy);
+    );
     let titles = plan.titles();
+    let mut attempted = std::collections::HashSet::new();
     let mut observed = ObservedCandidates::default();
     let mut authentication_required =
         last_error == AudioError::ExternalProviderAuthenticationRequired;
-    for (provider, query) in plan.queries().iter().cloned() {
+    loop {
+        let policy = crate::music::provider_policy::effective(
+            auth,
+            &job.scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Download,
+        )
+        .await;
+        let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            break;
+        };
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
         }
@@ -118,6 +127,10 @@ pub(super) async fn acquire(
             Ok(results) => results,
             Err(MusicError::ProviderAuthenticationRequired) => {
                 authentication_required = true;
+                continue;
+            }
+            Err(MusicError::YtDlpMissing) => {
+                last_error = AudioError::ExternalYtDlpMissing;
                 continue;
             }
             Err(_) => continue,
@@ -222,6 +235,7 @@ fn retry_source(error: AudioError) -> bool {
         AudioError::ExternalSourceMissing
             | AudioError::ExternalAudioUnavailable
             | AudioError::ExternalProviderUnavailable
+            | AudioError::ExternalYtDlpMissing
             | AudioError::ExternalProviderAuthenticationRequired
             | AudioError::DownloadIdentityMismatch
             | AudioError::DownloadSourceReviewRequired
@@ -355,6 +369,7 @@ pub(super) async fn download(
                         AudioError::ExternalProviderAuthenticationRequired
                     }
                     MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                    MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
                     _ => AudioError::ExternalAudioUnavailable,
                 };
                 continue;

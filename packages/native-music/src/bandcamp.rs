@@ -1,0 +1,276 @@
+//! Bandcamp playback only: resolve a fresh public stream, never a managed download.
+mod parse;
+
+use crate::provider_registry::{diagnostics, DomainRole, ProviderId};
+use crate::{ExternalTrack, MusicError, PreparedAudio};
+use reqwest::{header, Client, Response, StatusCode, Url};
+use std::{
+    future::Future,
+    io::Write,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+const HOME: &str = "https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic";
+const PAGE_LIMIT: usize = 3 * 1024 * 1024;
+const MEDIA_LIMIT: usize = 64 * 1024 * 1024;
+static NEXT: Mutex<Option<Instant>> = Mutex::new(None);
+
+pub(super) fn valid_id(id: &str) -> bool {
+    parse::descriptor(id).is_some()
+}
+
+fn run<T>(work: impl Future<Output = Result<T, MusicError>>) -> Result<T, MusicError> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| MusicError::ProviderUnavailable)?
+        .block_on(work)
+}
+
+async fn sleep_for_turn(current: &impl Fn() -> bool) -> Result<(), MusicError> {
+    let delay = {
+        let mut next = NEXT.lock().map_err(|_| MusicError::ProviderFailed)?;
+        let now = Instant::now();
+        let start = next.unwrap_or(now).max(now);
+        let delay = start - now;
+        if delay > Duration::from_secs(8) {
+            return Err(MusicError::DiscoveryBusy);
+        }
+        *next = Some(start + Duration::from_millis(750));
+        delay
+    };
+    tokio::time::sleep(delay).await;
+    current().then_some(()).ok_or(MusicError::ProviderFailed)
+}
+
+async fn request(
+    url: Url,
+    body: Option<serde_json::Value>,
+    media: bool,
+    current: &impl Fn() -> bool,
+) -> Result<Response, MusicError> {
+    if !(if media {
+        parse::media_url(&url)
+    } else {
+        url.as_str() == HOME || parse::canonical_key(&url).is_some()
+    }) {
+        return Err(MusicError::ProviderUnavailable);
+    }
+    sleep_for_turn(current).await?;
+    let client = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(if media { 35 } else { 10 }))
+        .user_agent("MeowWave/0.1")
+        .build()
+        .map_err(|_| MusicError::ProviderFailed)?;
+    let request = match body {
+        Some(data) => client.post(url).json(&data),
+        None => client.get(url),
+    };
+    let response = request.send().await.map_err(|e| {
+        if e.is_timeout() {
+            MusicError::ProviderTimeout
+        } else {
+            MusicError::ProviderFailed
+        }
+    })?;
+    if let Some(host) = response.url().host_str() {
+        diagnostics::record(
+            ProviderId::Bandcamp,
+            if media {
+                DomainRole::Media
+            } else {
+                DomainRole::Search
+            },
+            host,
+        );
+    }
+    if response.status() != StatusCode::OK {
+        search_trace_status(response.status(), media);
+    }
+    match response.status() {
+        StatusCode::OK if current() => Ok(response),
+        StatusCode::TOO_MANY_REQUESTS => {
+            let seconds = response
+                .headers()
+                .get(header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(30)
+                .clamp(15, 300);
+            if let Ok(mut next) = NEXT.lock() {
+                *next = Some(Instant::now() + Duration::from_secs(seconds));
+            }
+            Err(MusicError::DiscoveryBusy)
+        }
+        StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND => {
+            Err(MusicError::ProviderUnavailable)
+        }
+        _ => Err(MusicError::ProviderFailed),
+    }
+}
+
+fn search_trace_status(status: StatusCode, media: bool) {
+    crate::search_trace::event(
+        "bandcamp_http_error",
+        || serde_json::json!({"status":status.as_u16(), "operation": if media { "media" } else { "public_page" }}),
+    );
+}
+
+async fn bounded(
+    mut response: Response,
+    limit: usize,
+    current: &impl Fn() -> bool,
+) -> Result<Vec<u8>, MusicError> {
+    if response.content_length().is_some_and(|n| n > limit as u64) {
+        return Err(MusicError::ProviderFailed);
+    }
+    let mut bytes = Vec::new();
+    while current() {
+        match response.chunk().await.map_err(|e| {
+            if e.is_timeout() {
+                MusicError::ProviderTimeout
+            } else {
+                MusicError::ProviderFailed
+            }
+        })? {
+            None => return Ok(bytes),
+            Some(chunk) if chunk.len() <= limit.saturating_sub(bytes.len()) => {
+                bytes.extend_from_slice(&chunk)
+            }
+            _ => return Err(MusicError::ProviderFailed),
+        }
+    }
+    Err(MusicError::ProviderFailed)
+}
+
+async fn resolve(
+    key: &str,
+    id: Option<u64>,
+    current: &impl Fn() -> bool,
+) -> Result<parse::Playable, MusicError> {
+    let url = parse::page_url(key).ok_or(MusicError::InvalidQuery)?;
+    let response = request(url, None, false, current).await?;
+    let html = bounded(response, PAGE_LIMIT, current).await?;
+    parse::detail(
+        key,
+        id,
+        std::str::from_utf8(&html).map_err(|_| MusicError::ProviderFailed)?,
+    )
+}
+
+pub(super) fn search(
+    query: &str,
+    current: impl Fn() -> bool,
+) -> Result<Vec<ExternalTrack>, MusicError> {
+    let query = query.trim();
+    if query.is_empty() || query.chars().count() > 200 || query.chars().any(char::is_control) {
+        return Err(MusicError::InvalidQuery);
+    }
+    run(async {
+        if let Ok(url) = Url::parse(query) {
+            let route = parse::canonical_key(&url).ok_or(MusicError::InvalidQuery)?;
+            return Ok(vec![resolve(&route, None, &current).await?.track]);
+        }
+        if let Some((id, route)) = parse::descriptor(query) {
+            return Ok(vec![resolve(route, Some(id), &current).await?.track]);
+        }
+        let body = serde_json::json!({"search_text":query,"search_filter":"t","full_page":false,"fan_id":null});
+        let response = request(
+            Url::parse(HOME).map_err(|_| MusicError::ProviderFailed)?,
+            Some(body),
+            false,
+            &current,
+        )
+        .await?;
+        let choices = parse::candidates(&bounded(response, PAGE_LIMIT, &current).await?)?;
+        let mut results = Vec::new();
+        let mut failure = None;
+        for (key, id) in choices.into_iter().take(5) {
+            match resolve(&key, Some(id), &current).await {
+                Ok(playable) => results.push(playable.track),
+                Err(MusicError::DiscoveryBusy) => {
+                    failure = Some(MusicError::DiscoveryBusy);
+                    break;
+                }
+                Err(MusicError::ProviderUnavailable) => (),
+                Err(e) => failure = Some(e),
+            }
+        }
+        if results.is_empty() {
+            if let Some(error) = failure {
+                return Err(error);
+            }
+        }
+        Ok(results)
+    })
+}
+
+pub(super) fn probe(id: &str) -> Result<(), MusicError> {
+    let (number, route) = parse::descriptor(id).ok_or(MusicError::InvalidQuery)?;
+    run(async { resolve(route, Some(number), &|| true).await.map(|_| ()) })
+}
+
+pub(super) fn prepare(
+    id: &str,
+    progress: impl Fn(u64) -> bool,
+) -> Result<PreparedAudio, MusicError> {
+    run(async {
+        let current = || progress(0);
+        let (number, route) = parse::descriptor(id).ok_or(MusicError::InvalidQuery)?;
+        let resolved = resolve(route, Some(number), &current).await?;
+        let expected_duration_ms = resolved.track.duration_ms;
+        let stream = resolved.stream;
+        let mut response = request(stream, None, true, &current).await?;
+        let mime = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|x| x.to_str().ok())
+            .and_then(|x| x.split(';').next());
+        if !matches!(
+            mime,
+            Some("audio/mpeg" | "audio/mp3" | "application/octet-stream")
+        ) || response
+            .content_length()
+            .is_some_and(|len| len > MEDIA_LIMIT as u64)
+        {
+            return Err(MusicError::ProviderUnavailable);
+        }
+        let directory = tempfile::tempdir().map_err(|_| MusicError::ProviderFailed)?;
+        let path = directory.path().join("playback.mp3");
+        let mut file = std::fs::File::create(&path).map_err(|_| MusicError::ProviderFailed)?;
+        let mut size = 0usize;
+        let mut signature = Vec::with_capacity(3);
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| MusicError::ProviderFailed)?
+        {
+            size = size
+                .checked_add(chunk.len())
+                .filter(|size| *size <= MEDIA_LIMIT)
+                .ok_or(MusicError::ProviderFailed)?;
+            if !progress(size as u64) {
+                return Err(MusicError::ProviderFailed);
+            }
+            signature.extend_from_slice(&chunk[..chunk.len().min(3 - signature.len())]);
+            file.write_all(&chunk)
+                .map_err(|_| MusicError::ProviderFailed)?;
+        }
+        if signature.len() < 3
+            || !(signature.starts_with(b"ID3")
+                || signature[0] == 0xff && signature[1] & 0xe0 == 0xe0)
+        {
+            return Err(MusicError::ProviderUnavailable);
+        }
+        drop(file);
+        Ok(PreparedAudio {
+            path,
+            directory,
+            expected_duration_ms,
+        })
+    })
+}

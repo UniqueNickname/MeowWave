@@ -47,20 +47,22 @@ pub(super) async fn open_discovered(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Playback,
-    )
-    .with_provider_policy(
-        &crate::music::provider_policy::effective(
-            auth,
-            &target.scope,
-            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
-        )
-        .await,
     );
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();
     let mut previews = Vec::new();
     let epoch = service.playback_generation();
-    for (provider, query) in plan.queries().iter().cloned() {
+    let mut attempted = HashSet::new();
+    loop {
+        let policy = crate::music::provider_policy::effective(
+            auth,
+            &target.scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+        )
+        .await;
+        let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            break;
+        };
         if *epoch.borrow() != generation {
             return Ok(None);
         }
@@ -80,9 +82,13 @@ pub(super) async fn open_discovered(
         {
             Ok(results) => results,
             Err(error) => {
-                if error == crate::music::MusicError::ProviderAuthenticationRequired {
-                    last_error = AudioError::ExternalProviderAuthenticationRequired;
-                }
+                last_error = match error {
+                    crate::music::MusicError::ProviderAuthenticationRequired => {
+                        AudioError::ExternalProviderAuthenticationRequired
+                    }
+                    crate::music::MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
+                    _ => last_error,
+                };
                 eprintln!("meowwave: playback: provider {provider:?} search failed: {error:?}");
                 continue;
             }
@@ -164,6 +170,7 @@ pub(super) async fn open_discovered(
                 Err(
                     error @ (AudioError::ExternalAudioUnavailable
                     | AudioError::ExternalProviderUnavailable
+                    | AudioError::ExternalYtDlpMissing
                     | AudioError::ExternalProviderAuthenticationRequired
                     | AudioError::AudioFormatUnsupported
                     | AudioError::AudioPlaybackFailed),
@@ -233,6 +240,7 @@ pub(super) async fn open_discovered(
             Err(
                 error @ (AudioError::ExternalAudioUnavailable
                 | AudioError::ExternalProviderUnavailable
+                | AudioError::ExternalYtDlpMissing
                 | AudioError::ExternalProviderAuthenticationRequired
                 | AudioError::AudioFormatUnsupported
                 | AudioError::AudioPlaybackFailed),

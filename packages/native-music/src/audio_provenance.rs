@@ -80,6 +80,7 @@ impl AudioOrigin {
             ProviderId::Youtube => MusicProvider::Youtube.valid_id(&self.external_key),
             ProviderId::Soundcloud => MusicProvider::Soundcloud.valid_id(&self.external_key),
             ProviderId::HitmosFm => MusicProvider::HitmosFm.valid_id(&self.external_key),
+            ProviderId::Bandcamp => false,
             ProviderId::VkMusic => {
                 valid_vk_key(&self.external_key) && self.method == Method::ManualSelection
             }
@@ -124,7 +125,7 @@ fn public_url(provider: ProviderId, key: &str) -> Option<String> {
     match provider {
         ProviderId::Youtube => Some(format!("https://www.youtube.com/watch?v={key}")),
         ProviderId::Soundcloud => Some(format!("https://api.soundcloud.com/tracks/{key}")),
-        ProviderId::HitmosFm | ProviderId::VkMusic => None,
+        ProviderId::HitmosFm | ProviderId::VkMusic | ProviderId::Bandcamp => None,
     }
 }
 

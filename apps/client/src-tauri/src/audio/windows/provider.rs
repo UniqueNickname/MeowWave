@@ -18,6 +18,9 @@ pub(super) async fn remember_playable(
         eprintln!("meowwave: could not remember playable source: {error:?}");
         return;
     }
+    if resolved.source.provider == crate::music::MusicProvider::Bandcamp {
+        return;
+    }
     if let Some(app) = app.cloned() {
         tauri::async_runtime::spawn(async move {
             let auth = app.state::<AuthClient>();
@@ -65,7 +68,9 @@ pub(in crate::audio) async fn open_external(
             .as_ref()
             .ok()
             .and_then(Option::as_ref)
-            .filter(|snapshot| snapshot.error.is_none())
+            .filter(|snapshot| {
+                snapshot.error.is_none() && provider != crate::music::MusicProvider::Bandcamp
+            })
         {
             let _ = crate::library::catalog::observations::enqueue(
                 auth,
@@ -113,36 +118,44 @@ pub(super) async fn open_provider_audio(
     {
         return Err(AudioError::AudioProfileUnavailable);
     }
-    let observation = recording.is_none().then(|| SourceRef {
-        provider: source.provider,
-        external_key: source.external_key.clone(),
-        title: title.clone(),
-    });
+    let observation = (recording.is_none()
+        && source.provider != crate::music::MusicProvider::Bandcamp)
+        .then(|| SourceRef {
+            provider: source.provider,
+            external_key: source.external_key.clone(),
+            title: title.clone(),
+        });
     let title_hint = title.clone();
     let provider = source.provider;
+    if !crate::music::provider_policy::effective(
+        auth,
+        &scope,
+        meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+    )
+    .await
+    .enabled(provider)
+    {
+        return Err(AudioError::ExternalProviderUnavailable);
+    }
     let cached = service.recent_audio.lock().await.get(&scope, &source);
     let audio = if let Some(audio) = cached {
         eprintln!("meowwave: playback {provider:?}: reusing temporary audio");
         audio
     } else {
-        if !crate::music::provider_policy::effective(
-            auth,
-            &scope,
-            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
-        )
-        .await
-        .enabled(provider)
-        {
-            return Err(AudioError::ExternalProviderUnavailable);
-        }
         eprintln!("meowwave: playback {provider:?}: preparing audio");
         let input = source.clone();
         let prepared = tauri::async_runtime::spawn_blocking(move || {
-            input
-                .provider
-                .prepare_playback(&input.external_key, &title_hint, |_| {
-                    *current.borrow() == generation
-                })
+            let audio =
+                input
+                    .provider
+                    .prepare_playback(&input.external_key, &title_hint, |_| {
+                        *current.borrow() == generation
+                    })?;
+            if let Some(expected) = audio.expected_duration_ms {
+                crate::downloads::inspect(&audio.path, expected)
+                    .map_err(|_| MusicError::ProviderUnavailable)?;
+            }
+            Ok::<_, MusicError>(audio)
         })
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?
@@ -150,6 +163,7 @@ pub(super) async fn open_provider_audio(
             eprintln!("meowwave: playback {provider:?}: {error:?}");
             match error {
                 MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
                 MusicError::ProviderAuthenticationRequired => {
                     AudioError::ExternalProviderAuthenticationRequired
                 }
@@ -307,6 +321,7 @@ pub(super) async fn open_preview(
     .map_err(|_| AudioError::ExternalAudioUnavailable)?
     .map_err(|error| match error {
         crate::music::MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+        crate::music::MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
         crate::music::MusicError::ProviderAuthenticationRequired => {
             AudioError::ExternalProviderAuthenticationRequired
         }

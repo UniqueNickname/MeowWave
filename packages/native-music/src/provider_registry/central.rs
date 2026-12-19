@@ -18,6 +18,7 @@ pub enum SourceId {
     Soundcloud,
     HitmosFm,
     VkMusic,
+    Bandcamp,
 }
 
 impl From<crate::MusicProvider> for SourceId {
@@ -26,6 +27,7 @@ impl From<crate::MusicProvider> for SourceId {
             crate::MusicProvider::Youtube => Self::Youtube,
             crate::MusicProvider::Soundcloud => Self::Soundcloud,
             crate::MusicProvider::HitmosFm => Self::HitmosFm,
+            crate::MusicProvider::Bandcamp => Self::Bandcamp,
         }
     }
 }
@@ -113,6 +115,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             ProviderId::Soundcloud => SourceId::Soundcloud,
             ProviderId::HitmosFm => SourceId::HitmosFm,
             ProviderId::VkMusic => SourceId::VkMusic,
+            ProviderId::Bandcamp => SourceId::Bandcamp,
         };
         let mut admissions = Vec::new();
         for (platform, surface) in [
@@ -255,7 +258,7 @@ pub fn resolve(
                 .unwrap_or(SourceRule {
                     operation,
                     source: definition.id,
-                    enabled: true,
+                    enabled: definition.id != SourceId::Bandcamp,
                     // Equal unconfigured scores preserve each adapter's existing order.
                     priority: 100,
                 });
@@ -304,6 +307,26 @@ mod tests {
             ),
             Err(InvalidRules::InvalidPriority)
         );
+    }
+
+    #[test]
+    fn bandcamp_starts_disabled_and_can_only_enable_playback() {
+        let registry = definitions();
+        let defaults = resolve(1, &[], &registry, |_, _| true);
+        assert!(!defaults.allows(Playback, SourceId::Bandcamp));
+        assert_eq!(
+            validate_rules(&[rule(Download, SourceId::Bandcamp, true)], &registry),
+            Err(InvalidRules::Unsupported)
+        );
+        let enabled = resolve(
+            2,
+            &[rule(Playback, SourceId::Bandcamp, true)],
+            &registry,
+            |_, _| true,
+        );
+        assert!(enabled.allows(Playback, SourceId::Bandcamp));
+        assert!(!enabled.allows(Download, SourceId::Bandcamp));
+        assert!(crate::source_resolution::descriptor_provider("bandcamp", "artist/song").is_none());
     }
 
     #[test]

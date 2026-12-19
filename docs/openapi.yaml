@@ -4786,7 +4786,7 @@
       enum: [metadata, artwork, playback, download, lyrics]
     CentralSourceId:
       type: string
-      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music]
+      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music, bandcamp]
     CentralSourceRule:
       type: object
       additionalProperties: false
