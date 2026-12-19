@@ -16,7 +16,7 @@ export interface RecommendationPage<Item> {
   cached?: boolean
 }
 
-export function readRecommendationCollections(kind: 'daily_mix' | 'weekly_releases' | 'thematic', cacheOnly = false): Promise<RecommendationPage<RecommendationCollection>> {
+export function readRecommendationCollections(kind: RecommendationCollection['kind'], cacheOnly = false): Promise<RecommendationPage<RecommendationCollection>> {
   return invoke(cacheOnly ? 'recommendation_cached' : 'recommendations', { action: { operation: 'collections', kind } })
 }
 
@@ -47,6 +47,10 @@ export function startRecommendationRadio(seedKind: RecommendationSeed, seedId: s
   return invoke('recommendations', {
     action: { operation: 'start', seed_kind: seedKind, seed_id: seedId, operation_id: operationId, ...(refresh ? { refresh_radio: true } : {}) },
   })
+}
+
+export function startRecommendationWave(operationId: string): Promise<RecommendationStream> {
+  return invoke('recommendations', { action: { operation: 'start_wave', operation_id: operationId } })
 }
 
 export function nextRecommendationRadio(streamId: string, revision: number, operationId: string): Promise<RecommendationStream> {

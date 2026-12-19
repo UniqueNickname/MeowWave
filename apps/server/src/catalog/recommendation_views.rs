@@ -27,7 +27,7 @@ pub(crate) async fn recommendation_tracks(
            WHERE r.merged_to IS NOT NULL) ",
     );
     query
-        .push(track_select!("chain.requested, "))
+        .push(super::track_query::SELECT_REQUESTED_TRACK)
         .push(" JOIN chain ON chain.current = r.id WHERE r.merged_to IS NULL");
     query
         .build_query_as::<RequestedTrack>()
