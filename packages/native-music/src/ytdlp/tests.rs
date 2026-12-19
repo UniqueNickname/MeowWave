@@ -123,3 +123,17 @@ fn malformed_provider_response_is_not_an_empty_success() {
         Err(MusicError::ProviderFailed)
     ));
 }
+
+#[test]
+fn only_an_actual_missing_extractor_is_reported_as_missing() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut command = Command::new(folder.path().join("missing-yt-dlp"));
+    assert_eq!(
+        run(&mut command, Duration::from_secs(1), || true),
+        Err(MusicError::YtDlpMissing),
+    );
+    assert_eq!(
+        audio_target(MusicProvider::Bandcamp, "42:artist/song"),
+        Err(MusicError::ProviderUnavailable),
+    );
+}

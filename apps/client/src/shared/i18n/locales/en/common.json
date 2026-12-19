@@ -520,7 +520,8 @@
   "discoveryPartial": "Some catalog results are unavailable.",
   "discoverySearchFiles": "Search audio files",
   "musicPartialSearch": "Some sources were unavailable: {providers}. Showing the other results.",
-  "musicProviderMissing": "yt-dlp was not found. Install it and restart MeowWave.",
+  "musicProviderUnavailable": "The audio source is unavailable.",
+  "musicProviderMissing": "yt-dlp was not found. Check that MeowWave can access the installed executable.",
   "musicProviderTimeout": "The source timed out. Try again.",
   "musicProviderBusy": "A previous request is still running. Try again.",
   "musicSearchFailed": "Could not retrieve music results.",
@@ -1215,6 +1216,7 @@
       "network_error": "Could not connect"
     },
     "errors": {
+      "YT_DLP_MISSING": "yt-dlp not found",
       "PROVIDER_UNAVAILABLE": "Source unavailable",
       "PROVIDER_AUTHENTICATION_REQUIRED": "Source requires sign-in",
       "PROVIDER_TIMEOUT": "Source timed out",

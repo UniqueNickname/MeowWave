@@ -18,6 +18,7 @@ pub(crate) use windows::AudioService;
 pub(crate) enum AudioError {
     AudioUnavailable,
     ExternalProviderUnavailable,
+    ExternalYtDlpMissing,
     ExternalProviderAuthenticationRequired,
     ExternalAudioUnavailable,
     ExternalSourceMissing,

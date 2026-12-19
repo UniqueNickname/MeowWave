@@ -42,6 +42,7 @@ pub enum MusicSearchProvider {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum MusicError {
     ProviderUnavailable,
+    YtDlpMissing,
     ProviderAuthenticationRequired,
     ProviderTimeout,
     ProviderFailed,

@@ -88,6 +88,9 @@ async fn request(
             host,
         );
     }
+    if response.status() != StatusCode::OK {
+        search_trace_status(response.status(), media);
+    }
     match response.status() {
         StatusCode::OK if current() => Ok(response),
         StatusCode::TOO_MANY_REQUESTS => {
@@ -108,6 +111,13 @@ async fn request(
         }
         _ => Err(MusicError::ProviderFailed),
     }
+}
+
+fn search_trace_status(status: StatusCode, media: bool) {
+    crate::search_trace::event(
+        "bandcamp_http_error",
+        || serde_json::json!({"status":status.as_u16(), "operation": if media { "media" } else { "public_page" }}),
+    );
 }
 
 async fn bounded(

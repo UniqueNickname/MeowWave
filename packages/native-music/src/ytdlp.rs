@@ -74,7 +74,7 @@ fn run(
                 || serde_json::json!({"io_error": format!("{:?}", error.kind())}),
             );
             if error.kind() == std::io::ErrorKind::NotFound {
-                MusicError::ProviderUnavailable
+                MusicError::YtDlpMissing
             } else {
                 MusicError::ProviderFailed
             }

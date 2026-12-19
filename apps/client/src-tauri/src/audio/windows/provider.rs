@@ -163,6 +163,7 @@ pub(super) async fn open_provider_audio(
             eprintln!("meowwave: playback {provider:?}: {error:?}");
             match error {
                 MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
                 MusicError::ProviderAuthenticationRequired => {
                     AudioError::ExternalProviderAuthenticationRequired
                 }
@@ -320,6 +321,7 @@ pub(super) async fn open_preview(
     .map_err(|_| AudioError::ExternalAudioUnavailable)?
     .map_err(|error| match error {
         crate::music::MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+        crate::music::MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
         crate::music::MusicError::ProviderAuthenticationRequired => {
             AudioError::ExternalProviderAuthenticationRequired
         }
