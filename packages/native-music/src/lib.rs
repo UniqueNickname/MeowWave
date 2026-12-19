@@ -6,6 +6,7 @@ pub mod audio_provenance;
 mod bandcamp;
 #[cfg(feature = "catalog-snapshot")]
 pub mod catalog_snapshot;
+pub mod discovery_id;
 mod hitmos;
 pub mod lyrics;
 pub mod matching;

@@ -132,7 +132,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
                 }
             }
         }
-        if id == SourceId::Youtube {
+        if matches!(id, SourceId::Youtube | SourceId::Bandcamp) {
             admissions.push(Admission {
                 operation: Metadata,
                 surface: Server,
@@ -320,9 +320,19 @@ mod tests {
             Ok(())
         );
         assert_eq!(
-            validate_rules(&[rule(Metadata, SourceId::Bandcamp, true)], &registry),
+            validate_rules(&[rule(Artwork, SourceId::Bandcamp, true)], &registry),
             Err(InvalidRules::Unsupported)
         );
+        assert!(defaults.allows(Metadata, SourceId::Bandcamp));
+        let audio_only = resolve(
+            2,
+            &[rule(Metadata, SourceId::Bandcamp, false)],
+            &registry,
+            |_, _| true,
+        );
+        assert!(!audio_only.allows(Metadata, SourceId::Bandcamp));
+        assert!(audio_only.allows(Playback, SourceId::Bandcamp));
+        assert!(audio_only.allows(Download, SourceId::Bandcamp));
         let playback_only = resolve(
             2,
             &[rule(Download, SourceId::Bandcamp, false)],
