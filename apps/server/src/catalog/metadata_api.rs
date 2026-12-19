@@ -1,3 +1,4 @@
+mod discovery;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
@@ -194,29 +195,7 @@ pub(super) async fn discover(
         );
         return Err(error);
     }
-    let provider = catalog.discovery.as_ref().ok_or_else(|| {
-        eprintln!("Metadata discovery: scope={scope:?} stage=provider_disabled");
-        AuthFailure::Unavailable
-    })?;
-    let result = if matches!(query.scope, Scope::RecordingAliases) {
-        query.validate().map_err(failure)?;
-        let id = query.id.as_deref().ok_or(AuthFailure::Validation)?;
-        let track = aliases::resolve(&catalog.database, provider, catalog.metadata.as_ref(), id)
-            .await
-            .map_err(failure)?;
-        DiscoveryResult {
-            tracks: vec![track],
-            ..Default::default()
-        }
-    } else {
-        provider.discover(query).await.map_err(|error| {
-            eprintln!(
-                "Metadata discovery: scope={scope:?} stage=provider error={error} elapsed_ms={}",
-                started.elapsed().as_millis()
-            );
-            failure(error)
-        })?
-    };
+    let result = discovery::resolve(&catalog, query).await.map_err(failure)?;
     if crate::metadata::debug_enabled() {
         eprintln!(
             "Metadata discovery: scope={scope:?} stage=complete elapsed_ms={} partial={}",

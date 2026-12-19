@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 pub mod aliases;
 mod backoff;
+pub(crate) mod bandcamp;
 pub(crate) mod candidate;
 mod query;
 use query::{discovery_query, phrase, recording_query};

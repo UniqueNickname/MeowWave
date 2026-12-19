@@ -90,7 +90,7 @@ pub(super) fn candidates(body: &[u8]) -> Result<Vec<Hint>, MusicError> {
         .collect())
 }
 
-pub(super) fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
+pub fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
     let start = html.find(name)? + name.len();
     let value = html[start..].trim_start();
     let quote = value.chars().next()?;
@@ -98,7 +98,7 @@ pub(super) fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
     value[1..].split_once(quote).map(|(value, _)| value)
 }
 
-pub(super) fn entities(mut input: &str) -> String {
+pub fn entities(mut input: &str) -> String {
     let mut result = String::with_capacity(input.len());
     while let Some(i) = input.find('&') {
         result.push_str(&input[..i]);

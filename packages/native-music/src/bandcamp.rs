@@ -2,6 +2,7 @@
 mod download;
 mod parse;
 mod search;
+pub use parse::{attribute, entities};
 
 use crate::provider_registry::{diagnostics, DomainRole, ProviderId};
 use crate::{ExternalTrack, MusicError, PreparedAudio};

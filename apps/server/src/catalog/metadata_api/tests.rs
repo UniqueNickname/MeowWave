@@ -71,6 +71,7 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
     let catalog = Arc::new(Catalog {
         database,
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
+        bandcamp: None,
         embedding_attempts: Default::default(),
         embedding_claim_attempts: Default::default(),
         metadata_import_attempts: Default::default(),
