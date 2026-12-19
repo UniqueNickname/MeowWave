@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ContextItem, TrackMenuTarget } from '../../../entities/playback-queue'
+import type { ContextItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem, Playlist } from '../../../shared/platform'
 import type { RadioView } from '../model/useRadioPlayback'
@@ -19,7 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{ home: []; start: []; retry: []; play: [item: ContextItem]; replay: [shuffled: boolean, offline: boolean]; saved: [playlist: Playlist] }>()
 defineSlots<{
   'collection-download': (props: { id: string; title: string; tracks: CatalogTrack[]; count: number; offline: boolean }) => unknown
-  'track-actions': (props: { track: CatalogTrack; target: TrackMenuTarget; state: { downloaded: boolean; pending: boolean; disabled: boolean } }) => unknown
+  'track-download': (props: { track: CatalogTrack; state: { downloaded: boolean; pending: boolean; disabled: boolean } }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const snapshot = computed(() => props.station?.snapshot)
@@ -112,15 +112,15 @@ function download(item: ContextItem) {
       <p v-else-if="recordings.length > 0 && recordings.length < snapshot.target" :class="$style.empty">
         {{ t('radioSnapshotPartial', { count: recordings.length, total: snapshot.target }) }}
       </p>
-      <UiTrackList v-if="snapshot.rows.length" hide-header actions-width="8rem">
+      <UiTrackList v-if="snapshot.rows.length" hide-header>
         <li v-for="(item, position) in snapshot.rows" :key="item.id">
           <RadioTrackRow
             :item="item" :position="position + 1" :download="download(item)" :local-artwork-only="offline"
             :active="station?.current?.id === item.id" :playing="playing && !waiting"
             :disabled="unavailable(item) || waiting" @play="playFixed"
           >
-            <template v-if="$slots['track-actions']" #track-actions="{ track, target }">
-              <slot v-if="track.kind === 'catalog'" name="track-actions" :track="track.recording" :target="target" :state="trackState(track.recording)" />
+            <template v-if="$slots['track-download']" #track-download="{ track }">
+              <slot v-if="track.kind === 'catalog'" name="track-download" :track="track.recording" :state="trackState(track.recording)" />
             </template>
           </RadioTrackRow>
         </li>

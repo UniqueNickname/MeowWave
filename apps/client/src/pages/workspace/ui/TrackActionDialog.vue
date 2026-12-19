@@ -2,7 +2,7 @@
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
-import { Ban, ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Radio, UserRound, X } from '@lucide/vue'
+import { Ban, ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Radio, Trash2, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
@@ -223,6 +223,9 @@ onUnmounted(() => {
         </button>
         <button v-if="track && playlists.length && (track.kind === 'external' && !resolved || catalogPlaylistAvailable)" type="button" role="menuitem" :aria-label="t('playlistAddTrack', { title: target.title })" :disabled="busy" @click="addToPlaylist">
           <ListPlus :size="20" aria-hidden="true" /> {{ t('trackAddPlaylist') }}
+        </button>
+        <button v-if="target.playlistRemove" type="button" role="menuitem" :disabled="busy || target.playlistRemove.disabled()" @click="target.playlistRemove.run(); close()">
+          <Trash2 :size="20" aria-hidden="true" /> {{ t('playlistRemoveTrack') }}
         </button>
         <button v-if="!localOnly && track && canManualDownload?.(track)" type="button" role="menuitem" :disabled="busy" @click="$emit('manualDownload', track)">
           <Link2 :size="20" aria-hidden="true" /> {{ t('downloadManualSource') }}
