@@ -94,6 +94,7 @@ fn main() {
             "match_discovery_candidates",
             "remember_discovery_source",
             "download_start",
+            "request_storage_downloads",
             "download_import_file",
             "download_review_candidates",
             "download_review_open",

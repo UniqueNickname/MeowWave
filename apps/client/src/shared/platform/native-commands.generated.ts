@@ -93,6 +93,7 @@ export type NativeCommand =
   | 'report_music_resolution'
   | 'request_external_action'
   | 'request_external_playlist'
+  | 'request_storage_downloads'
   | 'resolve_like'
   | 'resolve_local_recording'
   | 'resolve_playlist_creation'

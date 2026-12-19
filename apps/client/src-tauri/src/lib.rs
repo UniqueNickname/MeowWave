@@ -193,6 +193,7 @@ pub fn run() {
             music::source_hints::match_discovery_candidates,
             music::source_hints::remember_discovery_source,
             downloads::download_start,
+            downloads::storage_request::request_storage_downloads,
             downloads::local_file::download_import_file,
             downloads::local_file::review::download_review_candidates,
             downloads::local_file::review::download_review_open,
