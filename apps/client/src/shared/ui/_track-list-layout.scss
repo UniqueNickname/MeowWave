@@ -1,0 +1,23 @@
+@mixin menu-size {
+  --track-list-menu-size: var(--control-size-compact);
+
+  @media (pointer: coarse) {
+    --track-list-menu-size: var(--control-size);
+  }
+}
+
+@mixin columns($album: minmax(0, 1fr), $added: null) {
+  grid-template-columns: 2rem minmax(0, 2fr) $album $added var(--track-list-actions, 6rem) 3.5rem var(--track-list-menu-size);
+}
+
+@mixin narrow-columns {
+  grid-template-columns: 2rem minmax(0, 1fr) var(--track-list-actions, 6rem) 3rem var(--track-list-menu-size);
+}
+
+@mixin stacked-columns {
+  grid-template-columns: 2rem minmax(0, 1fr) 3rem var(--track-list-menu-size);
+}
+
+@mixin compact-columns {
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+}

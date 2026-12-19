@@ -1,0 +1,124 @@
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{
+    extract::{rejection::JsonRejection, ConnectInfo, State},
+    http::{HeaderMap, StatusCode},
+    response::Response,
+    Json,
+};
+use meowwave_native_music::provider_registry::central::{definitions, validate_rules, SourceRule};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use super::AdminState;
+use crate::{
+    auth::{idempotency_key, local_peer, now_ms, require_admin, AuthFailure},
+    operations::{audit, digest_of, replay_guard, respond, save_receipt},
+    source_policy::{load, snapshot},
+};
+
+const SCOPE: &str = "source_policy";
+const GLOBAL: &str = "global";
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Change {
+    version: i64,
+    rules: Vec<SourceRule>,
+}
+
+pub(super) async fn get(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AdminState>>,
+    headers: HeaderMap,
+) -> Result<Response, AuthFailure> {
+    local_peer(peer)?;
+    let mut tx = state.database.begin().await?;
+    require_admin(&mut *tx, &headers).await?;
+    let (version, rules) = load(&mut tx).await?;
+    tx.commit().await?;
+    let registry = definitions();
+    let effective = snapshot(version, &rules, &registry, None);
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({
+            "version": version, "rules": rules, "registry": registry, "effective": effective.rules,
+        })),
+    ))
+}
+
+pub(super) async fn put(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AdminState>>,
+    headers: HeaderMap,
+    input: Result<Json<Change>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(peer)?;
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let (actor, device) = require_admin(&mut *tx, &headers).await?;
+    let request = idempotency_key(&headers)
+        .ok_or(AuthFailure::Validation)?
+        .to_string();
+    let Json(mut change) = input.map_err(|_| AuthFailure::Validation)?;
+    if change.version <= 0 {
+        return Err(AuthFailure::Validation);
+    }
+    validate_rules(&change.rules, &definitions()).map_err(|_| AuthFailure::Validation)?;
+    change.rules.sort_by_key(|r| (r.operation, r.source));
+    let body = serde_json::to_value(&change).map_err(|_| AuthFailure::Unavailable)?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    if let Some((status, value)) = replay_guard(
+        &state.receipt_cipher,
+        &mut tx,
+        &actor,
+        &device,
+        &request,
+        SCOPE,
+        GLOBAL,
+        &body,
+        now,
+    )
+    .await?
+    {
+        tx.commit().await?;
+        return Ok(respond(status, value));
+    }
+    let overrides = serde_json::to_string(&change.rules).map_err(|_| AuthFailure::Unavailable)?;
+    let next: i64 = sqlx::query_scalar(
+        "UPDATE central_source_policy SET overrides = ?, version = version + 1
+         WHERE id = 1 AND version = ? RETURNING version",
+    )
+    .bind(overrides)
+    .bind(change.version)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AuthFailure::SyncConflict)?;
+    audit(
+        &mut tx,
+        &actor,
+        "update_source_policy",
+        SCOPE,
+        GLOBAL,
+        &request,
+        now,
+    )
+    .await?;
+    let response = json!({ "version": next });
+    let digest = digest_of(SCOPE, GLOBAL, &body)?;
+    save_receipt(
+        &state.receipt_cipher,
+        &mut tx,
+        &actor,
+        &device,
+        &request,
+        SCOPE,
+        GLOBAL,
+        &digest,
+        &response,
+        StatusCode::OK,
+        now,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(respond(StatusCode::OK, Some(response)))
+}

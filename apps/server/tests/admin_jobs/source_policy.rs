@@ -1,0 +1,164 @@
+use super::*;
+
+const ADMIN: &str = "/v1/admin/source-policy";
+const DEVICE: &str = "/v1/source-policy";
+
+fn update() -> Value {
+    json!({
+        "version": 1,
+        "rules": [
+            {"operation":"playback", "source":"youtube", "enabled":false, "priority":50},
+            {"operation":"download", "source":"soundcloud", "enabled":true, "priority":3}
+        ]
+    })
+}
+
+fn rule<'a>(snapshot: &'a Value, operation: &str, source: &str) -> &'a Value {
+    snapshot["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["operation"] == operation && r["source"] == source)
+        .unwrap()
+}
+
+#[tokio::test]
+async fn central_source_policy_authorization_revision_replay_and_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, app) = setup(dir.path()).await;
+    let owner = owner_token(&app).await;
+    create_user(&app, &owner, "Слушатель").await;
+    let regular = login(&app, "Слушатель", "a replacement synthetic password").await;
+    let regular = regular["access_token"].as_str().unwrap();
+    assert_eq!(
+        call_key(&app, Method::GET, DEVICE, None, None, None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call_key(&app, Method::GET, ADMIN, Some(regular), None, None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call_key(
+            &app,
+            Method::PUT,
+            ADMIN,
+            Some(regular),
+            Some(Uuid::new_v4()),
+            Some(&update())
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, first) = call_key(&app, Method::GET, DEVICE, Some(regular), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first["version"], 1);
+    assert_eq!(rule(&first, "playback", "youtube")["enabled"], true);
+
+    let key = Uuid::new_v4();
+    let (status, written) = call_key(
+        &app,
+        Method::PUT,
+        ADMIN,
+        Some(&owner),
+        Some(key),
+        Some(&update()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(written, json!({"version":2}));
+    assert_eq!(
+        call_key(
+            &app,
+            Method::PUT,
+            ADMIN,
+            Some(&owner),
+            Some(key),
+            Some(&update())
+        )
+        .await,
+        (StatusCode::OK, written.clone())
+    );
+    assert_eq!(
+        call_key(
+            &app,
+            Method::PUT,
+            ADMIN,
+            Some(&owner),
+            Some(Uuid::new_v4()),
+            Some(&update())
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let still_invalid = json!({
+        "version": 2,
+        "rules": [{"operation":"download", "source":"deezer", "enabled":true, "priority":0}]
+    });
+    assert_eq!(
+        call_key(
+            &app,
+            Method::PUT,
+            ADMIN,
+            Some(&owner),
+            Some(Uuid::new_v4()),
+            Some(&still_invalid)
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (status, current) = call_key(&app, Method::GET, DEVICE, Some(regular), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(current["version"], 2);
+    assert_eq!(rule(&current, "playback", "youtube")["enabled"], false);
+    assert_eq!(rule(&current, "download", "youtube")["enabled"], true);
+    assert_eq!(rule(&current, "download", "soundcloud")["priority"], 3);
+    assert!(current.get("registry").is_none());
+    let (_, admin) = call_key(&app, Method::GET, ADMIN, Some(&owner), None, None).await;
+    assert_eq!(admin["version"], 2);
+    assert!(admin["registry"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|entry| entry.as_object().unwrap().keys().all(|key| [
+            "id",
+            "admissions",
+            "declared_domains"
+        ]
+        .contains(&key.as_str()))));
+
+    let audits: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT action,target_id,outcome FROM audit_log WHERE target_kind='source_policy'",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        audits,
+        vec![(
+            "update_source_policy".into(),
+            "global".into(),
+            "success".into()
+        )]
+    );
+    drop(app);
+    drop(db);
+    let db = open_database(&dir.path().join("server.sqlite"))
+        .await
+        .unwrap();
+    let reopened = auth_router(db, &dir.path().join("test-signing-key"))
+        .await
+        .unwrap();
+    let owner = owner_token(&reopened).await;
+    let (status, persisted) =
+        call_key(&reopened, Method::GET, DEVICE, Some(&owner), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(persisted, current);
+}
