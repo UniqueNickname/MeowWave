@@ -1,3 +1,4 @@
+use meowwave_native_music::provider_registry::policy::SkipReason;
 use std::collections::HashSet;
 
 use meowwave_native_music::{
@@ -47,20 +48,23 @@ pub(super) async fn open_discovered(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Playback,
-    )
-    .with_provider_policy(
-        &crate::music::provider_policy::effective(
-            auth,
-            &target.scope,
-            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
-        )
-        .await,
     );
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();
     let mut previews = Vec::new();
     let epoch = service.playback_generation();
-    for (provider, query) in plan.queries().iter().cloned() {
+    let mut attempted = HashSet::new();
+    loop {
+        let policy = crate::music::provider_policy::effective(
+            auth,
+            &target.scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+        )
+        .await;
+        let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            plan.trace_skipped(trace.as_ref(), &policy, &attempted, SkipReason::NotPlanned);
+            break;
+        };
         if *epoch.borrow() != generation {
             return Ok(None);
         }
@@ -75,6 +79,7 @@ pub(super) async fn open_discovered(
             Some(generation),
             Some(trace_track.clone()),
             Some(titles.clone()),
+            None,
         )
         .await
         {
@@ -183,6 +188,12 @@ pub(super) async fn open_discovered(
                             serde_json::json!({"duration_ms": snapshot.duration_ms}),
                         );
                     }
+                    plan.trace_skipped(
+                        trace.as_ref(),
+                        &policy,
+                        &attempted,
+                        SkipReason::SourceSelected,
+                    );
                     super::provider::remember_playable(
                         auth,
                         resolved,

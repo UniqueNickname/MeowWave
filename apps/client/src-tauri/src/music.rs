@@ -1,4 +1,5 @@
 //! Client-side discovery. No audio or provider credentials go to the server.
+use meowwave_native_music::provider_registry::{central::SourceOperation, policy::SkipReason};
 use std::time::Duration;
 
 #[cfg(windows)]
@@ -6,7 +7,10 @@ use tauri::Manager;
 use tauri::State;
 use tokio::sync::{Mutex, Semaphore};
 
-use crate::{auth::AuthClient, library::local_profile::profile_scope};
+use crate::{
+    auth::AuthClient,
+    library::local_profile::{profile_scope, ProfileScope},
+};
 
 pub(crate) mod central_policy;
 mod discovery_cache;
@@ -52,6 +56,7 @@ pub(crate) async fn search_music(
     playback_generation: Option<u64>,
     trace_track: Option<search_trace::TraceTrack>,
     expected_titles: Option<Vec<String>>,
+    operation: Option<SourceOperation>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     let query = query.trim().to_owned();
     if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
@@ -123,6 +128,15 @@ pub(crate) async fn search_music(
     let scope = profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
+    let operation = if background || playback_generation.is_some() {
+        Some(SourceOperation::Playback)
+    } else {
+        operation
+    };
+    check_admission(&auth, &scope, provider.source(), operation, trace.as_ref()).await?;
+    if !current() || profile_scope(&auth).await.ok().as_ref() != Some(&scope) {
+        return Ok(Vec::new());
+    }
     if let Some(tracks) = discovery
         .cache
         .lock()
@@ -143,19 +157,6 @@ pub(crate) async fn search_music(
             }));
         }
         return Ok(tracks);
-    }
-    use meowwave_native_music::provider_registry::central::SourceOperation;
-    let policy = central_policy::fresh(&auth).await;
-    let source = provider.source().into();
-    if !(policy.allows(SourceOperation::Playback, source)
-        || (!background
-            && playback_generation.is_none()
-            && policy.allows(SourceOperation::Download, source)))
-    {
-        return Err(MusicError::ProviderUnavailable);
-    }
-    if !current() || profile_scope(&auth).await.ok().as_ref() != Some(&scope) {
-        return Ok(Vec::new());
     }
     if !background {
         eprintln!("meowwave: search {provider:?} query={query:?}: started");
@@ -219,6 +220,52 @@ pub(crate) async fn search_music(
     Ok(tracks)
 }
 
+async fn check_admission(
+    auth: &AuthClient,
+    scope: &ProfileScope,
+    provider: MusicProvider,
+    operation: Option<SourceOperation>,
+    trace: Option<&meowwave_native_music::search_trace::SearchTrace>,
+) -> Result<(), MusicError> {
+    #[cfg(windows)]
+    let policy = provider_policy::effective_all(auth, scope).await;
+    #[cfg(not(windows))]
+    let policy = {
+        use meowwave_native_music::provider_registry::policy::DeviceSourcePolicies;
+        let snapshot = central_policy::fresh(auth).await;
+        if profile_scope(auth).await.ok().as_ref() != Some(scope) {
+            return Err(MusicError::AuthRequired);
+        }
+        DeviceSourcePolicies::default().intersect(&snapshot)
+    };
+    let denied = match operation {
+        Some(SourceOperation::Playback) => policy
+            .playback
+            .search_skip(provider, SourceOperation::Playback),
+        Some(SourceOperation::Download) => policy
+            .download
+            .search_skip(provider, SourceOperation::Download),
+        Some(_) => Some(SkipReason::UnsupportedOperation),
+        // Manual discovery may serve either action. Automatic requests specify one.
+        None => policy
+            .playback
+            .disabled_reason(provider)
+            .and(policy.download.disabled_reason(provider)),
+    };
+    if let Some(reason) = denied {
+        if let Some(trace) = trace {
+            trace.record(
+                "provider_search_skipped",
+                serde_json::json!({
+                    "provider": provider, "operation": operation, "reason": reason,
+                }),
+            );
+        }
+        return Err(MusicError::ProviderUnavailable);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) async fn check_music_source(
     discovery: State<'_, DiscoveryService>,
@@ -227,6 +274,7 @@ pub(crate) async fn check_music_source(
     external_id: String,
     background: Option<bool>,
     trace_track: Option<search_trace::TraceTrack>,
+    operation: Option<SourceOperation>,
 ) -> Result<bool, MusicError> {
     if !provider.valid_id(&external_id) {
         return Err(MusicError::InvalidQuery);
@@ -269,6 +317,12 @@ pub(crate) async fn check_music_source(
     let scope = profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
+    let operation = if background.unwrap_or(false) {
+        Some(SourceOperation::Playback)
+    } else {
+        operation
+    };
+    check_admission(&auth, &scope, provider, operation, trace.as_ref()).await?;
     if discovery
         .cache
         .lock()

@@ -6,6 +6,7 @@ use std::{
 
 use meowwave_native_music::{
     provider_registry::{
+        central::SourceOperation,
         diagnostics::{observe_endpoint_check, observed_domains},
         policy::DeviceSourcePolicies,
         REGISTRY,
@@ -97,6 +98,29 @@ async fn checked_scope(
         return Err("SOURCE_SETTINGS_PROFILE");
     }
     Ok(scope)
+}
+
+pub(super) async fn automatic(
+    auth: &AuthClient,
+    operation: SourceOperation,
+) -> Result<Value, &'static str> {
+    let scope = checked_scope(auth, None).await?;
+    let policy = provider_policy::effective_all(auth, &scope).await;
+    let selected = match operation {
+        SourceOperation::Playback => &policy.playback,
+        SourceOperation::Download => &policy.download,
+        _ => return Err("SOURCE_SETTINGS_UNSUPPORTED"),
+    };
+    let skipped: BTreeMap<_, _> = REGISTRY
+        .iter()
+        .filter_map(|row| row.source)
+        .filter_map(|id| {
+            selected
+                .search_skip(id, operation)
+                .map(|reason| (id, reason))
+        })
+        .collect();
+    Ok(json!({"policy": policy, "skipped": skipped}))
 }
 
 pub(super) async fn read(auth: &AuthClient) -> Result<Value, &'static str> {
@@ -192,17 +216,7 @@ pub(super) async fn probe(
     provider: MusicProvider,
 ) -> Result<Value, &'static str> {
     let scope = checked_scope(auth, Some(expected)).await?;
-    use meowwave_native_music::provider_registry::central::SourceOperation;
-    let local = provider_policy::load(&scope).await;
-    let central = crate::music::central_policy::fresh(auth).await;
-    let policy = DeviceSourcePolicies {
-        playback: local
-            .playback
-            .intersect(&central, SourceOperation::Playback),
-        download: local
-            .download
-            .intersect(&central, SourceOperation::Download),
-    };
+    let policy = provider_policy::effective_all(auth, &scope).await;
     let started = Instant::now();
     let operation = uuid::Uuid::new_v4();
     let host = match check_host(provider, &policy) {

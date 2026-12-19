@@ -27,12 +27,16 @@ pub(crate) async fn effective(
     scope: &ProfileScope,
     operation: SourceOperation,
 ) -> ProviderPolicy {
+    let policies = effective_all(auth, scope).await;
+    match operation {
+        SourceOperation::Playback => policies.playback,
+        SourceOperation::Download => policies.download,
+        _ => ProviderPolicy::unavailable(),
+    }
+}
+
+pub(crate) async fn effective_all(auth: &AuthClient, scope: &ProfileScope) -> DeviceSourcePolicies {
     let device = load(scope).await;
-    let local = match operation {
-        SourceOperation::Playback => device.playback,
-        SourceOperation::Download => device.download,
-        _ => return ProviderPolicy::unavailable(),
-    };
     let snapshot = super::central_policy::fresh(auth).await;
     if crate::library::local_profile::profile_scope(auth)
         .await
@@ -40,9 +44,9 @@ pub(crate) async fn effective(
         .as_ref()
         != Some(scope)
     {
-        return ProviderPolicy::unavailable();
+        return DeviceSourcePolicies::unavailable();
     }
-    local.intersect(&snapshot, operation)
+    device.intersect(&snapshot)
 }
 
 fn settings_path(scope: &ProfileScope) -> std::path::PathBuf {
