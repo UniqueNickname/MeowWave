@@ -61,7 +61,7 @@ function expire() {
       v-if="canDevice" v-show="active === 'device'" id="sources-device-panel"
       :role="scopes.length > 1 ? 'tabpanel' : undefined" :aria-labelledby="scopes.length > 1 ? 'sources-device-tab' : undefined"
     >
-      <SourceSettingsPage v-if="visited.has('device')" :can-storage="canStorage" @open-storage="emit('openStorage')" />
+      <SourceSettingsPage v-if="visited.has('device')" :active="active === 'device'" :can-storage="canStorage" @open-storage="emit('openStorage')" />
     </div>
     <div
       v-if="globalAvailable" v-show="active === 'global'" id="sources-global-panel"

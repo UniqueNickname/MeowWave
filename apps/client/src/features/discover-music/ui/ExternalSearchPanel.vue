@@ -10,6 +10,7 @@ import { PlaybackLikeButton, TrackMenuButton, trackMenuTarget } from '../../../e
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { discoveryErrorMessage } from '../model/discoveryErrors'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { discoveryProviders } from '../model/resolveDiscoveryTrack'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
@@ -42,7 +43,7 @@ const saved = ref<Record<string, CatalogTrack>>({})
 const lookupFailed = ref(false)
 const origins = ref<Record<string, MusicSearchProvider>>({})
 const failedSources = ref<MusicSearchProvider[]>([])
-const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', youtube_music_album: 'YouTube Music', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm' }
+const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', youtube_music_album: 'YouTube Music', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm', bandcamp: 'Bandcamp' }
 const sourceKey = (track: ExternalTrack) => `${track.provider}:${track.external_id}`
 const originLabel = (track: ExternalTrack) => providerLabels[origins.value[sourceKey(track)] ?? track.provider]
 const visibleResults = computed(() => results.value.filter(track => !saved.value[sourceKey(track)]))
@@ -278,9 +279,7 @@ async function search() {
     searched.value = true
   } catch (reason) {
     if (isCurrent()) {
-      error.value = reason === 'PROVIDER_UNAVAILABLE' ? 'musicProviderMissing'
-        : reason === 'PROVIDER_TIMEOUT' ? 'musicProviderTimeout'
-          : reason === 'DISCOVERY_BUSY' ? 'musicProviderBusy' : 'musicSearchFailed'
+      error.value = discoveryErrorMessage(reason)
     }
   } finally {
     if (isCurrent()) {

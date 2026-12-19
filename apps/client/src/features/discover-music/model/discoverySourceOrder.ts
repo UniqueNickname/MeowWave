@@ -1,29 +1,33 @@
 import type { ExternalTrack, MusicProvider, SourceAction } from '../../../shared/platform'
 import { nativePlaybackSources } from '../../../shared/platform'
-import { discoveryProviders, resolveDiscoveryTrack } from './resolveDiscoveryTrack'
+import { createMusicSearchTrace } from './musicSearchTrace'
+import { automaticProviders, resolveDiscoveryTrack, sourceOf } from './resolveDiscoveryTrack'
 
 type SourcePass = NonNullable<Parameters<typeof resolveDiscoveryTrack>[8]>
-type DiscoveryOrder = readonly SourcePass[]
-const defaults: readonly MusicProvider[] = ['soundcloud', 'youtube', 'hitmos_fm']
+const defaults = [...new Set(automaticProviders.map(sourceOf))]
 
-/** Use the profile policy only for automatic audio selection, not user-selected sources. */
-export async function readDiscoverySourceOrder(action: SourceAction, sources = nativePlaybackSources): Promise<DiscoveryOrder> {
-  const snapshot = await sources.readMusicSources().catch(() => undefined)
-  if (!snapshot?.policy?.[action] || snapshot.invalid_policy) return []
-  const choices = snapshot.policy[action]
-  const enabled = defaults.filter(provider => choices[provider]?.enabled !== false)
-  const priority = (provider: MusicProvider) => choices[provider]?.priority ?? 256
-  const group = (providers: readonly MusicProvider[]): SourcePass => ({
-    allows: provider => providers.includes(provider),
-    providers: discoveryProviders.filter(surface => providers.includes(surface === 'soundcloud' ? 'soundcloud' : 'youtube')),
+/** Native code intersects the current device settings with the server rules for this operation. */
+export async function readDiscoverySourceOrder(action: SourceAction, sources = nativePlaybackSources) {
+  const snapshot = await sources.readMusicSources(action).catch(() => undefined)
+  const choices = snapshot?.invalid_policy ? undefined : snapshot?.policy?.[action]
+  const bandcamp = choices?.bandcamp !== undefined
+  const surfaces = bandcamp ? [...automaticProviders, 'bandcamp' as const] : automaticProviders
+  const candidates = bandcamp ? [...defaults, 'bandcamp' as const] : defaults
+  const reason = (provider: MusicProvider) => {
+    if (!choices) return 'local_unavailable' as const
+    return snapshot?.skipped?.[provider] ?? (choices[provider]?.enabled === false ? 'local_disabled' as const : undefined)
+  }
+  const priority = (provider: MusicProvider) => choices?.[provider]?.priority ?? 256
+  const enabled = candidates.filter(provider => !reason(provider)).sort((a, b) => priority(a) - priority(b))
+  const ranks = [...new Set(enabled.map(priority))]
+  const passes: SourcePass[] = ranks.map(rank => {
+    const allows = (provider: MusicProvider) => enabled.includes(provider) && priority(provider) === rank
+    return { allows, providers: surfaces.filter(surface => allows(sourceOf(surface))) }
   })
-  if (!enabled.length) return []
-  if (enabled.every(provider => priority(provider) === 256)) return [group(enabled)]
-  // One full pass per ranked provider ensures its aliases, saved hints and
-  // fallback queries are exhausted before trying a lower-priority provider.
-  return enabled.sort((a, b) => priority(a) - priority(b)).map(provider => group([provider]))
+  return { passes, reason, action, candidates }
 }
 
+type DiscoveryOrder = Awaited<ReturnType<typeof readDiscoverySourceOrder>>
 type ResolveArgs = Parameters<typeof resolveDiscoveryTrack>
 export async function resolveOrderedDiscoveryTrack(
   order: DiscoveryOrder,
@@ -34,8 +38,27 @@ export async function resolveOrderedDiscoveryTrack(
   searching?: ResolveArgs[4],
   review?: ResolveArgs[5],
   preview?: ResolveArgs[6],
-  sources?: ResolveArgs[7],
+  sources: ResolveArgs[7] = nativePlaybackSources,
 ) {
+  const trace = await createMusicSearchTrace(track, sources)
+  const attempted = new Set<MusicProvider>()
+  const transport: NonNullable<ResolveArgs[7]> = {
+    ...sources,
+    searchMusic(provider, query, generation, target, titles) {
+      attempted.add(sourceOf(provider))
+      return sources.searchMusic(provider, query, generation, target, titles, order.action)
+    },
+  }
+  async function finish(accepted: boolean) {
+    if (trace) {
+      for (const provider of order.candidates) {
+        if (attempted.has(provider)) continue
+        const reason = order.reason(provider) ?? (!current() ? 'canceled' : accepted ? 'source_selected' : 'not_planned')
+        await trace.report({ stage: 'provider_search_skipped', provider, operation: order.action, reason })
+      }
+    }
+    return accepted && current()
+  }
   let authRequired = false
   const previews: ExternalTrack[] = []
   // A preview at a preferred provider must not beat full audio at the next one.
@@ -43,10 +66,10 @@ export async function resolveOrderedDiscoveryTrack(
     previews.push(candidate)
     return false
   }
-  for (const pass of order) {
-    if (!current()) return false
+  for (const pass of order.passes) {
+    if (!current()) return finish(false)
     try {
-      if (await resolveDiscoveryTrack(track, accept, current, generation, searching, review, preview && deferPreview, sources, pass)) return true
+      if (await resolveDiscoveryTrack(track, accept, current, generation, searching, review, preview && deferPreview, transport, pass)) return finish(true)
     } catch (error) {
       if (!(error instanceof Error) || error.message !== 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED') throw error
       authRequired = true
@@ -54,10 +77,11 @@ export async function resolveOrderedDiscoveryTrack(
   }
   if (preview && current()) {
     for (const candidate of previews.slice(0, 3)) {
-      if (!current()) return false
-      if (await preview(candidate).catch(() => false)) return current()
+      if (!current()) return finish(false)
+      if (await preview(candidate).catch(() => false)) return finish(true)
     }
   }
+  await finish(false)
   if (authRequired && current()) throw new Error('EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED')
   return false
 }

@@ -1,6 +1,6 @@
 import { invoke } from './invoke'
 
-export type SourceOrigin = 'youtube' | 'soundcloud' | 'hitmos_fm' | 'vk_music' | 'manual' | 'import' | 'unknown'
+export type SourceOrigin = 'youtube' | 'soundcloud' | 'hitmos_fm' | 'bandcamp' | 'vk_music' | 'manual' | 'import' | 'unknown'
 export type StatisticsOperation = 'search' | 'download' | 'check'
 export type StatisticsOutcome = 'success' | 'no_match' | 'canceled' | 'disabled' | 'unsupported' | 'timeout'
   | 'rate_limited' | 'mismatch' | 'unavailable' | 'authentication' | 'local_failure'

@@ -136,7 +136,7 @@ mod tests {
                 .queries()
         );
         let policy: ProviderPolicy = serde_json::from_str(
-            r#"{"soundcloud":{"enabled":false},"youtube":{"priority":1},"hitmos_fm":{"enabled":true}}"#,
+            r#"{"soundcloud":{"enabled":false},"youtube":{"priority":1},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":false}}"#,
         ).unwrap();
         let plan = plan().with_provider_policy(&policy);
         let mut seen = Vec::new();

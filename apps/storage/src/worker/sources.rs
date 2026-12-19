@@ -398,7 +398,8 @@ mod tests {
         let writer = Arc::new(storage.write_slot.clone().try_acquire_owned().unwrap());
         let target: Target = serde_json::from_value(serde_json::json!({
             "kind": "audio", "title": "Synthetic recording", "duration_ms": 1000,
-            "sources": [{"id":"source","provider":"youtube","external_key":"abcdefghijk","observed_duration_ms":1000}],
+            "sources": [{"id":"bc","provider":"bandcamp","external_key":"42:artist/song","observed_duration_ms":1000},
+                        {"id":"source","provider":"youtube","external_key":"abcdefghijk","observed_duration_ms":1000}],
         })).unwrap();
         let result = acquire(
             &storage,

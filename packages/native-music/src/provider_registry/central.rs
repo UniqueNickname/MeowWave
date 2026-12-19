@@ -18,6 +18,7 @@ pub enum SourceId {
     Soundcloud,
     HitmosFm,
     VkMusic,
+    Bandcamp,
 }
 
 impl From<crate::MusicProvider> for SourceId {
@@ -26,6 +27,7 @@ impl From<crate::MusicProvider> for SourceId {
             crate::MusicProvider::Youtube => Self::Youtube,
             crate::MusicProvider::Soundcloud => Self::Soundcloud,
             crate::MusicProvider::HitmosFm => Self::HitmosFm,
+            crate::MusicProvider::Bandcamp => Self::Bandcamp,
         }
     }
 }
@@ -113,6 +115,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             ProviderId::Soundcloud => SourceId::Soundcloud,
             ProviderId::HitmosFm => SourceId::HitmosFm,
             ProviderId::VkMusic => SourceId::VkMusic,
+            ProviderId::Bandcamp => SourceId::Bandcamp,
         };
         let mut admissions = Vec::new();
         for (platform, surface) in [
@@ -307,20 +310,43 @@ mod tests {
     }
 
     #[test]
-    fn unadmitted_audio_cannot_be_enabled_or_used_as_a_storage_descriptor() {
-        for provider in ["bandcamp", "netease"] {
-            for operation in ["playback", "download"] {
-                let input = serde_json::json!({
-                    "operation": operation, "source": provider, "enabled": true, "priority": 0,
-                });
-                assert!(
-                    serde_json::from_value::<SourceRule>(input).is_err(),
-                    "{provider} must not be admitted for {operation}",
-                );
-            }
-            assert!(crate::MusicProvider::from_name(provider).is_none());
-            assert!(crate::source_resolution::descriptor_provider(provider, "12345678").is_none());
+    fn bandcamp_defaults_to_enabled_and_separates_playback_from_download() {
+        let registry = definitions();
+        let defaults = resolve(1, &[], &registry, |_, _| true);
+        assert!(defaults.allows(Playback, SourceId::Bandcamp));
+        assert!(defaults.allows(Download, SourceId::Bandcamp));
+        assert_eq!(
+            validate_rules(&[rule(Download, SourceId::Bandcamp, true)], &registry),
+            Ok(())
+        );
+        assert_eq!(
+            validate_rules(&[rule(Metadata, SourceId::Bandcamp, true)], &registry),
+            Err(InvalidRules::Unsupported)
+        );
+        let playback_only = resolve(
+            2,
+            &[rule(Download, SourceId::Bandcamp, false)],
+            &registry,
+            |_, _| true,
+        );
+        assert!(playback_only.allows(Playback, SourceId::Bandcamp));
+        assert!(!playback_only.allows(Download, SourceId::Bandcamp));
+        assert!(crate::source_resolution::descriptor_provider("bandcamp", "artist/song").is_none());
+    }
+
+    #[test]
+    fn netease_audio_cannot_be_enabled_or_used_as_a_storage_descriptor() {
+        for operation in ["playback", "download"] {
+            let input = serde_json::json!({
+                "operation": operation, "source": "netease", "enabled": true, "priority": 0,
+            });
+            assert!(
+                serde_json::from_value::<SourceRule>(input).is_err(),
+                "NetEase must not be admitted for {operation}",
+            );
         }
+        assert!(crate::MusicProvider::from_name("netease").is_none());
+        assert!(crate::source_resolution::descriptor_provider("netease", "12345678").is_none());
     }
 
     #[test]

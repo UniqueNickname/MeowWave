@@ -3,12 +3,14 @@ import { invoke } from './invoke'
 
 export type AudioProviderId = MusicProvider | 'vk_music'
 export type SourceAction = 'playback' | 'download'
+export type SourceSkipReason = 'local_disabled' | 'local_unavailable' | 'central_disabled' | 'central_unavailable'
+  | 'missing_rule' | 'manual_only' | 'unsupported_operation' | 'invalid_target' | 'source_selected' | 'canceled' | 'not_planned'
 export type SourceCapability = 'search' | 'stream' | 'download' | 'manual'
 export type SourceRuntime = 'native' | 'yt_dlp' | 'browser'
 export type DomainRole = 'search' | 'descriptor' | 'media' | 'manual_api' | 'connectivity'
 export type SourceCoverage = 'partial' | 'unknown'
 type ProbeStatus = 'reachable' | 'access_denied' | 'rate_limited' | 'http_error' | 'timeout' | 'network_error'
-type SearchError = 'PROVIDER_UNAVAILABLE' | 'PROVIDER_AUTHENTICATION_REQUIRED' | 'PROVIDER_TIMEOUT' | 'PROVIDER_FAILED' | 'INVALID_QUERY' | 'DISCOVERY_BUSY' | 'AUTH_REQUIRED'
+type SearchError = 'YT_DLP_MISSING' | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_AUTHENTICATION_REQUIRED' | 'PROVIDER_TIMEOUT' | 'PROVIDER_FAILED' | 'INVALID_QUERY' | 'DISCOVERY_BUSY' | 'AUTH_REQUIRED'
 
 export interface SourceChoice {
   enabled: boolean
@@ -56,6 +58,13 @@ export interface SourceSettingsSnapshot {
   invalid_policy: boolean
   providers: SourceSettingsRow[]
   observed_domains: ObservedSourceDomain[]
+}
+
+export function readAutomaticSources(operation: SourceAction) {
+  return invoke<Partial<SourceSettingsSnapshot> & {
+    policy: SourcePolicies
+    skipped?: Partial<Record<MusicProvider, SourceSkipReason>>
+  }>('music_source_settings', { operation })
 }
 
 export function readMusicSources(): Promise<SourceSettingsSnapshot> {

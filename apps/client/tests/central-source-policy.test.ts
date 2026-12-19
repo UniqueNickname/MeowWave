@@ -33,3 +33,17 @@ describe('central source policy draft', () => {
     expect(moveCentralSource(snapshot, next, 'metadata', 'musicbrainz', -1)).toBe(next)
   })
 })
+
+it('keeps server defaults for audio until explicitly enabled, including during reorder', () => {
+  const playback = { operation: 'playback', source: 'bandcamp', enabled: false, priority: 100 } as const
+  const policy: Policy = { version: 1, registry: [], rules: [], effective: [
+    { ...playback, source: 'youtube', enabled: true }, playback, { ...playback, operation: 'download' },
+  ] }
+  const initial = initializeSourceDraft(policy)
+  expect(effectiveRows(policy, initial, 'playback')[1]?.enabled).toBe(false)
+  const moved = moveCentralSource(policy, initial, 'playback', 'bandcamp', -1)
+  expect(effectiveRows(policy, moved, 'playback')[0]?.enabled).toBe(false)
+  const allowed = replaceCentralRule(initial, { ...playback, enabled: true })
+  expect(saveSourceDraft(policy, allowed).rules).toEqual([{ ...playback, enabled: true }])
+  expect(effectiveRows(policy, allowed, 'download')[0]?.enabled).toBe(false)
+})

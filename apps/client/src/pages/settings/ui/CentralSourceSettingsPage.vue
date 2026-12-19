@@ -104,8 +104,9 @@ function priorityRows(operation: CentralSourceOperation) {
       source: rule.source,
       name: t(`sources.names.${rule.source}`),
       enabled: rule.enabled,
-      note: !(configured?.enabled ?? true) ? t('centralSources.deniedByPolicy')
-        : effective?.enabled === false ? t('centralSources.notAvailable') : undefined,
+      note: !rule.enabled && configured?.enabled === false ? t('centralSources.deniedByPolicy')
+        : effective?.enabled === false && operation !== 'playback' && operation !== 'download' && configured?.enabled !== false
+          ? t('centralSources.notAvailable') : undefined,
     }
   })
 }

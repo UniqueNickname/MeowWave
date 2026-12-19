@@ -1,4 +1,5 @@
 //! Sequential source-only preparation. Never send a native playback request.
+use meowwave_native_music::provider_registry::policy::SkipReason;
 use std::collections::HashSet;
 
 use crate::library::local_profile::{profile_scope, ProfileScope};
@@ -186,6 +187,7 @@ async fn search(
         let policy =
             crate::music::provider_policy::effective(auth, scope, SourceOperation::Playback).await;
         let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            plan.trace_skipped(trace.as_ref(), &policy, &attempted, SkipReason::NotPlanned);
             break;
         };
         let worker_epoch = epoch.clone();
@@ -225,6 +227,12 @@ async fn search(
                 external_key: candidate.external_id,
             };
             if probe(epoch, generation, source.clone(), trace.clone()).await? && current() {
+                plan.trace_skipped(
+                    trace.as_ref(),
+                    &policy,
+                    &attempted,
+                    SkipReason::SourceSelected,
+                );
                 return Ok(Some(source));
             }
         }

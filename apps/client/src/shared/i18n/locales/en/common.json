@@ -520,10 +520,12 @@
   "discoveryPartial": "Some catalog results are unavailable.",
   "discoverySearchFiles": "Search audio files",
   "musicPartialSearch": "Some sources were unavailable: {providers}. Showing the other results.",
-  "musicProviderMissing": "yt-dlp was not found. Install it and restart MeowWave.",
+  "musicProviderUnavailable": "The audio source is unavailable.",
+  "musicProviderMissing": "yt-dlp was not found. Check that MeowWave can access the installed executable.",
   "musicProviderTimeout": "The source timed out. Try again.",
   "musicProviderBusy": "A previous request is still running. Try again.",
   "musicSearchFailed": "Could not retrieve music results.",
+  "musicPlaybackBlocked": "The server disabled the selected sources. Check Settings → Sources → For everyone.",
   "musicPlaybackUnavailable": "Could not obtain supported audio from the source.",
   "musicPlayExternal": "Play {title} from {provider}",
   "catalogSnapshotUnavailable": "Local catalog unavailable. Showing your library results.",
@@ -1071,6 +1073,7 @@
     "title": "Sources",
     "directoryDescription": "Search order, access, and provider diagnostics",
     "deviceTab": "On this device",
+    "blockedByServer": "Disabled for everyone",
     "globalTab": "For everyone",
     "description": "These choices apply to this profile on this device. Local files and available shared Storage are still tried first.",
     "priorityTitle": "Search order",
@@ -1170,6 +1173,7 @@
       "youtube": "YouTube",
       "soundcloud": "SoundCloud",
       "hitmos_fm": "Hitmos FM",
+      "bandcamp": "Bandcamp",
       "vk_music": "VK Music"
     },
     "platforms": {
@@ -1214,6 +1218,7 @@
       "network_error": "Could not connect"
     },
     "errors": {
+      "YT_DLP_MISSING": "yt-dlp not found",
       "PROVIDER_UNAVAILABLE": "Source unavailable",
       "PROVIDER_AUTHENTICATION_REQUIRED": "Source requires sign-in",
       "PROVIDER_TIMEOUT": "Source timed out",

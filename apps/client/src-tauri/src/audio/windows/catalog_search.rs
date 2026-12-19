@@ -1,3 +1,4 @@
+use meowwave_native_music::provider_registry::policy::SkipReason;
 use std::collections::HashSet;
 
 use meowwave_native_music::{
@@ -61,6 +62,7 @@ pub(super) async fn open_discovered(
         )
         .await;
         let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            plan.trace_skipped(trace.as_ref(), &policy, &attempted, SkipReason::NotPlanned);
             break;
         };
         if *epoch.borrow() != generation {
@@ -77,14 +79,19 @@ pub(super) async fn open_discovered(
             Some(generation),
             Some(trace_track.clone()),
             Some(titles.clone()),
+            None,
         )
         .await
         {
             Ok(results) => results,
             Err(error) => {
-                if error == crate::music::MusicError::ProviderAuthenticationRequired {
-                    last_error = AudioError::ExternalProviderAuthenticationRequired;
-                }
+                last_error = match error {
+                    crate::music::MusicError::ProviderAuthenticationRequired => {
+                        AudioError::ExternalProviderAuthenticationRequired
+                    }
+                    crate::music::MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
+                    _ => last_error,
+                };
                 eprintln!("meowwave: playback: provider {provider:?} search failed: {error:?}");
                 continue;
             }
@@ -166,6 +173,7 @@ pub(super) async fn open_discovered(
                 Err(
                     error @ (AudioError::ExternalAudioUnavailable
                     | AudioError::ExternalProviderUnavailable
+                    | AudioError::ExternalYtDlpMissing
                     | AudioError::ExternalProviderAuthenticationRequired
                     | AudioError::AudioFormatUnsupported
                     | AudioError::AudioPlaybackFailed),
@@ -185,6 +193,12 @@ pub(super) async fn open_discovered(
                             serde_json::json!({"duration_ms": snapshot.duration_ms}),
                         );
                     }
+                    plan.trace_skipped(
+                        trace.as_ref(),
+                        &policy,
+                        &attempted,
+                        SkipReason::SourceSelected,
+                    );
                     super::provider::remember_playable(
                         auth,
                         resolved,
@@ -235,6 +249,7 @@ pub(super) async fn open_discovered(
             Err(
                 error @ (AudioError::ExternalAudioUnavailable
                 | AudioError::ExternalProviderUnavailable
+                | AudioError::ExternalYtDlpMissing
                 | AudioError::ExternalProviderAuthenticationRequired
                 | AudioError::AudioFormatUnsupported
                 | AudioError::AudioPlaybackFailed),
