@@ -1,7 +1,7 @@
 //! Shared, bounded run evidence. Optional catalog observations are read-only
 //! and deliberately do not affect ranking or create catalog identities.
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 use meowwave_native_music::catalog_snapshot::{
     signals::{
@@ -77,14 +77,23 @@ pub(super) async fn thematic_measurements<'a>(
     db: &mut SqliteConnection,
     candidates: impl Iterator<Item = &'a str>,
 ) -> HashMap<String, AudioFeatures> {
-    let Some(root) = crate::catalog::recommendation_snapshot_root() else {
+    let root = crate::catalog::recommendation_snapshot_root();
+    thematic_measurements_at(db, candidates, root.as_deref()).await
+}
+
+async fn thematic_measurements_at<'a>(
+    db: &mut SqliteConnection,
+    candidates: impl Iterator<Item = &'a str>,
+    root: Option<&Path>,
+) -> HashMap<String, AudioFeatures> {
+    let Some(root) = root else {
         return HashMap::new();
     };
     let Ok(_permit) = PROBES.try_acquire() else {
         return HashMap::new();
     };
     let work = async {
-        let mut snapshot = Snapshot::open(&root).await?;
+        let mut snapshot = Snapshot::open(root).await?;
         let generation = snapshot.id.clone();
         let raw = serde_json::to_string(&candidates.collect::<Vec<_>>()).ok()?;
         // Screen only, not proof: the canonical verifier still rejects

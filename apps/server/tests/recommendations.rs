@@ -34,3 +34,6 @@ mod fixed_radio;
 
 #[path = "recommendations/specialized.rs"]
 mod specialized;
+
+#[path = "recommendations/backup_restore.rs"]
+mod backup_restore;
