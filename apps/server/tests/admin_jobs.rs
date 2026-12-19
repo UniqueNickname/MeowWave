@@ -345,3 +345,11 @@ mod recommendation_manual;
 
 #[path = "admin_jobs/recommendation_diagnostics.rs"]
 mod recommendation_diagnostics;
+
+#[path = "admin_jobs/source_policy.rs"]
+mod source_policy;
+
+#[path = "admin_jobs/artwork_override.rs"]
+mod artwork_override;
+#[path = "admin_jobs/recording_metadata.rs"]
+mod recording_metadata;

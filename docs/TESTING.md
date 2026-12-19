@@ -174,6 +174,7 @@ Android smoke пока не включён: в репозитории нет Gra
 | Очередь, SMTC, модалки, поиск и загрузки | [Контроллер](../apps/client/tests/playback-controller.test.ts), [переходы и блокировка](../apps/client/tests/playback-transition.test.ts), [Windows engine](../apps/client/src-tauri/src/audio/windows/tests.rs), [приоритет discovery](../apps/client/tests/discovery-playback-priority.test.ts), [инвентарь](../apps/client/tests/download-inventory.test.ts) | Физические медиаклавиши, вывод аудио, активные внешние источники и WebView2 |
 | Storage, переподключение, retention и перенос | [Storage интеграция](../apps/server/tests/shared_storage.rs), [lease](../apps/storage/src/session/tests.rs), [staging](../apps/storage/tests/staging.rs), [карантин](../apps/client/src-tauri/src/library/local_audio/retention/quarantine.rs), [перенос](../apps/client/src-tauri/src/library/local_audio/directory.rs) | Реальное отключение отдельного узла, перезапуск во время переноса и носитель с ограниченными правами |
 | Backup/restore, расписание, фоновые задачи | [API резервных копий](../apps/server/tests/admin_backups.rs), [физическое восстановление и курсор](../apps/server/tests/restore_apply.rs), [рекомендации по слотам](../apps/server/src/scheduler/tests/recommendations.rs), [группы фоновых работ](../apps/client/src-tauri/src/profile_work/wake.rs) | Прогон с живыми клиентами через смену слота, остановку сервера и восстановление |
+| Глобальные источники | [RBAC, ревизии, restart и аудит](../apps/server/tests/admin_jobs/source_policy.rs), [пересечение локальных настроек с сервером](../packages/native-music/src/provider_registry/policy.rs) | Нативный Windows и отдельный узел Storage с потерей связи и локально сохранёнными файлами; внешнюю сеть синтетические проверки не вызывают |
 | FSD, границы сценариев и UI | [Guard без исключений](../apps/client/scripts/verification-fixtures.mjs), [действия коллекций](../apps/client/tests/collection-action-composition.test.ts), [браузер и синтетический IPC](../apps/client/e2e/preview.spec.ts) | Темы, доступность и долгие сценарии в нативном окне |
 
 ### Проверка гонки Graphify
@@ -253,3 +254,8 @@ Rust-фикстуры из синтетической схемы проверя�
 Интеграционные HTTP-запросы к рекомендациям из независимых SQLite-фикстур используют по очереди общий процессный слот поиска. Отказ при занятом слоте и освобождение при отмене отдельно проверяются детерминированным тестом векторного поиска.
 
 Регрессии фиксированного радио проверяют 50 уникальных записей при достаточных кандидатах, короткий и пустой снимки, одинаковый порядок на двух устройствах, редирект семени, сохранение старого ID/квитанции после пересчёта, откат при сбое и отсутствие пополнения на клиенте. Волна по-прежнему получает следующие батчи.
+
+### Ручные обложки каталога
+
+`cargo test --locked -p meowwave-server --test admin_jobs artwork_override`: роль, конфликт ревизии, отсутствие Storage, подтверждение только от узла, повтор результата, блокировка и сброс без удаления объекта.
+`npm run test:e2e -- e2e/catalog-artwork-admin.spec.ts e2e/artist-loading.spec.ts`: диалог выбора и загрузки, обновление состояния, проверка скрытого действия для обычного профиля и соседний сценарий загрузки страницы исполнителя. Браузерный тест использует IPC-фикстуру и не подтверждает нативную передачу файла на реальный Storage.

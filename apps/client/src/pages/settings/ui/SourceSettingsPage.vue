@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { MusicProvider, SourceAction, SourcePolicies, SourceSettingsRow, SourceSettingsSnapshot } from '../../../shared/platform'
-import { HardDrive, SlidersHorizontal } from '@lucide/vue'
+import { Download, HardDrive, Headphones, SlidersHorizontal } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { probeMusicProvider, readMusicSources, saveMusicSources } from '../../../shared/platform'
@@ -37,6 +37,15 @@ const orders = computed(() => ({
   playback: orderedProviders(rows.value, draft.value, 'playback'),
   download: orderedProviders(rows.value, draft.value, 'download'),
 }))
+
+function priorityRows(action: SourceAction) {
+  return orders.value[action].map(source => ({
+    source,
+    name: t(`sources.names.${source}`),
+    enabled: choice(draft.value, source, action).enabled,
+    note: limited.value.includes(source) ? t('sources.limitedLabel') : undefined,
+  }))
+}
 
 function report(text: string, failed = false) {
   message.value = text
@@ -83,8 +92,8 @@ function toggle(source: MusicProvider, action: SourceAction, enabled: boolean) {
   report('')
 }
 
-function move(source: MusicProvider, action: SourceAction, direction: -1 | 1) {
-  draft.value = moveSource(rows.value, draft.value, action, source, direction)
+function move(source: MusicProvider, action: SourceAction, offset: number) {
+  draft.value = moveSource(rows.value, draft.value, action, source, offset)
   report(t('sources.moved', { position: orders.value[action].indexOf(source) + 1 }))
 }
 
@@ -180,11 +189,15 @@ onBeforeUnmount(() => { generation++ })
         </header>
         <div :class="$style.grid">
           <SourcePriorityList
-            v-for="action in actions" :key="action" :action="action" :order="orders[action]"
-            :policy="draft" :limited="limited" :disabled="disabled"
+            v-for="action in actions" :key="action" prefix="source" :action="action"
+            :label="t(`sources.actions.${action}`)" :rows="priorityRows(action)" :disabled="disabled"
             @toggle="(source, enabled) => toggle(source, action, enabled)"
-            @move="(source, direction) => move(source, action, direction)"
-          />
+            @move="(source, offset) => move(source, action, offset)"
+          >
+            <template #icon>
+              <component :is="action === 'playback' ? Headphones : Download" :size="18" aria-hidden="true" />
+            </template>
+          </SourcePriorityList>
         </div>
         <div :class="$style.savebar">
           <p :role="errorMessage ? 'alert' : 'status'" :class="{ [$style.error]: errorMessage }">

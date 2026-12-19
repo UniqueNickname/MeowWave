@@ -10,11 +10,14 @@ use sqlx::SqlitePool;
 use crate::auth::{OfflineGrant, PasswordChecks};
 
 mod accounts;
+mod artwork;
 mod deletion;
 mod deletion_data;
 mod jobs;
 mod recommendation_diagnostics;
 mod recommendation_settings;
+mod recording_metadata;
+mod source_policy;
 pub(crate) use jobs::job_json_by_id;
 
 struct AdminState {
@@ -42,7 +45,19 @@ pub(crate) fn router(
         receipt_cipher,
     };
     Ok(Router::new()
+        .route(
+            "/v1/admin/artwork/{kind}/{id}",
+            get(artwork::get).put(artwork::put),
+        )
         .route("/v1/admin/status", get(accounts::status))
+        .route(
+            "/v1/admin/source-policy",
+            get(source_policy::get).put(source_policy::put),
+        )
+        .route(
+            "/v1/admin/recordings/{recording_id}/metadata",
+            get(recording_metadata::get).put(recording_metadata::put),
+        )
         .route(
             "/v1/admin/users",
             get(accounts::list_users).post(accounts::create_user),

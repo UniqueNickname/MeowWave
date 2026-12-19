@@ -9,6 +9,7 @@ use sqlx::SqlitePool;
 use std::sync::Arc;
 
 mod admin;
+mod artwork_override;
 mod client_priority;
 mod complete;
 mod delete;
@@ -57,6 +58,7 @@ pub(crate) fn router(
         .merge(queue::router())
         .merge(queue_admin::router())
         .merge(read::router())
+        .merge(artwork_override::router())
         .merge(lyrics::router())
         .merge(complete::router())
         .merge(fallback::router())

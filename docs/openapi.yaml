@@ -2866,6 +2866,227 @@
         "401": {$ref: "#/components/responses/Error401"}
         "403": {$ref: "#/components/responses/Error403"}
         "409": {$ref: "#/components/responses/Error409"}
+  "/v1/source-policy":
+    get:
+      operationId: readEffectiveSourcePolicy
+      summary: "Эффективная политика источников для Windows"
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Текущая проекция без секретов; не использовать старый ответ как разрешение на новые внешние запросы.", content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourceSnapshot"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artwork/{kind}/{id}":
+    parameters:
+      - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkKind"}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCatalogArtworkAdmin
+      summary: "Выбранная обложка и варианты для точного объекта. Только admin."
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Состояние обложки", content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkAdmin"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: editCatalogArtwork
+      summary: "Выбрать подтверждённый источник, переключить блокировку или сбросить выбор"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkEdit"}}}
+      responses:
+        "200": {description: "Сохранённое состояние", content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkAdmin"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artwork/{kind}/{id}/preview/{choice}":
+    get:
+      operationId: previewCatalogArtwork
+      summary: "Загрузить одну проверенную миниатюру для просмотра администратором"
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkKind"}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: choice, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkOption"}}
+      responses:
+        "200": {description: "Миниатюра", content: {image/webp: {schema: {type: string, format: binary}}}}
+        "204": {description: "Нет изображения"}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "429": {$ref: "#/components/responses/Error429"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artwork/upload-ticket":
+    post:
+      operationId: issueCatalogArtworkUpload
+      summary: "Короткий билет на прямую загрузку в доступный узел Storage"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkUpload"}}}
+      responses:
+        "200":
+          description: "Билет для узла, без байтов изображения"
+          content: {application/json: {schema: {type: object, required: [endpoint, ticket], properties: {endpoint: {type: string}, ticket: {type: string}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/artwork-override/authorize":
+    post:
+      operationId: authorizeCatalogArtworkUpload
+      summary: "Storage перепроверяет сессию администратора и ревизию до принятия файла"
+      security: [{storageNodeToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkRedeem"}}}
+      responses:
+        "200":
+          description: "Разрешено"
+          content: {application/json: {schema: {type: object, required: [authorized], properties: {authorized: {type: boolean}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/artwork-override/complete":
+    post:
+      operationId: completeCatalogArtworkUpload
+      summary: "Привязать проверенный объект Storage к текущей ревизии обложки"
+      security: [{storageNodeToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkCompletion"}}}
+      responses:
+        "200":
+          description: "Новая ревизия"
+          content: {application/json: {schema: {type: object, required: [revision], properties: {revision: {type: integer, minimum: 1}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/artwork-override-ticket":
+    post:
+      operationId: readCatalogArtworkOverride
+      summary: "Текущий ручной выбор и разрешение чтения для сохранённой обложки"
+      security: [{deviceToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkTarget"}}}
+      responses:
+        "200": {description: "Текущий выбор, даже если Storage не в сети", content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkOverride"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/catalog/artwork-target/{kind}/{discovery_id}":
+    get:
+      operationId: resolveCatalogArtworkTarget
+      summary: "Найти канонический объект по точному Deezer ID, без поиска по имени"
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkKind"}}
+        - {name: discovery_id, in: path, required: true, schema: {type: string, pattern: '^[1-9][0-9]{0,19}$'}}
+      responses:
+        "200":
+          description: "Канонический UUID или null"
+          content: {application/json: {schema: {type: object, required: [id], properties: {id: {type: ["string", "null"], format: uuid}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+  "/v1/catalog/artists/{artist_id}/artwork":
+    get:
+      operationId: getArtistArtworkOverride
+      summary: "Ручной портрет из разрешённого источника; загруженный файл читается в Storage"
+      security: [{deviceToken: []}]
+      parameters: [{name: artist_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "Миниатюра", content: {image/webp: {schema: {type: string, format: binary}}}}
+        "204": {description: "Нет ручного портрета"}
+        "304": {description: "Кэш актуален"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/catalog/releases/{release_id}/artwork-override":
+    get:
+      operationId: getReleaseArtworkOverride
+      summary: "Только выбранная вручную обложка из разрешённого источника"
+      security: [{deviceToken: []}]
+      parameters: [{name: release_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "Миниатюра", content: {image/webp: {schema: {type: string, format: binary}}}}
+        "204": {description: "Нет ручного изображения"}
+        "304": {description: "Кэш актуален"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/source-policy":
+    get:
+      operationId: readCentralSourcePolicy
+      summary: "Реестр, сохранённые настройки и эффективная политика"
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Только admin", content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourcePolicy"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: replaceCentralSourcePolicy
+      summary: "Атомарно заменить правила при совпадении версии"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourceSnapshot"}}}
+      responses:
+        "200":
+          description: "Версия сохранённой политики"
+          content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer, minimum: 1}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/recordings/{recording_id}/metadata":
+    parameters:
+      - {name: recording_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readRecordingMetadataLocks
+      summary: "Текущая ревизия записи и ручные блокировки. Только администратор."
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Текущая ревизия", content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataLocks"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: editRecordingMetadata
+      summary: "Изменить и заблокировать поле либо снять блокировку при совпадении ревизии"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataChange"}}}
+      responses:
+        "200": {description: "Сохранённая ревизия", content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataLocks"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/admin/recommendation-settings":
     get:
       operationId: readRecommendationSettings
@@ -4433,6 +4654,105 @@
           "schema":
             "$ref": "#/components/schemas/Error"
   "schemas":
+    CatalogArtworkKind: {type: string, enum: [artist, release]}
+    CatalogArtworkOption: {type: string, enum: [caa_edition, caa_group, deezer_edition, deezer_artist]}
+    CatalogArtworkTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind: {$ref: "#/components/schemas/CatalogArtworkKind"}
+        id: {type: string, format: uuid}
+    CatalogArtworkAdmin:
+      type: object
+      required: [revision, locked, selected, options]
+      properties:
+        revision: {type: integer, minimum: 0}
+        locked: {type: boolean}
+        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, upload, null]}
+        options:
+          type: array
+          items:
+            type: object
+            required: [choice, variant, max_pixels]
+            properties:
+              choice: {$ref: "#/components/schemas/CatalogArtworkOption"}
+              variant: {type: string, enum: [thumbnail]}
+              max_pixels: {type: integer, minimum: 1}
+              preview_url:
+                type: string
+                format: uri
+                description: Exact linked Deezer artwork URL, when present; used by the client artwork cache.
+    CatalogArtworkEdit:
+      type: object
+      additionalProperties: false
+      required: [revision, edit]
+      properties:
+        revision: {type: integer, minimum: 0}
+        edit:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [operation, choice]
+              properties:
+                operation: {type: string, enum: [select]}
+                choice: {$ref: "#/components/schemas/CatalogArtworkOption"}
+            - type: object
+              additionalProperties: false
+              required: [operation, locked]
+              properties:
+                operation: {type: string, enum: [set_lock]}
+                locked: {type: boolean}
+            - type: object
+              additionalProperties: false
+              required: [operation]
+              properties:
+                operation: {type: string, enum: [reset]}
+    CatalogArtworkUpload:
+      type: object
+      additionalProperties: false
+      required: [target, revision, digest, size_bytes]
+      properties:
+        target: {$ref: "#/components/schemas/CatalogArtworkTarget"}
+        revision: {type: integer, minimum: 0}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+        size_bytes: {type: integer, minimum: 1, maximum: 8388608}
+    CatalogArtworkRedeem:
+      type: object
+      additionalProperties: false
+      required: [generation, ticket]
+      properties:
+        generation: {type: integer, minimum: 1}
+        ticket: {type: string, maxLength: 4096}
+    CatalogArtworkCompletion:
+      type: object
+      additionalProperties: false
+      required: [claim, mime_type, width, height]
+      properties:
+        claim: {$ref: "#/components/schemas/CatalogArtworkRedeem"}
+        mime_type: {type: string, enum: [image/jpeg, image/png, image/webp]}
+        width: {type: integer, minimum: 1, maximum: 4096}
+        height: {type: integer, minimum: 1, maximum: 4096}
+    CatalogArtworkOverride:
+      type: object
+      required: [revision, locked, selected, grant]
+      properties:
+        revision: {type: integer, minimum: 0}
+        locked: {type: boolean}
+        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, upload, null]}
+        grant:
+          oneOf:
+            - {type: "null"}
+            - type: object
+              required: [ticket, endpoint, object_key, size_bytes, mime_type, duration_ms, expires_at_ms]
+              properties:
+                ticket: {type: string}
+                endpoint: {type: string}
+                object_key: {type: string, pattern: '^[0-9a-f]{64}$'}
+                size_bytes: {type: integer, minimum: 1, maximum: 8388608}
+                mime_type: {type: string, enum: [image/jpeg, image/png, image/webp]}
+                duration_ms: {type: "null"}
+                expires_at_ms: {type: integer}
     RecommendationRule:
       type: object
       additionalProperties: false
@@ -4461,6 +4781,107 @@
         forgotten_size: {type: integer, minimum: 3, maximum: 40}
         radio_size: {type: integer, minimum: 1, maximum: 50}
         radio_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+    CentralSourceOperation:
+      type: string
+      enum: [metadata, artwork, playback, download, lyrics]
+    CentralSourceId:
+      type: string
+      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music]
+    CentralSourceRule:
+      type: object
+      additionalProperties: false
+      required: [operation, source, enabled, priority]
+      properties:
+        operation: {$ref: "#/components/schemas/CentralSourceOperation"}
+        source: {$ref: "#/components/schemas/CentralSourceId"}
+        enabled: {type: boolean}
+        priority: {type: integer, minimum: 0, maximum: 100, description: "Меньше — раньше. Равные значения сохраняют существующий порядок или локальный приоритет."}
+    CentralSourceSnapshot:
+      type: object
+      additionalProperties: false
+      required: [version, rules]
+      properties:
+        version: {type: integer, minimum: 1}
+        rules: {type: array, maxItems: 64, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+    CentralSourceDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, admissions, declared_domains]
+      properties:
+        id: {$ref: "#/components/schemas/CentralSourceId"}
+        admissions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, surface]
+            properties:
+              operation: {$ref: "#/components/schemas/CentralSourceOperation"}
+              surface: {type: string, enum: [server, windows, storage, android]}
+        declared_domains: {type: array, items: {type: string}, description: "Известные домены, не расширяют сетевые разрешения адаптера."}
+    RecordingMetadataField:
+      type: string
+      enum: [title, duration_ms, version_kind, explicit]
+    RecordingMetadataLocks:
+      type: object
+      required: [revision, locks]
+      properties:
+        revision: {type: integer, minimum: 1}
+        locks:
+          type: array
+          items:
+            type: object
+            required: [field, revision]
+            properties:
+              field: {$ref: "#/components/schemas/RecordingMetadataField"}
+              revision: {type: integer, minimum: 1}
+    RecordingMetadataChange:
+      type: object
+      additionalProperties: false
+      required: [revision, edit]
+      properties:
+        revision: {type: integer, minimum: 1}
+        edit:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_title}
+                value: {type: string, minLength: 1, maxLength: 300}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_duration_ms}
+                value: {type: integer, minimum: 1, maximum: 86400000}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_version_kind}
+                value: {type: string, minLength: 1, maxLength: 64}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_explicit}
+                value: {type: boolean}
+            - type: object
+              additionalProperties: false
+              required: [operation, field]
+              properties:
+                operation: {const: unlock}
+                field: {$ref: "#/components/schemas/RecordingMetadataField"}
+    CentralSourcePolicy:
+      type: object
+      additionalProperties: false
+      required: [version, rules, registry, effective]
+      properties:
+        version: {type: integer, minimum: 1}
+        rules: {type: array, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+        registry: {type: array, items: {$ref: "#/components/schemas/CentralSourceDefinition"}}
+        effective: {type: array, items: {$ref: "#/components/schemas/CentralSourceRule"}}
     RecommendationSettingsConfig:
       type: object
       additionalProperties: false
@@ -6217,6 +6638,7 @@
       "type": "object"
       "additionalProperties": false
       "properties":
+        "source_policy": {"$ref":"#/components/schemas/CentralSourceSnapshot"}
         "auto_fill_enabled":
           "type": "boolean"
         "revision":
