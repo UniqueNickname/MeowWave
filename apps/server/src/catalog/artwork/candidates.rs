@@ -12,7 +12,7 @@ use crate::{
 };
 
 #[derive(sqlx::FromRow)]
-pub(super) struct ReleaseEvidence {
+pub(in crate::catalog) struct ReleaseEvidence {
     pub(super) release_mbid: Option<String>,
     pub(super) group_mbid: Option<String>,
     pub(super) deezer_id: Option<String>,
@@ -20,7 +20,7 @@ pub(super) struct ReleaseEvidence {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Candidate {
+pub(in crate::catalog) enum Candidate {
     CaaEdition(Uuid),
     DeezerEdition { album: ExternalKey, url: Url },
     CaaGroup(Uuid),
@@ -69,7 +69,10 @@ impl Candidate {
 }
 
 impl ReleaseEvidence {
-    pub(super) async fn load(database: &sqlx::SqlitePool, id: &str) -> Result<Self, AuthFailure> {
+    pub(in crate::catalog) async fn load<'e>(
+        database: impl sqlx::SqliteExecutor<'e>,
+        id: &str,
+    ) -> Result<Self, AuthFailure> {
         sqlx::query_as(
             "SELECT
                 (SELECT external_id FROM catalog_external_ids WHERE release_id=r.id AND provider='musicbrainz') AS release_mbid,
@@ -84,7 +87,7 @@ impl ReleaseEvidence {
         .ok_or(AuthFailure::ReleaseNotFound)
     }
 
-    pub(super) fn ordered(&self, policy: &SourceSnapshot) -> Vec<Candidate> {
+    pub(in crate::catalog) fn ordered(&self, policy: &SourceSnapshot) -> Vec<Candidate> {
         // Stable tie-break when no explicit artwork priority was configured:
         // exact CAA, exact Deezer, then an image for the wider release group.
         let release = self

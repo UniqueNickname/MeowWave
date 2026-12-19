@@ -2,7 +2,7 @@
 mod artwork;
 pub(crate) mod failure;
 mod fallback;
-mod media;
+pub(super) mod media;
 mod source_statistics;
 mod sources;
 

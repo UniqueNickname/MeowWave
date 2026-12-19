@@ -168,7 +168,15 @@ pub(super) async fn fetch_bound_cover(
     download_url(catalog, url).await
 }
 
-pub(super) fn trusted_cover_url(value: &str) -> Option<reqwest::Url> {
+pub(in crate::catalog) fn trusted_cover_url(value: &str) -> Option<reqwest::Url> {
+    trusted_dzcdn(value, "/images/cover/")
+}
+
+pub(in crate::catalog) fn trusted_artist_url(value: &str) -> Option<reqwest::Url> {
+    trusted_dzcdn(value, "/images/artist/")
+}
+
+fn trusted_dzcdn(value: &str, path: &str) -> Option<reqwest::Url> {
     if value.len() > 1024 {
         return None;
     }
@@ -178,7 +186,7 @@ pub(super) fn trusted_cover_url(value: &str) -> Option<reqwest::Url> {
         && url.port_or_known_default() == Some(443)
         && url.username().is_empty()
         && url.password().is_none()
-        && url.path().starts_with("/images/cover/")
+        && url.path().starts_with(path)
         && url.query().is_none()
         && url.fragment().is_none())
     .then_some(url)

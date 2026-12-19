@@ -1,4 +1,27 @@
 {
+  "catalogArtworkAdmin": {
+    "edit": "Change artwork",
+    "title": "Artwork",
+    "selected": "Selected: {source}",
+    "thumbnail": "Thumbnail · up to {size} px",
+    "upload": "Upload an image",
+    "storageHint": "Up to 8 MB. Requires an online Storage node.",
+    "lock": "Lock automatic replacement",
+    "reset": "Use automatic artwork",
+    "done": "Done",
+    "loadError": "Could not read artwork options.",
+    "saveError": "Could not save the artwork choice.",
+    "invalidFile": "Choose one valid PNG, JPEG, or WebP image under 8 MB.",
+    "conflict": "Someone changed the artwork. Reload before editing.",
+    "uploadError": "Could not upload the image. Check that Storage is online.",
+    "sources": {
+      "caa_edition": "Cover Art Archive · edition",
+      "caa_group": "Cover Art Archive · release group",
+      "deezer_edition": "Deezer · edition",
+      "deezer_artist": "Deezer · artist",
+      "upload": "Your upload"
+    }
+  },
   "deviceCatalogTitle": "Offline catalog",
   "deviceCatalogDescription": "Connect a prepared SQLite snapshot for this device. The app reads it in place and never syncs or duplicates the database.",
   "deviceCatalogReady": "Connected",

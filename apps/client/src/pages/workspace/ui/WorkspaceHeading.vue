@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import type { CatalogArtworkTarget, CatalogDestination, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
 import { Disc3, Heart, ListMusic, UserRound } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { isNativeApp } from '../../../shared/platform'
+import { isNativeApp, readArtworkOverride, resolveArtworkTarget } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiCollectionHeader } from '../../../shared/ui'
 import { homeGreetingKey } from '../model/homeGreeting'
+import CatalogArtworkEditor from './CatalogArtworkEditor.vue'
 
-const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; collectionArtists?: (CatalogDestination | DiscoveryDestination)[]; playlistArtwork?: string | null; username?: string; titleOverride?: string }>()
+const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; collectionArtists?: (CatalogDestination | DiscoveryDestination)[]; playlistArtwork?: string | null; username?: string; titleOverride?: string; editArtwork?: boolean; artworkProfile?: string; artworkOffline?: boolean }>()
 defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
@@ -63,10 +64,12 @@ const albumArtists = computed(() => props.section === 'catalog' && !props.playli
   ? props.collectionArtists ?? [] : [])
 const fallback = computed(() => props.playlist ? ListMusic : artist.value ? UserRound : props.view.kind === 'liked' ? Heart : Disc3)
 const artwork = ref<string | null>(null)
+const catalogOverride = ref<{ artwork: string | null; locked: boolean }>()
 const displayedArtwork = computed(() => {
   if (props.playlist) return props.playlistArtwork
   const view = props.view
   if (view.kind === 'local_entity') return linkedArtwork.value
+  if (catalogOverride.value?.artwork || catalogOverride.value?.locked) return catalogOverride.value.artwork
   if (view.kind !== 'discovery') return artwork.value
   if (view.scope === 'artist' && isNativeApp() && !view.artworkResolved && !view.artwork?.startsWith('data:image/')) return undefined
   return view.artwork
@@ -84,13 +87,39 @@ watch(() => props.view.kind === 'local_entity' ? props.view.linkedArtist?.artwor
     if (current) linkedArtwork.value = data
   }).catch(() => { /* leave the readable compact header without artwork */ })
 }, { immediate: true })
+const linkedTarget = ref<CatalogArtworkTarget>()
+watch([() => props.view, () => props.artworkProfile, () => props.artworkOffline], ([view], _, onCleanup) => {
+  linkedTarget.value = undefined
+  if (view.kind !== 'discovery' || !isNativeApp()) return
+  let current = true
+  onCleanup(() => { current = false })
+  void resolveArtworkTarget(view.scope, view.id, Boolean(props.artworkOffline)).then((id) => {
+    if (current && id) linkedTarget.value = { kind: view.scope, id }
+  }).catch(() => { /* an unlinked provider page has no editable catalog artwork */ })
+}, { immediate: true, flush: 'sync' })
+const artworkTarget = computed<CatalogArtworkTarget | undefined>(() => {
+  const view = props.view
+  if (props.section !== 'catalog' || props.playlist) return undefined
+  if (view.kind === 'discovery') return linkedTarget.value
+  return view.kind === 'artist' || view.kind === 'release' ? { kind: view.kind, id: view.id } : undefined
+})
+const artworkRevision = ref(0)
+watch([artworkTarget, artworkRevision, () => props.artworkProfile, () => props.artworkOffline], ([target], _, onCleanup) => {
+  catalogOverride.value = undefined
+  if (!target || props.view.kind === 'release' || !isNativeApp()) return
+  let current = true
+  onCleanup(() => { current = false })
+  void readArtworkOverride(target, Boolean(props.artworkOffline), true).then((result) => {
+    if (current) catalogOverride.value = result
+  }).catch(() => { /* retain the usual artwork path if the override cannot be read */ })
+}, { immediate: true, flush: 'sync' })
 const releaseId = computed(() => props.section === 'catalog' && !props.playlist && props.view.kind === 'release' ? props.view.id : undefined)
-watch(releaseId, (id, _, onCleanup) => {
+watch([releaseId, artworkRevision, () => props.artworkProfile, () => props.artworkOffline], ([id], _, onCleanup) => {
   artwork.value = null
   if (!id) return
   let current = true
   onCleanup(() => { current = false })
-  void readCatalogArtwork('release', id, true).then((value) => {
+  void readCatalogArtwork('release', id, true, Boolean(props.artworkOffline)).then((value) => {
     if (current) artwork.value = value
   }).catch(() => { /* artwork is optional */ })
 }, { immediate: true })
@@ -104,6 +133,10 @@ watch(releaseId, (id, _, onCleanup) => {
     <h1 id="workspace-heading" ref="heading" :class="view.kind === 'local_entity' && !linkedArtwork && $style['local-title']" tabindex="-1">
       {{ title }}
     </h1>
+    <CatalogArtworkEditor
+      v-if="editArtwork && artworkTarget" :key="`${artworkProfile}:${artworkTarget.kind}:${artworkTarget.id}`"
+      :target="artworkTarget" @updated="artworkRevision++"
+    />
     <template v-if="albumArtists.length" #details>
       <template v-for="(destination, index) in albumArtists" :key="`${destination.kind}:${destination.id}`">
         <span v-if="index">, </span>

@@ -11,6 +11,7 @@ defineProps<{
   fileName?: string
   disabled?: boolean
   pickOnly?: boolean
+  compact?: boolean
 }>()
 const emit = defineEmits<{ pick: []; files: [files: File[]] }>()
 const dragging = ref(false)
@@ -30,7 +31,7 @@ function drop(event: DragEvent) {
 
 <template>
   <div
-    :class="[$style.upload, { [$style.dragging]: dragging }]"
+    :class="[$style.upload, { [$style.dragging]: dragging, [$style.compact]: compact }]"
     @dragover.prevent="dragging = !disabled && !pickOnly" @dragleave="leave" @drop.prevent.stop="!disabled && !pickOnly && drop($event)"
   >
     <button type="button" :class="$style.target" :disabled="disabled" @click="emit('pick')">
@@ -39,7 +40,7 @@ function drop(event: DragEvent) {
         <strong>{{ title }}</strong>
         <span>{{ hint }}</span>
       </span>
-      <span :class="$style.stack" aria-hidden="true">
+      <span v-if="!compact" :class="$style.stack" aria-hidden="true">
         <span :class="$style.outline" />
         <span :class="$style.tile">
           <Upload :size="28" />
@@ -85,6 +86,11 @@ function drop(event: DragEvent) {
 
   @include type.text-style(body);
   @include type.text-align-center;
+}
+
+.compact .target {
+  gap: var(--space-sm);
+  padding: var(--space-md);
 }
 
 .target:disabled {

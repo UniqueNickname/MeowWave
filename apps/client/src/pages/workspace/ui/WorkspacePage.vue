@@ -307,7 +307,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
       />
     </template>
-    <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" @open-artist="openCatalog" />
+    <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" :edit-artwork="manualDownloadEnabled" :artwork-profile="`${session.serverUrl.value}:${account.id}`" :artwork-offline="account.network_reauth_required" @open-artist="openCatalog" />
     <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
       {{ t('authReauthRequired') }}
       <UiButton variant="ghost" @click="emit('navigate', 'account')">

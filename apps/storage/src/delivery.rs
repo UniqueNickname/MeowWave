@@ -27,6 +27,8 @@ use super::{
     valid_digest, Result, Storage,
 };
 
+mod artwork_override;
+
 const MAX_ARTWORK: u64 = 8 * 1024 * 1024;
 const MAX_LYRICS: u64 = 2 * 1024 * 1024;
 const TTL_MS: i64 = 60_000;
@@ -395,6 +397,10 @@ impl Storage {
             .route("/v1/objects/{kind}/{digest}", get(read).head(read))
             .route("/v1/objects/audio/fallback", put(upload))
             .route("/v1/objects/artwork/fallback", put(upload))
+            .route(
+                "/v1/objects/artwork/override",
+                put(artwork_override::upload),
+            )
             .route("/v1/objects/lyrics/fallback", put(upload_lyrics))
             .with_state(state);
         let listener = tokio::net::TcpListener::bind(address).await?;

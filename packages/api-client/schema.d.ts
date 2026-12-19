@@ -1707,6 +1707,163 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/artwork/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["CatalogArtworkKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Выбранная обложка и варианты для точного объекта. Только admin. */
+        get: operations["readCatalogArtworkAdmin"];
+        /** Выбрать подтверждённый источник, переключить блокировку или сбросить выбор */
+        put: operations["editCatalogArtwork"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/artwork/{kind}/{id}/preview/{choice}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Загрузить одну проверенную миниатюру для просмотра администратором */
+        get: operations["previewCatalogArtwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/artwork/upload-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Короткий билет на прямую загрузку в доступный узел Storage */
+        post: operations["issueCatalogArtworkUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/artwork-override/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Storage перепроверяет сессию администратора и ревизию до принятия файла */
+        post: operations["authorizeCatalogArtworkUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/artwork-override/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Привязать проверенный объект Storage к текущей ревизии обложки */
+        post: operations["completeCatalogArtworkUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/artwork-override-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Текущий ручной выбор и разрешение чтения для сохранённой обложки */
+        post: operations["readCatalogArtworkOverride"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/artwork-target/{kind}/{discovery_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Найти канонический объект по точному Deezer ID, без поиска по имени */
+        get: operations["resolveCatalogArtworkTarget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/artists/{artist_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ручной портрет из разрешённого источника; загруженный файл читается в Storage */
+        get: operations["getArtistArtworkOverride"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/releases/{release_id}/artwork-override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Только выбранная вручную обложка из разрешённого источника */
+        get: operations["getReleaseArtworkOverride"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/source-policy": {
         parameters: {
             query?: never;
@@ -2659,6 +2816,75 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        CatalogArtworkKind: "artist" | "release";
+        /** @enum {string} */
+        CatalogArtworkOption: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist";
+        CatalogArtworkTarget: {
+            kind: components["schemas"]["CatalogArtworkKind"];
+            /** Format: uuid */
+            id: string;
+        };
+        CatalogArtworkAdmin: {
+            revision: number;
+            locked: boolean;
+            /** @enum {string|null} */
+            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "upload" | null;
+            options: {
+                choice: components["schemas"]["CatalogArtworkOption"];
+                /** @enum {string} */
+                variant: "thumbnail";
+                max_pixels: number;
+            }[];
+        };
+        CatalogArtworkEdit: {
+            revision: number;
+            edit: {
+                /** @enum {string} */
+                operation: "select";
+                choice: components["schemas"]["CatalogArtworkOption"];
+            } | {
+                /** @enum {string} */
+                operation: "set_lock";
+                locked: boolean;
+            } | {
+                /** @enum {string} */
+                operation: "reset";
+            };
+        };
+        CatalogArtworkUpload: {
+            target: components["schemas"]["CatalogArtworkTarget"];
+            revision: number;
+            digest: string;
+            size_bytes: number;
+        };
+        CatalogArtworkRedeem: {
+            generation: number;
+            ticket: string;
+        };
+        CatalogArtworkCompletion: {
+            claim: components["schemas"]["CatalogArtworkRedeem"];
+            /** @enum {string} */
+            mime_type: "image/jpeg" | "image/png" | "image/webp";
+            width: number;
+            height: number;
+        };
+        CatalogArtworkOverride: {
+            revision: number;
+            locked: boolean;
+            /** @enum {string|null} */
+            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "upload" | null;
+            grant: null | {
+                ticket: string;
+                endpoint: string;
+                object_key: string;
+                size_bytes: number;
+                /** @enum {string} */
+                mime_type: "image/jpeg" | "image/png" | "image/webp";
+                duration_ms: null;
+                expires_at_ms: number;
+            };
+        };
         RecommendationRule: {
             /** @enum {string} */
             kind: "prepare" | "daily_mix" | "weekly_releases" | "thematic" | "acoustic" | "discovery" | "forgotten" | "radio_recording" | "radio_artist";
@@ -7654,6 +7880,335 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readCatalogArtworkAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["CatalogArtworkKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состояние обложки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogArtworkAdmin"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    editCatalogArtwork: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                kind: components["schemas"]["CatalogArtworkKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogArtworkEdit"];
+            };
+        };
+        responses: {
+            /** @description Сохранённое состояние */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogArtworkAdmin"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewCatalogArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["CatalogArtworkKind"];
+                id: string;
+                choice: components["schemas"]["CatalogArtworkOption"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Миниатюра */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            /** @description Нет изображения */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    issueCatalogArtworkUpload: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogArtworkUpload"];
+            };
+        };
+        responses: {
+            /** @description Билет для узла, без байтов изображения */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        endpoint: string;
+                        ticket: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    authorizeCatalogArtworkUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogArtworkRedeem"];
+            };
+        };
+        responses: {
+            /** @description Разрешено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authorized: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    completeCatalogArtworkUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogArtworkCompletion"];
+            };
+        };
+        responses: {
+            /** @description Новая ревизия */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revision: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readCatalogArtworkOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogArtworkTarget"];
+            };
+        };
+        responses: {
+            /** @description Текущий выбор, даже если Storage не в сети */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogArtworkOverride"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    resolveCatalogArtworkTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["CatalogArtworkKind"];
+                discovery_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Канонический UUID или null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+        };
+    };
+    getArtistArtworkOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Миниатюра */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            /** @description Нет ручного портрета */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Кэш актуален */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getReleaseArtworkOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Миниатюра */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            /** @description Нет ручного изображения */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Кэш актуален */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];
         };

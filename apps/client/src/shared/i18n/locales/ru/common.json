@@ -1,4 +1,27 @@
 {
+  "catalogArtworkAdmin": {
+    "edit": "Изменить обложку",
+    "title": "Обложка",
+    "selected": "Выбрано: {source}",
+    "thumbnail": "Миниатюра · до {size} пикс.",
+    "upload": "Загрузить изображение",
+    "storageHint": "До 8 МБ. Нужен доступный узел Storage.",
+    "lock": "Запретить автоматическую замену",
+    "reset": "Вернуть автоматическую обложку",
+    "done": "Готово",
+    "loadError": "Не удалось загрузить варианты обложки.",
+    "saveError": "Не удалось сохранить выбор обложки.",
+    "invalidFile": "Выбери один корректный файл PNG, JPEG или WebP размером до 8 МБ.",
+    "conflict": "Обложку уже изменили. Перечитай настройки и попробуй снова.",
+    "uploadError": "Не удалось загрузить изображение. Проверь, доступен ли Storage.",
+    "sources": {
+      "caa_edition": "Cover Art Archive · издание",
+      "caa_group": "Cover Art Archive · группа релизов",
+      "deezer_edition": "Deezer · издание",
+      "deezer_artist": "Deezer · исполнитель",
+      "upload": "Своё изображение"
+    }
+  },
   "deviceCatalogTitle": "Офлайн-каталог",
   "deviceCatalogDescription": "Подключите готовый снимок SQLite. MeowWave читает его на месте, не копирует и не синхронизирует базу.",
   "deviceCatalogReady": "Каталог подключён",
