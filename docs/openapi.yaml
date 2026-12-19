@@ -2866,6 +2866,43 @@
         "401": {$ref: "#/components/responses/Error401"}
         "403": {$ref: "#/components/responses/Error403"}
         "409": {$ref: "#/components/responses/Error409"}
+  "/v1/source-policy":
+    get:
+      operationId: readEffectiveSourcePolicy
+      summary: "Эффективная политика источников для Windows"
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Текущая проекция без секретов; не использовать старый ответ как разрешение на новые внешние запросы.", content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourceSnapshot"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/source-policy":
+    get:
+      operationId: readCentralSourcePolicy
+      summary: "Реестр, сохранённые настройки и эффективная политика"
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Только admin", content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourcePolicy"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: replaceCentralSourcePolicy
+      summary: "Атомарно заменить правила при совпадении версии"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourceSnapshot"}}}
+      responses:
+        "200":
+          description: "Версия сохранённой политики"
+          content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer, minimum: 1}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/admin/recommendation-settings":
     get:
       operationId: readRecommendationSettings
@@ -4461,6 +4498,53 @@
         forgotten_size: {type: integer, minimum: 3, maximum: 40}
         radio_size: {type: integer, minimum: 1, maximum: 50}
         radio_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+    CentralSourceOperation:
+      type: string
+      enum: [metadata, artwork, playback, download, lyrics]
+    CentralSourceId:
+      type: string
+      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music]
+    CentralSourceRule:
+      type: object
+      additionalProperties: false
+      required: [operation, source, enabled, priority]
+      properties:
+        operation: {$ref: "#/components/schemas/CentralSourceOperation"}
+        source: {$ref: "#/components/schemas/CentralSourceId"}
+        enabled: {type: boolean}
+        priority: {type: integer, minimum: 0, maximum: 100, description: "Меньше — раньше. Равные значения сохраняют существующий порядок или локальный приоритет."}
+    CentralSourceSnapshot:
+      type: object
+      additionalProperties: false
+      required: [version, rules]
+      properties:
+        version: {type: integer, minimum: 1}
+        rules: {type: array, maxItems: 64, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+    CentralSourceDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, admissions, declared_domains]
+      properties:
+        id: {$ref: "#/components/schemas/CentralSourceId"}
+        admissions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, surface]
+            properties:
+              operation: {$ref: "#/components/schemas/CentralSourceOperation"}
+              surface: {type: string, enum: [server, windows, storage, android]}
+        declared_domains: {type: array, items: {type: string}, description: "Известные домены, не расширяют сетевые разрешения адаптера."}
+    CentralSourcePolicy:
+      type: object
+      additionalProperties: false
+      required: [version, rules, registry, effective]
+      properties:
+        version: {type: integer, minimum: 1}
+        rules: {type: array, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+        registry: {type: array, items: {$ref: "#/components/schemas/CentralSourceDefinition"}}
+        effective: {type: array, items: {$ref: "#/components/schemas/CentralSourceRule"}}
     RecommendationSettingsConfig:
       type: object
       additionalProperties: false
@@ -6217,6 +6301,7 @@
       "type": "object"
       "additionalProperties": false
       "properties":
+        "source_policy": {"$ref":"#/components/schemas/CentralSourceSnapshot"}
         "auto_fill_enabled":
           "type": "boolean"
         "revision":

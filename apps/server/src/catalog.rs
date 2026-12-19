@@ -155,7 +155,7 @@ pub(crate) fn router(
     {
         None
     } else {
-        crate::metadata::deezer::Deezer::new().ok()
+        crate::metadata::deezer::Deezer::with_source_policy(database.clone()).ok()
     };
     eprintln!(
         "Deezer metadata {}",

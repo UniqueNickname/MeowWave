@@ -15,6 +15,7 @@ mod deletion_data;
 mod jobs;
 mod recommendation_diagnostics;
 mod recommendation_settings;
+mod source_policy;
 pub(crate) use jobs::job_json_by_id;
 
 struct AdminState {
@@ -43,6 +44,10 @@ pub(crate) fn router(
     };
     Ok(Router::new()
         .route("/v1/admin/status", get(accounts::status))
+        .route(
+            "/v1/admin/source-policy",
+            get(source_policy::get).put(source_policy::put),
+        )
         .route(
             "/v1/admin/users",
             get(accounts::list_users).post(accounts::create_user),

@@ -101,7 +101,7 @@ pub(super) async fn recording_cover(
     let Some(url) = select_cover(&evidence, &result.tracks) else {
         return Ok(response(None, headers));
     };
-    download_url(&url, headers).await
+    download_url(catalog, &url, headers).await
 }
 
 pub(super) async fn known_cover(
@@ -116,7 +116,7 @@ pub(super) async fn known_cover(
         .map_err(|_| AuthFailure::Unavailable)?
         .consume(account.to_owned(), 10, Duration::from_secs(60))
         .map_err(AuthFailure::RateLimited)?;
-    download_url(url, headers).await
+    download_url(catalog, url, headers).await
 }
 
 fn trusted_url(value: &str) -> Option<reqwest::Url> {
@@ -132,7 +132,21 @@ fn trusted_url(value: &str) -> Option<reqwest::Url> {
     .then_some(url)
 }
 
-async fn download_url(url: &str, headers: &HeaderMap) -> Result<Response, AuthFailure> {
+async fn download_url(
+    catalog: &Catalog,
+    url: &str,
+    headers: &HeaderMap,
+) -> Result<Response, AuthFailure> {
+    use meowwave_native_music::provider_registry::central::{SourceId, SourceOperation};
+    if !crate::source_policy::allows_new(
+        &catalog.database,
+        SourceOperation::Artwork,
+        SourceId::Deezer,
+    )
+    .await
+    {
+        return Ok(response(None, headers));
+    }
     let Some(url) = trusted_url(url) else {
         return Ok(response(None, headers));
     };

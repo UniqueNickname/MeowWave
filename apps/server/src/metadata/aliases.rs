@@ -239,6 +239,9 @@ async fn from_itunes(
     if country == "JP" {
         request = request.query(&[("lang", "ja_jp")]);
     }
+    provider
+        .admit_network(meowwave_native_music::provider_registry::central::SourceId::Itunes)
+        .await?;
     let response = request
         .send()
         .await
