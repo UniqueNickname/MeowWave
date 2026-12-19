@@ -110,7 +110,7 @@ pub(super) fn valid_external_id(id: &str) -> bool {
 }
 
 impl Runtime {
-    pub(super) async fn open_snapshot_for_search(&self) -> Option<snapshot::Snapshot> {
+    pub(super) async fn open_snapshot(&self) -> Option<snapshot::Snapshot> {
         snapshot::Snapshot::open(self.snapshot_root.as_deref()?).await
     }
 
@@ -176,6 +176,25 @@ pub(super) fn routes() -> axum::Router<Arc<Catalog>> {
     )
 }
 
+// Read the canonical database first. Exact canonical hits, including
+// ambiguous links, have no reason to open the external snapshot at all.
+async fn snapshot_misses(
+    db: &mut SqliteConnection,
+    refs: &[RecordingRef],
+) -> Result<Vec<bool>, AuthFailure> {
+    let mut result = Vec::with_capacity(refs.len());
+    for reference in refs {
+        let miss = match reference {
+            RecordingRef::Catalog { external_id, .. } => {
+                !canonical::has_exact(db, external_id).await?
+            }
+            RecordingRef::Canonical { .. } => false,
+        };
+        result.push(miss);
+    }
+    Ok(result)
+}
+
 async fn resolve_batch(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     State(catalog): State<Arc<Catalog>>,
@@ -198,25 +217,27 @@ async fn resolve_batch(
         .map_err(|_| AuthFailure::Unavailable)?
         .consume(account.user_id, 60, Duration::from_secs(60))
         .map_err(AuthFailure::RateLimited)?;
-    let _permit = catalog
-        .local_identity
-        .snapshot_readers
-        .try_acquire()
-        .map_err(|_| AuthFailure::Unavailable)?;
-    let mut snapshot = match &catalog.local_identity.snapshot_root {
-        Some(root)
-            if request
-                .refs
-                .iter()
-                .any(|r| matches!(r, RecordingRef::Catalog { .. })) =>
-        {
-            snapshot::Snapshot::open(root).await
-        }
-        _ => None,
+    let misses = {
+        let mut connection = catalog.database.acquire().await?;
+        snapshot_misses(&mut connection, &request.refs).await?
     };
+    let mut snapshot = None;
+    let permit =
+        if misses.iter().any(|miss| *miss) && catalog.local_identity.has_snapshot_configuration() {
+            // Catalog-only contention must not block an already-known UUID.
+            match catalog.local_identity.search_permit() {
+                Ok(permit) => {
+                    snapshot = catalog.local_identity.open_snapshot().await;
+                    Some(permit)
+                }
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
     let mut seeds = Vec::with_capacity(request.refs.len());
-    for reference in &request.refs {
-        seeds.push(match (reference, snapshot.as_mut()) {
+    for (reference, miss) in request.refs.iter().zip(misses) {
+        seeds.push(match (reference, snapshot.as_mut().filter(|_| miss)) {
             (RecordingRef::Catalog { external_id, .. }, Some(view)) => {
                 match view.track(external_id).await {
                     Ok(Some(row)) => {
@@ -235,6 +256,7 @@ async fn resolve_batch(
     }
     let snapshot_id = snapshot.as_ref().map(|view| view.id.clone());
     drop(snapshot);
+    drop(permit);
     let mut tx = if materialize {
         catalog.database.begin_with("BEGIN IMMEDIATE").await?
     } else {

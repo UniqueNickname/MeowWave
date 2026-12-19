@@ -137,13 +137,9 @@ async fn download_url(
     url: &str,
     headers: &HeaderMap,
 ) -> Result<Response, AuthFailure> {
-    use meowwave_native_music::provider_registry::central::{SourceId, SourceOperation};
-    if !crate::source_policy::allows_new(
-        &catalog.database,
-        SourceOperation::Artwork,
-        SourceId::Deezer,
-    )
-    .await
+    if !crate::metadata::source::DEEZER_ARTWORK
+        .permitted(&catalog.database)
+        .await
     {
         return Ok(response(None, headers));
     }

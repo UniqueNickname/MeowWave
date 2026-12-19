@@ -390,3 +390,27 @@ async fn benchmark_identity_materialization() {
         first[49], first[94], rewrites[49], rewrites[94]
     );
 }
+
+#[tokio::test]
+async fn only_unresolved_external_references_need_a_snapshot() {
+    let (_root, db) = database().await;
+    let item = resolve(&db, FIRST, seed(), true).await;
+    let known = uuid(item);
+    let mut tx = db.begin().await.unwrap();
+    let refs = [
+        reference(FIRST),
+        reference(SECOND),
+        RecordingRef::Canonical {
+            recording_id: known,
+        },
+    ];
+    assert_eq!(
+        snapshot_misses(&mut tx, &refs).await.unwrap(),
+        [false, true, false]
+    );
+    tx.commit().await.unwrap();
+    assert_eq!(
+        known,
+        uuid(resolve(&db, FIRST, Seed::Unavailable, false).await)
+    );
+}

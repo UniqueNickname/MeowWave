@@ -65,8 +65,7 @@ impl Deezer {
         if let Some(query) = query {
             request = request.query(&[("q", query)]);
         }
-        self.admit_network(meowwave_native_music::provider_registry::central::SourceId::Deezer)
-            .await?;
+        self.admit_network(crate::metadata::source::DEEZER).await?;
         let response = match request.send().await {
             Ok(response) => response,
             Err(error) => {

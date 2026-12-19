@@ -18,6 +18,7 @@ pub mod deezer;
 mod dto;
 pub(crate) mod release_discovery;
 pub mod resolver;
+pub(crate) mod source;
 pub use dto::{
     Alias, Artist, ArtistCredit, Medium, Recording, RecordingPage, Release, ReleaseGroup,
     ReleaseSummary, ReleaseTrack,
@@ -117,6 +118,10 @@ impl MusicBrainz {
 
     pub(crate) fn ready_for_background(&self) -> bool {
         self.gate.try_lock().is_ok_and(|gate| !gate.blocked())
+    }
+
+    pub(crate) async fn available_for_background(&self) -> bool {
+        self.ready_for_background() && source::MUSICBRAINZ.permitted(&self.database).await
     }
 
     pub async fn search_recordings(
@@ -261,13 +266,7 @@ impl MusicBrainz {
                 .ok_or(MetadataError::RateLimited);
         }
         sleep_until(gate.next).await;
-        if !crate::source_policy::allows_new(
-            &self.database,
-            meowwave_native_music::provider_registry::central::SourceOperation::Metadata,
-            meowwave_native_music::provider_registry::central::SourceId::Musicbrainz,
-        )
-        .await
-        {
+        if !source::MUSICBRAINZ.permitted(&self.database).await {
             return self
                 .cached(&key, true)
                 .await?

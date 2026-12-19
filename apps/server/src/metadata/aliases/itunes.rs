@@ -117,7 +117,7 @@ async fn get(
     params: &[(&str, &str)],
 ) -> Result<Value, MetadataError> {
     provider
-        .admit_network(meowwave_native_music::provider_registry::central::SourceId::Itunes)
+        .admit_network(crate::metadata::source::ITUNES)
         .await?;
     let response = provider
         .metadata_http()

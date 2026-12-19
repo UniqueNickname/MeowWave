@@ -117,13 +117,12 @@ async fn claim(catalog: &Catalog, now: i64) -> Result<Option<(Pending, i64)>, Au
 }
 
 async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
-    let Some(provider) = catalog
-        .metadata
-        .as_ref()
-        .filter(|p| p.ready_for_background())
-    else {
+    let Some(provider) = catalog.metadata.as_ref() else {
         return Ok(());
     };
+    if !provider.available_for_background().await {
+        return Ok(());
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let Some((pending, lease)) = claim(catalog, now).await? else {
         return Ok(());

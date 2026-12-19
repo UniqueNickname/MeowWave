@@ -169,24 +169,18 @@ impl Deezer {
 
     pub(crate) async fn admit_network(
         &self,
-        source: meowwave_native_music::provider_registry::central::SourceId,
+        source: super::source::NetworkSource,
     ) -> Result<(), MetadataError> {
-        use meowwave_native_music::provider_registry::central::SourceOperation;
         match &self.database {
-            Some(database)
-                if crate::source_policy::allows_new(
-                    database,
-                    SourceOperation::Metadata,
-                    source,
-                )
-                .await =>
-            {
-                Ok(())
-            }
+            Some(database) if source.permitted(database).await => Ok(()),
             #[cfg(test)]
             None => Ok(()),
             _ => Err(MetadataError::Unavailable),
         }
+    }
+
+    pub(crate) async fn available_for_background(&self) -> bool {
+        self.ready_for_background() && self.admit_network(super::source::DEEZER).await.is_ok()
     }
 
     pub async fn discover(&self, query: DiscoveryQuery) -> Result<DiscoveryResult, MetadataError> {

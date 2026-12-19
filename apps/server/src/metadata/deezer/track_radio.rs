@@ -192,8 +192,7 @@ impl Deezer {
             std::env::var("MEOWWAVE_YTM_CLIENT_VERSION").unwrap_or_else(|_| CLIENT_VERSION.into());
         payload["context"] =
             json!({"client": {"clientName":"WEB_REMIX","clientVersion":version,"hl":"en"}});
-        self.admit_network(meowwave_native_music::provider_registry::central::SourceId::Youtube)
-            .await?;
+        self.admit_network(crate::metadata::source::YOUTUBE).await?;
         let response = self
             .http
             .post(format!("{}{path}?prettyPrint=false", self.ytm_base))

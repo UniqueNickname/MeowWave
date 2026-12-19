@@ -87,26 +87,28 @@ pub(crate) async fn for_surface(
     Ok(snapshot(version, &rules, &definitions(), Some(surface)))
 }
 
-/// Check persisted authorization just before network I/O. Providers retain
-/// their independent initialization, capability, credentials and domain guards.
-pub(crate) async fn allows_new(
-    database: &SqlitePool,
-    operation: SourceOperation,
-    source: SourceId,
-) -> bool {
-    let Ok(mut connection) = database.acquire().await else {
-        return false;
-    };
-    let Ok((version, rules)) = load(&mut connection).await else {
-        return false;
-    };
+/// Persisted server rules only. Adapter initialization and runtime flags
+/// remain mandatory and cannot be replaced by a policy grant.
+pub(crate) async fn server_rules(database: &SqlitePool) -> Option<SourceSnapshot> {
+    let mut connection = database.acquire().await.ok()?;
+    let (version, rules) = load(&mut connection).await.ok()?;
     let mut registry = definitions();
     for provider in &mut registry {
         provider
             .admissions
             .retain(|a| a.surface == SourceSurface::Server);
     }
-    resolve(version, &rules, &registry, |_, _| true).allows(operation, source)
+    Some(resolve(version, &rules, &registry, |_, _| true))
+}
+
+pub(crate) async fn allows_new(
+    database: &SqlitePool,
+    operation: SourceOperation,
+    source: SourceId,
+) -> bool {
+    server_rules(database)
+        .await
+        .is_some_and(|policy| policy.allows(operation, source))
 }
 
 async fn for_client(

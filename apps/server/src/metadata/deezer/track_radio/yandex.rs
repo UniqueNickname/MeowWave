@@ -143,10 +143,7 @@ impl Deezer {
         }
         tokio::time::sleep_until(gate.next).await;
         gate.next = tokio::time::Instant::now() + Duration::from_secs(1);
-        self.admit_network(
-            meowwave_native_music::provider_registry::central::SourceId::YandexMusic,
-        )
-        .await?;
+        self.admit_network(crate::metadata::source::YANDEX).await?;
         let response = self
             .http
             .get(format!("https://api.music.yandex.net/{path}"))

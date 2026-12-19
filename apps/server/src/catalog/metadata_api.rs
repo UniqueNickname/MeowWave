@@ -51,6 +51,10 @@ async fn charge_import(
     headers: &HeaderMap,
 ) -> Result<(), AuthFailure> {
     let user = authenticate(catalog, source, headers).await?;
+    consume_import(catalog, user)
+}
+
+fn consume_import(catalog: &Catalog, user: String) -> Result<(), AuthFailure> {
     catalog
         .metadata_import_attempts
         .lock()
@@ -100,7 +104,22 @@ pub(super) async fn import_release(
     path: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
     let Path(mbid) = path.map_err(|_| AuthFailure::Validation)?;
-    charge_import(&catalog, source, &headers).await?;
+    let user = authenticate(&catalog, source, &headers).await?;
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT x.release_id FROM catalog_external_ids x
+         JOIN releases r ON r.id=x.release_id
+         WHERE x.provider='musicbrainz' AND x.entity_kind='release'
+           AND x.external_id=? AND x.verified=1",
+    )
+    .bind(mbid.to_string())
+    .fetch_optional(&catalog.database)
+    .await?;
+    if let Some(id) = existing {
+        return Ok(release_response(
+            Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable)?,
+        ));
+    }
+    consume_import(&catalog, user)?;
     let provider = catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)?;
     // Only server-fetched metadata, never a client-supplied track list.
     let result = provider.release(mbid).await.map_err(failure)?;
@@ -115,11 +134,15 @@ pub(super) async fn import_release(
     require_active(&mut *tx, &headers).await?;
     let id = release_import::import(&mut tx, &release).await?;
     tx.commit().await?;
-    Ok((
+    Ok(release_response(id))
+}
+
+fn release_response(id: Uuid) -> Response {
+    (
         [(header::CACHE_CONTROL, "no-store")],
         Json(serde_json::json!({"release_id": id})),
     )
-        .into_response())
+        .into_response()
 }
 
 /// Queue a bounded refresh without calling a provider in the HTTP request.
@@ -309,7 +332,35 @@ pub(super) async fn import_recording(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
     let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
-    charge_import(&catalog, source, &headers).await?;
+    if !(1..=20).contains(&provider_id.len())
+        || provider_id.starts_with('0')
+        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AuthFailure::Validation);
+    }
+    let user = authenticate(&catalog, source, &headers).await?;
+    let id = super::recommendation_artists::discovery_recording_id(&provider_id);
+    {
+        let mut tx = catalog.database.begin().await?;
+        if let Some(track) = super::resolve_track(&mut tx, &id).await? {
+            let imported: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM metadata_evidence
+                 WHERE kind='recording' AND entity_id IN (?, ?) AND field='metadata' AND origin='deezer'
+                   AND json_extract(value, '$.discovery_id')=?)",
+            )
+            .bind(&id)
+            .bind(track.id.to_string())
+            .bind(&provider_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if imported {
+                tx.commit().await?;
+                return Ok(([(header::CACHE_CONTROL, "no-store")], Json(track)).into_response());
+            }
+        }
+        tx.commit().await?;
+    }
+    consume_import(&catalog, user)?;
     let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
     let result = provider
         .discover(DiscoveryQuery {
@@ -328,7 +379,6 @@ pub(super) async fn import_recording(
         .into_iter()
         .find(|track| track.id == provider_id)
         .ok_or(AuthFailure::TrackNotFound)?;
-    let id = super::recommendation_artists::discovery_recording_id(&track.id);
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     require_active(&mut *tx, &headers).await?;
     super::recommendation_artists::import_recording(
