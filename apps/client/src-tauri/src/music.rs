@@ -6,8 +6,12 @@ use tauri::Manager;
 use tauri::State;
 use tokio::sync::{Mutex, Semaphore};
 
-use crate::{auth::AuthClient, library::local_profile::profile_scope};
+use crate::{
+    auth::AuthClient,
+    library::local_profile::{profile_scope, ProfileScope},
+};
 
+pub(crate) mod central_policy;
 mod discovery_cache;
 #[cfg(windows)]
 pub(crate) mod provider_policy;
@@ -106,7 +110,7 @@ pub(crate) async fn search_music(
         .try_state::<crate::audio::AudioService>()
         .map(|service| service.playback_generation());
     #[cfg(not(windows))]
-    let _ = (app, playback_generation);
+    let _ = app;
     let current = move || {
         #[cfg(windows)]
         if let Some(expected) = playback_generation {
@@ -122,6 +126,19 @@ pub(crate) async fn search_music(
     let scope = profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
+    if !admits_discovery(
+        &auth,
+        &scope,
+        provider.source(),
+        background || playback_generation.is_some(),
+    )
+    .await
+    {
+        return Err(MusicError::ProviderUnavailable);
+    }
+    if !current() || profile_scope(&auth).await.ok().as_ref() != Some(&scope) {
+        return Ok(Vec::new());
+    }
     if let Some(tracks) = discovery
         .cache
         .lock()
@@ -205,6 +222,29 @@ pub(crate) async fn search_music(
     Ok(tracks)
 }
 
+async fn admits_discovery(
+    auth: &AuthClient,
+    scope: &ProfileScope,
+    provider: MusicProvider,
+    playback_only: bool,
+) -> bool {
+    #[cfg(windows)]
+    {
+        let policy = provider_policy::effective_all(auth, scope).await;
+        policy.playback.enabled(provider) || (!playback_only && policy.download.enabled(provider))
+    }
+    #[cfg(not(windows))]
+    {
+        use meowwave_native_music::provider_registry::central::SourceOperation;
+        let policy = central_policy::fresh(auth).await;
+        if profile_scope(auth).await.ok().as_ref() != Some(scope) {
+            return false;
+        }
+        policy.allows(SourceOperation::Playback, provider.into())
+            || (!playback_only && policy.allows(SourceOperation::Download, provider.into()))
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn check_music_source(
     discovery: State<'_, DiscoveryService>,
@@ -255,6 +295,9 @@ pub(crate) async fn check_music_source(
     let scope = profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
+    if !admits_discovery(&auth, &scope, provider, background.unwrap_or(false)).await {
+        return Err(MusicError::ProviderUnavailable);
+    }
     if discovery
         .cache
         .lock()

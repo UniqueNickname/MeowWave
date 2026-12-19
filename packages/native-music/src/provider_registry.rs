@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{MusicProvider, MusicSearchProvider};
+pub mod central;
 pub mod diagnostics;
 pub mod policy;
 

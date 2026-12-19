@@ -68,14 +68,14 @@ async function act(entry: LocalCatalogHit, intent: 'history' | 'like' | 'downloa
         </button>
       </template>
       <template v-if="active" #actions>
-        <UiIconButton compact :label="t('trackLike', { title: entry.title })" :disabled="Boolean(busy)" @click="act(entry, 'like')">
-          <Heart :size="18" aria-hidden="true" />
-        </UiIconButton>
-        <UiIconButton compact :label="t('catalogSeedDownload', { title: entry.title })" :disabled="Boolean(busy)" @click="act(entry, 'download')">
-          <Download :size="18" aria-hidden="true" />
-        </UiIconButton>
         <UiIconButton v-if="canAdd" compact :label="t('catalogSeedPlaylist', { title: entry.title })" :disabled="Boolean(busy)" @click="act(entry, 'playlist')">
           <ListPlus :size="18" aria-hidden="true" />
+        </UiIconButton>
+        <UiIconButton compact data-track-row-action="like" :label="t('trackLike', { title: entry.title })" :disabled="Boolean(busy)" @click="act(entry, 'like')">
+          <Heart :size="18" aria-hidden="true" />
+        </UiIconButton>
+        <UiIconButton compact data-track-row-action="download" :label="t('catalogSeedDownload', { title: entry.title })" :disabled="Boolean(busy)" @click="act(entry, 'download')">
+          <Download :size="18" aria-hidden="true" />
         </UiIconButton>
       </template>
     </UiTrackRow>

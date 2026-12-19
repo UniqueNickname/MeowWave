@@ -23,9 +23,12 @@ pub(super) async fn acquire(
     search: Option<PlaybackSearch>,
 ) -> Result<(), AudioError> {
     statistics::select(&job.scope);
-    let policy = crate::music::provider_policy::load(&job.scope)
-        .await
-        .download;
+    let policy = crate::music::provider_policy::effective(
+        auth,
+        &job.scope,
+        meowwave_native_music::provider_registry::central::SourceOperation::Download,
+    )
+    .await;
     policy.order(&mut sources, |resolved| resolved.source.provider);
     let trace = search
         .as_ref()
@@ -73,13 +76,22 @@ pub(super) async fn acquire(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Download,
-    )
-    .with_provider_policy(&policy);
+    );
     let titles = plan.titles();
+    let mut attempted = std::collections::HashSet::new();
     let mut observed = ObservedCandidates::default();
     let mut authentication_required =
         last_error == AudioError::ExternalProviderAuthenticationRequired;
-    for (provider, query) in plan.queries().iter().cloned() {
+    loop {
+        let policy = crate::music::provider_policy::effective(
+            auth,
+            &job.scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Download,
+        )
+        .await;
+        let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            break;
+        };
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
         }
@@ -294,6 +306,17 @@ pub(super) async fn download(
             let expected = if job.ignore_duration { None } else { expected };
             (profile.managed_directory()?, expected)
         };
+        if !crate::music::provider_policy::effective(
+            auth,
+            &job.scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Download,
+        )
+        .await
+        .enabled(resolved.source.provider)
+        {
+            record(Outcome::Disabled);
+            continue;
+        }
         std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         job.attempt(
             Phase::Downloading,

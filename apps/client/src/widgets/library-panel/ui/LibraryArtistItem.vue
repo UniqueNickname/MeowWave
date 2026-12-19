@@ -2,18 +2,22 @@
 import type { ArtistIdentity, CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
 import { UserRound } from '@lucide/vue'
 import { ref, watch } from 'vue'
+import { artworkChoiceRevision, readArtworkOverride } from '../../../shared/platform'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiArtistCard, UiMediaListItem } from '../../../shared/ui'
 
 const props = defineProps<{ artist: ArtistIdentity; active?: boolean; compact?: boolean; grid?: boolean }>()
 const emit = defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination] }>()
 const artwork = ref<string | null>(null)
-watch(() => props.artist.artwork, (url, _, onCleanup) => {
+watch([() => props.artist.id, () => props.artist.artwork, () => artworkChoiceRevision({ kind: 'artist', id: props.artist.id })], ([id, url], _, onCleanup) => {
   artwork.value = null
-  if (!url) return
   let current = true
   onCleanup(() => { current = false })
-  void readDiscoveryArtwork(url).then((value) => {
+  void (async () => {
+    const selected = await readArtworkOverride({ kind: 'artist', id }, false, false).catch(() => null)
+    if (selected?.artwork || selected?.locked) return selected.artwork
+    return url ? readDiscoveryArtwork(url) : null
+  })().then((value) => {
     if (current) artwork.value = value
   }).catch(() => { /* artwork is optional */ })
 }, { immediate: true })
