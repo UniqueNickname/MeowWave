@@ -118,7 +118,7 @@ async fn empty_snapshots_are_not_republished_in_the_same_slot() {
 }
 
 #[tokio::test]
-async fn catchup_requires_more_than_a_day_but_live_schedule_runs_at_five() {
+async fn catchup_respects_24_hours_and_independent_live_slots() {
     let directory = tempfile::tempdir().unwrap();
     let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
         .await
@@ -162,8 +162,12 @@ async fn catchup_requires_more_than_a_day_but_live_schedule_runs_at_five() {
         .await
         .unwrap();
     assert_eq!(count().await, 0);
-    // Restart one millisecond later: both missed snapshots become due.
+    // Only the daily slot has rolled over so far.
     crate::scheduler::recommendations::enqueue(&database, boundary + 1, boundary + 1)
+        .await
+        .unwrap();
+    assert_eq!(count().await, 1);
+    crate::scheduler::recommendations::enqueue(&database, boundary + 300_000, boundary + 300_000)
         .await
         .unwrap();
     assert_eq!(count().await, 2);
@@ -176,11 +180,60 @@ async fn catchup_requires_more_than_a_day_but_live_schedule_runs_at_five() {
         .execute(&database)
         .await
         .unwrap();
-    // A server already running before 05:00 publishes in the new slot.
-    crate::scheduler::recommendations::enqueue(&database, boundary, boundary - 1)
+    // The live worker advances at each independent local slot.
+    for (now, count_expected) in [
+        (boundary, 1),
+        (boundary + 299_999, 1),
+        (boundary + 300_000, 2),
+    ] {
+        crate::scheduler::recommendations::enqueue(&database, now, boundary - 1)
+            .await
+            .unwrap();
+        assert_eq!(count().await, count_expected);
+    }
+}
+
+#[tokio::test]
+async fn weekly_slot_migration_never_republishes_a_slot_already_served_at_five() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&dir.path().join("weekly-migration.sqlite"))
         .await
         .unwrap();
-    assert_eq!(count().await, 2);
+    add_user(&db, "alice").await;
+    sqlx::query("UPDATE schedule_config SET timezone='UTC'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let now = "2026-12-18T05:05:00Z"
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .as_millisecond();
+    sqlx::query(
+        "INSERT INTO recommendation_runs (id,user_id,kind,slot,config_version,state,published_at)
+        VALUES ('old','alice','weekly_releases','2026-12-18','old-policy','partial',?)",
+    )
+    .bind(now - 300_000)
+    .execute(&db)
+    .await
+    .unwrap();
+    for checked in [now - 1, now] {
+        crate::scheduler::recommendations::enqueue(&db, checked, now - 300_001)
+            .await
+            .unwrap();
+    }
+    let job_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind='weekly_releases'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(job_count, 0);
+    let previous: String = sqlx::query_scalar(
+        "SELECT id FROM recommendation_current_runs WHERE kind='weekly_releases'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(previous, "old");
 }
 
 #[tokio::test]

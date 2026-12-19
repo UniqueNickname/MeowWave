@@ -120,6 +120,14 @@ async fn resolve(
     } else if let Some(error) = deferred {
         return Err(error);
     } else {
+        use meowwave_native_music::provider_registry::central::{SourceId, SourceOperation};
+        if !crate::music::central_policy::allows(auth, SourceOperation::Lyrics, SourceId::Lrclib)
+            .await
+        {
+            return previous
+                .map(|text| (text, true))
+                .ok_or(LyricsError::LyricsUnavailable);
+        }
         service.resolve_detailed(query).await
     };
     // A logout or profile switch while HTTP was in flight must not disclose

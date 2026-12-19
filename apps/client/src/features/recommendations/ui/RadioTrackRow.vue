@@ -36,9 +36,10 @@ const duration = computed(() => {
   >
     <template #actions>
       <PlaybackLikeButton :track="track" show-unavailable />
-      <slot name="track-actions" :track="track" :target="trackMenuTarget(track)">
-        <TrackMenuButton :target="trackMenuTarget(track)" />
-      </slot>
+      <slot name="track-download" :track="track" />
+    </template>
+    <template #menu>
+      <TrackMenuButton :target="trackMenuTarget(track)" />
     </template>
   </CatalogRow>
   <UiTrackRow
@@ -50,6 +51,8 @@ const duration = computed(() => {
   >
     <template #actions>
       <PlaybackLikeButton :track="track" />
+    </template>
+    <template #menu>
       <TrackMenuButton :target="trackMenuTarget(track)" />
     </template>
   </UiTrackRow>

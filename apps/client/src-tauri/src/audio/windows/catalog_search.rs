@@ -47,17 +47,22 @@ pub(super) async fn open_discovered(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Playback,
-    )
-    .with_provider_policy(
-        &crate::music::provider_policy::load(&target.scope)
-            .await
-            .playback,
     );
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();
     let mut previews = Vec::new();
     let epoch = service.playback_generation();
-    for (provider, query) in plan.queries().iter().cloned() {
+    let mut attempted = HashSet::new();
+    loop {
+        let policy = crate::music::provider_policy::effective(
+            auth,
+            &target.scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+        )
+        .await;
+        let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            break;
+        };
         if *epoch.borrow() != generation {
             return Ok(None);
         }

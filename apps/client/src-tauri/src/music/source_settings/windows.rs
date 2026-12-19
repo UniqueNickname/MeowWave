@@ -192,7 +192,7 @@ pub(super) async fn probe(
     provider: MusicProvider,
 ) -> Result<Value, &'static str> {
     let scope = checked_scope(auth, Some(expected)).await?;
-    let policy = provider_policy::load(&scope).await;
+    let policy = provider_policy::effective_all(auth, &scope).await;
     let started = Instant::now();
     let operation = uuid::Uuid::new_v4();
     let host = match check_host(provider, &policy) {

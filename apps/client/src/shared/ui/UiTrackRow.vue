@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../i18n'
 import { LoaderCircle, Music2, Pause, Play } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { trackListHideAlbum } from './trackListLayout'
 
 const props = defineProps<{
   title: string
@@ -22,6 +23,7 @@ const props = defineProps<{
 }>()
 defineEmits<{ play: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const hideAlbum = inject(trackListHideAlbum, ref(false))
 const failed = ref(false)
 const isPlaying = computed(() => props.active && props.playing)
 const label = computed(() => isPlaying.value ? t('trackPause', { title: props.title }) : props.playLabel)
@@ -29,7 +31,13 @@ watch(() => props.artwork, () => { failed.value = false })
 </script>
 
 <template>
-  <div :class="[$style.row, { [$style.active]: active, [$style.playing]: isPlaying, [$style.compact]: compact }]" :aria-current="active ? 'true' : undefined">
+  <div
+    data-track-row
+    :class="[$style.row, {
+      [$style.active]: active, [$style.playing]: isPlaying, [$style.compact]: compact,
+      [$style['with-added']]: showAdded, [$style['without-album']]: hideAlbum,
+    }]" :aria-current="active ? 'true' : undefined"
+  >
     <component
       :is="playLabel ? 'button' : 'span'" :type="playLabel ? 'button' : undefined"
       :disabled="playLabel ? disabled : undefined" :aria-label="label" :title="label"
@@ -59,11 +67,15 @@ watch(() => props.artwork, () => { failed.value = false })
         <slot name="details" />
       </div>
     </div>
-    <span v-if="!compact" :class="$style.album" :title="album"><slot name="album">{{ album || '—' }}</slot></span>
+    <span v-if="!compact && !hideAlbum" data-track-row-album :class="$style.album" :title="album"><slot name="album">{{ album || '—' }}</slot></span>
     <span v-if="showAdded && !compact" :class="$style.added">{{ addedAt || '—' }}</span>
-    <span v-if="!compact" :class="$style.duration"><slot name="duration">{{ duration || '—' }}</slot></span>
-    <div v-if="$slots.actions" :class="$style.actions">
+    <div v-if="!compact || $slots.actions || $slots.menu" :class="$style.actions">
       <slot name="actions" />
+      <slot v-if="compact" name="menu" />
+    </div>
+    <span v-if="!compact" data-track-row-duration :class="$style.duration"><slot name="duration">{{ duration || '—' }}</slot></span>
+    <div v-if="!compact" :class="$style.menu">
+      <slot name="menu" />
     </div>
     <div v-if="$slots.feedback" :class="$style.feedback">
       <slot name="feedback" />
@@ -73,20 +85,44 @@ watch(() => props.artwork, () => { failed.value = false })
 
 <style module lang="scss">
 @use '../styles/typography' as type;
+@use 'track-list-layout' as layout;
 
 .row {
   display: grid;
-  grid-template-columns: var(--track-list-columns, 2rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem var(--track-list-actions, 8rem));
   align-items: center;
   gap: var(--space-sm);
   min-inline-size: 0;
   min-block-size: 3.5rem;
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-control);
+
+  @include layout.menu-size;
+  @include layout.columns;
+}
+
+.row:where(.with-added:not(.without-album)) {
+  @include layout.columns($added: 6.5rem);
+}
+
+.row:where(.without-album:not(.with-added)) {
+  @include layout.columns($album: null);
+}
+
+.row:where(.with-added.without-album) {
+  @include layout.columns($album: null, $added: 6.5rem);
 }
 
 .row:hover, .row:focus-within {
   background: var(--color-hover);
+}
+
+// Reserve the action space and keep the controls in the tab order. Reveal the
+// whole row on keyboard focus, without hiding pressed or downloading states.
+@media (hover: hover) and (pointer: fine) {
+  .row:not(:hover, :has(:focus-visible)) .actions :global([data-track-row-action='like']:not([aria-pressed='true'], [aria-busy='true'])),
+  .row:not(:hover, :has(:focus-visible)) .actions :global([data-track-row-action='download']:not([aria-busy='true'])) {
+    opacity: 0;
+  }
 }
 
 .row.active {
@@ -209,7 +245,7 @@ button.position:disabled {
 }
 
 .duration {
-  @include type.text-align-end;
+  @include type.text-align-center;
   @include type.text-tabular;
 }
 
@@ -222,13 +258,18 @@ button.position:disabled {
   min-inline-size: 0;
 }
 
+.menu {
+  display: flex;
+  justify-content: center;
+}
+
 .feedback {
   grid-column: 2 / -1;
 }
 
 @container track-list (width <= 40rem) {
   .row {
-    grid-template-columns: 2rem minmax(0, 1fr) 3rem var(--track-list-actions, 8rem);
+    @include layout.narrow-columns;
   }
 
   .album, .added {
@@ -238,17 +279,32 @@ button.position:disabled {
 
 @container track-list (width <= 30rem) {
   .row {
-    grid-template-columns: 2rem minmax(0, 1fr) 3rem;
+    @include layout.stacked-columns;
+  }
+
+  .track {
+    grid-column: 2 / -1;
   }
 
   .actions {
-    grid-column: 2 / -1;
+    grid-column: 2;
+  }
+
+  .duration, .menu {
+    align-self: end;
+  }
+
+  .duration {
+    display: grid;
+    align-items: center;
+    min-block-size: var(--track-list-menu-size);
   }
 }
 
 .row.compact {
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
   gap: var(--space-xs);
+
+  @include layout.compact-columns;
 }
 
 .compact .actions {
@@ -257,6 +313,7 @@ button.position:disabled {
 }
 
 .compact .track {
+  grid-column: 2;
   gap: var(--space-xs);
 }
 

@@ -26,6 +26,7 @@ use crate::rate_limit::Limiter;
 mod album_identity;
 pub(crate) mod artist_identity;
 mod artwork;
+pub(crate) mod artwork_override;
 pub(crate) mod daily_discovery;
 mod embedding_analysis;
 mod embeddings;
@@ -33,6 +34,7 @@ pub(crate) mod enrichment;
 mod local_identity;
 pub(crate) use local_identity::configured_root as recommendation_snapshot_root;
 pub use local_identity::verified_recommendation_links;
+pub(crate) mod manual_metadata;
 mod metadata_api;
 mod projection;
 mod proposals;
@@ -52,41 +54,10 @@ mod search;
 pub(crate) use search::search_key;
 mod sources;
 
-macro_rules! track_select {
-    ($prefix:literal) => {
-        concat!(
-            "SELECT ",
-            $prefix,
-            "r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at, r.revision,
-           (SELECT metadata FROM catalog_track_metadata WHERE recording_id=r.id) AS metadata,
-           (
-               SELECT json_group_array(json_object(
-                   'id', a.id,
-                   'name', a.name,
-                   'country', a.country,
-                   'discovery_id', (SELECT d.discovery_id FROM discovery_artist_identities d WHERE d.artist_id=a.id),
-                   'artwork', (SELECT d.artwork FROM discovery_artist_identities d WHERE d.artist_id=a.id),
-                   'alias_names', json((
-                       SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
-                       FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id
-                   ))
-               ) ORDER BY c.position)
-               FROM catalog_display_credits c
-               JOIN artists a ON a.id = c.artist_id
-               WHERE c.recording_id = r.id
-           ) AS artists
-    FROM recordings r"
-        )
-    };
-}
+mod track_query;
+pub(crate) use track_query::{SELECT_PLACED_TRACK, SELECT_TRACK};
 
 mod recommendation_views;
-
-pub(crate) const SELECT_TRACK: &str = track_select!("");
-pub(crate) const SELECT_PLACED_TRACK: &str = track_select!(
-    "rt.disc, rt.position, (SELECT m.number FROM release_track_metadata m
-      WHERE (m.release_id,m.disc,m.position)=(rt.release_id,rt.disc,rt.position)) AS track_number, "
-);
 
 /// Тело PUT .../embedding — до 2048 float; стандартный лимит каталога (48 KiB) слишком мал.
 const EMBEDDING_BODY_LIMIT: usize = 128 * 1024;
@@ -186,7 +157,7 @@ pub(crate) fn router(
     {
         None
     } else {
-        crate::metadata::deezer::Deezer::new().ok()
+        crate::metadata::deezer::Deezer::with_source_policy(database.clone()).ok()
     };
     eprintln!(
         "Deezer metadata {}",
@@ -210,6 +181,22 @@ pub(crate) fn router(
         local_identity: local_identity::Runtime::configured(),
     });
     let router = Router::new()
+        .route(
+            "/v1/catalog/artwork-target/{kind}/{discovery_id}",
+            get(artwork::linked_target),
+        )
+        .route(
+            "/v1/admin/artwork/{kind}/{id}/preview/{choice}",
+            get(artwork::preview),
+        )
+        .route(
+            "/v1/catalog/releases/{release_id}/artwork-override",
+            get(artwork::release_override_artwork),
+        )
+        .route(
+            "/v1/catalog/artists/{artist_id}/artwork",
+            get(artwork::artist_artwork),
+        )
         .route(
             "/v1/catalog/recordings/{recording_id}/artwork",
             get(artwork::recording_artwork),

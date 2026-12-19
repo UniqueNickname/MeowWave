@@ -205,3 +205,109 @@ async fn explicit_authenticated_refresh_queues_once_without_waiting_for_the_prov
         .unwrap();
     assert_eq!(queue, (1, 0));
 }
+
+#[tokio::test]
+async fn imported_recording_and_release_do_not_require_external_providers() {
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("metadata.sqlite"))
+        .await
+        .unwrap();
+    let password = "disabled provider lookup fixture";
+    crate::auth::bootstrap_admin(&db, "Owner", password)
+        .await
+        .unwrap();
+    let peer = ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap());
+    let login = crate::auth::auth_router(db.clone(), &root.path().join("fixture-key"))
+        .await
+        .unwrap()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .extension(peer)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "username":"Owner","password":password,
+                        "device":{"id":Uuid::new_v4(),"name":"Fixture","platform":"windows"}
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(login.status(), StatusCode::OK);
+    let data: Value =
+        serde_json::from_slice(&to_bytes(login.into_body(), 65_536).await.unwrap()).unwrap();
+    let auth = format!("Bearer {}", data["access_token"].as_str().unwrap());
+
+    let group = Uuid::new_v4();
+    let release = Uuid::new_v4();
+    let mbid = Uuid::new_v4();
+    let recording = super::super::recommendation_artists::discovery_recording_id("123");
+    sqlx::query("INSERT INTO release_groups(id,title,sort_key,type,date_precision,created_at) VALUES(?,'Release','release','album','unknown',0)")
+        .bind(group.to_string()).execute(&db).await.unwrap();
+    sqlx::query("INSERT INTO releases(id,group_id,title,date_precision,revision) VALUES(?,?,'Release','unknown',1)")
+        .bind(release.to_string()).bind(group.to_string()).execute(&db).await.unwrap();
+    sqlx::query("INSERT INTO catalog_external_ids(provider,entity_kind,external_id,release_id) VALUES('musicbrainz','release',?,?)")
+        .bind(mbid.to_string()).bind(release.to_string()).execute(&db).await.unwrap();
+    sqlx::query("INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision) VALUES(?,'Song','song','unknown',0,1)")
+        .bind(&recording).execute(&db).await.unwrap();
+    sqlx::query("INSERT INTO metadata_evidence(id,kind,entity_id,field,value,origin,confidence,observed_at) VALUES(?,'recording',?,'metadata',?,'deezer',1,0)")
+        .bind(Uuid::new_v4().to_string()).bind(&recording).bind(r#"{"discovery_id":"123"}"#)
+        .execute(&db).await.unwrap();
+    sqlx::query("UPDATE central_source_policy SET overrides=?")
+        .bind(
+            r#"[
+           {"source":"musicbrainz","operation":"metadata","enabled":false,"priority":100},
+           {"source":"deezer","operation":"metadata","enabled":false,"priority":100}
+        ]"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+    let (router, mut catalog) = crate::catalog::router(db, XChaCha20Poly1305::new(&[4; 32].into()));
+    drop(router);
+    let state = Arc::get_mut(&mut catalog).unwrap();
+    state.metadata = None;
+    state.discovery = None;
+    let api = Router::new()
+        .route("/release/{id}", axum::routing::post(import_release))
+        .route("/recording/{id}", axum::routing::post(import_recording))
+        .with_state(catalog);
+    for (path, key, expected) in [
+        (
+            format!("/release/{mbid}"),
+            "release_id",
+            release.to_string(),
+        ),
+        ("/recording/123".into(), "id", recording),
+    ] {
+        let response = api
+            .clone()
+            .oneshot(
+                Request::post(&path)
+                    .extension(peer)
+                    .header(header::AUTHORIZATION, &auth)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        let data: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 65_536).await.unwrap()).unwrap();
+        assert_eq!(data[key], expected);
+    }
+    let miss = api
+        .oneshot(
+            Request::post("/recording/124")
+                .extension(peer)
+                .header(header::AUTHORIZATION, auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(miss.status(), StatusCode::SERVICE_UNAVAILABLE);
+}

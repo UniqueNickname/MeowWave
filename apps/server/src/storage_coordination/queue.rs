@@ -141,6 +141,7 @@ async fn claim(
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let gate = gate(&mut tx, &node, input.policy_revision, now).await?;
+    super::plan::fence_unpermitted(&mut tx).await?;
     expire_leases(&mut tx, now).await?;
     if !matches!(input.kind, Kind::Artwork) {
         super::plan::finish_available_audio(&mut tx).await?;
@@ -233,6 +234,8 @@ async fn renew(
         "UPDATE storage_jobs SET lease_until = ?1
          WHERE id = ?2 AND status = 'running' AND node_id = ?3
            AND lease_generation = ?4 AND fence = ?5 AND lease_until > ?6
+           AND (recording_id IS NULL OR EXISTS (SELECT 1 FROM storage_authorized_audio a
+               WHERE a.recording_id=storage_jobs.recording_id))
            AND (?7 OR EXISTS (
                SELECT 1 FROM storage_batches b WHERE b.id = storage_jobs.batch_id
                AND b.cancelled_at IS NULL

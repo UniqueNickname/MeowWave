@@ -1,6 +1,7 @@
 //! Resolve stable catalog identifiers directly through the native adapters.
 use std::{
     fs::File,
+    future::Future,
     io::Write,
     path::{Path, PathBuf},
     sync::{
@@ -10,6 +11,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use meowwave_native_music::provider_registry::central::{
+    SourceId, SourceOperation, SourceSnapshot,
+};
 use meowwave_native_music::{
     source_resolution::{descriptor_provider, STORAGE_DESCRIPTOR_LIMIT},
     source_statistics::StorageOutcome,
@@ -48,22 +52,27 @@ impl Drop for Cancel {
     }
 }
 
-async fn audio(
+async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
     storage: &Storage,
     target: &Target,
     budget: u64,
     writer: &Arc<OwnedSemaphorePermit>,
     samples: &mut Samples,
+    central: &SourceSnapshot,
+    still_current: impl Fn() -> F + Send,
 ) -> Result<Acquired, Failure> {
+    let effective = storage
+        .source_policy
+        .descriptors
+        .intersect(central, SourceOperation::Download);
     let mut invalid_media = false;
     let mut network_failure = false;
     let mut sources: Vec<_> = target
         .sources
         .iter()
-        .take(STORAGE_DESCRIPTOR_LIMIT)
         .filter_map(|source| {
             if let Some(provider) = descriptor_provider(&source.provider, &source.external_key) {
-                if !storage.source_policy.descriptors.enabled(provider) {
+                if !effective.enabled(provider) {
                     samples.note(provider, StorageOutcome::Disabled, Instant::now());
                     return None;
                 }
@@ -75,11 +84,8 @@ async fn audio(
             None
         })
         .collect();
-    storage
-        .source_policy
-        .descriptors
-        .order(&mut sources, |(_, provider)| *provider);
-    for (source, provider) in sources {
+    effective.order(&mut sources, |(_, provider)| *provider);
+    for (source, provider) in sources.into_iter().take(STORAGE_DESCRIPTOR_LIMIT) {
         let started = Instant::now();
         let Some(duration) = target
             .duration_ms
@@ -90,6 +96,9 @@ async fn audio(
             invalid_media = true;
             continue;
         };
+        // A previous adapter may have failed after the admin changed its
+        // policy. Fence the next external operation before it starts.
+        still_current().await?;
         let key = source.external_key.clone();
         let title = target.title.clone().unwrap_or_default();
         let temporary = storage.root.join("temporary");
@@ -280,20 +289,35 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
     Err(Failure::SourceUnavailable)
 }
 
-pub(super) async fn acquire(
+pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
     storage: &Storage,
     target: &Target,
     budget: u64,
     writer: &Arc<OwnedSemaphorePermit>,
     samples: &mut Samples,
+    central: &SourceSnapshot,
+    still_current: impl Fn() -> F + Send,
 ) -> Result<Acquired, Failure> {
     if target.kind == "artwork" {
         if let Some(acquired) = local_artwork::existing(storage, &target.placement).await? {
             return Ok(acquired);
         }
+        if !central.allows(SourceOperation::Artwork, SourceId::CoverArtArchive) {
+            return Err(Failure::SourceUnavailable);
+        }
+        still_current().await?;
         artwork(&storage.root, target, budget).await
     } else {
-        audio(storage, target, budget, writer, samples).await
+        audio(
+            storage,
+            target,
+            budget,
+            writer,
+            samples,
+            central,
+            still_current,
+        )
+        .await
     }
 }
 
@@ -337,7 +361,27 @@ mod tests {
             "sources": [{"id":"source","provider":"vk","external_key":"1_2","observed_duration_ms":1000}],
         }))
         .unwrap();
-        let result = acquire(&storage, &target, 1024, &writer, &mut Samples::default()).await;
+        let central = SourceSnapshot {
+            version: 1,
+            rules: vec![
+                meowwave_native_music::provider_registry::central::SourceRule {
+                    operation: SourceOperation::Download,
+                    source: SourceId::VkMusic,
+                    enabled: true,
+                    priority: 0,
+                },
+            ],
+        };
+        let result = acquire(
+            &storage,
+            &target,
+            1024,
+            &writer,
+            &mut Samples::default(),
+            &central,
+            || async { Ok(()) },
+        )
+        .await;
         assert!(matches!(result, Err(Failure::SourceUnavailable)));
         assert_eq!(
             std::fs::read_dir(root.path().join("temporary"))
@@ -345,6 +389,76 @@ mod tests {
                 .count(),
             0
         );
+    }
+
+    #[tokio::test]
+    async fn missing_server_policy_does_not_start_new_audio_transfers() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = Storage::open(root.path(), 1024, 0).await.unwrap();
+        let writer = Arc::new(storage.write_slot.clone().try_acquire_owned().unwrap());
+        let target: Target = serde_json::from_value(serde_json::json!({
+            "kind": "audio", "title": "Synthetic recording", "duration_ms": 1000,
+            "sources": [{"id":"source","provider":"youtube","external_key":"abcdefghijk","observed_duration_ms":1000}],
+        })).unwrap();
+        let result = acquire(
+            &storage,
+            &target,
+            1024,
+            &writer,
+            &mut Samples::default(),
+            &SourceSnapshot::unavailable(),
+            || async { panic!("a denied plan must not dispatch any source") },
+        )
+        .await;
+        assert!(matches!(result, Err(Failure::SourceUnavailable)));
+        assert_eq!(
+            std::fs::read_dir(root.path().join("temporary"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn a_revoked_lease_stops_a_previously_admitted_source_before_staging() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = Storage::open(root.path(), 1024, 0).await.unwrap();
+        let writer = Arc::new(storage.write_slot.clone().try_acquire_owned().unwrap());
+        let target: Target = serde_json::from_value(serde_json::json!({
+            "kind": "audio", "title": "Synthetic recording", "duration_ms": 1000,
+            "sources": [{"id":"source","provider":"youtube","external_key":"abcdefghijk","observed_duration_ms":1000}],
+        })).unwrap();
+        let policy = SourceSnapshot {
+            version: 1,
+            rules: vec![
+                meowwave_native_music::provider_registry::central::SourceRule {
+                    operation: SourceOperation::Download,
+                    source: SourceId::Youtube,
+                    enabled: true,
+                    priority: 0,
+                },
+            ],
+        };
+        // Use a deterministic staging error if the fence is bypassed; no
+        // network request is needed to observe the dispatch boundary.
+        let temporary = root.path().join("temporary");
+        std::fs::remove_dir(&temporary).unwrap();
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+        let result = acquire(
+            &storage,
+            &target,
+            1024,
+            &writer,
+            &mut Samples::default(),
+            &policy,
+            || async {
+                attempts.fetch_add(1, Ordering::Relaxed);
+                Err(Failure::Network)
+            },
+        )
+        .await;
+        assert!(matches!(result, Err(Failure::Network)));
+        assert_eq!(attempts.load(Ordering::Relaxed), 1);
     }
 
     #[test]
