@@ -102,6 +102,17 @@ async fn process_standard(
     // If the snapshot wasn't eligible at read time but the policy became
     // eligible while opening the writer, don't report an empty generation.
     let prepared = prepared.ok_or(AuthFailure::SyncConflict)?;
+    if let Some(summary) = &prepared.theme_summary {
+        let evidence = serde_json::to_string(summary).map_err(|_| AuthFailure::Unavailable)?;
+        sqlx::query(
+            "UPDATE recommendation_job_history SET theme_summary=? WHERE job_id=? AND fence=?",
+        )
+        .bind(evidence)
+        .bind(&job.id)
+        .bind(job.fence)
+        .execute(&mut *write)
+        .await?;
+    }
     prepared
         .publish_detached(&mut write, &job.scope, job.generation_revision, publish_at)
         .await?;

@@ -29,3 +29,24 @@ export function enqueueRecommendationJobs(change: RecommendationJobInput, reques
 export function changeRecommendationJob(operation: 'cancel' | 'retry', jobId: string, requestId: string): Promise<unknown> {
   return invoke('recommendation_admin_jobs', { action: { operation, job_id: jobId, request_id: requestId } })
 }
+
+export type RecommendationDiagnosticsHistory = components['schemas']['RecommendationDiagnosticsHistory']
+export type RecommendationTuning = components['schemas']['RecommendationTuning']
+type TuningOverview = components['schemas']['RecommendationTuningOverview']
+export type RecommendationTuningChange = components['schemas']['RecommendationTuningChange']
+
+export function readRecommendationHistory(cursor?: string): Promise<RecommendationDiagnosticsHistory> {
+  return invoke('recommendation_admin_jobs', { action: { operation: 'history', cursor } })
+}
+
+export function readRecommendationTuning(): Promise<TuningOverview> {
+  return invoke('recommendation_admin_jobs', { action: { operation: 'tuning', preview: false } })
+}
+
+export function previewRecommendationTuning(change: RecommendationTuningChange): Promise<TuningOverview> {
+  return invoke('recommendation_admin_jobs', { action: { operation: 'tuning', preview: true, change } })
+}
+
+export function saveRecommendationTuning(change: RecommendationTuningChange, requestId: string): Promise<{ version: number }> {
+  return invoke('recommendation_admin_jobs', { action: { operation: 'tuning', preview: false, change, request_id: requestId } })
+}

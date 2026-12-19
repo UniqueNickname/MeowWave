@@ -34,6 +34,11 @@ for (const variant of [
         slot: job ? '2026-12-18' : '2026-12-17', state: 'ready',
         published_at: job ? '2026-12-18T20:48:00Z' : '2026-12-17T06:00:00Z',
       })
+      const defaultRanking = { daily: { novelty_percent: 100, preference_percent: 100 }, thematic: { novelty_percent: 100, preference_percent: 100 }, daily_tag_match_percent: 8 }
+      let ranking = structuredClone(defaultRanking)
+      let rankingVersion = 0
+      let historyReads = 0
+      Reflect.set(window, 'getRankingVersion', () => rankingVersion)
       let jobRequests = 0
       Reflect.set(window, 'getRecJobRequests', () => jobRequests)
       let version = 1
@@ -54,6 +59,29 @@ for (const variant of [
           }
           if (name === 'recommendation_admin_jobs') {
             const action = args?.action as { operation: string; change?: { target: string; confirm_bulk?: boolean } }
+            if (action.operation === 'history') {
+              if (++historyReads === 1) throw new Error('SERVER_UNREACHABLE')
+              return {
+                items: [{ kind: 'daily_mix', revision: 3, attempt: 1, outcome: 'succeeded',
+                  scheduled_ms: 1797633600000, queued_ms: 1797633600020, start_ms: 1797633600320,
+                  finish_ms: 1797633601570, queue_wait_ms: 300, wall_ms: 1250 }],
+                next_cursor: null, has_more: false, revisions: [{
+                  kind: 'daily_mix', revision: 3, published_ms: 1797633601570,
+                  counts: { retrieved: 150, eligible: 90, selected: 40 },
+                  embedding_coverage: { denominator: 150, compatible: 34 },
+                }],
+              }
+            }
+            if (action.operation === 'tuning') {
+              const request = action as unknown as { preview: boolean; change?: { config?: typeof defaultRanking; reset?: boolean; version: number }; request_id?: string }
+              if (request.change && request.change.version !== rankingVersion) throw new Error('SYNC_CONFLICT')
+              const next = request.change?.reset ? defaultRanking : request.change?.config ?? ranking
+              if (request.request_id) {
+                ranking = structuredClone(next)
+                return { version: ++rankingVersion }
+              }
+              return { version: rankingVersion, config: structuredClone(next), defaults: defaultRanking }
+            }
             if (action.operation === 'enqueue' && action.change?.target === 'all_periodic' && action.change.confirm_bulk) {
               jobRequests++
               jobStatus = 'queued'
@@ -157,6 +185,31 @@ for (const variant of [
     await expect(field).toHaveValue('2')
     await expect(panel.getByText(/Embeat|Catalog and embeddings|Каталог и эмбеддинги/)).toHaveCount(0)
     const ru = variant.locale === 'ru'
+    const diagnostics = panel.locator('summary').filter({ hasText: ru ? 'Диагностика и ранжирование' : 'Diagnostics and ranking' })
+    await diagnostics.click()
+    const loadHistory = panel.getByRole('button', { name: ru ? 'Загрузить историю' : 'Load history' })
+    await loadHistory.click()
+    await expect(panel.getByRole('alert')).toContainText(ru ? 'Попробуйте ещё раз.' : 'Try again.')
+    await loadHistory.click()
+    await expect(panel.getByRole('heading', { name: ru ? 'Недавние ревизии подборок' : 'Recent collection revisions' })).toBeVisible()
+    await panel.locator('summary').filter({ hasText: ru ? 'Время запуска' : 'Timings' }).click()
+    await expect(panel.getByText(ru ? '1,25 с' : '1.25 s', { exact: true })).toBeVisible()
+    await panel.locator('summary').filter({ hasText: ru ? 'Настройка ранжирования' : 'Ranking controls' }).click()
+    await panel.getByRole('button', { name: ru ? 'Открыть настройки весов' : 'Load ranking controls' }).click()
+    const novelty = panel.getByRole('spinbutton', { name: ru ? 'Вес новизны, %' : 'Novelty weight, %' }).first()
+    const validate = panel.getByRole('button', { name: ru ? 'Проверить настройки' : 'Check settings' })
+    const saveRanking = panel.getByRole('button', { name: ru ? 'Сохранить проверенные настройки' : 'Save checked settings' })
+    await novelty.fill('126')
+    await expect(validate).toBeDisabled()
+    await novelty.fill('116')
+    await validate.click()
+    expect(await page.evaluate(() => Reflect.get(window, 'getRankingVersion')())).toBe(0)
+    await expect(saveRanking).toBeEnabled()
+    await saveRanking.click()
+    await expect(panel.getByText(ru ? 'Сохранено для будущих генераций.' : 'Saved for future generations.')).toBeVisible()
+    expect(await page.evaluate(() => Reflect.get(window, 'getRankingVersion')())).toBe(1)
+    await page.screenshot({ path: info.outputPath(`recommendation-diagnostics-${variant.locale}.png`) })
+    await diagnostics.click()
     const manual = panel.getByRole('region', { name: ru ? 'Ручная пересборка' : 'Manual generation' })
     const target = manual.getByRole('combobox')
     const heading = await manual.getByRole('heading', { level: 2 }).boundingBox()

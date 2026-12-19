@@ -58,6 +58,12 @@ impl ThemeInput {
     }
 }
 
+pub(super) enum ThemeOutcome {
+    Published(Box<PreparedRun>),
+    InsufficientAfterDiversity,
+    Overlap,
+}
+
 pub(crate) async fn prepare_thematic(
     transaction: &mut SqliteConnection,
     account: &ActiveAccount,
@@ -66,7 +72,7 @@ pub(crate) async fn prepare_thematic(
     now: i64,
     input: &ThemeInput,
     published: &HashMap<String, HashSet<String>>,
-) -> Result<Option<PreparedRun>, AuthFailure> {
+) -> Result<ThemeOutcome, AuthFailure> {
     let template = &input.template;
     let matching = &input.matching;
     // Only earlier snapshots of this theme receive the weekly penalty.
@@ -87,6 +93,7 @@ pub(crate) async fn prepare_thematic(
     .await?
     .into_iter()
     .collect();
+    let (tuning_revision, tuning) = crate::recommendations::tuning::read(transaction).await?;
     let reused: HashSet<&str> = published.values().flatten().map(String::as_str).collect();
     let mut scores = score_map(
         pool,
@@ -94,7 +101,7 @@ pub(crate) async fn prepare_thematic(
         &account.user_id,
         slot,
         now,
-        pipeline::PersonalPolicy::Theme,
+        pipeline::PersonalPolicy::Theme(tuning.thematic),
     );
     let mut references: Vec<_> = matching
         .iter()
@@ -204,11 +211,11 @@ pub(crate) async fn prepare_thematic(
         .collect();
     if selected.len() < template.min_candidates {
         input.report(selected.len(), "insufficient_after_diversity");
-        return Ok(None);
+        return Ok(ThemeOutcome::InsufficientAfterDiversity);
     }
     if too_similar(&selected_ids, published) {
         input.report(selected.len(), "overlap");
-        return Ok(None);
+        return Ok(ThemeOutcome::Overlap);
     }
     input.report(selected.len(), "published");
     let state = if selected.len() >= template.size {
@@ -223,7 +230,7 @@ pub(crate) async fn prepare_thematic(
         "new_count": selected.iter().filter(|candidate| !candidate.familiar).count(),
         "decade": template.predicate.decade.map(|decade| decade.to_string()).unwrap_or_default(),
     });
-    Ok(Some(PreparedRun {
+    Ok(ThemeOutcome::Published(Box::new(PreparedRun {
         series_id: None,
         kind: "thematic",
         slot: slot.into(),
@@ -231,9 +238,16 @@ pub(crate) async fn prepare_thematic(
         title_vars: Some(title_vars),
         state,
         profile_version: pool.profile_version,
-        policy: None,
+        policy: Some(json!({
+            "candidate_counts": crate::recommendations::generation::diagnostics::CandidateCounts::ranked(
+                pool.candidates.len(), matching.len(), selected.len()),
+            "tuning_revision": tuning_revision,
+            "embedding_coverage": crate::recommendations::generation::diagnostics::embedding_coverage(&pool.candidates),
+            "template_evidence": {"tags":input.tagged,"measured":matching.len()-input.tagged,
+                                  "missing":input.unknown}
+        })),
         items: selected.iter().map(RunItem::from).collect(),
-    }))
+    })))
 }
 
 pub(super) async fn current_themes(

@@ -2816,6 +2816,56 @@
         "403": {$ref: "#/components/responses/Error403"}
         "404": {$ref: "#/components/responses/Error404"}
         "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-diagnostics/history":
+    get:
+      operationId: getRecommendationDiagnosticHistory
+      summary: "История попыток генерации и недавних ревизий своего профиля"
+      security: [{"deviceToken":[]}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 40}}
+        - {name: cursor, in: query, schema: {type: string, maxLength: 1024}}
+      responses:
+        "200": {description: "Ограниченная история текущего администратора.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationDiagnosticsHistory"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+  "/v1/admin/recommendation-diagnostics/tuning":
+    get:
+      operationId: getRecommendationTuning
+      summary: "Текущие и базовые веса ранжирования"
+      security: [{"deviceToken":[]}]
+      responses:
+        "200": {description: "Только администратор.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningOverview"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+    put:
+      operationId: putRecommendationTuning
+      summary: "Изменить веса для будущих генераций без публикации"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningChange"}}}
+      responses:
+        "200": {description: "Настройки сохранены.", content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer}}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-diagnostics/tuning/preview":
+    post:
+      operationId: previewRecommendationTuning
+      summary: "Проверить черновик настроек без запуска генерации"
+      security: [{"deviceToken":[]}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningChange"}}}
+      responses:
+        "200": {description: "Корректный черновик.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningOverview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
   "/v1/admin/recommendation-settings":
     get:
       operationId: readRecommendationSettings
@@ -5995,6 +6045,136 @@
         error_code: {type: string}
         collection_id: {type: string, format: uuid, description: "Опубликованный результат именно этого успешного запуска для Микса дня или Новинок недели."}
         progress: {type: object, required: [finished, dispatched], properties: {finished: {type: integer}, dispatched: {type: integer}}}
+    RecommendationDiagnosticJob:
+      type: object
+      required: [kind, revision, attempt, outcome, scheduled_ms, queued_ms, start_ms, finish_ms, queue_wait_ms, wall_ms]
+      properties:
+        kind: {type: string}
+        outcome: {type: string, enum: [running, retry, succeeded, failed, superseded, cancelled, lease_lost, continued]}
+        revision: {type: integer}
+        attempt: {type: integer}
+        scheduled_ms: {type: integer}
+        queued_ms: {type: [integer, "null"]}
+        start_ms: {type: [integer, "null"]}
+        finish_ms: {type: [integer, "null"]}
+        queue_wait_ms: {type: [integer, "null"]}
+        wall_ms: {type: [integer, "null"]}
+        process_cpu_ms:
+          type: [integer, "null"]
+          description: CPU used by the entire server process during this attempt, not a job-exclusive measurement.
+        process_peak_rss_bytes:
+          type: [integer, "null"]
+          description: Lifetime resident-memory peak of the server process sampled at the end of the attempt.
+        theme_summary:
+          type: [object, "null"]
+          required: [evaluated, published, insufficient_evidence, insufficient_after_diversity, overlap, theme_limit]
+          properties:
+            evaluated: {type: integer}
+            published: {type: integer}
+            insufficient_evidence: {type: integer}
+            insufficient_after_diversity: {type: integer}
+            overlap: {type: integer}
+            theme_limit: {type: integer}
+    RecommendationDiagnosticRevision:
+      type: object
+      required: [kind, revision, outcome, published_ms, counts, selected_scoring, catalog, embedding_coverage, tuning_revision, template_evidence, explanations]
+      properties:
+        kind: {type: string}
+        revision: {type: integer}
+        outcome: {type: string}
+        published_ms: {type: integer}
+        tuning_revision: {type: [integer, "null"]}
+        counts:
+          type: [object, "null"]
+          required: [retrieved, eligible, selected, rejections]
+          properties:
+            retrieved: {type: [integer, "null"]}
+            eligible: {type: [integer, "null"]}
+            selected: {type: integer}
+            rejections: {type: [object, "null"], additionalProperties: {type: integer}}
+        selected_scoring:
+          type: [object, "null"]
+          required: [denominator, metadata, tags, embedding]
+          properties:
+            denominator: {type: integer}
+            metadata: {type: integer}
+            tags: {type: integer}
+            embedding: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticSpace"}}
+        embedding_coverage:
+          type: [object, "null"]
+          required: [denominator, compatible, without_compatible_vector, by_model]
+          properties:
+            denominator: {type: integer}
+            compatible: {type: integer}
+            without_compatible_vector: {type: integer}
+            by_model: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticSpace"}}
+        catalog:
+          type: [object, "null"]
+          required: [status]
+          properties:
+            status: {type: string}
+            generation: {type: string}
+            requested: {type: integer}
+            verified_links: {type: integer}
+            feature_rows: {type: integer}
+        template_evidence: {type: [object, "null"], additionalProperties: {type: integer}}
+        explanations:
+          type: [array, "null"]
+          items:
+            type: object
+            required: [position, terms, cooldown, tie_break]
+            properties:
+              position: {type: integer}
+              terms: {type: object, additionalProperties: {type: [number, "null"]}}
+              cooldown: {type: number}
+              tie_break: {type: number}
+    RecommendationDiagnosticSpace:
+      type: object
+      required: [model_id, version, count]
+      properties:
+        model_id: {type: string}
+        version: {type: string}
+        count: {type: integer}
+    RecommendationDiagnosticsHistory:
+      type: object
+      required: [items, revisions, next_cursor, has_more, measurement_scope, unmeasured]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticJob"}}
+        revisions: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticRevision"}}
+        next_cursor: {type: [string, "null"]}
+        has_more: {type: boolean}
+        measurement_scope: {type: string, enum: [attempt_timestamps]}
+        unmeasured: {type: array, items: {type: string}}
+    RecommendationTuningPolicy:
+      type: object
+      required: [novelty_percent, preference_percent]
+      additionalProperties: false
+      properties:
+        novelty_percent: {type: integer, minimum: 75, maximum: 125}
+        preference_percent: {type: integer, minimum: 75, maximum: 125}
+    RecommendationTuning:
+      type: object
+      required: [daily, thematic, daily_tag_match_percent]
+      additionalProperties: false
+      properties:
+        daily: {$ref: "#/components/schemas/RecommendationTuningPolicy"}
+        thematic: {$ref: "#/components/schemas/RecommendationTuningPolicy"}
+        daily_tag_match_percent: {type: integer, minimum: 8, maximum: 16}
+    RecommendationTuningChange:
+      type: object
+      required: [version]
+      additionalProperties: false
+      properties:
+        version: {type: integer, minimum: 0}
+        config: {$ref: "#/components/schemas/RecommendationTuning"}
+        reset: {type: boolean}
+    RecommendationTuningOverview:
+      type: object
+      required: [version, config, defaults]
+      properties:
+        version: {type: integer}
+        config: {$ref: "#/components/schemas/RecommendationTuning"}
+        defaults: {$ref: "#/components/schemas/RecommendationTuning"}
     "RecommendationJobList":
       type: object
       required: ["items"]

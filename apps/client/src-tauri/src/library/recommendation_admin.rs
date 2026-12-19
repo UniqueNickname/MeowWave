@@ -43,9 +43,26 @@ pub(crate) async fn recommendation_admin_save(
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum JobAction {
     List,
-    Enqueue { change: Value, request_id: Uuid },
-    Cancel { job_id: Uuid, request_id: Uuid },
-    Retry { job_id: Uuid, request_id: Uuid },
+    History {
+        cursor: Option<String>,
+    },
+    Tuning {
+        change: Option<Value>,
+        request_id: Option<Uuid>,
+        preview: bool,
+    },
+    Enqueue {
+        change: Value,
+        request_id: Uuid,
+    },
+    Cancel {
+        job_id: Uuid,
+        request_id: Uuid,
+    },
+    Retry {
+        job_id: Uuid,
+        request_id: Uuid,
+    },
 }
 
 #[tauri::command]
@@ -61,6 +78,54 @@ pub(crate) async fn recommendation_admin_jobs(
             return session
                 .request_json(&state, JOBS, 128 * 1024, |url| state.http.get(url))
                 .await
+        }
+        JobAction::History { cursor } => {
+            if cursor.as_ref().is_some_and(|value| value.len() > 1024) {
+                return Err(AuthError::ValidationFailed);
+            }
+            return session
+                .request_json(
+                    &state,
+                    "v1/admin/recommendation-diagnostics/history",
+                    64 * 1024,
+                    |mut url| {
+                        if let Some(cursor) = cursor.as_deref() {
+                            url.query_pairs_mut().append_pair("cursor", cursor);
+                        }
+                        state.http.get(url)
+                    },
+                )
+                .await;
+        }
+        JobAction::Tuning {
+            change,
+            request_id,
+            preview,
+        } => {
+            let path = if preview {
+                "v1/admin/recommendation-diagnostics/tuning/preview"
+            } else {
+                "v1/admin/recommendation-diagnostics/tuning"
+            };
+            if (preview && (change.is_none() || request_id.is_some()))
+                || (!preview && change.is_some() != request_id.is_some())
+            {
+                return Err(AuthError::ValidationFailed);
+            }
+            return session
+                .request_json(&state, path, LIMIT, |url| match &change {
+                    Some(change) if preview => state.http.post(url).json(change),
+                    Some(change) => state
+                        .http
+                        .put(url)
+                        .header(
+                            "Idempotency-Key",
+                            request_id.map(|id| id.to_string()).unwrap_or_default(),
+                        )
+                        .json(change),
+                    None => state.http.get(url),
+                })
+                .await;
         }
         JobAction::Enqueue { change, request_id } => (JOBS.to_owned(), request_id, Some(change)),
         JobAction::Cancel { job_id, request_id } => {

@@ -13,6 +13,7 @@ mod accounts;
 mod deletion;
 mod deletion_data;
 mod jobs;
+mod recommendation_diagnostics;
 mod recommendation_settings;
 pub(crate) use jobs::job_json_by_id;
 
@@ -23,6 +24,7 @@ struct AdminState {
     admin_devices_cursor: XChaCha20Poly1305,
     admin_jobs_cursor: XChaCha20Poly1305,
     receipt_cipher: XChaCha20Poly1305,
+    recommendation_history_cursor: XChaCha20Poly1305,
 }
 pub(crate) fn router(
     database: SqlitePool,
@@ -36,6 +38,7 @@ pub(crate) fn router(
         admin_users_cursor: grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?,
         admin_devices_cursor: grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?,
         admin_jobs_cursor: grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?,
+        recommendation_history_cursor: grant.receipt_cipher(b"meowwave/admin-rec-history/v1")?,
         receipt_cipher,
     };
     Ok(Router::new()
@@ -92,6 +95,19 @@ pub(crate) fn router(
         .route(
             "/v1/admin/recommendation-settings",
             get(recommendation_settings::get).put(recommendation_settings::put),
+        )
+        .route(
+            "/v1/admin/recommendation-diagnostics/history",
+            get(recommendation_diagnostics::history),
+        )
+        .route(
+            "/v1/admin/recommendation-diagnostics/tuning",
+            get(recommendation_diagnostics::read_tuning)
+                .put(recommendation_diagnostics::save_tuning),
+        )
+        .route(
+            "/v1/admin/recommendation-diagnostics/tuning/preview",
+            post(recommendation_diagnostics::preview_tuning),
         )
         .with_state(Arc::new(state)))
 }

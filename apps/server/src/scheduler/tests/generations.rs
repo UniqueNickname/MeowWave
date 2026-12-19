@@ -217,3 +217,39 @@ async fn standard_generation(cancel: bool, exclude: bool) {
     ).fetch_all(&db).await.unwrap();
     assert_eq!(revisions, if cancel || exclude { vec![] } else { vec![2] });
 }
+
+#[tokio::test]
+async fn thematic_history_explains_no_publication_for_empty_library() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("themes.sqlite"))
+        .await
+        .unwrap();
+    add_user(&database, "alice").await;
+    let mut connection = database.acquire().await.unwrap();
+    let slot = current_slots(&mut connection, clock().unwrap())
+        .await
+        .unwrap()
+        .thematic;
+    drop(connection);
+    add_job(&database, "thematic", "alice", &slot).await;
+    sqlx::query("UPDATE jobs SET manual_priority=1 WHERE scope='alice'")
+        .execute(&database)
+        .await
+        .unwrap();
+    let job = queue::claim(&database, clock().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    recommendations::process(&database, &job).await.unwrap();
+    let (outcome, raw): (String, String) = sqlx::query_as(
+        "SELECT outcome,theme_summary FROM recommendation_job_history WHERE owner='alice'",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(outcome, "failed");
+    let json: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(json["published"], 0);
+    assert!(json["evaluated"].as_u64().unwrap() > 0);
+    assert_eq!(json["evaluated"], json["insufficient_evidence"]);
+}
