@@ -80,7 +80,9 @@ pub(super) async fn select(
         release: PER_RELEASE,
         work: PER_WORK,
     };
-    let known_goal = familiar_quota(limit, RADIO_FAMILIAR_PCT);
+    let (_, overrides) = crate::recommendations::settings::read(db).await?;
+    let familiar_pct = overrides.map_or(RADIO_FAMILIAR_PCT, |p| usize::from(p.radio_familiar_pct));
+    let known_goal = familiar_quota(limit, familiar_pct);
     {
         let (main, other): (Vec<_>, Vec<_>) =
             eligible.into_iter().partition(|c| pool.is_seed_artist(c));
@@ -150,7 +152,7 @@ pub(super) async fn select(
         &selected,
     ));
     let pinned = prefix.len();
-    let tail = interleave(picked_known, picked_fresh, 100 - RADIO_FAMILIAR_PCT);
+    let tail = interleave(picked_known, picked_fresh, 100 - familiar_pct);
     if has_acoustic {
         push_coherent(&mut prefix, tail, &scores);
     } else {
