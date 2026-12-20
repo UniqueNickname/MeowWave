@@ -24,7 +24,7 @@ pub(super) fn default_order(operation: SourceOperation) -> &'static [SourceId] {
         ],
         SourceOperation::Playback => &[HitmosFm, Netease, Youtube, Soundcloud, Bandcamp],
         SourceOperation::Download => &[Bandcamp, Netease, HitmosFm, Soundcloud, Youtube, VkMusic],
-        SourceOperation::Lyrics => &[],
+        SourceOperation::Lyrics => &[Lrclib],
     }
 }
 
@@ -81,6 +81,7 @@ mod tests {
             order(Download),
             vec![Bandcamp, Netease, HitmosFm, Soundcloud, Youtube, VkMusic]
         );
+        assert_eq!(order(Lyrics), vec![Lrclib]);
         let saved = [SourceRule {
             priority: 9,
             operation: Playback,

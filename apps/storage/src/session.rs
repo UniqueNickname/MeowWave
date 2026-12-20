@@ -9,10 +9,7 @@ use std::{
     time::Duration,
 };
 
-use meowwave_native_music::{
-    lyrics::service::LyricsService,
-    provider_registry::central::{SourceId, SourceOperation},
-};
+use meowwave_native_music::lyrics::service::LyricsService;
 use reqwest::Client;
 use tokio::{
     sync::watch,
@@ -269,15 +266,7 @@ async fn lyrics_worker(
         session
             .guard(&policy, async {
                 if storage
-                    .lyrics_step(
-                        &http,
-                        &credentials,
-                        &service,
-                        policy
-                            .source_policy
-                            .as_ref()
-                            .is_some_and(|s| s.allows(SourceOperation::Lyrics, SourceId::Lrclib)),
-                    )
+                    .lyrics_step(&http, &credentials, &service, policy.source_policy.as_ref())
                     .await
                     .is_err()
                 {

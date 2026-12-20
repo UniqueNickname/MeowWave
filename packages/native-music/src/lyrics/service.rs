@@ -8,6 +8,8 @@ use reqwest::Url;
 use reqwest::{redirect::Policy, Client, StatusCode};
 use tokio::sync::Mutex;
 
+use crate::provider_registry::central::{SourceId, SourceOperation, SourceSnapshot};
+
 use super::{
     lrclib::{lookup_title, LrclibAdapter},
     provider::{LyricsProvider, ResolvedLyrics},
@@ -154,8 +156,31 @@ impl LyricsService {
         budget.delay(Instant::now(), lookup_slots(query, budget.limit))
     }
 
-    pub async fn resolve(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, LyricsError> {
-        self.resolve_detailed(query)
+    // An admin allow never overrides the installation hard gate. Missing
+    // policy fails closed for the provider, not for already authorized text.
+    pub fn network_check(&self, snapshot: Option<&SourceSnapshot>) -> Result<(), LyricsError> {
+        let policy = self.adapter.policy();
+        if !policy.enabled {
+            return Err(LyricsError::LyricsProviderDisabled);
+        }
+        if !policy.license.allow_display {
+            return Err(LyricsError::LyricsLicenseDenied);
+        }
+        let rule = snapshot
+            .and_then(|s| s.rule(SourceOperation::Lyrics, SourceId::Lrclib))
+            .ok_or(LyricsError::LyricsUnavailable)?;
+        if !rule.enabled {
+            return Err(LyricsError::LyricsProviderDisabled);
+        }
+        Ok(())
+    }
+
+    pub async fn resolve(
+        &self,
+        query: &LyricsQuery,
+        snapshot: Option<&SourceSnapshot>,
+    ) -> Result<ResolvedLyrics, LyricsError> {
+        self.resolve_detailed(query, snapshot)
             .await
             .map_err(|failure| failure.error)
     }
@@ -163,7 +188,15 @@ impl LyricsService {
     pub async fn resolve_detailed(
         &self,
         query: &LyricsQuery,
+        snapshot: Option<&SourceSnapshot>,
     ) -> Result<ResolvedLyrics, ResolveFailure> {
+        self.network_check(snapshot).map_err(|error| {
+            if error == LyricsError::LyricsUnavailable {
+                ResolveFailure::unavailable("policy")
+            } else {
+                ResolveFailure::request(error)
+            }
+        })?;
         let mut url = self
             .adapter
             .request_url(query)
@@ -313,6 +346,47 @@ impl LyricsService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn denied_or_missing_policy_never_reserves_a_provider_request() {
+        use crate::provider_registry::central::SourceRule;
+
+        let mut service = LyricsService::new().unwrap();
+        service.adapter = LrclibAdapter::new(true);
+        let mut snapshot = SourceSnapshot {
+            version: 1,
+            rules: vec![SourceRule {
+                enabled: false,
+                operation: SourceOperation::Lyrics,
+                source: SourceId::Lrclib,
+                priority: 0,
+            }],
+        };
+        let query = LyricsQuery {
+            title: "Fixture".into(),
+            artist: "Artist".into(),
+            album: None,
+            duration_ms: Some(180_000),
+            external_id: None,
+            version_kind: None,
+        };
+        assert_eq!(
+            service.resolve(&query, None).await.err(),
+            Some(LyricsError::LyricsUnavailable)
+        );
+        assert_eq!(
+            service.resolve(&query, Some(&snapshot)).await.err(),
+            Some(LyricsError::LyricsProviderDisabled)
+        );
+        snapshot.rules[0].enabled = true;
+        assert!(service.network_check(Some(&snapshot)).is_ok());
+        service.adapter = LrclibAdapter::new(false);
+        assert_eq!(
+            service.resolve(&query, Some(&snapshot)).await.err(),
+            Some(LyricsError::LyricsProviderDisabled)
+        );
+        assert!(service.budget.lock().await.requests.is_empty());
+    }
 
     #[test]
     fn fallback_slots_are_bounded_by_configured_budget() {

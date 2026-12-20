@@ -120,15 +120,11 @@ async fn resolve(
     } else if let Some(error) = deferred {
         return Err(error);
     } else {
-        use meowwave_native_music::provider_registry::central::{SourceId, SourceOperation};
-        if !crate::music::central_policy::allows(auth, SourceOperation::Lyrics, SourceId::Lrclib)
-            .await
-        {
-            return previous
-                .map(|text| (text, true))
-                .ok_or(LyricsError::LyricsUnavailable);
+        let snapshot = crate::music::central_policy::fresh(auth).await;
+        if let Err(error) = service.network_check(Some(&snapshot)) {
+            return previous.map(|text| (text, true)).ok_or(error);
         }
-        service.resolve_detailed(query).await
+        service.resolve_detailed(query, Some(&snapshot)).await
     };
     // A logout or profile switch while HTTP was in flight must not disclose
     // the old user's result or write it into another account's cache.
