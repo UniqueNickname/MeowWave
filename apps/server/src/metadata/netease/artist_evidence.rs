@@ -50,6 +50,7 @@ impl Netease {
         &self,
         id: &str,
         owner: &DiscoveryArtist,
+        comparison_alias: Option<&str>,
     ) -> Result<Option<Release>, MetadataError> {
         let id = Entity::Album
             .netease_number(id)
@@ -88,7 +89,18 @@ impl Netease {
                 title: track.title,
                 position: (1, index as u16 + 1),
                 duration_ms: track.duration_ms,
-                credits: credits.into_iter().map(|item| item.name).collect(),
+                // A provider alias changes only how the exact owner credit is
+                // compared. It must not mask a different collaborator's ID.
+                credits: credits
+                    .into_iter()
+                    .map(|item| {
+                        if item.id == owner.id {
+                            comparison_alias.map(str::to_owned).unwrap_or(item.name)
+                        } else {
+                            item.name
+                        }
+                    })
+                    .collect(),
                 isrc: row["isrc"].as_str().map(str::to_owned),
             });
         }

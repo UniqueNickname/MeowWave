@@ -70,6 +70,8 @@ pub struct DiscoveryTrack {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct DiscoveryResult {
     pub artists: Vec<DiscoveryArtist>,
+    #[serde(skip)]
+    pub(crate) artist_lookup_aliases: std::collections::BTreeMap<String, Vec<String>>,
     pub albums: Vec<DiscoveryAlbum>,
     pub tracks: Vec<DiscoveryTrack>,
     pub partial: bool,

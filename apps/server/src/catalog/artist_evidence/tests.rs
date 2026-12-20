@@ -229,3 +229,14 @@ fn a_verified_full_album_requires_two_recording_codes_when_using_one_barcode() {
     a.tracks[5].title.push_str(" (Live)");
     assert!(!exact_album_recording_ids(&a, &b));
 }
+
+#[test]
+fn full_width_brackets_do_not_hide_the_same_recording_version() {
+    let mut ordinary = album("Edition", "2022-02-22", 0);
+    ordinary.tracks[0].title = "Recording (Instrumental)".into();
+    let mut localized = ordinary.clone();
+    localized.tracks[0].title = "Recording （Instrumental）".into();
+    assert!(same_edition(&ordinary, &localized));
+    localized.tracks[0].title = "Recording （Live）".into();
+    assert!(!same_edition(&ordinary, &localized));
+}

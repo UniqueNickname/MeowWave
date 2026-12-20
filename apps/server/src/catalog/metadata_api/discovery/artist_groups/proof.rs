@@ -64,11 +64,16 @@ impl<'a> Provider<'a> {
         self,
         id: &str,
         artist: &DiscoveryArtist,
+        comparison_alias: Option<&str>,
     ) -> Result<Option<artist_evidence::Release>, MetadataError> {
         match self {
             Self::Deezer(client) => client.artist_release_evidence(id, artist).await,
             Self::Monochrome(client) => client.artist_release_evidence(id, artist).await,
-            Self::Netease(client) => client.artist_release_evidence(id, artist).await,
+            Self::Netease(client) => {
+                client
+                    .artist_release_evidence(id, artist, comparison_alias)
+                    .await
+            }
             Self::Bandcamp(client) => client.artist_release_evidence(id, artist).await,
         }
     }
@@ -86,6 +91,7 @@ pub(in crate::catalog::metadata_api::discovery) struct RequestCache {
     discographies: Mutex<HashMap<String, Cached<Arc<Discography>>>>,
     releases: Mutex<HashMap<ReleaseKey, Cached<Option<artist_evidence::Release>>>>,
     network: Semaphore,
+    comparison_aliases: BTreeMap<String, String>,
 }
 
 impl Default for RequestCache {
@@ -94,6 +100,7 @@ impl Default for RequestCache {
             discographies: Mutex::default(),
             releases: Mutex::default(),
             network: Semaphore::new(4),
+            comparison_aliases: BTreeMap::new(),
         }
     }
 }
@@ -145,6 +152,24 @@ pub(in crate::catalog::metadata_api::discovery) async fn collect<F: Future>(
 }
 
 impl RequestCache {
+    pub(super) fn for_cohort(cohort: &Cohort<'_>, aliases: &Aliases) -> Self {
+        let comparison_aliases = cohort
+            .profiles
+            .iter()
+            .filter_map(|artist| {
+                let alias = aliases
+                    .get(&artist.id)?
+                    .iter()
+                    .find(|alias| search_key(alias) == cohort.key)?;
+                (search_key(&artist.name) != cohort.key).then(|| (artist.id.clone(), alias.clone()))
+            })
+            .collect();
+        Self {
+            comparison_aliases,
+            ..Self::default()
+        }
+    }
+
     async fn discography(
         &self,
         provider: Provider<'_>,
@@ -180,7 +205,13 @@ impl RequestCache {
                     .acquire()
                     .await
                     .map_err(|_| MetadataError::Busy)?;
-                provider.evidence(release, artist).await
+                provider
+                    .evidence(
+                        release,
+                        artist,
+                        self.comparison_aliases.get(&artist.id).map(String::as_str),
+                    )
+                    .await
             },
         )
         .await
@@ -217,7 +248,17 @@ impl RequestCache {
         let right = Provider::for_artist(catalog, b).ok_or(MetadataError::Unavailable)?;
         let (lx, rx) = tokio::join!(self.discography(left, a), self.discography(right, b));
         let (lx, rx) = (lx?, rx?);
-        let choices = candidates(&lx.albums, &rx.albums);
+        // Localized catalogs may give some releases different track titles.
+        // Sample a few more independently named editions without weakening
+        // the recording checks or increasing concurrency or the deadline.
+        let limit = if self.comparison_aliases.contains_key(&a.id)
+            || self.comparison_aliases.contains_key(&b.id)
+        {
+            ALIAS_RELEASE_LIMIT
+        } else {
+            RELEASE_LIMIT
+        };
+        let choices = candidates(&lx.albums, &rx.albums, limit);
         let mut editions = Vec::new();
         let mut corresponding = Vec::new();
         let mut left_evidence = Vec::new();

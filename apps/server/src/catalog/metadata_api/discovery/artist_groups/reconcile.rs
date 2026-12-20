@@ -243,6 +243,7 @@ pub(super) async fn compare_cohort(
     listed: &HashSet<&str>,
     enabled: &[SourceId],
     deadline: Instant,
+    aliases: &Aliases,
 ) -> Result<(), AuthFailure> {
     let key = format!("artist-name/{}", cohort.key);
     let Ok(Ok(_flight)) = timeout_at(deadline, catalog.artist_evidence_flight.enter(&key)).await
@@ -253,7 +254,7 @@ pub(super) async fn compare_cohort(
     let Some(pairs) = planned_pairs(&nodes, enabled) else {
         return Ok(());
     };
-    let cache = proof::RequestCache::default();
+    let cache = proof::RequestCache::for_cohort(&cohort, aliases);
     let matches = proof::collect(pairs.iter().map(|&(i, j)| {
         let (a, b, cache) = (&nodes[i], &nodes[j], &cache);
         async move {

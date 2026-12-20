@@ -288,12 +288,15 @@ fn ken_case_variants_are_candidates_and_over_budget_names_are_not_truncated() {
         artist("mc-b-23", "Ken Ash"),
     ];
     let enabled = [SourceId::Deezer, SourceId::Monochrome];
-    assert_eq!(cohorts(&valid, &enabled)[0].profiles.len(), 2);
+    assert_eq!(
+        cohorts(&valid, &enabled, &Aliases::new())[0].profiles.len(),
+        2
+    );
     let mut crowded = vec![valid[0].clone(), valid[1].clone()];
     for id in 31..(31 + PROFILES_PER_COHORT - 1) {
         crowded.push(artist(&format!("mc-b-{id}"), "Ken Ashcorp"));
     }
-    assert!(cohorts(&crowded, &enabled).is_empty());
+    assert!(cohorts(&crowded, &enabled, &Aliases::new()).is_empty());
 }
 
 #[tokio::test]
@@ -435,8 +438,11 @@ fn exact_short_name_gets_the_budget_before_fuzzy_name_groups() {
         &candidates,
         &[SourceId::Deezer, SourceId::Monochrome],
         Some(" ex "),
+        &Aliases::new(),
     );
     assert_eq!(plan.len(), 1);
     assert_eq!(plan[0].key, "ex");
     assert_eq!(plan[0].profiles.len(), 2);
 }
+
+mod aliases;

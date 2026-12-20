@@ -86,6 +86,11 @@ fn signature(a: &Release, b: &Release) -> Option<bool> {
     signature_with_dates(a, b, date_matches)
 }
 
+// Full-width brackets are a display convention, not a change of version.
+fn track_label(title: &str) -> String {
+    key(&title.replace('（', "(").replace('）', ")"))
+}
+
 fn signature_with_dates(
     a: &Release,
     b: &Release,
@@ -110,6 +115,7 @@ fn signature_with_dates(
     let mut codes = HashSet::new();
     let mut previous = (0, 0);
     for (x, y) in a.tracks.iter().zip(&b.tracks) {
+        let label = track_label(&x.title);
         if x.position <= previous
             || x.position != y.position
             || x.position.0 == 0
@@ -117,8 +123,8 @@ fn signature_with_dates(
             || x.duration_ms == 0
             || y.duration_ms == 0
             || x.duration_ms.abs_diff(y.duration_ms) > 2500
-            || key(&x.title).is_empty()
-            || key(&x.title) != key(&y.title)
+            || label.is_empty()
+            || label != track_label(&y.title)
             || x.credits.is_empty()
             || x.credits
                 .iter()
@@ -154,7 +160,7 @@ fn signature_with_dates(
 // Distributor display formats may append a guest credit to the track title.
 // Strip only the recognized terminal credit, never a version suffix.
 fn recording_label(title: &str) -> String {
-    let title = key(title);
+    let title = track_label(title);
     for marker in [" (feat. ", " (ft. ", " [feat. ", " [ft. "] {
         if let Some((name, tail)) = title.rsplit_once(marker) {
             let closing = if marker.contains('(') { ')' } else { ']' };

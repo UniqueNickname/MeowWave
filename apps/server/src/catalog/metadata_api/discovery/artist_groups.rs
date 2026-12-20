@@ -14,38 +14,66 @@ mod reconcile;
 
 const PROOF_BUDGET: Duration = Duration::from_secs(18);
 const RELEASE_LIMIT: usize = 4;
+const ALIAS_RELEASE_LIMIT: usize = 8;
 
 const SEARCH_PROFILES: usize = 120;
 const COHORT_LIMIT: usize = 2;
 const PROFILES_PER_COHORT: usize = 12;
 const PAIRS_PER_COHORT: usize = PROFILES_PER_COHORT * (PROFILES_PER_COHORT - 1) / 2;
 
+type Aliases = BTreeMap<String, Vec<String>>;
+
 struct Cohort<'a> {
     key: String,
     profiles: Vec<&'a DiscoveryArtist>,
 }
 
-fn cohorts<'a>(artists: &'a [DiscoveryArtist], enabled: &[SourceId]) -> Vec<Cohort<'a>> {
+fn lookup_labels<'a>(
+    artist: &'a DiscoveryArtist,
+    aliases: &'a Aliases,
+) -> impl Iterator<Item = &'a str> {
+    std::iter::once(artist.name.as_str()).chain(
+        aliases
+            .get(&artist.id)
+            .into_iter()
+            .flatten()
+            .map(String::as_str),
+    )
+}
+
+fn cohorts<'a>(
+    artists: &'a [DiscoveryArtist],
+    enabled: &[SourceId],
+    aliases: &Aliases,
+) -> Vec<Cohort<'a>> {
     let mut names: BTreeMap<String, Vec<&DiscoveryArtist>> = BTreeMap::new();
+    let mut order = Vec::new();
     for artist in artists {
         if !groups::artist_source(&artist.id).is_some_and(|source| enabled.contains(&source)) {
             continue;
         }
-        let entry = names.entry(search_key(&artist.name)).or_default();
-        if !entry.iter().any(|other| other.id == artist.id) {
-            entry.push(artist);
+        for key in lookup_labels(artist, aliases)
+            .map(search_key)
+            .filter(|key| !key.is_empty())
+        {
+            let entry = names.entry(key.clone()).or_insert_with(|| {
+                order.push(key);
+                Vec::new()
+            });
+            if !entry.iter().any(|other| other.id == artist.id) {
+                entry.push(artist);
+            }
         }
     }
-    artists
-        .iter()
-        .filter_map(|artist| {
-            let key = search_key(&artist.name);
+    order
+        .into_iter()
+        .filter_map(|key| {
             let profiles = names.remove(&key)?;
             let sources: std::collections::BTreeSet<_> = profiles
                 .iter()
                 .filter_map(|artist| groups::artist_source(&artist.id))
                 .collect();
-            (!key.is_empty() && profiles.len() <= PROFILES_PER_COHORT && sources.len() >= 2)
+            (profiles.len() <= PROFILES_PER_COHORT && sources.len() >= 2)
                 .then_some(Cohort { key, profiles })
         })
         .collect()
@@ -55,20 +83,34 @@ fn planned_cohorts<'a>(
     artists: &'a [DiscoveryArtist],
     enabled: &[SourceId],
     query: Option<&str>,
+    aliases: &Aliases,
 ) -> Vec<Cohort<'a>> {
-    let mut planned = cohorts(artists, enabled);
-    // An exact-name cohort may appear after several fuzzy matches, especially
-    // with short queries. Reserve the request budget for the actual term first.
+    let mut planned = cohorts(artists, enabled, aliases);
+    // Reserve the budget for the exact term before fuzzy result groups.
     if let Some(term) = query.map(search_key) {
         if planned.iter().any(|cohort| cohort.key == term) {
             planned.retain(|cohort| cohort.key == term);
+        } else {
+            // A result with the exact localized name can advertise another
+            // spelling already present in this response. Do not infer aliases
+            // from unrelated partial matches or issue extra searches.
+            planned.sort_by_key(|cohort| {
+                !cohort
+                    .profiles
+                    .iter()
+                    .any(|artist| search_key(&artist.name) == term)
+            });
         }
     }
     planned.truncate(COHORT_LIMIT);
     planned
 }
 
-fn candidates<'a>(a: &'a [DiscoveryAlbum], b: &'a [DiscoveryAlbum]) -> Vec<(&'a str, &'a str)> {
+fn candidates<'a>(
+    a: &'a [DiscoveryAlbum],
+    b: &'a [DiscoveryAlbum],
+    limit: usize,
+) -> Vec<(&'a str, &'a str)> {
     let label = |album: &DiscoveryAlbum| artist_evidence::release_label(&album.title);
     let mut matches: Vec<_> = a
         .iter()
@@ -112,7 +154,7 @@ fn candidates<'a>(a: &'a [DiscoveryAlbum], b: &'a [DiscoveryAlbum]) -> Vec<(&'a 
     });
     matches
         .into_iter()
-        .take(RELEASE_LIMIT)
+        .take(limit)
         .map(|(left, right)| (left.id.as_str(), right.id.as_str()))
         .collect()
 }
@@ -120,12 +162,13 @@ fn candidates<'a>(a: &'a [DiscoveryAlbum], b: &'a [DiscoveryAlbum]) -> Vec<(&'a 
 async fn local_candidates(
     catalog: &Catalog,
     live: &[DiscoveryArtist],
+    aliases: &Aliases,
 ) -> Result<Vec<DiscoveryArtist>, AuthFailure> {
     let names: HashSet<_> = live
         .iter()
         .take(60)
         .filter(|item| groups::artist_source(&item.id).is_some())
-        .map(|item| search_key(&item.name))
+        .flat_map(|item| lookup_labels(item, aliases).map(search_key))
         .collect();
     if names.is_empty() {
         return Ok(Vec::new());
@@ -171,7 +214,9 @@ pub(super) async fn identify(
         return Ok(());
     }
     let local = if enabled.len() >= 2 && result.artists.len() <= SEARCH_PROFILES {
-        local_candidates(catalog, &result.artists).await.ok()
+        local_candidates(catalog, &result.artists, &result.artist_lookup_aliases)
+            .await
+            .ok()
     } else {
         None
     };
@@ -180,9 +225,16 @@ pub(super) async fn identify(
         candidates.extend(local);
         let listed: HashSet<_> = result.artists.iter().map(|item| item.id.as_str()).collect();
         let deadline = Instant::now() + PROOF_BUDGET;
-        for cohort in planned_cohorts(&candidates, enabled, query) {
-            if let Err(error) =
-                reconcile::compare_cohort(catalog, cohort, &listed, enabled, deadline).await
+        for cohort in planned_cohorts(&candidates, enabled, query, &result.artist_lookup_aliases) {
+            if let Err(error) = reconcile::compare_cohort(
+                catalog,
+                cohort,
+                &listed,
+                enabled,
+                deadline,
+                &result.artist_lookup_aliases,
+            )
+            .await
             {
                 if crate::metadata::debug_enabled() {
                     eprintln!("Artist identity: local check failed ({error:?})");

@@ -337,6 +337,7 @@ fn merge(
     match (first, second) {
         (Some(Ok(mut a)), Some(Ok(b))) => {
             a.artists.extend(b.artists);
+            a.artist_lookup_aliases.extend(b.artist_lookup_aliases);
             a.albums.extend(b.albums);
             a.tracks.extend(b.tracks);
             a.next_offset = a.next_offset.or(b.next_offset);
