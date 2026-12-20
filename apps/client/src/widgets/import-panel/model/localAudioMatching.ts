@@ -1,4 +1,5 @@
 import type { ScanRow } from '../../../shared/platform'
+import type { AudioAlbum } from './localAudioAlbums'
 
 export type AudioEvidence = 'digest' | 'mbid' | 'isrc' | 'catalog' | 'snapshot' | 'provider'
 export type AudioMatchState = 'unique' | 'ambiguous' | 'unknown' | 'duplicate' | 'conflict' | 'insufficient' | 'pending'
@@ -12,6 +13,7 @@ export interface AudioCandidate {
   album?: string | null
   evidence: AudioEvidence
   provider?: string
+  edition?: AudioAlbum
 }
 export type AudioLookupIssue = 'offline' | 'catalog' | 'sources' | 'deferred'
 export interface AudioMatch { state: AudioMatchState; candidates: AudioCandidate[]; issue?: AudioLookupIssue }
@@ -36,17 +38,17 @@ const versionRules: Array<[string, RegExp]> = [
   ['clean', /\b(?:clean|censored)\b/u],
 ]
 
-function key(text: string) {
+export function audioNameKey(text: string) {
   return text.normalize('NFKC').trim().toLowerCase().replace(whitespace, ' ')
 }
 
 function credit(values: string[]) {
-  const keys = new Set(values.map(key).filter(Boolean))
+  const keys = new Set(values.map(audioNameKey).filter(Boolean))
   return [...keys].sort().join('\u001F')
 }
 
 function alternatives(title: string) {
-  return new Set([key(title), ...title.split(bilingualSeparator).map(key)].filter(Boolean))
+  return new Set([audioNameKey(title), ...title.split(bilingualSeparator).map(audioNameKey)].filter(Boolean))
 }
 
 function sameTitle(a: string, b: string) {
@@ -55,8 +57,12 @@ function sameTitle(a: string, b: string) {
 }
 
 function versions(title: string, version = '') {
-  const text = key(`${title} ${version}`)
-  return versionRules.flatMap(([label, pattern]) => pattern.test(text) || key(version) === label ? [label] : []).join(',')
+  const text = audioNameKey(`${title} ${version}`)
+  return versionRules.flatMap(([label, pattern]) => pattern.test(text) || audioNameKey(version) === label ? [label] : []).join(',')
+}
+
+export function sameAudioVersion(a: AudioCandidate, b: Pick<AudioCandidate, 'title' | 'version'>) {
+  return versions(a.title, a.version) === versions(b.title, b.version)
 }
 
 export function sufficientAudioTags(row: ScanRow) {
@@ -83,20 +89,20 @@ export function strictAudioMatch(row: ScanRow, candidate: AudioCandidate) {
 // orchestra and singers in the file. Keep these as suggestions, never identity.
 export function sameReleaseAudioSuggestion(row: ScanRow, candidate: AudioCandidate) {
   const tags = row.tags
-  if (candidate.kind !== 'canonical' || !tags?.title || !tags.album?.trim() || !candidate.album?.trim()) return false
-  const artists = new Set(tags.artists.flatMap(name => [name, ...name.split(creditSeparator)]).map(key).filter(Boolean))
-  return key(tags.album) === key(candidate.album)
+  if ((candidate.kind !== 'canonical' && !candidate.edition) || !tags?.title || !tags.album?.trim() || !candidate.album?.trim()) return false
+  const artists = new Set(tags.artists.flatMap(name => [name, ...name.split(creditSeparator)]).map(audioNameKey).filter(Boolean))
+  return audioNameKey(tags.album) === audioNameKey(candidate.album)
     && sameTitle(tags.title, candidate.title)
     && versions(tags.title) === versions(candidate.title, candidate.version)
     && compatibleAudioDuration(row, candidate)
-    && candidate.artists.some(name => artists.has(key(name)))
+    && candidate.artists.some(name => artists.has(audioNameKey(name)))
 }
 
 const ranks: Record<AudioEvidence, number> = { digest: 0, mbid: 1, isrc: 2, catalog: 3, snapshot: 4, provider: 5 }
 
 export function classifyLocalAudio(row: ScanRow, input: AudioCandidate[], partial = false): AudioMatch {
   const ranked = [...input].sort((a, b) => ranks[a.evidence] - ranks[b.evidence]
-    || Number(key(b.album ?? '') === key(row.tags?.album ?? '')) - Number(key(a.album ?? '') === key(row.tags?.album ?? '')))
+    || Number(audioNameKey(b.album ?? '') === audioNameKey(row.tags?.album ?? '')) - Number(audioNameKey(a.album ?? '') === audioNameKey(row.tags?.album ?? '')))
   const seen = new Set<string>()
   const candidates = ranked.filter((candidate) => {
     const id = `${candidate.kind}:${candidate.id}`

@@ -1,0 +1,88 @@
+import type { ScanRow } from '../src/shared/platform'
+import { afterEach, expect, it, vi } from 'vitest'
+import { albumReviewGroups, applyAudioAlbum } from '../src/widgets/import-panel/model/localAudioAlbumReview'
+import { albumAudioCandidates } from '../src/widgets/import-panel/model/localAudioAlbums'
+
+const calls = vi.hoisted(() => ({
+  search: vi.fn(), release: vi.fn(), discover: vi.fn(), states: vi.fn(), publish: vi.fn(),
+}))
+vi.mock('../src/shared/platform', () => ({ readCatalogSearchPage: calls.search, readCatalogPage: calls.release, discoverCatalog: calls.discover }))
+vi.mock('../src/shared/platform/catalog', () => ({ readDiscoveryTrackStates: calls.states }))
+vi.mock('../src/shared/platform/discovery', () => ({ importDiscoveryRecording: calls.publish }))
+vi.mock('../src/shared/platform/playbackPriority', () => ({ waitForForegroundPlayback: (current: () => boolean) => Promise.resolve(current()) }))
+
+const album = { id: 'mc-a-1742', title: 'Lords of the Fallen (Original Soundtrack)', artist: { id: 'mc-r-1', name: 'Cris Velasco' }, release_date: '2023' }
+const titleOf = (index: number) => index === 0 ? 'Anathema Phase 1' : `Score cue ${index}`
+const tracks = Array.from({ length: 36 }, (_, index) => ({
+  id: `mc-t-${index + 1}`, title: titleOf(index), album, artist: { name: 'Knut Avenstroup Haugen' }, duration_ms: 223_000 + index * 1000,
+}))
+const row = (index: number): ScanRow => ({
+  name: 'local.mp3', file: { bytes: 900, sha256: 'a'.repeat(64) }, modified_ms: 15,
+  tags: {
+    title: titleOf(index), album: album.title, artists: ['Knut Avenstroup Haugen, The Budapest Scoring Orchestra and Choir'],
+    album_artists: [], composers: [], disc: 1, track: 1, duration_ms: 223_200 + index * 1000, mbid: null, isrc: null, cover: null,
+  },
+  sidecars: [], issues: [],
+})
+const draft = { revision: 0, origin: null, decisions: {}, confirmed: null }
+const recordingId = '39c95d0c-d122-49a4-b514-befcbab31edd'
+function fixture() {
+  calls.search.mockResolvedValue({ items: [] })
+  calls.states.mockResolvedValue({})
+  calls.discover.mockImplementation(({ q, id }) => Promise.resolve(q
+    ? { albums: [album], partial: true, tracks: [] }
+    : { albums: [{ ...album, id }], tracks: [...tracks, { ...tracks[0], id: 'mc-t-500', title: 'Anathema Phase 1 (Live)' }], partial: false }))
+}
+
+afterEach(() => vi.resetAllMocks())
+
+it('finds all 36 tagged tracks from one album lookup, despite an unavailable search provider', async () => {
+  fixture()
+  const cache = new Map()
+  const signal = new AbortController().signal
+  const matches = await Promise.all(tracks.map(async (_, index) => [index, {
+    state: 'ambiguous' as const, candidates: await albumAudioCandidates(row(index), cache, false, signal),
+  }] as const))
+  expect(matches.every(([, match], index) => match.candidates.length === 1 && match.candidates[0]?.id === tracks[index]?.id)).toBe(true)
+  expect(calls.discover.mock.calls.map(([request]) => request)).toEqual([
+    { scope: 'release', q: album.title, offset: 0 },
+    { scope: 'release', id: album.id, offset: 0 },
+  ])
+  expect(calls.publish).not.toHaveBeenCalled()
+  const groups = albumReviewGroups(new Map(matches), tracks.map(() => 'ready'), draft)
+  expect(groups[0]?.rows).toHaveLength(36)
+  expect(await albumAudioCandidates({ ...row(0), tags: { ...row(0).tags!, duration_ms: 232_000 } }, cache, false, signal)).toEqual([])
+})
+
+it('requires explicit selection and verifies the returned release before writing a draft binding', async () => {
+  fixture()
+  const signal = new AbortController().signal
+  const candidates = await albumAudioCandidates(row(0), new Map(), false, signal)
+  const [group] = albumReviewGroups(new Map([[0, { state: 'ambiguous', candidates }]]), ['ready'], draft)
+  const edit = vi.fn().mockResolvedValue(true)
+  const publish = (edition: string) => ({
+    id: recordingId, title: tracks[0]!.title, duration_ms: tracks[0]!.duration_ms,
+    metadata: { discovery_id: tracks[0]!.id, discovery_album_id: edition },
+  })
+  calls.publish.mockResolvedValueOnce(publish('mc-a-999')).mockResolvedValueOnce(publish(album.id))
+  await expect(applyAudioAlbum(group!, edit, signal, vi.fn())).rejects.toThrow('Recording changed')
+  expect(edit).not.toHaveBeenCalled()
+  await applyAudioAlbum(group!, edit, signal, vi.fn())
+  expect(calls.publish).toHaveBeenCalledWith(tracks[0]!.id, true)
+  expect(edit).toHaveBeenCalledExactlyOnceWith({ kind: 'choose', index: 0, choice: {
+    recording_id: recordingId, title: expect.stringContaining('Anathema Phase 1'),
+  } })
+})
+
+it('does not group a track which could be linked to more than one recording within the same edition', async () => {
+  fixture()
+  const candidates = await albumAudioCandidates(row(0), new Map(), false, new AbortController().signal)
+  expect(albumReviewGroups(new Map([[0, { state: 'ambiguous', candidates: [...candidates, { ...candidates[0]!, id: 'mc-t-251' }] }]]), ['ready'], draft)).toEqual([])
+})
+
+it('does not treat a URL embedded in local tags as an album lookup', async () => {
+  const tagged = { ...row(0), tags: { ...row(0).tags!, album: 'https://example.invalid/file.mp3' } }
+  expect(await albumAudioCandidates(tagged, new Map(), false, new AbortController().signal)).toEqual([])
+  expect(calls.search).not.toHaveBeenCalled()
+  expect(calls.discover).not.toHaveBeenCalled()
+})

@@ -1,8 +1,10 @@
 import type { CatalogSearchEntry, ImportItemInput, ScanRow } from '../../../shared/platform'
+import type { AlbumCache } from './localAudioAlbums'
 import type { AudioCandidate, AudioEvidence, AudioLookupIssue, AudioMatch } from './localAudioMatching'
 import type { ProviderCooldowns } from './missingLookup'
 import { readCatalogSearchPage } from '../../../shared/platform'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
+import { albumAudioCandidates } from './localAudioAlbums'
 import { classifyLocalAudio, sufficientAudioTags } from './localAudioMatching'
 import { lookupMissingTrack } from './missingLookup'
 
@@ -34,6 +36,7 @@ export interface LookupContext {
   cooldowns: ProviderCooldowns
   borrowExternal: () => boolean
   cache: Map<string, AudioMatch>
+  albums?: AlbumCache
 }
 
 function queryPart(value: string) {
@@ -82,6 +85,10 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
       context.cache.set(key, exact)
       return exact
     }
+  }
+  if (context.albums && !context.signal.aborted) {
+    const fromAlbum = await albumAudioCandidates(row, context.albums, offline, context.signal)
+    if (fromAlbum.length) return { state: 'ambiguous', candidates: fromAlbum }
   }
   if (!offline && tags.isrc && isrcPattern.test(tags.isrc)) await search(tags.isrc.toUpperCase(), 'isrc')
   if (!offline) await search(title, 'catalog', false)

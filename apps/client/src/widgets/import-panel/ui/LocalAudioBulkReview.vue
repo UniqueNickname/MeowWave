@@ -6,8 +6,10 @@ import type { AudioReviewFilter } from '../model/localAudioReview'
 import { computed, ref, toRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDisclosure, UiField, UiModal, UiSelect, UiSwitch } from '../../../shared/ui'
+import { albumReviewGroups } from '../model/localAudioAlbumReview'
 import { audioReviewStates, canonicalAudioChoice, reviewState, validOrigin } from '../model/localAudioReview'
 import { useLocalAudioReview } from '../model/useLocalAudioReview'
+import LocalAudioAlbumChoices from './LocalAudioAlbumChoices.vue'
 import LocalAudioReviewRow from './LocalAudioReviewRow.vue'
 
 const props = defineProps<{ id: string; matches: ReadonlyMap<number, AudioMatch>; canPropose?: boolean; importBusy?: boolean; canMatch?: boolean }>()
@@ -19,6 +21,8 @@ const { draft, flags, groups, choices, rows, visible, filter, page, pages, loadi
   useLocalAudioReview(toRef(() => props.id), props.matches, ready)
 const label = ref('')
 const offerToStorage = ref(false)
+const albumBusy = ref(false)
+const editions = computed(() => draft.value ? albumReviewGroups(props.matches, flags.value, draft.value) : [])
 watch(() => draft.value?.origin, origin => { label.value = origin ?? '' }, { immediate: true })
 const options = computed(() => (['all', ...audioReviewStates] as AudioReviewFilter[]).map(value => ({
   value, label: t('localAudioReview.filterOption', { label: t(`localAudioReview.state.${value}`), count: groups.value?.[value].length ?? 0 }),
@@ -35,7 +39,7 @@ const exactChoices = computed(() => visible.value.flatMap(index => {
 }))
 const pageLabel = computed(() => t('localAudioReview.page', { page: page.value + 1, total: pages.value }))
 function preview(group: 'exclude' | 'confirm' | 'accept') {
-  if (!draft.value || confirmed.value || saving.value) return
+  if (!draft.value || confirmed.value || saving.value || albumBusy.value) return
   const scope = t(`localAudioReview.state.${filter.value}`)
   if (group === 'confirm') {
     if (!choices.value?.count || choices.value.repeated.size) return
@@ -67,13 +71,13 @@ async function applyPreview() {
         </h3>
         <p>{{ t('localAudioReview.hint') }}</p>
       </div>
-      <UiButton type="button" variant="ghost" :disabled="saving" @click="$emit('back')">
+      <UiButton type="button" variant="ghost" :disabled="saving || albumBusy" @click="$emit('back')">
         {{ t('localAudioReview.back') }}
       </UiButton>
     </header>
     <div v-if="draft && !confirmed && canMatch" :class="$style.actions">
       <p>{{ t('localAudioReview.pendingHint') }}</p>
-      <UiButton type="button" variant="soft" :disabled="saving" @click="$emit('match')">
+      <UiButton type="button" variant="soft" :disabled="saving || albumBusy" @click="$emit('match')">
         {{ t('localAudioReview.searchPending') }}
       </UiButton>
     </div>
@@ -91,28 +95,28 @@ async function applyPreview() {
         <strong role="status">{{ t('localAudioReview.confirmed', { count: confirmed.length }) }}</strong>
         <p>{{ t('localAudioReview.preparedHint') }}</p>
         <div :class="$style.actions">
-          <UiSwitch :id="`${base}-storage`" v-model="offerToStorage" :label="t('localAudioImport.offerStorage')" :disabled="saving || importBusy" />
+          <UiSwitch :id="`${base}-storage`" v-model="offerToStorage" :label="t('localAudioImport.offerStorage')" :disabled="saving || albumBusy || importBusy" />
           <label :for="`${base}-storage`">{{ t('localAudioImport.offerStorage') }}</label>
         </div>
-        <UiButton type="button" variant="primary" :disabled="saving || importBusy" @click="$emit('import', draft.revision, offerToStorage)">
+        <UiButton type="button" variant="primary" :disabled="saving || albumBusy || importBusy" @click="$emit('import', draft.revision, offerToStorage)">
           {{ t('localAudioImport.start') }}
         </UiButton>
-        <UiButton type="button" variant="soft" :disabled="saving || importBusy" @click="edit({ kind: 'reopen' })">
+        <UiButton type="button" variant="soft" :disabled="saving || albumBusy || importBusy" @click="edit({ kind: 'reopen' })">
           {{ t('localAudioReview.reopen') }}
         </UiButton>
       </div>
       <UiDisclosure v-else compact :label="t('localAudioReview.batchOrigin')">
         <form :class="$style['origin-form']" @submit.prevent="edit({ kind: 'batch_origin', value: label })">
-          <UiField :id="`${base}-origin`" v-model="label" :label="t('localAudioReview.batchOrigin')" :placeholder="t('localAudioReview.local')" :disabled="saving" autocomplete="off" />
+          <UiField :id="`${base}-origin`" v-model="label" :label="t('localAudioReview.batchOrigin')" :placeholder="t('localAudioReview.local')" :disabled="saving || albumBusy" autocomplete="off" />
           <p>{{ t('localAudioReview.originHint') }}</p>
           <div :class="$style.actions">
-            <UiButton type="submit" variant="soft" :disabled="saving || !validOrigin(label) || label.trim() === (draft.origin ?? '')">
+            <UiButton type="submit" variant="soft" :disabled="saving || albumBusy || !validOrigin(label) || label.trim() === (draft.origin ?? '')">
               {{ t('localAudioReview.saveOrigin') }}
             </UiButton>
-            <UiButton type="button" variant="ghost" :disabled="saving || draft.origin === 'Monochrome'" @click="edit({ kind: 'batch_origin', value: 'Monochrome' })">
+            <UiButton type="button" variant="ghost" :disabled="saving || albumBusy || draft.origin === 'Monochrome'" @click="edit({ kind: 'batch_origin', value: 'Monochrome' })">
               Monochrome
             </UiButton>
-            <UiButton v-if="draft.origin" type="button" variant="ghost" :disabled="saving" @click="edit({ kind: 'batch_origin', value: '' })">
+            <UiButton v-if="draft.origin" type="button" variant="ghost" :disabled="saving || albumBusy" @click="edit({ kind: 'batch_origin', value: '' })">
               {{ t('localAudioReview.clearOrigin') }}
             </UiButton>
           </div>
@@ -121,11 +125,12 @@ async function applyPreview() {
           </p>
         </form>
       </UiDisclosure>
+      <LocalAudioAlbumChoices v-if="!confirmed" :groups="editions" :edit="edit" :disabled="saving" @busy="albumBusy = $event" />
       <div v-if="!confirmed" :class="$style.selection">
         <p aria-live="polite">
           {{ t('localAudioReview.selectedCount', { count: choices?.count ?? 0 }) }}
         </p>
-        <UiButton type="button" variant="primary" :disabled="!choices?.count || !!choices.repeated.size || saving" @click="preview('confirm')">
+        <UiButton type="button" variant="primary" :disabled="!choices?.count || !!choices.repeated.size || saving || albumBusy" @click="preview('confirm')">
           {{ t('localAudioReview.reviewSelection') }}
         </UiButton>
       </div>
@@ -133,12 +138,12 @@ async function applyPreview() {
         {{ t('localAudioReview.repeated') }}
       </p>
       <div :class="$style.toolbar">
-        <UiSelect :id="`${base}-filter`" v-model="filter" :label="t('localAudioReview.filter')" :options="options" :disabled="saving" />
+        <UiSelect :id="`${base}-filter`" v-model="filter" :label="t('localAudioReview.filter')" :options="options" :disabled="saving || albumBusy" />
         <div v-if="!confirmed" :class="$style.actions">
-          <UiButton v-if="exactChoices.length" type="button" variant="soft" :disabled="saving" @click="preview('accept')">
+          <UiButton v-if="exactChoices.length" type="button" variant="soft" :disabled="saving || albumBusy" @click="preview('accept')">
             {{ t('localAudioReview.acceptExact') }}
           </UiButton>
-          <UiButton v-if="visible.length" type="button" variant="ghost" :disabled="saving" @click="preview('exclude')">
+          <UiButton v-if="visible.length" type="button" variant="ghost" :disabled="saving || albumBusy" @click="preview('exclude')">
             {{ t(filter === 'excluded' ? 'localAudioReview.restoreGroup' : 'localAudioReview.excludeGroup') }}
           </UiButton>
         </div>
@@ -154,7 +159,7 @@ async function applyPreview() {
           v-for="{ index, row } in rows" :key="index" :row="row" :index="index"
           :state="reviewState(flags[index]!, matches.get(index), draft, index)" :match="matches.get(index)"
           :decision="draft.decisions[index]" :batch="draft.origin" :can-propose="canPropose"
-          :locked="!!confirmed" :disabled="saving" :repeated="choices?.repeated.has(index)"
+          :locked="!!confirmed" :disabled="saving || albumBusy" :repeated="choices?.repeated.has(index)"
           @edit="edit" @draft="$emit('draft', $event)"
         />
       </ul>
@@ -179,10 +184,10 @@ async function applyPreview() {
           {{ t(`localAudioReview.error.${issue}`) }}
         </p>
         <div :class="$style.actions">
-          <UiButton type="button" variant="ghost" :disabled="saving" @click="pending = undefined">
+          <UiButton type="button" variant="ghost" :disabled="saving || albumBusy" @click="pending = undefined">
             {{ t('localAudioReview.cancel') }}
           </UiButton>
-          <UiButton type="button" variant="primary" :disabled="saving" @click="applyPreview">
+          <UiButton type="button" variant="primary" :disabled="saving || albumBusy" @click="applyPreview">
             {{ t('localAudioReview.confirm') }}
           </UiButton>
         </div>

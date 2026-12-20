@@ -1,5 +1,6 @@
 import type { Ref } from 'vue'
 import type { ScanPage } from '../../../shared/platform'
+import type { AlbumCache } from './localAudioAlbums'
 import type { AudioCandidate, AudioMatch } from './localAudioMatching'
 import type { ProviderCooldowns } from './missingLookup'
 import { computed, onScopeDispose, ref, shallowReactive, watch } from 'vue'
@@ -51,6 +52,7 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
     attempted.value = true
     error.value = false
     const cache = new Map<string, AudioMatch>()
+    const albums: AlbumCache = new Map()
     let remoteLookups = 0
     let reviewed = 0
     const borrowExternal = () => remoteLookups++ < ONLINE_LOOKUP_LIMIT
@@ -72,7 +74,7 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
           if (reviewed++ === ROWS_PER_RUN) return
           const assets: AudioCandidate[] = evidence.items.filter(item => item.index === rowIndex)
             .map(item => ({ ...item, kind: 'canonical', evidence: 'digest', version: item.version ?? undefined }))
-          const next = await matchLocalAudio(row, assets, { signal: run.signal, cooldowns, borrowExternal, cache })
+          const next = await matchLocalAudio(row, assets, { signal: run.signal, cooldowns, borrowExternal, cache, albums })
           if (!current()) break
           // A failed retry must not erase the earlier answer from a working source.
           const result = old?.state === 'unknown' && old.issue && next.state === 'pending' ? old : next

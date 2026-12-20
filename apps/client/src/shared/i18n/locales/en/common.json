@@ -30,6 +30,14 @@
     }
   },
   "localAudioReview": {
+    "album": {
+      "heading": "Albums found",
+      "choose": "Match {count} files",
+      "hint": "Check the edition. This adds any missing catalog metadata and links the files for review. Audio is not copied yet.",
+      "progress": "Matched {count} of {total}",
+      "error": "Could not link the next recording. Completed matches were kept.",
+      "stop": "Stop matching"
+    },
     "heading": "Bulk import preview",
     "searchPending": "Check remaining files",
     "pendingHint": "Some files are not matched yet. You can resume the search or choose a recording manually.",
