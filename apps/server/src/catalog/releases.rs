@@ -26,7 +26,7 @@ pub(super) const SELECT_RELEASE: &str = "
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
-                   'name', a.name,
+                   'name', coalesce((SELECT p.display_name FROM admin_artist_profiles p WHERE p.artist_id=a.id),a.name),
                    'country', a.country,
                    'discovery_id', (SELECT d.discovery_id FROM discovery_artist_identities d WHERE d.artist_id=a.id),
                    'artwork', (SELECT d.artwork FROM discovery_artist_identities d WHERE d.artist_id=a.id),
@@ -176,31 +176,43 @@ pub(super) async fn get_artist(
 
     let mut transaction = catalog.database.begin().await?;
     require_active(&mut *transaction, &headers).await?;
-    let row: Option<super::projection::ArtistRow> = sqlx::query_as(
-        "SELECT a.id, a.name, a.country,
+    #[derive(sqlx::FromRow)]
+    struct Profile {
+        id: String,
+        name: String,
+        country: Option<String>,
+        aliases: String,
+        discovery_id: Option<String>,
+        artwork: Option<String>,
+        biography: Option<String>,
+        language: Option<String>,
+    }
+    let row: Option<Profile> = sqlx::query_as(
+        "SELECT a.id, coalesce(p.display_name,a.name) AS name, a.country,
                 (SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
-                 FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id),
-                d.discovery_id, d.artwork
-         FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id WHERE a.id = ?",
+                 FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id) AS aliases,
+                d.discovery_id, d.artwork,p.biography,p.language
+         FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id
+          LEFT JOIN admin_artist_profiles p ON p.artist_id=a.id WHERE a.id = ?",
     )
     .bind(artist_id.to_string())
     .fetch_optional(&mut *transaction)
     .await?;
     transaction.commit().await?;
     let artist = row
-        .map(
-            |(id, name, country, alias_names, discovery_id, artwork)| -> Result<Artist, AuthFailure> {
-                Ok(Artist {
-                    id: Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable)?,
-                    name,
-                    country,
-                    discovery_id,
-                    artwork,
-                    alias_names: serde_json::from_str(&alias_names)
-                        .map_err(|_| AuthFailure::Unavailable)?,
-                })
-            },
-        )
+        .map(|p| -> Result<Artist, AuthFailure> {
+            Ok(Artist {
+                id: Uuid::parse_str(&p.id).map_err(|_| AuthFailure::Unavailable)?,
+                name: p.name,
+                country: p.country,
+                discovery_id: p.discovery_id,
+                artwork: p.artwork,
+                biography: p.biography,
+                language: p.language,
+                alias_names: serde_json::from_str(&p.aliases)
+                    .map_err(|_| AuthFailure::Unavailable)?,
+            })
+        })
         .transpose()?
         .ok_or(AuthFailure::ArtistNotFound)?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(artist)).into_response())

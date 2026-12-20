@@ -4,7 +4,7 @@ import { readDiscoveryArtwork } from './discovery'
 import { invoke } from './invoke'
 
 export interface CatalogArtworkTarget {
-  kind: 'artist' | 'release'
+  kind: 'artist' | 'release' | 'recording'
   id: string
 }
 
@@ -87,6 +87,21 @@ export function uploadArtwork(target: CatalogArtworkTarget, revision: number, im
   return invoke('catalog_artwork_admin_upload', { target, revision, image, requestId })
 }
 
-export function resolveArtworkTarget(kind: CatalogArtworkTarget['kind'], discoveryId: string, localOnly: boolean): Promise<string | null> {
+export function resolveArtworkTarget(kind: Exclude<CatalogArtworkTarget['kind'], 'recording'>, discoveryId: string, localOnly: boolean): Promise<string | null> {
   return invoke('catalog_artwork_target', { kind, discoveryId, localOnly })
+}
+
+
+export const artworkFileLimit = 8 * 1024 * 1024
+
+export function readArtworkUpload(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') reject(new Error('Invalid image'))
+      else resolve(reader.result.slice(reader.result.indexOf(',') + 1))
+    }
+    reader.onerror = () => reject(new Error('Invalid image'))
+    reader.readAsDataURL(file)
+  })
 }

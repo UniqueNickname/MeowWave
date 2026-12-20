@@ -217,6 +217,17 @@ async fn store(
     let date = date.to_owned();
     let release = album_identity::import(db, album).await?;
     let id = release["id"].as_str().ok_or(AuthFailure::Unavailable)?;
+    let protected: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM admin_catalog_entities e JOIN releases r ON r.id=?1
+         WHERE (e.kind='release' AND e.entity_id=r.id)
+            OR (e.kind='release_group' AND e.entity_id=r.group_id))",
+    )
+    .bind(id)
+    .fetch_one(&mut *db)
+    .await?;
+    if protected {
+        return Ok(false);
+    }
     let updated = sqlx::query(
         "UPDATE release_groups SET first_date=?1,date_precision='day'
          WHERE id=(SELECT group_id FROM releases WHERE id=?2)

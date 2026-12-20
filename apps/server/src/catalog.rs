@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
 use crate::rate_limit::Limiter;
 
+pub(crate) mod admin_mutations;
 mod album_identity;
 pub(crate) mod artist_identity;
 mod artwork;
@@ -37,6 +38,7 @@ pub use local_identity::verified_recommendation_links;
 pub(crate) mod manual_metadata;
 mod metadata_api;
 mod projection;
+use projection::Artist;
 mod proposals;
 mod recommendation_artists;
 mod recommendation_hints;
@@ -325,19 +327,6 @@ pub(crate) struct RecordingRow {
     added_at: i64,
     artists: String,
     metadata: String,
-}
-
-#[derive(Deserialize, Serialize)]
-struct Artist {
-    id: Uuid,
-    name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    country: Option<String>,
-    alias_names: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    discovery_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    artwork: Option<String>,
 }
 
 #[derive(Serialize)]

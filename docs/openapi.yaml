@@ -375,6 +375,45 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/import-metadata":
+    "get":
+      "operationId": "planImportMetadata"
+      "summary": "Настроенные источники для сопоставления коллекций в порядке приоритета"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Доступные адаптеры поиска и подтверждения (пустой список допустим)"
+          "content":
+            "application/json":
+              "schema": {"type":"object","required":["providers"],"properties":{"providers":{"type":"array","items":{"type":"string","enum":["musicbrainz","deezer","bandcamp","netease","monochrome","khinsider"]}}}}
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/import-metadata/{source}":
+    "get":
+      "operationId": "queryImportMetadata"
+      "summary": "Поиск кандидатов в одном источнике метаданных без аудио"
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"source","in":"path","required":true,"schema":{"type":"string","enum":["musicbrainz","deezer","bandcamp","netease","monochrome","khinsider"]}},{"name":"title","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"artist","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}}]
+      "responses":
+        "200":
+          "description": "Кандидаты либо отказ по актуальным правилам, включая отключение в процессе поиска"
+          "content":
+            "application/json":
+              "schema": {"type":"object","properties":{"disabled":{"type":"boolean"},"partial":{"type":"boolean"},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"recordings":{"type":"array","items":{"type":"object","additionalProperties":true}}}}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/discovery":
     "get":
       "operationId": "discoverExternalCatalog"
@@ -402,7 +441,7 @@
     "post":
       "operationId": "importDiscoveryRecording"
       "summary": "Импорт проверенных метаданных записи"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"}}]
+      "parameters": [{"name":"collection_import","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"}}]
       "responses":
         "200":
           "description": "Каноническая запись и внешняя идентичность"
@@ -488,7 +527,7 @@
     "post":
       "operationId": "importMusicBrainzRelease"
       "summary": "Импорт проверенного треклиста релиза"
-      "parameters": [{"name":"mbid","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "parameters": [{"name":"collection_import","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"mbid","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
       "responses":
         "200":
           "description": "Канонический ID издания"
@@ -3058,6 +3097,102 @@
         "403": {$ref: "#/components/responses/Error403"}
         "409": {$ref: "#/components/responses/Error409"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations":
+    post:
+      operationId: commitAdminCatalogMutation
+      summary: "Создать, отредактировать или деактивировать точный UUID writable-каталога. Только admin."
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogMutation"}}}
+      responses:
+        "200": {description: "Изменённая запись", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogState"}}}}
+        "201": {description: "Созданная запись", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogState"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/{kind}/{id}":
+    get:
+      operationId: readAdminCatalogEntity
+      summary: "Точный UUID, текущие метаданные и непрозрачная ревизия. Только admin."
+      parameters:
+        - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/AdminCatalogKind"}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: "Текущее состояние", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogState"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/artist-preview":
+    post:
+      operationId: previewAdminArtistDuplicates
+      summary: "Одноимённые артисты по точному нормализованному имени или алиасу; без привязки и сохранения."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 300}
+                except: {type: string, format: uuid}
+      responses:
+        "200": {description: "До десяти точных совпадений", content: {application/json: {schema: {$ref: "#/components/schemas/AdminArtistPreview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/recording-preview":
+    post:
+      operationId: previewAdminCatalogRecording
+      summary: "Проверить и показать изменения позиций точной записи в изданиях, не сохраняя их. Только admin."
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogRecordingMutationData"}}}
+      responses:
+        "200": {description: "Изменения треклистов", content: {application/json: {schema: {$ref: "#/components/schemas/AdminRecordingPreview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/archive-preview":
+    post:
+      operationId: previewAdminCatalogArchive
+      summary: "Создать план деактивации без удаления ссылок. Срок пять минут."
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogArchiveTarget"}}}
+      responses:
+        "200": {description: "План деактивации", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogArchivePlan"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "429": {$ref: "#/components/responses/Error429"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/archive-plans/{plan_id}/validate":
+    post:
+      operationId: validateAdminCatalogArchive
+      summary: "Проверить срок, устройство, точный UUID и сопоставить текущую ревизию с планом."
+      parameters: [{name: plan_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "Подтверждённый план", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogArchivePlan"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/admin/recordings/{recording_id}/metadata":
     parameters:
       - {name: recording_id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4655,7 +4790,7 @@
           "schema":
             "$ref": "#/components/schemas/Error"
   "schemas":
-    CatalogArtworkKind: {type: string, enum: [artist, release]}
+    CatalogArtworkKind: {type: string, enum: [artist, release, recording]}
     CatalogArtworkOption: {type: string, enum: [caa_edition, caa_group, deezer_edition, deezer_artist]}
     CatalogArtworkTarget:
       type: object
@@ -4823,6 +4958,293 @@
     RecordingMetadataField:
       type: string
       enum: [title, duration_ms, version_kind, explicit]
+    AdminCatalogKind: {type: string, enum: [artist, release_group, release, recording]}
+    AdminCatalogRevision: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+    AdminCatalogDate:
+      type: [string, "null"]
+      pattern: '^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$'
+      description: "Календарная дата с точностью года, месяца или дня. null означает неизвестную дату."
+    AdminCatalogReleaseCredit:
+      type: object
+      additionalProperties: false
+      required: [artist_id, credited_name, joinphrase]
+      properties:
+        artist_id: {type: string, format: uuid}
+        credited_name: {type: string, minLength: 1, maxLength: 300}
+        joinphrase: {type: string, maxLength: 32}
+    AdminCatalogRecordingCredit:
+      type: object
+      additionalProperties: false
+      required: [artist_id, role]
+      properties:
+        artist_id: {type: string, format: uuid}
+        role: {type: string, minLength: 1, maxLength: 64}
+    AdminCatalogTrackPlacement:
+      type: object
+      additionalProperties: false
+      required: [disc, position, recording_id]
+      properties:
+        disc: {type: integer, minimum: 1, maximum: 65535}
+        position: {type: integer, minimum: 1, maximum: 65535}
+        recording_id: {type: string, format: uuid}
+    AdminCatalogArtist:
+      type: object
+      additionalProperties: false
+      required: [kind, name]
+      properties:
+        kind: {const: artist}
+        name: {type: string, minLength: 1, maxLength: 300}
+        country: {type: [string, "null"], pattern: '^[A-Z]{2}$'}
+        display_name: {type: [string, "null"], minLength: 1, maxLength: 300}
+        biography: {type: [string, "null"], minLength: 1, maxLength: 4000}
+        language: {type: [string, "null"], minLength: 2, maxLength: 24}
+        aliases: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+    AdminArtistExternalId:
+      type: object
+      required: [provider, external_id]
+      properties:
+        provider: {type: string}
+        external_id: {type: string}
+    AdminArtistCandidate:
+      type: object
+      required: [id, name, display_name, country, external_ids]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        display_name: {type: [string, "null"]}
+        country: {type: [string, "null"]}
+        external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
+    AdminArtistPreview:
+      type: object
+      required: [items, truncated]
+      properties:
+        items: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/AdminArtistCandidate"}}
+        truncated: {type: boolean}
+    AdminCatalogReleaseGroup:
+      type: object
+      additionalProperties: false
+      required: [kind, title, release_type]
+      properties:
+        kind: {const: release_group}
+        title: {type: string, minLength: 1, maxLength: 300}
+        release_type: {type: string, enum: [single, ep, album, other, compilation]}
+        first_date: {$ref: "#/components/schemas/AdminCatalogDate"}
+        aliases: {type: [array, "null"], maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+    AdminCatalogRelease:
+      type: object
+      additionalProperties: false
+      required: [kind, group_id, title]
+      properties:
+        kind: {const: release}
+        group_id: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 300}
+        release_date: {$ref: "#/components/schemas/AdminCatalogDate"}
+        territory: {type: [string, "null"], pattern: '^[A-Z]{2}$'}
+        credits:
+          type: [array, "null"]
+          maxItems: 50
+          items: {$ref: "#/components/schemas/AdminCatalogReleaseCredit"}
+        details: {$ref: "#/components/schemas/AdminCatalogEditionDetails"}
+        tracks:
+          type: [array, "null"]
+          maxItems: 500
+          items: {$ref: "#/components/schemas/AdminCatalogTrackPlacement"}
+    AdminCatalogEditionDetails:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [aliases]
+      properties:
+        label: {type: [string, "null"], minLength: 1, maxLength: 300}
+        aliases: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+    AdminCatalogEditionDraft:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 300}
+        release_date: {$ref: "#/components/schemas/AdminCatalogDate"}
+        territory: {type: [string, "null"], pattern: '^[A-Z]{2}$'}
+        details: {$ref: "#/components/schemas/AdminCatalogEditionDetails"}
+        credits: {type: [array, "null"], maxItems: 50, items: {$ref: "#/components/schemas/AdminCatalogReleaseCredit"}}
+        tracks: {type: [array, "null"], maxItems: 500, items: {$ref: "#/components/schemas/AdminCatalogTrackPlacement"}}
+    AdminCatalogExpected:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [id, revision]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+    AdminCatalogAlbumMutation:
+      type: object
+      additionalProperties: false
+      required: [operation, edition]
+      properties:
+        operation: {const: save_album}
+        group:
+          oneOf:
+            - {$ref: "#/components/schemas/AdminCatalogReleaseGroup"}
+            - {type: "null"}
+        current_group: {$ref: "#/components/schemas/AdminCatalogExpected"}
+        edition: {$ref: "#/components/schemas/AdminCatalogEditionDraft"}
+        current_edition: {$ref: "#/components/schemas/AdminCatalogExpected"}
+    AdminCatalogRecording:
+      type: object
+      additionalProperties: false
+      required: [kind, title, version_kind]
+      properties:
+        kind: {const: recording}
+        title: {type: string, minLength: 1, maxLength: 300}
+        version_kind: {type: string, minLength: 1, maxLength: 64}
+        duration_ms: {type: [integer, "null"], minimum: 1, maximum: 86400000}
+        explicit: {type: [boolean, "null"]}
+        aliases: {type: [array, "null"], maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+        credits:
+          description: "При создании записи необходим хотя бы один кредит; null при обновлении сохраняет прежние."
+          type: [array, "null"]
+          minItems: 1
+          maxItems: 50
+          items: {$ref: "#/components/schemas/AdminCatalogRecordingCredit"}
+    AdminCatalogRecordingDraft:
+      type: object
+      additionalProperties: false
+      required: [title, version_kind, aliases]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 300}
+        version_kind: {type: string, minLength: 1, maxLength: 64}
+        explicit: {type: [boolean, "null"]}
+        duration_ms: {type: [integer, "null"], minimum: 1, maximum: 86400000}
+        aliases: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+        credits: {type: [array, "null"], minItems: 1, maxItems: 50, items: {$ref: "#/components/schemas/AdminCatalogRecordingCredit"}}
+    AdminRecordingPosition:
+      type: object
+      additionalProperties: false
+      required: [disc, position]
+      properties:
+        disc: {type: integer, minimum: 1, maximum: 65535}
+        position: {type: integer, minimum: 1, maximum: 65535}
+    AdminRecordingPlacementDraft:
+      type: object
+      additionalProperties: false
+      required: [release_id, revision, positions]
+      properties:
+        release_id: {type: string, format: uuid}
+        revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+        positions: {type: array, maxItems: 500, items: {$ref: "#/components/schemas/AdminRecordingPosition"}}
+    AdminRecordingMembership:
+      type: object
+      required: [release_id, title, revision, archived, positions]
+      properties:
+        release_id: {type: string, format: uuid}
+        title: {type: string}
+        revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+        archived: {type: boolean}
+        positions:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [disc, position, locked]
+            properties:
+              disc: {type: integer, minimum: 1, maximum: 65535}
+              position: {type: integer, minimum: 1, maximum: 65535}
+              locked: {type: boolean}
+    AdminRecordingPreview:
+      type: object
+      required: [changes]
+      properties:
+        changes:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [release_id, title, before, after]
+            properties:
+              release_id: {type: string, format: uuid}
+              title: {type: string}
+              before: {type: array, items: {$ref: "#/components/schemas/AdminRecordingPosition"}}
+              after: {type: array, items: {$ref: "#/components/schemas/AdminRecordingPosition"}}
+    AdminCatalogRecordingMutationData:
+      type: object
+      additionalProperties: false
+      required: [recording]
+      properties:
+        recording: {$ref: "#/components/schemas/AdminCatalogRecordingDraft"}
+        current_recording: {$ref: "#/components/schemas/AdminCatalogExpected"}
+        placements: {type: array, maxItems: 50, items: {$ref: "#/components/schemas/AdminRecordingPlacementDraft"}}
+    AdminCatalogRecordingMutation:
+      type: object
+      additionalProperties: false
+      required: [operation, recording]
+      properties:
+        operation: {const: save_recording}
+        recording: {$ref: "#/components/schemas/AdminCatalogRecordingDraft"}
+        current_recording: {$ref: "#/components/schemas/AdminCatalogExpected"}
+        placements: {type: array, maxItems: 50, items: {$ref: "#/components/schemas/AdminRecordingPlacementDraft"}}
+    AdminCatalogEntity:
+      oneOf:
+        - {$ref: "#/components/schemas/AdminCatalogArtist"}
+        - {$ref: "#/components/schemas/AdminCatalogReleaseGroup"}
+        - {$ref: "#/components/schemas/AdminCatalogRelease"}
+        - {$ref: "#/components/schemas/AdminCatalogRecording"}
+    AdminCatalogMutation:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [operation, entity]
+          properties:
+            operation: {const: create}
+            entity: {$ref: "#/components/schemas/AdminCatalogEntity"}
+        - type: object
+          additionalProperties: false
+          required: [operation, id, expected_revision, entity]
+          properties:
+            operation: {const: update}
+            id: {type: string, format: uuid}
+            expected_revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+            entity: {$ref: "#/components/schemas/AdminCatalogEntity"}
+        - type: object
+          additionalProperties: false
+          required: [operation, plan_id]
+          properties:
+            operation: {const: deactivate}
+            plan_id: {type: string, format: uuid}
+        - {$ref: "#/components/schemas/AdminCatalogAlbumMutation"}
+        - {$ref: "#/components/schemas/AdminCatalogRecordingMutation"}
+    AdminCatalogState:
+      type: object
+      required: [id, revision, entity, manually_created, manually_edited, archived, external_ids]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+        entity: {$ref: "#/components/schemas/AdminCatalogEntity"}
+        manually_created: {type: boolean}
+        manually_edited: {type: boolean}
+        archived: {type: boolean}
+        external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
+        placements: {type: array, description: "Только для административного редактора записи.", maxItems: 50, items: {$ref: "#/components/schemas/AdminRecordingMembership"}}
+        credit_names: {type: object, maxProperties: 50, additionalProperties: {type: string}}
+        recording_titles:
+          description: "Названия известных записей издания для показа в редакторе, не входят в ревизию."
+          type: object
+          additionalProperties: {type: string}
+          maxProperties: 500
+    AdminCatalogArchiveTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, id, expected_revision]
+      properties:
+        kind: {$ref: "#/components/schemas/AdminCatalogKind"}
+        id: {type: string, format: uuid}
+        expected_revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+    AdminCatalogArchivePlan:
+      type: object
+      required: [plan_id, target, expires_at_ms, validated, preserves_references]
+      properties:
+        plan_id: {type: string, format: uuid}
+        target: {$ref: "#/components/schemas/AdminCatalogState"}
+        expires_at_ms: {type: integer}
+        validated: {type: boolean}
+        preserves_references: {const: true}
     RecordingMetadataLocks:
       type: object
       required: [revision, locks]
@@ -5215,6 +5637,8 @@
           "format": "uuid"
         "name":
           "type": "string"
+        "biography": {type: string, maxLength: 4000}
+        "language": {type: string, maxLength: 24}
         "country":
           "type": "string"
         "alias_names":

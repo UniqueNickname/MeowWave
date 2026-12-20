@@ -27,8 +27,8 @@ const artworkId = computed(() => props.entry.kind === 'artist' ? props.entry.art
 const artworkUrl = computed(() => props.entry.kind === 'artist' ? props.entry.artist.artwork
   : props.entry.kind === 'release' ? props.entry.release.discovery_artwork
     : props.discoveryArtwork ?? recording.value?.metadata?.artwork_url)
-const overrideTarget = computed(() => artworkKind.value === 'recording' ? null : { kind: artworkKind.value, id: artworkId.value })
-const overrideRevision = computed(() => overrideTarget.value ? artworkChoiceRevision(overrideTarget.value) : 0)
+const overrideTarget = computed(() => ({ kind: artworkKind.value, id: artworkId.value }))
+const overrideRevision = computed(() => artworkChoiceRevision(overrideTarget.value))
 watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active, () => props.localArtworkOnly, overrideRevision], ([kind, id, url, scope, shown, playing, localOnly, changed], previous, onCleanup) => {
   const key = JSON.stringify([kind, id, url, changed])
   if (!previous || previous[0] !== kind || previous[1] !== id || previous[2] !== url || previous[3] !== scope || previous[7] !== changed) artwork.value = null
@@ -46,8 +46,8 @@ watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active,
   const relevant = () => active && profile() === scope
   async function load() {
     const value = await queueRowArtwork(async () => {
-      if (kind === 'artist' || kind === 'release' && Boolean(props.preferKnownArtwork && url)) {
-        const selected = await readArtworkOverride({ kind, id }, Boolean(localOnly) || !changed, false).catch(() => null)
+      if (kind === 'artist' || ((kind === 'release' || kind === 'recording') && Boolean(props.preferKnownArtwork && url))) {
+        const selected = await readArtworkOverride({ kind, id }, Boolean(localOnly) || (kind !== 'recording' && !changed), false).catch(() => null)
         if (selected?.artwork || selected?.locked || !relevant()) return selected?.artwork ?? null
       }
       const local = kind === 'artist' ? null

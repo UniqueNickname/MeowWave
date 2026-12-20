@@ -2,17 +2,18 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogArtworkTarget, CatalogDestination, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
-import { Disc3, Heart, ListMusic, UserRound } from '@lucide/vue'
+import { Disc3, Heart, ListMusic, UserRound, UserRoundPlus } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { isNativeApp, readArtworkOverride, resolveArtworkTarget } from '../../../shared/platform'
+import { isNativeApp, readArtistProfile, readArtworkOverride, resolveArtworkTarget } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { UiCollectionHeader } from '../../../shared/ui'
+import { UiButton, UiCollectionHeader, UiDisclosure } from '../../../shared/ui'
 import { homeGreetingKey } from '../model/homeGreeting'
+import { catalogEditorNavigation } from '../model/useCatalogEditorNavigation'
 import CatalogArtworkEditor from './CatalogArtworkEditor.vue'
 
-const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; collectionArtists?: (CatalogDestination | DiscoveryDestination)[]; playlistArtwork?: string | null; username?: string; titleOverride?: string; editArtwork?: boolean; artworkProfile?: string; artworkOffline?: boolean }>()
+const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; collectionArtists?: (CatalogDestination | DiscoveryDestination)[]; playlistArtwork?: string | null; username?: string; titleOverride?: string; editArtwork?: boolean; artworkProfile?: string; artworkOffline?: boolean; artistRevision?: number }>()
 defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
@@ -24,6 +25,7 @@ onMounted(() => {
 onUnmounted(() => clearInterval(greetingTimer))
 
 const linkedArtwork = ref<string | null>(null)
+const artistProfile = ref<Awaited<ReturnType<typeof readArtistProfile>>>()
 const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'discovery'].includes(props.view.kind) || !!linkedArtwork.value))
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || ((props.view.kind === 'discovery' || props.view.kind === 'local_entity') && props.view.scope === 'artist')))
 const title = computed(() => {
@@ -39,6 +41,7 @@ const title = computed(() => {
   if (props.section === 'catalog') {
     if (props.playlist) return props.playlist.title
     if (props.view.kind === 'recent' && props.username) return t(greeting.value, { username: props.username })
+    if (artist.value && artistProfile.value?.name) return artistProfile.value.name
     if ('title' in props.view) return props.view.title
   }
   if (props.section === 'recommendation-settings') return t('recAdmin.title')
@@ -103,11 +106,27 @@ const artworkTarget = computed<CatalogArtworkTarget | undefined>(() => {
   if (view.kind === 'discovery') return linkedTarget.value
   return view.kind === 'artist' || view.kind === 'release' ? { kind: view.kind, id: view.id } : undefined
 })
+const artistTarget = computed(() => artworkTarget.value?.kind === 'artist' ? artworkTarget.value.id : undefined)
+const editor = catalogEditorNavigation()
+const canCreateAlbum = computed(() => props.editArtwork && props.section === 'library-albums')
+const canCreateArtist = computed(() => props.editArtwork && props.section === 'library-artists')
+watch([artistTarget, () => props.artworkProfile, () => props.artworkOffline, () => props.artistRevision], ([id, profile], previous, onCleanup) => {
+  if (artistProfile.value?.id !== id || profile !== previous?.[1]) artistProfile.value = undefined
+  if (!id || !isNativeApp()) return
+  let current = true
+  onCleanup(() => { current = false })
+  void readArtistProfile(id, Boolean(props.artworkOffline)).then((profile) => {
+    if (current && profile?.id === id) artistProfile.value = profile
+  }).catch(() => { /* existing route title remains the offline fallback */ })
+}, { immediate: true, flush: 'sync' })
+
 const artworkEditor = ref<InstanceType<typeof CatalogArtworkEditor>>()
 const canEditArtwork = computed(() => Boolean(props.editArtwork && artworkTarget.value))
 defineExpose({
   focus: () => heading.value?.focus({ preventScroll: true }),
   canEditArtwork,
+  openArtistEditor: () => { if (artistTarget.value && props.editArtwork) editor?.artist(artistTarget.value) },
+  openAlbumEditor: () => { if (props.view.kind === 'release' && props.editArtwork) editor?.album(props.view.id) },
   openArtworkEditor: () => { if (canEditArtwork.value) artworkEditor.value?.show() },
 })
 const artworkRevision = ref(0)
@@ -152,6 +171,17 @@ watch([releaseId, artworkRevision, () => props.artworkProfile, () => props.artwo
     <p v-if="playlist?.description && section === 'catalog'" id="playlist-current-description" :class="$style.description">
       {{ playlist.description }}
     </p>
+    <UiButton v-if="canCreateArtist" type="button" variant="primary" @click="editor?.artist()">
+      <UserRoundPlus :size="19" aria-hidden="true" /> {{ t('artistEditor.create') }}
+    </UiButton>
+    <UiButton v-if="canCreateAlbum" type="button" variant="primary" @click="editor?.album()">
+      <Disc3 :size="19" aria-hidden="true" /> {{ t('albumEditor.create') }}
+    </UiButton>
+    <UiDisclosure v-if="artistProfile?.biography" compact :label="t('artistEditor.biography')">
+      <p :class="$style.description" :lang="artistProfile.language ?? undefined">
+        {{ artistProfile.biography }}
+      </p>
+    </UiDisclosure>
   </UiCollectionHeader>
   <CatalogArtworkEditor
     v-if="canEditArtwork && artworkTarget" ref="artworkEditor"

@@ -88,7 +88,7 @@ fn validate_credits(credits: &[ArtistCredit]) -> Result<(), AuthFailure> {
     Ok(())
 }
 
-fn date(value: Option<&str>) -> (Option<String>, &'static str) {
+pub(super) fn date(value: Option<&str>) -> (Option<String>, &'static str) {
     let Some(value) = value else {
         return (None, "unknown");
     };

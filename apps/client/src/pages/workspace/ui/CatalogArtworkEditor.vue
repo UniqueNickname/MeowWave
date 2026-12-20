@@ -3,7 +3,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ArtworkAdminState, ArtworkEdit, ArtworkOption, CatalogArtworkTarget } from '../../../shared/platform'
 import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { changeArtwork, invalidateArtworkChoice, previewArtworkOption, readArtworkOptions, uploadArtwork } from '../../../shared/platform'
+import { artworkFileLimit, changeArtwork, invalidateArtworkChoice, previewArtworkOption, readArtworkOptions, readArtworkUpload, uploadArtwork } from '../../../shared/platform'
 import { UiAlbumCard, UiButton, UiFileUpload, UiModal, UiSkeleton, UiSwitch } from '../../../shared/ui'
 
 const props = defineProps<{ target: CatalogArtworkTarget }>()
@@ -99,26 +99,14 @@ function edit(value: ArtworkEdit) {
   void run((revision, request) => changeArtwork(props.target, revision, value, request), 'saveError')
 }
 
-function inlineFile(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result !== 'string') reject(new Error('invalid file'))
-      else resolve(reader.result.slice(reader.result.indexOf(',') + 1))
-    }
-    reader.onerror = () => reject(new Error('invalid file'))
-    reader.readAsDataURL(file)
-  })
-}
-
 function take(files: File[]) {
   if (busy.value) return
   const file = files[0]
-  if (files.length !== 1 || !file || file.size < 1 || file.size > 8 * 1024 * 1024) {
+  if (files.length !== 1 || !file || file.size < 1 || file.size > artworkFileLimit) {
     issue.value = 'invalidFile'
     return
   }
-  void run(async (revision, request) => uploadArtwork(props.target, revision, await inlineFile(file), request), 'uploadError')
+  void run(async (revision, request) => uploadArtwork(props.target, revision, await readArtworkUpload(file), request), 'uploadError')
 }
 
 function chooseFile(event: Event) {

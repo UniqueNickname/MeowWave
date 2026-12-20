@@ -104,14 +104,20 @@ pub(crate) async fn for_surface(
 /// remain mandatory and cannot be replaced by a policy grant.
 pub(crate) async fn server_rules(database: &SqlitePool) -> Option<SourceSnapshot> {
     let mut connection = database.acquire().await.ok()?;
-    let (version, rules) = load(&mut connection).await.ok()?;
+    in_transaction(&mut connection).await.ok()
+}
+
+pub(crate) async fn in_transaction(
+    connection: &mut SqliteConnection,
+) -> Result<SourceSnapshot, AuthFailure> {
+    let (version, rules) = load(connection).await?;
     let mut registry = definitions();
     for provider in &mut registry {
         provider
             .admissions
             .retain(|a| a.surface == SourceSurface::Server);
     }
-    Some(resolve(version, &rules, &registry, |_, _| true))
+    Ok(resolve(version, &rules, &registry, |_, _| true))
 }
 
 pub(crate) async fn allows_new(

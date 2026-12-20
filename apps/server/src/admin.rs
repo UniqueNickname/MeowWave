@@ -1,6 +1,7 @@
 use std::{io, sync::Arc};
 
 use axum::{
+    extract::DefaultBodyLimit,
     routing::{delete, get, patch, post},
     Router,
 };
@@ -11,6 +12,7 @@ use crate::auth::{OfflineGrant, PasswordChecks};
 
 mod accounts;
 mod artwork;
+mod catalog_mutations;
 mod deletion;
 mod deletion_data;
 mod jobs;
@@ -48,6 +50,30 @@ pub(crate) fn router(
         .route(
             "/v1/admin/artwork/{kind}/{id}",
             get(artwork::get).put(artwork::put),
+        )
+        .route(
+            "/v1/admin/catalog-mutations",
+            post(catalog_mutations::commit).layer(DefaultBodyLimit::max(256 * 1024)),
+        )
+        .route(
+            "/v1/admin/catalog-mutations/{kind}/{id}",
+            get(catalog_mutations::read),
+        )
+        .route(
+            "/v1/admin/catalog-mutations/archive-preview",
+            post(catalog_mutations::preview),
+        )
+        .route(
+            "/v1/admin/catalog-mutations/archive-plans/{plan_id}/validate",
+            post(catalog_mutations::validate),
+        )
+        .route(
+            "/v1/admin/catalog-mutations/artist-preview",
+            post(catalog_mutations::preview_artist),
+        )
+        .route(
+            "/v1/admin/catalog-mutations/recording-preview",
+            post(catalog_mutations::preview_recording).layer(DefaultBodyLimit::max(256 * 1024)),
         )
         .route("/v1/admin/status", get(accounts::status))
         .route(

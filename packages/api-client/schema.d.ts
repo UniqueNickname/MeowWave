@@ -262,6 +262,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/import-metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Настроенные источники для сопоставления коллекций в порядке приоритета */
+        get: operations["planImportMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/import-metadata/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Поиск кандидатов в одном источнике метаданных без аудио */
+        get: operations["queryImportMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/discovery": {
         parameters: {
             query?: never;
@@ -1885,6 +1919,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/catalog-mutations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Создать, отредактировать или деактивировать точный UUID writable-каталога. Только admin. */
+        post: operations["commitAdminCatalogMutation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/catalog-mutations/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Точный UUID, текущие метаданные и непрозрачная ревизия. Только admin. */
+        get: operations["readAdminCatalogEntity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/catalog-mutations/artist-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Одноимённые артисты по точному нормализованному имени или алиасу; без привязки и сохранения. */
+        post: operations["previewAdminArtistDuplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/catalog-mutations/recording-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Проверить и показать изменения позиций точной записи в изданиях, не сохраняя их. Только admin. */
+        post: operations["previewAdminCatalogRecording"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/catalog-mutations/archive-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Создать план деактивации без удаления ссылок. Срок пять минут. */
+        post: operations["previewAdminCatalogArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/catalog-mutations/archive-plans/{plan_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Проверить срок, устройство, точный UUID и сопоставить текущую ревизию с планом. */
+        post: operations["validateAdminCatalogArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/recordings/{recording_id}/metadata": {
         parameters: {
             query?: never;
@@ -2820,7 +2956,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
-        CatalogArtworkKind: "artist" | "release";
+        CatalogArtworkKind: "artist" | "release" | "recording";
         /** @enum {string} */
         CatalogArtworkOption: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist";
         CatalogArtworkTarget: {
@@ -2943,6 +3079,214 @@ export interface components {
         };
         /** @enum {string} */
         RecordingMetadataField: "title" | "duration_ms" | "version_kind" | "explicit";
+        /** @enum {string} */
+        AdminCatalogKind: "artist" | "release_group" | "release" | "recording";
+        AdminCatalogRevision: string;
+        /** @description Календарная дата с точностью года, месяца или дня. null означает неизвестную дату. */
+        AdminCatalogDate: string | null;
+        AdminCatalogReleaseCredit: {
+            /** Format: uuid */
+            artist_id: string;
+            credited_name: string;
+            joinphrase: string;
+        };
+        AdminCatalogRecordingCredit: {
+            /** Format: uuid */
+            artist_id: string;
+            role: string;
+        };
+        AdminCatalogTrackPlacement: {
+            disc: number;
+            position: number;
+            /** Format: uuid */
+            recording_id: string;
+        };
+        AdminCatalogArtist: {
+            /** @constant */
+            kind: "artist";
+            name: string;
+            country?: string | null;
+            display_name?: string | null;
+            biography?: string | null;
+            language?: string | null;
+            aliases?: string[];
+        };
+        AdminArtistExternalId: {
+            provider: string;
+            external_id: string;
+        };
+        AdminArtistCandidate: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            display_name: string | null;
+            country: string | null;
+            external_ids: components["schemas"]["AdminArtistExternalId"][];
+        };
+        AdminArtistPreview: {
+            items: components["schemas"]["AdminArtistCandidate"][];
+            truncated: boolean;
+        };
+        AdminCatalogReleaseGroup: {
+            /** @constant */
+            kind: "release_group";
+            title: string;
+            /** @enum {string} */
+            release_type: "single" | "ep" | "album" | "other" | "compilation";
+            first_date?: components["schemas"]["AdminCatalogDate"];
+            aliases?: string[] | null;
+        };
+        AdminCatalogRelease: {
+            /** @constant */
+            kind: "release";
+            /** Format: uuid */
+            group_id: string;
+            title: string;
+            release_date?: components["schemas"]["AdminCatalogDate"];
+            territory?: string | null;
+            credits?: components["schemas"]["AdminCatalogReleaseCredit"][] | null;
+            details?: components["schemas"]["AdminCatalogEditionDetails"];
+            tracks?: components["schemas"]["AdminCatalogTrackPlacement"][] | null;
+        };
+        AdminCatalogEditionDetails: {
+            label?: string | null;
+            aliases: string[];
+        } | null;
+        AdminCatalogEditionDraft: {
+            title: string;
+            release_date?: components["schemas"]["AdminCatalogDate"];
+            territory?: string | null;
+            details?: components["schemas"]["AdminCatalogEditionDetails"];
+            credits?: components["schemas"]["AdminCatalogReleaseCredit"][] | null;
+            tracks?: components["schemas"]["AdminCatalogTrackPlacement"][] | null;
+        };
+        AdminCatalogExpected: {
+            /** Format: uuid */
+            id: string;
+            revision: components["schemas"]["AdminCatalogRevision"];
+        } | null;
+        AdminCatalogAlbumMutation: {
+            /** @constant */
+            operation: "save_album";
+            group?: components["schemas"]["AdminCatalogReleaseGroup"] | null;
+            current_group?: components["schemas"]["AdminCatalogExpected"];
+            edition: components["schemas"]["AdminCatalogEditionDraft"];
+            current_edition?: components["schemas"]["AdminCatalogExpected"];
+        };
+        AdminCatalogRecording: {
+            /** @constant */
+            kind: "recording";
+            title: string;
+            version_kind: string;
+            duration_ms?: number | null;
+            explicit?: boolean | null;
+            aliases?: string[] | null;
+            /** @description При создании записи необходим хотя бы один кредит; null при обновлении сохраняет прежние. */
+            credits?: components["schemas"]["AdminCatalogRecordingCredit"][] | null;
+        };
+        AdminCatalogRecordingDraft: {
+            title: string;
+            version_kind: string;
+            explicit?: boolean | null;
+            duration_ms?: number | null;
+            aliases: string[];
+            credits?: components["schemas"]["AdminCatalogRecordingCredit"][] | null;
+        };
+        AdminRecordingPosition: {
+            disc: number;
+            position: number;
+        };
+        AdminRecordingPlacementDraft: {
+            /** Format: uuid */
+            release_id: string;
+            revision: components["schemas"]["AdminCatalogRevision"];
+            positions: components["schemas"]["AdminRecordingPosition"][];
+        };
+        AdminRecordingMembership: {
+            /** Format: uuid */
+            release_id: string;
+            title: string;
+            revision: components["schemas"]["AdminCatalogRevision"];
+            archived: boolean;
+            positions: {
+                disc: number;
+                position: number;
+                locked: boolean;
+            }[];
+        };
+        AdminRecordingPreview: {
+            changes: {
+                /** Format: uuid */
+                release_id: string;
+                title: string;
+                before: components["schemas"]["AdminRecordingPosition"][];
+                after: components["schemas"]["AdminRecordingPosition"][];
+            }[];
+        };
+        AdminCatalogRecordingMutationData: {
+            recording: components["schemas"]["AdminCatalogRecordingDraft"];
+            current_recording?: components["schemas"]["AdminCatalogExpected"];
+            placements?: components["schemas"]["AdminRecordingPlacementDraft"][];
+        };
+        AdminCatalogRecordingMutation: {
+            /** @constant */
+            operation: "save_recording";
+            recording: components["schemas"]["AdminCatalogRecordingDraft"];
+            current_recording?: components["schemas"]["AdminCatalogExpected"];
+            placements?: components["schemas"]["AdminRecordingPlacementDraft"][];
+        };
+        AdminCatalogEntity: components["schemas"]["AdminCatalogArtist"] | components["schemas"]["AdminCatalogReleaseGroup"] | components["schemas"]["AdminCatalogRelease"] | components["schemas"]["AdminCatalogRecording"];
+        AdminCatalogMutation: {
+            /** @constant */
+            operation: "create";
+            entity: components["schemas"]["AdminCatalogEntity"];
+        } | {
+            /** @constant */
+            operation: "update";
+            /** Format: uuid */
+            id: string;
+            expected_revision: components["schemas"]["AdminCatalogRevision"];
+            entity: components["schemas"]["AdminCatalogEntity"];
+        } | {
+            /** @constant */
+            operation: "deactivate";
+            /** Format: uuid */
+            plan_id: string;
+        } | components["schemas"]["AdminCatalogAlbumMutation"] | components["schemas"]["AdminCatalogRecordingMutation"];
+        AdminCatalogState: {
+            /** Format: uuid */
+            id: string;
+            revision: components["schemas"]["AdminCatalogRevision"];
+            entity: components["schemas"]["AdminCatalogEntity"];
+            manually_created: boolean;
+            manually_edited: boolean;
+            archived: boolean;
+            external_ids: components["schemas"]["AdminArtistExternalId"][];
+            /** @description Только для административного редактора записи. */
+            placements?: components["schemas"]["AdminRecordingMembership"][];
+            credit_names?: {
+                [key: string]: string;
+            };
+            /** @description Названия известных записей издания для показа в редакторе, не входят в ревизию. */
+            recording_titles?: {
+                [key: string]: string;
+            };
+        };
+        AdminCatalogArchiveTarget: {
+            kind: components["schemas"]["AdminCatalogKind"];
+            /** Format: uuid */
+            id: string;
+            expected_revision: components["schemas"]["AdminCatalogRevision"];
+        };
+        AdminCatalogArchivePlan: {
+            /** Format: uuid */
+            plan_id: string;
+            target: components["schemas"]["AdminCatalogState"];
+            expires_at_ms: number;
+            validated: boolean;
+            /** @constant */
+            preserves_references: true;
+        };
         RecordingMetadataLocks: {
             revision: number;
             locks: {
@@ -3245,6 +3589,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            biography?: string;
+            language?: string;
             country?: string;
             alias_names: string[];
             discovery_id?: string;
@@ -5179,6 +5525,68 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    planImportMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Доступные адаптеры поиска и подтверждения (пустой список допустим) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: ("musicbrainz" | "deezer" | "bandcamp" | "netease" | "monochrome" | "khinsider")[];
+                    };
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    queryImportMetadata: {
+        parameters: {
+            query: {
+                title: string;
+                artist: string;
+            };
+            header?: never;
+            path: {
+                source: "musicbrainz" | "deezer" | "bandcamp" | "netease" | "monochrome" | "khinsider";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Кандидаты либо отказ по актуальным правилам, включая отключение в процессе поиска */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        disabled?: boolean;
+                        partial?: boolean;
+                        tracks?: components["schemas"]["DiscoveryTrack"][];
+                        recordings?: {
+                            [key: string]: unknown;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     discoverExternalCatalog: {
         parameters: {
             query?: {
@@ -5211,7 +5619,9 @@ export interface operations {
     };
     importDiscoveryRecording: {
         parameters: {
-            query?: never;
+            query?: {
+                collection_import?: boolean;
+            };
             header?: never;
             path: {
                 provider_id: string;
@@ -5325,7 +5735,9 @@ export interface operations {
     };
     importMusicBrainzRelease: {
         parameters: {
-            query?: never;
+            query?: {
+                collection_import?: boolean;
+            };
             header?: never;
             path: {
                 mbid: string;
@@ -8299,6 +8711,196 @@ export interface operations {
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    commitAdminCatalogMutation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCatalogMutation"];
+            };
+        };
+        responses: {
+            /** @description Изменённая запись */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogState"];
+                };
+            };
+            /** @description Созданная запись */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogState"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readAdminCatalogEntity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["AdminCatalogKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Текущее состояние */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogState"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewAdminArtistDuplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uuid */
+                    except?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description До десяти точных совпадений */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminArtistPreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewAdminCatalogRecording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCatalogRecordingMutationData"];
+            };
+        };
+        responses: {
+            /** @description Изменения треклистов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRecordingPreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewAdminCatalogArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCatalogArchiveTarget"];
+            };
+        };
+        responses: {
+            /** @description План деактивации */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogArchivePlan"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    validateAdminCatalogArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Подтверждённый план */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogArchivePlan"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
         };

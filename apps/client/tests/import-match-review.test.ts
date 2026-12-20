@@ -67,64 +67,36 @@ it('compares existing recordings and never creates missing catalog entries', asy
   }
 })
 
-it('automatically checks an exact audio match and offers the next provider after failure', async () => {
+it('leaves an unresolved JSON row for manual review without probing audio', async () => {
   const item = { line_id: 'missing', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 }
-  let published = false
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'import_preview') return {
       preview: {
-        id: 'preview',
-        counts: { exact: published ? 1 : 0, probable: 0, unmatched: published ? 0 : 1, duplicate: 0, unavailable: 0 },
-        items: [{ line_id: item.line_id, state: published ? 'exact' : 'unmatched', payload: item, candidates: [] }],
+        id: 'preview', counts: { exact: 0, probable: 0, unmatched: 1, duplicate: 0, unavailable: 0 },
+        items: [{ line_id: item.line_id, state: 'unmatched', payload: item, candidates: [] }],
       },
     }
     if (command === 'download_list') return []
-    if (command === 'metadata_search') return { stale: false, data: { recordings: [] } }
-    if (command === 'catalog_discovery') return { tracks: [], partial: false }
-    if (command === 'search_music') {
-      const { provider } = args as { provider: string }
-      if (provider === 'soundcloud') return [
-        { provider, external_id: '123', title: item.title, artists: item.artists, duration_ms: 140000 },
-      ]
-      if (provider === 'youtube_music') return [
-        { provider: 'youtube', external_id: 'abcdefghijk', title: item.title, artists: item.artists, duration_ms: 141000 },
-      ]
-      return []
-    }
-    if (command === 'check_music_source') return (args as { externalId: string }).externalId === 'abcdefghijk'
-    if (command === 'publish_external_recording') {
-      published = true
-      return { id: 'recording' }
-    }
-    return null
+    if (command === 'import_metadata_lookup') return args ? { tracks: [] } : { providers: ['monochrome'] }
+    throw new Error(`Unexpected ${command}`)
   })
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(ImportConfirmation, { source: 'json', items: [item], initialTitle: 'Playlist' }).use(createAppI18n('en'))
   app.mount(host)
-  const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === label)
-  const select = () => host.querySelector<HTMLButtonElement>('[data-import-match]')
   try {
-    button('Start matching job')!.click()
-    await vi.waitFor(() => {
-      expect(host.textContent).toContain('2:21')
-      expect(select()?.disabled).toBe(false)
-    })
-    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'soundcloud', externalId: '123' })
-    expect(invoke).not.toHaveBeenCalledWith('publish_external_recording', expect.anything())
-    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'metadata_search')).toHaveLength(1)
-    select()!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('publish_external_recording', expect.objectContaining({
-      input: expect.objectContaining({ source: { provider: 'youtube', external_key: 'abcdefghijk' } }),
-    })))
-  }
-  finally {
+    ;[...host.querySelectorAll('button')].find(item => item.textContent?.trim() === 'Start matching job')!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('import_metadata_lookup',
+      expect.objectContaining({ provider: 'monochrome', title: item.title })))
+    expect(host.querySelector('[data-import-match]')).toBeNull()
+    expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).not.toContain('search_music')
+    expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).not.toContain('check_music_source')
+  } finally {
     app.unmount()
     host.remove()
   }
 })
-
 
 it('lets the user review local and grouped external matches while another track is still searching', async () => {
   const items = [
@@ -152,8 +124,9 @@ it('lets the user review local and grouped external matches while another track 
       },
     }
     if (command === 'download_list') return []
-    if (command === 'catalog_discovery') {
-      const query = (args as { request: { q: string } }).request.q
+    if (command === 'import_metadata_lookup') {
+      if (!args) return { providers: ['deezer'] }
+      const query = String('title' in args ? args.title : '')
       if (query.includes('Slow song')) {
         await waiting
         return { tracks: [], partial: false }
@@ -164,7 +137,6 @@ it('lets the user review local and grouped external matches while another track 
         { ...track, id: '103', album: { id: '13', title: '12 hugs (like butterflies)' } },
       ], partial: false }
     }
-    if (command === 'metadata_search') return { stale: false, data: { recordings: [] } }
     if (command === 'search_music') return []
     if (command === 'discovery_import_recording') return { id: 'new-recording' }
     return null
@@ -208,7 +180,7 @@ it('lets the user review local and grouped external matches while another track 
     expect(invoke).not.toHaveBeenCalledWith('discovery_import_recording', expect.anything())
     finishSearch?.()
     await vi.waitFor(() => expect(host.textContent).toContain('Ready to import: 2 of 3'))
-    expect(invoke).toHaveBeenCalledWith('discovery_import_recording', { providerId: '101' })
+    expect(invoke).toHaveBeenCalledWith('discovery_import_recording', { providerId: '101', collectionImport: true })
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'import_preview')).toHaveLength(1)
   }
   finally {

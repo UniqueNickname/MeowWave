@@ -93,6 +93,7 @@ pub fn run() {
             app.manage(music::DiscoveryService::default());
             app.manage(library::catalog::artwork::discovery::DiscoveryArtwork::new()?);
             app.manage(downloads::DownloadService::default());
+            app.manage(library::local_audio_scan::Service::default());
             #[cfg(windows)]
             {
                 app.manage(audio::AudioService::new()?);
@@ -102,6 +103,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             native_runtime,
+            library::local_audio_scan::local_audio_scan,
             auth::auth_connect,
             auth::auth_profile,
             auth::auth_logout,
@@ -133,6 +135,7 @@ pub fn run() {
             library::catalog::metadata::catalog_discovery,
             auth::collection_reads::collection_cancel_read,
             library::catalog::metadata::metadata_search,
+            library::catalog::metadata::import_metadata_lookup,
             library::catalog::metadata::metadata_import_release,
             library::catalog::metadata::discovery_import_recording,
             library::catalog::followed_artists::followed_artists,
@@ -143,6 +146,10 @@ pub fn run() {
             library::catalog::saved_albums::saved_album_state,
             library::catalog::saved_albums::set_saved_album,
             library::catalog::artwork::catalog_artwork,
+            library::catalog::album_admin::catalog_album_admin,
+            library::catalog::recording_admin::catalog_recording_admin,
+            library::catalog::artist_admin::catalog_artist_admin,
+            library::catalog::artist_admin::catalog_artist_profile,
             library::catalog::artwork::manual::catalog_artwork_admin_read,
             library::catalog::artwork::manual::catalog_artwork_admin_write,
             library::catalog::artwork::manual::catalog_artwork_admin_preview,

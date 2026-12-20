@@ -135,7 +135,8 @@ pub(super) async fn group_date(
         let changed = sqlx::query(
             "UPDATE release_groups SET first_date=?, date_precision=? WHERE id=? AND first_date IS NULL
              AND NOT EXISTS(SELECT 1 FROM metadata_evidence WHERE kind='release_group'
-                 AND entity_id=release_groups.id AND locked_by IS NOT NULL)",
+                 AND entity_id=release_groups.id AND locked_by IS NOT NULL)
+             AND NOT EXISTS(SELECT 1 FROM admin_catalog_entities e WHERE e.kind='release_group' AND e.entity_id=release_groups.id)",
         ).bind(first).bind(precision).bind(id).execute(&mut *db).await?.rows_affected();
         if changed > 0 {
             evidence(
@@ -179,7 +180,8 @@ pub(super) async fn release(
         "SELECT r.group_id FROM releases r JOIN catalog_external_ids x ON x.release_group_id=r.group_id
          WHERE r.id=? AND x.provider='musicbrainz' AND x.entity_kind='release_group'
            AND x.external_id=? AND NOT EXISTS(SELECT 1 FROM metadata_evidence e
-             WHERE e.kind='release' AND e.entity_id=r.id AND e.locked_by IS NOT NULL)",
+             WHERE e.kind='release' AND e.entity_id=r.id AND e.locked_by IS NOT NULL)
+           AND NOT EXISTS(SELECT 1 FROM admin_catalog_entities e WHERE e.kind='release' AND e.entity_id=r.id)",
     ).bind(id).bind(group.id.to_string()).fetch_optional(&mut *db).await?;
     let Some(group_id) = group_id else {
         return Ok(());
@@ -221,11 +223,14 @@ pub(super) async fn release(
         .await?;
     }
     // Never splice a guessed layout into any pre-existing track list.
-    let missing_tracks: bool =
-        sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM release_tracks WHERE release_id=?)")
-            .bind(id)
-            .fetch_one(&mut *db)
-            .await?;
+    let missing_tracks: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS(SELECT 1 FROM release_tracks WHERE release_id=?1)
+               AND NOT EXISTS(SELECT 1 FROM metadata_evidence WHERE kind='release' AND entity_id=?1
+                   AND field='tracklist' AND locked_by IS NOT NULL)",
+    )
+    .bind(id)
+    .fetch_one(&mut *db)
+    .await?;
     if missing_tracks {
         write_tracks(db, id, value, now).await?;
         evidence(db, Kind::Release, id, "tracklist", json!({"mbid":value.id,"track_count":value.media.iter().map(|disc|disc.tracks.len()).sum::<usize>()}), now).await?;

@@ -1,4 +1,5 @@
 pub(super) mod discovery;
+mod import_lookup;
 use meowwave_native_music::discovery_id::Entity as DiscoveryEntity;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -70,6 +71,7 @@ fn failure(error: MetadataError) -> AuthFailure {
     eprintln!("Metadata request failed: {error}");
     match error {
         MetadataError::Invalid => AuthFailure::Validation,
+        MetadataError::RetryAfter(seconds) => AuthFailure::RateLimited(seconds),
         MetadataError::Busy | MetadataError::RateLimited => AuthFailure::RateLimited(60),
         _ => AuthFailure::Unavailable,
     }
@@ -99,12 +101,20 @@ pub(super) async fn search(
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
 }
 
+#[derive(Deserialize)]
+pub(super) struct ConfirmationQuery {
+    #[serde(default)]
+    collection_import: bool,
+}
+
 pub(super) async fn import_release(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(catalog): State<Arc<Catalog>>,
     headers: HeaderMap,
     path: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<ConfirmationQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
     let Path(mbid) = path.map_err(|_| AuthFailure::Validation)?;
     let user = authenticate(&catalog, source, &headers).await?;
     let existing: Option<String> = sqlx::query_scalar(
@@ -121,6 +131,10 @@ pub(super) async fn import_release(
             Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable)?,
         ));
     }
+    use meowwave_native_music::provider_registry::central::SourceId;
+    if query.collection_import {
+        import_lookup::require_installed(&catalog, SourceId::Musicbrainz).await?;
+    }
     consume_import(&catalog, user)?;
     let provider = catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)?;
     // Only server-fetched metadata, never a client-supplied track list.
@@ -134,6 +148,9 @@ pub(super) async fn import_release(
     }
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     require_active(&mut *tx, &headers).await?;
+    if query.collection_import {
+        import_lookup::require_source(&mut tx, SourceId::Musicbrainz).await?;
+    }
     let id = release_import::import(&mut tx, &release).await?;
     tx.commit().await?;
     Ok(release_response(id))
@@ -317,6 +334,14 @@ pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
         )
         .route("/v1/catalog/discovery", axum::routing::get(discover))
         .route(
+            "/v1/catalog/import-metadata",
+            axum::routing::get(import_lookup::providers),
+        )
+        .route(
+            "/v1/catalog/import-metadata/{source}",
+            axum::routing::get(import_lookup::lookup),
+        )
+        .route(
             "/v1/catalog/discovery/recordings/{provider_id}/import",
             axum::routing::post(import_recording),
         )
@@ -328,7 +353,9 @@ pub(super) async fn import_recording(
     State(catalog): State<Arc<Catalog>>,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
+    query: Result<Query<ConfirmationQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
     let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
     if !DiscoveryEntity::Track.valid(&provider_id) {
         return Err(AuthFailure::Validation);
@@ -355,6 +382,10 @@ pub(super) async fn import_recording(
         }
         tx.commit().await?;
     }
+    let provider = import_lookup::source_of_recording(&provider_id);
+    if query.collection_import {
+        import_lookup::require_installed(&catalog, provider).await?;
+    }
     consume_import(&catalog, user)?;
     let result = discovery::resolve(
         &catalog,
@@ -377,6 +408,9 @@ pub(super) async fn import_recording(
         .ok_or(AuthFailure::TrackNotFound)?;
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     require_active(&mut *tx, &headers).await?;
+    if query.collection_import {
+        import_lookup::require_source(&mut tx, provider).await?;
+    }
     super::recommendation_artists::import_recording(
         &mut tx,
         track,
