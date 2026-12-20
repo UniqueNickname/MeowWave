@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { Ban, ImagePlus, Radio } from '@lucide/vue'
+import { Ban, ImagePlus, Radio, UserRoundPen } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readArtistFeedback, setArtistFeedback } from '../../../shared/platform/recommendations'
@@ -14,8 +14,9 @@ const props = defineProps<{
   radio?: boolean
   busy?: boolean
   artwork?: boolean
+  editArtist?: boolean
 }>()
-const emit = defineEmits<{ radio: []; artwork: [] }>()
+const emit = defineEmits<{ radio: []; artwork: []; artist: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const state = ref<{ active: boolean; cached?: boolean }>()
 const updating = ref(false)
@@ -55,14 +56,16 @@ const actions = computed(() => [
     id: 'recommendations', label: t(state.value?.active ? 'artistUndoDislike' : 'artistDislike'),
     disabled: !state.value || state.value.cached || props.offline || updating.value,
   }] : []),
+  ...(props.editArtist ? [{ id: 'artist', label: t('artistEditor.edit') }] : []),
   ...(props.artwork ? [{ id: 'artwork', label: t('catalogArtworkAdmin.edit') }] : []),
 ])
-const icons = { radio: Radio, recommendations: Ban, artwork: ImagePlus }
+const icons = { radio: Radio, recommendations: Ban, artwork: ImagePlus, artist: UserRoundPen }
 
 function select(id: string) {
   if (id === 'radio') emit('radio')
   else if (id === 'recommendations') void toggle()
   else if (id === 'artwork') emit('artwork')
+  else if (id === 'artist') emit('artist')
 }
 
 watch(() => [props.artistId, props.discovery, props.offline], () => { void read() }, { immediate: true })

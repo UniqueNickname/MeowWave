@@ -247,11 +247,12 @@ async fn load_items(
     let mut artists = HashMap::new();
     if !artist_ids.is_empty() {
         let rows: Vec<super::projection::ArtistRow> = sqlx::query_as(
-            "SELECT a.id, a.name, a.country,
+            "SELECT a.id, coalesce(p.display_name,a.name), a.country,
                     (SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
                      FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id),
                     d.discovery_id, d.artwork
-             FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id WHERE a.id IN (SELECT value FROM json_each(?))",
+             FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id
+             LEFT JOIN admin_artist_profiles p ON p.artist_id=a.id WHERE a.id IN (SELECT value FROM json_each(?))",
         )
         .bind(serde_json::json!(artist_ids).to_string())
         .fetch_all(&mut *database)
@@ -265,6 +266,8 @@ async fn load_items(
                     country,
                     discovery_id,
                     artwork,
+                    biography: None,
+                    language: None,
                     alias_names: serde_json::from_str(&aliases)
                         .map_err(|_| AuthFailure::Unavailable)?,
                 },

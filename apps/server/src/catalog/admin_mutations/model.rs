@@ -41,6 +41,9 @@ pub(crate) enum Entity {
     Artist {
         name: String,
         country: Option<String>,
+        display_name: Option<String>,
+        biography: Option<String>,
+        language: Option<String>,
         #[serde(default)]
         aliases: Vec<String>,
     },
@@ -121,6 +124,18 @@ fn area(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.len() == 2 && v.bytes().all(|b| b.is_ascii_uppercase()))
 }
 
+fn language_tag(value: &str) -> bool {
+    let Some((first, rest)) = value.split_once('-') else {
+        return (2..=3).contains(&value.len()) && value.bytes().all(|c| c.is_ascii_alphabetic());
+    };
+    value.len() <= 24
+        && (2..=3).contains(&first.len())
+        && first.bytes().all(|c| c.is_ascii_alphabetic())
+        && rest.split('-').all(|segment| {
+            (2..=8).contains(&segment.len()) && segment.bytes().all(|c| c.is_ascii_alphanumeric())
+        })
+}
+
 impl Entity {
     pub(crate) fn kind(&self) -> Kind {
         match self {
@@ -137,10 +152,20 @@ impl Entity {
                 name,
                 country,
                 aliases,
+                display_name,
+                biography,
+                language,
             } => {
                 let mut seen = HashSet::new();
                 valid_label(name, 300)
                     && area(country.as_deref())
+                    && display_name.as_ref().is_none_or(|v| valid_label(v, 300))
+                    && biography.as_ref().is_none_or(|v| {
+                        !v.trim().is_empty()
+                            && v.chars().count() <= 4000
+                            && v.chars().all(|c| !c.is_control() || c == '\n' || c == '\r')
+                    })
+                    && language.as_ref().is_none_or(|v| language_tag(v))
                     && aliases.len() <= 50
                     && aliases
                         .iter()

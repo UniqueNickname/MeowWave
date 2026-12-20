@@ -8,9 +8,10 @@ use crate::{auth::AuthFailure, operations::digest_of};
 use super::{Entity, Kind};
 
 const ARTIST: &str = "SELECT json_object('kind','artist','name',a.name,'country',a.country,
+    'display_name',p.display_name,'biography',p.biography,'language',p.language,
     'aliases',json((SELECT json_group_array(value) FROM (
         SELECT value FROM names WHERE kind='artist' AND entity_id=a.id AND origin='manual_override' ORDER BY search_key
-    )))), created_at FROM artists a WHERE id=?";
+    )))), a.created_at FROM artists a LEFT JOIN admin_artist_profiles p ON p.artist_id=a.id WHERE a.id=?";
 const GROUP: &str =
     "SELECT json_object('kind','release_group','title',g.title,'release_type',g.type,
     'first_date',CASE g.date_precision WHEN 'year' THEN substr(g.first_date,1,4)
@@ -47,6 +48,11 @@ pub(crate) async fn read(
         .fetch_optional(&mut *db)
         .await?
         .ok_or_else(|| kind.missing())?;
+    let external_ids = if kind == Kind::Artist {
+        super::artist::external_ids(&mut *db, &id).await?
+    } else {
+        Vec::new()
+    };
     let state: Option<(i64, bool, Option<i64>)> = sqlx::query_as(
         "SELECT revision,created_manually,archived_at FROM admin_catalog_entities WHERE kind=? AND entity_id=?",
     )
@@ -62,6 +68,7 @@ pub(crate) async fn read(
         "id": id,
         "revision": URL_SAFE_NO_PAD.encode(fingerprint),
         "entity": entity,
+        "external_ids": external_ids,
         "manually_created": created_manually,
         "manually_edited": counter > 0,
         "archived": archived_at.is_some(),

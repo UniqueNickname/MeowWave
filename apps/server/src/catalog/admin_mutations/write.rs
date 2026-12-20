@@ -35,6 +35,9 @@ pub(crate) async fn apply(
             name,
             country,
             aliases,
+            display_name,
+            biography,
+            language,
         } => {
             sqlx::query(
                 "INSERT INTO artists(id,name,sort_key,country,created_at) VALUES(?,?,?,?,?)
@@ -42,6 +45,25 @@ pub(crate) async fn apply(
             ).bind(&key).bind(name).bind(search_key(name)).bind(country).bind(now).execute(&mut *db).await?;
             sqlx::query("DELETE FROM names WHERE kind='artist' AND entity_id=? AND origin='manual_override'")
                 .bind(&key).execute(&mut *db).await?;
+            sqlx::query("DELETE FROM names WHERE kind='artist' AND entity_id=? AND name_kind='display' AND origin='manual_profile'")
+                .bind(&key).execute(&mut *db).await?;
+            if let Some(display) = display_name {
+                sqlx::query(
+                    "INSERT INTO names(id,kind,entity_id,value,search_key,name_kind,origin)
+                     VALUES(?,'artist',?,?,?,'display','manual_profile')",
+                )
+                .bind(Uuid::new_v4().to_string())
+                .bind(&key)
+                .bind(display)
+                .bind(search_key(display))
+                .execute(&mut *db)
+                .await?;
+            }
+            sqlx::query(
+                "INSERT INTO admin_artist_profiles(artist_id,display_name,biography,language)
+                 VALUES(?,?,?,?) ON CONFLICT(artist_id) DO UPDATE SET display_name=excluded.display_name,
+                    biography=excluded.biography,language=excluded.language",
+            ).bind(&key).bind(display_name).bind(biography).bind(language).execute(&mut *db).await?;
             for alias in aliases {
                 sqlx::query(
                     "INSERT INTO names(id,kind,entity_id,value,search_key,name_kind,origin)

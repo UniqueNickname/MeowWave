@@ -110,6 +110,16 @@ async fn exact_id_manual_catalog_contract_and_rollback() {
     .await
     .unwrap();
     let member = login(&app, "Listener").await;
+    let preview = call(
+        &app,
+        "POST",
+        &format!("{BASE}/artist-preview"),
+        Some(&member),
+        Some(json!({"name":"Identical Artist"})),
+        None,
+    )
+    .await;
+    assert_eq!(preview.0, StatusCode::FORBIDDEN);
     let command = json!({"operation":"create","entity":artist("Identical Artist")});
     let (denied, _) = commit(&app, &member, command.clone()).await;
     assert_eq!(denied, StatusCode::FORBIDDEN);
@@ -324,4 +334,75 @@ async fn upgrade_keeps_existing_likes_playlists_and_canonical_ids() {
             .await
             .unwrap();
     assert_eq!(receipt, "recording_metadata");
+}
+
+#[tokio::test]
+async fn artist_editor_keeps_original_name_and_external_identity_separate() {
+    let temp = tempfile::tempdir().unwrap();
+    let (db, app, admin) = setup(temp.path()).await;
+    let first=create(&app,&admin,json!({"kind":"artist","name":"Twin Artists","display_name":"Stage Alias",
+        "biography":"Line one\nLine two", "language":"en-US","aliases":["Alternate Alias"],"country":"US"})).await;
+    let second = create(&app, &admin, artist("Twin Artists")).await;
+    let id = first["id"].as_str().unwrap();
+    let mbid = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO catalog_external_ids(provider,entity_kind,external_id,artist_id)
+        VALUES('musicbrainz','artist',?,?)",
+    )
+    .bind(&mbid)
+    .bind(id)
+    .execute(&db)
+    .await
+    .unwrap();
+    let read_url = format!("{BASE}/artist/{id}");
+    let (ok, editor) = call(&app, "GET", &read_url, Some(&admin), None, None).await;
+    assert_eq!(ok, StatusCode::OK, "{editor}");
+    assert_eq!(editor["entity"]["name"], "Twin Artists");
+    assert_eq!(editor["entity"]["display_name"], "Stage Alias");
+    assert_eq!(
+        editor["external_ids"],
+        json!([{"provider":"musicbrainz","external_id":mbid}])
+    );
+    let (ok, public) = call(
+        &app,
+        "GET",
+        &format!("/v1/catalog/artists/{id}"),
+        Some(&admin),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(ok, StatusCode::OK, "{public}");
+    assert_eq!(public["name"], "Stage Alias");
+    assert_eq!(public["biography"], "Line one\nLine two");
+    assert_eq!(public["language"], "en-US");
+    let (ok, results) = call(
+        &app,
+        "GET",
+        "/v1/catalog/search?q=Stage%20Alias&kind=artist",
+        Some(&admin),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(ok, StatusCode::OK, "{results}");
+    assert_eq!(results["items"][0]["artist"]["id"], id);
+    let (ok, preview) = call(
+        &app,
+        "POST",
+        &format!("{BASE}/artist-preview"),
+        Some(&admin),
+        Some(json!({"name":"Twin Artists","except":id})),
+        None,
+    )
+    .await;
+    assert_eq!(ok, StatusCode::OK, "{preview}");
+    assert_eq!(preview["items"].as_array().unwrap().len(), 1);
+    assert_eq!(preview["items"][0]["id"], second["id"]);
+    assert_eq!(preview["items"][0]["external_ids"], json!([]));
+    let (new,r)=commit(&app,&admin,json!({"operation":"update","id":id,"expected_revision":editor["revision"],
+        "entity":{"kind":"artist","name":"Twin Artists","display_name":"New Alias","language":"ru","biography":"Updated"}})).await;
+    assert_eq!(new, StatusCode::OK, "{r}");
+    assert_ne!(r["revision"], editor["revision"]);
+    assert_eq!(r["external_ids"], editor["external_ids"]);
 }

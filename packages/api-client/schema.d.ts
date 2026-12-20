@@ -1919,6 +1919,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/catalog-mutations/artist-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Одноимённые артисты по точному нормализованному имени или алиасу; без привязки и сохранения. */
+        post: operations["previewAdminArtistDuplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/catalog-mutations/archive-preview": {
         parameters: {
             query?: never;
@@ -3038,7 +3055,26 @@ export interface components {
             kind: "artist";
             name: string;
             country?: string | null;
+            display_name?: string | null;
+            biography?: string | null;
+            language?: string | null;
             aliases?: string[];
+        };
+        AdminArtistExternalId: {
+            provider: string;
+            external_id: string;
+        };
+        AdminArtistCandidate: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            display_name: string | null;
+            country: string | null;
+            external_ids: components["schemas"]["AdminArtistExternalId"][];
+        };
+        AdminArtistPreview: {
+            items: components["schemas"]["AdminArtistCandidate"][];
+            truncated: boolean;
         };
         AdminCatalogReleaseGroup: {
             /** @constant */
@@ -3095,6 +3131,7 @@ export interface components {
             manually_created: boolean;
             manually_edited: boolean;
             archived: boolean;
+            external_ids: components["schemas"]["AdminArtistExternalId"][];
         };
         AdminCatalogArchiveTarget: {
             kind: components["schemas"]["AdminCatalogKind"];
@@ -3413,6 +3450,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            biography?: string;
+            language?: string;
             country?: string;
             alias_names: string[];
             discovery_id?: string;
@@ -8537,6 +8576,38 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewAdminArtistDuplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uuid */
+                    except?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description До десяти точных совпадений */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminArtistPreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];
         };
     };
