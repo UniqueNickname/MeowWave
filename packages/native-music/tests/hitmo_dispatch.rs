@@ -99,7 +99,7 @@ fn disabled_or_missing_download_rule_never_borrows_playback_permission() {
         BTreeSet::from([
             MusicProvider::Youtube,
             MusicProvider::Bandcamp,
-            MusicProvider::Netease
+            MusicProvider::Netease,
         ])
     );
     for operation in [SearchPolicy::Playback, SearchPolicy::Prefetch] {

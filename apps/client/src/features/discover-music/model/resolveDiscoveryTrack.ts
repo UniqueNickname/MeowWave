@@ -166,7 +166,9 @@ export async function resolveDiscoveryTrack(
       if (!isCurrent()) return false
       // A namespaced metadata row carries the exact audio provider ID;
       // still pass it through policy, availability and native matching.
-      const exact = provider === 'netease' ? neteaseTrackId.exec(track.id)?.[1] : undefined
+      const exact = provider === 'netease'
+        ? neteaseTrackId.exec(track.id)?.[1]
+        : undefined
       if (await search(provider, exact ?? query)) return true
     }
     // A short title can be drowned out by unrelated artist/channel results.

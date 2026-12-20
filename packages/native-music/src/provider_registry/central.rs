@@ -21,6 +21,7 @@ pub enum SourceId {
     Bandcamp,
     Netease,
     Monochrome,
+    Khinsider,
 }
 
 impl From<crate::MusicProvider> for SourceId {
@@ -125,6 +126,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             ProviderId::VkMusic => SourceId::VkMusic,
             ProviderId::Bandcamp => SourceId::Bandcamp,
             ProviderId::Netease => SourceId::Netease,
+            ProviderId::Khinsider => continue,
         };
         let mut admissions = Vec::new();
         for (platform, surface) in [
@@ -172,6 +174,15 @@ pub fn definitions() -> Vec<SourceDefinition> {
                 .collect(),
         });
     }
+    result.push(entry(
+        SourceId::Khinsider,
+        &[(Metadata, Server), (Artwork, Server), (Artwork, Windows)],
+        &[
+            crate::khinsider::HOST,
+            "*.vgmsite.com",
+            "*.vgmtreasurechest.com",
+        ],
+    ));
     result
 }
 
@@ -383,6 +394,36 @@ mod tests {
                 Err(InvalidRules::Unsupported),
             );
         }
+    }
+
+    #[test]
+    fn khinsider_is_catalog_only_and_artwork_remains_independent() {
+        let registry = definitions();
+        let default = resolve(1, &[], &registry, |_, _| true);
+        for operation in [Metadata, Artwork] {
+            assert!(default.allows(operation, SourceId::Khinsider));
+        }
+        for operation in [Playback, Download, Lyrics] {
+            assert!(!default.allows(operation, SourceId::Khinsider));
+            assert_eq!(
+                validate_rules(&[rule(operation, SourceId::Khinsider, true)], &registry),
+                Err(InvalidRules::Unsupported),
+            );
+        }
+        assert!(crate::MusicProvider::from_name("khinsider").is_none());
+        assert!(
+            crate::source_resolution::descriptor_provider("khinsider", "score/song.mp3").is_none()
+        );
+        let changed = resolve(
+            2,
+            &[rule(Metadata, SourceId::Khinsider, false)],
+            &registry,
+            |_, _| true,
+        );
+        assert!(!changed.allows(Playback, SourceId::Khinsider));
+        assert!(changed.allows(Artwork, SourceId::Khinsider));
+        assert!(!changed.allows(Download, SourceId::Khinsider));
+        assert!(!changed.allows(Metadata, SourceId::Khinsider));
     }
 
     #[test]

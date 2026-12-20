@@ -29,10 +29,26 @@ impl Default for ProviderChoice {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct ProviderPolicy(
-    BTreeMap<MusicProvider, ProviderChoice>,
+    #[serde(deserialize_with = "read_choices")] BTreeMap<MusicProvider, ProviderChoice>,
     // Diagnostic context is never persisted to device settings.
     #[serde(skip)] BTreeMap<MusicProvider, SkipReason>,
 );
+
+// Old experimental settings must not prevent reading choices for active sources.
+fn read_choices<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<BTreeMap<MusicProvider, ProviderChoice>, D::Error> {
+    let mut legacy = BTreeMap::<String, ProviderChoice>::deserialize(input)?;
+    legacy.remove("khinsider");
+    legacy
+        .into_iter()
+        .map(|(name, choice)| {
+            MusicProvider::from_name(&name)
+                .map(|provider| (provider, choice))
+                .ok_or_else(|| serde::de::Error::custom("unknown audio provider"))
+        })
+        .collect()
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -200,6 +216,16 @@ pub struct StorageSourcePolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retired_audio_choice_does_not_discard_active_preferences() {
+        let local: ProviderPolicy = serde_json::from_str(
+            r#"{"khinsider":{"enabled":true},"youtube":{"enabled":false},"netease":{"priority":4}}"#,
+        ).unwrap();
+        assert!(!local.enabled(MusicProvider::Youtube));
+        assert_eq!(local.priority(MusicProvider::Netease), 4);
+        assert!(!serde_json::to_string(&local).unwrap().contains("khinsider"));
+    }
 
     #[test]
     fn server_gate_wins_and_local_disablement_is_preserved() {

@@ -78,6 +78,7 @@ pub(crate) struct Catalog {
     bandcamp: Option<Arc<crate::metadata::bandcamp::Bandcamp>>,
     netease: Option<Arc<crate::metadata::netease::Netease>>,
     monochrome: Option<crate::metadata::monochrome::Monochrome>,
+    khinsider: Option<crate::metadata::khinsider::Khinsider>,
     artwork: Option<artwork::ArtworkService>,
     local_identity: local_identity::Runtime,
 }
@@ -172,6 +173,7 @@ pub(crate) fn router(
     );
     let catalog = Arc::new(Catalog {
         monochrome: crate::metadata::monochrome::Monochrome::new(database.clone()).ok(),
+        khinsider: crate::metadata::khinsider::Khinsider::new(database.clone()).ok(),
         bandcamp: crate::metadata::bandcamp::Bandcamp::new(database.clone())
             .ok()
             .map(Arc::new),

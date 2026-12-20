@@ -27,6 +27,7 @@ pub(in crate::catalog) enum Candidate {
     NeteaseEdition { album: u64, url: Option<Url> },
     BandcampEdition { album: String, url: Option<Url> },
     MonochromeEdition { album: u64, url: Option<Url> },
+    KhinsiderEdition(Url),
     CaaGroup(Uuid),
 }
 
@@ -38,6 +39,7 @@ impl Candidate {
             Self::NeteaseEdition { .. } => SourceId::Netease,
             Self::BandcampEdition { .. } => SourceId::Bandcamp,
             Self::MonochromeEdition { .. } => SourceId::Monochrome,
+            Self::KhinsiderEdition(_) => SourceId::Khinsider,
         }
     }
 
@@ -68,7 +70,7 @@ impl Candidate {
                     .fetch(kind, *mbid, &mut next, &catalog.database)
                     .await
             }
-            Self::DeezerEdition { url, .. } => {
+            Self::DeezerEdition { url, .. } | Self::KhinsiderEdition(url) => {
                 super::discovery::fetch_bound_cover(catalog, url.clone(), account).await
             }
             Self::BandcampEdition { album, url } => {
@@ -173,12 +175,21 @@ impl ReleaseEvidence {
                     .as_deref()
                     .and_then(meowwave_native_music::monochrome_artwork::cover_url),
             });
+        let khinsider = self
+            .deezer_id
+            .as_deref()
+            .and_then(|id| DiscoveryEntity::Album.khinsider_key(id))
+            .and(self.deezer_url.as_deref())
+            .and_then(|raw| Url::parse(raw).ok())
+            .filter(meowwave_native_music::khinsider::artwork_url)
+            .map(Candidate::KhinsiderEdition);
         let mut candidates: Vec<_> = [
             release.map(Candidate::CaaEdition),
             deezer,
             netease,
             bandcamp,
             monochrome,
+            khinsider,
             group.map(Candidate::CaaGroup),
         ]
         .into_iter()

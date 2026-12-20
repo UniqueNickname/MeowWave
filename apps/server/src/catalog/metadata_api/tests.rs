@@ -74,6 +74,7 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
         bandcamp: None,
         netease: None,
         monochrome: None,
+        khinsider: None,
         embedding_attempts: Default::default(),
         embedding_claim_attempts: Default::default(),
         metadata_import_attempts: Default::default(),
@@ -415,6 +416,7 @@ async fn netease_is_searchable_through_catalog_discovery_without_deezer() {
     let state = Arc::get_mut(&mut catalog).unwrap();
     state.bandcamp = None;
     state.monochrome = None;
+    state.khinsider = None;
     state.netease = Some(Arc::new(provider));
     let response = recording_routes()
         .with_state(catalog)

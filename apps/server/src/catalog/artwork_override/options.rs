@@ -36,7 +36,8 @@ fn manual_selection(candidate: Candidate) -> Option<Selection> {
         ),
         Candidate::NeteaseEdition { .. }
         | Candidate::BandcampEdition { .. }
-        | Candidate::MonochromeEdition { .. } => return None,
+        | Candidate::MonochromeEdition { .. }
+        | Candidate::KhinsiderEdition(_) => return None,
     };
     Some(Selection {
         choice,

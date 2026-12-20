@@ -11,6 +11,7 @@ pub enum ScopedProvider {
     Bandcamp,
     Netease,
     Monochrome,
+    Khinsider,
 }
 
 impl Entity {
@@ -52,6 +53,20 @@ impl Entity {
         (number != 0 && number.to_string() == raw).then_some(number)
     }
 
+    pub fn khinsider_key(self, id: &str) -> Option<&str> {
+        match self {
+            Self::Artist => None,
+            Self::Album => {
+                let key = id.strip_prefix("kh-a-")?;
+                crate::khinsider::album_page(key).map(|_| key)
+            }
+            Self::Track => {
+                let key = id.strip_prefix("kh-t-")?;
+                crate::khinsider::SongPage::from_key(key).map(|_| key)
+            }
+        }
+    }
+
     pub fn scoped(self, id: &str) -> Option<ScopedProvider> {
         if self.bandcamp_number(id).is_some() {
             Some(ScopedProvider::Bandcamp)
@@ -59,6 +74,8 @@ impl Entity {
             Some(ScopedProvider::Netease)
         } else if self.monochrome_number(id).is_some() {
             Some(ScopedProvider::Monochrome)
+        } else if self.khinsider_key(id).is_some() {
+            Some(ScopedProvider::Khinsider)
         } else {
             None
         }
@@ -80,6 +97,8 @@ pub fn recording_key(id: &str) -> String {
         format!("meowwave/discovery/netease/recording/{number}")
     } else if let Some(number) = track.monochrome_number(id) {
         format!("meowwave/discovery/monochrome/recording/{number}")
+    } else if let Some(key) = track.khinsider_key(id) {
+        format!("meowwave/discovery/khinsider/recording/{key}")
     } else {
         format!("meowwave/discovery/deezer/recording/{id}")
     }

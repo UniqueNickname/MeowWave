@@ -228,7 +228,15 @@ pub(super) async fn import_recording(
     now: i64,
 ) -> Result<(), AuthFailure> {
     let id = discovery_recording_id(&track.id);
-    let artist = artist_identity::import(db, track.artist).await?;
+    let artist = if meowwave_native_music::discovery_id::Entity::Track
+        .khinsider_key(&track.id)
+        .is_some()
+        && track.artist.id.is_empty()
+    {
+        None
+    } else {
+        Some(artist_identity::import(db, track.artist).await?)
+    };
     let contributors = track.contributors.unwrap_or_default();
     let inserted = sqlx::query(
         "INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision)
@@ -270,12 +278,15 @@ pub(super) async fn import_recording(
         }
         return Ok(());
     }
-    sqlx::query("INSERT INTO recording_credits VALUES (?, 1, ?, 'credited')")
-        .bind(&id)
-        .bind(&artist.id)
-        .execute(&mut *db)
-        .await?;
-    let mut seen = std::collections::HashSet::from([artist.id]);
+    let mut seen = std::collections::HashSet::new();
+    if let Some(artist) = artist {
+        sqlx::query("INSERT INTO recording_credits VALUES (?, 1, ?, 'credited')")
+            .bind(&id)
+            .bind(&artist.id)
+            .execute(&mut *db)
+            .await?;
+        seen.insert(artist.id);
+    }
     for contributor in contributors.into_iter().take(19) {
         let contributor = artist_identity::import(db, contributor).await?;
         if seen.insert(contributor.id.clone()) {

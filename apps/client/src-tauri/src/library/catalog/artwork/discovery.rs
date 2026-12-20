@@ -3,7 +3,7 @@ use std::{collections::VecDeque, time::Duration};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use meowwave_native_music::{
-    bandcamp_artwork, monochrome_artwork, netease_artwork,
+    bandcamp_artwork, khinsider, monochrome_artwork, netease_artwork,
     provider_registry::central::{SourceId, SourceOperation},
 };
 use reqwest::{redirect::Policy, Url};
@@ -115,6 +115,9 @@ pub(crate) fn trusted(raw: &str) -> Option<Url> {
         return Some(url);
     }
     let url = Url::parse(raw).ok()?;
+    if khinsider::artwork_url(&url) {
+        return Some(url);
+    }
     (url.scheme() == "https"
         && url.host_str() == Some("cdn-images.dzcdn.net")
         && url.port_or_known_default() == Some(443)
@@ -187,6 +190,8 @@ impl DiscoveryArtwork {
                     SourceId::Bandcamp
                 } else if monochrome_artwork::cover_url(url.as_str()).is_some() {
                     SourceId::Monochrome
+                } else if khinsider::artwork_url(&url) {
+                    SourceId::Khinsider
                 } else {
                     SourceId::Deezer
                 };

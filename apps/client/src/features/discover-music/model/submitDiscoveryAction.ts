@@ -53,7 +53,7 @@ export async function submitDiscoveryAction(
       const count = await rememberDurationCandidates(evidence, candidates).catch(() => 0)
       reviewRequired ||= count > 0
     })
-  } else if (track.id.startsWith('bc-t-') || track.id.startsWith('ne-t-')) {
+  } else if (track.id.startsWith('bc-t-') || track.id.startsWith('ne-t-') || track.id.startsWith('kh-t-')) {
     await resolveOrderedDiscoveryTrack(await readDiscoverySourceOrder('playback'), track, accept, current)
   } else {
     await resolveDiscoveryTrack(track, accept, current)

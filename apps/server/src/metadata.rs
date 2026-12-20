@@ -14,6 +14,7 @@ pub mod aliases;
 mod backoff;
 pub(crate) mod bandcamp;
 pub(crate) mod candidate;
+pub(crate) mod khinsider;
 pub(crate) mod monochrome;
 pub(crate) mod netease;
 mod query;

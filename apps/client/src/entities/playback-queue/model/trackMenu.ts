@@ -46,8 +46,8 @@ export async function discoveryContributors(track: Extract<PlaybackTrack, { kind
   return [...new Map([primary, ...artists].map(artist => [artist.id, artist])).values()]
 }
 
-const discoveryIdPattern = /^(?:(?:bc|ne|mc)-t-)?[1-9]\d{0,19}$/
-const discoveryKeyPattern = /^discovery:(?:(?:bc|ne|mc)-t-)?[1-9]\d{0,19}$/
+const discoveryIdPattern = /^(?:(?:(?:bc|ne|mc)-t-)?[1-9]\d{0,19}|kh-t-[\w/%.,!~+()-]{6,213})$/
+const discoveryKeyPattern = /^discovery:(?:(?:(?:bc|ne|mc)-t-)?[1-9]\d{0,19}|kh-t-[\w/%.,!~+()-]{6,213})$/
 
 export function downloadDiscoveryId(item?: DownloadItem): string | undefined {
   if (item?.discovery_track_id && discoveryIdPattern.test(item.discovery_track_id)) return item.discovery_track_id

@@ -208,7 +208,7 @@ struct InventoryRow {
 async fn inventory(db: &mut SqliteConnection) -> Result<Vec<InventoryRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT CASE
-             WHEN json_extract(provenance,'$.origin.provider') IN ('youtube','soundcloud','hitmos_fm','bandcamp','netease','vk_music')
+             WHEN json_extract(provenance,'$.origin.provider') IN ('youtube','soundcloud','hitmos_fm','bandcamp','netease','khinsider','vk_music')
                 THEN json_extract(provenance,'$.origin.provider')
              WHEN json_extract(provenance,'$.downloaded_via')='manual' THEN 'manual'
              WHEN json_extract(provenance,'$.downloaded_via')='local_import' THEN 'import'
