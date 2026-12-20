@@ -418,9 +418,9 @@
     "get":
       "operationId": "discoverExternalCatalog"
       "summary": "Поиск внешнего каталога метаданных"
-      "description": "Первую страницу формируют разрешённые источники в порядке приоритета. Следующие страницы доступны у Deezer и NetEase, когда источник возвращает продолжение. Числовые ID относятся к Deezer. Для Bandcamp и NetEase используйте полученные от сервера ID с префиксом bc- или ne- и типом b (artist), a (release) или t (recording). Параметр q также принимает прямую HTTPS-ссылку на /music, /album/… или /track/… на поддомене bandcamp.com без параметров."
+      "description": "Первую страницу формируют разрешённые источники в порядке приоритета. Следующие страницы доступны у Deezer и NetEase, когда источник возвращает продолжение. Для scope=artist также доступен канонический UUID подтверждённой группы. Числовые ID относятся к Deezer. Для Bandcamp и NetEase используйте полученные от сервера ID с префиксом bc- или ne- и типом b (artist), a (release) или t (recording). Параметр q также принимает прямую HTTPS-ссылку на /music, /album/… или /track/… на поддомене bandcamp.com без параметров."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording","recording_aliases"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-[bat]-)?[1-9][0-9]{0,19}|kh-[at]-[A-Za-z0-9_/%.,!~+()-]{1,240})$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
+      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording","recording_aliases"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-[bat]-)?[1-9][0-9]{0,19}|kh-[at]-[A-Za-z0-9_/%.,!~+()-]{1,240}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
       "responses":
         "200":
           "description": "Кандидаты внешнего каталога без аудио"
@@ -2954,7 +2954,7 @@
       parameters:
         - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkKind"}}
         - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
-        - {name: choice, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkOption"}}
+        - {name: choice, in: path, required: true, schema: {anyOf: [{$ref: "#/components/schemas/CatalogArtworkOption"}, {const: automatic}]}}
       responses:
         "200": {description: "Миниатюра", content: {image/webp: {schema: {type: string, format: binary}}}}
         "204": {description: "Нет изображения"}
@@ -3097,6 +3097,23 @@
         "403": {$ref: "#/components/responses/Error403"}
         "409": {$ref: "#/components/responses/Error409"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artist-identities/{member_id}":
+    "delete":
+      "operationId": "revokeArtistIdentity"
+      "summary": "Отозвать ошибочную связь профиля и запретить её автоматическое восстановление"
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"member_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "204":
+          "description": "Связи нет; исходные записи и персональные данные сохранены"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/catalog-mutations":
     post:
       operationId: commitAdminCatalogMutation
@@ -4791,7 +4808,7 @@
             "$ref": "#/components/schemas/Error"
   "schemas":
     CatalogArtworkKind: {type: string, enum: [artist, release, recording]}
-    CatalogArtworkOption: {type: string, enum: [caa_edition, caa_group, deezer_edition, deezer_artist]}
+    CatalogArtworkOption: {type: string, enum: [caa_edition, caa_group, deezer_edition, deezer_artist, bandcamp_artist, monochrome_artist, netease_artist]}
     CatalogArtworkTarget:
       type: object
       additionalProperties: false
@@ -4805,7 +4822,7 @@
       properties:
         revision: {type: integer, minimum: 0}
         locked: {type: boolean}
-        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, upload, null]}
+        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, bandcamp_artist, monochrome_artist, netease_artist, upload, null]}
         options:
           type: array
           items:
@@ -4818,7 +4835,7 @@
               preview_url:
                 type: string
                 format: uri
-                description: Exact linked Deezer artwork URL, when present; used by the client artwork cache.
+                description: Exact, allowlisted linked provider artwork URL, when present; used by the client artwork cache.
     CatalogArtworkEdit:
       type: object
       additionalProperties: false
@@ -4875,7 +4892,7 @@
       properties:
         revision: {type: integer, minimum: 0}
         locked: {type: boolean}
-        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, upload, null]}
+        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, bandcamp_artist, monochrome_artist, netease_artist, upload, null]}
         grant:
           oneOf:
             - {type: "null"}
@@ -5221,6 +5238,7 @@
         manually_edited: {type: boolean}
         archived: {type: boolean}
         external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
+        identity_members: {type: array, items: {type: string, format: uuid}}
         placements: {type: array, description: "Только для административного редактора записи.", maxItems: 50, items: {$ref: "#/components/schemas/AdminRecordingMembership"}}
         credit_names: {type: object, maxProperties: 50, additionalProperties: {type: string}}
         recording_titles:
@@ -5364,7 +5382,7 @@
     "DiscoveryArtist": {"type":"object","required":["id","name","artwork"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_count":{"type":"integer","minimum":0}}}
     "DiscoveryAlbum": {"type":"object","required":["id","title","artist","artwork"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryArtist"},{"type":"null"}]},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_date":{"type":"string"},"release_type":{"type":"string"}}}
     "DiscoveryTrack": {"type":"object","required":["id","title","artist","album","duration_ms","explicit"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"$ref":"#/components/schemas/DiscoveryArtist"},"contributors":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"album":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryAlbum"},{"type":"null"}]},"duration_ms":{"type":"integer","minimum":1000,"maximum":1200000},"explicit":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"search_aliases":{"type":"array","items":{"type":"object","required":["title","artist"],"properties":{"title":{"type":"string"},"artist":{"type":"string"},"album":{"type":"string"}}}}}}
-    "DiscoveryResult": {"type":"object","required":["artists","albums","tracks","partial","next_offset"],"properties":{"artists":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"albums":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryAlbum"}},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"partial":{"type":"boolean"},"next_offset":{"anyOf":[{"type":"integer","minimum":0,"maximum":500},{"type":"null"}]}}}
+    "DiscoveryResult": {"type":"object","required":["artists","albums","tracks","partial","next_offset"],"properties":{"release_card_aliases":{"type":"object","additionalProperties":{"type":"string"}},"canonical_artists":{"type":"object","additionalProperties":{"type":"string","format":"uuid"}},"artists":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"albums":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryAlbum"}},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"partial":{"type":"boolean"},"next_offset":{"anyOf":[{"type":"integer","minimum":0,"maximum":500},{"type":"null"}]}}}
     "MusicBrainzAlias": {"type":"object","required":["name","locale"],"properties":{"name":{"type":"string"},"locale":{"anyOf":[{"type":"string"},{"type":"null"}]}}}
     "MusicBrainzArtist": {"type":"object","required":["id","name","disambiguation","country","aliases"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"disambiguation":{"type":"string"},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"aliases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzAlias"}}}}
     "MusicBrainzCredit": {"type":"object","required":["name","artist","joinphrase"],"properties":{"name":{"type":"string"},"artist":{"$ref":"#/components/schemas/MusicBrainzArtist"},"joinphrase":{"type":"string"}}}

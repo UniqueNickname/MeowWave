@@ -12,7 +12,7 @@ use super::MetadataError;
 
 const STRIPES: usize = 64;
 
-pub(super) struct SingleFlight {
+pub(crate) struct SingleFlight {
     locks: [Mutex<()>; STRIPES],
 }
 
@@ -25,7 +25,7 @@ impl Default for SingleFlight {
 }
 
 impl SingleFlight {
-    pub(super) async fn enter(&self, key: &str) -> Result<MutexGuard<'_, ()>, MetadataError> {
+    pub(crate) async fn enter(&self, key: &str) -> Result<MutexGuard<'_, ()>, MetadataError> {
         let mut hash = DefaultHasher::new();
         key.hash(&mut hash);
         let slot = hash.finish() as usize % STRIPES;

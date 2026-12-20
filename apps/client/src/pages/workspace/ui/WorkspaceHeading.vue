@@ -132,20 +132,24 @@ defineExpose({
 const artworkRevision = ref(0)
 watch([artworkTarget, artworkRevision, () => props.artworkProfile, () => props.artworkOffline], ([target], _, onCleanup) => {
   catalogOverride.value = undefined
-  if (!target || props.view.kind === 'release' || !isNativeApp()) return
+  if (!target || props.view.kind !== 'discovery' || !isNativeApp()) return
   let current = true
   onCleanup(() => { current = false })
   void readArtworkOverride(target, Boolean(props.artworkOffline), true).then((result) => {
     if (current) catalogOverride.value = result
   }).catch(() => { /* retain the usual artwork path if the override cannot be read */ })
 }, { immediate: true, flush: 'sync' })
-const releaseId = computed(() => props.section === 'catalog' && !props.playlist && props.view.kind === 'release' ? props.view.id : undefined)
-watch([releaseId, artworkRevision, () => props.artworkProfile, () => props.artworkOffline], ([id], _, onCleanup) => {
-  artwork.value = null
-  if (!id) return
+const canonicalArtwork = computed(() => {
+  const view = props.view
+  return props.section === 'catalog' && !props.playlist && (view.kind === 'release' || view.kind === 'artist')
+    ? view : undefined
+})
+watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => props.artworkOffline], ([view], previous, onCleanup) => {
+  if (view?.id !== previous?.[0]?.id || view?.kind !== previous?.[0]?.kind || props.artworkProfile !== previous?.[2]) artwork.value = null
+  if (!view || !isNativeApp()) return
   let current = true
   onCleanup(() => { current = false })
-  void readCatalogArtwork('release', id, true, Boolean(props.artworkOffline)).then((value) => {
+  void readCatalogArtwork(view.kind, view.id, true, Boolean(props.artworkOffline)).then((value) => {
     if (current) artwork.value = value
   }).catch(() => { /* artwork is optional */ })
 }, { immediate: true })

@@ -35,6 +35,15 @@ fn artwork(value: &Value, fields: &[&str]) -> Option<String> {
         .find_map(|field| cover_url(value[*field].as_str()?).map(|url| url.to_string()))
 }
 
+pub(super) fn artist_aliases(value: &Value) -> Vec<String> {
+    ["alias", "alia", "transNames"]
+        .into_iter()
+        .flat_map(|field| value[field].as_array().into_iter().flatten())
+        .filter_map(|alias| text(alias, 128))
+        .take(8)
+        .collect()
+}
+
 pub(super) fn artist(value: &Value) -> Option<DiscoveryArtist> {
     Some(DiscoveryArtist {
         id: id(value, Entity::Artist)?,
@@ -49,6 +58,9 @@ pub(super) fn album(value: &Value) -> Option<DiscoveryAlbum> {
         .as_i64()
         .filter(|ms| *ms > 0)
         .and_then(|ms| time::OffsetDateTime::from_unix_timestamp(ms / 1000).ok())
+        // NetEase publishes release days at local midnight (China, UTC+08).
+        // Reading the epoch as a UTC date moves those releases back one day.
+        .and_then(|value| value.checked_add(time::Duration::hours(8)))
         .map(|value| value.date().to_string());
     let release_type = match value["type"].as_str() {
         Some("Single" | "单曲") => Some("single"),

@@ -305,7 +305,7 @@ export interface paths {
         };
         /**
          * Поиск внешнего каталога метаданных
-         * @description Первую страницу формируют разрешённые источники в порядке приоритета. Следующие страницы доступны у Deezer и NetEase, когда источник возвращает продолжение. Числовые ID относятся к Deezer. Для Bandcamp и NetEase используйте полученные от сервера ID с префиксом bc- или ne- и типом b (artist), a (release) или t (recording). Параметр q также принимает прямую HTTPS-ссылку на /music, /album/… или /track/… на поддомене bandcamp.com без параметров.
+         * @description Первую страницу формируют разрешённые источники в порядке приоритета. Следующие страницы доступны у Deezer и NetEase, когда источник возвращает продолжение. Для scope=artist также доступен канонический UUID подтверждённой группы. Числовые ID относятся к Deezer. Для Bandcamp и NetEase используйте полученные от сервера ID с префиксом bc- или ne- и типом b (artist), a (release) или t (recording). Параметр q также принимает прямую HTTPS-ссылку на /music, /album/… или /track/… на поддомене bandcamp.com без параметров.
          */
         get: operations["discoverExternalCatalog"];
         put?: never;
@@ -1919,6 +1919,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/artist-identities/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Отозвать ошибочную связь профиля и запретить её автоматическое восстановление */
+        delete: operations["revokeArtistIdentity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/catalog-mutations": {
         parameters: {
             query?: never;
@@ -2958,7 +2975,7 @@ export interface components {
         /** @enum {string} */
         CatalogArtworkKind: "artist" | "release" | "recording";
         /** @enum {string} */
-        CatalogArtworkOption: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist";
+        CatalogArtworkOption: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "bandcamp_artist" | "monochrome_artist" | "netease_artist";
         CatalogArtworkTarget: {
             kind: components["schemas"]["CatalogArtworkKind"];
             /** Format: uuid */
@@ -2968,7 +2985,7 @@ export interface components {
             revision: number;
             locked: boolean;
             /** @enum {string|null} */
-            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "upload" | null;
+            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "bandcamp_artist" | "monochrome_artist" | "netease_artist" | "upload" | null;
             options: {
                 choice: components["schemas"]["CatalogArtworkOption"];
                 /** @enum {string} */
@@ -2976,7 +2993,7 @@ export interface components {
                 max_pixels: number;
                 /**
                  * Format: uri
-                 * @description Exact linked Deezer artwork URL, when present; used by the client artwork cache.
+                 * @description Exact, allowlisted linked provider artwork URL, when present; used by the client artwork cache.
                  */
                 preview_url?: string;
             }[];
@@ -3017,7 +3034,7 @@ export interface components {
             revision: number;
             locked: boolean;
             /** @enum {string|null} */
-            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "upload" | null;
+            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "bandcamp_artist" | "monochrome_artist" | "netease_artist" | "upload" | null;
             grant: null | {
                 ticket: string;
                 endpoint: string;
@@ -3262,6 +3279,7 @@ export interface components {
             manually_edited: boolean;
             archived: boolean;
             external_ids: components["schemas"]["AdminArtistExternalId"][];
+            identity_members?: string[];
             /** @description Только для административного редактора записи. */
             placements?: components["schemas"]["AdminRecordingMembership"][];
             credit_names?: {
@@ -3401,6 +3419,12 @@ export interface components {
             }[];
         };
         DiscoveryResult: {
+            release_card_aliases?: {
+                [key: string]: string;
+            };
+            canonical_artists?: {
+                [key: string]: string;
+            };
             artists: components["schemas"]["DiscoveryArtist"][];
             albums: components["schemas"]["DiscoveryAlbum"][];
             tracks: components["schemas"]["DiscoveryTrack"][];
@@ -8399,7 +8423,7 @@ export interface operations {
             path: {
                 kind: components["schemas"]["CatalogArtworkKind"];
                 id: string;
-                choice: components["schemas"]["CatalogArtworkOption"];
+                choice: components["schemas"]["CatalogArtworkOption"] | "automatic";
             };
             cookie?: never;
         };
@@ -8712,6 +8736,32 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    revokeArtistIdentity: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Связи нет; исходные записи и персональные данные сохранены */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];
         };
     };

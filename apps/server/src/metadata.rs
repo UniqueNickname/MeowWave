@@ -24,7 +24,7 @@ mod dto;
 pub(crate) mod identity;
 pub(crate) mod release_discovery;
 pub mod resolver;
-mod single_flight;
+pub(crate) mod single_flight;
 pub(crate) mod source;
 pub use dto::{
     Alias, Artist, ArtistCredit, Medium, Recording, RecordingPage, Release, ReleaseGroup,

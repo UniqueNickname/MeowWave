@@ -171,6 +171,7 @@
       "archiveFailed": "Could not deactivate the artist. Try again."
     },
   "catalogArtworkAdmin": {
+    "automatic": "Automatic artwork",
     "edit": "Change artwork",
     "title": "Artwork",
     "selected": "Selected: {source}",
@@ -191,6 +192,9 @@
       "caa_group": "Cover Art Archive · release group",
       "deezer_edition": "Deezer · edition",
       "deezer_artist": "Deezer · artist",
+      "bandcamp_artist": "Bandcamp · artist",
+      "monochrome_artist": "Monochrome · artist",
+      "netease_artist": "NetEase Cloud Music · artist",
       "upload": "Your upload"
     }
   },

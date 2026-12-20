@@ -1,4 +1,5 @@
 //! Only the unauthenticated public metadata and image contract is supported.
+mod artist_evidence;
 mod projection;
 #[cfg(test)]
 mod tests;

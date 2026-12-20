@@ -11,6 +11,7 @@ use sqlx::SqlitePool;
 use crate::auth::{OfflineGrant, PasswordChecks};
 
 mod accounts;
+mod artist_identity;
 mod artwork;
 mod catalog_mutations;
 mod deletion;
@@ -74,6 +75,10 @@ pub(crate) fn router(
         .route(
             "/v1/admin/catalog-mutations/recording-preview",
             post(catalog_mutations::preview_recording).layer(DefaultBodyLimit::max(256 * 1024)),
+        )
+        .route(
+            "/v1/admin/artist-identities/{member_id}",
+            delete(artist_identity::revoke),
         )
         .route("/v1/admin/status", get(accounts::status))
         .route(

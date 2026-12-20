@@ -21,7 +21,7 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<bool, AuthF
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String, String, Option<String>)> = sqlx::query_as(
         "WITH raw_interest(user_id, artist_id) AS (
-            SELECT f.user_id, f.entity_id FROM followed_artists f JOIN users u ON u.id=f.user_id
+            SELECT f.user_id, f.entity_id FROM canonical_followed_artists f JOIN users u ON u.id=f.user_id
             WHERE f.active=1 AND u.status='active'
             UNION
             SELECT l.user_id, c.artist_id FROM likes l JOIN users u ON u.id=l.user_id
@@ -63,7 +63,8 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<bool, AuthF
          )
          SELECT a.id,d.discovery_id,a.name,d.artwork FROM seeds s
          JOIN artists a ON a.id=s.artist_id
-         JOIN discovery_artist_identities d ON d.artist_id=a.id
+         JOIN canonical_discovery_artist_identities d ON d.artist_id=a.id
+            AND d.discovery_id NOT GLOB '*[^0-9]*'
          LEFT JOIN recommendation_deezer_release_refresh f ON f.artist_id=a.id
          WHERE coalesce(f.refresh_after, 0) <= ?1
            AND NOT EXISTS (SELECT 1 FROM disliked_artists d

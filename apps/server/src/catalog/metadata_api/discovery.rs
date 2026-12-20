@@ -5,6 +5,9 @@ use meowwave_native_music::discovery_id::ScopedProvider;
 use meowwave_native_music::provider_registry::central::SourceId;
 use tokio::time::timeout;
 
+mod artist_groups;
+mod group_page;
+
 async fn bandcamp_page(
     catalog: &Catalog,
     scope: Scope,
@@ -146,6 +149,14 @@ pub(in crate::catalog) async fn resolve(
     query: DiscoveryQuery,
 ) -> Result<DiscoveryResult, MetadataError> {
     if let Some(id) = query.id.as_deref() {
+        if matches!(query.scope, Scope::Artist) && query.q.is_none() && query.offset == 0 {
+            if let Some(result) = group_page::page(catalog, id).await? {
+                return Ok(result);
+            }
+            if Uuid::parse_str(id).is_ok() {
+                return Ok(DiscoveryResult::default());
+            }
+        }
         if id.starts_with("bc-")
             || id.starts_with("ne-")
             || id.starts_with("mc-")
@@ -305,11 +316,18 @@ pub(in crate::catalog) async fn resolve(
         (SourceId::Khinsider, kh),
     ];
     results.sort_by_key(|(id, _)| order.iter().position(|candidate| candidate == id));
-    results
+    let mut result = results
         .into_iter()
         .filter_map(|(_, result)| result)
         .reduce(|first, next| merge(Some(first), Some(next)))
-        .unwrap_or(Err(MetadataError::Unavailable))
+        .unwrap_or(Err(MetadataError::Unavailable))?;
+    let enabled = if query.offset == 0 {
+        order.as_slice()
+    } else {
+        &[]
+    };
+    let _ = artist_groups::identify(catalog, &mut result, enabled, query.q.as_deref()).await;
+    Ok(result)
 }
 
 fn merge(
@@ -319,6 +337,7 @@ fn merge(
     match (first, second) {
         (Some(Ok(mut a)), Some(Ok(b))) => {
             a.artists.extend(b.artists);
+            a.artist_lookup_aliases.extend(b.artist_lookup_aliases);
             a.albums.extend(b.albums);
             a.tracks.extend(b.tracks);
             a.next_offset = a.next_offset.or(b.next_offset);

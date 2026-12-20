@@ -20,7 +20,10 @@ pub(super) async fn external_ids(
 ) -> Result<Vec<ExternalId>, AuthFailure> {
     Ok(sqlx::query_as(
         "SELECT provider,external_id FROM catalog_external_ids WHERE artist_id=?1 AND verified=1
-         UNION SELECT 'deezer',discovery_id FROM discovery_artist_identities WHERE artist_id=?1
+         UNION SELECT CASE WHEN discovery_id LIKE 'mc-b-%' THEN 'monochrome'
+             WHEN discovery_id LIKE 'bc-b-%' THEN 'bandcamp'
+             WHEN discovery_id LIKE 'ne-b-%' THEN 'netease' ELSE 'deezer' END,
+             discovery_id FROM canonical_discovery_artist_identities WHERE artist_id=?1
          ORDER BY 1,2 LIMIT 20",
     )
     .bind(id)

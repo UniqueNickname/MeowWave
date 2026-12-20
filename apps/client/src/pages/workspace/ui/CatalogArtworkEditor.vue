@@ -3,7 +3,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ArtworkAdminState, ArtworkEdit, ArtworkOption, CatalogArtworkTarget } from '../../../shared/platform'
 import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { artworkFileLimit, changeArtwork, invalidateArtworkChoice, previewArtworkOption, readArtworkOptions, readArtworkUpload, uploadArtwork } from '../../../shared/platform'
+import { artworkFileLimit, changeArtwork, invalidateArtworkChoice, previewArtworkOption, previewAutomaticArtistArtwork, readArtworkOptions, readArtworkUpload, uploadArtwork } from '../../../shared/platform'
 import { UiAlbumCard, UiButton, UiFileUpload, UiModal, UiSkeleton, UiSwitch } from '../../../shared/ui'
 
 const props = defineProps<{ target: CatalogArtworkTarget }>()
@@ -15,6 +15,7 @@ const loading = ref(false)
 const unavailable = ref(false)
 const issue = ref<'loadError' | 'saveError' | 'invalidFile' | 'conflict' | 'uploadError'>()
 const current = ref<ArtworkAdminState>()
+const automaticPreview = ref<string | null>(null)
 const previews = ref<Partial<Record<ArtworkOption, string | null>>>({})
 const availablePreviews = computed(() => current.value?.options.filter(option => previews.value[option.choice]) ?? [])
 const missingPreview = computed(() => current.value?.options.some(option => previews.value[option.choice] === null) ?? false)
@@ -33,17 +34,22 @@ async function load() {
   loading.value = true
   issue.value = undefined
   previews.value = {}
+  automaticPreview.value = null
   try {
     const options = await readArtworkOptions(props.target)
     if (stamp !== generation) return
     current.value = options
     unavailable.value = false
+    const automatic = previewAutomaticArtistArtwork(props.target).then((artwork) => {
+      if (stamp === generation) automaticPreview.value = artwork
+    })
     for (const option of options.options) {
       if (stamp !== generation) return
       const artwork = await previewArtworkOption(props.target, option)
       if (stamp !== generation) return
       previews.value = { ...previews.value, [option.choice]: artwork }
     }
+    await automatic
   }
   catch {
     if (stamp === generation) {
@@ -132,7 +138,15 @@ function chooseFile(event: Event) {
         <p v-if="current.selected" role="status">
           {{ t('catalogArtworkAdmin.selected', { source: t(`catalogArtworkAdmin.sources.${current.selected}`) }) }}
         </p>
-        <div v-if="availablePreviews.length" :class="$style.options">
+        <div v-if="automaticPreview || availablePreviews.length" :class="$style.options">
+          <UiAlbumCard
+            v-if="automaticPreview"
+            :title="t('catalogArtworkAdmin.automatic')"
+            :subtitle="t('catalogArtworkAdmin.preview')"
+            :artwork="automaticPreview" :pressed="!current.selected"
+            :disabled="busy || issue === 'conflict'"
+            @open="current.selected || current.locked ? edit({ operation: 'reset' }) : undefined"
+          />
           <UiAlbumCard
             v-for="option in availablePreviews" :key="option.choice"
             :title="t(`catalogArtworkAdmin.sources.${option.choice}`)"
@@ -170,7 +184,7 @@ function chooseFile(event: Event) {
       </template>
       <UiSkeleton v-else-if="loading" shape="square" />
       <div :class="$style.actions">
-        <UiButton v-if="current" variant="ghost" :disabled="busy || issue === 'conflict' || (!current.selected && !current.locked)" @click="edit({ operation: 'reset' })">
+        <UiButton v-if="current && !automaticPreview" variant="ghost" :disabled="busy || issue === 'conflict' || (!current.selected && !current.locked)" @click="edit({ operation: 'reset' })">
           {{ t('catalogArtworkAdmin.reset') }}
         </UiButton>
         <UiButton :disabled="busy" @click="close">

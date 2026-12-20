@@ -1,4 +1,5 @@
 //! Public Bandcamp metadata only. No cookies, account, audio requests or raw page cache.
+mod artist_evidence;
 mod parse;
 #[cfg(test)]
 mod tests;
