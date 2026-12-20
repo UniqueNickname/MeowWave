@@ -2975,7 +2975,7 @@ export interface components {
         /** @enum {string} */
         CatalogArtworkKind: "artist" | "release" | "recording";
         /** @enum {string} */
-        CatalogArtworkOption: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist";
+        CatalogArtworkOption: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "bandcamp_artist" | "monochrome_artist" | "netease_artist";
         CatalogArtworkTarget: {
             kind: components["schemas"]["CatalogArtworkKind"];
             /** Format: uuid */
@@ -2985,7 +2985,7 @@ export interface components {
             revision: number;
             locked: boolean;
             /** @enum {string|null} */
-            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "upload" | null;
+            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "bandcamp_artist" | "monochrome_artist" | "netease_artist" | "upload" | null;
             options: {
                 choice: components["schemas"]["CatalogArtworkOption"];
                 /** @enum {string} */
@@ -2993,7 +2993,7 @@ export interface components {
                 max_pixels: number;
                 /**
                  * Format: uri
-                 * @description Exact linked Deezer artwork URL, when present; used by the client artwork cache.
+                 * @description Exact, allowlisted linked provider artwork URL, when present; used by the client artwork cache.
                  */
                 preview_url?: string;
             }[];
@@ -3034,7 +3034,7 @@ export interface components {
             revision: number;
             locked: boolean;
             /** @enum {string|null} */
-            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "upload" | null;
+            selected: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist" | "bandcamp_artist" | "monochrome_artist" | "netease_artist" | "upload" | null;
             grant: null | {
                 ticket: string;
                 endpoint: string;
@@ -3419,6 +3419,9 @@ export interface components {
             }[];
         };
         DiscoveryResult: {
+            release_card_aliases?: {
+                [key: string]: string;
+            };
             canonical_artists?: {
                 [key: string]: string;
             };
@@ -8420,7 +8423,7 @@ export interface operations {
             path: {
                 kind: components["schemas"]["CatalogArtworkKind"];
                 id: string;
-                choice: components["schemas"]["CatalogArtworkOption"];
+                choice: components["schemas"]["CatalogArtworkOption"] | "automatic";
             };
             cookie?: never;
         };

@@ -2,7 +2,7 @@ import type { CatalogTrack, DiscoveryAlbum, DiscoveryResult, DiscoveryTrack, Met
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
 import { matchesLocalRecording } from '../src/features/discover-music/model/recordingIdentity'
-import { discographyEvidenceAlbums, officialMetadataReleases, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
+import { canonicalLocalArtists, discographyEvidenceAlbums, officialMetadataReleases, uniqueLocalReleaseCards, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
 import { mergeDiscoveryPages } from '../src/features/discover-music/model/useCatalogDiscovery'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
@@ -160,6 +160,9 @@ it('keeps name-only MusicBrainz releases out of the discography of an identified
   await vi.waitFor(() => {
     const card = [...mount.querySelectorAll('button')].find(button => button.textContent?.trim() === primary.name)
     expect(card).toBeDefined()
+    // The text search already waited for MusicBrainz. Only the identified
+    // artist page must not issue another search by display name.
+    vi.mocked(invoke).mockClear()
     card!.click()
   })
   await vi.waitFor(() => expect(mount.textContent).toContain(owned.title))
@@ -181,4 +184,27 @@ it('keeps the first proven artist through pagination and suppresses an exact loc
   expect(merged.artists.map(item => item.id)).toEqual([artist.id, different.id])
   expect(unmatchedDiscoveryArtists(merged.artists, [{ id: 'one-root', name: artist.name }], merged.canonical_artists))
     .toEqual([different])
+})
+
+
+it('uses fresh confirmed roots even when the local search returned old artist IDs', () => {
+  const confirmed = { '330': 'root', 'mc-b-42': 'root' }
+  const entry = { kind: 'artist' as const, artist: { id: 'old-local', name: 'Aikko', discovery_id: '330' } }
+  const second = { kind: 'artist' as const, artist: { id: 'root', name: 'aikko', discovery_id: 'mc-b-42' } }
+  const independent = { kind: 'artist' as const, artist: { id: 'other-local', name: 'Aikko', discovery_id: 'mc-b-43' } }
+  expect(canonicalLocalArtists([entry, second, independent], confirmed)).toEqual([second, independent])
+  expect(canonicalLocalArtists([entry], confirmed)[0]?.artist.id).toBe('root')
+  expect(unmatchedDiscoveryArtists([
+    { id: 'mc-b-42', name: 'aikko', artwork: null }, { id: 'mc-b-99', name: 'Aikko', artwork: null },
+  ], [entry.artist], confirmed)).toEqual([{ id: 'mc-b-99', name: 'Aikko', artwork: null }])
+})
+
+it('prefers the saved release card when the server groups its online counterpart', () => {
+  const aliases = { 'mc-a-41': album.id, 'ne-a-44': album.id }
+  const saved = { kind: 'release' as const, release: { id: 'saved', discovery_id: 'mc-a-41', title: album.title, artists: [] } }
+  const second = { ...saved, release: { ...saved.release, id: 'second', discovery_id: 'ne-a-44' } }
+  const deluxe = { ...album, id: 'mc-a-42', title: 'Mirage (Deluxe)' }
+  const local = uniqueLocalReleaseCards([saved, second], aliases)
+  expect(local).toEqual([saved])
+  expect(unmatchedDiscoveryAlbums([album, deluxe], local.map(entry => entry.release), aliases)).toEqual([deluxe])
 })

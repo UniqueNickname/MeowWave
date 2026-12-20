@@ -9,6 +9,7 @@ pub mod bandcamp_artwork;
 #[cfg(feature = "catalog-snapshot")]
 pub mod catalog_snapshot;
 pub mod discovery_id;
+pub mod download_artwork;
 mod hitmos;
 pub mod khinsider;
 pub mod local_audio_scan;

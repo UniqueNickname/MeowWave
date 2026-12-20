@@ -70,12 +70,16 @@ pub struct DiscoveryTrack {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct DiscoveryResult {
     pub artists: Vec<DiscoveryArtist>,
+    #[serde(skip)]
+    pub(crate) artist_lookup_aliases: std::collections::BTreeMap<String, Vec<String>>,
     pub albums: Vec<DiscoveryAlbum>,
     pub tracks: Vec<DiscoveryTrack>,
     pub partial: bool,
     pub next_offset: Option<u32>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub canonical_artists: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub release_card_aliases: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]

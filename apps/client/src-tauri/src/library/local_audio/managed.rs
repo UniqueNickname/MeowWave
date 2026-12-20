@@ -16,6 +16,8 @@ use sqlx::Connection;
 
 pub(crate) mod inventory;
 mod placement;
+mod recovery;
+pub(crate) use recovery::verified_recovery_asset;
 
 use placement::display_name;
 
@@ -456,8 +458,16 @@ impl LocalAudioProfile<'_> {
                         release_date: metadata.year.map(|year| format!("{year:04}")),
                         disc: metadata.disc.filter(|n| (1..=99999).contains(n)),
                         track: metadata.track.filter(|n| (1..=99999).contains(n)),
-                        artwork_url: metadata.artwork_url.clone(),
-                        artist_artwork_url: metadata.artist_artwork_url.clone(),
+                        artwork_url: metadata
+                            .artwork_url
+                            .as_deref()
+                            .filter(|raw| meowwave_native_music::download_artwork::admissible(raw))
+                            .map(str::to_owned),
+                        artist_artwork_url: metadata
+                            .artist_artwork_url
+                            .as_deref()
+                            .filter(|raw| meowwave_native_music::download_artwork::admissible(raw))
+                            .map(str::to_owned),
                     }),
                 }),
             },

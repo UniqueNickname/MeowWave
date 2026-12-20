@@ -1,0 +1,221 @@
+use super::*;
+use crate::metadata::deezer::DiscoveryAlbum;
+
+mod localized;
+
+fn label(title: &str, kind: Option<&str>) -> String {
+    let normalized = title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace('’', "'");
+    if kind == Some("single") {
+        // Some storefronts display their product-type suffix as part of the
+        // title. No musical version marker (cover, remix, deluxe) is removed.
+        if let Some(title) = normalized.strip_suffix(" - single") {
+            return title.to_owned();
+        }
+    }
+    normalized
+}
+
+type Key = (String, time::Date, String);
+
+fn key(album: &DiscoveryAlbum, primary: &str) -> Option<Key> {
+    // A page may include compilations or releases by a different lead artist.
+    if album.artist.as_ref()?.id != primary {
+        return None;
+    }
+    display_key(album)
+}
+
+fn display_key(album: &DiscoveryAlbum) -> Option<Key> {
+    let kind = album.release_type.as_deref()?;
+    if !matches!(kind, "album" | "ep" | "single") {
+        return None;
+    }
+    let date = time::Date::parse(
+        album.release_date.as_deref()?,
+        &time::format_description::well_known::Iso8601::DATE,
+    )
+    .ok()?;
+    let title = label(&album.title, Some(kind));
+    (!title.is_empty()).then(|| (title, date, kind.to_owned()))
+}
+
+pub(super) fn cards(
+    albums: Vec<(DiscoveryAlbum, String)>,
+    editions: &BTreeMap<String, String>,
+) -> (Vec<DiscoveryAlbum>, BTreeMap<String, String>) {
+    let mut known = HashSet::new();
+    let albums: Vec<_> = albums
+        .into_iter()
+        .filter(|(album, _)| known.insert(album.id.clone()))
+        .collect();
+    let mut by_label = BTreeMap::<_, Vec<usize>>::new();
+    let mut sources_by_edition = BTreeMap::<String, Vec<SourceId>>::new();
+    for (index, (album, primary)) in albums.iter().enumerate() {
+        if let Some(key) = key(album, primary) {
+            by_label.entry(key).or_default().push(index);
+        }
+        if let (Some(edition), Some(source)) =
+            (editions.get(&album.id), groups::artist_source(primary))
+        {
+            sources_by_edition
+                .entry(edition.clone())
+                .or_default()
+                .push(source);
+        }
+    }
+
+    let mut visual = BTreeMap::<usize, String>::new();
+    let mut used_editions = HashSet::new();
+    for candidates in by_label.values() {
+        if candidates.len() < 2 {
+            continue;
+        }
+        let verified: HashSet<_> = candidates
+            .iter()
+            .filter_map(|&i| editions.get(&albums[i].0.id))
+            .collect();
+        if verified.len() > 1 {
+            continue;
+        }
+        let verified = verified.into_iter().next();
+        if verified.is_some_and(|edition| used_editions.contains(edition)) {
+            continue;
+        }
+        let mut direct_sources = std::collections::BTreeSet::new();
+        let mut combined_sources: std::collections::BTreeSet<_> = verified
+            .and_then(|edition| sources_by_edition.get(edition))
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+        if !candidates.iter().all(|&i| {
+            let (album, primary) = &albums[i];
+            groups::artist_source(primary).is_some_and(|source| {
+                direct_sources.insert(source)
+                    && (editions.contains_key(&album.id) || combined_sources.insert(source))
+            })
+        }) {
+            // Multiple candidates within a provider: don't select by label.
+            continue;
+        }
+        let identity = verified
+            .cloned()
+            .unwrap_or_else(|| albums[candidates[0]].0.id.clone());
+        if let Some(edition) = verified {
+            used_editions.insert(edition.clone());
+        }
+        visual.extend(candidates.iter().map(|&index| (index, identity.clone())));
+    }
+
+    // Prefer the configured source order, but retain a permitted cover if
+    // the first provider has none. Card equality is not release identity:
+    // provider routes, saved rows and audio references are all unchanged.
+    let mut positions = BTreeMap::<_, usize>::new();
+    let mut output: Vec<DiscoveryAlbum> = Vec::new();
+    let mut aliases = BTreeMap::new();
+    for (index, (album, _)) in albums.into_iter().enumerate() {
+        let identity = visual
+            .remove(&index)
+            .or_else(|| editions.get(&album.id).cloned())
+            .unwrap_or_else(|| album.id.clone());
+        if let Some(&row) = positions.get(&identity) {
+            let selected = &mut output[row];
+            aliases.insert(album.id, selected.id.clone());
+            if selected.artwork.is_none() {
+                selected.artwork = album.artwork;
+            }
+        } else {
+            positions.insert(identity, output.len());
+            output.push(album);
+        }
+    }
+    (output, aliases)
+}
+
+#[cfg(test)]
+mod tests;
+
+type Sources<'a> = [(bool, u8, SourceId, &'a String)];
+
+pub(super) async fn verify_variants(
+    catalog: &Catalog,
+    albums: &[(DiscoveryAlbum, String)],
+    sources: &Sources<'_>,
+    known: &BTreeMap<String, String>,
+) -> Vec<(String, String)> {
+    use super::super::artist_groups::proof::{collect, RequestCache};
+
+    let enabled: HashSet<_> = sources
+        .iter()
+        .filter(|(disabled, _, _, _)| !disabled)
+        .map(|(_, _, _, key)| key.as_str())
+        .collect();
+    let mut labels = BTreeMap::<_, Vec<_>>::new();
+    for (album, primary) in albums {
+        if enabled.contains(primary.as_str()) {
+            if let Some((label, date, kind)) = key(album, primary) {
+                labels
+                    .entry(label)
+                    .or_default()
+                    .push((album, primary, date, kind));
+            }
+        }
+    }
+    let mut planned = Vec::new();
+    for peers in labels.values() {
+        if peers.len() > 4 {
+            continue;
+        }
+        for (i, (a, ak, ad, at)) in peers.iter().enumerate() {
+            for (b, bk, bd, bt) in &peers[i + 1..] {
+                let kind_diff = at != bt;
+                let delta = (*ad - *bd).whole_days().abs();
+                if groups::artist_source(ak) != groups::artist_source(bk)
+                    && ((delta == 1 && !kind_diff)
+                        || (delta == 0
+                            && kind_diff
+                            && matches!(
+                                (at.as_str(), bt.as_str()),
+                                ("single", "ep") | ("ep", "single")
+                            )))
+                {
+                    planned.push((kind_diff, *ad, *a, *b));
+                }
+            }
+        }
+    }
+    // Bounded edition checks share one deadline and eight metadata slots.
+    // Slower/blocked services never turn a displayed release into an error.
+    planned.sort_by_key(|(kind_diff, day, _, _)| (!kind_diff, std::cmp::Reverse(*day)));
+    let cache = RequestCache::for_release_cards();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let matching_labels = collect(planned.into_iter().take(12).map(|(_, _, a, b)| {
+        let cache = &cache;
+        async move {
+            tokio::time::timeout_at(deadline, async {
+                let (x, y) = tokio::join!(
+                    cache.observed_release(catalog, a.artist.as_ref()?, &a.id),
+                    cache.observed_release(catalog, b.artist.as_ref()?, &b.id),
+                );
+                let (mut x, mut y) = (x?, y?);
+                x.title = label(&x.title, Some(&x.kind));
+                y.title = label(&y.title, Some(&y.kind));
+                crate::catalog::artist_evidence::same_release_card_content(&x, &y)
+                    .then(|| (a.id.clone(), b.id.clone()))
+            })
+            .await
+            .ok()
+            .flatten()
+        }
+    }));
+    let (labels, translations) = tokio::join!(
+        matching_labels,
+        localized::verify(catalog, albums, &enabled, known, &cache, deadline)
+    );
+    labels.into_iter().flatten().chain(translations).collect()
+}

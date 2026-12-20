@@ -8,7 +8,7 @@ export interface CatalogArtworkTarget {
   id: string
 }
 
-export type ArtworkOption = 'caa_edition' | 'caa_group' | 'deezer_edition' | 'deezer_artist'
+export type ArtworkOption = 'caa_edition' | 'caa_group' | 'deezer_edition' | 'deezer_artist' | 'bandcamp_artist' | 'monochrome_artist' | 'netease_artist'
 export interface ArtworkPreviewOption {
   choice: ArtworkOption
   variant: 'thumbnail'
@@ -68,15 +68,24 @@ async function decodedArtwork(url: string | null) {
   }
 }
 
+async function providerArtworkPreview(target: CatalogArtworkTarget, choice: ArtworkOption | 'automatic') {
+  const preview = await invoke<string | null>('catalog_artwork_admin_preview', { target, choice }).catch(() => null)
+  return decodedArtwork(preview)
+}
+
+export function previewAutomaticArtistArtwork(target: CatalogArtworkTarget) {
+  return target.kind === 'artist' ? providerArtworkPreview(target, 'automatic') : Promise.resolve(null)
+}
+
 export async function previewArtworkOption(target: CatalogArtworkTarget, option: ArtworkPreviewOption): Promise<string | null> {
-  const deezerUrl = option.choice === 'deezer_artist' || option.choice === 'deezer_edition' ? option.preview_url : undefined
-  const cached = deezerUrl ? await readDiscoveryArtwork(deezerUrl, true).catch(() => null) : null
+  const url = option.preview_url
+  const cached = url ? await readDiscoveryArtwork(url, true).catch(() => null) : null
   if (cached && await decodedArtwork(cached)) return cached
 
-  const preview = await invoke<string | null>('catalog_artwork_admin_preview', { target, choice: option.choice }).catch(() => null)
-  if (preview && await decodedArtwork(preview)) return preview
+  const preview = await providerArtworkPreview(target, option.choice)
+  if (preview) return preview
 
-  return deezerUrl ? decodedArtwork(await readDiscoveryArtwork(deezerUrl).catch(() => null)) : null
+  return url ? decodedArtwork(await readDiscoveryArtwork(url).catch(() => null)) : null
 }
 
 export function changeArtwork(target: CatalogArtworkTarget, revision: number, edit: ArtworkEdit, requestId: string): Promise<ArtworkAdminState> {

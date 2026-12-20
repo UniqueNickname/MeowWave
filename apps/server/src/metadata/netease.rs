@@ -134,6 +134,10 @@ impl Netease {
             self.gate.lock().await.failure("HTTP 429", retry);
             return Err(MetadataError::RateLimited);
         }
+        // An absent exact page does not make the rest of the catalog unavailable.
+        if response.status() == StatusCode::NOT_FOUND {
+            return Err(MetadataError::Unavailable);
+        }
         if response.status() != StatusCode::OK {
             self.gate
                 .lock()
@@ -303,7 +307,19 @@ impl Netease {
             let rows = mapping::rows(&data, key);
             match kind {
                 Entity::Artist => {
-                    result.artists = mapping::unique(rows.filter_map(mapping::artist), |v| &v.id)
+                    result.artists = mapping::unique(
+                        rows.filter_map(|row| {
+                            let artist = mapping::artist(row)?;
+                            let aliases = mapping::artist_aliases(row);
+                            if !aliases.is_empty() {
+                                result
+                                    .artist_lookup_aliases
+                                    .insert(artist.id.clone(), aliases);
+                            }
+                            Some(artist)
+                        }),
+                        |v| &v.id,
+                    )
                 }
                 Entity::Album => {
                     result.albums = mapping::unique(rows.filter_map(mapping::album), |v| &v.id)

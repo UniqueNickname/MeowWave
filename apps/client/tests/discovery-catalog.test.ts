@@ -368,7 +368,7 @@ describe('metadata-first discovery', () => {
     expect(invoke).not.toHaveBeenCalledWith('set_liked', expect.anything())
   })
 
-  it('shows five of ten popular tracks before singles and album grids', async () => {
+  it('shows five of ten popular tracks before albums, then singles and EPs', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const single = { ...album, id: '457', title: 'Example Single', release_type: 'single', release_date: '2025-01-01' }
     const ep = { ...album, id: '458', title: 'Example EP', release_type: 'ep', release_date: '2024-01-01' }
@@ -386,7 +386,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(mount.querySelectorAll('#catalog-discovery [data-discovery-track]')).toHaveLength(5))
     const page = mount.querySelector('#catalog-discovery')!
     const headings = Array.from(page.querySelectorAll('h2'), heading => heading.textContent?.trim().replace(/\s+/g, ' '))
-    expect(headings).toEqual(['Popular tracks', 'Singles and EPs 2', 'Albums 1'])
+    expect(headings).toEqual(['Popular tracks', 'Albums 1', 'Singles and EPs 2'])
     expect(page.querySelector('[aria-label="Play in order"]')).not.toBeNull()
     expect(page.querySelector('[aria-label="Shuffle play"]')).not.toBeNull()
     expect(page.querySelector('#artist-follow')).not.toBeNull()

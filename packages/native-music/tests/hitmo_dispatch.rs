@@ -41,7 +41,10 @@ fn automatic_download_dispatches_hitmo_independently_of_youtube() {
     let plan = plan(SearchPolicy::Download);
     let mut attempted = HashSet::new();
     let mut next = || plan.next_permitted_query(&defaults.download, &mut attempted);
-    assert_eq!(next().unwrap().0, MusicSearchProvider::Soundcloud);
+    // The fresh server policy ranks Bandcamp and NetEase before Hitmo.
+    // The disabled YouTube provider still must not be dispatched.
+    assert_eq!(next().unwrap().0, MusicSearchProvider::Bandcamp);
+    assert_eq!(next().unwrap().0, MusicSearchProvider::Netease);
     assert_eq!(
         next(),
         Some((
@@ -49,8 +52,7 @@ fn automatic_download_dispatches_hitmo_independently_of_youtube() {
             "Kevin MacLeod Sneaky Snitch".into()
         ))
     );
-    assert_eq!(next().unwrap().0, MusicSearchProvider::Bandcamp);
-    assert_eq!(next().unwrap().0, MusicSearchProvider::Netease);
+    assert_eq!(next().unwrap().0, MusicSearchProvider::Soundcloud);
     assert_eq!(next(), None);
     let preferred = device.intersect(&policy(&[SourceRule {
         operation: SourceOperation::Download,

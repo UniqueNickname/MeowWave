@@ -301,7 +301,7 @@ pub(super) async fn preview(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     State(catalog): State<Arc<Catalog>>,
     headers: HeaderMap,
-    path: Result<Path<(Kind, Uuid, super::artwork_override::Choice)>, PathRejection>,
+    path: Result<Path<(Kind, Uuid, String)>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
     use super::artwork_override::{available, Current, Target};
     use meowwave_native_music::provider_registry::central::SourceSurface;
@@ -311,6 +311,20 @@ pub(super) async fn preview(
     let mut tx = catalog.database.begin().await?;
     let (account, _) = crate::auth::require_admin(&mut *tx, &headers).await?;
     let policy = crate::source_policy::for_surface(&mut tx, SourceSurface::Server).await?;
+    if choice == "automatic" {
+        if kind != Kind::Artist {
+            return Err(AuthFailure::Validation);
+        }
+        super::artwork_override::check_target(&mut tx, Target { kind, id }).await?;
+        tx.commit().await?;
+        let image = match artist_group::public(&catalog, id, &account).await? {
+            Some(image) => Some(image),
+            None => bandcamp::artist(&catalog, id, &account).await?,
+        };
+        return Ok(response(image, &headers));
+    }
+    let choice =
+        super::artwork_override::Choice::read(&choice).map_err(|_| AuthFailure::Validation)?;
     let selection = available(&mut tx, Target { kind, id }, &policy)
         .await?
         .into_iter()

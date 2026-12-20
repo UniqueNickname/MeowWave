@@ -4,6 +4,7 @@ use super::*;
 use crate::catalog::{artist_identity, artist_identity_groups as groups};
 use meowwave_native_music::provider_registry::central::SourceOperation;
 
+mod release_cards;
 mod snapshots;
 
 async fn related_ids(
@@ -23,19 +24,9 @@ async fn related_ids(
         return Ok(None);
     };
     let keys = groups::keys_for(&mut db, &profile.id).await?;
-    Ok((keys.len() > 1).then_some((profile, keys)))
-}
-
-fn artist_source(id: &str) -> Option<SourceId> {
-    match DiscoveryEntity::Artist.scoped(id) {
-        Some(ScopedProvider::Bandcamp) => Some(SourceId::Bandcamp),
-        Some(ScopedProvider::Netease) => Some(SourceId::Netease),
-        Some(ScopedProvider::Monochrome) => Some(SourceId::Monochrome),
-        Some(ScopedProvider::Khinsider) => None,
-        None => DiscoveryEntity::Artist
-            .valid(id)
-            .then_some(SourceId::Deezer),
-    }
+    // One exact provider link is already enough to route a provider page and
+    // a saved artist to the same UUID. Multiple providers need extra proof.
+    Ok((!keys.is_empty()).then_some((profile, keys)))
 }
 
 pub(super) async fn page(
@@ -58,10 +49,10 @@ pub(super) async fn page(
     .bind(&profile.id)
     .fetch_all(&catalog.database)
     .await?;
-    let editions = edition_groups(pairs);
+    let editions = edition_groups(pairs.clone());
     let mut sources: Vec<_> = keys
         .iter()
-        .filter_map(|key| artist_source(key).map(|source| (source, key)))
+        .filter_map(|key| groups::artist_source(key).map(|source| (source, key)))
         .filter_map(|(source, key)| {
             let rule = snapshot.rule(SourceOperation::Metadata, source)?;
             let enabled = snapshot.allows(SourceOperation::Metadata, source);
@@ -80,7 +71,7 @@ pub(super) async fn page(
         .canonical_artists
         .insert(id.to_owned(), profile.id.clone());
     let mut observed_art = None;
-    let mut releases = HashSet::new();
+    let mut releases = Vec::new();
     let mut track_ids = HashSet::new();
     let mut tracks_meta: Vec<(String, String, u64, Vec<String>)> = Vec::new();
     let load = |index: usize| {
@@ -91,8 +82,8 @@ pub(super) async fn page(
             Some((source, key, page, failed))
         }
     };
-    let (a, b, c) = tokio::join!(load(0), load(1), load(2));
-    for (source, key, page, failed) in [a, b, c].into_iter().flatten() {
+    let (a, b, c, d) = tokio::join!(load(0), load(1), load(2), load(3));
+    for (source, key, page, failed) in [a, b, c, d].into_iter().flatten() {
         result.partial |= failed;
         let Some(page) = page else {
             continue;
@@ -114,16 +105,13 @@ pub(super) async fn page(
                 .and_then(|artist| artist.artwork.clone());
         }
         for mut album in page.albums {
-            let identity = editions.get(&album.id).unwrap_or(&album.id);
-            if releases.insert(identity.clone()) {
-                if !current_art {
-                    album.artwork = None;
-                    if let Some(artist) = &mut album.artist {
-                        artist.artwork = None;
-                    }
+            if !current_art {
+                album.artwork = None;
+                if let Some(artist) = &mut album.artist {
+                    artist.artwork = None;
                 }
-                result.albums.push(album);
             }
+            releases.push((album, key.clone()));
         }
         for mut track in page.tracks {
             if !track_ids.insert(track.id.clone()) {
@@ -167,6 +155,13 @@ pub(super) async fn page(
             result.tracks.push(track);
         }
     }
+    let extra_pairs = release_cards::verify_variants(catalog, &releases, &sources, &editions).await;
+    let card_editions = if extra_pairs.is_empty() {
+        editions
+    } else {
+        edition_groups(pairs.into_iter().chain(extra_pairs).collect())
+    };
+    (result.albums, result.release_card_aliases) = release_cards::cards(releases, &card_editions);
     let name: Option<String> =
         sqlx::query_scalar("SELECT display_name FROM admin_artist_profiles WHERE artist_id=?")
             .bind(&profile.id)

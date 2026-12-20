@@ -18,7 +18,7 @@ import { artistProvider, artistSources, discoveryArtistDestination } from '../mo
 import { discoveryDownloadState, findDiscoveryDownload } from '../model/discoveryDownloadRows'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
-import { discographyEvidenceAlbums, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
+import { canonicalLocalArtists, discographyEvidenceAlbums, uniqueLocalReleaseCards, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
 import { useDiscographyEvidence } from '../model/useDiscographyEvidence'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useMetadataReleaseAction } from '../model/useMetadataReleaseAction'
@@ -31,7 +31,6 @@ const props = defineProps<{
   localEntries?: CatalogSearchEntry[]
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
-  metadataFailed?: boolean
   metadataMore?: boolean
   filter?: CatalogFilter
   destination?: DiscoveryDestination
@@ -52,7 +51,7 @@ const props = defineProps<{
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; retryMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
+const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 defineSlots<{
   'artist-actions': () => unknown
   'album-actions': () => unknown
@@ -113,10 +112,10 @@ const seedRows = computed(() => (props.localEntries ?? []).flatMap(entry => entr
 const seedTracks = computed(() => seedRows.value.filter(entry => entry.entity === 'recording'))
 const seedArtists = computed(() => seedRows.value.filter(entry => entry.entity === 'artist'))
 const seedAlbums = computed(() => seedRows.value.filter(entry => entry.entity === 'release'))
-const localArtists = computed(() => (props.localEntries ?? []).filter(entry => entry.kind === 'artist'))
-const localAlbums = computed(() => (props.localEntries ?? []).filter(entry => entry.kind === 'release'))
+const localArtists = computed(() => canonicalLocalArtists((props.localEntries ?? []).filter(entry => entry.kind === 'artist'), props.result.canonical_artists))
+const localAlbums = computed(() => uniqueLocalReleaseCards((props.localEntries ?? []).filter(entry => entry.kind === 'release'), props.result.release_card_aliases))
 const extraArtists = computed(() => unmatchedDiscoveryArtists(props.result.artists, localArtists.value.map(entry => entry.artist), props.result.canonical_artists))
-const extraAlbums = computed(() => unmatchedDiscoveryAlbums(props.result.albums, localAlbums.value.map(entry => entry.release)))
+const extraAlbums = computed(() => unmatchedDiscoveryAlbums(props.result.albums, localAlbums.value.map(entry => entry.release), props.result.release_card_aliases))
 const releaseTracks = useDiscographyEvidence(
   () => artistPage.value ? props.destination?.id : undefined,
   () => discographyEvidenceAlbums(props.metadataItems ?? [], props.result.albums),
@@ -167,8 +166,8 @@ const unifiedAlbums = computed(() => [
 const releaseGroups = computed(() => {
   const sorted = [...unifiedAlbums.value].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
   return [
-    { label: 'artistSingles' as const, items: sorted.filter(album => album.type === 'single' || album.type === 'ep') },
     { label: 'artistAlbums' as const, items: sorted.filter(album => album.type === 'album') },
+    { label: 'artistSingles' as const, items: sorted.filter(album => album.type === 'single' || album.type === 'ep') },
     { label: 'artistOtherReleases' as const, items: sorted.filter(album => !['album', 'single', 'ep'].includes(album.type ?? '')) },
   ]
 })
@@ -375,7 +374,7 @@ async function like(track: DiscoveryTrack) {
       </template>
     </UiMediaSlider>
     <UiCollectionActions
-      v-if="artistPage && !groupedArtist" :playable="sourcePlayback && tracks.length > 0" :busy="audioBusy || loading || Boolean(busy)"
+      v-if="artistPage && !groupedArtist" :playable="sourcePlayback && (loading || tracks.length > 0)" :busy="audioBusy || loading || Boolean(busy)"
       @play="shuffled => $emit('playContext', tracks.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, shuffled)"
     >
       <slot name="artist-actions" />
@@ -471,9 +470,6 @@ async function like(track: DiscoveryTrack) {
     <div v-if="metadataLoading && !metadataItems?.length && !result.artists.length && !result.albums.length && !result.tracks.length && !localEntries?.length" role="status" :aria-label="t('loadingContent')">
       <UiSkeleton />
     </div>
-    <UiButton v-if="metadataFailed && !localEntries?.length && !result.artists.length && !result.albums.length && !result.tracks.length" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">
-      {{ t('authRetry') }}
-    </UiButton>
     <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">
       {{ t('catalogMore') }}
     </UiButton>

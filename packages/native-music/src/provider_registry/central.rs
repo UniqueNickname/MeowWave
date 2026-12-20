@@ -276,12 +276,16 @@ impl SourceSnapshot {
     }
 }
 
+mod priorities;
+use priorities::default_order;
+
 pub fn resolve(
     version: i64,
     stored: &[SourceRule],
     definitions: &[SourceDefinition],
     provisioned: impl Fn(SourceOperation, SourceId) -> bool,
 ) -> SourceSnapshot {
+    let configured: BTreeSet<_> = stored.iter().map(|rule| rule.operation).collect();
     let mut rules = Vec::new();
     for definition in definitions {
         let operations: BTreeSet<_> = definition.admissions.iter().map(|a| a.operation).collect();
@@ -294,8 +298,16 @@ pub fn resolve(
                     operation,
                     source: definition.id,
                     enabled: true,
-                    // Equal unconfigured scores preserve each adapter's existing order.
-                    priority: 100,
+                    // A partially saved section keeps its previous fallback
+                    // order. Only a section without saved rules gets the new ranks.
+                    priority: if configured.contains(&operation) {
+                        100
+                    } else {
+                        default_order(operation)
+                            .iter()
+                            .position(|source| *source == definition.id)
+                            .map_or(100, |index| index as u8)
+                    },
                 });
             rules.push(SourceRule {
                 enabled: rule.enabled && provisioned(operation, definition.id),
