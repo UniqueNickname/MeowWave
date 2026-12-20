@@ -204,7 +204,7 @@
   "202": "compilerOptions",
   "203": "embedding_scoring.rs",
   "204": "convergence.rs",
-  "205": "options.rs",
+  "205": "catalog/artwork_override.rs",
   "206": "worker/sources.rs",
   "207": "ActiveAccount",
   "208": "recordings.rs",
@@ -304,7 +304,7 @@
   "302": "album_admin.rs",
   "303": "Администрирование MeowWave",
   "304": "quality_baseline.rs",
-  "305": ".for_local_test",
+  "305": "hitmo_dispatch.rs",
   "306": "profile_work.rs",
   "307": "conflicts/creation.rs",
   "308": "create_preview",
@@ -354,7 +354,7 @@
   "352": "useLyricsBackfill.ts",
   "353": "Outcome",
   "354": "state.rs",
-  "355": "Музыкальные источники MeowWave",
+  "355": "compare",
   "356": "src/khinsider.rs",
   "357": "ExternalAction",
   "358": "confirm",
@@ -387,5 +387,10 @@
   "385": "history_tests.rs",
   "386": "TrackEvent",
   "387": "admin_mutations.rs",
-  "388": "btreeset"
+  "388": "btreeset",
+  "389": "requests.rs",
+  "390": "Choice",
+  "391": "options.rs",
+  "392": "Error",
+  "393": "Kind"
 }

@@ -7128,9 +7128,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/metadata_api/discovery/artist_groups/proof.rs": {
-    "mtime": 1797807554.7268178,
-    "seen": 1797807830.8975122,
-    "ast_hash": "fc3a74a02b2bd81550221b8740b90239",
+    "mtime": 1797808324.1494944,
+    "seen": 1797808338.9792747,
+    "ast_hash": "635557bea36ada6acffd22cda92ff3f4",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/metadata_api/discovery/artist_groups/tests.rs": {
