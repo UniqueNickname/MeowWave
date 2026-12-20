@@ -14,6 +14,7 @@ import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaGridSkeleton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
+import { artistProvider, artistSources, discoveryArtistDestination } from '../model/discoveryArtist'
 import { discoveryDownloadState, findDiscoveryDownload } from '../model/discoveryDownloadRows'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -26,6 +27,7 @@ const props = defineProps<{
   result: DiscoveryResult
   search?: boolean
   localArtist?: boolean
+  groupedArtist?: boolean
   localEntries?: CatalogSearchEntry[]
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
@@ -68,7 +70,6 @@ defineSlots<{
   }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const artistProvider = (id?: string | null) => id?.startsWith('bc-b-') ? 'Bandcamp' : id?.startsWith('ne-b-') ? 'NetEase Cloud Music' : id?.startsWith('mc-b-') ? 'Monochrome' : id ? 'Deezer' : undefined
 const artistHero = computed(() => {
   const destination = props.destination
   return destination?.scope === 'artist'
@@ -105,7 +106,7 @@ watch([() => props.revision, () => props.destination?.scope, () => props.destina
 })
 onScopeDispose(() => { generation++; collectionPlaybackRead?.abort() })
 
-const artistPage = computed(() => props.destination?.scope === 'artist')
+const artistPage = computed(() => props.destination?.scope === 'artist' || props.groupedArtist)
 const discography = computed(() => artistPage.value || props.localArtist)
 const popularLoading = computed(() => artistPage.value && props.loading && !props.result.tracks.length)
 const seedRows = computed(() => (props.localEntries ?? []).flatMap(entry => entry.kind === 'catalog_only' ? [entry.entry] : []))
@@ -114,7 +115,7 @@ const seedArtists = computed(() => seedRows.value.filter(entry => entry.entity =
 const seedAlbums = computed(() => seedRows.value.filter(entry => entry.entity === 'release'))
 const localArtists = computed(() => (props.localEntries ?? []).filter(entry => entry.kind === 'artist'))
 const localAlbums = computed(() => (props.localEntries ?? []).filter(entry => entry.kind === 'release'))
-const extraArtists = computed(() => unmatchedDiscoveryArtists(props.result.artists, localArtists.value.map(entry => entry.artist)))
+const extraArtists = computed(() => unmatchedDiscoveryArtists(props.result.artists, localArtists.value.map(entry => entry.artist), props.result.canonical_artists))
 const extraAlbums = computed(() => unmatchedDiscoveryAlbums(props.result.albums, localAlbums.value.map(entry => entry.release)))
 const releaseTracks = useDiscographyEvidence(
   () => artistPage.value ? props.destination?.id : undefined,
@@ -354,8 +355,8 @@ async function like(track: DiscoveryTrack) {
       />
       <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" :artist-subtitle="artistProvider(entry.artist.discovery_id)" @open="$emit('open', $event)" />
       <UiArtistCard
-        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)" :subtitle="artistProvider(artist.id)"
-        @open="$emit('open', { kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artwork(artist.artwork) })"
+        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)" :subtitle="artistSources(artist, result)" :multiline-subtitle="Boolean(result.canonical_artists?.[artist.id])"
+        @open="$emit('open', discoveryArtistDestination(artist, result, artwork(artist.artwork)))"
       />
       <UiArtistCard v-for="[id, name] in artistLabels" :key="id" :title="name" :interactive="false" />
     </UiMediaSlider>
@@ -374,7 +375,7 @@ async function like(track: DiscoveryTrack) {
       </template>
     </UiMediaSlider>
     <UiCollectionActions
-      v-if="artistPage" :playable="sourcePlayback && tracks.length > 0" :busy="audioBusy || loading || Boolean(busy)"
+      v-if="artistPage && !groupedArtist" :playable="sourcePlayback && tracks.length > 0" :busy="audioBusy || loading || Boolean(busy)"
       @play="shuffled => $emit('playContext', tracks.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, shuffled)"
     >
       <slot name="artist-actions" />

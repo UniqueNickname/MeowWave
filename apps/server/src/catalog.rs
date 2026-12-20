@@ -25,7 +25,9 @@ use crate::rate_limit::Limiter;
 
 pub(crate) mod admin_mutations;
 mod album_identity;
+pub(crate) mod artist_evidence;
 pub(crate) mod artist_identity;
+pub(crate) mod artist_identity_groups;
 mod artwork;
 pub(crate) mod artwork_override;
 pub(crate) mod daily_discovery;
@@ -69,6 +71,7 @@ const EMBEDDING_WINDOW: Duration = Duration::from_secs(60);
 
 pub(crate) struct Catalog {
     database: SqlitePool,
+    artist_evidence_flight: crate::metadata::single_flight::SingleFlight,
     cursor_cipher: XChaCha20Poly1305,
     embedding_attempts: Mutex<Limiter<String>>,
     embedding_claim_attempts: Mutex<Limiter<String>>,
@@ -174,6 +177,7 @@ pub(crate) fn router(
         }
     );
     let catalog = Arc::new(Catalog {
+        artist_evidence_flight: Default::default(),
         monochrome: crate::metadata::monochrome::Monochrome::new(database.clone()).ok(),
         khinsider: crate::metadata::khinsider::Khinsider::new(database.clone()).ok(),
         bandcamp: crate::metadata::bandcamp::Bandcamp::new(database.clone())

@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::Catalog;
 use crate::auth::{local_peer, require_active, AuthFailure};
 
+mod artist_group;
 mod bandcamp;
 pub(super) mod candidates;
 pub(super) mod discovery;
@@ -254,6 +255,13 @@ pub(super) async fn artist_artwork(
 ) -> Result<Response, AuthFailure> {
     let Path(artist) = path.map_err(|_| AuthFailure::Validation)?;
     let account = authorize(&catalog, peer, &headers).await?;
+    let artist = {
+        let mut db = catalog.database.acquire().await?;
+        super::artist_identity_groups::canonical(&mut db, &artist.to_string())
+            .await?
+            .and_then(|id| Uuid::parse_str(&id).ok())
+            .unwrap_or(artist)
+    };
     let current = manual::current(&catalog, Kind::Artist, artist).await?;
     if current
         .selection
@@ -266,7 +274,10 @@ pub(super) async fn artist_artwork(
         Ok(Some(image)) => Some(image),
         Err(error) if current.locked => return Err(error),
         _ if current.locked => None,
-        _ => bandcamp::artist(&catalog, artist, &account).await?,
+        _ => match artist_group::public(&catalog, artist, &account).await? {
+            Some(image) => Some(image),
+            None => bandcamp::artist(&catalog, artist, &account).await?,
+        },
     };
     Ok(response(image, &headers))
 }

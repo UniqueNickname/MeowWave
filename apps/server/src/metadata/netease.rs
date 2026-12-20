@@ -18,6 +18,7 @@ use super::{
     MetadataError,
 };
 
+mod artist_evidence;
 mod artwork;
 mod mapping;
 #[cfg(test)]

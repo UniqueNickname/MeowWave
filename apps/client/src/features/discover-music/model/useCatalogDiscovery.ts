@@ -9,8 +9,17 @@ function mergeById<T extends { id: string }>(previous: T[], next: T[]) {
 }
 
 export function mergeDiscoveryPages(previous: DiscoveryResult, next: DiscoveryResult): DiscoveryResult {
+  const canonical = { ...previous.canonical_artists, ...next.canonical_artists }
+  const known = new Set<string>()
+  const artists = mergeById(previous.artists, next.artists).filter((artist) => {
+    const id = canonical[artist.id] ?? artist.id
+    if (known.has(id)) return false
+    known.add(id)
+    return true
+  })
   return {
-    artists: mergeById(previous.artists, next.artists),
+    ...(Object.keys(canonical).length ? { canonical_artists: canonical } : {}),
+    artists,
     albums: mergeById(previous.albums, next.albums),
     tracks: mergeById(previous.tracks, next.tracks),
     next_offset: next.next_offset,

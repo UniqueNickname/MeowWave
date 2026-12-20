@@ -30,7 +30,8 @@ macro_rules! track_select {
                        WHERE rc.recording_id = h.recording_id AND rc.role = 'credited'
                    )
                ) c
-               JOIN artists a ON a.id = c.artist_id
+               LEFT JOIN artist_identity_members identity ON identity.member_id=c.artist_id
+               JOIN artists a ON a.id=coalesce(identity.canonical_id,c.artist_id)
            ) AS artists
     FROM recordings r"
         )

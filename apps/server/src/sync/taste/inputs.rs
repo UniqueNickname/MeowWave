@@ -38,7 +38,7 @@ pub(super) async fn read_inputs(
     .fetch_all(&mut *database)
     .await?;
     let followed = sqlx::query_scalar(
-        "SELECT entity_id FROM followed_artists WHERE user_id = ? AND active = 1 ORDER BY entity_id",
+        "SELECT entity_id FROM canonical_followed_artists WHERE user_id = ? AND active = 1 ORDER BY entity_id",
     )
     .bind(user).fetch_all(&mut *database).await?;
     let feedback = sqlx::query_scalar(

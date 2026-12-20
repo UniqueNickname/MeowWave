@@ -15,6 +15,7 @@ use tokio::{
 use super::{aliases::SearchAlias, backoff::RequestGate, MetadataError};
 
 mod alias_evidence;
+mod artist_evidence;
 mod mapping;
 mod radio;
 mod requests;
@@ -66,13 +67,15 @@ pub struct DiscoveryTrack {
     pub search_aliases: Option<Vec<SearchAlias>>,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct DiscoveryResult {
     pub artists: Vec<DiscoveryArtist>,
     pub albums: Vec<DiscoveryAlbum>,
     pub tracks: Vec<DiscoveryTrack>,
     pub partial: bool,
     pub next_offset: Option<u32>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub canonical_artists: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]

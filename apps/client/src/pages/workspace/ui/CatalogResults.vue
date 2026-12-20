@@ -14,6 +14,7 @@ import { CollectionDownloadButton, CollectionTrackDownload, TrackDownloadButton,
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton } from '../../../shared/ui'
+import { useCanonicalArtistRoute } from '../model/useCanonicalArtistRoute'
 import { useDiscoveryArtistCatalog } from '../model/useDiscoveryArtistCatalog'
 import CatalogPageActionsMenu from './CatalogPageActionsMenu.vue'
 import CatalogTrackRows from './CatalogTrackRows.vue'
@@ -86,17 +87,18 @@ watch([online, searchTerm], ([connected, query], _, onCleanup) => {
 const networkPermitted = computed(() => !!searchTerm.value && permittedQuery.value === searchTerm.value && online.value)
 const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view.kind === 'search'
   ? networkPermitted.value ? { q: props.view.query } : undefined
-  : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id } : undefined)
+  : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id }
+  : props.view.kind === 'artist' && online.value ? { scope: 'artist', id: props.view.id } : undefined)
 const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision, () => props.discoverySnapshots)
+useCanonicalArtistRoute(() => props.view, () => discovery.value)
 const { entries: discoveryArtistEntries, loading: artistReleasesLoading } = useDiscoveryArtistCatalog(() => props.view, () => props.libraryRevision)
 const discoveryAlbum = computed(() => {
   const view = props.view
   if (view.kind !== 'discovery' || view.scope !== 'release') return false
   return discovery.value?.albums.some(album => album.id === view.id && album.release_type === 'album') ?? false
 })
+const showGroupPopular = computed(() => props.view.kind === 'artist' && !!discovery.value?.canonical_artists && !props.items.some(item => item.kind === 'recording'))
 const emptyDiscovery: DiscoveryResult = { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
-// Text search is an unscoped discovery surface. An artist route already has an
-// identity; an unverified name-only match must not grow that artist's discography.
 const unifiedQuery = computed(() => networkPermitted.value ? searchTerm.value : undefined)
 const { items: metadataItems, loading: metadataLoading, failed: metadataFailed, more: metadataMore, load: loadMetadata } = useUnifiedMetadata(() => unifiedQuery.value, () => props.searchRevision)
 const externalQuery = computed(() => props.sourcePlayback && networkPermitted.value ? searchTerm.value : undefined)
@@ -153,8 +155,7 @@ const albumTracks = computed(() => trackEntries.value.map(item => item.recording
 const albumDownloadCount = computed(() => albumTracks.value.filter(track => props.downloadedIds?.has(track.id)).length)
 const albumTrackTotal = computed(() => props.cursor || props.loading || props.error ? undefined : albumTracks.value.length)
 const albumDownloaded = computed(() => albumDownloadCount.value > 0 && albumDownloadCount.value === albumTrackTotal.value)
-
-watch([() => props.view, trackEntries, releaseEntries, () => props.cursor], () => {
+watch([() => props.view, trackEntries, releaseEntries, () => props.cursor, discovery], () => {
   if (props.view.kind === 'release') {
     const list = albumTracks.value
     const credits = props.view.artistCredits ?? []
@@ -171,7 +172,8 @@ watch([() => props.view, trackEntries, releaseEntries, () => props.cursor], () =
     }
     emit('collectionSubtitle', parts.filter(Boolean).join(' · '), artists)
   } else if (props.view.kind === 'artist') {
-    emit('collectionSubtitle', !props.cursor ? t('collectionReleases', { count: releaseEntries.value.length }) : '')
+    const known = new Set(releaseEntries.value.map(({ release }) => release.discovery_id ?? release.id))
+    emit('collectionSubtitle', !props.cursor && !discovery.value?.partial ? t('collectionReleases', { count: new Set([...known, ...(discovery.value?.albums ?? []).map(album => album.id)]).size }) : '')
   }
 }, { immediate: true })
 
@@ -327,7 +329,7 @@ const filters = [
     </UiButton>
     <DiscoveryResults
       v-if="discovery || view.kind === 'search' || view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')" :result="discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
-      :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :local-entries="view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
+      :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-failed="metadataFailed" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :releases-loading="artistReleasesLoading || (view.kind === 'artist' && (loading || refreshing))" :hide-tracks="showExternal" :active-track-key="activeTrackKey" :playing="playing"

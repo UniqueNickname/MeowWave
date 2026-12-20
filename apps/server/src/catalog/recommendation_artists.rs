@@ -126,7 +126,8 @@ pub(super) async fn refresh_for_radio(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let artist: Option<(String, String, Option<String>)> = sqlx::query_as(
         "SELECT a.id, a.name, d.discovery_id FROM artists a
-         LEFT JOIN discovery_artist_identities d ON d.artist_id = a.id
+         LEFT JOIN canonical_discovery_artist_identities d ON d.artist_id = a.id
+           AND d.discovery_id NOT GLOB '*[^0-9]*'
          LEFT JOIN recommendation_artist_relation_refresh f ON f.artist_id = a.id
          WHERE coalesce(f.refresh_after, 0) <= ?1 AND (
              (NOT ?2 AND a.id = ?3) OR

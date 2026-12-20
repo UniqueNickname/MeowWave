@@ -172,8 +172,14 @@ export function unmatchedMetadataReleases(
   })
 }
 
-export function unmatchedDiscoveryArtists(items: DiscoveryArtist[], local: LocalArtist[]) {
-  return items.filter(artist => !local.some(entry => entry.discovery_id === artist.id))
+export function unmatchedDiscoveryArtists(items: DiscoveryArtist[], local: LocalArtist[], canonical: Record<string, string> = {}) {
+  const seen = new Set(local.flatMap(entry => [entry.id, entry.discovery_id].filter((id): id is string => typeof id === 'string')))
+  return items.filter((artist) => {
+    const id = canonical[artist.id] ?? artist.id
+    if (seen.has(id) || seen.has(artist.id)) return false
+    seen.add(id)
+    return true
+  })
 }
 
 export function unmatchedDiscoveryAlbums(items: DiscoveryAlbum[], local: LocalRelease[]) {
