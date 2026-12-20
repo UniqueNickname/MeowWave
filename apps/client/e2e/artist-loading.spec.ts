@@ -21,6 +21,7 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
         id: String(500 + index), title: `Fixture Track ${index + 1}`, artist, album, duration_ms: 185000,
       }))
 
+      let excluded = false
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: Record<string, unknown>) {
@@ -31,6 +32,14 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
           if (name === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
           if (name === 'download_queue') return []
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
+          if (name === 'recommendations') {
+            const action = args?.action as { operation?: string; active?: boolean }
+            if (action?.operation === 'artist_feedback') {
+              if (action.active !== undefined) excluded = action.active
+              return { active: excluded }
+            }
+            if (action?.operation === 'import_discovery_artist') return { id: savedArtist.id }
+          }
           if (name === 'discovery_track_states') return {}
           if (name === 'catalog_page') {
             const view = args?.view as { kind: string; id?: string; filter?: string }
@@ -81,7 +90,22 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
     await expect(page.locator('#artist-popular-toggle')).toBeEnabled()
     const after = (await card.boundingBox())!.y
     expect(Math.abs(after - before)).toBeLessThanOrEqual(1)
+    const actions = page.getByRole('button', { name: 'More actions for Fixture Artist' })
+    await expect(page.getByRole('button', { name: 'Exclude artist from recommendations' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open radio', exact: true })).toHaveCount(0)
+    await actions.click()
+    const exclude = page.getByRole('menuitem', { name: 'Exclude artist from recommendations' })
+    await expect(exclude.locator('svg.lucide-ban')).toBeVisible()
     await page.screenshot({ path: info.outputPath(`artist-ready-${theme}.png`) })
+    await exclude.click()
+    await expect(actions).toBeFocused()
+    await actions.click()
+    const restore = page.getByRole('menuitem', { name: 'Allow artist in recommendations again' })
+    await expect(restore).toBeEnabled()
+    await restore.click()
+    await actions.click()
+    await expect(exclude).toBeEnabled()
+    await page.keyboard.press('Escape')
     await page.locator('#artist-popular-toggle').click()
     await expect(page.locator('[data-discovery-track]')).toHaveCount(7)
   })

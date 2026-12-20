@@ -105,3 +105,15 @@ fn collection_cursor_is_opaque_and_scoped_to_the_requested_view() {
     assert_eq!((&*parameters[0].0, &*parameters[0].1), ("view", "home"));
     assert_eq!((&*parameters[1].0, &*parameters[1].1), ("cursor", cursor));
 }
+
+#[test]
+fn wave_start_has_no_radio_seed_or_snapshot_cache_key() {
+    let origin = Url::parse("https://server.example/").unwrap();
+    let operation_id = Uuid::new_v4();
+    let request = Request::new(&origin, Action::StartWave { operation_id }).unwrap();
+    assert_eq!(request.method, Method::POST);
+    assert_eq!(request.url.path(), "/v1/me/recommendations/streams");
+    assert_eq!(request.body, Some(json!({"kind":"wave"})));
+    assert_eq!(request.operation_id, Some(operation_id));
+    assert!(request.fixed_radio_cache_key().is_none());
+}

@@ -8,9 +8,10 @@ use reqwest::{header, Client, Response, StatusCode, Url};
 
 use super::{ExternalTrack, MusicError, MusicProvider};
 use crate::provider_registry::{
-    diagnostics, DomainRole, ProviderId, HITMOS_MEDIA_HOSTS, HITMOS_PAGE_HOST,
+    diagnostics, DomainRole, ProviderId, HITMOS_MEDIA_HOSTS, HITMOS_MIRRORS, HITMOS_PAGE_HOST,
 };
 
+mod mirrors;
 mod parse;
 
 // Called from a blocking worker, independently of Tauri.
@@ -27,14 +28,6 @@ fn block_on<T>(
 const PAGE_LIMIT: usize = 2 * 1024 * 1024;
 static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
-fn origin(provider: MusicProvider) -> Result<Url, MusicError> {
-    let site = match provider {
-        MusicProvider::HitmosFm => format!("https://{HITMOS_PAGE_HOST}"),
-        _ => return Err(MusicError::ProviderUnavailable),
-    };
-    Url::parse(&site).map_err(|_| MusicError::ProviderFailed)
-}
-
 fn secure(url: &Url) -> bool {
     url.scheme() == "https"
         && url.username().is_empty()
@@ -44,7 +37,10 @@ fn secure(url: &Url) -> bool {
 }
 
 fn page_host(url: &Url) -> bool {
-    secure(url) && url.host_str() == Some(HITMOS_PAGE_HOST)
+    secure(url)
+        && url
+            .host_str()
+            .is_some_and(|host| host == HITMOS_PAGE_HOST || HITMOS_MIRRORS.contains(&host))
 }
 
 fn numbered_host(host: &str, prefix: &str, suffix: &str) -> bool {
@@ -131,6 +127,11 @@ async fn get(url: Url, media: bool) -> Result<Response, MusicError> {
             }
         })?;
     if let Some(host) = response.url().host_str() {
+        crate::search_trace::event("hitmo_response", || {
+            serde_json::json!({
+                "host": host, "media": media, "status": response.status().as_u16()
+            })
+        });
         diagnostics::record(
             ProviderId::HitmosFm,
             if media {
@@ -198,32 +199,23 @@ fn remember(candidates: &[Candidate]) {
     }
 }
 
-fn search_url(provider: MusicProvider, query: &str) -> Result<Url, MusicError> {
-    let mut url = origin(provider)?
-        .join("/search")
-        .map_err(|_| MusicError::ProviderFailed)?;
-    url.query_pairs_mut().append_pair("q", query);
-    Ok(url)
-}
-
 pub(super) fn search(
     provider: MusicProvider,
     query: &str,
     current: impl Fn() -> bool,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     block_on(async {
-        let url = search_url(provider, query)?;
         let changed = async {
             while current() {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         };
-        let html = tokio::select! {
+        let candidates = tokio::select! {
             biased;
             _ = changed => return Err(MusicError::ProviderFailed),
-            result = page(url) => result?,
+            result = mirrors::lookup(provider, mirrors::Lookup::Search(query), page) => result?,
         };
-        let candidates = parse::candidates(provider, &html)?;
+
         if candidates.is_empty() {
             eprintln!("meowwave: {provider:?}: no usable records in provider page");
         }
@@ -253,15 +245,10 @@ async fn resolve(provider: MusicProvider, id: &str, title_hint: &str) -> Result<
     if let Some(url) = recent {
         return Ok(url);
     }
-    let url = origin(provider)?
-        .join(&format!("/song/{id}"))
-        .map_err(|_| MusicError::ProviderFailed)?;
-    let html = page(url).await?;
-    if let Some(candidate) = parse::candidates(provider, &html)?
-        .into_iter()
-        .find(|candidate| candidate.track.external_id == id)
-    {
-        return Ok(candidate.url);
+    if let Ok(rows) = mirrors::lookup(provider, mirrors::Lookup::Song(id), page).await {
+        if let Some(candidate) = rows.into_iter().next() {
+            return Ok(candidate.url);
+        }
     }
     // Some public detail pages omit the audio record. A fresh search may
     // rediscover the exact ID, but never substitute a different song.
@@ -274,8 +261,8 @@ async fn resolve(provider: MusicProvider, id: &str, title_hint: &str) -> Result<
     if hint.is_empty() {
         return Err(MusicError::ProviderFailed);
     }
-    let html = page(search_url(provider, &hint)?).await?;
-    parse::candidates(provider, &html)?
+    mirrors::lookup(provider, mirrors::Lookup::ExactSearch(&hint, id), page)
+        .await?
         .into_iter()
         .find(|candidate| candidate.track.external_id == id)
         .map(|candidate| candidate.url)
@@ -433,7 +420,11 @@ pub(super) fn prepare(
         }
         output.flush().map_err(|_| MusicError::ProviderFailed)?;
         drop(output);
-        Ok(super::PreparedAudio { path, directory })
+        Ok(super::PreparedAudio {
+            path,
+            directory,
+            expected_duration_ms: None,
+        })
     })
 }
 
@@ -443,7 +434,9 @@ mod tests {
 
     #[test]
     fn restricts_transport_and_encodes_search() {
-        let url = search_url(MusicProvider::HitmosFm, "A & B # песня").unwrap();
+        let url = mirrors::Lookup::Search("A & B # песня")
+            .url(HITMOS_MIRRORS[0])
+            .unwrap();
         assert_eq!(url.query_pairs().next().unwrap().1, "A & B # песня");
         assert!(page_host(&url));
         for raw in [

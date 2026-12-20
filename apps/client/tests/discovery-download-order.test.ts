@@ -38,7 +38,7 @@ it('skips disabled download providers, including cached hints and album fallback
   mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
   await vi.waitFor(() => expect(mount.querySelector('#downloads-panel')?.textContent).toContain(track.title))
   expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.objectContaining({ provider: 'youtube' }))
-  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['soundcloud'])
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['soundcloud', 'hitmos_fm'])
 })
 
 it('tries the saved first download source instead of the playback order or a lower-priority hint', async () => {
@@ -62,4 +62,50 @@ it('tries the saved first download source instead of the playback order or a low
   })))
   expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.objectContaining({ provider: 'soundcloud' }))
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['youtube_music'])
+})
+
+it.each([['bandcamp', '42:artist/song'], ['netease', '3402808010']])('dispatches %s from download policy and falls back on a restricted track', async (provider, id) => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const candidate = { provider, external_id: id, title: track.title, artists: [artist.name], channel: null, duration_ms: 180000 }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'catalog_discovery') return catalog
+    if (command === 'discovery_artwork') return thumbnail
+    if (command === 'music_source_settings') return { policy: {
+      playback: { [provider]: { enabled: false, priority: null } },
+      download: { [provider]: { enabled: true, priority: 0 }, soundcloud: { enabled: true, priority: 1 } },
+    } }
+    if (command === 'discovery_source_hint') return null
+    if (command === 'search_music') return (args as { provider: string }).provider === provider
+      ? [candidate] : [{ ...candidate, provider: 'soundcloud', external_id: '123' }]
+    if (command === 'match_discovery_candidates') return (args as { tracks: unknown[] }).tracks
+    if (command === 'check_music_source') return (args as { provider: string }).provider !== provider
+    return fallback(command, args)
+  })
+  await search()
+  mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Download Example Song"]')!.click()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({ provider: 'soundcloud' })))
+  expect(invoke).toHaveBeenCalledWith('check_music_source', expect.objectContaining({ provider, operation: 'download' }))
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual([provider, 'soundcloud'])
+})
+
+it('resolves a NetEase metadata result by its exact scoped ID', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const row = { ...track, id: 'ne-t-3402808010', artist: { ...artist, id: 'ne-b-12' }, album: null }
+  const candidate = { provider: 'netease', external_id: '3402808010', title: track.title, artists: [artist.name], duration_ms: 180000 }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'catalog_discovery') return { ...catalog, tracks: [row] }
+    if (command === 'discovery_artwork') return thumbnail
+    if (command === 'music_source_settings') return { policy: {
+      download: { youtube: { enabled: false }, soundcloud: { enabled: false }, hitmos_fm: { enabled: false }, netease: { enabled: true, priority: 0 } },
+    } }
+    if (command === 'discovery_source_hint') return null
+    if (command === 'search_music') return [candidate]
+    if (command === 'match_discovery_candidates') return [candidate]
+    if (command === 'check_music_source') return true
+    return fallback(command, args)
+  })
+  await search()
+  mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Download Example Song"]')!.click()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', expect.objectContaining({ provider: 'netease', query: '3402808010' })))
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({ provider: 'netease', externalId: '3402808010' })))
 })

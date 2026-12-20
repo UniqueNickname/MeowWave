@@ -10,12 +10,17 @@ const localizedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p
 const quoteCharacters = /["\r\n]/g
 
 const queryWhitespace = /\s+/g
+const neteaseTrackId = /^ne-t-([1-9]\d{0,19})$/
 
 function queryKey(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(queryWhitespace, ' ')
 }
 
-export const discoveryProviders: MusicSearchProvider[] = ['soundcloud', 'youtube_music', 'youtube']
+export const automaticProviders: MusicSearchProvider[] = ['soundcloud', 'hitmos_fm', 'youtube_music', 'youtube']
+
+export function sourceOf(surface: MusicSearchProvider) {
+  return surface === 'youtube_music' || surface === 'youtube_music_album' ? 'youtube' : surface
+}
 
 // Metadata is not an audio descriptor. Search only for the selected recording,
 // then try compatible full-audio candidates in priority order.
@@ -120,7 +125,7 @@ export async function resolveDiscoveryTrack(
     const expectedTitles = [...new Set([track.title, ...aliases.map(alias => alias.title)])]
     const observed = new Set<string>()
     async function search(provider: MusicSearchProvider, query: string, target = evidence) {
-      if (!isCurrent() || policy && !policy.allows(provider === 'youtube_music' || provider === 'youtube_music_album' ? 'youtube' : provider)) return false
+      if (!isCurrent() || policy && !policy.allows(sourceOf(provider))) return false
       const key = `${provider}:${queryKey(query)}`
       if (searched.has(key)) return false
       searched.add(key)
@@ -157,9 +162,12 @@ export async function resolveDiscoveryTrack(
       return false
     }
 
-    for (const provider of policy?.providers ?? discoveryProviders) {
+    for (const provider of policy?.providers ?? automaticProviders) {
       if (!isCurrent()) return false
-      if (await search(provider, query)) return true
+      // A namespaced metadata row carries the exact audio provider ID;
+      // still pass it through policy, availability and native matching.
+      const exact = provider === 'netease' ? neteaseTrackId.exec(track.id)?.[1] : undefined
+      if (await search(provider, exact ?? query)) return true
     }
     // A short title can be drowned out by unrelated artist/channel results.
     // Keep the artist and album in the focused query; native matching is unchanged.
@@ -203,7 +211,7 @@ export async function resolveDiscoveryTrack(
         const alternate = Array.from(`${name} ${alias.title}`).slice(0, 200).join('')
         if (queries.has(queryKey(alternate))) continue
         queries.add(queryKey(alternate))
-        for (const provider of ['youtube_music', 'youtube', 'soundcloud'] as const) {
+        for (const provider of policy?.providers ?? automaticProviders) {
           if (!isCurrent()) return false
           if (await search(provider, alternate, evidence)) return true
         }

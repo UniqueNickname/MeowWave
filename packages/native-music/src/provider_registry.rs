@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{MusicProvider, MusicSearchProvider};
+pub mod central;
 pub mod diagnostics;
 pub mod policy;
 
@@ -12,6 +13,8 @@ pub enum ProviderId {
     Soundcloud,
     HitmosFm,
     VkMusic,
+    Bandcamp,
+    Netease,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -115,8 +118,10 @@ const fn restricted(pattern: &'static str) -> DeclaredDomain {
     }
 }
 
+pub(crate) const HITMOS_MIRRORS: [&str; 3] = ["hitmos.fm", "hitmos.pro", "hitmo.net"];
 pub(crate) const HITMOS_PAGE_HOST: &str = "rus.hitmos.fm";
-pub(crate) const HITMOS_MEDIA_HOSTS: [(&str, &str, &str); 2] = [
+pub(crate) const HITMOS_MEDIA_HOSTS: [(&str, &str, &str); 3] = [
+    ("dw", ".hitmos.fm", "dw{1–3 digits}.hitmos.fm"),
     ("dwc", ".hitmos.fm", "dwc{1–3 digits}.hitmos.fm"),
     (
         "cdn",
@@ -138,8 +143,9 @@ pub fn vk_media_host(host: &str) -> bool {
     })
 }
 
-pub const CATALOG_INITIAL_SEARCH: [MusicSearchProvider; 3] = [
+pub const CATALOG_INITIAL_SEARCH: [MusicSearchProvider; 4] = [
     MusicSearchProvider::Soundcloud,
+    MusicSearchProvider::HitmosFm,
     MusicSearchProvider::YoutubeMusic,
     MusicSearchProvider::Youtube,
 ];
@@ -195,13 +201,57 @@ pub static REGISTRY: &[Provider] = &[
         storage: &[Capability::Download],
         android: &[],
         declared_domains: &[
+            target(HITMOS_MIRRORS[0], DomainRole::Search),
+            target(HITMOS_MIRRORS[1], DomainRole::Search),
+            target(HITMOS_MIRRORS[2], DomainRole::Search),
             target(HITMOS_PAGE_HOST, DomainRole::Search),
             restricted(HITMOS_MEDIA_HOSTS[0].2),
             restricted(HITMOS_MEDIA_HOSTS[1].2),
+            restricted(HITMOS_MEDIA_HOSTS[2].2),
         ],
         observation_coverage: ObservationCoverage::Partial,
-        default_automatic: false,
+        default_automatic: true,
         check_host: Some(HITMOS_PAGE_HOST),
+    },
+    Provider {
+        id: ProviderId::Bandcamp,
+        display_key: "bandcamp",
+        source: Some(MusicProvider::Bandcamp),
+        search_surfaces: &[MusicSearchProvider::Bandcamp],
+        runtime: Runtime::Native,
+        windows: &[Capability::Search, Capability::Stream, Capability::Download],
+        storage: &[Capability::Download],
+        android: &[],
+        declared_domains: &[
+            target("bandcamp.com", DomainRole::Search),
+            target("*.bandcamp.com", DomainRole::Descriptor),
+            target("t4.bcbits.com", DomainRole::Media),
+            target("f4.bcbits.com", DomainRole::Media),
+            target("t5.bcbits.com", DomainRole::Media),
+            target("popplers{1–2 digits}.bandcamp.com", DomainRole::Descriptor),
+            restricted("p{1–2 digits}.bcbits.com"),
+        ],
+        observation_coverage: ObservationCoverage::Partial,
+        default_automatic: true,
+        check_host: Some("bandcamp.com"),
+    },
+    Provider {
+        id: ProviderId::Netease,
+        display_key: "netease",
+        source: Some(MusicProvider::Netease),
+        search_surfaces: &[MusicSearchProvider::Netease],
+        runtime: Runtime::YtDlp,
+        windows: &[Capability::Search, Capability::Stream, Capability::Download],
+        storage: &[Capability::Download],
+        android: &[],
+        declared_domains: &[
+            target("music.163.com", DomainRole::Search),
+            target("music.163.com", DomainRole::Descriptor),
+            restricted("*.music.126.net"),
+        ],
+        observation_coverage: ObservationCoverage::Partial,
+        default_automatic: true,
+        check_host: Some("music.163.com"),
     },
     Provider {
         id: ProviderId::VkMusic,
@@ -232,6 +282,8 @@ impl MusicProvider {
             Self::Youtube => 0,
             Self::Soundcloud => 1,
             Self::HitmosFm => 2,
+            Self::Bandcamp => 3,
+            Self::Netease => 4,
         };
         &REGISTRY[index]
     }
@@ -268,9 +320,9 @@ mod tests {
                 assert!(!provider.supports(Platform::Storage, Capability::Search));
             }
         }
-        assert_eq!(surfaces.len(), 5);
-        assert!(!MusicProvider::HitmosFm.definition().default_automatic);
-        assert!(REGISTRY[3].supports(Platform::Windows, Capability::Manual));
-        assert!(!REGISTRY[3].supports(Platform::Storage, Capability::Manual));
+        assert_eq!(surfaces.len(), 7);
+        assert!(MusicProvider::HitmosFm.definition().default_automatic);
+        assert!(REGISTRY[5].supports(Platform::Windows, Capability::Manual));
+        assert!(!REGISTRY[5].supports(Platform::Storage, Capability::Manual));
     }
 }

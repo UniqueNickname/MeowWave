@@ -88,7 +88,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(button()?.disabled).toBe(false))
     button()!.click()
     try {
-      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: `${artist.name} ${track.title}`, expectedTitles: [track.title] }))
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', operation: 'download', query: `${artist.name} ${track.title}`, expectedTitles: [track.title] }))
       mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
       await vi.waitFor(() => {
         const panel = mount.querySelector('#downloads-panel')?.textContent
@@ -144,7 +144,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
     expect(mount.querySelector('#local-player img')?.getAttribute('src')).toBe(thumbnail)
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'audio_open_external').map(([, args]) => (args as { externalId: string }).externalId)).toEqual(['101', 'abcdefghijk'])
-    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['soundcloud', 'youtube_music'])
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['soundcloud', 'hitmos_fm', 'youtube_music'])
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#player-like')?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>('#player-like')!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({ provider: 'youtube', externalId: 'abcdefghijk', action: 'like' })))

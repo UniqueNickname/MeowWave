@@ -56,6 +56,10 @@ export interface DownloadItem {
   file_details?: DownloadFileDetails | null
 }
 
+export function requestStorageDownloads(recordingIds: string[]): Promise<void> {
+  return invoke('request_storage_downloads', { recordingIds })
+}
+
 export function startDownload(recordingId: string, youtubeId?: string, ignoreDuration = false): Promise<void> {
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }
@@ -155,7 +159,7 @@ export interface QueuedDownload {
 }
 
 export function isDownloadSourceError(error: string | null | undefined): boolean {
-  return ['EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_AUDIO_UNAVAILABLE',
+  return ['EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_YT_DLP_MISSING', 'EXTERNAL_AUDIO_UNAVAILABLE',
     'DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED',
     'AUDIO_FORMAT_UNSUPPORTED'].includes(error ?? '')
 }

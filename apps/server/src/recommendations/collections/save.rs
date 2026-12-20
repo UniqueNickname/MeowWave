@@ -123,7 +123,10 @@ async fn save_snapshot(
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(AuthFailure::RecommendationNotFound)?;
-        if kind != "daily_mix" && kind != "thematic" {
+        if !matches!(
+            kind.as_str(),
+            "daily_mix" | "thematic" | "acoustic" | "discovery" | "forgotten"
+        ) {
             return Err(AuthFailure::Validation);
         }
         sqlx::query_scalar(

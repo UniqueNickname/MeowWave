@@ -10,8 +10,9 @@ import { PlaybackLikeButton, TrackMenuButton, trackMenuTarget } from '../../../e
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { discoveryErrorMessage } from '../model/discoveryErrors'
+import { readDiscoverySourceOrder } from '../model/discoverySourceOrder'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
-import { discoveryProviders } from '../model/resolveDiscoveryTrack'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 
 const props = defineProps<{ query: string; revision: number; audioBusy: boolean; activeTrackKey?: string; playing?: boolean; downloadItems?: DownloadItem[]; queuedDownloads?: QueuedDownload[]; downloadBusy?: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
@@ -42,12 +43,11 @@ const saved = ref<Record<string, CatalogTrack>>({})
 const lookupFailed = ref(false)
 const origins = ref<Record<string, MusicSearchProvider>>({})
 const failedSources = ref<MusicSearchProvider[]>([])
-const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', youtube_music_album: 'YouTube Music', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm' }
+const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', youtube_music_album: 'YouTube Music', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm', bandcamp: 'Bandcamp', netease: 'NetEase Cloud Music' }
 const sourceKey = (track: ExternalTrack) => `${track.provider}:${track.external_id}`
 const originLabel = (track: ExternalTrack) => providerLabels[origins.value[sourceKey(track)] ?? track.provider]
 const visibleResults = computed(() => results.value.filter(track => !saved.value[sourceKey(track)]))
 const currentProvider = ref<MusicSearchProvider>()
-const providers = discoveryProviders
 const resultPageSize = 10
 const moreAvailable = ref(false)
 let resumeSearch: (() => void) | undefined
@@ -189,6 +189,11 @@ async function search() {
   }
 
   try {
+    const order = await readDiscoverySourceOrder('playback')
+    if (!isCurrent()) return
+    // Hitmo is for matching a known recording, not open-ended audio browsing.
+    const providers = order.passes.flatMap(pass => pass.providers ?? []).filter(provider => provider !== 'hitmos_fm')
+    if (!providers.length) throw new Error('PROVIDER_UNAVAILABLE')
     for (const provider of providers) {
       if (!isCurrent()) return
       await waitForMore()
@@ -278,9 +283,7 @@ async function search() {
     searched.value = true
   } catch (reason) {
     if (isCurrent()) {
-      error.value = reason === 'PROVIDER_UNAVAILABLE' ? 'musicProviderMissing'
-        : reason === 'PROVIDER_TIMEOUT' ? 'musicProviderTimeout'
-          : reason === 'DISCOVERY_BUSY' ? 'musicProviderBusy' : 'musicSearchFailed'
+      error.value = discoveryErrorMessage(reason)
     }
   } finally {
     if (isCurrent()) {
@@ -308,9 +311,12 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
             @play="play(index)"
           >
             <template #actions>
+              <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
+                <ListPlus :size="18" aria-hidden="true" />
+              </UiIconButton>
               <PlaybackLikeButton :track="{ kind: 'external', track }">
                 <UiIconButton
-                  compact :label="t('trackLike', { title: track.title })"
+                  compact data-track-row-action="like" :label="t('trackLike', { title: track.title })"
                   :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
                   :pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
                   :class="$style.like" @click="requestAction(track, 'like')"
@@ -324,10 +330,9 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
                           disabled: downloaded(track) ? audioBusy || downloadBusy : !track.duration_ms }"
                 :download="() => download(track)"
               />
+            </template>
+            <template #menu>
               <TrackMenuButton :target="trackMenuTarget({ kind: 'external', track })" />
-              <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
-                <ListPlus :size="18" aria-hidden="true" />
-              </UiIconButton>
             </template>
           </UiTrackRow>
         </li>

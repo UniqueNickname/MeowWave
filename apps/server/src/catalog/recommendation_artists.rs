@@ -218,7 +218,7 @@ async fn store(
 }
 
 pub(super) fn discovery_recording_id(provider_id: &str) -> String {
-    let key = format!("meowwave/discovery/deezer/recording/{provider_id}");
+    let key = meowwave_native_music::discovery_id::recording_key(provider_id);
     Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes()).to_string()
 }
 
@@ -250,7 +250,7 @@ pub(super) async fn import_recording(
                      CASE WHEN json_extract(value, '$.album_id') = ? THEN value
                           ELSE json_remove(value, '$.artwork_url') END, ?),
                      observed_at = ?
-                 WHERE kind = 'recording' AND entity_id = ? AND field = 'metadata' AND origin = 'deezer'
+                 WHERE kind = 'recording' AND entity_id = ? AND field = 'metadata' AND origin = ?
                     AND value <> json_patch(
                         CASE WHEN json_extract(value, '$.album_id') = ? THEN value
                              ELSE json_remove(value, '$.artwork_url') END, ?)",
@@ -259,6 +259,7 @@ pub(super) async fn import_recording(
             .bind(album_metadata(album).to_string())
             .bind(now)
             .bind(&id)
+            .bind(super::metadata_api::discovery::origin(&track.id))
             .bind(&album.id)
             .bind(album_metadata(album).to_string())
             .execute(&mut *db)
@@ -293,11 +294,11 @@ pub(super) async fn import_recording(
     metadata["discovery_id"] = json!(track.id);
     sqlx::query(
         "INSERT INTO metadata_evidence (id, kind, entity_id, field, value, origin, confidence, observed_at)
-         VALUES (?, 'recording', ?, 'metadata', ?, 'deezer', 1, ?)",
+         VALUES (?, 'recording', ?, 'metadata', ?, ?, 1, ?)",
     )
     .bind(Uuid::new_v4().to_string())
     .bind(&id)
-    .bind(metadata.to_string())
+    .bind(metadata.to_string()).bind(super::metadata_api::discovery::origin(&track.id))
     .bind(now)
     .execute(&mut *db)
     .await?;

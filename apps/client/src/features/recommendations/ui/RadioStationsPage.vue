@@ -5,7 +5,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readRecommendationStations } from '../../../shared/platform/recommendations'
 import { UiButton, UiMediaGrid, UiSkeleton } from '../../../shared/ui'
-import { interleaveRadioStations } from '../model/homeStations'
+import { distinctRadioStations, interleaveRadioStations } from '../model/homeStations'
 import RadioHeader from './RadioHeader.vue'
 import RadioStationCard from './RadioStationCard.vue'
 
@@ -14,7 +14,7 @@ defineEmits<{ open: [kind: RecommendationSeed, id: string, title?: string, navig
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<RecommendationStation[]>([])
 const homeStations = computed(() => interleaveRadioStations(items.value))
-const visibleStations = computed(() => props.homeOnly ? homeStations.value : items.value)
+const visibleStations = computed(() => props.homeOnly ? homeStations.value : distinctRadioStations(items.value))
 const cached = ref(false)
 const cursor = ref<string>()
 const loading = ref(false)
@@ -47,7 +47,8 @@ void load(true)
     <UiMediaGrid :title="t('recommendationStations')" :count="visibleStations.length">
       <RadioStationCard
         v-for="station in visibleStations" :key="station.id" :station="station" :enabled="cached ? Boolean(props.offlineEnabled && station.offline_playable) : props.enabled"
-        @play="$emit('open', station.seed_kind, station.seed_id, station.title, true)"
+        separate-open @open="$emit('open', station.seed_kind, station.seed_id, station.title)"
+        @play="$emit('open', station.seed_kind, station.seed_id, station.title, false)"
       />
       <UiSkeleton v-if="loading && !visibleStations.length" shape="square" />
     </UiMediaGrid>

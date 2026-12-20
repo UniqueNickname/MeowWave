@@ -33,7 +33,7 @@ export async function submitDiscoveryAction(
   let reviewRequired = false
   async function accept(candidate: ExternalTrack, traceTrack?: MusicTraceTrack) {
     const key = `external:${candidate.provider}:${candidate.external_id}`
-    if (excluded.has(key) || await queueSourceCheck(candidate, current, traceTrack) !== true || !current()) return false
+    if (excluded.has(key) || await queueSourceCheck(candidate, current, traceTrack, action === 'download' ? action : undefined) !== true || !current()) return false
     await requestExternalAction(candidate, action, {
       title: track.title,
       artist: track.artist.name,
@@ -53,6 +53,8 @@ export async function submitDiscoveryAction(
       const count = await rememberDurationCandidates(evidence, candidates).catch(() => 0)
       reviewRequired ||= count > 0
     })
+  } else if (track.id.startsWith('bc-t-') || track.id.startsWith('ne-t-')) {
+    await resolveOrderedDiscoveryTrack(await readDiscoverySourceOrder('playback'), track, accept, current)
   } else {
     await resolveDiscoveryTrack(track, accept, current)
   }

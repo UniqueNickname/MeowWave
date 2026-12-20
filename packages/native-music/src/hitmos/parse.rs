@@ -86,10 +86,10 @@ fn flight_tracks(html: &str) -> Vec<Candidate> {
                 .next()?
                 .ok()?;
             let url = Url::parse(&item.download).ok()?;
-            if !url
-                .host_str()
-                .is_some_and(|host| super::numbered_host(host, "dwc", ".hitmos.fm"))
-                || !url.path().ends_with(".mp3")
+            if !url.host_str().is_some_and(|host| {
+                super::numbered_host(host, "dwc", ".hitmos.fm")
+                    || super::numbered_host(host, "dw", ".hitmos.fm")
+            }) || !url.path().ends_with(".mp3")
             {
                 return None;
             }
