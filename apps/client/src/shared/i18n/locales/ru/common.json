@@ -768,6 +768,7 @@
   "releaseSingle": "Сингл",
   "releaseEp": "EP",
   "catalogEmpty": "В общем каталоге пока нет треков.",
+  "catalogSuggestedQuery": "Возможно, вы искали: {query}",
   "catalogNoMatches": "Ничего не найдено.",
   "catalogLoading": "Загружаем каталог…",
   "catalogUnavailable": "Не удалось загрузить каталог.",

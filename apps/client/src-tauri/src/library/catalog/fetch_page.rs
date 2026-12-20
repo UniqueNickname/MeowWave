@@ -44,6 +44,7 @@ pub(super) async fn fetch_page(
                 cached: false,
                 likes_pending: false,
                 snapshot_status: None,
+                suggested_query: None,
                 catalog_entity: None,
                 device_snapshot: false,
             })
@@ -62,6 +63,7 @@ pub(super) async fn fetch_page(
                 cached: false,
                 likes_pending: false,
                 snapshot_status: None,
+                suggested_query: None,
                 catalog_entity: None,
                 device_snapshot: false,
             })

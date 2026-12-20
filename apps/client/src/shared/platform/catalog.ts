@@ -52,6 +52,7 @@ interface CatalogPage<T> {
   cached: boolean
   likes_pending?: boolean
   snapshot_status?: SnapshotStatus
+  suggested_query?: string
   device_snapshot?: boolean
   catalog_entity?: LocalCatalogHit
 }

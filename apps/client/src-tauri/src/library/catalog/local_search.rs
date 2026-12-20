@@ -7,6 +7,8 @@ use super::{
     CatalogFilter, CatalogPage, CatalogView, Recording, Release, Session, PAGE_SIZE,
 };
 
+mod smart;
+
 pub(super) const CURSOR_PREFIX: &str = "local-search:";
 const MAX_CACHE_MATCHES: i64 = 256;
 
@@ -77,12 +79,18 @@ pub(super) async fn page(
     )
     .bind(search)
     .bind(kind)
-    .bind(id)
+    .bind(&id)
     .bind(PAGE_SIZE + 1)
     .bind(offset)
     .fetch_all(&mut database)
     .await
     .map_err(map_error)?;
+    let mut suggested_query = None;
+    if sources.is_empty() && cursor.is_none() && id.is_none() {
+        let fallback = smart::fallback(&mut database, query, kind).await?;
+        sources = fallback.items;
+        suggested_query = fallback.suggestion;
+    }
     let next_cursor = (sources.len() > PAGE_SIZE as usize
         && offset + PAGE_SIZE < MAX_CACHE_MATCHES)
         .then(|| format!("{CURSOR_PREFIX}{tag}:{}", PAGE_SIZE + offset));
@@ -112,6 +120,7 @@ pub(super) async fn page(
         cached: true,
         likes_pending: false,
         snapshot_status: None,
+        suggested_query,
         catalog_entity: None,
         device_snapshot: false,
     })

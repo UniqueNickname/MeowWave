@@ -175,6 +175,7 @@ pub(in crate::library::catalog) async fn page(
         cached: true,
         likes_pending: false,
         snapshot_status: Some("ready".into()),
+        suggested_query: None,
         catalog_entity: entity,
         device_snapshot: true,
     }))

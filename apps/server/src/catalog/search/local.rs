@@ -52,7 +52,7 @@ pub(super) async fn search(
 ) -> Result<SearchPage, AuthFailure> {
     let exact = Exact::parse(&query.q);
     let kind = query.kind.as_ref().map(SearchKind::as_str);
-    let text = canonical_hits(db, search, kind).await?;
+    let text = canonical_hits(db, search, kind, &query.q).await?;
     let mut exact_local = canonical_exact(db, exact.as_ref(), kind).await?;
     let (mut seed, status, generation) = if catalog.local_identity.has_snapshot_configuration() {
         match catalog.local_identity.search_permit() {
@@ -108,6 +108,13 @@ pub(super) async fn search(
             text.into_iter()
                 .filter(|hit| !exact_artist || hit.kind != "artist"),
         );
+    }
+
+    let mut suggested_query = None;
+    if candidates.is_empty() && exact.is_none() {
+        let fallback = smart::fallback(catalog, db, user, &query.q, kind).await?;
+        append_canonical(&mut candidates, &mut seen, fallback.hits);
+        suggested_query = fallback.suggestion;
     }
 
     let context = serde_json::json!([
@@ -189,6 +196,7 @@ pub(super) async fn search(
         next_cursor,
         snapshot_status: Some(status),
         catalog_entity: None,
+        suggested_query,
     })
 }
 
@@ -208,6 +216,7 @@ async fn canonical_hits(
     db: &mut SqliteConnection,
     search: &str,
     kind: Option<&str>,
+    raw: &str,
 ) -> Result<Vec<Hit>, AuthFailure> {
     Ok(sqlx::query_as::<_, Hit>(
         "WITH direct AS (
@@ -217,15 +226,20 @@ async fn canonical_hits(
          ), matches AS (
              SELECT rowid,0 AS priority FROM direct UNION ALL SELECT rowid,1 FROM other
          )
-         SELECT min(m.priority) AS priority,d.kind,coalesce(i.canonical_id,d.entity_id) AS entity_id
+         SELECT min(CASE WHEN a.sort_key=?5 OR r.sort_key=?5 OR g.sort_key=?5
+                   THEN -1 ELSE m.priority END) AS priority,d.kind,coalesce(i.canonical_id,d.entity_id) AS entity_id
          FROM matches m JOIN catalog_search_documents d ON d.row_id=m.rowid
          LEFT JOIN artist_identity_members i ON d.kind='artist' AND i.member_id=d.entity_id
+         LEFT JOIN artists a ON d.kind='artist' AND a.id=d.entity_id
+         LEFT JOIN recordings r ON d.kind='recording' AND r.id=d.entity_id
+         LEFT JOIN releases l ON d.kind='release' AND l.id=d.entity_id
+         LEFT JOIN release_groups g ON g.id=l.group_id
          WHERE (?3 IS NULL OR d.kind=?3)
            AND NOT EXISTS (SELECT 1 FROM admin_catalog_entities e
                 WHERE e.kind=d.kind AND e.entity_id IN (d.entity_id,i.canonical_id) AND e.archived_at IS NOT NULL)
          GROUP BY d.kind,coalesce(i.canonical_id,d.entity_id) ORDER BY priority,d.kind,entity_id LIMIT ?4",
     ).bind(format!("canonical : ({search})")).bind(search).bind(kind)
-        .bind(PER_KIND * 3).fetch_all(db).await?)
+        .bind(PER_KIND * 3).bind(search_key(raw)).fetch_all(db).await?)
 }
 
 async fn canonical_exact(

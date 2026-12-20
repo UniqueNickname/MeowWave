@@ -106,6 +106,7 @@ async fn first_search_confirms_pair_once_and_the_two_routes_share_a_discography(
     let task = tokio::spawn(async move { axum::serve(listener, api).await.unwrap() });
     let mut catalog = Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         discovery: Some(crate::metadata::deezer::Deezer::for_local_test(address)),
         monochrome: Some(crate::metadata::monochrome::Monochrome::for_local_test(
@@ -370,6 +371,7 @@ async fn confirms_one_full_matching_barcode_using_exact_deezer_recording_pages()
     let task = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
     let catalog = Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         discovery: Some(crate::metadata::deezer::Deezer::for_local_test(address)),
         monochrome: Some(crate::metadata::monochrome::Monochrome::for_local_test(

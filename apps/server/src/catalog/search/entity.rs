@@ -120,6 +120,7 @@ pub(in crate::catalog) async fn read(
             has_more,
             next_cursor,
             snapshot_status: Some("ready"),
+            suggested_query: None,
             catalog_entity: Some(entity),
         }),
     )

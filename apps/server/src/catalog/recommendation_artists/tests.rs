@@ -207,6 +207,7 @@ fn provider_routes() -> Router {
 fn test_catalog(database: sqlx::SqlitePool, discovery: Deezer) -> Catalog {
     Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         database,
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         bandcamp: None,
