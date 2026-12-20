@@ -49,7 +49,10 @@ fn namesakes_and_a_single_common_collaboration_never_prove_identity() {
         Some(artist("mc-b-2", "Guest")),
         Some("GBUM72000001"),
     );
-    assert_eq!(compare(&l, &r, &[a.clone()], &[b.clone()]), Match::Separate);
+    assert_eq!(
+        compare(&l, &r, std::slice::from_ref(&a), std::slice::from_ref(&b)),
+        Match::Separate
+    );
     let mut changed = b.clone();
     changed.track.artist = artist("mc-b-2", "Guest");
     changed.track.contributors = Some(vec![r.clone()]);
