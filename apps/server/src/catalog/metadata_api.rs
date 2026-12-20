@@ -226,7 +226,7 @@ pub(super) async fn import_artist(
         return Err(AuthFailure::Validation);
     }
     charge_import(&catalog, source, &headers).await?;
-    if query.radio && DiscoveryEntity::Artist.number(&provider_id).is_none() {
+    if query.radio && DiscoveryEntity::Artist.scoped(&provider_id).is_none() {
         let identity =
             super::recommendation_artists::prepare(&catalog, &provider_id, &headers).await?;
         return Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response());
@@ -240,8 +240,8 @@ pub(super) async fn import_artist(
             return Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response());
         }
     }
-    let artist = if DiscoveryEntity::Artist.number(&provider_id).is_some() {
-        discovery::netease_page(&catalog, Scope::Artist, &provider_id)
+    let artist = if DiscoveryEntity::Artist.scoped(&provider_id).is_some() {
+        discovery::scoped_page(&catalog, Scope::Artist, &provider_id)
             .await
             .map_err(failure)?
             .artists
@@ -285,8 +285,8 @@ pub(super) async fn import_album(
         }
     }
     charge_import(&catalog, source, &headers).await?;
-    let album = if DiscoveryEntity::Album.number(&provider_id).is_some() {
-        discovery::netease_page(&catalog, Scope::Release, &provider_id)
+    let album = if DiscoveryEntity::Album.scoped(&provider_id).is_some() {
+        discovery::scoped_page(&catalog, Scope::Release, &provider_id)
             .await
             .map_err(failure)?
             .albums
@@ -340,7 +340,7 @@ pub(super) async fn import_recording(
         if let Some(track) = super::resolve_track(&mut tx, &id).await? {
             let imported: bool = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM metadata_evidence
-                 WHERE kind='recording' AND entity_id IN (?, ?) AND field='metadata' AND origin IN ('deezer','netease')
+                 WHERE kind='recording' AND entity_id IN (?, ?) AND field='metadata' AND origin IN ('deezer','bandcamp','netease')
                    AND json_extract(value, '$.discovery_id')=?)",
             )
             .bind(&id)

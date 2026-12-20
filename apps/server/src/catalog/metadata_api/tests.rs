@@ -71,6 +71,7 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
     let catalog = Arc::new(Catalog {
         database,
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
+        bandcamp: None,
         netease: None,
         embedding_attempts: Default::default(),
         embedding_claim_attempts: Default::default(),
@@ -314,7 +315,7 @@ async fn imported_recording_and_release_do_not_require_external_providers() {
 }
 
 #[tokio::test]
-async fn netease_and_deezer_recordings_with_equal_numbers_stay_distinct() {
+async fn scoped_providers_and_deezer_recordings_with_equal_numbers_stay_distinct() {
     use crate::catalog::recommendation_artists::{discovery_recording_id, import_recording};
     use crate::metadata::deezer::{DiscoveryArtist, DiscoveryTrack};
     let dir = tempfile::tempdir().unwrap();
@@ -322,7 +323,11 @@ async fn netease_and_deezer_recordings_with_equal_numbers_stay_distinct() {
         .await
         .unwrap();
     let mut tx = db.begin().await.unwrap();
-    for (id, artist, origin) in [("42", "25", "deezer"), ("ne-t-42", "ne-b-25", "netease")] {
+    for (id, artist, origin) in [
+        ("42", "25", "deezer"),
+        ("bc-t-42", "bc-b-25", "bandcamp"),
+        ("ne-t-42", "ne-b-25", "netease"),
+    ] {
         let track = DiscoveryTrack {
             id: id.into(),
             title: "Song".into(),
@@ -348,7 +353,7 @@ async fn netease_and_deezer_recordings_with_equal_numbers_stay_distinct() {
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-    assert_eq!(artists, 2);
+    assert_eq!(artists, 3);
 }
 
 #[tokio::test]
@@ -407,6 +412,7 @@ async fn netease_is_searchable_through_catalog_discovery_without_deezer() {
     let (unused, mut catalog) = crate::catalog::router(db, XChaCha20Poly1305::new(&[5; 32].into()));
     drop(unused);
     let state = Arc::get_mut(&mut catalog).unwrap();
+    state.bandcamp = None;
     state.netease = Some(Arc::new(provider));
     let response = recording_routes()
         .with_state(catalog)

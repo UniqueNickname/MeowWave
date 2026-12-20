@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 pub mod aliases;
 mod backoff;
+pub(crate) mod bandcamp;
 pub(crate) mod candidate;
 pub(crate) mod netease;
 mod query;

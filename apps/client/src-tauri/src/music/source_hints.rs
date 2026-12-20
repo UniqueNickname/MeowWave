@@ -39,9 +39,16 @@ impl CandidateKey {
     fn matches(&self, track: &ExternalTrack) -> bool {
         use meowwave_native_music::matching::{matches_release_track, matches_track};
 
+        if track.provider == meowwave_native_music::MusicProvider::Bandcamp
+            && meowwave_native_music::discovery_id::Entity::Track
+                .bandcamp_number(&self.id)
+                .is_some_and(|id| !track.external_id.starts_with(&format!("{id}:")))
+        {
+            return false;
+        }
         if track.provider == meowwave_native_music::MusicProvider::Netease
             && meowwave_native_music::discovery_id::Entity::Track
-                .number(&self.id)
+                .netease_number(&self.id)
                 .is_some_and(|id| track.external_id != id.to_string())
         {
             return false;

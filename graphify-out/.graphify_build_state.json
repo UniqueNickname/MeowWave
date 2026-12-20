@@ -6,12 +6,12 @@
   "follow_symlinks": false,
   "full_clean": false,
   "gitignore": true,
-  "graph_mtime_ns": 1797727054884843162,
-  "graph_size": 15077964,
+  "graph_mtime_ns": 1797729410747216106,
+  "graph_size": 14526180,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "f20a49779f71e072f2c93773f19d719e",
-  "scan_root": "/tmp/netcovers",
+  "scan_digest": "f0bd5e23bc98eb4ea1020391ad93fa4e",
+  "scan_root": "/tmp/bcart-graph",
   "viz_node_limit": ""
 }

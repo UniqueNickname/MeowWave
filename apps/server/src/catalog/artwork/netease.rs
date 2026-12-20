@@ -47,7 +47,7 @@ async fn recording_identity(database: &SqlitePool, id: Uuid) -> Result<Option<u6
     .await?;
     Ok(metadata
         .as_deref()
-        .and_then(|id| Entity::Track.number(id))
+        .and_then(|id| Entity::Track.netease_number(id))
         .or_else(|| verified?.parse::<u64>().ok().filter(|id| *id > 0)))
 }
 

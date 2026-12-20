@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::Catalog;
 use crate::auth::{local_peer, require_active, AuthFailure};
 
+mod bandcamp;
 pub(super) mod candidates;
 pub(super) mod discovery;
 mod manual;
@@ -253,10 +254,20 @@ pub(super) async fn artist_artwork(
     let Path(artist) = path.map_err(|_| AuthFailure::Validation)?;
     let account = authorize(&catalog, peer, &headers).await?;
     let current = manual::current(&catalog, Kind::Artist, artist).await?;
-    Ok(response(
-        manual::fetch(&catalog, &current, &account).await?,
-        &headers,
-    ))
+    if current
+        .selection
+        .as_ref()
+        .is_some_and(|selected| selected.choice == super::artwork_override::Choice::Upload)
+    {
+        return Ok(response(None, &headers));
+    }
+    let image = match manual::fetch(&catalog, &current, &account).await {
+        Ok(Some(image)) => Some(image),
+        Err(error) if current.locked => return Err(error),
+        _ if current.locked => None,
+        _ => bandcamp::artist(&catalog, artist, &account).await?,
+    };
+    Ok(response(image, &headers))
 }
 
 pub(super) async fn release_override_artwork(
@@ -351,6 +362,11 @@ pub(super) async fn recording_artwork(
         }
     }
     match netease::recording_cover(&catalog, recording, &account).await {
+        Ok(Some(image)) => return Ok(response(Some(image), &headers)),
+        Ok(None) => {}
+        Err(error) => upstream_error = Some(error),
+    }
+    match bandcamp::recording(&catalog, recording, &account).await {
         Ok(Some(image)) => return Ok(response(Some(image), &headers)),
         Ok(None) => {}
         Err(error) => upstream_error = Some(error),

@@ -191,7 +191,7 @@ impl Netease {
                 return Err(MetadataError::Invalid);
             }
             let kind = entity(query.scope).ok_or(MetadataError::Invalid)?;
-            let number = kind.number(id).ok_or(MetadataError::Invalid)?;
+            let number = kind.netease_number(id).ok_or(MetadataError::Invalid)?;
             self.page(kind, number).await?
         } else {
             query.validate()?;

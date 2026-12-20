@@ -40,7 +40,7 @@ impl Netease {
                     .as_ref()
                     .is_some_and(|album| album.artwork.is_none())
             })
-            .filter_map(|track| Entity::Track.number(&track.id))
+            .filter_map(|track| Entity::Track.netease_number(&track.id))
             .take(25)
             .collect();
         if requested.is_empty() {
@@ -66,7 +66,7 @@ impl Netease {
             .collect();
         for track in &mut result.tracks {
             if let Some((album_id, cover)) = Entity::Track
-                .number(&track.id)
+                .netease_number(&track.id)
                 .and_then(|id| covers.get(&id))
             {
                 if let Some(album) = &mut track.album {
