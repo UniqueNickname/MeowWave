@@ -25,11 +25,14 @@ pub(super) async fn read(
         q: None,
         offset: 0,
     };
-    let remote = timeout(
-        Duration::from_secs(5),
-        search_source(catalog, source, query),
-    )
-    .await;
+    let fetch = async {
+        if source == SourceId::Deezer {
+            search_source(catalog, source, query).await
+        } else {
+            scoped_page(catalog, Scope::Artist, key).await
+        }
+    };
+    let remote = timeout(Duration::from_secs(5), fetch).await;
     let Ok(Ok(mut page)) = remote else {
         return (cached.await, true);
     };
