@@ -179,6 +179,31 @@ impl Service {
                     .map_err(|_| Error::Unavailable)?
                     .page(offset)
             }
+            Request::Evidence { id, offset } => {
+                let _profile = hold_profile_scope(auth, &scope)
+                    .await
+                    .map_err(|_| Error::Missing)?;
+                let job = self.job(id, &scope)?;
+                let page = job
+                    .spool
+                    .lock()
+                    .map_err(|_| Error::Unavailable)?
+                    .page(offset)?;
+                let Response::Page {
+                    items,
+                    offset,
+                    end: Some(_),
+                    ..
+                } = page
+                else {
+                    return Err(Error::Busy);
+                };
+                let mut db = crate::library::profile_db::open_database(&scope.path)
+                    .await
+                    .map_err(|_| Error::Unavailable)?;
+                let items = super::evidence::assets(&mut db, offset, &items).await?;
+                Ok(Response::Evidence { items })
+            }
             Request::Cancel { id } => {
                 self.job(id, &scope)?
                     .canceled

@@ -144,3 +144,4 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 ### Межпровайдерная идентичность исполнителя
 
 - [Серверные фикстуры](../apps/server/src/catalog/metadata_api/discovery/artist_groups/tests.rs): доказательства, единый UUID, дискография после перезапуска и смены доступных источников. [Миграции и восстановление](../apps/server/src/catalog/artist_identity_groups/tests.rs): старые UUID, изоляция подписок, третий источник и отзыв связи. [Chromium](../apps/client/e2e/cross-source-artist.spec.ts): единая карточка, переход со старой ссылки и объединённые релизы.
+- Library Import 06: [критерии сопоставления](../apps/client/tests/local-audio-matching.test.ts), [порядок и сбои источников](../apps/client/tests/local-audio-lookup.test.ts), [точный Recording MBID](../apps/server/src/catalog/search/local/tests.rs). Файлы и абсолютные пути остаются на устройстве.

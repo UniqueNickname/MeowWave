@@ -4,33 +4,39 @@ import type { CatalogDestination, CatalogView } from '../../../shared/platform'
 import type { AlbumEditorTarget } from './useAlbumEditor'
 import type { RecordingEditorTarget } from './useRecordingEditor'
 import { computed, inject, provide, shallowRef, watch } from 'vue'
+import { draftTitle } from '../../../shared/platform/local-audio-draft'
 import { catalogLocation } from './workspaceRouter'
 
 type Entry =
-  | { kind: 'artist'; key: string; id?: string }
+  | { kind: 'artist'; key: string; id?: string; initialName?: string }
   | { kind: 'album'; key: string; target: AlbumEditorTarget }
   | { kind: 'recording'; key: string; target: RecordingEditorTarget }
 type Parent = Exclude<Entry, { kind: 'artist' }>
 const key = Symbol('catalogEditor')
 type Nav = ReturnType<typeof useCatalogEditorNavigation>
 
-export function useCatalogEditorNavigation(router: Router, route: RouteLocationNormalizedLoaded, view: Ref<CatalogView>, refresh: () => Promise<void>, notifySaved: () => void) {
+export function useCatalogEditorNavigation(router: Router, route: RouteLocationNormalizedLoaded, view: Ref<CatalogView>, refresh: () => Promise<void>, notifySaved: () => void, profile: () => string) {
   let origin: { path: string; album?: CatalogDestination } | undefined
   const parent = shallowRef<Parent>()
   const entry = computed<Entry | undefined>(() => {
     const id = typeof route.params.id === 'string' ? route.params.id : undefined
     const key = route.path
+    const state = router.options.history.state
+    const ownDraft = state.localAudioDraftProfile === profile()
+    const initialTitle = ownDraft ? draftTitle(state.localAudioDraftTitle) : ''
     switch (route.name) {
-      case 'artist-create': return { kind: 'artist', key }
+      case 'artist-create': return { kind: 'artist', key, initialName: initialTitle }
       case 'artist-edit': return { kind: 'artist', key, id }
-      case 'album-create': return { kind: 'album', key, target: {} }
+      case 'album-create': return { kind: 'album', key, target: { initialTitle } }
       case 'album-edit': return { kind: 'album', key, target: { id } }
       case 'album-edition': return { kind: 'album', key, target: { id, newEdition: true } }
       case 'recording-edit': return { kind: 'recording', key, target: { id } }
       case 'recording-create': {
         const releaseId = typeof route.params.albumId === 'string' ? route.params.albumId : undefined
         const album = origin?.album
-        return { kind: 'recording', key, target: { releaseId, artists: album?.id === releaseId ? album?.artistCredits : undefined } }
+        const ms = ownDraft ? state.localAudioDraftDuration : undefined
+        const initialDuration = typeof ms === 'number' && Number.isInteger(ms) && ms > 0 && ms <= 86400000 ? ms / 1000 : undefined
+        return { kind: 'recording', key, target: { releaseId, initialTitle, initialDuration, artists: album?.id === releaseId ? album?.artistCredits : undefined } }
       }
     }
   })

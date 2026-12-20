@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { LocalAudioDraft } from '../../../shared/platform/local-audio-draft'
 import { FolderOpen, Music } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDisclosure, UiPanel } from '../../../shared/ui'
+import { useLocalAudioMatching } from '../model/useLocalAudioMatching'
 import { useLocalAudioScan } from '../model/useLocalAudioScan'
 
+import LocalAudioMatchReviewer from './LocalAudioMatchReviewer.vue'
+
+defineProps<{ canPropose?: boolean }>()
+defineEmits<{ draft: [value: LocalAudioDraft] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize } = useLocalAudioScan()
+const { id, snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize } = useLocalAudioScan()
+const { matching, matches, completed, error: matchError, run, stop: stopMatching } = useLocalAudioMatching(id, snapshot)
 function duration(ms: number) {
   const seconds = Math.floor(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
@@ -22,16 +29,28 @@ function duration(ms: number) {
       <p>{{ t('localAudioScan.description') }}</p>
     </header>
     <div :class="$style.actions">
-      <UiButton type="button" variant="primary" :disabled="working || picking" @click="pick('files')">
+      <UiButton type="button" variant="primary" :disabled="working || picking || matching" @click="pick('files')">
         <Music :size="18" aria-hidden="true" /> {{ t('localAudioScan.files') }}
       </UiButton>
-      <UiButton type="button" variant="soft" :disabled="working || picking" @click="pick('folders')">
+      <UiButton type="button" variant="soft" :disabled="working || picking || matching" @click="pick('folders')">
         <FolderOpen :size="18" aria-hidden="true" /> {{ t('localAudioScan.folders') }}
       </UiButton>
       <UiButton v-if="working" variant="ghost" :disabled="stopping" @click="cancel">
         {{ t('localAudioScan.stop') }}
       </UiButton>
+      <UiButton v-if="snapshot?.end && snapshot.total && !matching" variant="primary" @click="run">
+        {{ t(matches.size ? 'localAudioMatch.retry' : 'localAudioMatch.start') }}
+      </UiButton>
+      <UiButton v-if="matching" variant="ghost" @click="stopMatching">
+        {{ t('localAudioMatch.stop') }}
+      </UiButton>
     </div>
+    <p v-if="matching || matches.size" role="status" :class="$style.note">
+      {{ t(matching ? 'localAudioMatch.searching' : 'localAudioMatch.reviewed', { count: completed, total: snapshot?.total ?? 0 }) }}
+    </p>
+    <p v-if="matchError" role="alert" :class="$style.note">
+      {{ t('localAudioMatch.error') }}
+    </p>
     <p v-if="picking || snapshot" role="status" :class="$style.note">
       {{ picking ? t('localAudioScan.picking') : snapshot && t(`localAudioScan.status.${snapshot.end ?? 'active'}`, { count: snapshot.total }) }}
     </p>
@@ -53,6 +72,10 @@ function duration(ms: number) {
         <p v-if="row.issues.length" :class="$style.note">
           {{ row.issues.map(code => t(`localAudioScan.issue.${code}`)).join(' · ') }}
         </p>
+        <LocalAudioMatchReviewer
+          v-if="matches.has(snapshot.offset + index)"
+          :match="matches.get(snapshot.offset + index)!" :row="row" :can-propose="canPropose" @draft="$emit('draft', $event)"
+        />
         <UiDisclosure v-if="row.tags || row.sidecars.length" compact :label="t('localAudioScan.details')">
           <dl :class="$style.details">
             <dt>{{ t('localAudioScan.fileName') }}</dt><dd>{{ row.name }}</dd>

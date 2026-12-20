@@ -87,5 +87,5 @@ export function useLocalAudioScan() {
   })
   const previous = () => page(Math.max(0, (snapshot.value?.offset ?? 0) - PAGE))
   const next = () => page((snapshot.value?.offset ?? 0) + PAGE)
-  return { snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize: PAGE }
+  return { id, snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize: PAGE }
 }

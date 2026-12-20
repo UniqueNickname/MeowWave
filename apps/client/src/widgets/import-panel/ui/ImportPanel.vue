@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ImportErrorCode } from '../../../features/import-collection'
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { LocalAudioDraft } from '../../../shared/platform/local-audio-draft'
 import { FileText, Music } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -14,6 +15,9 @@ import ImportJobsPanel from './ImportJobsPanel.vue'
 import LocalAudioScanPanel from './LocalAudioScanPanel.vue'
 import YandexImportPanel from './YandexImportPanel.vue'
 
+defineProps<{ canProposeLocalAudio?: boolean }>()
+
+defineEmits<{ localAudioDraft: [value: LocalAudioDraft] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear } = useImportCollection()
 const manager = useImportJobs()
@@ -91,7 +95,7 @@ function submitPasted() {
         </UiButton>
       </div>
       <YandexImportPanel v-if="source === 'yandex'" />
-      <LocalAudioScanPanel v-else-if="source === 'local'" />
+      <LocalAudioScanPanel v-else-if="source === 'local'" :can-propose="canProposeLocalAudio" @draft="$emit('localAudioDraft', $event)" />
       <template v-else>
         <UiPanel :class="$style.panel" aria-labelledby="import-file-heading">
           <div :class="$style.header">

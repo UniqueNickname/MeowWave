@@ -1,0 +1,84 @@
+import type { Ref } from 'vue'
+import type { ScanPage } from '../../../shared/platform'
+import type { AudioCandidate, AudioMatch } from './localAudioMatching'
+import type { ProviderCooldowns } from './missingLookup'
+import { onScopeDispose, ref, shallowReactive, watch } from 'vue'
+import { localAudioScan } from '../../../shared/platform'
+import { matchLocalAudio } from './localAudioLookup'
+
+const PAGE_SIZE = 50
+const ONLINE_LOOKUP_LIMIT = 60
+const ROWS_PER_RUN = 250
+
+export function useLocalAudioMatching(selection: Ref<string | undefined>, inventory: Ref<ScanPage | undefined>) {
+  const matching = ref(false)
+  const completed = ref(0)
+  const error = ref(false)
+  const matches = shallowReactive(new Map<number, AudioMatch>())
+  const cooldowns: ProviderCooldowns = new Map()
+  let controller: AbortController | undefined
+
+  function stop() {
+    controller?.abort()
+    controller = undefined
+    matching.value = false
+  }
+  watch(selection, () => {
+    stop()
+    matches.clear()
+    completed.value = 0
+    error.value = false
+  }, { flush: 'sync' })
+  onScopeDispose(stop)
+
+  async function run() {
+    const id = selection.value
+    const initial = inventory.value
+    if (!id || !initial?.end || !initial.total || matching.value) return
+    const run = new AbortController()
+    controller = run
+    matching.value = true
+    error.value = false
+    const cache = new Map<string, AudioMatch>()
+    let remoteLookups = 0
+    let reviewed = 0
+    const borrowExternal = () => remoteLookups++ < ONLINE_LOOKUP_LIMIT
+    const current = () => controller === run && !run.signal.aborted
+    try {
+      for (let offset = 0; offset < initial.total && current(); offset += PAGE_SIZE) {
+        const page = offset === initial.offset ? initial : await localAudioScan({ operation: 'page', id, offset })
+        if (!current()) break
+        if (page.kind !== 'page' || page.offset !== offset || !page.end) throw new Error('Invalid scan inventory')
+        if (page.items.every((_, index) => {
+          const previous = matches.get(offset + index)
+          return previous && previous.state !== 'pending'
+        })) continue
+        const evidence = await localAudioScan({ operation: 'evidence', id, offset })
+        if (!current()) break
+        if (evidence.kind !== 'evidence') throw new Error('Invalid scan evidence')
+        for (const [index, row] of page.items.entries()) {
+          if (!current()) break
+          const rowIndex = offset + index
+          const old = matches.get(rowIndex)
+          if (old && old.state !== 'pending') continue
+          if (reviewed++ === ROWS_PER_RUN) return
+          const assets: AudioCandidate[] = evidence.items.filter(item => item.index === rowIndex)
+            .map(item => ({ ...item, kind: 'canonical', evidence: 'digest', version: item.version ?? undefined }))
+          const result = await matchLocalAudio(row, assets, { signal: run.signal, cooldowns, borrowExternal, cache })
+          if (!current()) break
+          matches.set(rowIndex, result)
+          completed.value += Number(result.state !== 'pending') - Number(old !== undefined && old.state !== 'pending')
+        }
+      }
+    } catch {
+      if (current()) error.value = true
+    } finally {
+      if (controller === run) {
+        matching.value = false
+        controller = undefined
+      }
+    }
+  }
+
+  return { matching, matches, completed, error, run, stop }
+}

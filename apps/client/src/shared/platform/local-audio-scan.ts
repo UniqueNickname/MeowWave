@@ -24,10 +24,20 @@ export interface ScanRow {
   issues: ScanIssue[]
 }
 export interface ScanPage { kind: 'page'; items: ScanRow[]; offset: number; total: number; end: ScanEnd | null }
+export interface ScanAssetEvidence {
+  index: number
+  id: string
+  title: string
+  artists: string[]
+  duration: number
+  version?: string | null
+  album?: string | null
+}
 type Request = { operation: 'pick'; selection: 'files' | 'folders' }
   | { operation: 'page'; id: string; offset: number }
   | { operation: 'cancel'; id: string }
-type Response = ScanPage | { kind: 'started'; id: string } | { kind: 'cancelled' } | { kind: 'stopped' }
+  | { operation: 'evidence'; id: string; offset: number }
+type Response = ScanPage | { kind: 'evidence'; items: ScanAssetEvidence[] } | { kind: 'started'; id: string } | { kind: 'cancelled' } | { kind: 'stopped' }
 
 export function localAudioScan(request: Request) {
   return invoke<Response>('local_audio_scan', { request })

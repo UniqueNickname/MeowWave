@@ -5,6 +5,8 @@ use uuid::Uuid;
 use super::AuthClient;
 
 #[cfg(windows)]
+mod evidence;
+#[cfg(windows)]
 mod inventory;
 #[cfg(windows)]
 mod picker;
@@ -22,6 +24,7 @@ pub(crate) enum Request {
     Pick { selection: Selection },
     Page { id: Uuid, offset: usize },
     Cancel { id: Uuid },
+    Evidence { id: Uuid, offset: usize },
 }
 
 #[derive(Serialize)]
@@ -40,6 +43,8 @@ pub(crate) enum Response {
     },
     #[cfg(windows)]
     Stopped,
+    #[cfg(windows)]
+    Evidence { items: Vec<evidence::AssetEvidence> },
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -83,7 +88,7 @@ pub(crate) async fn local_audio_scan(
             Request::Pick { selection } => {
                 let _ = selection;
             }
-            Request::Page { id, offset } => {
+            Request::Page { id, offset } | Request::Evidence { id, offset } => {
                 let _ = (id, offset);
             }
             Request::Cancel { id } => {

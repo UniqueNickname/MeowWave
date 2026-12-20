@@ -2,7 +2,7 @@ import type { AlbumEdition, AlbumState, RecordingAdminState, RecordingCredit, Re
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { previewAdminRecording, readAdminAlbum, readAdminRecording, saveAdminRecording } from '../../../shared/platform'
 
-export interface RecordingEditorTarget { id?: string; releaseId?: string; artists?: { id: string; name: string }[] }
+export interface RecordingEditorTarget { id?: string; releaseId?: string; initialTitle?: string; initialDuration?: number; artists?: { id: string; name: string }[] }
 type Issue = 'loadFailed' | 'saveFailed' | 'editionFailed' | 'conflict' | 'invalid' | 'forbidden'
 type Explicit = 'unknown' | 'yes' | 'no'
 const decimalSeconds = /^\d{1,5}(?:[.,]\d{1,3})?$/
@@ -65,6 +65,9 @@ export function useRecordingEditor(target: RecordingEditorTarget, saved: (state:
       creditNames.value = state?.credit_names ?? {}
       Object.assign(form, defaultFields(state))
       if (!target.id && target.releaseId) {
+        form.title = target.initialTitle ?? ''
+        if (target.initialDuration) form.duration = String(target.initialDuration)
+
         const album = await readAdminAlbum('release', target.releaseId)
         if (stamp !== generation) return
         if (album.archived) { issue.value = 'forbidden'; return }

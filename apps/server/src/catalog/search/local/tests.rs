@@ -329,3 +329,52 @@ async fn snapshot_artist_search_keeps_the_provider_identity_and_does_not_switch_
         }
     }
 }
+
+#[tokio::test]
+async fn namespaced_mbid_only_resolves_verified_recording_ids_and_redirects() {
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("mbid.sqlite"))
+        .await
+        .unwrap();
+    let mut tx = db.begin().await.unwrap();
+    let source = "11111111-1111-4111-8111-111111111111";
+    let target = "22222222-2222-4222-8222-222222222222";
+    let mbid = "33333333-3333-4333-8333-333333333333";
+    for id in [source, target, mbid] {
+        sqlx::query(
+            "INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision)
+                    VALUES (?,'Tokyo song','tokyo song','original',1,1)",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO catalog_external_ids(provider,entity_kind,external_id,recording_id)
+                VALUES ('musicbrainz','recording',?,?)",
+    )
+    .bind(mbid)
+    .bind(source)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE recordings SET merged_to=? WHERE id=?")
+        .bind(target)
+        .bind(source)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let query = format!("mbid:{mbid}");
+    let exact = Exact::parse(&query);
+    assert!(matches!(exact, Some(Exact::RecordingMbid(_))));
+    let hits = canonical_exact(&mut tx, exact.as_ref(), Some("recording"))
+        .await
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].entity_id, target);
+    let unrelated = canonical_exact(&mut tx, Exact::parse(mbid).as_ref(), Some("recording"))
+        .await
+        .unwrap();
+    assert_eq!(unrelated[0].entity_id, mbid);
+}

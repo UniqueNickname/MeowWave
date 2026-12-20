@@ -1,4 +1,37 @@
 {
+  "localAudioMatch": {
+    "start": "Match tracks",
+    "retry": "Continue or retry matching",
+    "stop": "Stop matching",
+    "searching": "Matching… {count} of {total} files reviewed",
+    "reviewed": "Reviewed {count} of {total} files",
+    "error": "Could not finish matching. The scan is still available.",
+    "candidates": "Candidates: {count}",
+    "proposal": "Preview a new catalog entry",
+    "proposalHint": "Check these details in the catalog editor before saving. This preview creates no records.",
+    "findAlbum": "Find existing albums",
+    "noAlbum": "No albums found in the catalog.",
+    "chooseAlbum": "Choose the edition for the song",
+    "duration": "Duration",
+    "seconds": "s",
+    "state": {
+      "unique": "Confirmed catalog match",
+      "ambiguous": "Check possible matches",
+      "unknown": "No matching recording",
+      "duplicate": "Identical file",
+      "conflict": "Version or identity conflict",
+      "insufficient": "Not enough metadata",
+      "pending": "Needs another attempt"
+    },
+    "evidence": {
+      "digest": "Previously verified file",
+      "mbid": "Verified MusicBrainz ID",
+      "isrc": "Matching ISRC",
+      "catalog": "MeowWave catalog",
+      "snapshot": "Catalog snapshot",
+      "provider": "Metadata provider"
+    }
+  },
   "localAudioScan": {
     "title": "Local audio",
     "description": "Select files or folders to inspect their tags. Nothing is uploaded or added to your library during this scan.",
