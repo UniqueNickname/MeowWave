@@ -413,14 +413,14 @@ async function like(track: DiscoveryTrack) {
             @play="play(index)"
           >
             <template #actions>
-              <UiIconButton v-if="sourcePlayback" compact data-track-row-action="like" :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :busy="likes?.discoveryLookupPending(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || likeDisabled(track.id)" @click="like(track)">
-                <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
-              </UiIconButton>
               <slot
                 name="track-download" :title="track.title"
                 :state="sourcePlayback ? discoveryDownloadState(downloaded(track), pending(track), Boolean(audioBusy || downloadBusy)) : undefined"
                 :download="() => download(track)"
               />
+              <UiIconButton v-if="sourcePlayback" compact data-track-row-action="like" :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :busy="likes?.discoveryLookupPending(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || likeDisabled(track.id)" @click="like(track)">
+                <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
+              </UiIconButton>
             </template>
             <template #menu>
               <TrackMenuButton :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })" />

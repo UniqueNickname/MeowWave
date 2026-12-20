@@ -9,8 +9,17 @@ async function expectOrder(...elements: Locator[]) {
   }
 }
 
-async function expectCenteredDuration(download: Locator, duration: Locator, menu: Locator) {
-  const left = (await download.boundingBox())!
+async function expectInline(...elements: Locator[]) {
+  const boxes = await Promise.all(elements.map(element => element.boundingBox()))
+  const centers = boxes.map((box) => {
+    expect(box).not.toBeNull()
+    return box!.y + box!.height / 2
+  })
+  expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1)
+}
+
+async function expectCenteredDuration(like: Locator, duration: Locator, menu: Locator) {
+  const left = (await like.boundingBox())!
   const right = (await menu.boundingBox())!
   const center = await duration.evaluate((element) => {
     const range = document.createRange()
@@ -40,7 +49,7 @@ for (const { theme, locale, width, touch } of [
         localStorage.setItem('meowwave.locale', locale)
         const artist = { id: 'artist', name: 'Fixture Artist' }
         const album = { id: albumId, title: 'Fixture Release', type: 'album', release_date: '2024', artists: [artist] }
-        const tracks = [title, 'Pending fixture track', 'Available fixture track', 'Lossless fixture track', 'MP3 fixture track', 'Legacy fixture track'].map((name, index) => ({
+        const tracks = [title, 'Pending fixture track', 'Available fixture track', 'Lossless fixture track', 'MP3 fixture track', 'Legacy fixture track', 'AAC fixture track'].map((name, index) => ({
           id: `00000000-0000-4000-8000-00000000010${index}`,
           title: name, artists: [artist], duration_ms: 182_000, version_kind: 'original', position: index + 1,
           metadata: { album_title: album.title },
@@ -70,9 +79,9 @@ for (const { theme, locale, width, touch } of [
               if (args?.reconcile) return { revision: 'fixture', unavailable_ids: [] }
               return {
                 revision: 'fixture',
-                items: [0, 3, 4, 5].map((index) => {
+                items: [0, 3, 4, 5, 6].map((index) => {
                   const track = tracks[index]!
-                  const format = index === 3 ? 'flac' : 'mp3'
+                  const format = index === 3 ? 'flac' : index === 6 ? 'aac' : 'mp3'
                   return { recording_id: track.id, title: track.title, duration_ms: 182_000, size_bytes: 100,
                     file_details: index === 5 ? null : {
                       delivery: 'direct', origin: null,
@@ -97,7 +106,7 @@ for (const { theme, locale, width, touch } of [
       await page.evaluate((hash) => { location.hash = hash }, `#/album/${albumId}?title=Fixture%20Release`)
       const rows = page.locator('[data-track-row]')
       const list = page.locator('[data-track-list]').filter({ has: page.getByText(title, { exact: true }) })
-      await expect(rows).toHaveCount(6)
+      await expect(rows).toHaveCount(7)
       await expect(list.locator('[data-track-list-album], [data-track-row-album]')).toHaveCount(0)
       const first = rows.first()
       const like = first.getByRole('button', { name: locale === 'ru' ? `Лайк: ${title}` : `Like ${title}`, exact: true })
@@ -106,14 +115,21 @@ for (const { theme, locale, width, touch } of [
       const duration = first.locator('[data-track-row-duration]')
       await expect(like).toHaveAttribute('aria-pressed', 'true')
       await expect(duration).toHaveText('3:02')
-      await expectOrder(like, download, duration, menu)
-      await expectCenteredDuration(download, duration, menu)
+      // Some lists request a smaller custom actions column (e.g. radio).
+      // It must never undercut the space needed by a quality badge and a like button.
+      await list.evaluate(element => (element as HTMLElement).style.setProperty('--track-list-actions', '6rem'))
+      await expectOrder(download, like, duration, menu)
+      await expectCenteredDuration(like, duration, menu)
+      await expectInline(download, like, menu)
       await expect(download).toHaveText('MP3 320')
       await expect(download).toHaveAttribute('title', locale === 'ru'
         ? /Скачано на устройство: MP3, 320 кбит\/с/
         : /Downloaded to this device: MP3, 320 kbps/)
       await expect(rows.nth(3).locator('[data-track-download-quality]')).toHaveText('FLAC')
       await expect(rows.nth(4).locator('[data-track-download-quality]')).toHaveText('MP3 128')
+      const aac = rows.nth(6)
+      await expect(aac.locator('[data-track-download-quality]')).toHaveText('AAC 128')
+      await expectInline(aac.locator('[data-track-download-row]'), aac.locator('[data-track-row-action="like"]'))
       const legacy = rows.nth(5).locator('[data-track-download-row]')
       await expect(legacy.locator('svg.lucide-check')).toBeVisible()
       await expect(legacy.locator('[data-track-download-quality]')).toHaveCount(0)
@@ -141,9 +157,9 @@ for (const { theme, locale, width, touch } of [
         await expect(idleDownload).toHaveCSS('opacity', '1')
       }
 
-      await like.focus()
+      await download.focus()
       await page.keyboard.press('Tab')
-      await expect(download).toBeFocused()
+      await expect(like).toBeFocused()
       await page.keyboard.press('Tab')
       await expect(menu).toBeFocused()
       if (width > 640) await menu.press('Enter')
@@ -163,11 +179,12 @@ for (const { theme, locale, width, touch } of [
 
       await page.evaluate((hash) => { location.hash = hash }, `#/playlist/${listId}`)
       await expect(page.getByRole('heading', { name: 'Fixture Playlist' })).toBeVisible()
-      await expect(rows).toHaveCount(6)
+      await expect(rows).toHaveCount(7)
       await expect(list.locator('[data-track-list-album]')).toHaveText(locale === 'ru' ? 'Альбом' : 'Album')
       await expect(first.locator('[data-track-row-album]')).toHaveText('Fixture Release')
-      await expectOrder(like, download, duration, menu)
-      await expectCenteredDuration(download, duration, menu)
+      await expectOrder(download, like, duration, menu)
+      await expectCenteredDuration(like, duration, menu)
+      await expectInline(download, like, menu)
       await expect(menu).toBeEnabled()
       await expect(download).toHaveText('MP3 320')
       await download.click()

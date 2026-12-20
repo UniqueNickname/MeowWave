@@ -50,16 +50,16 @@ function play(id: string) {
         @open-artist="$emit('open', $event)"
       >
         <template #actions>
+          <slot
+            name="track-download" :track="track"
+            :state="enabled ? { downloaded: downloaded.has(track.id), pending: pending?.has(track.id), disabled: offline && !downloaded.has(track.id) || downloaded.has(track.id) && busy } : undefined"
+          />
           <UiIconButton
             data-track-row-action="like" :label="t('recommendationTrackLike', { title: track.title })"
             :pressed="Boolean(likeState(track)?.active)" :disabled="!likeState(track) || likeState(track)?.conflict" @click="$emit('like', track)"
           >
             <Heart :size="18" aria-hidden="true" :fill="likeState(track)?.active ? 'currentColor' : 'none'" />
           </UiIconButton>
-          <slot
-            name="track-download" :track="track"
-            :state="enabled ? { downloaded: downloaded.has(track.id), pending: pending?.has(track.id), disabled: offline && !downloaded.has(track.id) || downloaded.has(track.id) && busy } : undefined"
-          />
         </template>
         <template #menu>
           <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })" />

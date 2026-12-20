@@ -258,6 +258,14 @@ button.position:disabled {
   min-inline-size: 0;
 }
 
+.row:has(:global([data-track-download-row])) {
+  --track-list-actions-min: var(--track-list-download-actions-min);
+}
+
+.actions:has(:global([data-track-download-row])) {
+  flex-wrap: nowrap;
+}
+
 .menu {
   display: flex;
   justify-content: center;
@@ -291,7 +299,7 @@ button.position:disabled {
   }
 
   .duration, .menu {
-    align-self: end;
+    align-self: center;
   }
 
   .duration {
@@ -304,7 +312,6 @@ button.position:disabled {
 @container track-list (width <= 20rem) {
   .row:has(:global([data-track-download-row])) {
     --track-download-row-size: 3.5rem;
-    --track-list-menu-column: var(--track-download-row-size);
   }
 }
 

@@ -35,8 +35,8 @@ const duration = computed(() => {
     :play-label="t('trackPlay', { title })" @play="$emit('play', item)"
   >
     <template #actions>
-      <PlaybackLikeButton :track="track" show-unavailable />
       <slot name="track-download" :track="track" />
+      <PlaybackLikeButton :track="track" show-unavailable />
     </template>
     <template #menu>
       <TrackMenuButton :target="trackMenuTarget(track)" />

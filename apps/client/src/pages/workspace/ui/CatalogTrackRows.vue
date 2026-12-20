@@ -41,6 +41,12 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
       @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)"
     >
       <template #actions>
+        <TrackDownloadButton
+          v-if="sourcePlayback && !deviceSnapshot" :title="item.recording.title" :recording-id="item.recording.id" row compact
+          :downloaded="downloadedIds?.has(item.recording.id)" :downloading="pendingIds?.has(item.recording.id)"
+          :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
+          @download="$emit('download', item.recording)"
+        />
         <UiIconButton
           v-if="likeState(item.recording)" :disabled="likeSaving || likeState(item.recording)?.conflict" compact
           data-track-row-action="like" :label="t('trackLike', { title: item.recording.title })" :pressed="likeState(item.recording)?.active" :class="$style.like"
@@ -48,12 +54,6 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
         >
           <Heart :size="19" aria-hidden="true" />
         </UiIconButton>
-        <TrackDownloadButton
-          v-if="sourcePlayback && !deviceSnapshot" :title="item.recording.title" :recording-id="item.recording.id" row compact
-          :downloaded="downloadedIds?.has(item.recording.id)" :downloading="pendingIds?.has(item.recording.id)"
-          :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
-          @download="$emit('download', item.recording)"
-        />
       </template>
       <template #menu>
         <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording, localOnly: deviceSnapshot }, destination)" />

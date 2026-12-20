@@ -320,6 +320,11 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
               <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
                 <ListPlus :size="18" aria-hidden="true" />
               </UiIconButton>
+              <slot
+                name="track-download"
+                :model="downloadModel(track)"
+                :download="() => download(track)"
+              />
               <PlaybackLikeButton :track="{ kind: 'external', track }">
                 <UiIconButton
                   compact data-track-row-action="like" :label="t('trackLike', { title: track.title })"
@@ -330,11 +335,6 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
                   <Heart :size="18" aria-hidden="true" />
                 </UiIconButton>
               </PlaybackLikeButton>
-              <slot
-                name="track-download"
-                :model="downloadModel(track)"
-                :download="() => download(track)"
-              />
             </template>
             <template #menu>
               <TrackMenuButton :target="trackMenuTarget({ kind: 'external', track })" />

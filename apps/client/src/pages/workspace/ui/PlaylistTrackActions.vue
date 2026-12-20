@@ -23,14 +23,14 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 <template>
   <div v-if="like || sourcePlayback" :class="$style['track-controls']">
-    <UiIconButton v-if="like" compact data-track-row-action="like" :label="t('trackLike', { title })" :pressed="like.active" :disabled="likeSaving || like.conflict" :class="$style.like" @click="$emit('toggleLike', recording)">
-      <Heart :size="18" aria-hidden="true" />
-    </UiIconButton>
     <TrackDownloadButton
       v-if="sourcePlayback" :title="title" :recording-id="recording.id" row compact
       :downloaded="downloaded" :downloading="downloading" :disabled="downloaded && (audioBusy || downloadBusy)"
       @download="$emit('download', recording)"
     />
+    <UiIconButton v-if="like" compact data-track-row-action="like" :label="t('trackLike', { title })" :pressed="like.active" :disabled="likeSaving || like.conflict" :class="$style.like" @click="$emit('toggleLike', recording)">
+      <Heart :size="18" aria-hidden="true" />
+    </UiIconButton>
   </div>
 </template>
 
