@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { LocalAudioDraft } from '../../../shared/platform/local-audio-draft'
+import type { LocalAudioDraft } from '../../../shared/platform'
 import { FolderOpen, Music } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDisclosure, UiPanel } from '../../../shared/ui'

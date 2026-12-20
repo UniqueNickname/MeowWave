@@ -4,7 +4,7 @@ import type { CatalogDestination, CatalogView } from '../../../shared/platform'
 import type { AlbumEditorTarget } from './useAlbumEditor'
 import type { RecordingEditorTarget } from './useRecordingEditor'
 import { computed, inject, provide, shallowRef, watch } from 'vue'
-import { draftTitle } from '../../../shared/platform/local-audio-draft'
+import { draftTitle } from '../../../shared/platform'
 import { catalogLocation } from './workspaceRouter'
 
 type Entry =

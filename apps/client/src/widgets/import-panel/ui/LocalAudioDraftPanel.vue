@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogEntry, ScanRow } from '../../../shared/platform'
-import type { LocalAudioDraft } from '../../../shared/platform/local-audio-draft'
+import type { CatalogEntry, LocalAudioDraft, ScanRow  } from '../../../shared/platform'
 import { computed, onScopeDispose, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { readCatalogPage } from '../../../shared/platform'
-import { draftTitle } from '../../../shared/platform/local-audio-draft'
+import { draftTitle, readCatalogPage  } from '../../../shared/platform'
 import { UiButton, UiDisclosure, UiField } from '../../../shared/ui'
 
 const props = defineProps<{ row: ScanRow }>()

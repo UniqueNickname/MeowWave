@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { WorkspaceSection } from '../pages/workspace'
 import type { AppLocale, Messages } from '../shared/i18n'
-import type { LocalAudioDraft } from '../shared/platform/local-audio-draft'
+import type { LocalAudioDraft } from '../shared/platform'
 import type { Theme } from '../shared/theme'
 import { ArrowLeft, Settings } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchSyncEffect } from 'vue'

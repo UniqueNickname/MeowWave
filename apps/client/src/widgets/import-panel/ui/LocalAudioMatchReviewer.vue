@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { ScanRow } from '../../../shared/platform'
-import type { LocalAudioDraft } from '../../../shared/platform/local-audio-draft'
+import type { LocalAudioDraft, ScanRow  } from '../../../shared/platform'
 import type { AudioMatch } from '../model/localAudioMatching'
 import { useI18n } from 'vue-i18n'
 import { UiDisclosure } from '../../../shared/ui'

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ImportErrorCode } from '../../../features/import-collection'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { LocalAudioDraft } from '../../../shared/platform/local-audio-draft'
+import type { LocalAudioDraft } from '../../../shared/platform'
 import { FileText, Music } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

@@ -27,6 +27,7 @@ export { importMetadataPlan, type ImportMetadataSource, queryImportMetadata } fr
 export { cancelYandexLogin, confirmImport, connectYandex, disconnectYandex, type ImportConfirmResult, type ImportItemInput, type ImportPreviewResult, type ImportSource, openYandexDevicePage, pollYandexLogin, previewImport, readYandexCollections, readYandexPlaylist, readYandexSaved, readYandexTracks, startYandexLogin, type YandexCode, type YandexCollection, type YandexSavedItem, type YandexSnapshot, type YandexStatus, yandexStatus, type YandexTrack } from './imports'
 export { invoke } from './invoke'
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'
+export { draftTitle, type LocalAudioDraft } from './local-audio-draft'
 export * from './local-audio-scan'
 export { checkMusicSource, type ExternalPublication, type ExternalTrack, lookupMusicSources, type MusicProvider, type MusicSearchProvider, openCatalogSource, openExternalAudio, publishExternalRecording, requestExternalAction, searchMusic } from './music'
 export { nativePlaybackSources, type PlaybackSources } from "./playbackSources"
