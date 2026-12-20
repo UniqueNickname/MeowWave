@@ -14,6 +14,7 @@ import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaGridSkeleton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
+import { discoveryDownloadState, findDiscoveryDownload } from '../model/discoveryDownloadRows'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
 import { discographyEvidenceAlbums, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
@@ -62,7 +63,7 @@ defineSlots<{
   }) => unknown
   'track-download': (props: {
     title: string
-    state?: { downloaded: boolean; pending?: boolean; disabled?: boolean }
+    state?: ReturnType<typeof discoveryDownloadState>
     download: () => void
   }) => unknown
 }>()
@@ -202,10 +203,7 @@ props.prioritizeDownloads?.((registry) => {
 })
 
 function downloaded(track: DiscoveryTrack) {
-  const recordingId = knownRecording(track.id)?.id
-  return props.downloadItems?.find(item => item.discovery_track_id === track.id || item.identity_keys?.includes(`discovery:${track.id}`)
-    || (recordingId !== undefined && item.recording_id === recordingId)
-    || props.localTracks.some(local => local.id === item.recording_id && matchesLocalRecording(track, local)))
+  return findDiscoveryDownload(track, props.downloadItems, knownRecording(track.id)?.id, props.localTracks)
 }
 
 function pending(track: DiscoveryTrack) {
@@ -420,7 +418,7 @@ async function like(track: DiscoveryTrack) {
               </UiIconButton>
               <slot
                 name="track-download" :title="track.title"
-                :state="sourcePlayback ? { downloaded: Boolean(downloaded(track)), pending: pending(track), disabled: Boolean(downloaded(track)) && (audioBusy || downloadBusy) } : undefined"
+                :state="sourcePlayback ? discoveryDownloadState(downloaded(track), pending(track), Boolean(audioBusy || downloadBusy)) : undefined"
                 :download="() => download(track)"
               />
             </template>

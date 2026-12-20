@@ -61,7 +61,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
                     <Heart :size="18" aria-hidden="true" :fill="likeState(item.track.recording)?.active ? 'currentColor' : 'none'" />
                   </UiIconButton>
                   <TrackDownloadButton
-                    v-if="localAudio" compact :title="item.track.recording.title" :downloaded="downloadedIds?.has(item.track.recording.id)"
+                    v-if="localAudio" row compact :title="item.track.recording.title" :recording-id="item.track.recording.id" :downloaded="downloadedIds?.has(item.track.recording.id)"
                     :downloading="pendingIds?.has(item.track.recording.id)" :disabled="downloadedIds?.has(item.track.recording.id) && (audioBusy || downloadBusy)"
                     @download="$emit('download', item.track.recording)"
                   />
@@ -98,7 +98,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
                   <Heart :size="18" aria-hidden="true" :fill="likeState(item.recording)?.active ? 'currentColor' : 'none'" />
                 </UiIconButton>
                 <TrackDownloadButton
-                  v-if="localAudio" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
+                  v-if="localAudio" row compact :title="item.recording.title" :recording-id="item.recording.id" :downloaded="downloadedIds?.has(item.recording.id)"
                   :downloading="pendingIds?.has(item.recording.id)" :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
                   @download="$emit('download', item.recording)"
                 />
@@ -132,7 +132,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
                 <Heart :size="18" aria-hidden="true" :fill="likeState(item.track.recording)?.active ? 'currentColor' : 'none'" />
               </UiIconButton>
               <TrackDownloadButton
-                v-if="localAudio" compact :title="item.track.recording.title" :downloaded="downloadedIds?.has(item.track.recording.id)"
+                v-if="localAudio" row compact :title="item.track.recording.title" :recording-id="item.track.recording.id" :downloaded="downloadedIds?.has(item.track.recording.id)"
                 :downloading="pendingIds?.has(item.track.recording.id)" :disabled="downloadedIds?.has(item.track.recording.id) && (audioBusy || downloadBusy)"
                 @download="$emit('download', item.track.recording)"
               />

@@ -301,6 +301,13 @@ button.position:disabled {
   }
 }
 
+@container track-list (width <= 20rem) {
+  .row:has(:global([data-track-download-row])) {
+    --track-download-row-size: 3.5rem;
+    --track-list-menu-column: var(--track-download-row-size);
+  }
+}
+
 .row.compact {
   gap: var(--space-xs);
 

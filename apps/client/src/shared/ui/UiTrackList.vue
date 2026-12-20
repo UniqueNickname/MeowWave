@@ -39,6 +39,11 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   @include layout.menu-size;
 }
 
+/* Match the widened download slot so duration stays centered between controls. */
+.list:has(:global([data-track-download-row])) {
+  --track-list-menu-column: var(--track-download-row-size);
+}
+
 .header {
   display: grid;
   align-items: center;

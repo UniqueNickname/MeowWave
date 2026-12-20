@@ -231,6 +231,7 @@
   "trackArtistUnavailable": "Информация об исполнителе недоступна.",
   "trackDownload": "Скачать «{title}»",
   "trackDownloaded": "«{title}» скачана",
+  "trackDownloadedQuality": "Скачано на устройство: {quality}",
   "trackDownloading": "Скачивание «{title}»",
   "trackRemoveDownload": "Удалить скачанный файл «{title}»",
   "downloadRemoveTitle": "Удалить песню с устройства?",

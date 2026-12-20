@@ -24,6 +24,7 @@ const track: DownloadItem = {
   title: 'Present song', recording_id: 'present', artist: 'Band', album: 'Album',
   size_bytes: 1024, duration_ms: 90_000, artwork_key: 'cover',
   discovery_artist_id: 'artist', discovery_album_id: 'album',
+  file_details: { delivery: 'local_import', origin: null, audio: { container: 'mp3', codec: 'mp3', bitrate: 128_000, sample_rate: 44_100 } },
 }
 const later = <T>() => {
   let resolve!: (value: T) => void
@@ -73,11 +74,13 @@ describe('profile download inventory', () => {
       expect(inventory.listComplete.value).toBe(true)
       expect(inventory.checked.value).toBe(false)
       expect(inventory.downloadedIds.value.size).toBe(0)
+      expect(inventory.downloadsById.value.has(track.recording_id)).toBe(false)
       expect(native.inventory).toHaveBeenLastCalledWith('a', true)
 
       presence.resolve({ revision: 'a', unavailable_ids: [] })
       await vi.advanceTimersByTimeAsync(0)
       expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(true)
+      expect(inventory.downloadsById.value.get(track.recording_id)?.file_details?.audio?.bitrate).toBe(128_000)
     } finally {
       scope.stop()
     }
@@ -103,6 +106,7 @@ describe('profile download inventory', () => {
       expect(native.inventory.mock.calls.filter(([, check]) => check)).toHaveLength(2)
       expect(inventory.items.value).toBe(rows)
       expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(false)
+      expect(inventory.downloadsById.value.has(track.recording_id)).toBe(false)
       expect(inventory.unavailable.value?.has(track.recording_id)).toBe(true)
     } finally {
       scope.stop()

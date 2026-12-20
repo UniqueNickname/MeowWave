@@ -27,7 +27,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
       <Heart :size="18" aria-hidden="true" />
     </UiIconButton>
     <TrackDownloadButton
-      v-if="sourcePlayback" :title="title" compact
+      v-if="sourcePlayback" :title="title" :recording-id="recording.id" row compact
       :downloaded="downloaded" :downloading="downloading" :disabled="downloaded && (audioBusy || downloadBusy)"
       @download="$emit('download', recording)"
     />

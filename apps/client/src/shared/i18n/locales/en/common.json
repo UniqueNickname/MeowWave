@@ -231,6 +231,7 @@
   "trackArtistUnavailable": "Artist information is unavailable.",
   "trackDownload": "Download {title}",
   "trackDownloaded": "{title} downloaded",
+  "trackDownloadedQuality": "Downloaded to this device: {quality}",
   "trackDownloading": "Downloading {title}",
   "trackRemoveDownload": "Remove downloaded file for {title}",
   "downloadRemoveTitle": "Remove song from this device?",
