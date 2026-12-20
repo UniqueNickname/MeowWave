@@ -5,6 +5,7 @@ import { useDownloadInventory } from '../src/features/manage-downloads'
 
 const native = vi.hoisted(() => ({
   inventory: vi.fn(),
+  priority: vi.fn(),
   status: vi.fn(),
   queue: vi.fn(),
   discover: vi.fn(),
@@ -12,6 +13,7 @@ const native = vi.hoisted(() => ({
 vi.mock('../src/shared/platform/downloads', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/shared/platform/downloads')>(),
   readDownloadInventorySnapshot: native.inventory,
+  readPriorityDownloadedTracks: native.priority,
   readDownloadQueue: native.queue,
 }))
 vi.mock('../src/shared/platform', async (importOriginal) => ({
@@ -24,6 +26,7 @@ const track: DownloadItem = {
   title: 'Present song', recording_id: 'present', artist: 'Band', album: 'Album',
   size_bytes: 1024, duration_ms: 90_000, artwork_key: 'cover',
   discovery_artist_id: 'artist', discovery_album_id: 'album',
+  file_details: { delivery: 'local_import', origin: null, audio: { container: 'mp3', codec: 'mp3', bitrate: 128_000, sample_rate: 44_100 } },
 }
 const later = <T>() => {
   let resolve!: (value: T) => void
@@ -34,6 +37,7 @@ const later = <T>() => {
 function setup() {
   vi.useFakeTimers()
   native.inventory.mockReset()
+  native.priority.mockReset().mockResolvedValue({ items: [] })
   native.status.mockReset().mockResolvedValue(null)
   native.queue.mockReset().mockResolvedValue([{
     operation_id: 'queued', recording_id: 'pending', title: 'Pending file', phase: 'queued',
@@ -73,15 +77,38 @@ describe('profile download inventory', () => {
       expect(inventory.listComplete.value).toBe(true)
       expect(inventory.checked.value).toBe(false)
       expect(inventory.downloadedIds.value.size).toBe(0)
+      expect(inventory.downloadsById.value.has(track.recording_id)).toBe(false)
       expect(native.inventory).toHaveBeenLastCalledWith('a', true)
 
       presence.resolve({ revision: 'a', unavailable_ids: [] })
       await vi.advanceTimersByTimeAsync(0)
       expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(true)
+      expect(inventory.downloadsById.value.get(track.recording_id)?.file_details?.audio?.bitrate).toBe(128_000)
     } finally {
       scope.stop()
     }
   })
+
+  it.each([['same asset', 'verified', 128_000], ['different asset', 'other', undefined]])(
+    'uses current measured quality only for the %s',
+    async (_case, asset_id, bitrate) => {
+      const { inventory, scope } = setup()
+      const measured = { ...track, asset_id: 'verified' }
+      native.inventory.mockImplementation(async (_known, reconcile) => reconcile
+        ? { revision: 'a', unavailable_ids: [] }
+        : { revision: 'a', items: [measured] })
+      native.priority.mockResolvedValue({ items: [{ ...track, asset_id, file_details: undefined }] })
+      try {
+        inventory.start()
+        scope.run(() => inventory.priority(() => [track.recording_id]))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(inventory.downloadsById.value.get(track.recording_id)?.asset_id).toBe(asset_id)
+        expect(inventory.downloadsById.value.get(track.recording_id)?.file_details?.audio?.bitrate).toBe(bitrate)
+      } finally {
+        scope.stop()
+      }
+    },
+  )
 
   it('uses only cheap revision probes while stable, then catches a removed file without retransmitting metadata', async () => {
     const { inventory, scope } = setup()
@@ -103,6 +130,7 @@ describe('profile download inventory', () => {
       expect(native.inventory.mock.calls.filter(([, check]) => check)).toHaveLength(2)
       expect(inventory.items.value).toBe(rows)
       expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(false)
+      expect(inventory.downloadsById.value.has(track.recording_id)).toBe(false)
       expect(inventory.unavailable.value?.has(track.recording_id)).toBe(true)
     } finally {
       scope.stop()

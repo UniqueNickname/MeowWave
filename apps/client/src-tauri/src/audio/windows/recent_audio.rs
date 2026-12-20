@@ -101,7 +101,11 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("audio.mp3");
         std::fs::write(&path, b"fixture").unwrap();
-        let audio = Arc::new(PreparedAudio { path, directory });
+        let audio = Arc::new(PreparedAudio {
+            path,
+            directory,
+            expected_duration_ms: None,
+        });
         let mut recent = RecentAudio::default();
         recent.put(&scope, source.clone(), audio.clone());
         assert!(Arc::ptr_eq(&recent.get(&scope, &source).unwrap(), &audio));
@@ -124,7 +128,15 @@ mod tests {
                 provider: MusicProvider::HitmosFm,
                 external_key: index.to_string(),
             };
-            recent.put(&scope, source, Arc::new(PreparedAudio { path, directory }));
+            recent.put(
+                &scope,
+                source,
+                Arc::new(PreparedAudio {
+                    path,
+                    directory,
+                    expected_duration_ms: None,
+                }),
+            );
         }
         assert_eq!(recent.entries.len(), MAX_TRACKS);
         assert_eq!(recent.entries.front().unwrap().source.external_key, "2");

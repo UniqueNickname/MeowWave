@@ -14,6 +14,7 @@ use super::{
     Session,
 };
 
+pub(crate) mod artist_admin;
 pub(crate) mod artwork;
 pub(crate) mod device_snapshot;
 pub(crate) mod discovery_albums;

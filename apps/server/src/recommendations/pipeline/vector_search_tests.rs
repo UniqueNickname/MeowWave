@@ -277,3 +277,34 @@ async fn benchmark_exact_sqlite_scan_1k_10k_100k() {
         println!("rows={count} dim={DIMS} p50_ms={:.2} p95_ms={:.2} recall@{TOP_K}=1.0 scan_blob_bytes={}", ms[ms.len()/2], ms[ms.len()-1], count * DIMS as i64 * 4);
     }
 }
+
+#[tokio::test]
+async fn per_direction_scan_preserves_a_small_cluster_with_a_separate_budget() {
+    let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    corpus(&mut db, 2_611, 4).await;
+    let p = profile(4);
+    let groups = scan(
+        &mut db,
+        &p,
+        &HashSet::new(),
+        Some("listener"),
+        budget(),
+        true,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0][0], "track002611");
+    assert_eq!(groups[1][0], "track000013");
+    let combined = exact(&mut db, &p, &HashSet::new(), None, budget())
+        .await
+        .unwrap();
+    let Nearest::Complete(combined) = combined else {
+        panic!("fixture search must finish")
+    };
+    assert!(
+        !combined.contains(&groups[0][1]),
+        "shared baseline starves the smaller direction"
+    );
+}

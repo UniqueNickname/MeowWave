@@ -12,10 +12,20 @@ use uuid::Uuid;
 
 pub mod aliases;
 mod backoff;
+pub(crate) mod bandcamp;
+pub(crate) mod candidate;
+pub(crate) mod khinsider;
+pub(crate) mod monochrome;
+pub(crate) mod netease;
+mod query;
+use query::{discovery_query, phrase, recording_query};
 pub mod deezer;
 mod dto;
+pub(crate) mod identity;
 pub(crate) mod release_discovery;
 pub mod resolver;
+mod single_flight;
+pub(crate) mod source;
 pub use dto::{
     Alias, Artist, ArtistCredit, Medium, Recording, RecordingPage, Release, ReleaseGroup,
     ReleaseSummary, ReleaseTrack,
@@ -115,6 +125,10 @@ impl MusicBrainz {
 
     pub(crate) fn ready_for_background(&self) -> bool {
         self.gate.try_lock().is_ok_and(|gate| !gate.blocked())
+    }
+
+    pub(crate) async fn available_for_background(&self) -> bool {
+        self.ready_for_background() && source::MUSICBRAINZ.permitted(&self.database).await
     }
 
     pub async fn search_recordings(
@@ -259,6 +273,12 @@ impl MusicBrainz {
                 .ok_or(MetadataError::RateLimited);
         }
         sleep_until(gate.next).await;
+        if !source::MUSICBRAINZ.permitted(&self.database).await {
+            return self
+                .cached(&key, true)
+                .await?
+                .ok_or(MetadataError::Unavailable);
+        }
         gate.next = Instant::now() + Duration::from_secs(1);
         let response = self
             .http
@@ -442,57 +462,6 @@ async fn read_json<T: DeserializeOwned>(
         bytes.extend_from_slice(&chunk);
     }
     serde_json::from_slice(&bytes).map_err(|_| MetadataError::InvalidResponse)
-}
-
-fn phrase(value: &str) -> Result<String, MetadataError> {
-    if value.trim().is_empty() || value.chars().count() > 200 || value.chars().any(char::is_control)
-    {
-        return Err(MetadataError::Invalid);
-    }
-    Ok(format!(
-        "\"{}\"",
-        value.trim().replace('\\', "\\\\").replace('"', "\\\"")
-    ))
-}
-fn discovery_query(
-    query: &str,
-    scope: DiscoveryScope,
-    offset: u16,
-) -> Result<String, MetadataError> {
-    if offset > 500 || !offset.is_multiple_of(25) {
-        return Err(MetadataError::Invalid);
-    }
-    let words = query
-        .split_whitespace()
-        .map(phrase)
-        .collect::<Result<Vec<_>, _>>()?;
-    let query = phrase(query)?;
-    let combined = words
-        .iter()
-        .map(|word| format!("(recording:{word} OR artist:{word} OR release:{word})"))
-        .collect::<Vec<_>>()
-        .join(" AND ");
-    Ok(match scope {
-        DiscoveryScope::All => combined,
-        DiscoveryScope::Recording => format!("recording:{query}"),
-        DiscoveryScope::Artist => format!("artist:{query}"),
-        DiscoveryScope::Release => format!("release:{query}"),
-    })
-}
-
-fn recording_query(
-    title: &str,
-    artist: Option<&str>,
-    offset: u16,
-) -> Result<String, MetadataError> {
-    if offset > 500 || !offset.is_multiple_of(25) {
-        return Err(MetadataError::Invalid);
-    }
-    let mut query = format!("recording:{}", phrase(title)?);
-    if let Some(artist) = artist {
-        query.push_str(&format!(" AND artist:{}", phrase(artist)?));
-    }
-    Ok(query)
 }
 
 #[cfg(test)]

@@ -314,7 +314,7 @@ async fn availability_reports_are_private_device_scoped_and_retry_safe() {
 }
 
 #[tokio::test]
-async fn successful_download_records_exact_source_and_requeues_failed_storage_intent() {
+async fn download_observation_records_exact_source_without_authorizing_storage() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let (_, login) = login(
@@ -364,19 +364,15 @@ async fn successful_download_records_exact_source_and_requeues_failed_storage_in
     .await
     .unwrap();
     assert_eq!(artist, "Example artist");
-    sqlx::query("UPDATE storage_jobs SET status='failed', error_code='SOURCE_UNAVAILABLE'")
-        .execute(&database)
-        .await
-        .unwrap();
     let (_, duplicate) = sync_push(&router, token, &report(3, "abcdefghijk")).await;
     assert_eq!(duplicate["receipts"][0]["status"], "duplicate");
-    let active: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM storage_jobs WHERE status='queued' AND priority=10",
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM storage_jobs), (SELECT count(*) FROM storage_authorized_audio)",
     )
     .fetch_one(&database)
     .await
     .unwrap();
-    assert_eq!(active, 1);
+    assert_eq!(counts, (0, 0));
     let canonical: Option<i64> =
         sqlx::query_scalar("SELECT duration_ms FROM recordings WHERE id=?")
             .bind(track.to_string())
@@ -385,3 +381,6 @@ async fn successful_download_records_exact_source_and_requeues_failed_storage_in
             .unwrap();
     assert_eq!(canonical, None);
 }
+
+#[path = "availability/storage_audio.rs"]
+mod storage_audio;

@@ -1,4 +1,4 @@
-import type { ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
+import type { ExternalTrack, MusicSearchProvider, SourceAction } from '../../../shared/platform'
 import type { MusicTraceTrack } from '../../../shared/platform/music'
 import { checkMusicSource, searchMusic } from '../../../shared/platform'
 
@@ -12,8 +12,8 @@ export function queueSearch(provider: MusicSearchProvider, query: string, isCurr
   return result
 }
 
-export function queueSourceCheck(track: ExternalTrack, isCurrent: () => boolean, traceTrack?: MusicTraceTrack) {
-  const result = tail.then(() => isCurrent() ? checkMusicSource(track, false, traceTrack) : undefined)
+export function queueSourceCheck(track: ExternalTrack, isCurrent: () => boolean, traceTrack?: MusicTraceTrack, operation?: SourceAction) {
+  const result = tail.then(() => isCurrent() ? checkMusicSource(track, false, traceTrack, operation) : undefined)
   tail = result.then(() => {}, () => {})
   return result
 }

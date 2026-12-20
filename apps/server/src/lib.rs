@@ -28,6 +28,7 @@ mod rate_limit;
 mod recommendations;
 pub mod restore;
 mod scheduler;
+mod source_policy;
 mod storage_coordination;
 mod sync;
 mod vector_math;
