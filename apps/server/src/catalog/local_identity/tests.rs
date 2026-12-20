@@ -230,8 +230,8 @@ async fn isrc_is_review_only_for_same_title_artist_and_different_versions() {
         .await
         .unwrap();
     }
-    sqlx::raw_sql("INSERT INTO release_groups VALUES ('g','Other edition','other edition','album',NULL,'unknown',0);
-            INSERT INTO releases VALUES ('r','g','Other edition',NULL,'unknown',NULL,NULL,1)")
+    sqlx::raw_sql("INSERT INTO release_groups(id,title,sort_key,type,first_date,date_precision,created_at) VALUES ('g','Other edition','other edition','album',NULL,'unknown',0);
+            INSERT INTO releases(id,group_id,title,release_date,date_precision,territory,cover_ref,revision) VALUES ('r','g','Other edition',NULL,'unknown',NULL,NULL,1)")
         .execute(&db).await.unwrap();
     sqlx::query("INSERT INTO release_tracks VALUES ('r',1,1,?)")
         .bind(canonical_id.to_string())

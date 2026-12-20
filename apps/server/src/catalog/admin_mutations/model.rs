@@ -51,6 +51,7 @@ pub(crate) enum Entity {
         title: String,
         release_type: ReleaseType,
         first_date: Option<String>,
+        aliases: Option<Vec<String>>,
     },
     Release {
         group_id: Uuid,
@@ -59,6 +60,7 @@ pub(crate) enum Entity {
         territory: Option<String>,
         credits: Option<Vec<ReleaseCredit>>,
         tracks: Option<Vec<ReleaseTrack>>,
+        details: Option<ReleaseDetails>,
     },
     Recording {
         title: String,
@@ -76,6 +78,7 @@ pub(crate) enum ReleaseType {
     Ep,
     Album,
     Other,
+    Compilation,
 }
 
 impl ReleaseType {
@@ -83,10 +86,25 @@ impl ReleaseType {
         match self {
             Self::Single => "single",
             Self::Ep => "ep",
-            Self::Album => "album",
+            Self::Album | Self::Compilation => "album",
             Self::Other => "other",
         }
     }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReleaseDetails {
+    pub(super) label: Option<String>,
+    pub(super) aliases: Vec<String>,
+}
+
+fn valid_aliases(aliases: &[String]) -> bool {
+    let mut seen = HashSet::new();
+    aliases.len() <= 50
+        && aliases
+            .iter()
+            .all(|a| valid_label(a, 300) && seen.insert(search_key(a)))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -156,7 +174,6 @@ impl Entity {
                 biography,
                 language,
             } => {
-                let mut seen = HashSet::new();
                 valid_label(name, 300)
                     && area(country.as_deref())
                     && display_name.as_ref().is_none_or(|v| valid_label(v, 300))
@@ -166,26 +183,35 @@ impl Entity {
                             && v.chars().all(|c| !c.is_control() || c == '\n' || c == '\r')
                     })
                     && language.as_ref().is_none_or(|v| language_tag(v))
-                    && aliases.len() <= 50
-                    && aliases
-                        .iter()
-                        .all(|a| valid_label(a, 300) && seen.insert(search_key(a)))
+                    && valid_aliases(aliases)
             }
             Self::ReleaseGroup {
-                title, first_date, ..
-            } => valid_label(title, 300) && calendar(first_date.as_deref()).is_ok(),
+                title,
+                first_date,
+                aliases,
+                ..
+            } => {
+                valid_label(title, 300)
+                    && calendar(first_date.as_deref()).is_ok()
+                    && aliases.as_deref().is_none_or(valid_aliases)
+            }
             Self::Release {
                 title,
                 release_date,
                 territory,
                 credits,
                 tracks,
+                details,
                 ..
             } => {
                 let mut positions = HashSet::new();
                 valid_label(title, 300)
                     && calendar(release_date.as_deref()).is_ok()
                     && area(territory.as_deref())
+                    && details.as_ref().is_none_or(|d| {
+                        d.label.as_deref().is_none_or(|v| valid_label(v, 300))
+                            && valid_aliases(&d.aliases)
+                    })
                     && credits.as_ref().is_none_or(|rows| {
                         rows.len() <= 50
                             && rows.iter().all(|r| {
@@ -238,6 +264,12 @@ pub(crate) enum Command {
         id: Uuid,
         expected_revision: String,
         entity: Entity,
+    },
+    SaveAlbum {
+        group: Option<Entity>,
+        current_group: Option<super::album::Expected>,
+        edition: Box<super::album::Edition>,
+        current_edition: Option<super::album::Expected>,
     },
     Deactivate {
         plan_id: Uuid,

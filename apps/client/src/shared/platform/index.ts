@@ -7,6 +7,8 @@ export {
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
 export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogNavigationDestination, type CatalogSearchEntry, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, localCatalogDestination, type LocalCatalogDestination, type LocalCatalogHit, type LocalCatalogView, type MetadataCandidate, readCatalogPage, readCatalogSearchPage, readDiscoveryAlbum, readFollowedArtist, readFollowedArtists, readLocalCatalogEntity, readSavedAlbum, releaseDestination, resolveLocalRecording, type SavedAlbumState, searchMetadata, setDiscoveryAlbum, setFollowedArtist, setSavedAlbum, type SnapshotStatus } from './catalog'
+export type { AlbumCredit, AlbumDraft, AlbumEdition, AlbumGroup, AlbumState, AlbumTrackPlacement } from './catalog-album-admin'
+export { readAdminAlbum, saveAdminAlbum } from './catalog-album-admin'
 export {
   archiveAdminArtist, type ArtistArchivePlan, type ArtistCandidate, type ArtistState, previewArtistArchive,
   previewArtistName, readAdminArtist, readArtistProfile, saveAdminArtist, validateArtistArchive,
@@ -35,5 +37,6 @@ export { type PlatformServices, type PlaybackTransport, requirePlatformService }
 export { type AudioProviderId, type DomainRole, type ObservedSourceDomain, probeMusicProvider, readMusicSources, saveMusicSources, type SourceAction, type SourceChoice, type SourcePolicies, type SourceSettingsRow, type SourceSettingsSnapshot, type SourceSkipReason } from './source-settings'
 export { readSourceStatistics, readStorageSourceStatistics, type SourceInventory, type SourceOperationStats, type SourceOrigin, type SourceStatistics, type StatisticsOperation } from './source-statistics'
 export { cancelStorageBatch, cancelStorageJob, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, forgetStorageNode, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStoragePolicy } from './storage-admin'
+
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 export { type PlaylistRenameConflict, readPlaylistRenameConflicts, resolvePlaylistRename } from './sync'

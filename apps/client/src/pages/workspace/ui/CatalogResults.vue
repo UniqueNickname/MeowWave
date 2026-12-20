@@ -55,7 +55,7 @@ const props = defineProps<{
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: (CatalogDestination | DiscoveryDestination)[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogNavigationDestination]; albumChanged: []; artistChanged: []; editArtwork: []; editArtist: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: (CatalogDestination | DiscoveryDestination)[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogNavigationDestination]; albumChanged: []; artistChanged: []; editArtwork: []; editArtist: []; editAlbum: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const albumDownloads = useAlbumDownloadQueue()
 const matched = ref<CatalogTrack[]>([])
@@ -271,7 +271,7 @@ const filters = [
         :downloading="collectionBusy"
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
-      <CatalogPageActionsMenu v-if="canEditArtwork" :title="view.title" artwork @artwork="$emit('editArtwork')" />
+      <CatalogPageActionsMenu v-if="canEditArtwork" :title="view.title" edit-album artwork @album="$emit('editAlbum')" @artwork="$emit('editArtwork')" />
     </UiCollectionActions>
     <p v-if="likesPending && view.kind !== 'liked'" role="status" :class="$style.feedback">
       {{ t('likesPending') }}

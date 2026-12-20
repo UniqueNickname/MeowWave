@@ -4973,8 +4973,9 @@
       properties:
         kind: {const: release_group}
         title: {type: string, minLength: 1, maxLength: 300}
-        release_type: {type: string, enum: [single, ep, album, other]}
+        release_type: {type: string, enum: [single, ep, album, other, compilation]}
         first_date: {$ref: "#/components/schemas/AdminCatalogDate"}
+        aliases: {type: [array, "null"], maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
     AdminCatalogRelease:
       type: object
       additionalProperties: false
@@ -4989,10 +4990,49 @@
           type: [array, "null"]
           maxItems: 50
           items: {$ref: "#/components/schemas/AdminCatalogReleaseCredit"}
+        details: {$ref: "#/components/schemas/AdminCatalogEditionDetails"}
         tracks:
           type: [array, "null"]
           maxItems: 500
           items: {$ref: "#/components/schemas/AdminCatalogTrackPlacement"}
+    AdminCatalogEditionDetails:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [aliases]
+      properties:
+        label: {type: [string, "null"], minLength: 1, maxLength: 300}
+        aliases: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+    AdminCatalogEditionDraft:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 300}
+        release_date: {$ref: "#/components/schemas/AdminCatalogDate"}
+        territory: {type: [string, "null"], pattern: '^[A-Z]{2}$'}
+        details: {$ref: "#/components/schemas/AdminCatalogEditionDetails"}
+        credits: {type: [array, "null"], maxItems: 50, items: {$ref: "#/components/schemas/AdminCatalogReleaseCredit"}}
+        tracks: {type: [array, "null"], maxItems: 500, items: {$ref: "#/components/schemas/AdminCatalogTrackPlacement"}}
+    AdminCatalogExpected:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [id, revision]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+    AdminCatalogAlbumMutation:
+      type: object
+      additionalProperties: false
+      required: [operation, edition]
+      properties:
+        operation: {const: save_album}
+        group:
+          oneOf:
+            - {$ref: "#/components/schemas/AdminCatalogReleaseGroup"}
+            - {type: "null"}
+        current_group: {$ref: "#/components/schemas/AdminCatalogExpected"}
+        edition: {$ref: "#/components/schemas/AdminCatalogEditionDraft"}
+        current_edition: {$ref: "#/components/schemas/AdminCatalogExpected"}
     AdminCatalogRecording:
       type: object
       additionalProperties: false
@@ -5037,6 +5077,7 @@
           properties:
             operation: {const: deactivate}
             plan_id: {type: string, format: uuid}
+        - {$ref: "#/components/schemas/AdminCatalogAlbumMutation"}
     AdminCatalogState:
       type: object
       required: [id, revision, entity, manually_created, manually_edited, archived, external_ids]
@@ -5048,6 +5089,11 @@
         manually_edited: {type: boolean}
         archived: {type: boolean}
         external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
+        recording_titles:
+          description: "Названия известных записей издания для показа в редакторе, не входят в ревизию."
+          type: object
+          additionalProperties: {type: string}
+          maxProperties: 500
     AdminCatalogArchiveTarget:
       type: object
       additionalProperties: false
