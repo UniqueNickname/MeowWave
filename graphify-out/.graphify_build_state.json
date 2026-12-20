@@ -6,12 +6,12 @@
   "follow_symlinks": false,
   "full_clean": false,
   "gitignore": true,
-  "graph_mtime_ns": 1797731700817981041,
-  "graph_size": 14592731,
+  "graph_mtime_ns": 1797734269820168734,
+  "graph_size": 14543574,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "4c2e3af1ca12dced815972d42dc3cc38",
-  "scan_root": "/tmp/kh146-integrated-graph",
+  "scan_digest": "019fd796c4909b2165fc1d1ebb49ed9a",
+  "scan_root": "/tmp/khcut",
   "viz_node_limit": ""
 }
