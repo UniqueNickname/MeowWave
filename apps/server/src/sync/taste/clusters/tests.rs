@@ -239,3 +239,26 @@ fn split_retains_larger_overlap_and_merge_does_not_duplicate_id() {
     assert_ne!(joined[0].id, joined[1].id);
     assert_ne!(fit(&vectors, &[], "fixture/2")[0].id, first[0].id);
 }
+
+#[test]
+fn rejected_predecessor_does_not_lend_its_id_to_a_different_sound() {
+    let old = fit(
+        &[
+            example("a", [1., 0., 0.], 1.2),
+            example("b", [1., 0., 0.], 0.9),
+        ],
+        &[],
+        "fixture/1",
+    );
+    let new = [
+        example("a", [0., 1., 0.], 1.2),
+        example("c", [0., 1., 0.], 0.9),
+    ];
+    let fresh = fit(&new, &old, "fixture/1");
+    assert_eq!(fresh.len(), 1);
+    assert_ne!(fresh[0].id, old[0].id);
+    assert_eq!(fit(&new, &fresh, "fixture/1")[0].id, fresh[0].id);
+}
+
+#[path = "collection_tests.rs"]
+mod collection_tests;

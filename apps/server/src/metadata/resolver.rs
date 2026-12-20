@@ -26,6 +26,11 @@ const MARKERS: &[&str] = &[
     "remix",
     "cover",
     "instrumental",
+    "off vocal",
+    "karaoke",
+    "radio edit",
+    "alternate",
+    "alternate take",
     "nightcore",
     "sped up",
     "slowed",
@@ -35,15 +40,20 @@ const MARKERS: &[&str] = &[
 ];
 
 fn markers(title: &str, version: &str) -> Vec<&'static str> {
-    let text = search_key(&format!("{title} {version}"));
+    let text = search_key(&format!("{title} {version}")).replace("offvocal", "off vocal");
     let words = format!(
         " {} ",
         text.replace(|c: char| !c.is_alphanumeric() && !c.is_whitespace(), " ")
     );
+    let tokens = words.split_whitespace().collect::<Vec<_>>();
     MARKERS
         .iter()
         .copied()
-        .filter(|marker| words.contains(&format!(" {marker} ")))
+        .filter(|marker| {
+            tokens
+                .windows(marker.split_whitespace().count())
+                .any(|part| part.iter().copied().eq(marker.split_whitespace()))
+        })
         .collect()
 }
 
@@ -62,6 +72,23 @@ pub(crate) fn title_key(title: &str) -> String {
         }
     }
     key
+}
+
+/// An authoritative refresh may fill gaps, but an explicit version or
+/// duration conflict does not become safe simply because a provider reused an ID.
+pub(crate) fn compatible_refresh(
+    title: &str,
+    version: &str,
+    length: Option<i64>,
+    value: &Recording,
+) -> bool {
+    markers(title, version) == markers(&value.title, &value.disambiguation)
+        && !length
+            .and_then(|ms| u64::try_from(ms).ok())
+            .zip(value.length)
+            .is_some_and(|(a, b)| {
+                a > 0 && b > 0 && a.abs_diff(b) > 3000u64.max(a.max(b).saturating_mul(3) / 100)
+            })
 }
 
 pub(crate) fn score(evidence: &Evidence<'_>, candidate: &Recording) -> Option<f64> {
@@ -185,6 +212,45 @@ mod tests {
         assert!(matches!(
             resolve(&evidence, &[studio]),
             Match::Verified { .. }
+        ));
+    }
+}
+
+#[cfg(test)]
+mod refresh_tests {
+    use super::*;
+
+    #[test]
+    fn exact_provider_id_does_not_make_off_vocal_live_or_duration_conflicts_eligible() {
+        let record = |title: &str, ms: u64| {
+            serde_json::from_value(serde_json::json!({
+                "id":Uuid::nil(),"title":title,"length":ms,
+            }))
+            .unwrap()
+        };
+        assert!(!compatible_refresh(
+            "曲",
+            "master",
+            Some(180_000),
+            &record("曲 (Off-Vocal)", 180_000)
+        ));
+        assert!(!compatible_refresh(
+            "曲",
+            "master",
+            Some(180_000),
+            &record("曲 (Live)", 180_000)
+        ));
+        assert!(!compatible_refresh(
+            "曲",
+            "master",
+            Some(180_000),
+            &record("曲", 190_000)
+        ));
+        assert!(compatible_refresh(
+            "曲 (Off Vocal)",
+            "off_vocal",
+            Some(180_000),
+            &record("曲 (Off-Vocal)", 181_000)
         ));
     }
 }

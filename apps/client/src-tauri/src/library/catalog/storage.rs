@@ -150,7 +150,11 @@ async fn transfer(
     }
     file.flush().ok()?;
     drop(file);
-    Some(PreparedAudio { path, directory })
+    Some(PreparedAudio {
+        path,
+        directory,
+        expected_duration_ms: None,
+    })
 }
 
 // Check the read capability only; do not request the object or persist the ticket.

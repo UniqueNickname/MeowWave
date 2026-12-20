@@ -16,11 +16,11 @@ export function orderedProviders(rows: SourceSettingsRow[], policy: SourcePolici
     .sort((a, b) => (choice(policy, a, action).priority ?? 256) - (choice(policy, b, action).priority ?? 256))
 }
 
-export function moveSource(rows: SourceSettingsRow[], policy: SourcePolicies, action: SourceAction, provider: MusicProvider, offset: -1 | 1): SourcePolicies {
+export function moveSource(rows: SourceSettingsRow[], policy: SourcePolicies, action: SourceAction, provider: MusicProvider, offset: number): SourcePolicies {
   const order = orderedProviders(rows, policy, action)
   const index = order.indexOf(provider)
   const destination = index + offset
-  if (index < 0 || destination < 0 || destination >= order.length) return policy
+  if (index < 0 || !Number.isInteger(offset) || offset === 0 || destination < 0 || destination >= order.length) return policy
   order.splice(index, 1)
   order.splice(destination, 0, provider)
   return {

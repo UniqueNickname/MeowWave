@@ -17,7 +17,10 @@ use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use super::{resolve_track, Catalog, Track};
-use crate::auth::{local_peer, require_active, AuthFailure};
+use crate::{
+    auth::{local_peer, require_active, AuthFailure},
+    metadata::identity::{Entity, ExternalKey},
+};
 
 mod canonical;
 pub use canonical::verified_recommendation_links;
@@ -99,18 +102,15 @@ struct ResponseBody {
 enum Seed {
     Unavailable,
     Missing,
-    Found {
-        row: snapshot::Row,
-        unique_isrc: bool,
-    },
+    Found(snapshot::Row),
 }
 
 pub(super) fn valid_external_id(id: &str) -> bool {
-    id.len() == 22 && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    ExternalKey::spotify(Entity::Recording, id).is_some()
 }
 
 impl Runtime {
-    pub(super) async fn open_snapshot_for_search(&self) -> Option<snapshot::Snapshot> {
+    pub(super) async fn open_snapshot(&self) -> Option<snapshot::Snapshot> {
         snapshot::Snapshot::open(self.snapshot_root.as_deref()?).await
     }
 
@@ -176,6 +176,25 @@ pub(super) fn routes() -> axum::Router<Arc<Catalog>> {
     )
 }
 
+// Read the canonical database first. Exact canonical hits, including
+// ambiguous links, have no reason to open the external snapshot at all.
+async fn snapshot_misses(
+    db: &mut SqliteConnection,
+    refs: &[RecordingRef],
+) -> Result<Vec<bool>, AuthFailure> {
+    let mut result = Vec::with_capacity(refs.len());
+    for reference in refs {
+        let miss = match reference {
+            RecordingRef::Catalog { external_id, .. } => {
+                !canonical::has_exact(db, external_id).await?
+            }
+            RecordingRef::Canonical { .. } => false,
+        };
+        result.push(miss);
+    }
+    Ok(result)
+}
+
 async fn resolve_batch(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     State(catalog): State<Arc<Catalog>>,
@@ -198,34 +217,30 @@ async fn resolve_batch(
         .map_err(|_| AuthFailure::Unavailable)?
         .consume(account.user_id, 60, Duration::from_secs(60))
         .map_err(AuthFailure::RateLimited)?;
-    let _permit = catalog
-        .local_identity
-        .snapshot_readers
-        .try_acquire()
-        .map_err(|_| AuthFailure::Unavailable)?;
-    let mut snapshot = match &catalog.local_identity.snapshot_root {
-        Some(root)
-            if request
-                .refs
-                .iter()
-                .any(|r| matches!(r, RecordingRef::Catalog { .. })) =>
-        {
-            snapshot::Snapshot::open(root).await
-        }
-        _ => None,
+    let misses = {
+        let mut connection = catalog.database.acquire().await?;
+        snapshot_misses(&mut connection, &request.refs).await?
     };
+    let mut snapshot = None;
+    let permit =
+        if misses.iter().any(|miss| *miss) && catalog.local_identity.has_snapshot_configuration() {
+            // Catalog-only contention must not block an already-known UUID.
+            match catalog.local_identity.search_permit() {
+                Ok(permit) => {
+                    snapshot = catalog.local_identity.open_snapshot().await;
+                    Some(permit)
+                }
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
     let mut seeds = Vec::with_capacity(request.refs.len());
-    for reference in &request.refs {
-        seeds.push(match (reference, snapshot.as_mut()) {
+    for (reference, miss) in request.refs.iter().zip(misses) {
+        seeds.push(match (reference, snapshot.as_mut().filter(|_| miss)) {
             (RecordingRef::Catalog { external_id, .. }, Some(view)) => {
                 match view.track(external_id).await {
-                    Ok(Some(row)) => {
-                        let unique_isrc = match &row.isrc {
-                            Some(isrc) => view.unique_isrc(isrc).await.unwrap_or(false),
-                            None => false,
-                        };
-                        Seed::Found { row, unique_isrc }
-                    }
+                    Ok(Some(row)) => Seed::Found(row),
                     Ok(None) => Seed::Missing,
                     Err(_) => Seed::Unavailable,
                 }
@@ -235,6 +250,7 @@ async fn resolve_batch(
     }
     let snapshot_id = snapshot.as_ref().map(|view| view.id.clone());
     drop(snapshot);
+    drop(permit);
     let mut tx = if materialize {
         catalog.database.begin_with("BEGIN IMMEDIATE").await?
     } else {
@@ -295,21 +311,14 @@ async fn resolve_one(
         canonical::Exact::Unverified => return Ok(ResultItem::Ambiguous),
         canonical::Exact::Missing => {}
     }
-    let (row, unique_isrc) = match seed {
+    let row = match seed {
         Seed::Unavailable => return Ok(ResultItem::SnapshotUnavailable),
         Seed::Missing => return Ok(ResultItem::Missing),
-        Seed::Found { row, unique_isrc } => (row, unique_isrc),
+        Seed::Found(row) => row,
     };
     let snapshot_id = snapshot_id.ok_or(AuthFailure::Unavailable)?;
-    match canonical::match_isrc(db, &row, unique_isrc).await? {
-        canonical::Match::Ambiguous => return Ok(ResultItem::Ambiguous),
-        canonical::Match::Verified(track) => {
-            if materialize {
-                canonical::remember(db, external_id, track.id, &row, snapshot_id, false).await?;
-            }
-            return canonical_result(db, track).await;
-        }
-        canonical::Match::Missing => {}
+    if canonical::has_isrc_conflict(db, &row).await? {
+        return Ok(ResultItem::Ambiguous);
     }
     if materialize {
         let track = canonical::create(db, external_id, &row, snapshot_id).await?;

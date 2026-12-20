@@ -25,17 +25,22 @@ struct OriginDetails {
 impl FileDetails {
     #[cfg(test)]
     pub(super) fn from_stored_json(value: Option<&str>) -> Option<Self> {
-        Self::with_legacy_provider(value, None)
+        Self::with_legacy_provider(value, None, None)
     }
 
     pub(super) fn with_legacy_provider(
         value: Option<&str>,
         legacy: Option<String>,
+        local_quality: Option<&str>,
     ) -> Option<Self> {
         let stored = value.and_then(|value| serde_json::from_str::<AudioProvenance>(value).ok());
         let legacy =
             legacy.filter(|value| matches!(value.as_str(), "youtube" | "soundcloud" | "hitmos_fm"));
-        if stored.is_none() && legacy.is_none() {
+        let audio = local_quality
+            .and_then(|value| serde_json::from_str::<MeasuredAudio>(value).ok())
+            .and_then(MeasuredAudio::validated)
+            .or_else(|| stored.as_ref()?.measured_audio.clone()?.validated());
+        if stored.is_none() && legacy.is_none() && audio.is_none() {
             return None;
         }
         let delivery = stored.as_ref().map(|stored| stored.downloaded_via);
@@ -63,9 +68,7 @@ impl FileDetails {
                 None
             },
             origin,
-            audio: stored
-                .and_then(|stored| stored.measured_audio)
-                .and_then(MeasuredAudio::validated),
+            audio,
         })
     }
 }
@@ -81,13 +84,27 @@ mod tests {
     }
 
     #[test]
+    fn local_measurement_does_not_invent_provenance() {
+        let data = r#"{"container":"mp3","codec":"mp3","bitrate":320000,"sample_rate":44100}"#;
+        let details = FileDetails::with_legacy_provider(None, None, Some(data)).unwrap();
+        let value = serde_json::to_value(details).unwrap();
+        assert_eq!(value["audio"]["bitrate"], 320_000);
+        assert!(value["delivery"].is_null());
+        assert!(value["origin"].is_null());
+    }
+
+    #[test]
     fn legacy_provider_never_creates_a_copyable_link_or_known_delivery() {
-        let details = FileDetails::with_legacy_provider(None, Some("youtube".into())).unwrap();
+        let details =
+            FileDetails::with_legacy_provider(None, Some("youtube".into()), None).unwrap();
         let value = json!(details);
         assert_eq!(value["legacy_provider"], "youtube");
         assert!(value["delivery"].is_null());
         assert!(value["origin"].is_null());
-        assert!(FileDetails::with_legacy_provider(None, Some("unknown-provider".into())).is_none());
+        assert!(
+            FileDetails::with_legacy_provider(None, Some("unknown-provider".into()), None)
+                .is_none()
+        );
     }
 
     #[test]
