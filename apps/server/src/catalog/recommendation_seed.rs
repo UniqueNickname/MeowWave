@@ -12,9 +12,9 @@ pub(super) async fn recover(
     artist: Option<&str>,
     user: &str,
 ) -> Result<(), AuthFailure> {
-    let Some(provider) = catalog.discovery.as_ref() else {
+    if catalog.discovery.is_none() && discovery_id.is_none() {
         return Ok(());
-    };
+    }
     let row: Option<(String, Option<i64>)> = sqlx::query_as(
         "SELECT title,duration_ms FROM recordings r WHERE id=?
          AND NOT EXISTS(SELECT 1 FROM recording_credits c
@@ -50,8 +50,16 @@ pub(super) async fn recover(
             offset: 0,
         }
     };
-    let result =
-        tokio::time::timeout(std::time::Duration::from_secs(3), provider.discover(query)).await;
+    let result = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        // Keep the existing background search budget when no provider ID was supplied.
+        if discovery_id.is_none() {
+            if let Some(provider) = catalog.discovery.as_ref() {
+                return provider.discover(query).await;
+            }
+        }
+        super::metadata_api::discovery::resolve(catalog, query).await
+    })
+    .await;
     if let Ok(Ok(result)) = result {
         let tracks: Vec<_> = result
             .tracks
@@ -70,11 +78,11 @@ pub(super) async fn recover(
             let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
             recommendation_hints::store(&mut tx, seed, track, user).await?;
             tx.commit().await?;
-            eprintln!("Recommendation seed: Deezer metadata recovered for {seed}");
+            eprintln!("Recommendation seed: metadata recovered for {seed}");
             return Ok(());
         }
     }
-    eprintln!("Recommendation seed: Deezer hint could not be verified for {seed}");
+    eprintln!("Recommendation seed: hint could not be verified for {seed}");
     Ok(())
 }
 
@@ -95,7 +103,7 @@ fn unambiguous(mut tracks: Vec<DiscoveryTrack>) -> Option<DiscoveryTrack> {
     let first = tracks.pop()?;
     tracks
         .iter()
-        .all(|track| track.artist.id == first.artist.id)
+        .all(|track| track.id == first.id && track.artist.id == first.artist.id)
         .then_some(first)
 }
 

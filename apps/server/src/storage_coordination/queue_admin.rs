@@ -439,7 +439,9 @@ async fn retry(tx: &mut Transaction<'_, Sqlite>, job: &str) -> Result<Value, Aut
     let changed = sqlx::query(
         "UPDATE storage_jobs AS j SET status = 'queued', attempt = 0,
              error_code = NULL, next_attempt_at = 0, history_hidden = 0
-         WHERE j.id = ? AND (j.status = 'failed'
+         WHERE j.id = ? AND (j.recording_id IS NULL OR EXISTS (
+             SELECT 1 FROM storage_authorized_audio i WHERE i.recording_id=j.recording_id
+         )) AND (j.status = 'failed'
              OR (j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')) AND NOT EXISTS (
              SELECT 1 FROM storage_jobs k WHERE k.id <> j.id
              AND k.kind = j.kind AND k.quality_profile = j.quality_profile

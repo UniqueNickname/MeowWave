@@ -110,3 +110,47 @@ async fn refresh_retains_ids_fills_only_gaps_and_never_overwrites_a_locked_field
         0
     );
 }
+
+#[tokio::test]
+async fn reused_mbid_cannot_attach_a_conflicting_version_or_same_name_artist() {
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("catalog.sqlite"))
+        .await
+        .unwrap();
+    let artist = Uuid::new_v4();
+    let track = Uuid::new_v4();
+    let candidate = |artist: Uuid, title: &str, length: u64| -> Recording {
+        serde_json::from_value(json!({
+            "id":track,"title":title,"length":length,
+            "artist-credit":[{"name":"Becko","artist":{"id":artist,"name":"Becko"}}]
+        }))
+        .unwrap()
+    };
+    let mut tx = db.begin().await.unwrap();
+    let original = recording(&mut tx, &candidate(artist, "Song", 180_000), &[], 1)
+        .await
+        .unwrap();
+    for different in [
+        candidate(Uuid::new_v4(), "Song", 180_000),
+        candidate(artist, "Song (Off Vocal)", 180_000),
+        candidate(artist, "Song", 220_000),
+    ] {
+        assert!(matches!(
+            recording(&mut tx, &different, &[], 2).await,
+            Err(AuthFailure::Validation)
+        ));
+    }
+    assert_eq!(
+        recording(&mut tx, &candidate(artist, "Song", 180_050), &[], 3)
+            .await
+            .unwrap(),
+        original
+    );
+    let counts: (i64, i64) =
+        sqlx::query_as("SELECT (SELECT count(*) FROM recordings),(SELECT count(*) FROM artists)")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(counts, (1, 1));
+    tx.commit().await.unwrap();
+}

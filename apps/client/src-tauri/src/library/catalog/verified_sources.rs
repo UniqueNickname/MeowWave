@@ -34,12 +34,12 @@ pub(crate) async fn remember(
     let mut db = open_database(&resolved.scope.path).await?;
     sqlx::query(
         "INSERT INTO verified_catalog_sources
-         (device_id,recording_id,title,artist,duration_ms,provider,external_key,operation_id)
-         VALUES (?,?,?,?,?,?,?,?)
+         (device_id,recording_id,title,artist,duration_ms,provider,external_key,operation_id,pending)
+         VALUES (?,?,?,?,?,?,?,?,?)
          ON CONFLICT(device_id,recording_id) DO UPDATE SET
          title=excluded.title,artist=excluded.artist,duration_ms=excluded.duration_ms,
          provider=excluded.provider,external_key=excluded.external_key,
-         operation_id=excluded.operation_id,pending=1,retry_after=0
+         operation_id=excluded.operation_id,pending=excluded.pending,retry_after=0
          WHERE verified_catalog_sources.provider<>excluded.provider
             OR verified_catalog_sources.external_key<>excluded.external_key
             OR verified_catalog_sources.pending=0 AND verified_catalog_sources.retry_after<=unixepoch()",
@@ -52,6 +52,7 @@ pub(crate) async fn remember(
     .bind(resolved.source.provider.as_str())
     .bind(&resolved.source.external_key)
     .bind(Uuid::new_v4().to_string())
+    .bind(true)
     .execute(&mut db)
     .await
     .map_err(storage_error)?;

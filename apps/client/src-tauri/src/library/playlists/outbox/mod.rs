@@ -38,7 +38,7 @@ pub(in crate::library) use acknowledgement::prune_confirmed;
 pub(crate) use conflicts::*;
 pub(super) use items::{insert, move_item, remove};
 pub(in crate::library) use models::MetadataPatch;
-pub(super) use playlist::create;
+pub(super) use playlist::{create, delete_confirmed};
 pub(in crate::library) use playlist::{delete, edit_metadata};
 pub(in crate::library) use replay::replay;
 

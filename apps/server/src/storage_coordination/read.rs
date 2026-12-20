@@ -26,6 +26,10 @@ pub(super) fn router() -> Router<Arc<StorageState>> {
     Router::new()
         .route("/v1/storage/read-ticket", post(issue))
         .route("/v1/storage/artwork-ticket", post(issue_artwork))
+        .route(
+            "/v1/storage/artwork-override-ticket",
+            post(issue_artwork_override),
+        )
         .route("/v1/storage/lyrics-ticket", post(issue_lyrics))
         .route("/v1/storage/read/authorize", post(authorize))
 }
@@ -93,6 +97,80 @@ async fn issue_artwork(
     local_peer(source)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
     issue_for(&state, &headers, input.release_id, true).await
+}
+
+async fn issue_artwork_override(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<StorageState>>,
+    headers: HeaderMap,
+    input: Result<Json<crate::catalog::artwork_override::Target>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(peer)?;
+    let Json(target) = input.map_err(|_| AuthFailure::Validation)?;
+    let mut tx = state.database.begin().await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let session = authenticate(&mut *tx, &headers, now).await?;
+    if session.user.status != "active" {
+        return Err(AuthFailure::Forbidden);
+    }
+    let current = crate::catalog::artwork_override::load(&mut tx, target).await?;
+    let selection = current.selection.as_ref();
+    let asset = selection.and_then(|s| s.asset_id.as_deref());
+    let candidate: Option<Candidate> = if let Some(id) = asset {
+        sqlx::query_as(
+            "SELECT a.id AS asset_id, n.id AS node_id, n.generation,n.endpoint,
+                o.object_key,o.size_bytes,a.mime_type,NULL AS duration_ms
+         FROM artwork_assets a JOIN storage_artwork_objects x ON x.asset_id=a.id
+         JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
+         JOIN storage_nodes n ON n.id=o.node_id
+         JOIN storage_asset_permissions p ON p.asset_id=a.id AND p.kind='artwork'
+         WHERE a.id=?1 AND a.variant='manual' AND o.size_bytes BETWEEN 1 AND ?2
+           AND o.status='ready' AND o.object_key=a.sha256 AND o.size_bytes=a.size_bytes
+           AND n.enabled=1 AND n.revoked_at IS NULL AND n.forgotten=0
+           AND n.last_heartbeat>?3 AND n.generation=o.generation
+         ORDER BY n.id LIMIT 1",
+        )
+        .bind(id)
+        .bind(MAX_ARTWORK_BYTES)
+        .bind(now - TTL_MS)
+        .fetch_optional(&mut *tx)
+        .await?
+    } else {
+        None
+    };
+    tx.commit().await?;
+    let grant = if let Some(item) = candidate {
+        let claims = Claims {
+            issuer: state.grant.storage_public_key(),
+            scope: "artwork:read".into(),
+            asset_id: item.asset_id,
+            node_id: item.node_id,
+            generation: item.generation,
+            object_key: item.object_key,
+            size_bytes: item.size_bytes,
+            mime_type: item.mime_type,
+            user_id: session.user.id,
+            device_id: session.device_id,
+            session_id: session.session_id,
+            expires_at_ms: now + TTL_MS,
+            audio_object_key: None,
+        };
+        let payload = serde_json::to_vec(&claims).map_err(|_| AuthFailure::Unavailable)?;
+        Some(
+            json!({"ticket":state.grant.sign_storage(&payload),"endpoint":item.endpoint,
+            "object_key":claims.object_key,"size_bytes":claims.size_bytes,"mime_type":claims.mime_type,
+            "duration_ms":null,"expires_at_ms":claims.expires_at_ms}),
+        )
+    } else {
+        None
+    };
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({
+          "revision": current.revision, "locked": current.locked,
+          "selected": selection.map(|s| s.choice), "grant": grant
+        })),
+    ))
 }
 
 async fn issue_lyrics(
@@ -177,7 +255,7 @@ async fn issue_for(
          FROM artwork_assets a JOIN storage_artwork_objects x ON x.asset_id = a.id
          JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
          JOIN storage_nodes n ON n.id = o.node_id
-         WHERE a.release_id = ?1 AND o.size_bytes BETWEEN 1 AND ?2
+         WHERE a.release_id = ?1 AND a.variant <> 'manual' AND o.size_bytes BETWEEN 1 AND ?2
            AND o.status = 'ready' AND o.object_key = a.sha256 AND o.size_bytes = a.size_bytes
            AND a.mime_type IN ('image/jpeg', 'image/png', 'image/webp')
            AND EXISTS (SELECT 1 FROM storage_asset_permissions p WHERE p.asset_id = a.id AND p.kind = 'artwork')
@@ -379,6 +457,10 @@ async fn authorize(
                      WHERE x.node_id = n.id AND x.object_key = o.object_key AND a.id = ?9
                        AND a.sha256 = o.object_key AND a.size_bytes = o.size_bytes
                        AND a.mime_type = ?12 AND ?12 IN ('image/jpeg', 'image/png', 'image/webp')
+                       AND (a.variant <> 'manual' OR EXISTS (
+                           SELECT 1 FROM catalog_artwork_overrides active
+                           WHERE active.asset_id = a.id AND active.source = 'upload'
+                       ))
                  ))
                )
          )",

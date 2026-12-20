@@ -42,7 +42,7 @@ pub(in crate::catalog) async fn read(
     let _permit = catalog.local_identity.search_permit()?;
     let mut snapshot = catalog
         .local_identity
-        .open_snapshot_for_search()
+        .open_snapshot()
         .await
         .ok_or(AuthFailure::Unavailable)?;
     let context =

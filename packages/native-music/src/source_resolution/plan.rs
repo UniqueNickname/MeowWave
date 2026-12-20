@@ -4,7 +4,10 @@ use std::{cmp::Reverse, collections::HashSet};
 use crate::{matching, source_assessment, ExternalTrack, MusicProvider, MusicSearchProvider};
 
 use super::{focused_query, video_query};
-use crate::provider_registry::policy::ProviderPolicy;
+use crate::provider_registry::{
+    central::SourceOperation,
+    policy::{ProviderPolicy, SkipReason},
+};
 
 pub const CANDIDATES_PER_QUERY: usize = 2;
 pub const STORAGE_DESCRIPTOR_LIMIT: usize = 8;
@@ -68,6 +71,7 @@ pub fn new_source(seen: &mut HashSet<(&'static str, String)>, candidate: &Extern
 }
 
 pub struct SearchPlan {
+    operation: SourceOperation,
     identities: Vec<(String, String)>,
     duration_ms: u64,
     queries: Vec<(MusicSearchProvider, String)>,
@@ -92,6 +96,8 @@ impl SearchPlan {
             .map(|provider| (provider, query.clone()))
             .collect();
         queries.push((Youtube, focused_query(artist, title)));
+        queries.push((MusicSearchProvider::Bandcamp, query.clone()));
+        queries.push((MusicSearchProvider::Netease, query.clone()));
         if policy != SearchPolicy::Download {
             queries.push((Youtube, video_query(artist, title)));
         }
@@ -110,6 +116,7 @@ impl SearchPlan {
                 .filter(|character| !character.is_control())
                 .take(200)
                 .collect();
+            queries.push((MusicSearchProvider::Bandcamp, query.clone()));
             queries.push((YoutubeMusic, query.clone()));
             queries.push((Youtube, query));
         }
@@ -118,6 +125,10 @@ impl SearchPlan {
             !query.trim().is_empty() && seen.insert((format!("{provider:?}"), query.to_lowercase()))
         });
         Self {
+            operation: match policy {
+                SearchPolicy::Download => SourceOperation::Download,
+                SearchPolicy::Playback | SearchPolicy::Prefetch => SourceOperation::Playback,
+            },
             identities,
             duration_ms,
             queries,
@@ -125,11 +136,75 @@ impl SearchPlan {
     }
 
     pub fn with_provider_policy(mut self, policy: &ProviderPolicy) -> Self {
-        self.queries
-            .retain(|(provider, _)| policy.search_enabled(provider.source()));
+        self.queries.retain(|(provider, _)| {
+            policy
+                .search_skip(provider.source(), self.operation)
+                .is_none()
+        });
         self.queries
             .sort_by_key(|(provider, _)| policy.priority(provider.source()));
         self
+    }
+
+    /// Select the next query with the policy at dispatch, not the policy
+    /// that was available before earlier candidate attempts or metadata reads.
+    pub fn next_permitted_query(
+        &self,
+        policy: &ProviderPolicy,
+        attempted: &mut HashSet<usize>,
+    ) -> Option<(MusicSearchProvider, String)> {
+        if !self.valid_target() {
+            return None;
+        }
+        let (index, query) = self
+            .queries
+            .iter()
+            .enumerate()
+            .filter(|(index, (provider, _))| {
+                !attempted.contains(index)
+                    && policy
+                        .search_skip(provider.source(), self.operation)
+                        .is_none()
+            })
+            .min_by_key(|(index, (provider, _))| (policy.priority(provider.source()), *index))?;
+        attempted.insert(index);
+        Some(query.clone())
+    }
+
+    /// Report each unqueried source once, including both YouTube surfaces under one ID.
+    pub fn trace_skipped(
+        &self,
+        trace: Option<&crate::search_trace::SearchTrace>,
+        policy: &ProviderPolicy,
+        attempted: &HashSet<usize>,
+        fallback: SkipReason,
+    ) {
+        let Some(trace) = trace else { return };
+        for provider in crate::provider_registry::REGISTRY
+            .iter()
+            .filter_map(|p| p.source)
+        {
+            if attempted.iter().any(|&index| {
+                self.queries
+                    .get(index)
+                    .is_some_and(|q| q.0.source() == provider)
+            }) {
+                continue;
+            }
+            let reason = if !self.valid_target() {
+                SkipReason::InvalidTarget
+            } else {
+                policy
+                    .search_skip(provider, self.operation)
+                    .unwrap_or(fallback)
+            };
+            trace.record(
+                "provider_search_skipped",
+                serde_json::json!({
+                    "provider": provider, "operation": self.operation, "reason": reason,
+                }),
+            );
+        }
     }
 
     pub(super) fn valid_target(&self) -> bool {
@@ -203,7 +278,8 @@ impl SearchPlan {
 
     /// Playback-only audition; never authorizes a persistent descriptor.
     pub fn preview_score(&self, candidate: &ExternalTrack) -> Option<(u8, Reverse<u64>)> {
-        if self.matches(candidate)
+        if candidate.provider == MusicProvider::Bandcamp
+            || self.matches(candidate)
             || !source_assessment::review_versions_compatible(
                 &self.identities[0].1,
                 &candidate.title,
@@ -290,8 +366,39 @@ mod tests {
             Some("Artist Song".into()),
             SearchPolicy::Playback,
         );
-        assert_eq!(plan.queries().len(), 5);
+        assert_eq!(plan.queries().len(), 8);
         assert_eq!(plan.titles().len(), 7);
+    }
+
+    #[test]
+    fn in_flight_plan_respects_revocation_and_new_order_without_repeating_a_query() {
+        let plan = plan(SearchPolicy::Download);
+        let youtube_first: ProviderPolicy =
+            serde_json::from_str(r#"{"youtube":{"priority":0},"soundcloud":{"priority":1}}"#)
+                .unwrap();
+        let soundcloud_only: ProviderPolicy =
+            serde_json::from_str(r#"{"youtube":{"enabled":false},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":false},"netease":{"enabled":false}}"#)
+                .unwrap();
+        let mut attempted = HashSet::new();
+        assert!(plan
+            .next_permitted_query(&ProviderPolicy::unavailable(), &mut attempted)
+            .is_none());
+        let first = plan
+            .next_permitted_query(&youtube_first, &mut attempted)
+            .unwrap();
+        assert_eq!(first.0.source(), MusicProvider::Youtube);
+        let second = plan
+            .next_permitted_query(&soundcloud_only, &mut attempted)
+            .unwrap();
+        assert_eq!(second.0.source(), MusicProvider::Soundcloud);
+        assert!(plan
+            .next_permitted_query(&soundcloud_only, &mut attempted)
+            .is_none());
+        let resumed = plan
+            .next_permitted_query(&youtube_first, &mut attempted)
+            .unwrap();
+        assert_eq!(resumed.0.source(), MusicProvider::Youtube);
+        assert_ne!(first, resumed);
     }
 
     #[test]

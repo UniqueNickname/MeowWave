@@ -279,6 +279,11 @@ pub(super) async fn heartbeat(
                 .await?;
         }
     }
+    let source_policy = crate::source_policy::for_surface(
+        &mut tx,
+        meowwave_native_music::provider_registry::central::SourceSurface::Storage,
+    )
+    .await?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
@@ -287,6 +292,7 @@ pub(super) async fn heartbeat(
             "revision": policy.1,
             "disk_budget_bytes": policy.2,
             "max_concurrent_jobs": policy.3,
+            "source_policy": source_policy,
         })),
     ))
 }

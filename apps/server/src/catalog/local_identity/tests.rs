@@ -24,10 +24,7 @@ fn row() -> snapshot::Row {
 }
 
 fn seed() -> Seed {
-    Seed::Found {
-        row: row(),
-        unique_isrc: true,
-    }
+    Seed::Found(row())
 }
 
 fn reference(key: &str) -> RecordingRef {
@@ -189,16 +186,7 @@ async fn concurrent_first_actions_share_one_recording_and_artist() {
     let mut second = row();
     second.isrc = None;
     second.title = "Another track".into();
-    resolve(
-        &db,
-        SECOND,
-        Seed::Found {
-            row: second,
-            unique_isrc: false,
-        },
-        true,
-    )
-    .await;
+    resolve(&db, SECOND, Seed::Found(second), true).await;
     assert_eq!(table_counts(&db).await, (2, 1, 0, 0, 2));
 }
 
@@ -215,17 +203,15 @@ async fn add_existing(db: &SqlitePool) -> Uuid {
 }
 
 #[tokio::test]
-async fn isrc_reuses_verified_identity_but_not_alternate_releases_or_versions() {
+async fn isrc_is_review_only_for_same_title_artist_and_different_versions() {
     let (_root, db) = database().await;
     let canonical_id = add_existing(&db).await;
-    let duplicate_in_snapshot = Seed::Found {
-        row: row(),
-        unique_isrc: false,
-    };
-    assert!(matches!(
-        resolve(&db, FIRST, duplicate_in_snapshot, true).await,
-        ResultItem::Ambiguous
-    ));
+    for intent in [false, true] {
+        assert!(matches!(
+            resolve(&db, FIRST, seed(), intent).await,
+            ResultItem::Ambiguous
+        ));
+    }
     for update in [
         "UPDATE recordings SET version_kind='live'",
         "UPDATE recordings SET duration_ms=400000",
@@ -244,8 +230,8 @@ async fn isrc_reuses_verified_identity_but_not_alternate_releases_or_versions() 
         .await
         .unwrap();
     }
-    sqlx::raw_sql("INSERT INTO release_groups VALUES ('g','Other edition','other edition','album',NULL,'unknown',0);
-            INSERT INTO releases VALUES ('r','g','Other edition',NULL,'unknown',NULL,NULL,1)")
+    sqlx::raw_sql("INSERT INTO release_groups(id,title,sort_key,type,first_date,date_precision,created_at) VALUES ('g','Other edition','other edition','album',NULL,'unknown',0);
+            INSERT INTO releases(id,group_id,title,release_date,date_precision,territory,cover_ref,revision) VALUES ('r','g','Other edition',NULL,'unknown',NULL,NULL,1)")
         .execute(&db).await.unwrap();
     sqlx::query("INSERT INTO release_tracks VALUES ('r',1,1,?)")
         .bind(canonical_id.to_string())
@@ -260,12 +246,30 @@ async fn isrc_reuses_verified_identity_but_not_alternate_releases_or_versions() 
         .execute(&db)
         .await
         .unwrap();
-    assert_eq!(uuid(resolve(&db, FIRST, seed(), false).await), canonical_id);
     assert!(matches!(
         resolve(&db, FIRST, Seed::Unavailable, false).await,
         ResultItem::SnapshotUnavailable
     ));
-    assert_eq!(uuid(resolve(&db, FIRST, seed(), true).await), canonical_id);
+    let links: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM catalog_external_ids WHERE provider='spotify'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(links, 0);
+    // Preexisting exact provider links remain authoritative and stable.
+    sqlx::query(
+        "INSERT INTO catalog_external_ids(provider,entity_kind,external_id,recording_id,verified)
+                 VALUES ('spotify','recording',?,?,1)",
+    )
+    .bind(FIRST)
+    .bind(canonical_id.to_string())
+    .execute(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        uuid(resolve(&db, FIRST, Seed::Unavailable, false).await),
+        canonical_id
+    );
     assert!(matches!(
         resolve(&db, SECOND, seed(), true).await,
         ResultItem::Ambiguous
@@ -366,14 +370,11 @@ async fn benchmark_identity_materialization() {
     for i in 0..100 {
         let external_id = format!("z{i:021}");
         let start = Instant::now();
-        let sample = Seed::Found {
-            row: snapshot::Row {
-                title: format!("Fixture {i}"),
-                isrc: Some(format!("XXZZZ{i:07}")),
-                ..row()
-            },
-            unique_isrc: true,
-        };
+        let sample = Seed::Found(snapshot::Row {
+            title: format!("Fixture {i}"),
+            isrc: Some(format!("XXZZZ{i:07}")),
+            ..row()
+        });
         let canonical_id = uuid(resolve(&db, &external_id, sample, true).await);
         first.push(start.elapsed().as_micros());
         let start = Instant::now();
@@ -388,5 +389,29 @@ async fn benchmark_identity_materialization() {
     println!(
         "identity_create_p50_us={} identity_create_p95_us={} identity_retry_p50_us={} identity_retry_p95_us={}",
         first[49], first[94], rewrites[49], rewrites[94]
+    );
+}
+
+#[tokio::test]
+async fn only_unresolved_external_references_need_a_snapshot() {
+    let (_root, db) = database().await;
+    let item = resolve(&db, FIRST, seed(), true).await;
+    let known = uuid(item);
+    let mut tx = db.begin().await.unwrap();
+    let refs = [
+        reference(FIRST),
+        reference(SECOND),
+        RecordingRef::Canonical {
+            recording_id: known,
+        },
+    ];
+    assert_eq!(
+        snapshot_misses(&mut tx, &refs).await.unwrap(),
+        [false, true, false]
+    );
+    tx.commit().await.unwrap();
+    assert_eq!(
+        known,
+        uuid(resolve(&db, FIRST, Seed::Unavailable, false).await)
     );
 }

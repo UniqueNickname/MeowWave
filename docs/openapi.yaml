@@ -379,8 +379,9 @@
     "get":
       "operationId": "discoverExternalCatalog"
       "summary": "Поиск внешнего каталога метаданных"
+      "description": "Первую страницу формируют разрешённые источники в порядке приоритета. Следующие страницы доступны у Deezer и NetEase, когда источник возвращает продолжение. Числовые ID относятся к Deezer. Для Bandcamp и NetEase используйте полученные от сервера ID с префиксом bc- или ne- и типом b (artist), a (release) или t (recording). Параметр q также принимает прямую HTTPS-ссылку на /music, /album/… или /track/… на поддомене bandcamp.com без параметров."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording","recording_aliases"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
+      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording","recording_aliases"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-[bat]-)?[1-9][0-9]{0,19}|kh-[at]-[A-Za-z0-9_/%.,!~+()-]{1,240})$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
       "responses":
         "200":
           "description": "Кандидаты внешнего каталога без аудио"
@@ -401,7 +402,7 @@
     "post":
       "operationId": "importDiscoveryRecording"
       "summary": "Импорт проверенных метаданных записи"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}]
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"}}]
       "responses":
         "200":
           "description": "Каноническая запись и внешняя идентичность"
@@ -422,7 +423,7 @@
     "post":
       "operationId": "importDiscoveryAlbum"
       "summary": "Импорт проверенных метаданных альбома"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}]
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-a-)?[1-9][0-9]{0,19}|kh-a-[A-Za-z0-9_-]{1,240})$"}}]
       "responses":
         "200":
           "description": "Канонический альбом и внешняя идентичность"
@@ -444,7 +445,7 @@
       "operationId": "importDiscoveryArtist"
       "summary": "Импорт проверенной личности исполнителя"
       "parameters":
-        - {"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}
+        - {"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:bc|ne|mc)-b-)?[1-9][0-9]{0,19}$"}}
         - {"name":"radio","in":"query","description":"Подготовить кандидатов для радио по исполнителю","schema":{"type":"boolean","default":false}}
       "responses":
         "200":
@@ -749,7 +750,7 @@
       "summary": "Поиск канонических записей по источникам"
       "description": "Точное сопоставление provider и external_key (до 50 ключей через запятую). Не создаёт записей, неизвестные ключи пропускаются."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmos_fm"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
+      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -1843,7 +1844,7 @@
       "summary": "Опубликованные персональные подборки"
       "description": "Доступ в пределах описанного сценария."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["daily_mix","weekly_releases","thematic"]}}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["daily_mix","weekly_releases","thematic","acoustic","discovery","forgotten"]}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -2184,7 +2185,7 @@
     "post":
       "operationId": "pushSync"
       "summary": "Применение пакета изменений устройства"
-      "description": "Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает like, availability, playlist_create, playlist_edit, preferences, listening_event и действия insert, move, remove для playlist_item. Для listening_event entity_id должен совпадать с payload.event_id, а base_version может отсутствовать или быть равен 0. Повтор события текущего устройства с тем же payload возвращает duplicate, изменённый payload с тем же event_id получает rejected с кодом IDEMPOTENCY_MISMATCH. Конфликт последовательности попытки даёт SYNC_CONFLICT без текущего объекта. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка, отчёта о доступности или события прослушивания отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Для preferences entity_id равен UUID владельца. Отсутствующая base_version означает версию 1. Устаревшая версия даёт SYNC_CONFLICT, а подтверждение содержит текущие на момент операции настройки. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций."
+      "description": "Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает storage_audio, like, availability, playlist_create, playlist_edit, preferences, listening_event и действия insert, move, remove для playlist_item. Для listening_event entity_id должен совпадать с payload.event_id, а base_version может отсутствовать или быть равен 0. Повтор события текущего устройства с тем же payload возвращает duplicate, изменённый payload с тем же event_id получает rejected с кодом IDEMPOTENCY_MISMATCH. Конфликт последовательности попытки даёт SYNC_CONFLICT без текущего объекта. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка, отчёта о доступности или события прослушивания отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Для preferences entity_id равен UUID владельца. Отсутствующая base_version означает версию 1. Устаревшая версия даёт SYNC_CONFLICT, а подтверждение содержит текущие на момент операции настройки. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций."
       "security": [{"deviceToken":[]}]
       "requestBody":
         "required": true
@@ -2768,6 +2769,445 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/recommendation-jobs":
+    get:
+      operationId: listRecommendationJobs
+      summary: "Текущие и недавние ручные пересборки своего профиля"
+      security: [{"deviceToken":[]}]
+      responses:
+        "200": {description: "Только администратор.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJobList"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+    post:
+      operationId: enqueueRecommendationJobs
+      summary: "Поместить пересборку своего профиля в общую очередь"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJobInput"}}}
+      responses:
+        "202": {description: "Поставлено в очередь или объединено с текущей задачей.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJobList"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-jobs/{job_id}/cancel":
+    post:
+      operationId: cancelRecommendationJob
+      summary: "Отменить ручную пересборку до публикации"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: job_id, in: path, required: true, schema: {type: string, format: uuid}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "Задача отменена или ожидает окончания текущей попытки.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJob"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-jobs/{job_id}/retry":
+    post:
+      operationId: retryRecommendationJob
+      summary: "Повторить неудачную или отменённую задачу своего профиля"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: job_id, in: path, required: true, schema: {type: string, format: uuid}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "202": {description: "Новая попытка ждёт в общей очереди.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationJob"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-diagnostics/history":
+    get:
+      operationId: getRecommendationDiagnosticHistory
+      summary: "История попыток генерации и недавних ревизий своего профиля"
+      security: [{"deviceToken":[]}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 40}}
+        - {name: cursor, in: query, schema: {type: string, maxLength: 1024}}
+      responses:
+        "200": {description: "Ограниченная история текущего администратора.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationDiagnosticsHistory"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+  "/v1/admin/recommendation-diagnostics/tuning":
+    get:
+      operationId: getRecommendationTuning
+      summary: "Текущие и базовые веса ранжирования"
+      security: [{"deviceToken":[]}]
+      responses:
+        "200": {description: "Только администратор.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningOverview"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+    put:
+      operationId: putRecommendationTuning
+      summary: "Изменить веса для будущих генераций без публикации"
+      security: [{"deviceToken":[]}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningChange"}}}
+      responses:
+        "200": {description: "Настройки сохранены.", content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer}}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/admin/recommendation-diagnostics/tuning/preview":
+    post:
+      operationId: previewRecommendationTuning
+      summary: "Проверить черновик настроек без запуска генерации"
+      security: [{"deviceToken":[]}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningChange"}}}
+      responses:
+        "200": {description: "Корректный черновик.", content: {application/json: {schema: {$ref: "#/components/schemas/RecommendationTuningOverview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+  "/v1/source-policy":
+    get:
+      operationId: readEffectiveSourcePolicy
+      summary: "Эффективная политика источников для Windows"
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Текущая проекция без секретов; не использовать старый ответ как разрешение на новые внешние запросы.", content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourceSnapshot"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artwork/{kind}/{id}":
+    parameters:
+      - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkKind"}}
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCatalogArtworkAdmin
+      summary: "Выбранная обложка и варианты для точного объекта. Только admin."
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Состояние обложки", content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkAdmin"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: editCatalogArtwork
+      summary: "Выбрать подтверждённый источник, переключить блокировку или сбросить выбор"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkEdit"}}}
+      responses:
+        "200": {description: "Сохранённое состояние", content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkAdmin"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artwork/{kind}/{id}/preview/{choice}":
+    get:
+      operationId: previewCatalogArtwork
+      summary: "Загрузить одну проверенную миниатюру для просмотра администратором"
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkKind"}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: choice, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkOption"}}
+      responses:
+        "200": {description: "Миниатюра", content: {image/webp: {schema: {type: string, format: binary}}}}
+        "204": {description: "Нет изображения"}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "429": {$ref: "#/components/responses/Error429"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artwork/upload-ticket":
+    post:
+      operationId: issueCatalogArtworkUpload
+      summary: "Короткий билет на прямую загрузку в доступный узел Storage"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkUpload"}}}
+      responses:
+        "200":
+          description: "Билет для узла, без байтов изображения"
+          content: {application/json: {schema: {type: object, required: [endpoint, ticket], properties: {endpoint: {type: string}, ticket: {type: string}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/artwork-override/authorize":
+    post:
+      operationId: authorizeCatalogArtworkUpload
+      summary: "Storage перепроверяет сессию администратора и ревизию до принятия файла"
+      security: [{storageNodeToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkRedeem"}}}
+      responses:
+        "200":
+          description: "Разрешено"
+          content: {application/json: {schema: {type: object, required: [authorized], properties: {authorized: {type: boolean}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/artwork-override/complete":
+    post:
+      operationId: completeCatalogArtworkUpload
+      summary: "Привязать проверенный объект Storage к текущей ревизии обложки"
+      security: [{storageNodeToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkCompletion"}}}
+      responses:
+        "200":
+          description: "Новая ревизия"
+          content: {application/json: {schema: {type: object, required: [revision], properties: {revision: {type: integer, minimum: 1}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/artwork-override-ticket":
+    post:
+      operationId: readCatalogArtworkOverride
+      summary: "Текущий ручной выбор и разрешение чтения для сохранённой обложки"
+      security: [{deviceToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkTarget"}}}
+      responses:
+        "200": {description: "Текущий выбор, даже если Storage не в сети", content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkOverride"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/catalog/artwork-target/{kind}/{discovery_id}":
+    get:
+      operationId: resolveCatalogArtworkTarget
+      summary: "Найти канонический объект по точному Deezer ID, без поиска по имени"
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkKind"}}
+        - {name: discovery_id, in: path, required: true, schema: {type: string, pattern: '^[1-9][0-9]{0,19}$'}}
+      responses:
+        "200":
+          description: "Канонический UUID или null"
+          content: {application/json: {schema: {type: object, required: [id], properties: {id: {type: ["string", "null"], format: uuid}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+  "/v1/catalog/artists/{artist_id}/artwork":
+    get:
+      operationId: getArtistArtworkOverride
+      summary: "Ручной портрет из разрешённого источника; загруженный файл читается в Storage"
+      security: [{deviceToken: []}]
+      parameters: [{name: artist_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "Миниатюра", content: {image/webp: {schema: {type: string, format: binary}}}}
+        "204": {description: "Нет ручного портрета"}
+        "304": {description: "Кэш актуален"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/catalog/releases/{release_id}/artwork-override":
+    get:
+      operationId: getReleaseArtworkOverride
+      summary: "Только выбранная вручную обложка из разрешённого источника"
+      security: [{deviceToken: []}]
+      parameters: [{name: release_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "Миниатюра", content: {image/webp: {schema: {type: string, format: binary}}}}
+        "204": {description: "Нет ручного изображения"}
+        "304": {description: "Кэш актуален"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/source-policy":
+    get:
+      operationId: readCentralSourcePolicy
+      summary: "Реестр, сохранённые настройки и эффективная политика"
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Только admin", content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourcePolicy"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: replaceCentralSourcePolicy
+      summary: "Атомарно заменить правила при совпадении версии"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CentralSourceSnapshot"}}}
+      responses:
+        "200":
+          description: "Версия сохранённой политики"
+          content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer, minimum: 1}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations":
+    post:
+      operationId: commitAdminCatalogMutation
+      summary: "Создать, отредактировать или деактивировать точный UUID writable-каталога. Только admin."
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogMutation"}}}
+      responses:
+        "200": {description: "Изменённая запись", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogState"}}}}
+        "201": {description: "Созданная запись", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogState"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/{kind}/{id}":
+    get:
+      operationId: readAdminCatalogEntity
+      summary: "Точный UUID, текущие метаданные и непрозрачная ревизия. Только admin."
+      parameters:
+        - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/AdminCatalogKind"}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: "Текущее состояние", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogState"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/artist-preview":
+    post:
+      operationId: previewAdminArtistDuplicates
+      summary: "Одноимённые артисты по точному нормализованному имени или алиасу; без привязки и сохранения."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 300}
+                except: {type: string, format: uuid}
+      responses:
+        "200": {description: "До десяти точных совпадений", content: {application/json: {schema: {$ref: "#/components/schemas/AdminArtistPreview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/archive-preview":
+    post:
+      operationId: previewAdminCatalogArchive
+      summary: "Создать план деактивации без удаления ссылок. Срок пять минут."
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogArchiveTarget"}}}
+      responses:
+        "200": {description: "План деактивации", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogArchivePlan"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "429": {$ref: "#/components/responses/Error429"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/archive-plans/{plan_id}/validate":
+    post:
+      operationId: validateAdminCatalogArchive
+      summary: "Проверить срок, устройство, точный UUID и сопоставить текущую ревизию с планом."
+      parameters: [{name: plan_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "Подтверждённый план", content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogArchivePlan"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/recordings/{recording_id}/metadata":
+    parameters:
+      - {name: recording_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readRecordingMetadataLocks
+      summary: "Текущая ревизия записи и ручные блокировки. Только администратор."
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Текущая ревизия", content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataLocks"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: editRecordingMetadata
+      summary: "Изменить и заблокировать поле либо снять блокировку при совпадении ревизии"
+      security: [{deviceToken: []}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataChange"}}}
+      responses:
+        "200": {description: "Сохранённая ревизия", content: {application/json: {schema: {$ref: "#/components/schemas/RecordingMetadataLocks"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/recommendation-settings":
+    get:
+      operationId: readRecommendationSettings
+      summary: "Чтение расписания и политики рекомендаций"
+      security: [{"deviceToken":[]}]
+      responses:
+        "200":
+          description: "Настройки и агрегированное состояние. Только admin."
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/RecommendationSettings"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "503": {"$ref":"#/components/responses/Error503"}
+    put:
+      operationId: saveRecommendationSettings
+      summary: "Сохранение или сброс без постановки пересборки"
+      security: [{"deviceToken":[]}]
+      parameters: [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/RecommendationSettingsChange"}
+      responses:
+        "200":
+          description: "Сохранённая версия"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version: {type: integer, minimum: 1}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "409": {"$ref":"#/components/responses/Error409"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/admin/schedule":
     "get":
       "operationId": "getSchedule"
@@ -2843,13 +3283,13 @@
                 "samples":
                   "type": "array"
                   "minItems": 1
-                  "maxItems": 3
+                  "maxItems": 4
                   "items":
                     "type": "object"
                     "additionalProperties": false
                     "required": ["provider","outcome","elapsed_ms"]
                     "properties":
-                      "provider": {"type":"string","enum":["youtube","soundcloud","hitmos_fm"]}
+                      "provider": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease"]}
                       "outcome": {"type":"string","enum":["success","canceled","disabled","unsupported","timeout","mismatch","unavailable","authentication","local_failure"]}
                       "elapsed_ms": {"type":"integer","minimum":0,"maximum":900000}
       "responses":
@@ -2914,7 +3354,7 @@
                       "type": "object"
                       "required": ["origin","files","bytes"]
                       "properties":
-                        "origin": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","vk_music","manual","import","unknown"]}
+                        "origin": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider","vk_music","manual","import","unknown"]}
                         "files": {"type":"integer","minimum":1}
                         "bytes": {"type":"integer","minimum":1}
         "400":
@@ -4296,6 +4736,496 @@
           "schema":
             "$ref": "#/components/schemas/Error"
   "schemas":
+    CatalogArtworkKind: {type: string, enum: [artist, release]}
+    CatalogArtworkOption: {type: string, enum: [caa_edition, caa_group, deezer_edition, deezer_artist]}
+    CatalogArtworkTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind: {$ref: "#/components/schemas/CatalogArtworkKind"}
+        id: {type: string, format: uuid}
+    CatalogArtworkAdmin:
+      type: object
+      required: [revision, locked, selected, options]
+      properties:
+        revision: {type: integer, minimum: 0}
+        locked: {type: boolean}
+        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, upload, null]}
+        options:
+          type: array
+          items:
+            type: object
+            required: [choice, variant, max_pixels]
+            properties:
+              choice: {$ref: "#/components/schemas/CatalogArtworkOption"}
+              variant: {type: string, enum: [thumbnail]}
+              max_pixels: {type: integer, minimum: 1}
+              preview_url:
+                type: string
+                format: uri
+                description: Exact linked Deezer artwork URL, when present; used by the client artwork cache.
+    CatalogArtworkEdit:
+      type: object
+      additionalProperties: false
+      required: [revision, edit]
+      properties:
+        revision: {type: integer, minimum: 0}
+        edit:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [operation, choice]
+              properties:
+                operation: {type: string, enum: [select]}
+                choice: {$ref: "#/components/schemas/CatalogArtworkOption"}
+            - type: object
+              additionalProperties: false
+              required: [operation, locked]
+              properties:
+                operation: {type: string, enum: [set_lock]}
+                locked: {type: boolean}
+            - type: object
+              additionalProperties: false
+              required: [operation]
+              properties:
+                operation: {type: string, enum: [reset]}
+    CatalogArtworkUpload:
+      type: object
+      additionalProperties: false
+      required: [target, revision, digest, size_bytes]
+      properties:
+        target: {$ref: "#/components/schemas/CatalogArtworkTarget"}
+        revision: {type: integer, minimum: 0}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+        size_bytes: {type: integer, minimum: 1, maximum: 8388608}
+    CatalogArtworkRedeem:
+      type: object
+      additionalProperties: false
+      required: [generation, ticket]
+      properties:
+        generation: {type: integer, minimum: 1}
+        ticket: {type: string, maxLength: 4096}
+    CatalogArtworkCompletion:
+      type: object
+      additionalProperties: false
+      required: [claim, mime_type, width, height]
+      properties:
+        claim: {$ref: "#/components/schemas/CatalogArtworkRedeem"}
+        mime_type: {type: string, enum: [image/jpeg, image/png, image/webp]}
+        width: {type: integer, minimum: 1, maximum: 4096}
+        height: {type: integer, minimum: 1, maximum: 4096}
+    CatalogArtworkOverride:
+      type: object
+      required: [revision, locked, selected, grant]
+      properties:
+        revision: {type: integer, minimum: 0}
+        locked: {type: boolean}
+        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, upload, null]}
+        grant:
+          oneOf:
+            - {type: "null"}
+            - type: object
+              required: [ticket, endpoint, object_key, size_bytes, mime_type, duration_ms, expires_at_ms]
+              properties:
+                ticket: {type: string}
+                endpoint: {type: string}
+                object_key: {type: string, pattern: '^[0-9a-f]{64}$'}
+                size_bytes: {type: integer, minimum: 1, maximum: 8388608}
+                mime_type: {type: string, enum: [image/jpeg, image/png, image/webp]}
+                duration_ms: {type: "null"}
+                expires_at_ms: {type: integer}
+    RecommendationRule:
+      type: object
+      additionalProperties: false
+      required: [kind, enabled, interval_days, timezone, local_time]
+      properties:
+        kind: {type: string, enum: [prepare, daily_mix, weekly_releases, thematic, acoustic, discovery, forgotten, radio_recording, radio_artist]}
+        enabled: {type: boolean}
+        interval_days: {type: integer, minimum: 1, maximum: 90}
+        timezone: {type: ["string","null"], maxLength: 64}
+        local_time: {type: ["string","null"], pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+    RecommendationGenerationPolicy:
+      type: object
+      additionalProperties: false
+      required: [daily_size, daily_familiar_pct, thematic_size, thematic_count, thematic_familiar_pct, weekly_home_size, acoustic_size, acoustic_count, acoustic_familiar_pct, discovery_size, forgotten_size, radio_size, radio_familiar_pct]
+      properties:
+        daily_size: {type: integer, minimum: 1, maximum: 50}
+        daily_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+        thematic_size: {type: integer, minimum: 1, maximum: 40}
+        thematic_count: {type: integer, minimum: 1, maximum: 6}
+        thematic_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+        weekly_home_size: {type: integer, minimum: 1, maximum: 30}
+        acoustic_size: {type: integer, minimum: 3, maximum: 40}
+        acoustic_count: {type: integer, minimum: 1, maximum: 5}
+        acoustic_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+        discovery_size: {type: integer, minimum: 3, maximum: 40}
+        forgotten_size: {type: integer, minimum: 3, maximum: 40}
+        radio_size: {type: integer, minimum: 1, maximum: 50}
+        radio_familiar_pct: {type: integer, minimum: 0, maximum: 100}
+    CentralSourceOperation:
+      type: string
+      enum: [metadata, artwork, playback, download, lyrics]
+    CentralSourceId:
+      type: string
+      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music, bandcamp, netease, khinsider, monochrome]
+    CentralSourceRule:
+      type: object
+      additionalProperties: false
+      required: [operation, source, enabled, priority]
+      properties:
+        operation: {$ref: "#/components/schemas/CentralSourceOperation"}
+        source: {$ref: "#/components/schemas/CentralSourceId"}
+        enabled: {type: boolean}
+        priority: {type: integer, minimum: 0, maximum: 100, description: "Меньше — раньше. Равные значения сохраняют существующий порядок или локальный приоритет."}
+    CentralSourceSnapshot:
+      type: object
+      additionalProperties: false
+      required: [version, rules]
+      properties:
+        version: {type: integer, minimum: 1}
+        rules: {type: array, maxItems: 64, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+    CentralSourceDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, admissions, declared_domains]
+      properties:
+        id: {$ref: "#/components/schemas/CentralSourceId"}
+        admissions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, surface]
+            properties:
+              operation: {$ref: "#/components/schemas/CentralSourceOperation"}
+              surface: {type: string, enum: [server, windows, storage, android]}
+        declared_domains: {type: array, items: {type: string}, description: "Известные домены, не расширяют сетевые разрешения адаптера."}
+    RecordingMetadataField:
+      type: string
+      enum: [title, duration_ms, version_kind, explicit]
+    AdminCatalogKind: {type: string, enum: [artist, release_group, release, recording]}
+    AdminCatalogRevision: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+    AdminCatalogDate:
+      type: [string, "null"]
+      pattern: '^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$'
+      description: "Календарная дата с точностью года, месяца или дня. null означает неизвестную дату."
+    AdminCatalogReleaseCredit:
+      type: object
+      additionalProperties: false
+      required: [artist_id, credited_name, joinphrase]
+      properties:
+        artist_id: {type: string, format: uuid}
+        credited_name: {type: string, minLength: 1, maxLength: 300}
+        joinphrase: {type: string, maxLength: 32}
+    AdminCatalogRecordingCredit:
+      type: object
+      additionalProperties: false
+      required: [artist_id, role]
+      properties:
+        artist_id: {type: string, format: uuid}
+        role: {type: string, minLength: 1, maxLength: 64}
+    AdminCatalogTrackPlacement:
+      type: object
+      additionalProperties: false
+      required: [disc, position, recording_id]
+      properties:
+        disc: {type: integer, minimum: 1, maximum: 65535}
+        position: {type: integer, minimum: 1, maximum: 65535}
+        recording_id: {type: string, format: uuid}
+    AdminCatalogArtist:
+      type: object
+      additionalProperties: false
+      required: [kind, name]
+      properties:
+        kind: {const: artist}
+        name: {type: string, minLength: 1, maxLength: 300}
+        country: {type: [string, "null"], pattern: '^[A-Z]{2}$'}
+        display_name: {type: [string, "null"], minLength: 1, maxLength: 300}
+        biography: {type: [string, "null"], minLength: 1, maxLength: 4000}
+        language: {type: [string, "null"], minLength: 2, maxLength: 24}
+        aliases: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+    AdminArtistExternalId:
+      type: object
+      required: [provider, external_id]
+      properties:
+        provider: {type: string}
+        external_id: {type: string}
+    AdminArtistCandidate:
+      type: object
+      required: [id, name, display_name, country, external_ids]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        display_name: {type: [string, "null"]}
+        country: {type: [string, "null"]}
+        external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
+    AdminArtistPreview:
+      type: object
+      required: [items, truncated]
+      properties:
+        items: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/AdminArtistCandidate"}}
+        truncated: {type: boolean}
+    AdminCatalogReleaseGroup:
+      type: object
+      additionalProperties: false
+      required: [kind, title, release_type]
+      properties:
+        kind: {const: release_group}
+        title: {type: string, minLength: 1, maxLength: 300}
+        release_type: {type: string, enum: [single, ep, album, other, compilation]}
+        first_date: {$ref: "#/components/schemas/AdminCatalogDate"}
+        aliases: {type: [array, "null"], maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+    AdminCatalogRelease:
+      type: object
+      additionalProperties: false
+      required: [kind, group_id, title]
+      properties:
+        kind: {const: release}
+        group_id: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 300}
+        release_date: {$ref: "#/components/schemas/AdminCatalogDate"}
+        territory: {type: [string, "null"], pattern: '^[A-Z]{2}$'}
+        credits:
+          type: [array, "null"]
+          maxItems: 50
+          items: {$ref: "#/components/schemas/AdminCatalogReleaseCredit"}
+        details: {$ref: "#/components/schemas/AdminCatalogEditionDetails"}
+        tracks:
+          type: [array, "null"]
+          maxItems: 500
+          items: {$ref: "#/components/schemas/AdminCatalogTrackPlacement"}
+    AdminCatalogEditionDetails:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [aliases]
+      properties:
+        label: {type: [string, "null"], minLength: 1, maxLength: 300}
+        aliases: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+    AdminCatalogEditionDraft:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 300}
+        release_date: {$ref: "#/components/schemas/AdminCatalogDate"}
+        territory: {type: [string, "null"], pattern: '^[A-Z]{2}$'}
+        details: {$ref: "#/components/schemas/AdminCatalogEditionDetails"}
+        credits: {type: [array, "null"], maxItems: 50, items: {$ref: "#/components/schemas/AdminCatalogReleaseCredit"}}
+        tracks: {type: [array, "null"], maxItems: 500, items: {$ref: "#/components/schemas/AdminCatalogTrackPlacement"}}
+    AdminCatalogExpected:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [id, revision]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+    AdminCatalogAlbumMutation:
+      type: object
+      additionalProperties: false
+      required: [operation, edition]
+      properties:
+        operation: {const: save_album}
+        group:
+          oneOf:
+            - {$ref: "#/components/schemas/AdminCatalogReleaseGroup"}
+            - {type: "null"}
+        current_group: {$ref: "#/components/schemas/AdminCatalogExpected"}
+        edition: {$ref: "#/components/schemas/AdminCatalogEditionDraft"}
+        current_edition: {$ref: "#/components/schemas/AdminCatalogExpected"}
+    AdminCatalogRecording:
+      type: object
+      additionalProperties: false
+      required: [kind, title, version_kind]
+      properties:
+        kind: {const: recording}
+        title: {type: string, minLength: 1, maxLength: 300}
+        version_kind: {type: string, minLength: 1, maxLength: 64}
+        duration_ms: {type: [integer, "null"], minimum: 1, maximum: 86400000}
+        explicit: {type: [boolean, "null"]}
+        credits:
+          description: "При создании записи необходим хотя бы один кредит; null при обновлении сохраняет прежние."
+          type: [array, "null"]
+          minItems: 1
+          maxItems: 50
+          items: {$ref: "#/components/schemas/AdminCatalogRecordingCredit"}
+    AdminCatalogEntity:
+      oneOf:
+        - {$ref: "#/components/schemas/AdminCatalogArtist"}
+        - {$ref: "#/components/schemas/AdminCatalogReleaseGroup"}
+        - {$ref: "#/components/schemas/AdminCatalogRelease"}
+        - {$ref: "#/components/schemas/AdminCatalogRecording"}
+    AdminCatalogMutation:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [operation, entity]
+          properties:
+            operation: {const: create}
+            entity: {$ref: "#/components/schemas/AdminCatalogEntity"}
+        - type: object
+          additionalProperties: false
+          required: [operation, id, expected_revision, entity]
+          properties:
+            operation: {const: update}
+            id: {type: string, format: uuid}
+            expected_revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+            entity: {$ref: "#/components/schemas/AdminCatalogEntity"}
+        - type: object
+          additionalProperties: false
+          required: [operation, plan_id]
+          properties:
+            operation: {const: deactivate}
+            plan_id: {type: string, format: uuid}
+        - {$ref: "#/components/schemas/AdminCatalogAlbumMutation"}
+    AdminCatalogState:
+      type: object
+      required: [id, revision, entity, manually_created, manually_edited, archived, external_ids]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+        entity: {$ref: "#/components/schemas/AdminCatalogEntity"}
+        manually_created: {type: boolean}
+        manually_edited: {type: boolean}
+        archived: {type: boolean}
+        external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
+        recording_titles:
+          description: "Названия известных записей издания для показа в редакторе, не входят в ревизию."
+          type: object
+          additionalProperties: {type: string}
+          maxProperties: 500
+    AdminCatalogArchiveTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, id, expected_revision]
+      properties:
+        kind: {$ref: "#/components/schemas/AdminCatalogKind"}
+        id: {type: string, format: uuid}
+        expected_revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+    AdminCatalogArchivePlan:
+      type: object
+      required: [plan_id, target, expires_at_ms, validated, preserves_references]
+      properties:
+        plan_id: {type: string, format: uuid}
+        target: {$ref: "#/components/schemas/AdminCatalogState"}
+        expires_at_ms: {type: integer}
+        validated: {type: boolean}
+        preserves_references: {const: true}
+    RecordingMetadataLocks:
+      type: object
+      required: [revision, locks]
+      properties:
+        revision: {type: integer, minimum: 1}
+        locks:
+          type: array
+          items:
+            type: object
+            required: [field, revision]
+            properties:
+              field: {$ref: "#/components/schemas/RecordingMetadataField"}
+              revision: {type: integer, minimum: 1}
+    RecordingMetadataChange:
+      type: object
+      additionalProperties: false
+      required: [revision, edit]
+      properties:
+        revision: {type: integer, minimum: 1}
+        edit:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_title}
+                value: {type: string, minLength: 1, maxLength: 300}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_duration_ms}
+                value: {type: integer, minimum: 1, maximum: 86400000}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_version_kind}
+                value: {type: string, minLength: 1, maxLength: 64}
+            - type: object
+              additionalProperties: false
+              required: [operation, value]
+              properties:
+                operation: {const: set_explicit}
+                value: {type: boolean}
+            - type: object
+              additionalProperties: false
+              required: [operation, field]
+              properties:
+                operation: {const: unlock}
+                field: {$ref: "#/components/schemas/RecordingMetadataField"}
+    CentralSourcePolicy:
+      type: object
+      additionalProperties: false
+      required: [version, rules, registry, effective]
+      properties:
+        version: {type: integer, minimum: 1}
+        rules: {type: array, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+        registry: {type: array, items: {$ref: "#/components/schemas/CentralSourceDefinition"}}
+        effective: {type: array, items: {$ref: "#/components/schemas/CentralSourceRule"}}
+    RecommendationSettingsConfig:
+      type: object
+      additionalProperties: false
+      required: [rules, dispatch, freshness, generation]
+      properties:
+        rules: {type: array, minItems: 9, maxItems: 9, items: {"$ref": "#/components/schemas/RecommendationRule"}}
+        dispatch:
+          type: object
+          additionalProperties: false
+          required: [max_concurrent, pause_ms]
+          properties:
+            max_concurrent: {type: integer, minimum: 1, maximum: 2}
+            pause_ms: {type: integer, minimum: 0, maximum: 30000}
+        freshness:
+          type: object
+          additionalProperties: false
+          required: [recording, artist]
+          properties:
+            recording: {type: integer, minimum: 1, maximum: 30}
+            artist: {type: integer, minimum: 1, maximum: 30}
+        generation:
+          oneOf: [{"$ref": "#/components/schemas/RecommendationGenerationPolicy"}, {type: "null"}]
+    RecommendationSettingsChange:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, version, config]
+          properties:
+            action: {type: string, enum: [save]}
+            version: {type: integer, minimum: 1}
+            config: {"$ref": "#/components/schemas/RecommendationSettingsConfig"}
+        - type: object
+          additionalProperties: false
+          required: [action, version]
+          properties:
+            action: {type: string, enum: [reset]}
+            version: {type: integer, minimum: 1}
+    RecommendationSettings:
+      type: object
+      required: [version, server_timezone, server_time, config, effective_generation, timing]
+      properties:
+        version: {type: integer, minimum: 1}
+        server_timezone: {type: string}
+        server_time: {type: string}
+        config: {"$ref": "#/components/schemas/RecommendationSettingsConfig"}
+        effective_generation: {"$ref": "#/components/schemas/RecommendationGenerationPolicy"}
+        timing:
+          type: object
+          additionalProperties:
+            type: object
+            required: [next_due, last_success]
+            properties:
+              next_due: {type: ["string","null"], format: date-time}
+              last_success: {type: ["string","null"], format: date-time}
+
     "ReleaseProjection": {"type":"object","required":["release","tracks"],"properties":{"release":{"$ref":"#/components/schemas/Release"},"tracks":{"type":"array","maxItems":500,"items":{"type":"object","required":["disc","position","recording_id","title","number"],"properties":{"disc":{"type":"integer","minimum":1},"position":{"type":"integer","minimum":1},"recording_id":{"type":"string","format":"uuid"},"title":{"type":["string","null"]},"number":{"type":["string","null"]}}}}}}
     "DiscoveryArtist": {"type":"object","required":["id","name","artwork"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_count":{"type":"integer","minimum":0}}}
     "DiscoveryAlbum": {"type":"object","required":["id","title","artist","artwork"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryArtist"},{"type":"null"}]},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_date":{"type":"string"},"release_type":{"type":"string"}}}
@@ -4573,6 +5503,8 @@
           "format": "uuid"
         "name":
           "type": "string"
+        "biography": {type: string, maxLength: 4000}
+        "language": {type: string, maxLength: 24}
         "country":
           "type": "string"
         "alias_names":
@@ -4800,7 +5732,7 @@
               "pattern": "^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$"
         "discovery_id":
           "type": "string"
-          "pattern": "^[1-9][0-9]{0,19}$"
+          "pattern": "^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"
         "target_recording_id":
           "type": "string"
           "format": "uuid"
@@ -4813,10 +5745,10 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud","hitmos_fm"]
+              "enum": ["youtube","soundcloud","hitmos_fm","bandcamp","netease"]
             "external_key":
               "type": "string"
-              "pattern": "^(?:[A-Za-z0-9_-]{11}|[1-9][0-9]{0,19})$"
+              "pattern": "^(?:[A-Za-z0-9_-]{11}|[1-9][0-9]{0,19}(?::[a-z0-9-]{1,63}/[a-z0-9-]{1,128})?)$"
           "required": ["provider","external_key"]
       "required": ["title","artists","version_kind","provenance"]
     "Preferences":
@@ -5235,7 +6167,7 @@
       "properties":
         "kind":
           "type": "string"
-          "enum": ["track","album","artist","liked","playlist","wave","radio","mix","weekly","thematic","queue"]
+          "enum": ["track","album","artist","liked","playlist","wave","radio","mix","weekly","thematic","acoustic","discovery","forgotten","queue"]
         "id":
           "type": "string"
           "format": "uuid"
@@ -5383,7 +6315,7 @@
           "format": "uuid"
         "kind":
           "type": "string"
-          "enum": ["track","album","artist","liked","playlist","radio","mix","weekly","thematic"]
+          "enum": ["track","album","artist","liked","playlist","radio","mix","weekly","thematic","acoustic","discovery","forgotten"]
         "last_played_at":
           "type": "string"
           "format": "date-time"
@@ -5412,7 +6344,7 @@
           "format": "uuid"
         "kind":
           "type": "string"
-          "enum": ["daily_mix","weekly_releases","thematic"]
+          "enum": ["daily_mix","weekly_releases","thematic","acoustic","discovery","forgotten"]
         "slot":
           "type": "string"
         "published_at":
@@ -5425,6 +6357,9 @@
           "type": "string"
         "template_id":
           "type": "string"
+        "series_id":
+          "type": "string"
+          "format": "uuid"
         "title_vars":
           "type": "object"
           "additionalProperties": true
@@ -5516,7 +6451,7 @@
           "format": "uuid"
         "seed_discovery_id":
           "type": "string"
-          "pattern": "^[1-9][0-9]{0,19}$"
+          "pattern": "^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"
         "seed_artist":
           "type": "string"
           "minLength": 1
@@ -5632,7 +6567,7 @@
           "maxItems": 100
       "required": ["operations"]
     "SyncOp":
-      "oneOf": [{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"like"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/DesiredState"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"save_album"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/DesiredState"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"follow_artist"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/DesiredState"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"preferences"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/SyncPreferencePatch"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_create"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/PlaylistCreatePayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_edit"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":1},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/PlaylistPatchPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_item"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/PlaylistItemPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_delete"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/EmptyPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"listening_event"},"entity_id":{"type":"string","format":"uuid","description":"Должен совпадать с payload.event_id."},"base_version":{"type":"integer","const":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/ListeningEvent"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"availability"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/AvailabilityPayload"}}}]
+      "oneOf": [{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"like"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/DesiredState"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"save_album"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/DesiredState"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"follow_artist"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/DesiredState"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"preferences"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/SyncPreferencePatch"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_create"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/PlaylistCreatePayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_edit"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":1},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/PlaylistPatchPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_item"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/PlaylistItemPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_delete"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/EmptyPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"listening_event"},"entity_id":{"type":"string","format":"uuid","description":"Должен совпадать с payload.event_id."},"base_version":{"type":"integer","const":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/ListeningEvent"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"availability"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/AvailabilityPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"storage_audio"},"entity_id":{"type":"string","format":"uuid","description":"UUID записи; для action=policy это UUID устройства текущей сессии."},"base_version":{"type":"integer","const":0},"payload":{"oneOf":[{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"const":"explicit"}}},{"type":"object","additionalProperties":false,"required":["action","generation"],"properties":{"action":{"const":"liked"},"generation":{"type":"integer","minimum":1}}},{"type":"object","additionalProperties":false,"required":["action","generation","enabled"],"properties":{"action":{"const":"policy"},"generation":{"type":"integer","minimum":1},"enabled":{"type":"boolean"}}}]}}}]
     "SyncReceipt":
       "type": "object"
       "additionalProperties": false
@@ -5795,13 +6730,175 @@
         "error_code":
           "type": "string"
       "required": ["id","kind","scope","slot","status","attempt","next_attempt_at"]
+    "RecommendationJobInput":
+      type: object
+      additionalProperties: false
+      required: ["target"]
+      properties:
+        target: {type: string, enum: [daily_mix, weekly_releases, thematic, acoustic, discovery, forgotten, radio_station, all_radio, all_periodic]}
+        station_id: {type: string, format: uuid, description: "Обязателен только для radio_station."}
+        confirm_bulk: {type: boolean, description: "Обязательное true для all_radio и all_periodic."}
+    "RecommendationJob":
+      type: object
+      required: [id, kind, scope, slot, status, attempt, next_attempt_at, revision, pending_rerun]
+      properties:
+        id: {type: string}
+        kind: {type: string}
+        scope: {type: string}
+        slot: {type: string}
+        status: {type: string, enum: [queued, running, retry, succeeded, failed, superseded, cancelling, cancelled]}
+        attempt: {type: integer}
+        next_attempt_at: {type: string, format: date-time}
+        revision: {type: integer}
+        pending_rerun: {type: boolean}
+        enqueued_at: {type: string, format: date-time}
+        last_started_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time}
+        error_code: {type: string}
+        collection_id: {type: string, format: uuid, description: "Опубликованный результат именно этого успешного запуска для Микса дня или Новинок недели."}
+        progress: {type: object, required: [finished, dispatched], properties: {finished: {type: integer}, dispatched: {type: integer}}}
+    RecommendationDiagnosticJob:
+      type: object
+      required: [kind, revision, attempt, outcome, scheduled_ms, queued_ms, start_ms, finish_ms, queue_wait_ms, wall_ms]
+      properties:
+        kind: {type: string}
+        outcome: {type: string, enum: [running, retry, succeeded, failed, superseded, cancelled, lease_lost, continued]}
+        revision: {type: integer}
+        attempt: {type: integer}
+        scheduled_ms: {type: integer}
+        queued_ms: {type: [integer, "null"]}
+        start_ms: {type: [integer, "null"]}
+        finish_ms: {type: [integer, "null"]}
+        queue_wait_ms: {type: [integer, "null"]}
+        wall_ms: {type: [integer, "null"]}
+        process_cpu_ms:
+          type: [integer, "null"]
+          description: CPU used by the entire server process during this attempt, not a job-exclusive measurement.
+        process_peak_rss_bytes:
+          type: [integer, "null"]
+          description: Lifetime resident-memory peak of the server process sampled at the end of the attempt.
+        theme_summary:
+          type: [object, "null"]
+          required: [evaluated, published, insufficient_evidence, insufficient_after_diversity, overlap, theme_limit]
+          properties:
+            evaluated: {type: integer}
+            published: {type: integer}
+            insufficient_evidence: {type: integer}
+            insufficient_after_diversity: {type: integer}
+            overlap: {type: integer}
+            theme_limit: {type: integer}
+    RecommendationDiagnosticRevision:
+      type: object
+      required: [kind, revision, outcome, published_ms, counts, selected_scoring, catalog, embedding_coverage, tuning_revision, template_evidence, explanations]
+      properties:
+        kind: {type: string}
+        revision: {type: integer}
+        outcome: {type: string}
+        published_ms: {type: integer}
+        tuning_revision: {type: [integer, "null"]}
+        counts:
+          type: [object, "null"]
+          required: [retrieved, eligible, selected, rejections]
+          properties:
+            retrieved: {type: [integer, "null"]}
+            eligible: {type: [integer, "null"]}
+            selected: {type: integer}
+            rejections: {type: [object, "null"], additionalProperties: {type: integer}}
+        selected_scoring:
+          type: [object, "null"]
+          required: [denominator, metadata, tags, embedding]
+          properties:
+            denominator: {type: integer}
+            metadata: {type: integer}
+            tags: {type: integer}
+            embedding: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticSpace"}}
+        embedding_coverage:
+          type: [object, "null"]
+          required: [denominator, compatible, without_compatible_vector, by_model]
+          properties:
+            denominator: {type: integer}
+            compatible: {type: integer}
+            without_compatible_vector: {type: integer}
+            by_model: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticSpace"}}
+        catalog:
+          type: [object, "null"]
+          required: [status]
+          properties:
+            status: {type: string}
+            generation: {type: string}
+            requested: {type: integer}
+            verified_links: {type: integer}
+            feature_rows: {type: integer}
+        template_evidence: {type: [object, "null"], additionalProperties: {type: integer}}
+        explanations:
+          type: [array, "null"]
+          items:
+            type: object
+            required: [position, terms, cooldown, tie_break]
+            properties:
+              position: {type: integer}
+              terms: {type: object, additionalProperties: {type: [number, "null"]}}
+              cooldown: {type: number}
+              tie_break: {type: number}
+    RecommendationDiagnosticSpace:
+      type: object
+      required: [model_id, version, count]
+      properties:
+        model_id: {type: string}
+        version: {type: string}
+        count: {type: integer}
+    RecommendationDiagnosticsHistory:
+      type: object
+      required: [items, revisions, next_cursor, has_more, measurement_scope, unmeasured]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticJob"}}
+        revisions: {type: array, items: {$ref: "#/components/schemas/RecommendationDiagnosticRevision"}}
+        next_cursor: {type: [string, "null"]}
+        has_more: {type: boolean}
+        measurement_scope: {type: string, enum: [attempt_timestamps]}
+        unmeasured: {type: array, items: {type: string}}
+    RecommendationTuningPolicy:
+      type: object
+      required: [novelty_percent, preference_percent]
+      additionalProperties: false
+      properties:
+        novelty_percent: {type: integer, minimum: 75, maximum: 125}
+        preference_percent: {type: integer, minimum: 75, maximum: 125}
+    RecommendationTuning:
+      type: object
+      required: [daily, thematic, daily_tag_match_percent]
+      additionalProperties: false
+      properties:
+        daily: {$ref: "#/components/schemas/RecommendationTuningPolicy"}
+        thematic: {$ref: "#/components/schemas/RecommendationTuningPolicy"}
+        daily_tag_match_percent: {type: integer, minimum: 8, maximum: 16}
+    RecommendationTuningChange:
+      type: object
+      required: [version]
+      additionalProperties: false
+      properties:
+        version: {type: integer, minimum: 0}
+        config: {$ref: "#/components/schemas/RecommendationTuning"}
+        reset: {type: boolean}
+    RecommendationTuningOverview:
+      type: object
+      required: [version, config, defaults]
+      properties:
+        version: {type: integer}
+        config: {$ref: "#/components/schemas/RecommendationTuning"}
+        defaults: {$ref: "#/components/schemas/RecommendationTuning"}
+    "RecommendationJobList":
+      type: object
+      required: ["items"]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/RecommendationJob"}}
     "JobInput":
       "type": "object"
       "additionalProperties": false
       "properties":
         "kind":
           "type": "string"
-          "enum": ["daily_mix","weekly_releases","radio_seeds","radio_snapshots","thematic","listening_aggregate","taste_refresh"]
+          "enum": ["daily_mix","weekly_releases","radio_seeds","radio_snapshots","thematic","acoustic","discovery","forgotten","listening_aggregate","taste_refresh"]
         "user_id":
           "type": "string"
           "format": "uuid"
@@ -5832,6 +6929,7 @@
       "type": "object"
       "additionalProperties": false
       "properties":
+        "source_policy": {"$ref":"#/components/schemas/CentralSourceSnapshot"}
         "auto_fill_enabled":
           "type": "boolean"
         "revision":
@@ -5883,7 +6981,7 @@
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
-    "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","vk_music"]},"external_key":{"type":"string","maxLength":41},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
+    "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider","vk_music"]},"external_key":{"type":"string","maxLength":213},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
     "MeasuredAudio": {"type":"object","additionalProperties":false,"properties":{"container":{"type":"string","maxLength":32},"codec":{"type":"string","maxLength":32},"bitrate":{"type":["integer","null"],"minimum":1},"sample_rate":{"type":["integer","null"],"minimum":1}},"required":["container","codec"]}
     "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"origin":{"oneOf":[{"$ref":"#/components/schemas/AudioOrigin"},{"type":"null"}]},"measured_audio":{"oneOf":[{"$ref":"#/components/schemas/MeasuredAudio"},{"type":"null"}]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
@@ -6148,7 +7246,7 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud","hitmos_fm"]
+              "enum": ["youtube","soundcloud","hitmos_fm","bandcamp","netease"]
             "external_key":
               "type": "string"
             "duration_ms":
