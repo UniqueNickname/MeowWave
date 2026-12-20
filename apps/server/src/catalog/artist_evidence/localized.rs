@@ -1,0 +1,155 @@
+use super::*;
+
+fn version_markers(title: &str) -> impl Iterator<Item = &'static str> {
+    let title = version_label(title);
+    [
+        ("acoustic", &["acoustic", "アコースティック", "原声"][..]),
+        ("instrumental", &["instrumental", "インスト", "伴奏"]),
+        ("remix", &["remix", "リミックス", "混音"]),
+        ("live", &["live", "ライブ", "现场"]),
+        ("deluxe", &["deluxe", "豪華", "豪华"]),
+        ("demo", &["demo", "デモ"]),
+        ("anime-size", &["anime size", "tv size", "アニメサイズ"]),
+        ("cover", &["cover", "カバー", "翻唱"]),
+        ("remaster", &["remaster", "リマスター"]),
+        ("sped-up", &["sped up", "sped-up"]),
+        ("slowed", &["slowed", "slowed down"]),
+    ]
+    .into_iter()
+    .filter_map(move |(marker, variants)| {
+        variants
+            .iter()
+            .any(|v| {
+                if v.is_ascii() {
+                    title.match_indices(v).any(|(index, word)| {
+                        !title[..index].ends_with(|c: char| c.is_ascii_alphanumeric())
+                            && !title[index + word.len()..]
+                                .starts_with(|c: char| c.is_ascii_alphanumeric())
+                    })
+                } else {
+                    title.contains(v)
+                }
+            })
+            .then_some(marker)
+    })
+}
+
+pub(crate) enum Confirmation {
+    Barcode,
+    CoverRequired,
+}
+
+pub(crate) fn assess(a: &Release, b: &Release) -> Option<Confirmation> {
+    let count = a.tracks.len();
+    if count != b.tracks.len() || !(1..=100).contains(&count) {
+        return None;
+    }
+    let day = |r: &Release| {
+        time::Date::parse(
+            r.date.as_deref()?,
+            &time::format_description::well_known::Iso8601::DATE,
+        )
+        .ok()
+    };
+    if !day(a).zip(day(b)).is_some_and(|(x, y)| x == y)
+        || !matches!(a.kind.as_str(), "album" | "ep" | "single")
+        || !(a.kind == b.kind
+            || (count > 1
+                && matches!(
+                    (a.kind.as_str(), b.kind.as_str()),
+                    ("ep", "single") | ("single", "ep")
+                )))
+        || version_markers(&a.title).ne(version_markers(&b.title))
+    {
+        return None;
+    }
+
+    let codes = a
+        .standard_id
+        .as_deref()
+        .and_then(gtin)
+        .zip(b.standard_id.as_deref().and_then(gtin));
+    if codes.is_some_and(|(x, y)| x != y) {
+        return None;
+    }
+    let mut previous = (0, 0);
+    for (x, y) in a.tracks.iter().zip(&b.tracks) {
+        if x.position <= previous
+            || x.position != y.position
+            || x.position.0 == 0
+            || x.position.1 == 0
+            || x.duration_ms == 0
+            || y.duration_ms == 0
+            || x.duration_ms.abs_diff(y.duration_ms) > 1000
+            || !compatible_credits(x, y)
+            || version_markers(&x.title).ne(version_markers(&y.title))
+            || x.isrc
+                .as_deref()
+                .filter(|s| valid_isrc(s))
+                .zip(y.isrc.as_deref().filter(|s| valid_isrc(s)))
+                .is_some_and(|(c, d)| c != d)
+        {
+            return None;
+        }
+        previous = x.position;
+    }
+    Some(if codes.is_some() {
+        Confirmation::Barcode
+    } else {
+        Confirmation::CoverRequired
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(title: &str, kind: &str, tracks: &[&str]) -> Release {
+        Release {
+            title: title.into(),
+            kind: kind.into(),
+            date: Some("2026-09-09".into()),
+            standard_id: None,
+            tracks: tracks
+                .iter()
+                .enumerate()
+                .map(|(i, t)| Track {
+                    title: (*t).into(),
+                    position: (1, i as u16 + 1),
+                    duration_ms: 190_000,
+                    credits: vec!["Artist".into()],
+                    isrc: None,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn localized_ep_needs_cover_or_barcode_and_never_matches_a_different_version() {
+        let a = release("Rasen", "ep", &["Rasen", "Rasen Acoustic"]);
+        let mut b = release("螺旋", "single", &["螺旋", "螺旋 アコースティック"]);
+        assert!(matches!(assess(&a, &b), Some(Confirmation::CoverRequired)));
+        b.tracks[1].title = "螺旋 Instrumental".into();
+        assert!(assess(&a, &b).is_none());
+        b.tracks.pop();
+        assert!(assess(&a, &b).is_none());
+    }
+
+    #[test]
+    fn matching_art_cannot_override_known_barcode_recording_or_duration_disagreement() {
+        let mut a = release("Midnight Parade", "single", &["Midnight Parade"]);
+        let mut b = release("ヨフケノパレエド", "single", &["ヨフケノパレエド"]);
+        a.standard_id = Some("4547366802078".into());
+        b.standard_id = a.standard_id.clone();
+        assert!(matches!(assess(&a, &b), Some(Confirmation::Barcode)));
+        b.standard_id = Some("4547366836509".into());
+        assert!(assess(&a, &b).is_none());
+        b.standard_id = None;
+        a.tracks[0].isrc = Some("JPU902600152".into());
+        b.tracks[0].isrc = Some("JPU902600153".into());
+        assert!(assess(&a, &b).is_none());
+        b.tracks[0].isrc = None;
+        b.tracks[0].duration_ms += 1001;
+        assert!(assess(&a, &b).is_none());
+    }
+}

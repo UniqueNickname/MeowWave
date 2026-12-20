@@ -1,6 +1,8 @@
 use super::*;
 use crate::metadata::deezer::DiscoveryAlbum;
 
+mod localized;
+
 fn label(title: &str, kind: Option<&str>) -> String {
     let normalized = title
         .split_whitespace()
@@ -140,6 +142,7 @@ pub(super) async fn verify_variants(
     catalog: &Catalog,
     albums: &[(DiscoveryAlbum, String)],
     sources: &Sources<'_>,
+    known: &BTreeMap<String, String>,
 ) -> Vec<(String, String)> {
     use super::super::artist_groups::proof::{collect, RequestCache};
 
@@ -168,7 +171,7 @@ pub(super) async fn verify_variants(
             for (b, bk, bd, bt) in &peers[i + 1..] {
                 let kind_diff = at != bt;
                 let delta = (*ad - *bd).whole_days().abs();
-                if ak != bk
+                if groups::artist_source(ak) != groups::artist_source(bk)
                     && ((delta == 1 && !kind_diff)
                         || (delta == 0
                             && kind_diff
@@ -187,7 +190,7 @@ pub(super) async fn verify_variants(
     planned.sort_by_key(|(kind_diff, day, _, _)| (!kind_diff, std::cmp::Reverse(*day)));
     let cache = RequestCache::default();
     let deadline = tokio::time::Instant::now() + Duration::from_millis(2200);
-    collect(planned.into_iter().take(12).map(|(_, _, a, b)| {
+    let matching_labels = collect(planned.into_iter().take(12).map(|(_, _, a, b)| {
         let cache = &cache;
         async move {
             tokio::time::timeout_at(deadline, async {
@@ -205,9 +208,10 @@ pub(super) async fn verify_variants(
             .ok()
             .flatten()
         }
-    }))
-    .await
-    .into_iter()
-    .flatten()
-    .collect()
+    }));
+    let (labels, translations) = tokio::join!(
+        matching_labels,
+        localized::verify(catalog, albums, &enabled, known, &cache, deadline)
+    );
+    labels.into_iter().flatten().chain(translations).collect()
 }

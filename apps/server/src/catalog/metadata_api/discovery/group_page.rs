@@ -155,7 +155,7 @@ pub(super) async fn page(
             result.tracks.push(track);
         }
     }
-    let extra_pairs = release_cards::verify_variants(catalog, &releases, &sources).await;
+    let extra_pairs = release_cards::verify_variants(catalog, &releases, &sources, &editions).await;
     let card_editions = if extra_pairs.is_empty() {
         editions
     } else {

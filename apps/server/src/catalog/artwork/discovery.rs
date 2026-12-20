@@ -1,5 +1,6 @@
 //! Descriptive matches may supply a display-only thumbnail, never a catalog link.
 use super::*;
+pub(in crate::catalog) mod release_cover;
 use crate::{
     catalog::search_key,
     metadata::{
