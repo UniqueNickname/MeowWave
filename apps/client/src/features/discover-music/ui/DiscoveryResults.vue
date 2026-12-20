@@ -166,8 +166,8 @@ const unifiedAlbums = computed(() => [
 const releaseGroups = computed(() => {
   const sorted = [...unifiedAlbums.value].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
   return [
-    { label: 'artistSingles' as const, items: sorted.filter(album => album.type === 'single' || album.type === 'ep') },
     { label: 'artistAlbums' as const, items: sorted.filter(album => album.type === 'album') },
+    { label: 'artistSingles' as const, items: sorted.filter(album => album.type === 'single' || album.type === 'ep') },
     { label: 'artistOtherReleases' as const, items: sorted.filter(album => !['album', 'single', 'ep'].includes(album.type ?? '')) },
   ]
 })

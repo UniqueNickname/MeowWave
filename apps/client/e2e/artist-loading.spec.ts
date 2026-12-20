@@ -16,6 +16,10 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
       const base = { cached: false, next_cursor: null }
       const release = { id: 'release-id', title: 'Early fixture album', type: 'album', release_date: '2025', artists: [savedArtist] }
       const localAlbum = { kind: 'release', release }
+      const localSingle = {
+        kind: 'release',
+        release: { ...release, id: 'single-id', title: 'Newer fixture single', type: 'single', release_date: '2026' },
+      }
       const album = { id: '555', title: release.title, release_type: 'album', release_date: '2025', artist }
       const popular = Array.from({ length: 7 }, (_, index) => ({
         id: String(500 + index), title: `Fixture Track ${index + 1}`, artist, album, duration_ms: 185000,
@@ -47,7 +51,7 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
             if (view.kind === 'artist' && view.id === savedArtist.id) {
               await Reflect.get(window, 'awaitArtistAlbums')()
               Reflect.set(window, 'artistAlbumsReplyReady', true)
-              return { ...base, items: [localAlbum] }
+              return { ...base, items: [localSingle, localAlbum] }
             }
             return { ...base, items: [] }
           }
@@ -78,6 +82,7 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
     const albumSkeleton = page.locator('[data-media-grid-skeleton]')
     await expect(page.getByRole('heading', { name: 'Popular tracks' })).toBeVisible()
     await expect(trackSkeleton.locator('li')).toHaveCount(5)
+    await expect(albumSkeleton.getByRole('heading', { name: 'Albums', exact: true })).toBeVisible()
     await expect(albumSkeleton.locator('[aria-hidden=true]').first()).toBeVisible()
     expect((await trackSkeleton.boundingBox())!.y).toBeLessThan((await albumSkeleton.boundingBox())!.y)
     await page.screenshot({ path: info.outputPath(`artist-loading-${theme}.png`) })
@@ -96,6 +101,12 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
     await expect(trackSkeleton).toHaveCount(0)
     await expect(albumSkeleton).toHaveCount(0)
     await expect(card).toBeVisible()
+    const releases = page.locator('#catalog-discovery')
+    const albumSection = releases.getByRole('region', { name: 'Albums', exact: true })
+    const singleSection = releases.getByRole('region', { name: 'Singles and EPs', exact: true })
+    await expect(albumSection).toContainText('Early fixture album')
+    await expect(singleSection).toContainText('Newer fixture single')
+    expect((await albumSection.boundingBox())!.y).toBeLessThan((await singleSection.boundingBox())!.y)
     await expect(toolbar.getByRole('button', { name: 'Play in order' })).toBeEnabled()
     await expect(toolbar.getByRole('button', { name: 'Shuffle play' })).toBeEnabled()
     await expect(page.locator('[data-discovery-track]')).toHaveCount(5)

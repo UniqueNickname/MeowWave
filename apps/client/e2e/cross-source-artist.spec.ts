@@ -14,7 +14,7 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
       const canonical = { 18: root, 'mc-b-40': root }
       const canonicalArtist = { id: root, name: 'Aikko', artwork: null }
       const albums = ['W', 'X', 'Y', 'Z'].map((title, index) => ({
-        id: String(index + 50), title: `Fixture release ${title}`, artist, release_type: 'album', release_date: `202${index}`,
+        id: String(index + 50), title: `Fixture release ${title}`, artist, release_type: title === 'W' ? 'ep' : title === 'Y' ? 'single' : 'album', release_date: `202${index}`,
       }))
       const savedX = {
         kind: 'release', release: { id: 'saved-x', discovery_id: 'mc-a-51', title: 'Fixture release X',
@@ -65,6 +65,13 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
     await expect(page.getByText('Fixture release Z', { exact: true })).toBeVisible()
     await expect(page.getByText('Fixture release X', { exact: true })).toHaveCount(1)
     await expect(page.getByText(scenario.locale === 'ru' ? 'Релизов: 4' : 'Releases: 4', { exact: true })).toBeVisible()
+    const releases = page.locator('#catalog-discovery')
+    const albumSection = releases.getByRole('region', { name: scenario.locale === 'ru' ? 'Альбомы' : 'Albums', exact: true })
+    const singleSection = releases.getByRole('region', { name: scenario.locale === 'ru' ? 'Синглы и EP' : 'Singles and EPs', exact: true })
+    await expect(albumSection).toContainText('Fixture release Z')
+    await expect(singleSection).toContainText('Fixture release Y')
+    await expect(singleSection).toContainText('Fixture release W')
+    expect((await albumSection.boundingBox())!.y).toBeLessThan((await singleSection.boundingBox())!.y)
     const hero = page.locator('header').filter({ has: page.locator('#workspace-heading') }).locator('img')
     await expect(hero).toBeVisible()
     await page.screenshot({ path: info.outputPath('grouped-artist.png') })
