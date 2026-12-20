@@ -16,7 +16,6 @@ function queryKey(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(queryWhitespace, ' ')
 }
 
-export const discoveryProviders: MusicSearchProvider[] = ['soundcloud', 'youtube_music', 'youtube']
 export const automaticProviders: MusicSearchProvider[] = ['soundcloud', 'hitmos_fm', 'youtube_music', 'youtube']
 
 export function sourceOf(surface: MusicSearchProvider) {

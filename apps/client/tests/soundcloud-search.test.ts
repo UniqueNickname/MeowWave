@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { enter, mount, recording, signIn, submit } from './support/authHarness'
+import { enter, mount, recording, signIn, submit, submitAudioSearch } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -24,7 +24,7 @@ describe('soundcloud native discovery', () => {
     })
     await signIn()
     enter('#catalog-query', 'cloud')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(track.title))
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(youtube.title))
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'soundcloud', externalKeys: [track.external_id] })
@@ -48,7 +48,7 @@ describe('soundcloud native discovery', () => {
     })
     await signIn()
     enter('#catalog-query', 'cloud')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Add Cloud track to catalog"]')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('[aria-label="Add Cloud track to catalog"]')!.click()
     await nextTick()

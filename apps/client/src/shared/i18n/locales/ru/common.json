@@ -529,7 +529,6 @@
   "musicPlaybackUnavailable": "Не удалось получить поддерживаемое аудио из источника.",
   "musicPlayExternal": "Воспроизвести «{title}» с {provider}",
   "catalogSnapshotUnavailable": "Локальный каталог недоступен. Показаны результаты медиатеки.",
-  "catalogSearchExternal": "Искать также онлайн",
   "catalogSnapshotArtistRef": "…{id} · Локальный каталог",
   "catalogLinkOfflineArtist": "Связать офлайн",
   "catalogLinkOfflineArtistDetail": "Связать {title} (…{id}) для офлайн",

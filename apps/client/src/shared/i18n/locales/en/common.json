@@ -529,7 +529,6 @@
   "musicPlaybackUnavailable": "Could not obtain supported audio from the source.",
   "musicPlayExternal": "Play {title} from {provider}",
   "catalogSnapshotUnavailable": "Local catalog unavailable. Showing your library results.",
-  "catalogSearchExternal": "Also search online",
   "catalogSnapshotArtistRef": "…{id} · Local catalog",
   "catalogLinkOfflineArtist": "Link for offline",
   "catalogLinkOfflineArtistDetail": "Link {title} (…{id}) for offline",

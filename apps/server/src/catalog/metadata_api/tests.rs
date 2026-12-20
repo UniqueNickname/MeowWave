@@ -384,6 +384,11 @@ async fn netease_is_searchable_through_catalog_discovery_without_deezer() {
     let login: Value =
         serde_json::from_slice(&to_bytes(login.into_body(), 65_536).await.unwrap()).unwrap();
     let auth = format!("Bearer {}", login["access_token"].as_str().unwrap());
+    sqlx::query("UPDATE central_source_policy SET overrides=? WHERE id=1")
+        .bind(r#"[{"operation":"metadata","source":"deezer","enabled":false,"priority":0}]"#)
+        .execute(&db)
+        .await
+        .unwrap();
     let upstream = Router::new().route(
         "/api/search/get",
         get(|| async {
@@ -402,12 +407,11 @@ async fn netease_is_searchable_through_catalog_discovery_without_deezer() {
     let (unused, mut catalog) = crate::catalog::router(db, XChaCha20Poly1305::new(&[5; 32].into()));
     drop(unused);
     let state = Arc::get_mut(&mut catalog).unwrap();
-    state.discovery = None;
     state.netease = Some(Arc::new(provider));
     let response = recording_routes()
         .with_state(catalog)
         .oneshot(
-            Request::get("/v1/catalog/discovery?scope=recording&q=Example%20Artist")
+            Request::get("/v1/catalog/discovery?q=Example%20Artist")
                 .extension(peer)
                 .header(header::AUTHORIZATION, auth)
                 .body(Body::empty())
@@ -418,6 +422,8 @@ async fn netease_is_searchable_through_catalog_discovery_without_deezer() {
     assert_eq!(response.status(), StatusCode::OK);
     let data: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 65_536).await.unwrap()).unwrap();
+    assert_eq!(data["partial"], false);
+    assert_eq!(data["tracks"].as_array().unwrap().len(), 1);
     assert_eq!(data["tracks"][0]["id"], "ne-t-100");
     assert_eq!(data["tracks"][0]["artist"]["name"], "Example Artist");
     task.abort();

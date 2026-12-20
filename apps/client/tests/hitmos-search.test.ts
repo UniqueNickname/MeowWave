@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { enter, mount, signIn, submit } from './support/authHarness'
+import { enter, mount, signIn, submitAudioSearch } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -23,7 +23,7 @@ describe('active audio providers', () => {
     })
     await signIn()
     enter('#catalog-query', 'fixture')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(soundcloud.title))
     expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'fixture' })
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'soundcloud', externalKeys: ['123'] })
