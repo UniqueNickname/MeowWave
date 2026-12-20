@@ -62,6 +62,9 @@ where
                         "host": host, "error": error,
                     })
                 });
+                if error == MusicError::DiscoveryBusy {
+                    return Err(error);
+                }
                 if last.is_err() {
                     last = Err(error);
                 }
@@ -123,6 +126,43 @@ mod tests {
         .unwrap();
         assert_eq!(count, 2);
         assert_eq!(rows[0].track.external_id, "2");
+    }
+
+    #[tokio::test]
+    async fn rate_limit_stops_mirror_fallback() {
+        let mut paths = Vec::new();
+        let result = lookup(MusicProvider::HitmosFm, Lookup::Search("fixture"), |url| {
+            paths.push(url.host_str().unwrap().to_owned());
+            ready(Err(MusicError::DiscoveryBusy))
+        })
+        .await;
+        assert!(matches!(result, Err(MusicError::DiscoveryBusy)));
+        assert_eq!(paths, ["hitmos.fm"]);
+    }
+
+    #[tokio::test]
+    async fn storage_descriptor_miss_never_searches_by_title() {
+        let mut paths = Vec::new();
+        let result = super::super::resolve_uncached(MusicProvider::HitmosFm, "42", "", |url| {
+            paths.push(url.path().to_owned());
+            ready(Ok(record(43)))
+        })
+        .await;
+        assert_eq!(result, Err(MusicError::ProviderUnavailable));
+        assert_eq!(paths, ["/song/42"; HITMOS_MIRRORS.len()]);
+    }
+
+    #[tokio::test]
+    async fn a_rate_limited_descriptor_cannot_fall_back_to_title_search() {
+        let mut paths = Vec::new();
+        let result =
+            super::super::resolve_uncached(MusicProvider::HitmosFm, "42", "Sneaky Snitch", |url| {
+                paths.push(url.path().to_owned());
+                ready(Err(MusicError::DiscoveryBusy))
+            })
+            .await;
+        assert_eq!(result, Err(MusicError::DiscoveryBusy));
+        assert_eq!(paths, ["/song/42"]);
     }
 
     #[test]

@@ -44,12 +44,17 @@ fn rejects_preview_unavailable_and_wrong_id_preserves_unicode() {
 
 #[test]
 fn canceled_request_never_starts_and_statuses_remain_distinguishable() {
+    let _fixture_lock = TEST_FLOW.lock().unwrap();
     assert!(matches!(
         search("小半", || false),
         Err(MusicError::ProviderFailed)
     ));
     assert_eq!(status_error(403, None), MusicError::ProviderUnavailable);
     assert_eq!(status_error(504, None), MusicError::ProviderTimeout);
-    assert_eq!(status_error(429, Some(1)), MusicError::ProviderTimeout);
+    assert_eq!(
+        status_error(429, Some(Duration::from_secs(1))),
+        MusicError::DiscoveryBusy
+    );
     assert!(in_cooldown());
+    *COOLDOWN.lock().unwrap() = None;
 }
