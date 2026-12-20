@@ -64,6 +64,7 @@ function allowed(next: WorkspaceSection): WorkspaceSection {
     || (supportsSourceSettings.value === false && (!canManageStorage.value || desktopAdmin.value === false)))) return 'settings'
   if (next === 'storage-settings' && !canManageStorage.value) return 'settings'
   if (next === 'recommendation-settings' && (!canManageStorage.value || desktopAdmin.value === false)) return 'settings'
+  if (next === 'recording-editor' && (!canManageStorage.value || desktopAdmin.value === false || account.value?.network_reauth_required)) return 'catalog'
   if (next === 'import' && account.value?.status !== 'active') return 'settings'
   return next
 }
@@ -79,7 +80,7 @@ function selectSourceScope(scope: 'device' | 'global') {
 
 function enforceSection() {
   if (!account.value) return
-  if (allowed(section.value) !== section.value) navigate('settings', true)
+  if (allowed(section.value) !== section.value) navigate(allowed(section.value), true)
   else if (section.value === 'source-settings' && route.query.scope === 'global'
     && (!canManageStorage.value || desktopAdmin.value === false)) selectSourceScope('device')
 }

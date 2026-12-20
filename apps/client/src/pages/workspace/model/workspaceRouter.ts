@@ -7,7 +7,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 
 const LOCAL_CATALOG_ID = /^[A-Z0-9]{22}$/i
 
-const sectionPaths: Record<WorkspaceSection, string> = {
+const sectionPaths: Record<Exclude<WorkspaceSection, 'recording-editor'>, string> = {
   'catalog': '/',
   'library': '/library',
   'library-playlists': '/library/playlists',
@@ -50,6 +50,8 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       record('recommendation', '/recommendations/:kind(daily_mix|weekly_releases|thematic)/:id', 'catalog'),
       record('liked', '/library/liked', 'catalog'),
       record('playlist', '/playlist/:id', 'catalog'),
+      record('recording-create', '/album/:albumId/song/new', 'recording-editor'),
+      record('recording-edit', '/song/:id/edit', 'recording-editor'),
       record('artist', '/artist/:id', 'catalog'),
       record('release', '/album/:id', 'catalog'),
       record('local-entity', '/catalog/local/:scope(artist|release|recording)/:id', 'catalog'),

@@ -3,22 +3,20 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AlbumEdition, AlbumState, ArtistCandidate, ArtistState, CatalogArtworkTarget, CatalogDestination, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
 import type { AlbumEditorTarget } from '../model/useAlbumEditor'
-import type { RecordingEditorTarget } from '../model/useRecordingEditor'
 import { Disc3, Heart, ListMusic, UserRound, UserRoundPlus } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isNativeApp, readArtistProfile, readArtworkOverride, resolveArtworkTarget } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { notify, UiButton, UiCollectionHeader, UiDisclosure } from '../../../shared/ui'
+import { UiButton, UiCollectionHeader, UiDisclosure } from '../../../shared/ui'
 import { homeGreetingKey } from '../model/homeGreeting'
 import CatalogAlbumEditor from './CatalogAlbumEditor.vue'
 import CatalogArtistEditor from './CatalogArtistEditor.vue'
 import CatalogArtworkEditor from './CatalogArtworkEditor.vue'
-import CatalogRecordingEditor from './CatalogRecordingEditor.vue'
 
 const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; collectionArtists?: (CatalogDestination | DiscoveryDestination)[]; playlistArtwork?: string | null; username?: string; titleOverride?: string; editArtwork?: boolean; artworkProfile?: string; artworkOffline?: boolean; artistRevision?: number }>()
-const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; artistChanged: []; openAlbum: [destination: CatalogDestination]; recordingSaved: [] }>()
+const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; artistChanged: []; openAlbum: [destination: CatalogDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
 const greeting = ref(homeGreetingKey(new Date()))
@@ -113,33 +111,6 @@ const artworkTarget = computed<CatalogArtworkTarget | undefined>(() => {
 const artistTarget = computed(() => artworkTarget.value?.kind === 'artist' ? artworkTarget.value.id : undefined)
 const artistEditor = ref<{ id?: string }>()
 const albumEditor = ref<AlbumEditorTarget>()
-const recordingEditor = ref<RecordingEditorTarget>()
-const recordingArtworkTarget = ref<CatalogArtworkTarget>()
-const recordingArtworkEditor = ref<InstanceType<typeof CatalogArtworkEditor>>()
-async function openRecordingArtwork(id: string) {
-  if (!props.editArtwork) return
-  recordingArtworkTarget.value = { kind: 'recording', id }
-  await nextTick()
-  if (recordingArtworkTarget.value?.id === id && props.editArtwork) recordingArtworkEditor.value?.show()
-}
-watch([() => 'id' in props.view ? props.view.id : props.view.kind, () => props.section, () => props.artworkProfile, () => props.editArtwork], () => {
-  recordingEditor.value = undefined
-  recordingArtworkTarget.value = undefined
-}, { flush: 'sync' })
-
-function openRecordingEditor(id: string) {
-  if (props.editArtwork) recordingEditor.value = { id }
-}
-
-function createRecording() {
-  if (props.editArtwork && props.view.kind === 'release') recordingEditor.value = { releaseId: props.view.id, artists: props.view.artistCredits }
-}
-
-function finishRecording() {
-  recordingEditor.value = undefined
-  notify.success(t('recordingEditor.saved'))
-  emit('recordingSaved')
-}
 const canCreateAlbum = computed(() => props.editArtwork && props.section === 'library-albums')
 watch([() => props.view.kind === 'release' ? props.view.id : props.view.kind, () => props.section, () => props.artworkProfile, () => props.editArtwork], () => {
   albumEditor.value = undefined
@@ -195,9 +166,6 @@ defineExpose({
   canEditArtwork,
   openArtistEditor: showArtistEditor,
   openAlbumEditor: showAlbumEditor,
-  openRecordingEditor,
-  openRecordingArtwork,
-  createRecording,
   openArtworkEditor: () => { if (canEditArtwork.value) artworkEditor.value?.show() },
 })
 const artworkRevision = ref(0)
@@ -263,14 +231,6 @@ watch([releaseId, artworkRevision, () => props.artworkProfile, () => props.artwo
     v-if="albumEditor && editArtwork" :key="`${albumEditor.id ?? 'new'}:${albumEditor.newEdition ?? false}`" :target="albumEditor"
     @saved="albumSaved" @close="albumEditor = undefined" @next-edition="id => albumEditor = { id, newEdition: true }"
     @artwork="albumEditor = undefined; artworkEditor?.show()"
-  />
-  <CatalogRecordingEditor
-    v-if="recordingEditor && editArtwork" :key="recordingEditor.id ?? recordingEditor.releaseId" :target="recordingEditor"
-    @saved="finishRecording" @close="recordingEditor = undefined"
-  />
-  <CatalogArtworkEditor
-    v-if="recordingArtworkTarget && editArtwork" ref="recordingArtworkEditor"
-    :key="recordingArtworkTarget.id" :target="recordingArtworkTarget"
   />
   <CatalogArtworkEditor
     v-if="canEditArtwork && artworkTarget" ref="artworkEditor"

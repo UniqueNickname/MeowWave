@@ -2,7 +2,7 @@ import type { AlbumEdition, AlbumState, RecordingAdminState, RecordingCredit, Re
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { previewAdminRecording, readAdminAlbum, readAdminRecording, saveAdminRecording } from '../../../shared/platform'
 
-export interface RecordingEditorTarget { id?: string; releaseId?: string; artists?: { id: string; name: string }[] }
+export interface RecordingEditorTarget { id?: string; focusCover?: boolean; releaseId?: string; artists?: { id: string; name: string }[] }
 type Issue = 'loadFailed' | 'saveFailed' | 'editionFailed' | 'conflict' | 'invalid' | 'forbidden'
 type Explicit = 'unknown' | 'yes' | 'no'
 const decimalSeconds = /^\d{1,5}(?:[.,]\d{1,3})?$/

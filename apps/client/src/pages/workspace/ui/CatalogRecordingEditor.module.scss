@@ -1,0 +1,212 @@
+@use '../../../shared/styles/typography' as type;
+
+.page {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-lg);
+  inline-size: min(100%, 72rem);
+  margin-inline: auto;
+  padding: var(--space-md);
+  box-sizing: border-box;
+}
+
+.heading, .editor, .edition, .panel {
+  display: grid;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+.heading > button {
+  justify-self: start;
+}
+
+.hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding-block: var(--space-sm);
+}
+
+.mark {
+  display: grid;
+  flex: 0 0 var(--control-size);
+  min-block-size: var(--control-size);
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+
+.heading h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+
+  @include type.text-heading(workspace-title);
+}
+
+.page h2 {
+  margin: 0;
+
+  @include type.text-heading(section);
+}
+
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+}
+
+.panel {
+  align-content: start;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.cover {
+  position: relative;
+  inline-size: min(100%, 15rem);
+  aspect-ratio: 1;
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+}
+
+.cover img, .fallback {
+  display: grid;
+  inline-size: 100%;
+  block-size: 100%;
+  place-content: center;
+  gap: var(--space-xs);
+  object-fit: contain;
+  border-radius: inherit;
+}
+
+.fallback {
+  padding: var(--space-md);
+  box-sizing: border-box;
+  color: var(--color-text-secondary);
+}
+
+.remove {
+  position: absolute;
+  inset-block-start: var(--space-xs);
+  inset-inline-end: var(--space-xs);
+  background: var(--color-surface);
+}
+
+.controls, .actions, .position {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+}
+
+.actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  background: var(--workspace-surface, var(--color-background));
+  justify-content: flex-end;
+  padding-block-start: var(--space-sm);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+@container (min-width: 43rem) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 0.65fr);
+  }
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-sm);
+}
+
+.select {
+  display: grid;
+  gap: var(--space-xs);
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.select select, .position input {
+  min-height: var(--control-size);
+  padding-inline: var(--space-sm);
+  color: var(--color-text-primary);
+  background: var(--color-field);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+
+  @include type.text-inherit;
+}
+
+.credits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.credit {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.controls {
+  justify-content: center;
+}
+
+.position label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.position input {
+  width: 4.25rem;
+}
+
+.position small {
+  flex-basis: 100%;
+}
+
+.preview {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preview li {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+}
+
+.help, .error {
+  margin: 0;
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.error {
+  color: var(--color-danger-text, var(--color-error));
+}
+
+.preview, .credit, .edition, .help, .error {
+  overflow-wrap: anywhere;
+}

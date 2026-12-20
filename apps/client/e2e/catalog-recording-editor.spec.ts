@@ -18,6 +18,8 @@ for (const { role, locale, theme, width } of [
       localStorage.setItem('meowwave.theme', theme)
       localStorage.setItem('meowwave.locale', locale)
       const artist = { id: artistId, name: 'Local artist' }
+      const guest = { id: '10000000-0000-4000-8000-000000000009', name: 'Guest artist' }
+      const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAANUlEQVR4nA3HMREAMAgEQYShAg0IeCEMSr7Ey9lJttvIoosprogULUacfpZeZrlVpGkz1lkPuaUbrJRmvwMAAAAASUVORK5CYII='
       const album = { id: albumId, title: 'Local album', artists: [artist] }
       const recording = { id: recordId, title: 'Original live song', duration_ms: 190000, version_kind: 'live', artists: [artist], disc: 1, position: 1 }
       const tracks = [recording]
@@ -48,7 +50,10 @@ for (const { role, locale, theme, width } of [
           if (name === 'download_inventory_snapshot') return { revision: 'initial', items: [] }
           if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
           if (name === 'catalog_album_admin') return { id: albumId, revision: 'a1', archived: false, entity: { kind: 'release', title: album.title, tracks, credits: [{ artist_id: artistId, credited_name: 'Local artist', joinphrase: '' }] } }
-          if (name === 'catalog_artist_admin') return { items: [{ ...artist, external_ids: [], country: 'JP' }], truncated: false }
+          if (name === 'catalog_artist_admin') return { items: [{ ...guest, external_ids: [], country: 'JP' }], truncated: false }
+          if (name === 'catalog_artist_profile') return { ...(args?.id === artistId ? artist : guest), artwork: 'https://cdn-images.dzcdn.net/example.png' }
+          if (name === 'discovery_artwork') return image
+          if (name === 'catalog_artwork_override' && (args?.target as { kind?: string })?.kind === 'recording') return { artwork: artworkRevision ? image : null }
           if (name === 'catalog_artwork_admin_read') return { revision: artworkRevision, locked: false, selected: artworkRevision ? 'upload' : null, options: [] }
           if (name === 'catalog_artwork_admin_upload') {
             const target = args?.target as { kind?: string; id?: string }
@@ -64,9 +69,9 @@ for (const { role, locale, theme, width } of [
             draft?: { recording: { title: string; aliases: string[]; version_kind: string; duration_ms?: number }; current_recording?: { id: string }; placements: { release_id: string; positions: { disc: number; position: number }[] }[] }
           }
           if (req.operation === 'read') return {
-            id: recording.id, revision: 'v1', archived: false, placements: editions,
+            id: String((req as { id?: string }).id ?? recording.id), revision: 'v1', archived: false, placements: editions,
             credit_names: { [artistId]: artist.name },
-            entity: { ...recording, kind: 'recording', aliases: [], credits },
+            entity: { ...(tracks.find(track => track.id === (req as { id?: string }).id) ?? recording), kind: 'recording', aliases: [], credits },
           }
           const draft = req.draft!
           if (req.operation === 'preview') {
@@ -92,11 +97,16 @@ for (const { role, locale, theme, width } of [
     await page.getByRole('button', { name: action('Original live song') }).click()
     if (role === 'user') {
       await expect(page.getByRole('menuitem', { name: edit })).toHaveCount(0)
+      await page.goto(`/#/song/${recordId}/edit`)
+      await expect(page).not.toHaveURL(/\/song\//)
+      await expect(page.locator('#recording-editor-title')).toHaveCount(0)
       return
     }
 
     await page.getByRole('menuitem', { name: edit }).click()
-    const editor = page.getByRole('dialog', { name: edit })
+    const editor = page.getByRole('article', { name: edit })
+    await expect(page).toHaveURL(`/#/song/${recordId}/edit`)
+    await expect(page.getByRole('dialog', { name: edit })).toHaveCount(0)
     await editor.locator('#recording-editor-title').fill('Edited live song')
     await expect(editor.getByText(/3:10/)).toBeVisible()
     const placements = editor.locator('details').filter({ hasText: ru ? 'Издания и позиции' : 'Editions and positions' })
@@ -119,17 +129,39 @@ for (const { role, locale, theme, width } of [
 
     await page.getByRole('button', { name: action('Local album') }).click()
     await page.getByRole('menuitem', { name: create }).click()
-    const creation = page.getByRole('dialog', { name: create })
+    const creation = page.getByRole('article', { name: create })
+    await expect(page).toHaveURL(`/#/album/${albumId}/song/new`)
     await creation.locator('#recording-editor-title').fill('Brand new version')
     await expect(creation.getByText('Local artist', { exact: true })).toBeVisible()
+    const artists = creation.getByRole('region', { name: /Исполнители|Artists/ })
+    await expect(artists.locator('img')).toHaveCount(1)
+    await artists.locator('#album-picker-artist').fill('Guest artist')
+    await artists.locator('#album-picker-artist').press('Enter')
+    await artists.getByRole('button', { name: 'Guest artist' }).click()
+    await expect(artists.getByText('Guest artist', { exact: true })).toBeVisible()
+    await expect(artists.locator('img')).toHaveCount(2)
     await creation.locator('#recording-editor-duration').fill('3:24')
-    await creation.locator('input[type="file"]').setInputFiles({
+    const file = {
       name: 'recording-cover.png', mimeType: 'image/png',
-      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Yy1sAAAAASUVORK5CYII=', 'base64'),
-    })
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAANUlEQVR4nA3HMREAMAgEQYShAg0IeCEMSr7Ey9lJttvIoosprogULUacfpZeZrlVpGkz1lkPuaUbrJRmvwMAAAAASUVORK5CYII=', 'base64'),
+    }
+    const cover = creation.getByRole('region', { name: ru ? 'Обложка песни' : 'Song artwork' })
+    const upload = cover.getByRole('button', { name: ru ? /Загрузить изображение/ : /Upload an image/ })
+    await expect(upload).toBeVisible()
+    await cover.locator('input[type="file"]').setInputFiles(file)
+    const img = cover.getByRole('img')
+    await expect(img).toBeVisible()
+    await expect.poll(() => img.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
+    await expect(upload).toHaveCount(0)
+    await cover.getByRole('button', { name: ru ? 'Убрать обложку' : 'Remove artwork' }).click()
+    await expect(upload).toBeFocused()
+    await expect(img).toHaveCount(0)
+    await cover.locator('input[type="file"]').setInputFiles(file)
     await expect(creation.getByText('recording-cover.png')).toBeVisible()
+    await creation.locator('#workspace-heading').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath('recording-page.png'), fullPage: true })
     await creation.getByRole('button', { name: preview, exact: true }).click()
-    await expect(creation.getByText('Local album', { exact: true })).toBeVisible()
+    await expect(creation.getByRole('region', { name: ru ? 'Перед сохранением' : 'Review changes' }).getByText('Local album', { exact: true })).toBeVisible()
     await creation.getByRole('button', { name: save, exact: true }).click()
     await expect(creation.getByRole('alert')).toContainText(ru ? 'Песня сохранена' : 'The song was saved')
     await creation.getByRole('button', { name: ru ? 'Повторить загрузку обложки' : 'Retry artwork upload' }).click()
@@ -141,6 +173,15 @@ for (const { role, locale, theme, width } of [
     expect(result).toEqual({ duration: 204_000, attempts: 2, artwork: 1 })
     await page.getByRole('button', { name: action('Brand new version') }).click()
     await page.getByRole('menuitem', { name: ru ? 'Изменить обложку' : 'Change artwork' }).click()
-    await expect(page.getByRole('dialog', { name: ru ? 'Обложка' : 'Artwork', exact: true })).toBeVisible()
+    await expect(page).toHaveURL(/\/song\/[^/]+\/edit\?artwork=1$/)
+    const savedCover = editor.getByRole('region', { name: ru ? 'Обложка песни' : 'Song artwork' })
+    await expect(savedCover.getByRole('img')).toBeVisible()
+    const remove = savedCover.getByRole('button', { name: ru ? 'Убрать обложку' : 'Remove artwork' })
+    await expect(remove).toBeFocused()
+    await remove.click()
+    await expect(savedCover.getByRole('button', { name: ru ? /Загрузить изображение/ : /Upload an image/ })).toBeVisible()
+    await editor.getByRole('button', { name: ru ? 'Отмена' : 'Cancel' }).click()
+    await expect(page.getByRole('button', { name: action('Brand new version') })).toBeVisible()
+    expect(await page.evaluate(() => Reflect.get(window, '__recordingTest').artwork())).toBe(1)
   })
 }
