@@ -8,6 +8,7 @@ use crate::library::local_profile::ProfileScope;
 use super::{ExternalTrack, MusicProvider, MusicSearchProvider};
 
 const SEARCH_TTL: Duration = Duration::from_secs(120);
+const EMPTY_SEARCH_TTL: Duration = Duration::from_secs(20);
 const AUDIO_TTL: Duration = Duration::from_secs(60);
 const SEARCH_LIMIT: usize = 32;
 const AUDIO_LIMIT: usize = 256;
@@ -88,7 +89,9 @@ impl DiscoveryCache {
         query: String,
         tracks: Vec<ExternalTrack>,
     ) {
-        let ttl = if provider == MusicSearchProvider::YoutubeMusicAlbum && !tracks.is_empty() {
+        let ttl = if tracks.is_empty() {
+            EMPTY_SEARCH_TTL
+        } else if provider == MusicSearchProvider::YoutubeMusicAlbum {
             Duration::from_secs(600)
         } else {
             SEARCH_TTL
@@ -145,6 +148,39 @@ mod tests {
         assert_eq!(cache.get(&"b", start + Duration::from_secs(5)), None);
         assert_eq!(cache.get(&"a", start + ttl), None);
         assert_eq!(cache.get(&"c", start + ttl), Some(3));
+    }
+
+    #[test]
+    fn an_empty_response_expires_before_a_successful_search() {
+        let mut cache = DiscoveryCache::default();
+        let scope = ProfileScope {
+            path: "fixture".into(),
+            device: uuid::Uuid::nil(),
+        };
+        let provider = MusicSearchProvider::Soundcloud;
+        cache.remember_search(scope.clone(), provider, "Artist Song".into(), Vec::new());
+        cache.remember_search(
+            scope.clone(),
+            provider,
+            "Another Song".into(),
+            vec![ExternalTrack {
+                provider: MusicProvider::Soundcloud,
+                external_id: "42".into(),
+                title: "Another Song".into(),
+                channel: None,
+                artists: vec!["Artist".into()],
+                duration_ms: Some(1000),
+            }],
+        );
+        let now = Instant::now() + Duration::from_secs(21);
+        assert!(cache
+            .searches
+            .get(&(scope.clone(), provider, "artist song".into()), now)
+            .is_none());
+        assert!(cache
+            .searches
+            .get(&(scope, provider, "another song".into()), now)
+            .is_some());
     }
 
     #[test]

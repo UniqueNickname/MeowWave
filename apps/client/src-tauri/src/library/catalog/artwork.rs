@@ -14,6 +14,7 @@ use crate::{
 
 pub(crate) mod discovery;
 pub(crate) mod files;
+pub(crate) mod manual;
 mod shared;
 
 const LIMIT: usize = 262_144;
@@ -22,6 +23,7 @@ const MAX_STALE: i64 = 30 * 86_400_000;
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Kind {
+    Artist,
     Recording,
     Release,
 }
@@ -29,6 +31,7 @@ pub(crate) enum Kind {
 impl Kind {
     fn plural(&self) -> &'static str {
         match self {
+            Self::Artist => "artists",
             Self::Recording => "recordings",
             Self::Release => "releases",
         }
@@ -71,6 +74,21 @@ pub(crate) async fn catalog_artwork(
     local_only: Option<bool>,
     images: State<'_, discovery::DiscoveryArtwork>,
 ) -> Result<Option<String>, AuthError> {
+    let target = match kind {
+        Kind::Artist => manual::Target::artist(id),
+        Kind::Release => manual::Target::release(id),
+        Kind::Recording => manual::Target::recording(id),
+    };
+    let selected = manual::display(
+        &state,
+        target,
+        local_only == Some(true),
+        full_size == Some(true),
+    )
+    .await?;
+    if selected.artwork.is_some() || selected.locked {
+        return Ok(selected.artwork);
+    }
     if local_only == Some(true) {
         let scope = crate::library::local_profile::profile_scope(&state).await?;
         return local_image(&state, &scope, &format!("{}/{id}", kind.plural())).await;

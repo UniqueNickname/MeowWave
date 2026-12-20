@@ -33,9 +33,17 @@ const titleKeys: Readonly<Record<string, keyof Messages>> = {
   'thematic.female_vocal': 'thematicFemaleVocal',
 }
 
+export function knownThematicTitleKey(title: unknown): keyof Messages | undefined {
+  return typeof title === 'string' && Object.hasOwn(titleKeys, title) ? titleKeys[title] : undefined
+}
+
 export function thematicTitleKey(collection: RecommendationCollection): keyof Messages {
-  const title = collection.title_vars?.title_key
-  return typeof title === 'string' && Object.hasOwn(titleKeys, title) ? titleKeys[title]! : 'recommendationThematic'
+  return knownThematicTitleKey(collection.title_vars?.title_key) ?? 'recommendationThematic'
+}
+
+export function acousticMixNumber(collection?: RecommendationCollection): number | undefined {
+  const number = collection?.title_vars?.mix_number
+  return typeof number === 'number' && Number.isSafeInteger(number) && number > 0 ? number : undefined
 }
 
 export function latestThematicCollections(items: readonly RecommendationCollection[]): RecommendationCollection[] {
@@ -48,4 +56,15 @@ export function latestThematicCollections(items: readonly RecommendationCollecti
     seen.add(key)
     return true
   }).slice(0, 6)
+}
+
+export function specializedTitleKey(kind: RecommendationCollection['kind']): keyof Messages | undefined {
+  if (kind === 'discovery') return 'recommendationDiscovery'
+  if (kind === 'forgotten') return 'recommendationForgotten'
+}
+
+
+export function collectionArtworkKey(collection: RecommendationCollection): string {
+  return collection.series_id ?? collection.template_id
+    ?? (specializedTitleKey(collection.kind) ? `specialized/${collection.kind}` : collection.id)
 }

@@ -31,11 +31,9 @@ async fn exact_ids(
 ) -> Result<HashMap<String, Identity>, AuthError> {
     if ids.is_empty()
         || ids.len() > MAX_IDS
-        || ids.iter().any(|id| {
-            !(1..=20).contains(&id.len())
-                || id.starts_with('0')
-                || !id.bytes().all(|byte| byte.is_ascii_digit())
-        })
+        || ids
+            .iter()
+            .any(|id| !meowwave_native_music::discovery_id::Entity::Track.valid(id))
     {
         return Err(AuthError::ValidationFailed);
     }
@@ -46,7 +44,7 @@ async fn exact_ids(
                 id,
                 Uuid::new_v5(
                     &Uuid::NAMESPACE_URL,
-                    format!("meowwave/discovery/deezer/recording/{id}").as_bytes(),
+                    meowwave_native_music::discovery_id::recording_key(id).as_bytes(),
                 ),
             )
         })

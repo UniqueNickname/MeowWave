@@ -21,11 +21,12 @@ pub(crate) async fn get(
     database: &mut SqliteConnection,
     id: &str,
 ) -> Result<ArtistIdentity, AuthFailure> {
+    let root = super::artist_identity_groups::canonical(database, id).await?;
     sqlx::query_as(
         "SELECT a.id,a.name,d.discovery_id,d.artwork FROM artists a
          LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id WHERE a.id=?",
     )
-    .bind(id)
+    .bind(root.as_deref().unwrap_or(id))
     .fetch_optional(database)
     .await?
     .ok_or(AuthFailure::ArtistNotFound)
@@ -36,7 +37,7 @@ pub(super) async fn by_discovery(
     id: &str,
 ) -> Result<Option<ArtistIdentity>, AuthFailure> {
     Ok(sqlx::query_as(
-        "SELECT a.id,a.name,d.discovery_id,d.artwork FROM discovery_artist_identities d
+        "SELECT a.id,a.name,d.discovery_id,d.artwork FROM canonical_discovery_artist_identities d
          JOIN artists a ON a.id=d.artist_id WHERE d.discovery_id=?",
     )
     .bind(id)
@@ -48,6 +49,9 @@ pub(super) async fn import(
     database: &mut SqliteConnection,
     artist: DiscoveryArtist,
 ) -> Result<ArtistIdentity, AuthFailure> {
+    if !meowwave_native_music::discovery_id::Entity::Artist.valid(&artist.id) {
+        return Err(AuthFailure::Validation);
+    }
     if let Some(mut identity) = by_discovery(database, &artist.id).await? {
         if identity.artwork.is_none() && artist.artwork.is_some() {
             sqlx::query(
@@ -78,4 +82,34 @@ pub(super) async fn import(
     .execute(&mut *database)
     .await?;
     get(database, &id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn same_stage_name_and_alias_do_not_bind_different_deezer_artists() {
+        let root = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&root.path().join("catalog.sqlite"))
+            .await
+            .unwrap();
+        let mut tx = database.begin().await.unwrap();
+        let fixture = |id: &str, name: &str| DiscoveryArtist {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            artwork: None,
+            release_count: None,
+        };
+        let first = import(&mut tx, fixture("10", "Becko")).await.unwrap();
+        let other = import(&mut tx, fixture("11", "Becko")).await.unwrap();
+        let original = import(&mut tx, fixture("10", "ベッコ")).await.unwrap();
+        assert_ne!(first.id, other.id);
+        assert_eq!(original.id, first.id);
+        assert_eq!(original.name, "Becko");
+        assert_eq!(
+            by_discovery(&mut tx, "11").await.unwrap().unwrap().id,
+            other.id
+        );
+    }
 }

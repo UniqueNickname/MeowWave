@@ -66,6 +66,7 @@ async fn build_router(
     )?;
     let backups = crate::backups::router(database.clone(), &grant, receipt_cipher.clone())?;
     let preferences = crate::preferences::router(database.clone());
+    let sources = crate::source_policy::router(database.clone());
     let storage = crate::storage_coordination::router(database, grant, receipt_cipher);
 
     let router = Router::new()
@@ -73,6 +74,7 @@ async fn build_router(
         .merge(admin)
         .merge(backups)
         .merge(preferences)
+        .merge(sources)
         .merge(storage)
         .layer(DefaultBodyLimit::max(8192))
         .merge(catalog)

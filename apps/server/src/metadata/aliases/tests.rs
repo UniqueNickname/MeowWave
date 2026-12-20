@@ -71,3 +71,44 @@ fn localized_release_requires_the_exact_collection_position_and_duration() {
     evidence.track_count = Some(30);
     assert!(itunes_alias(&data, &evidence).is_none());
 }
+
+#[tokio::test]
+async fn ordered_alias_sources_respect_provider_priority_and_metadata_only() {
+    use meowwave_native_music::provider_registry::central::SourceId;
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("metadata.sqlite"))
+        .await
+        .unwrap();
+    assert_eq!(
+        super::source_order(&db, true, true).await,
+        [
+            SourceId::Musicbrainz,
+            SourceId::Itunes,
+            SourceId::YandexMusic
+        ],
+    );
+    sqlx::query("UPDATE central_source_policy SET overrides=?")
+        .bind(
+            r#"[
+            {"source":"itunes","operation":"metadata","enabled":true,"priority":1},
+            {"source":"yandex_music","operation":"metadata","enabled":false,"priority":0},
+            {"source":"deezer","operation":"artwork","enabled":false,"priority":0}
+        ]"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        super::source_order(&db, true, true).await,
+        [SourceId::Itunes, SourceId::Musicbrainz],
+    );
+    assert_eq!(
+        super::source_order(&db, false, false).await,
+        [SourceId::Itunes]
+    );
+    sqlx::query("DELETE FROM central_source_policy")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(super::source_order(&db, true, true).await.is_empty());
+}

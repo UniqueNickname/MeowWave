@@ -31,3 +31,9 @@ mod relevance;
 
 #[path = "recommendations/fixed_radio.rs"]
 mod fixed_radio;
+
+#[path = "recommendations/specialized.rs"]
+mod specialized;
+
+#[path = "recommendations/backup_restore.rs"]
+mod backup_restore;

@@ -102,7 +102,7 @@ export function readDiscoveryRecording(discoveryId: string): Promise<CatalogTrac
   return invoke('player_recording', { discoveryId })
 }
 
-export function readCatalogArtwork(kind: 'recording' | 'release', id: string, fullSize = false, localOnly = false): Promise<string | null> {
+export function readCatalogArtwork(kind: 'artist' | 'recording' | 'release', id: string, fullSize = false, localOnly = false): Promise<string | null> {
   if (!isTauri()) return Promise.resolve(null)
   return invoke('catalog_artwork', { kind, id, fullSize, ...(localOnly ? { localOnly } : {}) })
 }
@@ -146,8 +146,8 @@ export function searchMetadata(query: string, filter?: CatalogFilter, artist?: s
   return invoke('metadata_search', { query, filter, ...(artist ? { artist } : {}), ...(offset === undefined ? {} : { offset }) })
 }
 
-export function importMetadataRelease(mbid: string): Promise<{ id: string; title: string; group_id?: string; type?: string }> {
-  return invoke('metadata_import_release', { mbid })
+export function importMetadataRelease(mbid: string, collectionImport = false): Promise<{ id: string; title: string; group_id?: string; type?: string }> {
+  return invoke('metadata_import_release', { mbid, ...(collectionImport ? { collectionImport } : {}) })
 }
 
 export type ArtistIdentity = Omit<components['schemas']['ArtistIdentity'], 'discovery_id' | 'artwork'> & {

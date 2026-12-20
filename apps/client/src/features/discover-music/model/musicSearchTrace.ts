@@ -1,4 +1,4 @@
-import type { DiscoveryTrack, PlaybackSources  } from '../../../shared/platform'
+import type { DiscoveryTrack, PlaybackSources, SourceAction, SourceSkipReason } from '../../../shared/platform'
 import type { MusicProvider, MusicTraceTrack } from '../../../shared/platform/music'
 import { nativePlaybackSources } from '../../../shared/platform'
 
@@ -6,6 +6,7 @@ interface Source { provider: MusicProvider; external_id: string }
 const errorCodePattern = /^[A-Z0-9_]{1,64}$/
 type TraceEvent =
   | { stage: 'started' }
+  | { stage: 'provider_search_skipped'; provider: MusicProvider; operation: SourceAction; reason: SourceSkipReason }
   | { stage: 'hint'; found: boolean }
   | ({ stage: 'candidate_attempt' | 'duplicate_candidate' } & Source)
   | ({ stage: 'candidate_outcome'; accepted: boolean; error_code?: string } & Source)

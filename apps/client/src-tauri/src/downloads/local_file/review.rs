@@ -30,9 +30,7 @@ fn error(_: sqlx::Error) -> AudioError {
 }
 
 fn valid_discovery(id: &str) -> bool {
-    (1..=20).contains(&id.len())
-        && !id.starts_with('0')
-        && id.bytes().all(|byte| byte.is_ascii_digit())
+    meowwave_native_music::discovery_id::Entity::Track.valid(id)
 }
 
 pub(crate) async fn remember(

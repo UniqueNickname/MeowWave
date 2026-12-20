@@ -300,6 +300,12 @@ pub(super) async fn run(
     }
     let expected =
         expected_duration(target.duration_ms, None).ok_or(AudioError::DownloadIdentityMismatch)?;
+    use meowwave_native_music::provider_registry::central::{SourceId, SourceOperation};
+    if !crate::music::central_policy::allows(auth, SourceOperation::Download, SourceId::VkMusic)
+        .await
+    {
+        return Err(AudioError::ExternalProviderUnavailable);
+    }
     let urls = resolve(job, id).await?;
     let client = media_client()?;
     let mut last = AudioError::ExternalAudioUnavailable;

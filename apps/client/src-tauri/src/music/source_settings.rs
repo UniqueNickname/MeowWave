@@ -1,4 +1,4 @@
-//! Main-window IPC. A settings read is local and never performs a network check.
+//! Main-window IPC. Settings edits stay local. Automatic selection requests fresh operation-specific admission.
 use meowwave_native_music::{provider_registry::policy::DeviceSourcePolicies, MusicProvider};
 use serde_json::Value;
 use tauri::State;
@@ -13,14 +13,18 @@ mod windows;
 #[tauri::command]
 pub(crate) async fn music_source_settings(
     auth: State<'_, AuthClient>,
+    operation: Option<meowwave_native_music::provider_registry::central::SourceOperation>,
 ) -> Result<Value, &'static str> {
     #[cfg(windows)]
     {
+        if let Some(operation) = operation {
+            return windows::automatic(&auth, operation).await;
+        }
         windows::read(&auth).await
     }
     #[cfg(not(windows))]
     {
-        let _ = auth;
+        let _ = (auth, operation);
         Err("SOURCE_SETTINGS_UNSUPPORTED")
     }
 }

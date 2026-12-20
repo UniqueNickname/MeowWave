@@ -82,6 +82,7 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     sqlx::raw_sql(
         "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
          VALUES ('already-shared','Shared','shared','original',0,1);
+         INSERT INTO storage_manual_requests VALUES ('already-shared',0);
          INSERT INTO storage_jobs (id,recording_id,kind,created_at,status,priority,error_code)
          VALUES ('already-shared','already-shared','resolve',0,'retry',100,'SOURCE_UNAVAILABLE');
          INSERT INTO audio_assets (id,recording_id,sha256,size_bytes,container,codec,duration_ms,verification_state)
