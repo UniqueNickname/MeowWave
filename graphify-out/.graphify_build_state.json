@@ -6,12 +6,12 @@
   "follow_symlinks": false,
   "full_clean": false,
   "gitignore": true,
-  "graph_mtime_ns": 1797742817451931501,
-  "graph_size": 14734237,
+  "graph_mtime_ns": 1797744175582278206,
+  "graph_size": 14721642,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "f337eeb13cab18d40ebdd430fc49774c",
-  "scan_root": "/tmp/meow-quality",
+  "scan_digest": "b9262c0218e0eefd0cbdc22d228239ed",
+  "scan_root": "/tmp/mw-kh-check",
   "viz_node_limit": ""
 }
