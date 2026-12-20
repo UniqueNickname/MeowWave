@@ -1,16 +1,16 @@
 # Graph Report - stack147  (2026-12-20)
 
 ## Corpus Check
-- 1108 files · ~632,276 words
+- 1105 files · ~631,810 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
 - 12542 nodes · 35574 edges · 362 communities (340 shown, 22 thin omitted)
-- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3616 edges (avg confidence: 0.79)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3616 edges (avg confidence: 0.8)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `89e79979`
+- Built from commit: `46c2495b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -384,32 +384,32 @@
   docs/TESTING.md → apps/client/src/pages/workspace/model/useWorkspaceTrackMenu.ts
 - `cache_respects_recording_metadata_and_both_license_policies()` --calls--> `lrclib_provider()`  [INFERRED]
   apps/client/src-tauri/src/lyrics/cache/tests.rs → packages/native-music/src/lyrics/lrclib.rs
-- `get()` --calls--> `definitions()`  [INFERRED]
-  apps/server/src/admin/source_policy.rs → packages/native-music/src/provider_registry/central.rs
-- `put()` --calls--> `definitions()`  [INFERRED]
-  apps/server/src/admin/source_policy.rs → packages/native-music/src/provider_registry/central.rs
+- `availability_reports_are_private_device_scoped_and_retry_safe()` --calls--> `report()`  [INFERRED]
+  apps/server/tests/login/availability.rs → packages/native-music/tests/catalog_read_benchmark.rs
+- `download_observation_records_exact_source_without_authorizing_storage()` --calls--> `report()`  [INFERRED]
+  apps/server/tests/login/availability.rs → packages/native-music/tests/catalog_read_benchmark.rs
 
 ## Import Cycles
-- 1-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth.rs`
 - 1-file cycle: `apps/server/src/recommendations/collections/daily.rs -> apps/server/src/recommendations/collections/daily.rs`
+- 1-file cycle: `apps/client/src-tauri/src/library/catalog/verified_sources.rs -> apps/client/src-tauri/src/library/catalog/verified_sources.rs`
+- 1-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth.rs`
 - 1-file cycle: `apps/client/src-tauri/src/downloads/local_file.rs -> apps/client/src-tauri/src/downloads/local_file.rs`
 - 1-file cycle: `apps/server/src/recommendations/radio/queue.rs -> apps/server/src/recommendations/radio/queue.rs`
 - 1-file cycle: `apps/server/src/recommendations/radio/snapshot.rs -> apps/server/src/recommendations/radio/snapshot.rs`
-- 1-file cycle: `apps/client/src-tauri/src/library/catalog/verified_sources.rs -> apps/client/src-tauri/src/library/catalog/verified_sources.rs`
 - 1-file cycle: `apps/server/src/recommendations/config.rs -> apps/server/src/recommendations/config.rs`
 - 1-file cycle: `apps/server/src/recommendations/collections/acoustic/presentation.rs -> apps/server/src/recommendations/collections/acoustic/presentation.rs`
-- 2-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth/api.rs -> apps/client/src-tauri/src/auth.rs`
-- 2-file cycle: `apps/server/src/catalog.rs -> apps/server/src/catalog/local_identity/canonical.rs -> apps/server/src/catalog.rs`
-- 2-file cycle: `apps/server/src/catalog.rs -> apps/server/src/catalog/local_identity.rs -> apps/server/src/catalog.rs`
-- 2-file cycle: `apps/server/src/catalog.rs -> apps/server/src/catalog/search.rs -> apps/server/src/catalog.rs`
-- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/password.rs -> apps/server/src/auth/login.rs`
-- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/session.rs -> apps/server/src/auth/login.rs`
-- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/storage_coordination/delete.rs -> apps/server/src/auth/login.rs`
-- 2-file cycle: `apps/server/src/scheduler/mod.rs -> apps/server/src/scheduler/runtime.rs -> apps/server/src/scheduler/mod.rs`
-- 2-file cycle: `apps/server/src/imports.rs -> apps/server/src/imports/matching.rs -> apps/server/src/imports.rs`
-- 2-file cycle: `apps/server/src/metadata/deezer.rs -> apps/server/src/metadata/deezer/alias_evidence.rs -> apps/server/src/metadata/deezer.rs`
-- 2-file cycle: `apps/server/src/metadata/deezer.rs -> apps/server/src/metadata/deezer/track_radio.rs -> apps/server/src/metadata/deezer.rs`
-- 2-file cycle: `apps/server/src/metadata/deezer.rs -> apps/server/src/metadata/deezer/radio.rs -> apps/server/src/metadata/deezer.rs`
+- 2-file cycle: `apps/server/src/sync/taste/clusters.rs -> apps/server/src/sync/taste/clusters/storage.rs -> apps/server/src/sync/taste/clusters.rs`
+- 2-file cycle: `apps/server/src/recommendations/collections/handlers.rs -> apps/server/src/recommendations/mod.rs -> apps/server/src/recommendations/collections/handlers.rs`
+- 2-file cycle: `apps/server/src/recommendations/collections/handlers.rs -> apps/server/src/recommendations/collections/mod.rs -> apps/server/src/recommendations/collections/handlers.rs`
+- 2-file cycle: `apps/server/src/recommendations/mod.rs -> apps/server/src/recommendations/radio/handlers.rs -> apps/server/src/recommendations/mod.rs`
+- 2-file cycle: `apps/server/src/recommendations/mod.rs -> apps/server/src/recommendations/streams/next.rs -> apps/server/src/recommendations/mod.rs`
+- 2-file cycle: `apps/server/src/recommendations/mod.rs -> apps/server/src/recommendations/streams/start.rs -> apps/server/src/recommendations/mod.rs`
+- 2-file cycle: `apps/client/src-tauri/src/downloads/windows.rs -> apps/client/src-tauri/src/downloads/windows/job_run.rs -> apps/client/src-tauri/src/downloads/windows.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/catalog/display_metadata.rs -> apps/client/src-tauri/src/library/local_audio/managed/inventory/display.rs -> apps/client/src-tauri/src/library/catalog/display_metadata.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/manual.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/playlists.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/policy.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
+- 2-file cycle: `apps/server/src/sync/push.rs -> apps/server/src/sync/push/operations.rs -> apps/server/src/sync/push.rs`
 
 ## Communities (362 total, 22 thin omitted)
 
@@ -1774,7 +1774,7 @@ Cohesion: 0.11
 Nodes (14): valid_external_id(), EntityQuery, read(), read_page(), ALBUM, ARTIST, authenticated_http_entity_page_has_no_write_and_rejects_cross_entity_cursor(), fixture() (+6 more)
 
 ## Knowledge Gaps
-- **739 isolated node(s):** `Recent`, `Title`, `CaaEdition`, `DeezerEdition`, `NeteaseEdition` (+734 more)
+- **739 isolated node(s):** `Acoustic`, `DailyMix`, `Discovery`, `Forgotten`, `Thematic` (+734 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3573 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **22 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -1782,15 +1782,15 @@ Nodes (14): valid_external_id(), EntityQuery, read(), read_page(), ALBUM, ARTIST
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `AuthFailure` connect `AuthFailure` to `user_id`, `digest`, `admin/jobs.rs`, `now_ms`, `accounts.rs`, `src/catalog.rs`, `auth/login.rs`, `search_key`, `MetadataError`, `src/playlists.rs`, `pipeline/candidates.rs`, `storage_coordination/queue.rs`, `recommendations/config.rs`, `artwork/tests.rs`, `apply_like`, `storage_coordination/admin.rs`, `recommendation_artists.rs`, `ActiveAccount`, `playlists/storage.rs`, `seeds.rs`, `collection.rs`, `src/catalog/artwork.rs`, `release_import.rs`, `stats.rs`, `responses.rs`, `Catalog`, `http.rs`, `State`, `catalog/sources.rs`, `arc`, `tags.rs`, `local_peer`, `collections/mod.rs`, `recommendation_settings.rs`, `sync/availability.rs`, `src/catalog/artwork/discovery.rs`, `releases.rs`, `sync/snapshots.rs`, `list`, `templates.rs`, `provenance.rs`, `complete.rs`, `catalog/embeddings.rs`, `local.rs`, `src/source_policy.rs`, `embedding_analysis.rs`, `src/preferences.rs`, `set`, `Catalog`, `src/imports.rs`, `generation.rs`, `admin/artwork.rs`, `sync/taste.rs`, `catalog/search.rs`, `start.rs`, `wave_context.rs`, `src/sync.rs`, `storage_coordination/fallback.rs`, `embedding_scoring.rs`, `options.rs`, `respond`, `MetadataError`, `proposals.rs`, `report.rs`, `accounts.rs`, `calendar.rs`, `collections/handlers.rs`, `apply`, `artist_identity.rs`, `scheduler/queue.rs`, `SourceSnapshot`, `local/tests.rs`, `auth/refresh.rs`, `collections/daily.rs`, `admin/jobs.rs`, `local_identity.rs`, `storage_coordination/artwork_override.rs`, `listening.rs`, `create_preview`, `resolve_track`, `update`, `collections/specialized.rs`, `src/imports/matching.rs`, `ResultItem`, `apply`, `confirm`, `SyncState`, `Runtime`, `recommendation_releases.rs`, `list`, `read`?**
-  _High betweenness centrality (0.099) - this node is a cross-community bridge._
+  _High betweenness centrality (0.117) - this node is a cross-community bridge._
 - **Are the 103 inferred relationships involving `AuthFailure` (e.g. with `list_devices()` and `revoke_device()`) actually correct?**
   _`AuthFailure` has 103 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Recent`, `Title`, `CaaEdition` to the rest of the system?**
+- **What connects `Acoustic`, `DailyMix`, `Discovery` to the rest of the system?**
   _739 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `user_id` be split into smaller, more focused modules?**
   _Cohesion score 0.06820728291316526 - nodes in this community are weakly interconnected._
 - **Why does `AuthClient` connect `AuthClient` to `lyrics_storage.rs`, `conflicts/creation.rs`, `library/recommendations.rs`, `downloads/windows.rs`, `profile_path`, `backfill.rs`, `Wake`, `src/audio.rs`, `profile_path`, `vk_audio.rs`, `source_hints.rs`, `library/catalog/artwork.rs`, `sync_snapshot.rs`, `auto_download.rs`, `convergence.rs`, `catalog/storage.rs`, `profile_db.rs`, `AudioError`, `pages.rs`, `catalog/metadata.rs`, `AuthError`, `open_database`, `commands.rs`, `yandex/provider.rs`, `audio/windows.rs`, `library/storage_fallback.rs`, `analysis.rs`, `library/catalog/artwork/discovery.rs`, `Session`, `pathbuf`, `library.rs`, `source_settings/statistics.rs`, `review.rs`, `api.rs`, `auto_download/manual.rs`, `profile_work.rs`, `recommendation_admin.rs`, `windows/local_file.rs`, `AudioError`, `retention.rs`, `super`, `outbox/mod.rs`, `analysis/settings.rs`, `catalog_search.rs`, `ProfileScope`, `profile.rs`, `activity.rs`, `SourceId`, `managed/inventory.rs`, `library/catalog/artwork/manual.rs`, `auto_download/policy.rs`?**
-  _High betweenness centrality (0.076) - this node is a cross-community bridge._
+  _High betweenness centrality (0.065) - this node is a cross-community bridge._
 - **Are the 75 inferred relationships involving `AuthClient` (e.g. with `audio_open()` and `audio_open_catalog_source()`) actually correct?**
   _`AuthClient` has 75 INFERRED edges - model-reasoned connections that need verification._
 - **Should `clock` be split into smaller, more focused modules?**
