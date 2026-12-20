@@ -12,6 +12,7 @@ export type NativeCommand =
   | 'auth_profile'
   | 'auth_revoke_device'
   | 'auto_download_policy'
+  | 'catalog_album_admin'
   | 'catalog_artist_admin'
   | 'catalog_artist_profile'
   | 'catalog_artwork'

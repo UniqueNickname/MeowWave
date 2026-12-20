@@ -8,7 +8,7 @@ use crate::auth::AuthFailure;
 
 use super::{
     super::{projection, release_sync, search_key},
-    model::{calendar, RecordingCredit, ReleaseCredit, ReleaseTrack},
+    model::{calendar, RecordingCredit, ReleaseCredit, ReleaseTrack, ReleaseType},
     state, Entity, Kind,
 };
 
@@ -83,14 +83,18 @@ pub(crate) async fn apply(
             title,
             release_type,
             first_date,
+            aliases,
         } => {
             let (date, precision) = calendar(first_date.as_deref())?;
             sqlx::query(
-                "INSERT INTO release_groups(id,title,sort_key,type,first_date,date_precision,created_at) VALUES(?,?,?,?,?,?,?)
+                "INSERT INTO release_groups(id,title,sort_key,type,first_date,date_precision,created_at,is_compilation) VALUES(?,?,?,?,?,?,?,?)
                  ON CONFLICT(id) DO UPDATE SET title=excluded.title,sort_key=excluded.sort_key,type=excluded.type,
-                     first_date=excluded.first_date,date_precision=excluded.date_precision",
+                     first_date=excluded.first_date,date_precision=excluded.date_precision,is_compilation=excluded.is_compilation",
             ).bind(&key).bind(title).bind(search_key(title)).bind(release_type.key())
-                .bind(date).bind(precision).bind(now).execute(&mut *db).await?;
+                .bind(date).bind(precision).bind(now).bind(matches!(release_type, ReleaseType::Compilation)).execute(&mut *db).await?;
+            if let Some(aliases) = aliases {
+                super::album::write_aliases(db, kind, &key, aliases).await?;
+            }
             let releases: Vec<String> = sqlx::query_scalar(
                 "SELECT id FROM releases WHERE group_id=? ORDER BY id LIMIT 501",
             )
@@ -106,6 +110,7 @@ pub(crate) async fn apply(
             territory,
             credits,
             tracks,
+            details,
         } => {
             let group = group_id.to_string();
             let prior: Option<String> =
@@ -125,6 +130,14 @@ pub(crate) async fn apply(
                  release_date=excluded.release_date,date_precision=excluded.date_precision,
                  territory=excluded.territory,revision=revision+1",
             ).bind(&key).bind(group).bind(title).bind(date).bind(precision).bind(territory).execute(&mut *db).await?;
+            if let Some(details) = details {
+                super::album::write_aliases(db, kind, &key, &details.aliases).await?;
+                sqlx::query("UPDATE releases SET label=? WHERE id=?")
+                    .bind(&details.label)
+                    .bind(&key)
+                    .execute(&mut *db)
+                    .await?;
+            }
             if let Some(credits) = credits {
                 release_credits(db, &key, credits).await?;
             }

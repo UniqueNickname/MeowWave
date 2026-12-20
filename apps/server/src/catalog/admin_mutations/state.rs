@@ -13,11 +13,15 @@ const ARTIST: &str = "SELECT json_object('kind','artist','name',a.name,'country'
         SELECT value FROM names WHERE kind='artist' AND entity_id=a.id AND origin='manual_override' ORDER BY search_key
     )))), a.created_at FROM artists a LEFT JOIN admin_artist_profiles p ON p.artist_id=a.id WHERE a.id=?";
 const GROUP: &str =
-    "SELECT json_object('kind','release_group','title',g.title,'release_type',g.type,
+    "SELECT json_object('kind','release_group','title',g.title,'release_type',CASE WHEN g.is_compilation=1 THEN 'compilation' ELSE g.type END,
+    'aliases',json((SELECT json_group_array(value) FROM (SELECT value FROM names WHERE kind='release_group'
+        AND entity_id=g.id AND origin='manual_override' ORDER BY search_key))),
     'first_date',CASE g.date_precision WHEN 'year' THEN substr(g.first_date,1,4)
        WHEN 'month' THEN substr(g.first_date,1,7) WHEN 'day' THEN g.first_date END),
     created_at FROM release_groups g WHERE id=?";
 const RELEASE: &str = "SELECT json_object('kind','release','group_id',r.group_id,'title',r.title,'territory',r.territory,
+    'details',json_object('label',r.label,'aliases',json((SELECT json_group_array(value) FROM (SELECT value FROM names
+        WHERE kind='release' AND entity_id=r.id AND origin='manual_override' ORDER BY search_key)))),
     'release_date',CASE r.date_precision WHEN 'year' THEN substr(r.release_date,1,4)
         WHEN 'month' THEN substr(r.release_date,1,7) WHEN 'day' THEN r.release_date END,
     'credits',json((SELECT json_group_array(json_object('artist_id',artist_id,'credited_name',credited_name,
@@ -53,6 +57,14 @@ pub(crate) async fn read(
     } else {
         Vec::new()
     };
+    let recording_titles: std::collections::BTreeMap<String, String> = if kind == Kind::Release {
+        sqlx::query_as::<_, (String, String)>(
+            "SELECT DISTINCT r.id,r.title FROM release_tracks t JOIN recordings r ON r.id=t.recording_id
+             WHERE t.release_id=? ORDER BY r.id LIMIT 500",
+        ).bind(&id).fetch_all(&mut *db).await?.into_iter().collect()
+    } else {
+        Default::default()
+    };
     let state: Option<(i64, bool, Option<i64>)> = sqlx::query_as(
         "SELECT revision,created_manually,archived_at FROM admin_catalog_entities WHERE kind=? AND entity_id=?",
     )
@@ -64,7 +76,7 @@ pub(crate) async fn read(
         &id,
         &json!([canonical_revision, counter, archived_at, entity]),
     )?;
-    Ok(json!({
+    let mut result = json!({
         "id": id,
         "revision": URL_SAFE_NO_PAD.encode(fingerprint),
         "entity": entity,
@@ -72,7 +84,11 @@ pub(crate) async fn read(
         "manually_created": created_manually,
         "manually_edited": counter > 0,
         "archived": archived_at.is_some(),
-    }))
+    });
+    if kind == Kind::Release {
+        result["recording_titles"] = json!(recording_titles);
+    }
+    Ok(result)
 }
 
 pub(super) async fn current(

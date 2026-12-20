@@ -143,6 +143,7 @@ pub fn run() {
             library::catalog::saved_albums::saved_album_state,
             library::catalog::saved_albums::set_saved_album,
             library::catalog::artwork::catalog_artwork,
+            library::catalog::album_admin::catalog_album_admin,
             library::catalog::artist_admin::catalog_artist_admin,
             library::catalog::artist_admin::catalog_artist_profile,
             library::catalog::artwork::manual::catalog_artwork_admin_read,

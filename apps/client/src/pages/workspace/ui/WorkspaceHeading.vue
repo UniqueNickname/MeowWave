@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { ArtistCandidate, ArtistState, CatalogArtworkTarget, CatalogDestination, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import type { AlbumEdition, AlbumState, ArtistCandidate, ArtistState, CatalogArtworkTarget, CatalogDestination, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
+import type { AlbumEditorTarget } from '../model/useAlbumEditor'
 import { Disc3, Heart, ListMusic, UserRound, UserRoundPlus } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,11 +11,12 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiButton, UiCollectionHeader, UiDisclosure } from '../../../shared/ui'
 import { homeGreetingKey } from '../model/homeGreeting'
+import CatalogAlbumEditor from './CatalogAlbumEditor.vue'
 import CatalogArtistEditor from './CatalogArtistEditor.vue'
 import CatalogArtworkEditor from './CatalogArtworkEditor.vue'
 
 const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; collectionArtists?: (CatalogDestination | DiscoveryDestination)[]; playlistArtwork?: string | null; username?: string; titleOverride?: string; editArtwork?: boolean; artworkProfile?: string; artworkOffline?: boolean; artistRevision?: number }>()
-const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; artistChanged: [] }>()
+const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; artistChanged: []; openAlbum: [destination: CatalogDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
 const greeting = ref(homeGreetingKey(new Date()))
@@ -108,6 +110,20 @@ const artworkTarget = computed<CatalogArtworkTarget | undefined>(() => {
 })
 const artistTarget = computed(() => artworkTarget.value?.kind === 'artist' ? artworkTarget.value.id : undefined)
 const artistEditor = ref<{ id?: string }>()
+const albumEditor = ref<AlbumEditorTarget>()
+const canCreateAlbum = computed(() => props.editArtwork && props.section === 'library-albums')
+watch([() => props.view.kind === 'release' ? props.view.id : props.view.kind, () => props.section, () => props.artworkProfile, () => props.editArtwork], () => {
+  albumEditor.value = undefined
+}, { flush: 'sync' })
+
+function showAlbumEditor() {
+  if (props.view.kind === 'release' && props.editArtwork) albumEditor.value = { id: props.view.id }
+}
+
+function albumSaved(state: AlbumState<AlbumEdition>) {
+  albumEditor.value = undefined
+  emit('openAlbum', { kind: 'release', id: state.id, title: state.entity.title, groupId: state.entity.group_id })
+}
 const canCreateArtist = computed(() => props.editArtwork && props.section === 'library-artists')
 watch([artistTarget, () => props.artworkProfile, () => props.artworkOffline, () => props.artistRevision], ([id, profile], previous, onCleanup) => {
   if (artistProfile.value?.id !== id || profile !== previous?.[1]) artistProfile.value = undefined
@@ -149,6 +165,7 @@ defineExpose({
   focus: () => heading.value?.focus({ preventScroll: true }),
   canEditArtwork,
   openArtistEditor: showArtistEditor,
+  openAlbumEditor: showAlbumEditor,
   openArtworkEditor: () => { if (canEditArtwork.value) artworkEditor.value?.show() },
 })
 const artworkRevision = ref(0)
@@ -196,6 +213,9 @@ watch([releaseId, artworkRevision, () => props.artworkProfile, () => props.artwo
     <UiButton v-if="canCreateArtist" type="button" variant="primary" @click="artistEditor = {}">
       <UserRoundPlus :size="19" aria-hidden="true" /> {{ t('artistEditor.create') }}
     </UiButton>
+    <UiButton v-if="canCreateAlbum" type="button" variant="primary" @click="albumEditor = {}">
+      <Disc3 :size="19" aria-hidden="true" /> {{ t('albumEditor.create') }}
+    </UiButton>
     <UiDisclosure v-if="artistProfile?.biography" compact :label="t('artistEditor.biography')">
       <p :class="$style.description" :lang="artistProfile.language ?? undefined">
         {{ artistProfile.biography }}
@@ -206,6 +226,11 @@ watch([releaseId, artworkRevision, () => props.artworkProfile, () => props.artwo
     v-if="artistEditor && editArtwork" :key="artistEditor.id ?? 'new-artist'" :artist-id="artistEditor.id" :artwork="canEditArtwork"
     @saved="artistSaved" @close="artistEditor = undefined" @open-artist="goToArtist"
     @artwork="artistEditor = undefined; artworkEditor?.show()"
+  />
+  <CatalogAlbumEditor
+    v-if="albumEditor && editArtwork" :key="`${albumEditor.id ?? 'new'}:${albumEditor.newEdition ?? false}`" :target="albumEditor"
+    @saved="albumSaved" @close="albumEditor = undefined" @next-edition="id => albumEditor = { id, newEdition: true }"
+    @artwork="albumEditor = undefined; artworkEditor?.show()"
   />
   <CatalogArtworkEditor
     v-if="canEditArtwork && artworkTarget" ref="artworkEditor"

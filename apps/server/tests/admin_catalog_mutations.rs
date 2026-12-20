@@ -406,3 +406,6 @@ async fn artist_editor_keeps_original_name_and_external_identity_separate() {
     assert_ne!(r["revision"], editor["revision"]);
     assert_eq!(r["external_ids"], editor["external_ids"]);
 }
+
+#[path = "admin_catalog_mutations/album.rs"]
+mod album;

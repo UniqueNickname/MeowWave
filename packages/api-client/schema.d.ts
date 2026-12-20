@@ -3081,8 +3081,9 @@ export interface components {
             kind: "release_group";
             title: string;
             /** @enum {string} */
-            release_type: "single" | "ep" | "album" | "other";
+            release_type: "single" | "ep" | "album" | "other" | "compilation";
             first_date?: components["schemas"]["AdminCatalogDate"];
+            aliases?: string[] | null;
         };
         AdminCatalogRelease: {
             /** @constant */
@@ -3093,7 +3094,33 @@ export interface components {
             release_date?: components["schemas"]["AdminCatalogDate"];
             territory?: string | null;
             credits?: components["schemas"]["AdminCatalogReleaseCredit"][] | null;
+            details?: components["schemas"]["AdminCatalogEditionDetails"];
             tracks?: components["schemas"]["AdminCatalogTrackPlacement"][] | null;
+        };
+        AdminCatalogEditionDetails: {
+            label?: string | null;
+            aliases: string[];
+        } | null;
+        AdminCatalogEditionDraft: {
+            title: string;
+            release_date?: components["schemas"]["AdminCatalogDate"];
+            territory?: string | null;
+            details?: components["schemas"]["AdminCatalogEditionDetails"];
+            credits?: components["schemas"]["AdminCatalogReleaseCredit"][] | null;
+            tracks?: components["schemas"]["AdminCatalogTrackPlacement"][] | null;
+        };
+        AdminCatalogExpected: {
+            /** Format: uuid */
+            id: string;
+            revision: components["schemas"]["AdminCatalogRevision"];
+        } | null;
+        AdminCatalogAlbumMutation: {
+            /** @constant */
+            operation: "save_album";
+            group?: components["schemas"]["AdminCatalogReleaseGroup"] | null;
+            current_group?: components["schemas"]["AdminCatalogExpected"];
+            edition: components["schemas"]["AdminCatalogEditionDraft"];
+            current_edition?: components["schemas"]["AdminCatalogExpected"];
         };
         AdminCatalogRecording: {
             /** @constant */
@@ -3122,7 +3149,7 @@ export interface components {
             operation: "deactivate";
             /** Format: uuid */
             plan_id: string;
-        };
+        } | components["schemas"]["AdminCatalogAlbumMutation"];
         AdminCatalogState: {
             /** Format: uuid */
             id: string;
@@ -3132,6 +3159,10 @@ export interface components {
             manually_edited: boolean;
             archived: boolean;
             external_ids: components["schemas"]["AdminArtistExternalId"][];
+            /** @description Названия известных записей издания для показа в редакторе, не входят в ревизию. */
+            recording_titles?: {
+                [key: string]: string;
+            };
         };
         AdminCatalogArchiveTarget: {
             kind: components["schemas"]["AdminCatalogKind"];

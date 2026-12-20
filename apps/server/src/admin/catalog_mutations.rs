@@ -128,6 +128,34 @@ pub(super) async fn commit(
                 view,
             )
         }
+        Command::SaveAlbum {
+            group,
+            current_group,
+            edition,
+            current_edition,
+        } => {
+            let creating = current_edition.is_none();
+            let view = mutations::save_album(
+                &mut tx,
+                group,
+                current_group,
+                *edition,
+                current_edition,
+                &actor,
+                now,
+            )
+            .await?;
+            let id = view["id"]
+                .as_str()
+                .ok_or(AuthFailure::Unavailable)?
+                .to_owned();
+            let status = if creating {
+                StatusCode::CREATED
+            } else {
+                StatusCode::OK
+            };
+            (status, "save_catalog_album", Kind::Release, id, view)
+        }
         Command::Deactivate { plan_id } => {
             let (kind, id, view) =
                 mutations::apply_archive(&mut tx, plan_id, &actor, &device, now).await?;
