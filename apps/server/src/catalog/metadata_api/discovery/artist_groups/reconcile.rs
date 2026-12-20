@@ -114,51 +114,100 @@ fn ordered(a: usize, b: usize) -> (usize, usize) {
     (a.min(b), a.max(b))
 }
 
-// A chain is not enough: every provider in an automatically linked component
-// needs direct evidence against every other provider. Competing same-source
-// profiles cannot be separated on the basis of result order.
-fn confirmed_components(nodes: &[Node], graph: &Graph) -> Vec<Vec<usize>> {
-    let mut seen = HashSet::new();
-    let mut confirmed = Vec::new();
-    for i in 0..nodes.len() {
-        if !seen.insert(i) {
-            continue;
-        }
-        let mut component = vec![i];
-        let mut pos = 0;
-        while let Some(&current) = component.get(pos) {
-            for candidate in 0..nodes.len() {
-                if graph.contains_key(&ordered(current, candidate)) && seen.insert(candidate) {
-                    component.push(candidate);
-                }
-            }
-            pos += 1;
-        }
-        let namespaces: BTreeSet<_> = component
-            .iter()
-            .flat_map(|&index| &nodes[index].sources)
-            .collect();
-        let profiles: usize = component
-            .iter()
-            .map(|&index| nodes[index].profiles.len())
-            .sum();
-        if component.len() >= 2
-            && namespaces.len() == profiles
-            && component
-                .iter()
-                .filter(|&&index| nodes[index].established())
-                .count()
-                <= 1
-            && component.iter().enumerate().all(|(index, &one)| {
-                component[index + 1..]
-                    .iter()
-                    .all(|&other| graph.contains_key(&ordered(one, other)))
-            })
-        {
-            confirmed.push(component);
-        }
+type Edge = (usize, usize);
+
+// Enumerate subsets of at most eight profiles. A verified core needs direct
+// evidence inside the core; a loosely attached new source is not required
+// to join, and must not prevent stronger independent matches.
+// Several short releases can be misfiled on a namesake page. Such evidence
+// still works if unambiguous (e.g. singles-only artists), but doesn't veto a
+// stronger directly verified relationship to the very same source slot.
+fn rival_blocks(
+    part: &[usize],
+    rival: usize,
+    nodes: &[Node],
+    graph: &Graph,
+    unknown: &HashSet<Edge>,
+) -> bool {
+    let outside = &nodes[rival];
+    if part
+        .iter()
+        .all(|&i| nodes[i].sources.is_disjoint(&outside.sources))
+    {
+        return false;
     }
-    confirmed
+    let edges: Vec<_> = part
+        .iter()
+        .filter(|&&i| nodes[i].sources.is_disjoint(&outside.sources))
+        .map(|&i| ordered(i, rival))
+        .collect();
+    if !edges.is_empty() && edges.iter().all(|edge| unknown.contains(edge)) {
+        return true;
+    }
+    edges
+        .iter()
+        .filter_map(|edge| graph.get(edge))
+        .any(|votes| {
+            votes.is_empty()
+                || votes.iter().any(|(left, right, vote)| {
+                    let (other, alternative) =
+                        if outside.profiles.iter().any(|profile| profile.id == *left) {
+                            (right.as_str(), left.as_str())
+                        } else {
+                            (left.as_str(), right.as_str())
+                        };
+                    let slot = groups::artist_source(alternative);
+                    !part
+                        .iter()
+                        .flat_map(|&i| &nodes[i].profiles)
+                        .filter(|profile| groups::artist_source(&profile.id) == slot)
+                        .any(|confirmed| {
+                            between(graph, other, &confirmed.id)
+                                .is_some_and(|preferred| preferred.support > vote.support)
+                        })
+                })
+        })
+}
+
+fn confirmed_components(nodes: &[Node], graph: &Graph, unknown: &HashSet<Edge>) -> Vec<Vec<usize>> {
+    let candidates: Vec<Vec<usize>> = (1usize..(1 << nodes.len()))
+        .filter(|mask| mask.count_ones() >= 2)
+        .map(|mask| {
+            (0..nodes.len())
+                .filter(|i| mask & (1 << i) != 0)
+                .collect::<Vec<_>>()
+        })
+        .filter(|part| {
+            let mut sources = BTreeSet::new();
+            part.iter().filter(|&&i| nodes[i].established()).count() <= 1
+                && part
+                    .iter()
+                    .flat_map(|&i| &nodes[i].sources)
+                    .all(|source| sources.insert(source))
+                && part.iter().enumerate().all(|(pos, &i)| {
+                    part[pos + 1..]
+                        .iter()
+                        .all(|&j| graph.contains_key(&ordered(i, j)))
+                })
+        })
+        .collect();
+    let size = |part: &[usize]| part.iter().map(|&i| nodes[i].profiles.len()).sum::<usize>();
+    candidates
+        .iter()
+        .filter(|part| {
+            let size_here = size(part);
+            let no_stronger_or_equal_competitor = !candidates.iter().any(|other| {
+                *part != other && size(other) >= size_here && part.iter().any(|i| other.contains(i))
+            });
+            if !no_stronger_or_equal_competitor {
+                return false;
+            }
+            !(0..nodes.len())
+                .filter(|i| !part.contains(i))
+                .any(|rival| rival_blocks(part, rival, nodes, graph, unknown))
+        })
+        .cloned()
+        .collect()
 }
 
 pub(super) async fn compare_cohort(
@@ -166,12 +215,13 @@ pub(super) async fn compare_cohort(
     cohort: Cohort<'_>,
     listed: &HashSet<&str>,
     enabled: &[SourceId],
+    deadline: Instant,
 ) -> Result<(), AuthFailure> {
-    let _flight = catalog
-        .artist_evidence_flight
-        .enter(&format!("artist-name/{}", cohort.key))
-        .await
-        .map_err(|_| AuthFailure::Unavailable)?;
+    let key = format!("artist-name/{}", cohort.key);
+    let Ok(Ok(_flight)) = timeout_at(deadline, catalog.artist_evidence_flight.enter(&key)).await
+    else {
+        return Ok(());
+    };
     let nodes = nodes(catalog, &cohort, listed).await?;
     let pairs: Vec<_> = nodes
         .iter()
@@ -192,18 +242,34 @@ pub(super) async fn compare_cohort(
     {
         return Ok(());
     }
-    let mut cache = proof::RequestCache::default();
-    let mut graph = Graph::new();
-    for (i, j) in pairs {
-        match prove_edge(catalog, &nodes[i], &nodes[j], &mut cache).await? {
-            Assessment::Proven(evidence) => {
-                graph.insert((i, j), evidence);
+    let cache = proof::RequestCache::default();
+    let matches = proof::collect(pairs.iter().map(|&(i, j)| {
+        let (a, b, cache) = (&nodes[i], &nodes[j], &cache);
+        async move {
+            match timeout_at(deadline, prove_edge(catalog, a, b, cache)).await {
+                Ok(answer) => answer,
+                Err(_) => Ok(Assessment::Unavailable),
             }
-            Assessment::Unavailable => return Ok(()), // An unavailable alternative is not a negative comparison.
+        }
+    }))
+    .await;
+    let mut graph = Graph::new();
+    let mut unknown = HashSet::new();
+    for (edge, answer) in pairs.into_iter().zip(matches) {
+        match answer? {
+            Assessment::Proven(evidence) => {
+                graph.insert(edge, evidence);
+            }
+            Assessment::Unavailable => {
+                unknown.insert(edge);
+            }
             Assessment::Separate => {}
         }
     }
-    for part in confirmed_components(&nodes, &graph) {
+    if !unknown.is_empty() && crate::metadata::debug_enabled() {
+        eprintln!("Artist identity: {} comparisons unavailable", unknown.len());
+    }
+    for part in confirmed_components(&nodes, &graph, &unknown) {
         let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
         let policy = crate::source_policy::in_transaction(&mut tx).await?;
         if part
@@ -224,7 +290,7 @@ async fn prove_edge(
     catalog: &Catalog,
     a: &Node,
     b: &Node,
-    cache: &mut proof::RequestCache,
+    cache: &proof::RequestCache,
 ) -> Result<Assessment, AuthFailure> {
     let mut evidence = Vec::new();
     for left in &a.profiles {

@@ -134,6 +134,10 @@ impl Netease {
             self.gate.lock().await.failure("HTTP 429", retry);
             return Err(MetadataError::RateLimited);
         }
+        // An absent exact page does not make the rest of the catalog unavailable.
+        if response.status() == StatusCode::NOT_FOUND {
+            return Err(MetadataError::Unavailable);
+        }
         if response.status() != StatusCode::OK {
             self.gate
                 .lock()

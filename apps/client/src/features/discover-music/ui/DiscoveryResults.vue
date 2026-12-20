@@ -18,7 +18,7 @@ import { artistProvider, artistSources, discoveryArtistDestination } from '../mo
 import { discoveryDownloadState, findDiscoveryDownload } from '../model/discoveryDownloadRows'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
-import { discographyEvidenceAlbums, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
+import { canonicalLocalArtists, discographyEvidenceAlbums, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
 import { useDiscographyEvidence } from '../model/useDiscographyEvidence'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useMetadataReleaseAction } from '../model/useMetadataReleaseAction'
@@ -113,7 +113,7 @@ const seedRows = computed(() => (props.localEntries ?? []).flatMap(entry => entr
 const seedTracks = computed(() => seedRows.value.filter(entry => entry.entity === 'recording'))
 const seedArtists = computed(() => seedRows.value.filter(entry => entry.entity === 'artist'))
 const seedAlbums = computed(() => seedRows.value.filter(entry => entry.entity === 'release'))
-const localArtists = computed(() => (props.localEntries ?? []).filter(entry => entry.kind === 'artist'))
+const localArtists = computed(() => canonicalLocalArtists((props.localEntries ?? []).filter(entry => entry.kind === 'artist'), props.result.canonical_artists))
 const localAlbums = computed(() => (props.localEntries ?? []).filter(entry => entry.kind === 'release'))
 const extraArtists = computed(() => unmatchedDiscoveryArtists(props.result.artists, localArtists.value.map(entry => entry.artist), props.result.canonical_artists))
 const extraAlbums = computed(() => unmatchedDiscoveryAlbums(props.result.albums, localAlbums.value.map(entry => entry.release)))

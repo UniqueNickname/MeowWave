@@ -9,18 +9,41 @@ impl Netease {
         &self,
         artist: &DiscoveryArtist,
     ) -> Result<Vec<DiscoveryAlbum>, MetadataError> {
-        let name = &artist.name;
-        let data = self.search_kind(name, Entity::Album, 0).await?;
-        Ok(mapping::unique(
-            mapping::rows(&data, "albums")
-                .filter_map(mapping::album)
-                .filter(|item| {
-                    item.artist
-                        .as_ref()
-                        .is_some_and(|credit| credit.id == artist.id)
-                }),
-            |item| &item.id,
-        ))
+        let id = Entity::Artist
+            .netease_number(&artist.id)
+            .ok_or(MetadataError::Invalid)?;
+        let path = format!("api/artist/{id}");
+        let (text, exact) = tokio::join!(
+            self.search_kind(&artist.name, Entity::Album, 0),
+            self.request(&path, &[]),
+        );
+        if text.is_err() && exact.is_err() {
+            return Err(MetadataError::Unavailable);
+        }
+        let searched = text
+            .as_ref()
+            .ok()
+            .into_iter()
+            .flat_map(|result| mapping::rows(result, "albums"))
+            .filter_map(mapping::album)
+            .filter(|item| {
+                item.artist
+                    .as_ref()
+                    .is_some_and(|credit| credit.id == artist.id)
+            });
+        // A name search is relevance-ranked: primary releases from the artist's
+        // public profile can be missing from its first page. Credit alone is
+        // only a lead; exact album ownership is checked again before voting.
+        let observed = exact
+            .as_ref()
+            .ok()
+            .into_iter()
+            .filter(|profile| profile["artist"]["id"].as_u64() == Some(id))
+            .flat_map(|profile| mapping::rows(profile, "hotSongs"))
+            .filter_map(mapping::track)
+            .filter(|track| track.artist.id == artist.id)
+            .filter_map(|track| track.album);
+        Ok(mapping::unique(searched.chain(observed), |item| &item.id))
     }
 
     pub(crate) async fn artist_release_evidence(

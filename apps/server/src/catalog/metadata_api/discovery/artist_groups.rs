@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use meowwave_native_music::provider_registry::central::{SourceId, SourceOperation};
-use tokio::time::timeout;
+use tokio::time::{timeout_at, Instant};
 
 use super::*;
 use crate::{
@@ -12,7 +12,7 @@ use crate::{
 mod proof;
 mod reconcile;
 
-const PROOF_BUDGET: Duration = Duration::from_secs(14);
+const PROOF_BUDGET: Duration = Duration::from_secs(18);
 const RELEASE_LIMIT: usize = 4;
 
 const SEARCH_PROFILES: usize = 120;
@@ -66,11 +66,33 @@ fn candidates<'a>(a: &'a [DiscoveryAlbum], b: &'a [DiscoveryAlbum]) -> Vec<(&'a 
             found.next().is_none().then_some((left, right))
         })
         .collect();
-    matches.sort_by_key(|(left, _)| {
+    let family = |album: &DiscoveryAlbum| artist_evidence::family_label(&album.title);
+    let exact_left: HashSet<_> = matches.iter().map(|(left, _)| left.id.as_str()).collect();
+    let exact_right: HashSet<_> = matches.iter().map(|(_, right)| right.id.as_str()).collect();
+    matches.extend(a.iter().filter_map(|left| {
+        let key = family(left);
+        if key.is_empty()
+            || exact_left.contains(left.id.as_str())
+            || a.iter().filter(|album| family(album) == key).count() != 1
+        {
+            return None;
+        }
+        let mut options = b.iter().filter(|album| family(album) == key);
+        let right = options.next()?;
+        (options.next().is_none()
+            && !exact_right.contains(right.id.as_str())
+            && label(left) != label(right))
+        .then_some((left, right))
+    }));
+    matches.sort_by_key(|(left, right)| {
         let title = artist_evidence::release_label(&left.title);
-        ["deluxe", "remix", "instrumental", "anniversary"]
-            .iter()
-            .any(|variant| title.contains(variant))
+        (
+            label(left) == label(right)
+                && ["deluxe", "remix", "instrumental", "anniversary"]
+                    .iter()
+                    .any(|variant| title.contains(variant)),
+            left.release_type.as_deref() == Some("single"),
+        )
     });
     matches
         .into_iter()
@@ -127,6 +149,7 @@ pub(super) async fn identify(
     catalog: &Catalog,
     result: &mut DiscoveryResult,
     enabled: &[SourceId],
+    query: Option<&str>,
 ) -> Result<(), AuthFailure> {
     if result.artists.is_empty() {
         return Ok(());
@@ -140,19 +163,20 @@ pub(super) async fn identify(
         let mut candidates = result.artists.clone();
         candidates.extend(local);
         let listed: HashSet<_> = result.artists.iter().map(|item| item.id.as_str()).collect();
-        let work = async {
-            for cohort in cohorts(&candidates, enabled) {
-                reconcile::compare_cohort(catalog, cohort, &listed, enabled).await?;
+        let deadline = Instant::now() + PROOF_BUDGET;
+        let mut planned = cohorts(&candidates, enabled);
+        if let Some(term) = query.map(search_key) {
+            if planned.iter().any(|cohort| cohort.key == term) {
+                planned.retain(|cohort| cohort.key == term);
             }
-            Ok::<_, AuthFailure>(())
-        };
-        // Metadata search remains usable even if proof fetch or DB writes fail.
-        let verdict = timeout(PROOF_BUDGET, work).await;
-        if crate::metadata::debug_enabled() {
-            match verdict {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => eprintln!("Artist identity: local check failed ({error:?})"),
-                Err(_) => eprintln!("Artist identity: verification budget reached"),
+        }
+        for cohort in planned {
+            if let Err(error) =
+                reconcile::compare_cohort(catalog, cohort, &listed, enabled, deadline).await
+            {
+                if crate::metadata::debug_enabled() {
+                    eprintln!("Artist identity: local check failed ({error:?})");
+                }
             }
         }
     }

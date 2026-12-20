@@ -386,7 +386,7 @@ const filters = [
       </template>
     </DiscoveryResults>
     <DiscoveryUnavailable
-      v-if="discoveryFailed && view.kind === 'discovery'" :artist="view.scope === 'artist' ? view : undefined"
+      v-if="discoveryFailed && view.kind === 'discovery'" :artist="view.scope === 'artist' ? view : undefined" :has-content="!!(discoveryArtistEntries.length || visibleTracks.length || discovery?.albums.length || discovery?.tracks.length)"
       @retry="loadDiscovery()" @open="$emit('openCatalog', $event)"
     />
     <div v-if="view.kind === 'search' && discoveryFailed" role="status" :class="$style.feedback">
@@ -402,7 +402,7 @@ const filters = [
       {{ t('catalogResults') }}
     </UiButton>
     <UiTrackListSkeleton v-if="!linkedArtist && !artistView && (loading || onlineSearchPending || discoveryLoading) && !mergedItems.length && !discovery" :hide-album="releaseView" />
-    <p v-if="!linkedArtist && !mergedItems.length && !showExternal && !loading && !onlineSearchPending && !error && !discoveryLoading && !discoveryFailed && !metadataLoading && !metadataItems.length && !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length" :class="$style.empty" role="status">
+    <p v-if="!linkedArtist && !mergedItems.length && !discoveryArtistEntries.length && !showExternal && !loading && !onlineSearchPending && !error && !discoveryLoading && !discoveryFailed && !metadataLoading && !metadataItems.length && !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
       {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : 'catalogEmpty') }}
     </p>

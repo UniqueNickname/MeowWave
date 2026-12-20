@@ -186,11 +186,25 @@ fn comparable_editions(a: &Release, b: &Release) -> Option<bool> {
     {
         return None;
     }
+    let all_near = ordered_overlap(&a.tracks, &b.tracks, recording_label)?;
+    let gtin_matches = a
+        .standard_id
+        .as_deref()
+        .and_then(gtin)
+        .zip(b.standard_id.as_deref().and_then(gtin))
+        .is_some_and(|(a, b)| a == b);
+    // Regional issues may identify the same primary artist. Do not use that
+    // evidence to fold the actual releases when edition IDs differ, or when
+    // even one recording duration falls outside the normal tolerance.
+    Some(all_near && gtin_matches)
+}
+
+fn ordered_overlap(a: &[Track], b: &[Track], label_for: impl Fn(&str) -> String) -> Option<bool> {
     let mut near = 0;
     let mut previous = (0, 0);
     let mut titles = HashSet::new();
-    for (x, y) in a.tracks.iter().zip(&b.tracks) {
-        let label = recording_label(&x.title);
+    for (x, y) in a.iter().zip(b) {
+        let label = label_for(&x.title);
         let first_credit = x
             .credits
             .first()
@@ -221,7 +235,7 @@ fn comparable_editions(a: &Release, b: &Release) -> Option<bool> {
             || y.duration_ms == 0
             || delta > 7_000
             || label.is_empty()
-            || label != recording_label(&y.title)
+            || label != label_for(&y.title)
             || !first_credit
             || (!gx.is_empty() && !gy.is_empty() && gx != gy)
             || isrc_conflict
@@ -232,23 +246,71 @@ fn comparable_editions(a: &Release, b: &Release) -> Option<bool> {
         previous = x.position;
         titles.insert(label);
     }
-    if titles.len() < 5 || near * 10 < a.tracks.len() * 9 {
+    if titles.len() < 5 || near * 10 < a.len() * 9 {
         return None;
     }
-    let gtin_matches = a
-        .standard_id
-        .as_deref()
-        .and_then(gtin)
-        .zip(b.standard_id.as_deref().and_then(gtin))
-        .is_some_and(|(a, b)| a == b);
-    // Regional issues may identify the same primary artist. Do not use that
-    // evidence to fold the actual releases when edition IDs differ, or when
-    // even one recording duration falls outside the normal tolerance.
-    Some(near == a.tracks.len() && gtin_matches)
+    Some(near == a.len())
+}
+
+fn deluxe_stem(label: &str) -> Option<&str> {
+    [" (deluxe edition)", " (deluxe)"]
+        .into_iter()
+        .find_map(|suffix| label.strip_suffix(suffix))
+        .filter(|stem| !stem.is_empty())
+}
+
+pub(crate) fn family_label(raw: &str) -> String {
+    let label = release_label(raw);
+    deluxe_stem(&label).unwrap_or(&label).to_owned()
+}
+
+fn deluxe_overlap(a: &Release, b: &Release) -> bool {
+    let (base, deluxe) = match (
+        deluxe_stem(&title(a)).is_some(),
+        deluxe_stem(&title(b)).is_some(),
+    ) {
+        (false, true) => (a, b),
+        (true, false) => (b, a),
+        _ => return false,
+    };
+    let n = base.tracks.len();
+    let parse = |raw: &str| {
+        time::Date::parse(raw, &time::format_description::well_known::Iso8601::DATE).ok()
+    };
+    matches!(base.kind.as_str(), "album" | "unknown")
+        && matches!(deluxe.kind.as_str(), "album" | "unknown")
+        && family_label(&base.title) == family_label(&deluxe.title)
+        && (5..=100).contains(&n)
+        && (n + 1..=100).contains(&deluxe.tracks.len())
+        && base
+            .date
+            .as_deref()
+            .and_then(parse)
+            .zip(deluxe.date.as_deref().and_then(parse))
+            .is_some_and(|(a, b)| (0..=730).contains(&(b - a).whole_days()))
+        && ordered_overlap(&base.tracks, &deluxe.tracks[..n], version_label).is_some()
+}
+
+fn version_label(raw: &str) -> String {
+    key(&recording_label(raw)
+        .replace(" - ", " ")
+        .replace(['(', ')', '[', ']'], " "))
 }
 
 pub(crate) fn same_edition(a: &Release, b: &Release) -> bool {
     signature(a, b).is_some() || comparable_editions(a, b) == Some(true)
+}
+
+/// The shape of already verified evidence, not a score based on names.
+pub(crate) fn has_full_album(a: &[Release], b: &[Release]) -> bool {
+    a.iter().any(|left| {
+        left.tracks.len() >= 5
+            && b.iter().any(|right| {
+                signature(left, right).is_some()
+                    || comparable_editions(left, right).is_some()
+                    || deluxe_overlap(left, right)
+            })
+    })
 }
 
 /// Caller selects only releases with a verified primary artist. This function
@@ -261,21 +323,36 @@ pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
         let label = title(left);
         // Multiple issues of the same title are not distinct evidence. A
         // version that cannot be unambiguously paired is skipped altogether.
-        if a.iter().filter(|release| title(release) == label).count() != 1
-            || b.iter().filter(|release| title(release) == label).count() != 1
-        {
+        if a.iter().filter(|release| title(release) == label).count() != 1 {
             continue;
         }
-        let Some(right) = b.iter().find(|release| title(release) == label) else {
-            continue;
+        let family = family_label(&left.title);
+        let mut matches = b.iter().filter(|release| title(release) == label);
+        let right = match (matches.next(), matches.next()) {
+            (Some(right), None) => right,
+            (None, None)
+                if a.iter()
+                    .filter(|r| family_label(&r.title) == family)
+                    .count()
+                    == 1 =>
+            {
+                let mut editions = b.iter().filter(|r| family_label(&r.title) == family);
+                match (editions.next(), editions.next()) {
+                    (Some(right), None) => right,
+                    _ => continue,
+                }
+            }
+            _ => continue,
         };
         let exact = signature(left, right);
-        let parallel = exact.is_none() && comparable_editions(left, right).is_some();
+        let parallel = exact.is_none()
+            && (comparable_editions(left, right).is_some() || deluxe_overlap(left, right));
         if exact.is_some() || parallel {
             let recordings: HashSet<_> = left
                 .tracks
                 .iter()
-                .map(|track| recording_label(&track.title))
+                .take(right.tracks.len())
+                .map(|track| version_label(&track.title))
                 .collect();
             if independent
                 .iter()

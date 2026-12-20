@@ -128,3 +128,40 @@ fn regional_issues_with_feature_credits_can_identify_an_artist_but_are_not_one_e
     short.tracks[0].duration_ms -= 20_000;
     assert_eq!(compare(&[x, y], &[alt_x, short]), None);
 }
+
+#[test]
+fn original_and_deluxe_cores_identify_artists_but_not_release_editions() {
+    let editions = |name: &str| {
+        let mut original = album(name, "2022-04-01", 0);
+        let sample = original.tracks[0].clone();
+        for position in 4..=5 {
+            original.tracks.push(Track {
+                title: format!("{name} {position} - The Remix"),
+                position: (1, position),
+                ..sample.clone()
+            });
+        }
+        let mut deluxe = original.clone();
+        deluxe.title = format!("{name} (Deluxe Edition)");
+        deluxe.date = Some("2023-05-16".into());
+        deluxe.tracks[4].title = format!("{name} 5 (The Remix)");
+        deluxe.tracks.push(Track {
+            title: format!("{name} Bonus"),
+            position: (1, 6),
+            ..sample
+        });
+        (original, deluxe)
+    };
+    let (a, deluxe_a) = editions("First");
+    let (b, mut deluxe_b) = editions("Second");
+    assert!(!same_edition(&a, &deluxe_a));
+    assert_eq!(
+        compare(
+            &[a.clone(), deluxe_b.clone()],
+            &[deluxe_a.clone(), b.clone()]
+        ),
+        Some(Evidence::ParallelEditions)
+    );
+    deluxe_b.tracks[4].title = "Second 5 (Live)".into();
+    assert_eq!(compare(&[a, deluxe_b], &[deluxe_a, b]), None);
+}

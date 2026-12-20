@@ -49,6 +49,9 @@ pub(super) fn album(value: &Value) -> Option<DiscoveryAlbum> {
         .as_i64()
         .filter(|ms| *ms > 0)
         .and_then(|ms| time::OffsetDateTime::from_unix_timestamp(ms / 1000).ok())
+        // NetEase publishes release days at local midnight (China, UTC+08).
+        // Reading the epoch as a UTC date moves those releases back one day.
+        .and_then(|value| value.checked_add(time::Duration::hours(8)))
         .map(|value| value.date().to_string());
     let release_type = match value["type"].as_str() {
         Some("Single" | "单曲") => Some("single"),

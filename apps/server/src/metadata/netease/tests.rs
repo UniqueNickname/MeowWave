@@ -185,3 +185,48 @@ async fn netease_covers_enrich_search_and_exact_lookup_respects_independent_poli
     );
     server.abort();
 }
+
+#[tokio::test]
+async fn artist_identity_evidence_uses_confirmed_profile_releases_beyond_name_search() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&temp.path().join("artist-release-evidence.sqlite"))
+        .await
+        .unwrap();
+    let fixture = Router::new()
+        .route("/api/search/get", get(|| async {
+            Json(json!({"code":200,"result":{"albums":[
+                {"id":101,"name":"Own named release","artist":{"id":12,"name":"Artist"}},
+                {"id":201,"name":"Namesake release","artist":{"id":21,"name":"Artist"}}
+            ]}}))
+        }))
+        .route("/api/artist/12", get(|| async {
+            Json(json!({"code":200,"artist":{"id":12,"name":"Artist"},"hotSongs":[
+                {"id":1,"name":"Song","dt":100000,"ar":[{"id":12,"name":"Artist"}],
+                 "al":{"id":102,"name":"Owned album omitted by search"}},
+                {"id":2,"name":"Guest appearance","dt":100000,"ar":[{"id":31,"name":"Other"},{"id":12,"name":"Artist"}],
+                 "al":{"id":202,"name":"Featured on another release"}}
+            ]}))
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let provider = Netease::for_local_test(db, listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, fixture).await.unwrap() });
+    let artist = mapping::artist(&json!({"id":12,"name":"Artist"})).unwrap();
+    let releases = provider.artist_release_candidates(&artist).await.unwrap();
+    assert_eq!(
+        releases
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>(),
+        ["ne-a-101", "ne-a-102"]
+    );
+    server.abort();
+}
+
+#[test]
+fn netease_catalog_keeps_the_local_release_day_at_published_midnight() {
+    let value = json!({"id":1,"name":"Release","publishTime":1759420800000i64});
+    assert_eq!(
+        mapping::album(&value).unwrap().release_date.as_deref(),
+        Some("2025-10-03")
+    );
+}

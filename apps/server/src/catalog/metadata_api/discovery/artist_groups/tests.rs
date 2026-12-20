@@ -125,6 +125,31 @@ async fn first_search_confirms_pair_once_and_the_two_routes_share_a_discography(
         artwork: None,
         local_identity: Default::default(),
     };
+    // Old installs already contain a Deezer artist and a subscription.
+    // Discovery may confirm more providers, but must not replace their page.
+    let saved = {
+        let mut tx = catalog.database.begin().await.unwrap();
+        let artist = crate::catalog::artist_identity::import(
+            &mut tx,
+            DiscoveryArtist {
+                id: "10".into(),
+                name: "Aikko".into(),
+                artwork: None,
+                release_count: None,
+            },
+        )
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO users VALUES('fixture','fixture','fixture','fake fixture hash','user','active',1,1,1)")
+            .execute(&mut *tx).await.unwrap();
+        sqlx::query("INSERT INTO followed_artists VALUES('fixture',?,1,8,100)")
+            .bind(&artist.id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        artist.id
+    };
     let search = DiscoveryQuery {
         q: Some("aikko".into()),
         scope: Scope::Artist,
@@ -139,7 +164,15 @@ async fn first_search_confirms_pair_once_and_the_two_routes_share_a_discography(
         .get("10")
         .expect("proof confirmed")
         .clone();
+    assert_eq!(canonical, saved);
     assert_eq!(first.canonical_artists.get("mc-b-20"), Some(&canonical));
+    let follow: (String, bool, i64) = sqlx::query_as(
+        "SELECT entity_id,active,version FROM canonical_followed_artists WHERE user_id='fixture'",
+    )
+    .fetch_one(&catalog.database)
+    .await
+    .unwrap();
+    assert_eq!(follow, (saved, true, 8));
     assert!(first.artists.iter().any(|item| item.id == "mc-b-21"));
     assert!(first.artists.iter().any(|item| item.id == "mc-b-22"));
     assert!(!first.canonical_artists.contains_key("mc-b-21"));

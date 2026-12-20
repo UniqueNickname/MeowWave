@@ -265,7 +265,7 @@ async fn discover(
     if matches!(kind, "all" | "artist") {
         // Provider search and bounded artist-identity verification can run
         // in sequence. Keep the transport cancelable by the collection ticket.
-        call = call.timeout(std::time::Duration::from_secs(34));
+        call = call.timeout(std::time::Duration::from_secs(40));
     }
     let result: Value = ticket
         .http(send_json_bounded(call, 2 * 1024 * 1024))

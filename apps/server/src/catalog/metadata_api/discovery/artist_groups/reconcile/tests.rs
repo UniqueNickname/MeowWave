@@ -32,14 +32,79 @@ fn independently_confirmed_providers_share_one_component_without_name_only_links
         node("mc-b-21"),
     ];
     let direct = graph(&[(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]);
-    assert_eq!(confirmed_components(&nodes, &direct), [vec![0, 1, 2, 3]]);
+    assert_eq!(
+        confirmed_components(&nodes, &direct, &HashSet::new()),
+        [vec![0, 1, 2, 3]]
+    );
     let alternative = graph(&[(0, 1), (0, 2), (1, 2), (0, 4)]);
-    assert!(confirmed_components(&nodes, &alternative).is_empty());
+    assert!(confirmed_components(&nodes, &alternative, &HashSet::new()).is_empty());
     let chain = graph(&[(0, 1), (1, 2)]);
-    assert!(confirmed_components(&nodes, &chain).is_empty());
+    assert!(confirmed_components(&nodes, &chain, &HashSet::new()).is_empty());
     let other_pair = [node("bc-b-30"), node("ne-b-40")];
     assert_eq!(
-        confirmed_components(&other_pair, &graph(&[(0, 1)])),
+        confirmed_components(&other_pair, &graph(&[(0, 1)]), &HashSet::new()),
         [vec![0, 1]]
     );
+}
+
+#[test]
+fn an_unproven_extra_provider_does_not_hide_a_verified_core() {
+    let nodes = [
+        node("10"),
+        node("mc-b-20"),
+        node("bc-b-30"),
+        node("ne-b-40"),
+        node("mc-b-21"),
+    ];
+    let core = graph(&[(0, 1), (0, 2), (1, 2), (0, 3)]);
+    assert_eq!(
+        confirmed_components(&nodes, &core, &HashSet::from([(1, 3), (2, 3)])),
+        [vec![0, 1, 2]]
+    );
+    assert!(confirmed_components(&nodes, &core, &HashSet::from([(0, 4), (2, 4)])).is_empty());
+}
+
+#[test]
+fn misfiled_singles_do_not_block_the_stronger_already_linked_artist_group() {
+    let mut group = node("mc-b-20");
+    let netease = node("ne-b-30");
+    group.profiles.extend(netease.profiles);
+    group.sources.extend(netease.sources);
+    let nodes = [node("10"), group, node("ne-b-31")];
+    let proof = |support| proof::Proof {
+        method: artist_evidence::Evidence::MultipleReleases,
+        support,
+        editions: Vec::new(),
+    };
+    let mut graph = Graph::from([
+        (
+            (0, 1),
+            vec![
+                (
+                    "10".into(),
+                    "mc-b-20".into(),
+                    proof(proof::Support::FullAlbum),
+                ),
+                (
+                    "10".into(),
+                    "ne-b-30".into(),
+                    proof(proof::Support::FullAlbum),
+                ),
+            ],
+        ),
+        (
+            (0, 2),
+            vec![(
+                "10".into(),
+                "ne-b-31".into(),
+                proof(proof::Support::ShortReleases),
+            )],
+        ),
+    ]);
+    assert_eq!(
+        confirmed_components(&nodes, &graph, &HashSet::new()),
+        [vec![0, 1]]
+    );
+    graph.get_mut(&(0, 2)).unwrap()[0].2.support = proof::Support::FullAlbum;
+    assert!(confirmed_components(&nodes, &graph, &HashSet::new()).is_empty());
 }

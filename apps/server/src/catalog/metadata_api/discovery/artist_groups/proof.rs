@@ -1,9 +1,24 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    future::{poll_fn, Future},
+    sync::Arc,
+    task::Poll,
+};
+
+use tokio::sync::{Mutex, OnceCell, Semaphore};
 
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Support {
+    ShortReleases,
+    FullAlbum,
+    StandardIdentifiers,
+}
+
 pub(super) struct Proof {
     pub(super) method: artist_evidence::Evidence,
+    pub(super) support: Support,
     pub(super) editions: Vec<(String, String)>,
 }
 
@@ -64,10 +79,67 @@ struct Discography {
     evidence: BTreeMap<String, artist_evidence::Release>,
 }
 
-#[derive(Default)]
+type Cached<T> = Arc<OnceCell<Result<T, ()>>>;
+type ReleaseKey = (String, String);
+
 pub(super) struct RequestCache {
-    discographies: HashMap<String, Arc<[DiscoveryAlbum]>>,
-    releases: HashMap<(String, String), Option<artist_evidence::Release>>,
+    discographies: Mutex<HashMap<String, Cached<Arc<Discography>>>>,
+    releases: Mutex<HashMap<ReleaseKey, Cached<Option<artist_evidence::Release>>>>,
+    network: Semaphore,
+}
+
+impl Default for RequestCache {
+    fn default() -> Self {
+        Self {
+            discographies: Mutex::default(),
+            releases: Mutex::default(),
+            network: Semaphore::new(4),
+        }
+    }
+}
+
+async fn cached<K: Eq + std::hash::Hash, T: Clone>(
+    entries: &Mutex<HashMap<K, Cached<T>>>,
+    key: K,
+    load: impl Future<Output = Result<T, MetadataError>>,
+) -> Result<T, MetadataError> {
+    let cell = Arc::clone(entries.lock().await.entry(key).or_default());
+    cell.get_or_init(|| async { load.await.map_err(|_| ()) })
+        .await
+        .clone()
+        .map_err(|_| MetadataError::Unavailable)
+}
+
+// All callers provide a small, bounded set; work remains in the request,
+// so cancellation drops pending futures and releases admission permits.
+pub(super) async fn collect<F: Future>(futures: impl IntoIterator<Item = F>) -> Vec<F::Output> {
+    let mut pending: Vec<_> = futures
+        .into_iter()
+        .map(|future| (Box::pin(future), None))
+        .collect();
+    poll_fn(|cx| {
+        let mut ready = true;
+        for (future, result) in &mut pending {
+            if result.is_some() {
+                continue;
+            }
+            match future.as_mut().poll(cx) {
+                Poll::Ready(value) => *result = Some(value),
+                Poll::Pending => ready = false,
+            }
+        }
+        if ready {
+            Poll::Ready(
+                pending
+                    .iter_mut()
+                    .filter_map(|(_, result)| result.take())
+                    .collect(),
+            )
+        } else {
+            Poll::Pending
+        }
+    })
+    .await
 }
 
 impl RequestCache {
@@ -75,39 +147,45 @@ impl RequestCache {
         &self,
         provider: Provider<'_>,
         artist: &DiscoveryArtist,
-    ) -> Result<Discography, MetadataError> {
-        match self.discographies.get(&artist.id) {
-            Some(saved) => Ok(Discography {
-                albums: Arc::clone(saved),
-                evidence: BTreeMap::new(),
-            }),
-            None => provider.discography(artist).await,
-        }
-    }
-
-    fn remember(&mut self, artist: &DiscoveryArtist, value: Discography) -> Arc<[DiscoveryAlbum]> {
-        for (id, release) in value.evidence {
-            self.releases.insert((artist.id.clone(), id), Some(release));
-        }
-        self.discographies
-            .insert(artist.id.clone(), Arc::clone(&value.albums));
-        value.albums
+    ) -> Result<Arc<Discography>, MetadataError> {
+        cached(&self.discographies, artist.id.clone(), async {
+            let _slot = self
+                .network
+                .acquire()
+                .await
+                .map_err(|_| MetadataError::Busy)?;
+            provider.discography(artist).await.map(Arc::new)
+        })
+        .await
     }
 
     async fn evidence(
         &self,
         provider: Provider<'_>,
-        key: &(String, String),
         artist: &DiscoveryArtist,
+        discography: &Discography,
+        release: &str,
     ) -> Result<Option<artist_evidence::Release>, MetadataError> {
-        match self.releases.get(key) {
-            Some(saved) => Ok(saved.clone()),
-            None => provider.evidence(&key.1, artist).await,
+        if let Some(saved) = discography.evidence.get(release) {
+            return Ok(Some(saved.clone()));
         }
+        cached(
+            &self.releases,
+            (artist.id.clone(), release.to_owned()),
+            async {
+                let _slot = self
+                    .network
+                    .acquire()
+                    .await
+                    .map_err(|_| MetadataError::Busy)?;
+                provider.evidence(release, artist).await
+            },
+        )
+        .await
     }
 
     pub(super) async fn compare(
-        &mut self,
+        &self,
         catalog: &Catalog,
         a: &DiscoveryArtist,
         b: &DiscoveryArtist,
@@ -116,36 +194,50 @@ impl RequestCache {
         let right = Provider::for_artist(catalog, b).ok_or(MetadataError::Unavailable)?;
         let (lx, rx) = tokio::join!(self.discography(left, a), self.discography(right, b));
         let (lx, rx) = (lx?, rx?);
-        let lx = self.remember(a, lx);
-        let rx = self.remember(b, rx);
+        let choices = candidates(&lx.albums, &rx.albums);
         let mut editions = Vec::new();
         let mut left_evidence = Vec::new();
         let mut right_evidence = Vec::new();
         let mut failure = None;
-        for (x, y) in candidates(&lx, &rx) {
-            let keys = ((a.id.clone(), x.to_owned()), (b.id.clone(), y.to_owned()));
-            let (dx, my) = tokio::join!(
-                self.evidence(left, &keys.0, a),
-                self.evidence(right, &keys.1, b)
-            );
-            let (dx, my) = match (dx, my) {
-                (Ok(dx), Ok(my)) => (dx, my),
-                (Err(error), _) | (_, Err(error)) => {
-                    failure.get_or_insert(error);
-                    continue;
+        for batch in choices.chunks(2) {
+            let observed = collect(batch.iter().map(|&(x, y)| {
+                let (lx, rx) = (&lx, &rx);
+                async move {
+                    tokio::join!(
+                        self.evidence(left, a, lx, x),
+                        self.evidence(right, b, rx, y)
+                    )
                 }
-            };
-            self.releases.insert(keys.0, dx.clone());
-            self.releases.insert(keys.1, my.clone());
-            if let (Some(dx), Some(my)) = (dx, my) {
-                if artist_evidence::same_edition(&dx, &my) {
-                    editions.push((x.to_owned(), y.to_owned()));
+            }))
+            .await;
+            for ((x, y), (dx, my)) in batch.iter().copied().zip(observed) {
+                match (dx, my) {
+                    (Ok(Some(dx)), Ok(Some(my))) => {
+                        if artist_evidence::same_edition(&dx, &my) {
+                            editions.push((x.to_owned(), y.to_owned()));
+                        }
+                        left_evidence.push(dx);
+                        right_evidence.push(my);
+                    }
+                    (Err(error), _) | (_, Err(error)) => {
+                        failure.get_or_insert(error);
+                    }
+                    _ => {}
                 }
-                left_evidence.push(dx);
-                right_evidence.push(my);
             }
             if let Some(method) = artist_evidence::compare(&left_evidence, &right_evidence) {
-                return Ok(Some(Proof { method, editions }));
+                let support = if method == artist_evidence::Evidence::StandardIdentifiers {
+                    Support::StandardIdentifiers
+                } else if artist_evidence::has_full_album(&left_evidence, &right_evidence) {
+                    Support::FullAlbum
+                } else {
+                    Support::ShortReleases
+                };
+                return Ok(Some(Proof {
+                    method,
+                    support,
+                    editions,
+                }));
             }
         }
         failure.map_or(Ok(None), Err)

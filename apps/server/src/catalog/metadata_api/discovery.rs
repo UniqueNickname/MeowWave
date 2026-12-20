@@ -326,7 +326,7 @@ pub(in crate::catalog) async fn resolve(
     } else {
         &[]
     };
-    let _ = artist_groups::identify(catalog, &mut result, enabled).await;
+    let _ = artist_groups::identify(catalog, &mut result, enabled, query.q.as_deref()).await;
     Ok(result)
 }
 

@@ -2,7 +2,7 @@ import type { CatalogTrack, DiscoveryAlbum, DiscoveryResult, DiscoveryTrack, Met
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
 import { matchesLocalRecording } from '../src/features/discover-music/model/recordingIdentity'
-import { discographyEvidenceAlbums, officialMetadataReleases, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
+import { canonicalLocalArtists, discographyEvidenceAlbums, officialMetadataReleases, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
 import { mergeDiscoveryPages } from '../src/features/discover-music/model/useCatalogDiscovery'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
@@ -181,4 +181,17 @@ it('keeps the first proven artist through pagination and suppresses an exact loc
   expect(merged.artists.map(item => item.id)).toEqual([artist.id, different.id])
   expect(unmatchedDiscoveryArtists(merged.artists, [{ id: 'one-root', name: artist.name }], merged.canonical_artists))
     .toEqual([different])
+})
+
+
+it('uses fresh confirmed roots even when the local search returned old artist IDs', () => {
+  const confirmed = { '330': 'root', 'mc-b-42': 'root' }
+  const entry = { kind: 'artist' as const, artist: { id: 'old-local', name: 'Aikko', discovery_id: '330' } }
+  const second = { kind: 'artist' as const, artist: { id: 'root', name: 'aikko', discovery_id: 'mc-b-42' } }
+  const independent = { kind: 'artist' as const, artist: { id: 'other-local', name: 'Aikko', discovery_id: 'mc-b-43' } }
+  expect(canonicalLocalArtists([entry, second, independent], confirmed)).toEqual([second, independent])
+  expect(canonicalLocalArtists([entry], confirmed)[0]?.artist.id).toBe('root')
+  expect(unmatchedDiscoveryArtists([
+    { id: 'mc-b-42', name: 'aikko', artwork: null }, { id: 'mc-b-99', name: 'Aikko', artwork: null },
+  ], [entry.artist], confirmed)).toEqual([{ id: 'mc-b-99', name: 'Aikko', artwork: null }])
 })

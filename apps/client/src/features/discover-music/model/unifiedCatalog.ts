@@ -172,8 +172,22 @@ export function unmatchedMetadataReleases(
   })
 }
 
+function localArtistRoot(artist: LocalArtist, canonical: Readonly<Record<string, string>>) {
+  return canonical[artist.discovery_id ?? ''] ?? canonical[artist.id] ?? artist.id
+}
+
+export function canonicalLocalArtists(entries: Extract<CatalogEntry, { kind: 'artist' }>[], canonical: Readonly<Record<string, string>> = {}) {
+  const unique = new Map<string, typeof entries[number]>()
+  for (const entry of entries) {
+    const id = localArtistRoot(entry.artist, canonical)
+    if (!unique.has(id) || entry.artist.id === id)
+      unique.set(id, entry.artist.id === id ? entry : { ...entry, artist: { ...entry.artist, id } })
+  }
+  return [...unique.values()]
+}
+
 export function unmatchedDiscoveryArtists(items: DiscoveryArtist[], local: LocalArtist[], canonical: Record<string, string> = {}) {
-  const seen = new Set(local.flatMap(entry => [entry.id, entry.discovery_id].filter((id): id is string => typeof id === 'string')))
+  const seen = new Set(local.flatMap(entry => [entry.id, entry.discovery_id, localArtistRoot(entry, canonical)].filter((id): id is string => typeof id === 'string')))
   return items.filter((artist) => {
     const id = canonical[artist.id] ?? artist.id
     if (seen.has(id) || seen.has(artist.id)) return false
