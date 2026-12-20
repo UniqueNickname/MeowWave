@@ -126,5 +126,16 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
     await page.evaluate(() => { Math.random = () => 0.99 })
     await toolbar.getByRole('button', { name: 'Shuffle play' }).click()
     await expect(player).toContainText('Fixture Track 7')
+
+    const libraryToggle = page.locator('#toggle-media-library')
+    if (await libraryToggle.getAttribute('aria-expanded') === 'true') await libraryToggle.click()
+    await expect(libraryToggle).toHaveAttribute('aria-expanded', 'false')
+    const liked = page.locator('#library-liked-tracks')
+    const rail = page.locator('#library-content')
+    await expect(liked).toHaveAccessibleName('Liked tracks')
+    const iconBox = (await liked.boundingBox())!
+    const railBox = (await rail.boundingBox())!
+    expect(iconBox.height).toBeLessThanOrEqual(44)
+    expect(iconBox.y - railBox.y).toBeLessThanOrEqual(8)
   })
 }
