@@ -18,7 +18,7 @@ import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 const props = defineProps<{ query: string; revision: number; audioBusy: boolean; activeTrackKey?: string; playing?: boolean; downloadItems?: DownloadItem[]; queuedDownloads?: QueuedDownload[]; downloadBusy?: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
 const emit = defineEmits<{ playContext: [tracks: PlaybackTrack[], index: number]; saved: []; removeDownload: [item: DownloadItem]; matches: [recordings: CatalogTrack[]] }>()
 defineSlots<{
-  'track-download': (props: { model: { title: string; downloaded: boolean; downloading?: boolean; disabled?: boolean }; download: () => void }) => unknown
+  'track-download': (props: { model: ReturnType<typeof downloadModel>; download: () => void }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
@@ -88,6 +88,12 @@ watch(() => props.queuedDownloads, (queue) => {
     if (key.endsWith(':download') && state === 'queued') delete actionStates.value[key]
   }
 })
+
+function downloadModel(track: ExternalTrack) {
+  const item = downloaded(track)
+  return { title: track.title, downloaded: Boolean(item), audio: item?.file_details?.audio, downloading: pending(track),
+    disabled: item ? props.audioBusy || props.downloadBusy : !track.duration_ms }
+}
 
 function download(track: ExternalTrack) {
   const item = downloaded(track)
@@ -314,6 +320,11 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
               <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
                 <ListPlus :size="18" aria-hidden="true" />
               </UiIconButton>
+              <slot
+                name="track-download"
+                :model="downloadModel(track)"
+                :download="() => download(track)"
+              />
               <PlaybackLikeButton :track="{ kind: 'external', track }">
                 <UiIconButton
                   compact data-track-row-action="like" :label="t('trackLike', { title: track.title })"
@@ -324,12 +335,6 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
                   <Heart :size="18" aria-hidden="true" />
                 </UiIconButton>
               </PlaybackLikeButton>
-              <slot
-                name="track-download"
-                :model="{ title: track.title, downloaded: Boolean(downloaded(track)), downloading: pending(track),
-                          disabled: downloaded(track) ? audioBusy || downloadBusy : !track.duration_ms }"
-                :download="() => download(track)"
-              />
             </template>
             <template #menu>
               <TrackMenuButton :target="trackMenuTarget({ kind: 'external', track })" />

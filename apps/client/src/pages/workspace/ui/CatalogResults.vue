@@ -430,7 +430,7 @@ const filters = [
       @saved="$emit('published')"
     >
       <template #track-download="{ model, download }">
-        <TrackDownloadButton v-bind="model" compact @download="download" />
+        <TrackDownloadButton v-bind="model" row compact @download="download" />
       </template>
     </ExternalSearchPanel>
   </section>

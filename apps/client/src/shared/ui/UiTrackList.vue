@@ -39,6 +39,11 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   @include layout.menu-size;
 }
 
+/* Reserve the same actions column for every row and its header. */
+.list:has(:global([data-track-download-row])) {
+  --track-list-actions-min: var(--track-list-download-actions-min);
+}
+
 .header {
   display: grid;
   align-items: center;

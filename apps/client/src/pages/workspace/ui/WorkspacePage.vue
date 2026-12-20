@@ -362,7 +362,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         <RecommendationDownloadActions :snapshot-id="recommendationRoute.id" :title="title" :tracks="tracks" :count="count" :offline="offline" />
       </template>
       <template #track-download="{ track, state }">
-        <CollectionTrackDownload :title="track.title" :state="state" @download="player?.downloadRecording(track)" />
+        <CollectionTrackDownload :title="track.title" :recording-id="track.id" :state="state" @download="player?.downloadRecording(track)" />
       </template>
     </RecommendationCollectionPage>
     <PlaylistTracks
@@ -408,7 +408,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         <RecommendationDownloadActions :snapshot-id="id" :title="title" :tracks="tracks" :count="count" :offline="offline" />
       </template>
       <template #track-download="{ track, state }">
-        <CollectionTrackDownload :title="track.title" :state="downloadsSupported ? state : undefined" @download="player?.downloadRecording(track)" />
+        <CollectionTrackDownload :title="track.title" :recording-id="track.id" :state="downloadsSupported ? state : undefined" @download="player?.downloadRecording(track)" />
       </template>
     </RadioPage>
     <DownloadsPanel

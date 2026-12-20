@@ -14,6 +14,7 @@ import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaGridSkeleton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
+import { discoveryDownloadState, findDiscoveryDownload } from '../model/discoveryDownloadRows'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
 import { discographyEvidenceAlbums, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
@@ -62,7 +63,7 @@ defineSlots<{
   }) => unknown
   'track-download': (props: {
     title: string
-    state?: { downloaded: boolean; pending?: boolean; disabled?: boolean }
+    state?: ReturnType<typeof discoveryDownloadState>
     download: () => void
   }) => unknown
 }>()
@@ -202,10 +203,7 @@ props.prioritizeDownloads?.((registry) => {
 })
 
 function downloaded(track: DiscoveryTrack) {
-  const recordingId = knownRecording(track.id)?.id
-  return props.downloadItems?.find(item => item.discovery_track_id === track.id || item.identity_keys?.includes(`discovery:${track.id}`)
-    || (recordingId !== undefined && item.recording_id === recordingId)
-    || props.localTracks.some(local => local.id === item.recording_id && matchesLocalRecording(track, local)))
+  return findDiscoveryDownload(track, props.downloadItems, knownRecording(track.id)?.id, props.localTracks)
 }
 
 function pending(track: DiscoveryTrack) {
@@ -415,14 +413,14 @@ async function like(track: DiscoveryTrack) {
             @play="play(index)"
           >
             <template #actions>
+              <slot
+                name="track-download" :title="track.title"
+                :state="sourcePlayback ? discoveryDownloadState(downloaded(track), pending(track), Boolean(audioBusy || downloadBusy)) : undefined"
+                :download="() => download(track)"
+              />
               <UiIconButton v-if="sourcePlayback" compact data-track-row-action="like" :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :busy="likes?.discoveryLookupPending(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || likeDisabled(track.id)" @click="like(track)">
                 <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
               </UiIconButton>
-              <slot
-                name="track-download" :title="track.title"
-                :state="sourcePlayback ? { downloaded: Boolean(downloaded(track)), pending: pending(track), disabled: Boolean(downloaded(track)) && (audioBusy || downloadBusy) } : undefined"
-                :download="() => download(track)"
-              />
             </template>
             <template #menu>
               <TrackMenuButton :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })" />

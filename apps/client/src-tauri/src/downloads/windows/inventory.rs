@@ -71,6 +71,7 @@ fn item(asset: ManagedAudio, display: DownloadDisplay) -> DownloadItem {
         file_details: FileDetails::with_legacy_provider(
             asset.provenance.as_deref(),
             asset.legacy_source_provider,
+            asset.audio_quality.as_deref(),
         ),
         recording_id: asset.recording_id,
         asset_id: asset.asset_id,
