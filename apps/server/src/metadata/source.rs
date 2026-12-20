@@ -8,6 +8,8 @@ pub(crate) struct NetworkSource(SourceOperation, SourceId);
 
 pub(crate) const MUSICBRAINZ: NetworkSource =
     NetworkSource(SourceOperation::Metadata, SourceId::Musicbrainz);
+pub(crate) const NETEASE: NetworkSource =
+    NetworkSource(SourceOperation::Metadata, SourceId::Netease);
 pub(crate) const DEEZER: NetworkSource = NetworkSource(SourceOperation::Metadata, SourceId::Deezer);
 pub(crate) const ITUNES: NetworkSource = NetworkSource(SourceOperation::Metadata, SourceId::Itunes);
 pub(crate) const YOUTUBE: NetworkSource =
@@ -16,6 +18,8 @@ pub(crate) const YANDEX: NetworkSource =
     NetworkSource(SourceOperation::Metadata, SourceId::YandexMusic);
 pub(crate) const CAA: NetworkSource =
     NetworkSource(SourceOperation::Artwork, SourceId::CoverArtArchive);
+pub(crate) const NETEASE_ARTWORK: NetworkSource =
+    NetworkSource(SourceOperation::Artwork, SourceId::Netease);
 pub(crate) const DEEZER_ARTWORK: NetworkSource =
     NetworkSource(SourceOperation::Artwork, SourceId::Deezer);
 
@@ -27,7 +31,7 @@ impl NetworkSource {
 
 /// Keep callers' fallback order for equal configured priorities. Installing
 /// an order changes neither their capability nor what qualifies as evidence.
-pub(super) async fn metadata_order(
+pub(crate) async fn metadata_order(
     db: &SqlitePool,
     mut candidates: Vec<SourceId>,
 ) -> Vec<SourceId> {

@@ -39,6 +39,13 @@ impl CandidateKey {
     fn matches(&self, track: &ExternalTrack) -> bool {
         use meowwave_native_music::matching::{matches_release_track, matches_track};
 
+        if track.provider == meowwave_native_music::MusicProvider::Netease
+            && meowwave_native_music::discovery_id::Entity::Track
+                .number(&self.id)
+                .is_some_and(|id| track.external_id != id.to_string())
+        {
+            return false;
+        }
         let matches = |artist: &str, title: &str, album: Option<&str>| {
             album.filter(|album| valid_text(album, 300)).map_or_else(
                 || matches_track(artist, title, self.duration_ms, track),
@@ -62,9 +69,7 @@ impl CandidateKey {
     }
 
     fn key(&self) -> Result<String, MusicError> {
-        if !(1..=20).contains(&self.id.len())
-            || !self.id.bytes().all(|byte| byte.is_ascii_digit())
-            || self.id.starts_with('0')
+        if !meowwave_native_music::discovery_id::Entity::Track.valid(&self.id)
             || !valid_text(&self.artist, 128)
             || !valid_text(&self.title, 300)
             || !(1000..=1200000).contains(&self.duration_ms)

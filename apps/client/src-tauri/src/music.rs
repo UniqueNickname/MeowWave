@@ -323,8 +323,8 @@ pub(crate) async fn check_music_source(
         operation
     };
     check_admission(&auth, &scope, provider, operation, trace.as_ref()).await?;
-    let check_download =
-        provider == MusicProvider::Bandcamp && operation == Some(SourceOperation::Download);
+    let check_download = matches!(provider, MusicProvider::Bandcamp | MusicProvider::Netease)
+        && operation == Some(SourceOperation::Download);
     if !check_download
         && discovery
             .cache

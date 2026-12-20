@@ -269,7 +269,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Поиск внешнего каталога метаданных */
+        /**
+         * Поиск внешнего каталога метаданных
+         * @description Результаты разрешённых источников сортируются по приоритету. Числовые ID относятся к Deezer; NetEase использует префиксы ne-b- для исполнителя, ne-a- для альбома и ne-t- для записи.
+         */
         get: operations["discoverExternalCatalog"];
         put?: never;
         post?: never;
@@ -2916,7 +2919,7 @@ export interface components {
         /** @enum {string} */
         CentralSourceOperation: "metadata" | "artwork" | "playback" | "download" | "lyrics";
         /** @enum {string} */
-        CentralSourceId: "musicbrainz" | "deezer" | "itunes" | "yandex_music" | "cover_art_archive" | "lrclib" | "youtube" | "soundcloud" | "hitmos_fm" | "vk_music" | "bandcamp";
+        CentralSourceId: "musicbrainz" | "deezer" | "itunes" | "yandex_music" | "cover_art_archive" | "lrclib" | "youtube" | "soundcloud" | "hitmos_fm" | "vk_music" | "bandcamp" | "netease";
         CentralSourceRule: {
             operation: components["schemas"]["CentralSourceOperation"];
             source: components["schemas"]["CentralSourceId"];
@@ -3373,7 +3376,7 @@ export interface components {
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease";
                 external_key: string;
             };
         };
@@ -4423,7 +4426,7 @@ export interface components {
         };
         AudioOrigin: {
             /** @enum {unknown} */
-            provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "vk_music";
+            provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "vk_music";
             external_key: string;
             canonical_url?: string | null;
             /** @enum {unknown} */
@@ -4667,7 +4670,7 @@ export interface components {
             state: "available" | "missing" | "removed";
             download?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease";
                 external_key: string;
                 duration_ms: number;
                 placement?: components["schemas"]["StorageJobPlacement"];
@@ -5596,7 +5599,7 @@ export interface operations {
     lookupMusicSources: {
         parameters: {
             query: {
-                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease";
                 external_keys: string;
             };
             header?: never;
@@ -8489,7 +8492,7 @@ export interface operations {
                     fence: number;
                     samples: {
                         /** @enum {string} */
-                        provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp";
+                        provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease";
                         /** @enum {string} */
                         outcome: "success" | "canceled" | "disabled" | "unsupported" | "timeout" | "mismatch" | "unavailable" | "authentication" | "local_failure";
                         elapsed_ms: number;
@@ -8552,7 +8555,7 @@ export interface operations {
                         };
                         files: {
                             /** @enum {string} */
-                            origin: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "vk_music" | "manual" | "import" | "unknown";
+                            origin: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "vk_music" | "manual" | "import" | "unknown";
                             files: number;
                             bytes: number;
                         }[];

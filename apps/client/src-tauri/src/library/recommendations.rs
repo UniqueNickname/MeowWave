@@ -176,10 +176,7 @@ impl Request {
             }
             Action::PrepareDiscoveryArtist { provider_id }
             | Action::ImportDiscoveryArtist { provider_id } => {
-                if !(1..=20).contains(&provider_id.len())
-                    || provider_id.starts_with('0')
-                    || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
-                {
+                if !meowwave_native_music::discovery_id::Entity::Artist.valid(&provider_id) {
                     return Err(AuthError::ValidationFailed);
                 }
                 method = Method::POST;
@@ -225,9 +222,7 @@ impl Request {
             }
             Action::ArtistFeedback { artist_id, active } => {
                 if Uuid::parse_str(&artist_id).is_err()
-                    && (!(1..=20).contains(&artist_id.len())
-                        || artist_id.starts_with('0')
-                        || !artist_id.bytes().all(|byte| byte.is_ascii_digit()))
+                    && !meowwave_native_music::discovery_id::Entity::Artist.valid(&artist_id)
                 {
                     return Err(AuthError::ValidationFailed);
                 }

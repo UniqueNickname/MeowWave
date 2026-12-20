@@ -44,7 +44,7 @@ const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boole
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
-const { view, items, cursor, cached: cachedCatalog, deviceSnapshot, snapshotStatus, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike, trackLikes } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision, () => JSON.stringify([session.serverUrl.value, account.id, account.status]))
+const { view, items, cursor, cached: cachedCatalog, deviceSnapshot, loading, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike, trackLikes } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision, () => JSON.stringify([session.serverUrl.value, account.id, account.status]))
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -427,9 +427,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :discovery-snapshots="discoverySnapshots"
       :items="items"
       :cursor="cursor"
-      :cached="cachedCatalog" :device-snapshot="deviceSnapshot" :snapshot-status="snapshotStatus"
+      :cached="cachedCatalog" :device-snapshot="deviceSnapshot"
       :loading="loading"
-      :checking-local="checkingLocal" :refreshing="refreshing"
+      :refreshing="refreshing"
       :error="error"
       :like-saving="likeSaving" :like-state="likeState"
       :likes-pending="likesPending"

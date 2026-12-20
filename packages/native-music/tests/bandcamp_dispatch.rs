@@ -71,7 +71,7 @@ fn stable_identity_survives_storage_without_credentials() {
 #[test]
 fn only_bandcamp_locally_enabled_uses_server_defaults_for_sneaky_snitch() {
     let device: DeviceSourcePolicies = serde_json::from_str(
-        r#"{"playback":{"youtube":{"enabled":false},"soundcloud":{"enabled":false},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":true}}}"#,
+        r#"{"playback":{"youtube":{"enabled":false},"soundcloud":{"enabled":false},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":true},"netease":{"enabled":false}}}"#,
     ).unwrap();
     let effective = device.intersect(&resolve(1, &[], &definitions(), |_, _| true));
     let plan = SearchPlan::new(

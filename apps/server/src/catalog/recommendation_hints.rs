@@ -50,16 +50,17 @@ pub(super) async fn fetch(
         .map_err(|_| AuthFailure::Unavailable)?
         .consume(account.user_id, 60, std::time::Duration::from_secs(60))
         .map_err(AuthFailure::RateLimited)?;
-    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let result = provider
-        .discover(DiscoveryQuery {
+    let result = super::metadata_api::discovery::resolve(
+        catalog,
+        DiscoveryQuery {
             q: None,
             scope: Scope::Recording,
             id: Some(id.to_owned()),
             offset: 0,
-        })
-        .await
-        .map_err(|_| AuthFailure::Unavailable)?;
+        },
+    )
+    .await
+    .map_err(|_| AuthFailure::Unavailable)?;
     let track = result
         .tracks
         .into_iter()
@@ -113,11 +114,11 @@ pub(super) async fn store(
     }
     sqlx::query(
         "INSERT INTO metadata_evidence (id,kind,entity_id,field,value,origin,confidence,observed_at)
-         VALUES (?, 'recording', ?, 'metadata', ?, 'deezer', 1, ?)",
+         VALUES (?, 'recording', ?, 'metadata', ?, ?, 1, ?)",
     )
     .bind(Uuid::new_v4().to_string())
     .bind(recording)
-    .bind(value.to_string())
+    .bind(value.to_string()).bind(super::metadata_api::discovery::origin(&track.id))
     .bind(now)
     .execute(&mut *db)
     .await?;

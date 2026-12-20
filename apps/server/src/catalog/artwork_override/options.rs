@@ -25,24 +25,23 @@ pub(crate) struct OptionView {
     pub(crate) preview_url: Option<String>,
 }
 
-impl From<Candidate> for Selection {
-    fn from(candidate: Candidate) -> Self {
-        let (choice, external_id, remote_url) = match candidate {
-            Candidate::CaaEdition(id) => (Choice::CaaEdition, id.to_string(), None),
-            Candidate::CaaGroup(id) => (Choice::CaaGroup, id.to_string(), None),
-            Candidate::DeezerEdition { album, url } => (
-                Choice::DeezerEdition,
-                album.id().to_owned(),
-                Some(url.to_string()),
-            ),
-        };
-        Self {
-            choice,
-            external_id: Some(external_id),
-            remote_url,
-            asset_id: None,
-        }
-    }
+fn manual_selection(candidate: Candidate) -> Option<Selection> {
+    let (choice, external_id, remote_url) = match candidate {
+        Candidate::CaaEdition(id) => (Choice::CaaEdition, id.to_string(), None),
+        Candidate::CaaGroup(id) => (Choice::CaaGroup, id.to_string(), None),
+        Candidate::DeezerEdition { album, url } => (
+            Choice::DeezerEdition,
+            album.id().to_owned(),
+            Some(url.to_string()),
+        ),
+        Candidate::NeteaseEdition { .. } => return None,
+    };
+    Some(Selection {
+        choice,
+        external_id: Some(external_id),
+        remote_url,
+        asset_id: None,
+    })
 }
 
 async fn artist(
@@ -83,7 +82,7 @@ pub(crate) async fn available(
             .await?
             .ordered(policy)
             .into_iter()
-            .map(Selection::from)
+            .filter_map(manual_selection)
             .collect(),
     };
     Ok(choices
