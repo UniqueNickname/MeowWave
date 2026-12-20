@@ -276,3 +276,122 @@ fn ken_case_variants_are_candidates_and_over_budget_names_are_not_truncated() {
     }
     assert!(cohorts(&crowded, &enabled).is_empty());
 }
+
+#[tokio::test]
+async fn confirms_one_full_matching_barcode_using_exact_deezer_recording_pages() {
+    let track_rows: Vec<_> = (1..=6)
+        .map(|i| {
+            json!({"id":500+i,"title":format!("Recording {i}"),"duration":180,
+            "artist":deezer_artist(10,"Fixture Artist")})
+        })
+        .collect();
+    let mono_tracks: Vec<_> = (1..=6)
+        .map(|i| {
+            json!({"trackId":(600+i).to_string(),"title":format!("Recording {i}"),
+            "artists":[mono_artist(20,"Fixture Artist")],"duration":180_400,
+            "discNumber":1,"trackNumber":i,"isrc":format!("JPPO0220{i:04}")})
+        })
+        .collect();
+    let album = json!({"id":101,"title":"Full Album","artist":deezer_artist(10,"Fixture Artist"),
+        "release_date":"2022-12-15","record_type":"album","nb_tracks":6,"upc":"602448881823",
+        "tracks":{"data":track_rows}});
+    let mono_album = json!({"releaseId":"201","title":"Full Album",
+        "artists":[mono_artist(20,"Fixture Artist")],"releaseDate":"2022-12-15",
+        "releaseType":"ALBUM","trackCount":6,"upc":"602448881823","tracks":mono_tracks});
+    let details = Arc::new(AtomicUsize::new(0));
+    let server = Router::new()
+        .route(
+            "/search/artist",
+            get(|| async { Json(json!({"data":[deezer_artist(10,"Fixture Artist")]})) }),
+        )
+        .route(
+            "/search/artists",
+            get(|| async { Json(json!({"artists":[mono_artist(20,"Fixture Artist")]})) }),
+        )
+        .route(
+            "/artist/10/albums",
+            get({
+                let album = album.clone();
+                move || async move { Json(json!({"data":[album]})) }
+            }),
+        )
+        .route(
+            "/artists/20",
+            get(move || async move {
+                Json(json!({"artistId":"20","name":"Fixture Artist","albums":[mono_album]}))
+            }),
+        )
+        .route("/album/101", get(move || async move { Json(album) }))
+        .route(
+            "/track/{id}",
+            get({
+                let details = Arc::clone(&details);
+                move |Path(id): Path<u64>| {
+                    let details = Arc::clone(&details);
+                    async move {
+                        details.fetch_add(1, Ordering::SeqCst);
+                        let i = id - 500;
+                        Json(
+                            json!({"id":id,"title":format!("Recording {i}"),"duration":180,
+                    "album":{"id":101},"isrc":format!("JPPO0220{i:04}")}),
+                        )
+                    }
+                }
+            }),
+        );
+    let root = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&root.path().join("standard-artist.sqlite"))
+        .await
+        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+    let catalog = Catalog {
+        artist_evidence_flight: Default::default(),
+        cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
+        discovery: Some(crate::metadata::deezer::Deezer::for_local_test(address)),
+        monochrome: Some(crate::metadata::monochrome::Monochrome::for_local_test(
+            database.clone(),
+            address,
+        )),
+        database,
+        bandcamp: None,
+        netease: None,
+        khinsider: None,
+        metadata: None,
+        artwork: None,
+        embedding_attempts: Default::default(),
+        embedding_claim_attempts: Default::default(),
+        metadata_import_attempts: Default::default(),
+        discovery_recording_attempts: Default::default(),
+        discovery_artwork_attempts: Default::default(),
+        local_identity: Default::default(),
+    };
+    let result = super::super::resolve(
+        &catalog,
+        DiscoveryQuery {
+            q: Some("Fixture Artist".into()),
+            scope: Scope::Artist,
+            id: None,
+            offset: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let root = result
+        .canonical_artists
+        .get("10")
+        .expect("barcode and recording details confirm the artist");
+    assert_eq!(result.canonical_artists.get("mc-b-20"), Some(root));
+    assert_eq!(result.artists.len(), 1);
+    assert_eq!(details.load(Ordering::SeqCst), 4);
+    let mut db = catalog.database.acquire().await.unwrap();
+    assert_eq!(
+        &crate::catalog::artist_identity::get(&mut db, root)
+            .await
+            .unwrap()
+            .id,
+        root
+    );
+    task.abort();
+}

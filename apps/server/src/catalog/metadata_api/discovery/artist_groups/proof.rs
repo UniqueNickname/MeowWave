@@ -219,6 +219,7 @@ impl RequestCache {
         let (lx, rx) = (lx?, rx?);
         let choices = candidates(&lx.albums, &rx.albums);
         let mut editions = Vec::new();
+        let mut corresponding = Vec::new();
         let mut left_evidence = Vec::new();
         let mut right_evidence = Vec::new();
         let mut failure = None;
@@ -239,6 +240,7 @@ impl RequestCache {
                         if artist_evidence::same_edition(&dx, &my) {
                             editions.push((x.to_owned(), y.to_owned()));
                         }
+                        corresponding.push((x, y));
                         left_evidence.push(dx);
                         right_evidence.push(my);
                     }
@@ -259,6 +261,45 @@ impl RequestCache {
                 return Ok(Some(Proof {
                     method,
                     support,
+                    editions,
+                }));
+            }
+        }
+        // An album with a confirmed matching GTIN and complete track list
+        // can prove identity if the exact recording identifiers corroborate it.
+        let pair = left_evidence
+            .iter_mut()
+            .zip(&mut right_evidence)
+            .zip(corresponding)
+            .find_map(|((dx, my), (x, y))| match (left, right) {
+                (Provider::Deezer(provider), _)
+                    if artist_evidence::can_corroborate_isrc(dx, my) =>
+                {
+                    Some((provider, a, x, dx, my))
+                }
+                (_, Provider::Deezer(provider))
+                    if artist_evidence::can_corroborate_isrc(my, dx) =>
+                {
+                    Some((provider, b, y, my, dx))
+                }
+                _ => None,
+            });
+        if let Some((provider, owner, id, album, other)) = pair {
+            let _slot = self
+                .network
+                .acquire()
+                .await
+                .map_err(|_| MetadataError::Busy)?;
+            if let Err(error) = provider
+                .corroborate_artist_release(id, owner, album, other)
+                .await
+            {
+                failure.get_or_insert(error);
+            }
+            if artist_evidence::exact_album_recording_ids(album, other) {
+                return Ok(Some(Proof {
+                    method: artist_evidence::Evidence::StandardIdentifiers,
+                    support: Support::StandardIdentifiers,
                     editions,
                 }));
             }

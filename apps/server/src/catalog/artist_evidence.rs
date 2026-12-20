@@ -51,7 +51,7 @@ fn date_matches(a: &str, b: &str) -> bool {
     valid(a) && valid(b) && a.get(..a.len().min(b.len())) == b.get(..a.len().min(b.len()))
 }
 
-fn valid_isrc(raw: &str) -> bool {
+pub(crate) fn valid_isrc(raw: &str) -> bool {
     let s = raw.as_bytes();
     s.len() == 12
         && s[..2].iter().all(u8::is_ascii_uppercase)
@@ -321,6 +321,30 @@ pub(crate) fn same_release_card_content(a: &Release, b: &Release) -> bool {
     let mut other = b.clone();
     other.kind.clone_from(&a.kind);
     signature(a, &other).is_some()
+}
+
+pub(crate) fn can_corroborate_isrc(a: &Release, b: &Release) -> bool {
+    comparable_editions(a, b) == Some(true)
+        && b.tracks
+            .iter()
+            .filter_map(|track| track.isrc.as_deref().filter(|code| valid_isrc(code)))
+            .collect::<HashSet<_>>()
+            .len()
+            >= 2
+}
+
+pub(crate) fn exact_album_recording_ids(a: &Release, b: &Release) -> bool {
+    can_corroborate_isrc(a, b)
+        && a.tracks
+            .iter()
+            .zip(&b.tracks)
+            .filter_map(|(a, b)| {
+                let code = a.isrc.as_deref().filter(|code| valid_isrc(code))?;
+                (Some(code) == b.isrc.as_deref()).then_some(code)
+            })
+            .collect::<HashSet<_>>()
+            .len()
+            >= 2
 }
 
 pub(crate) fn same_edition(a: &Release, b: &Release) -> bool {

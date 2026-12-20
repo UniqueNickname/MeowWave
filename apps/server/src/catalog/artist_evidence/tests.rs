@@ -204,3 +204,28 @@ fn retailer_single_and_ep_cards_require_matching_full_content() {
     ep.tracks.truncate(1);
     assert!(!same_release_card_content(&single, &ep));
 }
+
+#[test]
+fn a_verified_full_album_requires_two_recording_codes_when_using_one_barcode() {
+    let mut a = album("Album", "2022-12-15", 0);
+    let sample = a.tracks[0].clone();
+    for position in 4..=6 {
+        a.tracks.push(Track {
+            title: format!("Album track {position}"),
+            position: (1, position),
+            ..sample.clone()
+        });
+    }
+    a.standard_id = Some("602448881823".into());
+    let mut b = a.clone();
+    b.tracks[5].credits.push("Guest".into());
+    b.tracks[2].isrc = Some("JPPO02203973".into());
+    b.tracks[3].isrc = Some("JPPO02204461".into());
+    assert!(can_corroborate_isrc(&a, &b));
+    a.tracks[2].isrc.clone_from(&b.tracks[2].isrc);
+    assert!(!exact_album_recording_ids(&a, &b));
+    a.tracks[3].isrc.clone_from(&b.tracks[3].isrc);
+    assert!(exact_album_recording_ids(&a, &b));
+    a.tracks[5].title.push_str(" (Live)");
+    assert!(!exact_album_recording_ids(&a, &b));
+}
