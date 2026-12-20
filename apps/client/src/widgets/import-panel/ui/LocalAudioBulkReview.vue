@@ -10,8 +10,8 @@ import { audioReviewStates, canonicalAudioChoice, reviewState, validOrigin } fro
 import { useLocalAudioReview } from '../model/useLocalAudioReview'
 import LocalAudioReviewRow from './LocalAudioReviewRow.vue'
 
-const props = defineProps<{ id: string; matches: ReadonlyMap<number, AudioMatch>; canPropose?: boolean }>()
-defineEmits<{ back: []; draft: [value: LocalAudioDraft] }>()
+const props = defineProps<{ id: string; matches: ReadonlyMap<number, AudioMatch>; canPropose?: boolean; importBusy?: boolean }>()
+defineEmits<{ back: []; draft: [value: LocalAudioDraft]; import: [revision: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const base = useId()
 const ready = ref(true)
@@ -83,7 +83,10 @@ async function applyPreview() {
       <div v-if="confirmed" :class="$style.box">
         <strong role="status">{{ t('localAudioReview.confirmed', { count: confirmed.length }) }}</strong>
         <p>{{ t('localAudioReview.preparedHint') }}</p>
-        <UiButton type="button" variant="soft" :disabled="saving" @click="edit({ kind: 'reopen' })">
+        <UiButton type="button" variant="primary" :disabled="saving || importBusy" @click="$emit('import', draft.revision)">
+          {{ t('localAudioImport.start') }}
+        </UiButton>
+        <UiButton type="button" variant="soft" :disabled="saving || importBusy" @click="edit({ kind: 'reopen' })">
           {{ t('localAudioReview.reopen') }}
         </UiButton>
       </div>

@@ -50,11 +50,11 @@ pub(crate) struct Draft {
 }
 
 #[derive(Clone, Serialize)]
-struct ConfirmedRow {
-    index: usize,
-    recording_id: Uuid,
+pub(super) struct ConfirmedRow {
+    pub(super) index: usize,
+    pub(super) recording_id: Uuid,
     // None is the local file label. A supplied label is never a provider ID.
-    declared_origin: Option<String>,
+    pub(super) declared_origin: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -86,6 +86,11 @@ fn single_line(input: &str, limit: usize) -> Result<&str, Error> {
     Ok(value)
 }
 
+pub(super) fn declared_origin(value: &str) -> Result<Option<String>, Error> {
+    let value = single_line(value, MAX_ORIGIN)?;
+    Ok((!value.is_empty()).then(|| value.to_owned()))
+}
+
 fn validated(mut choice: Choice) -> Result<Choice, Error> {
     let title = single_line(&choice.title, MAX_TITLE)?;
     if title.is_empty() || choice.recording_id.is_nil() {
@@ -96,6 +101,13 @@ fn validated(mut choice: Choice) -> Result<Choice, Error> {
 }
 
 impl Draft {
+    pub(super) fn frozen(&self, revision: u32) -> Result<Vec<ConfirmedRow>, Error> {
+        if self.revision != revision {
+            return Err(Error::Conflict);
+        }
+        self.confirmed.clone().ok_or(Error::Invalid)
+    }
+
     fn choose(&mut self, index: usize, choice: Choice) {
         let entry = self.decisions.entry(index).or_default();
         entry.choice = Some(choice);

@@ -12,6 +12,8 @@ pub(super) struct FileDetails {
     legacy_provider: Option<String>,
     origin: Option<OriginDetails>,
     audio: Option<MeasuredAudio>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    declared_import_origin: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -23,6 +25,16 @@ struct OriginDetails {
 }
 
 impl FileDetails {
+    pub(super) fn with_declared_origin(mut self, raw: Option<String>) -> Self {
+        if self.delivery == Some(Delivery::LocalImport) {
+            self.declared_import_origin = raw.filter(|text| {
+                !text.is_empty() && text.chars().count() <= 80
+                    && !text.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+            });
+        }
+        self
+    }
+
     #[cfg(test)]
     pub(super) fn from_stored_json(value: Option<&str>) -> Option<Self> {
         Self::with_legacy_provider(value, None, None)
@@ -69,6 +81,7 @@ impl FileDetails {
             },
             origin,
             audio,
+            declared_import_origin: None,
         })
     }
 }

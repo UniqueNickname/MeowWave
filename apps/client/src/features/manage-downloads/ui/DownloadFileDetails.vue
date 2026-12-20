@@ -31,7 +31,8 @@ async function copy() {
       <div>
         <dt>{{ t('fileSource.original') }}</dt>
         <dd>
-          {{ provider ? t(`sources.names.${provider}`) : t('fileSource.unknown') }}
+          {{ details?.declared_import_origin ?? (provider ? t(`sources.names.${provider}`) : details?.delivery === 'local_import' ? t('localAudioReview.local') : t('fileSource.unknown')) }}
+          <span v-if="details?.declared_import_origin">{{ t('fileSource.declared') }}</span>
           <span v-if="details?.origin?.confidence === 'client_reported'">{{ t('fileSource.reported') }}</span>
         </dd>
       </div>

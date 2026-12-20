@@ -9,6 +9,7 @@ import { useLocalAudioMatching } from '../model/useLocalAudioMatching'
 import { useLocalAudioScan } from '../model/useLocalAudioScan'
 
 import LocalAudioBulkReview from './LocalAudioBulkReview.vue'
+import LocalAudioImportQueue from './LocalAudioImportQueue.vue'
 import LocalAudioMatchReviewer from './LocalAudioMatchReviewer.vue'
 
 defineProps<{ canPropose?: boolean }>()
@@ -17,6 +18,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { id, snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize } = useLocalAudioScan()
 const { matching, matches, completed, error: matchError, run, stop: stopMatching } = useLocalAudioMatching(id, snapshot)
 const reviewOpen = ref(false)
+const importStart = ref<{ id: string; revision: number }>()
+const importBusy = ref(false)
 watch(id, () => { reviewOpen.value = false })
 function duration(ms: number) {
   const seconds = Math.floor(ms / 1000)
@@ -32,8 +35,10 @@ function duration(ms: number) {
       </h2>
       <p>{{ t('localAudioScan.description') }}</p>
     </header>
+    <LocalAudioImportQueue :start="importStart" @busy="importBusy = $event" />
     <LocalAudioBulkReview
       v-if="reviewOpen && id" :id="id" :matches="matches" :can-propose="canPropose"
+      :import-busy="importBusy" @import="importStart = { id: id!, revision: $event }"
       @back="reviewOpen = false" @draft="$emit('draft', $event)"
     />
     <template v-else>

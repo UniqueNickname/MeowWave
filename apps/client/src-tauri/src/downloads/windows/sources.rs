@@ -453,6 +453,7 @@ pub(super) async fn download(
                 duration,
                 &metadata,
                 CommitOrigin {
+                    local_import: None,
                     source_report: registered.then_some(resolved.source.clone()),
                     provenance: AudioProvenance::new(
                         if manual {

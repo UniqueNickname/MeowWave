@@ -54,6 +54,21 @@ export type AudioReviewEdit =
   | { kind: 'confirm' }
   | { kind: 'reopen' }
 
+export type AudioImportAction = 'pause' | 'resume' | 'cancel' | 'retry'
+export interface AudioImportJob {
+  id: string
+  revision: number
+  state: 'queued' | 'active' | 'paused' | 'canceled' | 'finished'
+  total: number
+  total_bytes: number
+  imported: number
+  imported_bytes: number
+  failed: number
+  canceled: number
+  stage: 'preparing' | 'copying' | 'committing' | null
+  last_error: 'file_changed' | 'invalid_audio' | 'catalog_unavailable' | 'storage_unavailable' | null
+}
+
 type Request = { operation: 'pick'; selection: 'files' | 'folders' }
   | { operation: 'page'; id: string; offset: number }
   | { operation: 'cancel'; id: string }
@@ -61,10 +76,14 @@ type Request = { operation: 'pick'; selection: 'files' | 'folders' }
   | { operation: 'resume' }
   | { operation: 'review'; id: string }
   | { operation: 'review_rows'; id: string; indices: number[] }
+  | { operation: 'start_import'; id: string; revision: number }
+  | { operation: 'import_status'; id?: string }
+  | { operation: 'control_import'; id: string; revision: number; action: AudioImportAction }
   | { operation: 'review_edit'; id: string; revision: number; edit: AudioReviewEdit }
 type Response = ScanPage | { kind: 'evidence'; items: ScanAssetEvidence[] } | { kind: 'started'; id: string } | { kind: 'cancelled' } | { kind: 'stopped' }
   | { kind: 'review'; draft: AudioReviewDraft; rows: AudioReviewFlag[] }
   | { kind: 'review_rows'; items: ScanRow[] }
+  | { kind: 'import_status'; job: AudioImportJob | null }
 
 export function localAudioScan(request: Request) {
   return invoke<Response>('local_audio_scan', { request })

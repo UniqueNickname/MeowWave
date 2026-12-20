@@ -11,6 +11,8 @@ mod inventory;
 #[cfg(windows)]
 mod picker;
 #[cfg(windows)]
+pub(crate) mod queue;
+#[cfg(windows)]
 mod review;
 
 #[derive(Deserialize)]
@@ -45,6 +47,19 @@ pub(crate) enum Request {
         id: Uuid,
         indices: Vec<usize>,
     },
+    StartImport {
+        id: Uuid,
+        revision: u32,
+    },
+    ImportStatus {
+        id: Option<Uuid>,
+    },
+    #[cfg(windows)]
+    ControlImport {
+        id: Uuid,
+        revision: i64,
+        action: queue::Action,
+    },
     #[cfg(windows)]
     ReviewEdit {
         id: Uuid,
@@ -78,6 +93,8 @@ pub(crate) enum Response {
     },
     #[cfg(windows)]
     ReviewRows { items: Vec<serde_json::Value> },
+    #[cfg(windows)]
+    ImportStatus { job: Option<queue::Status> },
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -131,6 +148,12 @@ pub(crate) async fn local_audio_scan(
                 let _ = (id, offset);
             }
             Request::Resume => {}
+            Request::StartImport { id, revision } => {
+                let _ = (id, revision);
+            }
+            Request::ImportStatus { id } => {
+                let _ = id;
+            }
             Request::Review { id } => {
                 let _ = id;
             }

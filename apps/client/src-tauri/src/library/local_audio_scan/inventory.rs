@@ -1,13 +1,15 @@
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
+    os::windows::ffi::OsStrExt,
+    path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
 };
 
-use meowwave_native_music::local_audio_scan::{scan, Issue, ScanEnd, ScanRow};
+use meowwave_native_music::local_audio_scan::{scan_with_paths, Issue, ScanEnd, ScanRow};
 use tauri::AppHandle;
 use uuid::Uuid;
 
@@ -18,9 +20,23 @@ const PAGE: usize = 50;
 const MAX_ROW_BYTES: usize = 128 * 1024;
 const MAX_SPOOL_BYTES: u64 = 128 * 1024 * 1024;
 
+struct PrivateSource {
+    path: Vec<u8>,
+    root: Vec<u8>,
+}
+
+fn path_bytes(path: &Path) -> Vec<u8> {
+    path.as_os_str()
+        .encode_wide()
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}
+
 struct Spool {
     file: File,
     rows: Vec<(u64, usize)>,
+    sources: Vec<Option<PrivateSource>>,
+    source_bytes: u64,
     end: Option<ScanEnd>,
     limit_hit: bool,
     flags: Vec<review::RowFlag>,
@@ -32,6 +48,8 @@ impl Spool {
         Ok(Self {
             file: tempfile::tempfile().map_err(|_| Error::Unavailable)?,
             rows: Vec::new(),
+            sources: Vec::new(),
+            source_bytes: 0,
             end: None,
             limit_hit: false,
             flags: Vec::new(),
@@ -39,7 +57,7 @@ impl Spool {
         })
     }
 
-    fn write(&mut self, row: ScanRow) -> Result<(), Error> {
+    fn write(&mut self, path: &Path, root: Option<&Path>, row: ScanRow) -> Result<(), Error> {
         let flag = if row.file.is_none()
             || row
                 .tags
@@ -54,6 +72,15 @@ impl Spool {
         } else {
             review::RowFlag::Ready
         };
+        let source = root
+            .filter(|_| flag == review::RowFlag::Ready)
+            .map(|root| PrivateSource {
+                path: path_bytes(path),
+                root: path_bytes(root),
+            });
+        self.source_bytes += source
+            .as_ref()
+            .map_or(0, |s| (s.path.len() + s.root.len()) as u64);
         let row = serde_json::to_vec(&row).map_err(|_| Error::Unavailable)?;
         if row.len() > MAX_ROW_BYTES {
             return Err(Error::Unavailable);
@@ -62,13 +89,18 @@ impl Spool {
             .file
             .seek(SeekFrom::End(0))
             .map_err(|_| Error::Unavailable)?;
-        if offset.saturating_add(row.len() as u64) > MAX_SPOOL_BYTES {
+        if offset
+            .saturating_add(row.len() as u64)
+            .saturating_add(self.source_bytes)
+            > MAX_SPOOL_BYTES
+        {
             self.limit_hit = true;
             return Err(Error::Unavailable);
         }
         self.file.write_all(&row).map_err(|_| Error::Unavailable)?;
         self.rows.push((offset, row.len()));
         self.flags.push(flag);
+        self.sources.push(source);
         Ok(())
     }
 
@@ -99,6 +131,56 @@ impl Spool {
                     .read_exact(&mut row)
                     .map_err(|_| Error::Unavailable)?;
                 serde_json::from_slice(&row).map_err(|_| Error::Unavailable)
+            })
+            .collect()
+    }
+
+    fn frozen_sources(&mut self, revision: u32) -> Result<Vec<super::queue::Seed>, Error> {
+        self.review
+            .frozen(revision)?
+            .into_iter()
+            .map(|confirmed| {
+                let row = self
+                    .read_rows([confirmed.index])?
+                    .pop()
+                    .ok_or(Error::Invalid)?;
+                let source = self
+                    .sources
+                    .get(confirmed.index)
+                    .and_then(Option::as_ref)
+                    .ok_or(Error::Invalid)?;
+                let fingerprint = row.get("file").ok_or(Error::Invalid)?;
+                let hex = fingerprint
+                    .get("sha256")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|value| value.len() == 64 && value.is_ascii())
+                    .ok_or(Error::Invalid)?;
+                let digest = (0..64)
+                    .step_by(2)
+                    .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).map_err(|_| Error::Invalid))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let origin = confirmed
+                    .declared_origin
+                    .as_deref()
+                    .map(review::declared_origin)
+                    .transpose()?
+                    .flatten();
+                Ok(super::queue::Seed {
+                    ordinal: i64::try_from(confirmed.index).map_err(|_| Error::Invalid)?,
+                    recording_id: confirmed.recording_id,
+                    path: source.path.clone(),
+                    root: source.root.clone(),
+                    size: fingerprint
+                        .get("bytes")
+                        .and_then(serde_json::Value::as_i64)
+                        .ok_or(Error::Invalid)?,
+                    digest,
+                    duration: row
+                        .pointer("/tags/duration_ms")
+                        .and_then(serde_json::Value::as_i64)
+                        .ok_or(Error::Invalid)?,
+                    origin,
+                })
             })
             .collect()
     }
@@ -184,14 +266,14 @@ impl Service {
                 }
                 let id = job.id;
                 tauri::async_runtime::spawn_blocking(move || {
-                    let end = scan(
+                    let end = scan_with_paths(
                         &paths,
                         || job.canceled.load(Ordering::Acquire),
-                        |row| {
+                        |path, root, row| {
                             job.spool
                                 .lock()
                                 .ok()
-                                .is_some_and(|mut spool| spool.write(row).is_ok())
+                                .is_some_and(|mut spool| spool.write(path, root, row).is_ok())
                         },
                     );
                     if let Ok(mut spool) = job.spool.lock() {
@@ -275,6 +357,54 @@ impl Service {
                     _ => Ok(spool.review()),
                 }
             }
+            Request::StartImport { id, revision } => {
+                let _profile = hold_profile_scope(auth, &scope)
+                    .await
+                    .map_err(|_| Error::Missing)?;
+                let job = self.job(id, &scope)?;
+                let seeds = job
+                    .spool
+                    .lock()
+                    .map_err(|_| Error::Unavailable)?
+                    .frozen_sources(revision)?;
+                let mut db = crate::library::profile_db::open_database(&scope.path)
+                    .await
+                    .map_err(|_| Error::Unavailable)?;
+                let id = super::queue::enqueue(&mut db, scope.device, id, revision, seeds).await?;
+                auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
+                Ok(Response::ImportStatus {
+                    job: super::queue::status(&mut db, scope.device, Some(&id)).await?,
+                })
+            }
+            Request::ImportStatus { id } => {
+                let _profile = hold_profile_scope(auth, &scope)
+                    .await
+                    .map_err(|_| Error::Missing)?;
+                let mut db = crate::library::profile_db::open_database(&scope.path)
+                    .await
+                    .map_err(|_| Error::Unavailable)?;
+                let id = id.map(|value| value.to_string());
+                Ok(Response::ImportStatus {
+                    job: super::queue::status(&mut db, scope.device, id.as_deref()).await?,
+                })
+            }
+            Request::ControlImport {
+                id,
+                revision,
+                action,
+            } => {
+                let _profile = hold_profile_scope(auth, &scope)
+                    .await
+                    .map_err(|_| Error::Missing)?;
+                let mut db = crate::library::profile_db::open_database(&scope.path)
+                    .await
+                    .map_err(|_| Error::Unavailable)?;
+                super::queue::control(&mut db, scope.device, id, revision, action).await?;
+                auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
+                Ok(Response::ImportStatus {
+                    job: super::queue::status(&mut db, scope.device, Some(&id.to_string())).await?,
+                })
+            }
             Request::Cancel { id } => {
                 self.job(id, &scope)?
                     .canceled
@@ -323,7 +453,11 @@ mod tests {
         let selection = (0..51)
             .map(|i| folder.path().join(format!("absent-{i}.mp3")))
             .collect::<Vec<_>>();
-        let end = scan(&selection, || false, |row| spool.write(row).is_ok());
+        let end = scan_with_paths(
+            &selection,
+            || false,
+            |path, root, row| spool.write(path, root, row).is_ok(),
+        );
         spool.end = Some(end);
         let Response::Page {
             items,

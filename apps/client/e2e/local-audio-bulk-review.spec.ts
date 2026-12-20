@@ -1,11 +1,11 @@
-import type { AudioReviewDraft, AudioReviewEdit } from '../src/shared/platform'
+import type { AudioImportJob, AudioReviewDraft, AudioReviewEdit } from '../src/shared/platform'
 import { expect, test } from '@playwright/test'
 
 for (const profile of [
   { locale: 'en', theme: 'dark', width: 1320, role: 'user' },
   { locale: 'ru', theme: 'light', width: 540, role: 'admin' },
 ]) {
-  test(`bulk audio review preserves choices and never publishes (${profile.locale})`, async ({ page }, info) => {
+  test(`bulk audio review preserves choices and queues only on request (${profile.locale})`, async ({ page }, info) => {
     test.setTimeout(30_000)
     const tx = (en: string, ru: string) => profile.locale === 'ru' ? ru : en
     await page.setViewportSize({ width: profile.width, height: 960 })
@@ -29,13 +29,35 @@ for (const profile of [
       const result = (draft = read()) => ({ kind: 'review', rows: flags, draft })
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: Record<string, unknown>) {
-          const request = args?.request as { operation?: string; indices?: number[]; edit?: AudioReviewEdit; revision?: number } | undefined
+          const request = args?.request as { operation?: string; indices?: number[]; edit?: AudioReviewEdit; revision?: number; action?: 'pause' | 'resume' | 'cancel' | 'retry' } | undefined
           calls.push({ name, operation: request?.operation })
           if (name === 'native_runtime') return { platform: 'windows', version: '0.1' }
           if (name === 'auth_connect' || name === 'auth_profile') return { status: 'active', username: 'Listener', id: 'fixture', role, version: 1 }
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (name === 'download_inventory_snapshot') return { revision: 'first', items: [] }
           if (name === 'local_audio_scan') {
+            if (request?.operation === 'import_status' || request?.operation === 'start_import' || request?.operation === 'control_import') {
+              const key = 'fixture-audio-import-job'
+              let job: AudioImportJob | null = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+              if (request.operation === 'start_import') {
+                const draft = read()
+                if (!draft.confirmed?.length || draft.revision !== request.revision)
+                  throw new Error('Confirmation required')
+                job ??= { id: 'fixture-queue', revision: 1, state: 'active', total: draft.confirmed.length,
+                  total_bytes: draft.confirmed.length * 42, imported: 0, imported_bytes: 0, failed: 0, canceled: 0,
+                  stage: 'copying', last_error: null }
+              }
+              if (request.operation === 'control_import' && job && request.revision === job.revision) {
+                if (request.action === 'pause') { job.state = 'paused'; job.stage = null }
+                if (request.action === 'resume') {
+                  job.state = 'finished'; job.stage = null
+                  job.imported = job.total; job.imported_bytes = job.total_bytes
+                }
+                job.revision++
+              }
+              sessionStorage.setItem(key, JSON.stringify(job))
+              return { kind: 'import_status', job }
+            }
             if (request?.operation === 'pick') {
               store(empty())
               return { kind: 'started', id: 'fixture-scan' }
@@ -167,6 +189,21 @@ for (const profile of [
     await page.screenshot({ path: info.outputPath('audio-bulk-review.png'), fullPage: false })
     const calls = await page.evaluate(() => Reflect.get(window, 'reviewCalls'))
     expect(calls.some((call: { name: string }) => /download_(?:start|enqueue)|import_confirm|recording_admin|storage_upload/.test(call.name))).toBe(false)
+    expect(calls.some((call: { operation?: string }) => call.operation === 'start_import')).toBe(false)
     if (profile.locale === 'en') await expect(page.getByText('Preview a new catalog entry')).toHaveCount(0)
+    await page.getByRole('button', { name: tx('Review and confirm', 'Проверить и подтвердить') }).click()
+    await dialog.getByRole('button', { name: tx('Confirm', 'Подтвердить'), exact: true }).click()
+    await page.getByRole('button', { name: tx('Start import', 'Начать импорт'), exact: true }).click()
+    const queue = page.getByRole('region', { name: tx('Background audio import', 'Фоновый импорт аудио') })
+    await expect(queue.getByRole('status')).toContainText(tx('Copying and checking file', 'Копирование и проверка файла'))
+    await queue.getByRole('button', { name: tx('Pause', 'Пауза'), exact: true }).click()
+    await expect(queue.getByRole('status')).toContainText(tx('Paused', 'На паузе'))
+    await page.reload()
+    await openScan()
+    await expect(queue.getByRole('status')).toContainText(tx('Paused', 'На паузе'))
+    await queue.getByRole('button', { name: tx('Resume', 'Продолжить'), exact: true }).click()
+    await expect(queue.getByRole('status')).toContainText(tx('Finished', 'Завершено'))
+    await expect(queue.getByRole('progressbar')).toHaveAttribute('value', '3')
+    await queue.screenshot({ path: info.outputPath('audio-bulk-job.png') })
   })
 }

@@ -1,4 +1,32 @@
 {
+  "localAudioImport": {
+    "heading": "Background audio import",
+    "start": "Start import",
+    "pause": "Pause",
+    "resume": "Resume",
+    "cancel": "Cancel remaining files",
+    "retry": "Retry remaining files",
+    "progress": "{count} of {total} imported",
+    "failed": "{count} failed",
+    "skipped": "{count} canceled",
+    "error": "Could not update the import queue. Check the current status and try again.",
+    "state": {
+      "queued": "Waiting",
+      "active": "Importing",
+      "paused": "Paused",
+      "canceled": "Canceled",
+      "finished": "Finished",
+      "preparing": "Checking recording",
+      "copying": "Copying and checking file",
+      "committing": "Saving to library"
+    },
+    "failure": {
+      "file_changed": "The file changed or a different copy already exists.",
+      "invalid_audio": "The audio format or duration could not be verified.",
+      "catalog_unavailable": "The selected recording is not available right now.",
+      "storage_unavailable": "Could not read or save the file. Check disk space."
+    }
+  },
   "localAudioReview": {
     "heading": "Bulk import preview",
     "hint": "Review the files and choose existing recordings before confirming the selection. No files are copied here.",
@@ -1316,6 +1344,7 @@
   "importJobDuplicate": "Duplicate in source collection",
   "importJobSkippedCount": "Skipped ({count})",
   "fileSource": {
+    "declared": "Entered manually",
     "title": "Downloaded file details",
     "original": "Original source",
     "receivedVia": "Received via",
