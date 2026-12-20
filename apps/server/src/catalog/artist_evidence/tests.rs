@@ -165,3 +165,27 @@ fn original_and_deluxe_cores_identify_artists_but_not_release_editions() {
     deluxe_b.tracks[4].title = "Second 5 (Live)".into();
     assert_eq!(compare(&[a, deluxe_b], &[deluxe_a, b]), None);
 }
+
+#[test]
+fn two_verified_singles_allow_a_one_day_shift_for_artist_identity_only() {
+    let single = |name, date| {
+        let mut release = album(name, date, 0);
+        release.kind = "single".into();
+        release.tracks.truncate(1);
+        release
+    };
+    let a = single("Hunter", "2015-07-24");
+    let b = single("Ryder or Riot", "2012-10-15");
+    let a_shifted = single("Hunter", "2015-07-25");
+    let mut b_shifted = single("Ryder or Riot", "2012-10-14");
+    assert!(!same_edition(&a, &a_shifted));
+    assert_eq!(
+        compare(
+            &[a.clone(), b.clone()],
+            &[a_shifted.clone(), b_shifted.clone()]
+        ),
+        Some(Evidence::ParallelEditions)
+    );
+    b_shifted.date = Some("2012-10-13".into());
+    assert_eq!(compare(&[a, b], &[a_shifted, b_shifted]), None);
+}

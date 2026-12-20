@@ -83,6 +83,14 @@ fn title(release: &Release) -> String {
 }
 
 fn signature(a: &Release, b: &Release) -> Option<bool> {
+    signature_with_dates(a, b, date_matches)
+}
+
+fn signature_with_dates(
+    a: &Release,
+    b: &Release,
+    date_compatible: fn(&str, &str) -> bool,
+) -> Option<bool> {
     let label = title(a);
     if label.is_empty()
         || label != title(b)
@@ -92,7 +100,7 @@ fn signature(a: &Release, b: &Release) -> Option<bool> {
             .date
             .as_deref()
             .zip(b.date.as_deref())
-            .is_some_and(|(x, y)| date_matches(x, y))
+            .is_some_and(|(x, y)| date_compatible(x, y))
         || a.tracks.is_empty()
         || a.tracks.len() != b.tracks.len()
         || a.tracks.len() > 100
@@ -346,7 +354,11 @@ pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
         };
         let exact = signature(left, right);
         let parallel = exact.is_none()
-            && (comparable_editions(left, right).is_some() || deluxe_overlap(left, right));
+            && (comparable_editions(left, right).is_some()
+                || deluxe_overlap(left, right)
+                || (left.kind == "single"
+                    && left.tracks.len() == 1
+                    && signature_with_dates(left, right, close_dates).is_some()));
         if exact.is_some() || parallel {
             let recordings: HashSet<_> = left
                 .tracks
