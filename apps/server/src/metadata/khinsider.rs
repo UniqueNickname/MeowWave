@@ -18,11 +18,14 @@ use meowwave_native_music::{
 use reqwest::Url;
 use sqlx::SqlitePool;
 
+#[cfg(test)]
+type PageFixture = fn(&Url) -> Result<String, MetadataError>;
+
 pub(crate) struct Khinsider {
     db: SqlitePool,
     catalog: BrowserlessCatalog,
     #[cfg(test)]
-    fixture: Option<fn(&Url) -> Result<String, MetadataError>>,
+    fixture: Option<PageFixture>,
 }
 
 impl Khinsider {
@@ -38,10 +41,7 @@ impl Khinsider {
     }
 
     #[cfg(test)]
-    pub(crate) fn with_fixture(
-        db: SqlitePool,
-        fixture: fn(&Url) -> Result<String, MetadataError>,
-    ) -> Self {
+    pub(crate) fn with_fixture(db: SqlitePool, fixture: PageFixture) -> Self {
         let mut provider = Self::new(db).unwrap();
         provider.fixture = Some(fixture);
         provider
