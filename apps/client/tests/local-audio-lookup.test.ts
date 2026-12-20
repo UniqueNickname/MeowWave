@@ -107,6 +107,25 @@ describe('local file metadata lookup', () => {
     expect(calls.providers).not.toHaveBeenCalled()
   })
 
+  it('retains an empty answer from a working source and marks only the search coverage incomplete', async () => {
+    calls.catalog.mockResolvedValue(empty())
+    calls.providers.mockResolvedValue(['deezer', 'monochrome'])
+    calls.source.mockImplementation((source) => {
+      if (source === 'deezer') throw new Error('Provider unavailable')
+      return Promise.resolve({ tracks: [] })
+    })
+    expect(await matchLocalAudio(row, [], context())).toEqual({ state: 'unknown', issue: 'sources', candidates: [] })
+    expect(calls.source.mock.calls.map(([provider]) => provider)).toEqual(['deezer', 'monochrome'])
+  })
+
+  it('does not turn two incomplete responses into a searched-without-match result', async () => {
+    calls.catalog.mockResolvedValue(empty())
+    calls.providers.mockResolvedValue(['deezer', 'monochrome'])
+    calls.source.mockResolvedValueOnce({ tracks: [], partial: true }).mockRejectedValueOnce(new Error('Timeout'))
+    expect(await matchLocalAudio(row, [], context())).toEqual({ state: 'pending', issue: 'sources', candidates: [] })
+    expect(calls.source.mock.calls.map(([provider]) => provider)).toEqual(['deezer', 'monochrome'])
+  })
+
   it('leaves a timeout pending and retries on the next pass', async () => {
     calls.catalog.mockResolvedValue(empty())
     calls.providers.mockResolvedValue(['monochrome'])

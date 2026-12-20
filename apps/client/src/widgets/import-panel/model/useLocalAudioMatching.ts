@@ -5,6 +5,7 @@ import type { ProviderCooldowns } from './missingLookup'
 import { computed, onScopeDispose, ref, shallowReactive, watch } from 'vue'
 import { localAudioScan } from '../../../shared/platform'
 import { matchLocalAudio } from './localAudioLookup'
+import { needsAudioLookup } from './localAudioMatching'
 
 const PAGE_SIZE = 50
 const ONLINE_LOOKUP_LIMIT = 60
@@ -16,7 +17,10 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
   const error = ref(false)
   const matches = shallowReactive(new Map<number, AudioMatch>())
   const attempted = ref(false)
-  const remaining = computed(() => Math.max(0, (inventory.value?.total ?? 0) - completed.value))
+  const remaining = computed(() =>
+    Math.max(0, (inventory.value?.total ?? 0) - matches.size)
+    + [...matches.values()].filter(needsAudioLookup).length,
+  )
   const unavailable = computed(() => [...matches.values()].some(match => match.issue === 'catalog' || match.issue === 'sources'))
   const offline = computed(() => [...matches.values()].some(match => match.issue === 'offline'))
   const cooldowns: ProviderCooldowns = new Map()
@@ -56,10 +60,7 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
         const page = offset === initial.offset ? initial : await localAudioScan({ operation: 'page', id, offset })
         if (!current()) break
         if (page.kind !== 'page' || page.offset !== offset || !page.end) throw new Error('Invalid scan inventory')
-        if (page.items.every((_, index) => {
-          const previous = matches.get(offset + index)
-          return previous && previous.state !== 'pending'
-        })) continue
+        if (page.items.every((_, index) => !needsAudioLookup(matches.get(offset + index)))) continue
         const evidence = await localAudioScan({ operation: 'evidence', id, offset })
         if (!current()) break
         if (evidence.kind !== 'evidence') throw new Error('Invalid scan evidence')
@@ -67,12 +68,14 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
           if (!current()) break
           const rowIndex = offset + index
           const old = matches.get(rowIndex)
-          if (old && old.state !== 'pending') continue
+          if (!needsAudioLookup(old)) continue
           if (reviewed++ === ROWS_PER_RUN) return
           const assets: AudioCandidate[] = evidence.items.filter(item => item.index === rowIndex)
             .map(item => ({ ...item, kind: 'canonical', evidence: 'digest', version: item.version ?? undefined }))
-          const result = await matchLocalAudio(row, assets, { signal: run.signal, cooldowns, borrowExternal, cache })
+          const next = await matchLocalAudio(row, assets, { signal: run.signal, cooldowns, borrowExternal, cache })
           if (!current()) break
+          // A failed retry must not erase the earlier answer from a working source.
+          const result = old?.state === 'unknown' && old.issue && next.state === 'pending' ? old : next
           matches.set(rowIndex, result)
           completed.value += Number(result.state !== 'pending') - Number(old !== undefined && old.state !== 'pending')
         }

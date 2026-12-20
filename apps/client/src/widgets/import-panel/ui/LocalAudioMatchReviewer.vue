@@ -14,7 +14,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 <template>
   <div :class="$style.result" :data-audio-match="match.state">
-    <strong>{{ t(match.state === 'pending' && match.issue ? `localAudioMatch.issue.${match.issue}` : `localAudioMatch.state.${match.state}`) }}</strong>
+    <strong>{{ t(match.state === 'unknown' && match.issue ? 'localAudioMatch.noMatchPartial' : match.state === 'pending' && match.issue ? `localAudioMatch.issue.${match.issue}` : `localAudioMatch.state.${match.state}`) }}</strong>
     <UiDisclosure v-if="match.candidates.length" compact :label="t('localAudioMatch.candidates', { count: match.candidates.length })">
       <ul :class="$style.candidates">
         <li v-for="candidate in match.candidates" :key="`${candidate.kind}:${candidate.id}`">
@@ -23,7 +23,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
         </li>
       </ul>
     </UiDisclosure>
-    <LocalAudioDraftPanel v-if="canPropose && match.state === 'unknown' && row.tags" :row="row" @draft="$emit('draft', $event)" />
+    <LocalAudioDraftPanel v-if="canPropose && match.state === 'unknown' && !match.issue && row.tags" :row="row" @draft="$emit('draft', $event)" />
   </div>
 </template>
 

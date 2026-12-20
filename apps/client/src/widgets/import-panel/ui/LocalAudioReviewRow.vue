@@ -39,7 +39,7 @@ const rejected = computed(() => props.state === 'error' || props.state === 'dupl
       <span :class="$style.duration">{{ duration }}</span>
     </div>
     <div :class="$style.labels">
-      <strong>{{ t(`localAudioReview.state.${state}`) }}</strong>
+      <strong>{{ t(state === 'unknown' && match?.issue ? 'localAudioMatch.noMatchPartial' : `localAudioReview.state.${state}`) }}</strong>
       <span data-review-origin>{{ t('localAudioReview.originInline', { origin: origin ?? t('localAudioReview.local') }) }}</span>
     </div>
     <p v-if="decision?.choice">

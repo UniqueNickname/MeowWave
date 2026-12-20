@@ -16,6 +16,10 @@ export interface AudioCandidate {
 export type AudioLookupIssue = 'offline' | 'catalog' | 'sources' | 'deferred'
 export interface AudioMatch { state: AudioMatchState; candidates: AudioCandidate[]; issue?: AudioLookupIssue }
 
+export function needsAudioLookup(match: AudioMatch | undefined) {
+  return !match || match.state === 'pending' || (match.state === 'unknown' && !!match.issue)
+}
+
 const whitespace = /\s+/g
 const creditSeparator = /[,;]\s+/u
 const bilingualSeparator = /\s+[|/]\s+/

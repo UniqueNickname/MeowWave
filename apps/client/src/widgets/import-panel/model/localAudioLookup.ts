@@ -104,6 +104,10 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
     })))
     if (external.partial) issue ??= 'sources'
     outcome = classifyLocalAudio(row, candidates, !!issue)
+    // A completed lookup with an empty result isn't the same as no answer.
+    // Keep the warning/retry separately; never let it mask usable candidates.
+    if (outcome.state === 'pending' && issue && external.answered)
+      return { state: 'unknown', candidates: [], issue }
   }
   if (!offline && outcome.state !== 'pending' && !outcome.candidates.some(candidate => candidate.evidence === 'provider'))
     context.cache.set(key, outcome)

@@ -71,7 +71,7 @@ async function applyPreview() {
         {{ t('localAudioReview.back') }}
       </UiButton>
     </header>
-    <div v-if="draft && !confirmed && canMatch && (groups?.pending.length || groups?.incomplete.length)" :class="$style.actions">
+    <div v-if="draft && !confirmed && canMatch" :class="$style.actions">
       <p>{{ t('localAudioReview.pendingHint') }}</p>
       <UiButton type="button" variant="soft" :disabled="saving" @click="$emit('match')">
         {{ t('localAudioReview.searchPending') }}

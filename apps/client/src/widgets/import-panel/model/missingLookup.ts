@@ -97,12 +97,13 @@ export async function lookupMissingTrack(
   item: ImportItemInput, album: string | undefined, cooldowns: ProviderCooldowns, current: () => boolean,
 ) {
   const choices: MissingChoice[] = []
+  const answered = new Set<ImportMetadataSource>()
   let partial = false
   const title = item.title
   const artist = item.artists?.[0]
-  if (!title || !artist || !current()) return { choices, partial }
+  if (!title || !artist || !current()) return { choices, partial, answered: false }
   try {
-    if (!await waitForForegroundPlayback(current)) return { choices, partial }
+    if (!await waitForForegroundPlayback(current)) return { choices, partial, answered: false }
     const plan = await importMetadataPlan()
     for (const provider of plan) {
       if (!current()) break
@@ -134,6 +135,7 @@ export async function lookupMissingTrack(
           if (metadataChoiceSource(choice) === provider && !choices.some(previous => previous.kind === choice.kind && previous.id === choice.id))
             choices.push(choice)
         }
+        if (!result.partial) answered.add(provider)
         // Once the highest-priority usable provider supplies one unambiguous
         // eligible edition, further upstream calls cannot improve its rank.
         const groups = groupMissingChoices(choices, album).filter(group => !album || group.matchesAlbum)
@@ -147,8 +149,13 @@ export async function lookupMissingTrack(
     // A provider could have been disabled or reprioritized while another
     // provider was answering. Before exposing candidates fetch fresh rules.
     const latest = choices.length && current() ? await importMetadataPlan() : plan
-    return { choices: allowedChoices(choices, latest).slice(0, 12), partial, disabled: !latest.length }
+    return {
+      choices: allowedChoices(choices, latest).slice(0, 12),
+      partial: latest.length > 0 && partial,
+      answered: latest.some(provider => answered.has(provider)),
+      disabled: !latest.length,
+    }
   } catch {
-    return { choices: [], partial: true }
+    return { choices: [], partial: true, answered: false }
   }
 }

@@ -18,12 +18,12 @@ it('uses only Monochrome for a match and no-match even though other cached and a
     return { tracks: 'title' in args && args.title === input.title ? [track] : [], partial: false }
   })
   expect((await lookupMissingTrack(input, undefined, new Map(), () => true)).choices.map(choice => choice.id)).toEqual(['mc-t-456'])
-  expect(await lookupMissingTrack({ ...input, title: 'Unknown' }, undefined, new Map(), () => true)).toEqual({ choices: [], partial: false, disabled: false })
+  expect(await lookupMissingTrack({ ...input, title: 'Unknown' }, undefined, new Map(), () => true)).toEqual({ choices: [], partial: false, answered: true, disabled: false })
 })
 
 it('does not query adapters when the configured policy is empty', async () => {
   vi.mocked(invoke).mockResolvedValue({ providers: [] })
-  expect(await lookupMissingTrack(input, undefined, new Map(), () => true)).toEqual({ choices: [], partial: false, disabled: true })
+  expect(await lookupMissingTrack(input, undefined, new Map(), () => true)).toEqual({ choices: [], partial: false, answered: false, disabled: true })
   expect(invoke).toHaveBeenCalledExactlyOnceWith('import_metadata_lookup')
 })
 
@@ -61,7 +61,7 @@ it('does not expose an in-flight result after its provider was disabled', async 
     active = false
     return { tracks: [track] }
   })
-  expect(await lookupMissingTrack(input, undefined, new Map(), () => true)).toEqual({ choices: [], partial: false, disabled: true })
+  expect(await lookupMissingTrack(input, undefined, new Map(), () => true)).toEqual({ choices: [], partial: false, answered: false, disabled: true })
 })
 
 it('recovers after one timeout and one plan failure in 850 rows with Monochrome as the only source', async () => {

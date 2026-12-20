@@ -10,7 +10,7 @@ for (const profile of [{ role: 'admin', locale: 'ru', theme: 'light', width: 530
       Reflect.set(window, 'isTauri', true)
       const requests: { name: string; args?: Record<string, unknown> }[] = []
       Reflect.set(window, 'matchingRequests', requests)
-      let missingRequests = 0
+      const attempts = new Map<string, number>()
       const source = { id: 'album-fixture-id', title: 'The Local Album', artists: [] }
       const row = (title: string, mbid: string | null) => ({
         name: `${title}.flac`, file: { bytes: 100, sha256: 'd'.repeat(64) }, modified_ms: 5,
@@ -30,8 +30,8 @@ for (const profile of [{ role: 'admin', locale: 'ru', theme: 'light', width: 530
             const op = (args?.request as { operation: string }).operation
             if (op === 'pick') return { kind: 'started', id: 'fixture-scan' }
             if (op === 'evidence') return { kind: 'evidence', items: [{ index: 1, id: 'existing', title: 'Second', artists: ['Aikko'], duration: 124321 }] }
-            return { kind: 'page', offset: 0, total: 4, end: 'completed', items: [
-              row('First', 'e8029ed9-1d80-42d8-bb44-9e0cb214191d'), row('Second', null), row('Third', null), row('Fourth', null),
+            return { kind: 'page', offset: 0, total: 6, end: 'completed', items: [
+              row('First', 'e8029ed9-1d80-42d8-bb44-9e0cb214191d'), row('Second', null), row('Third', null), row('Fourth', null), row('Fifth', null), row('Sixth', null),
             ] }
           }
           if (name === 'catalog_page') {
@@ -46,8 +46,15 @@ for (const profile of [{ role: 'admin', locale: 'ru', theme: 'light', width: 530
             return { id: source.id, revision: 1, entity: { ...source, credits: [{ artist_id: 'artist', credited_name: 'Aikko' }] }, archived: false }
           }
           if (name === 'import_metadata_lookup') {
-            if (!args?.provider) return { providers: ['monochrome'] }
-            if (args.title === 'Fourth' && ++missingRequests === 1) throw new Error('SERVICE_UNAVAILABLE')
+            if (!args?.provider) return { providers: ['deezer', 'monochrome'] }
+            const key = `${args.provider}:${args.title}`
+            const attempt = (attempts.get(key) ?? 0) + 1
+            attempts.set(key, attempt)
+            if (attempt === 1 && (args.title === 'Fourth' || (args.provider === 'deezer' && ['Fifth', 'Sixth'].includes(String(args.title)))))
+              throw new Error('SERVICE_UNAVAILABLE')
+            if (args.title === 'Sixth') return { tracks: [{
+              id: 'mc-t-5', title: 'Sixth', artist: { name: 'Aikko' }, duration_ms: 124321,
+            }] }
             return { tracks: [] }
           }
           if (name === 'playlist_page' || name === 'recommendations') return { items: [], next_cursor: null }
@@ -62,7 +69,9 @@ for (const profile of [{ role: 'admin', locale: 'ru', theme: 'light', width: 530
     await page.getByRole('button', { name: ru ? 'Сопоставить треки' : 'Match tracks' }).click()
     await expect(page.locator('[data-audio-match=unique]')).toBeVisible()
     await expect(page.locator('[data-audio-match=duplicate]')).toBeVisible()
-    await expect(page.locator('[data-audio-match=unknown]')).toBeVisible()
+    await expect(page.locator('[data-audio-match=unknown]')).toHaveCount(2)
+    await expect(page.locator('[data-audio-match=unknown]').last()).toHaveText(ru ? 'У ответивших источников совпадений нет' : 'No match from the sources that responded')
+    await expect(page.locator('[data-audio-match=ambiguous]')).toBeVisible()
     await expect(page.locator('[data-audio-match=pending]')).toHaveText(ru ? 'Не все источники ответили' : 'Some sources did not respond')
     await expect(page.getByRole('button', { name: ru ? 'Повторить незавершённый поиск' : 'Retry incomplete search' })).toBeVisible()
     if (profile.role === 'admin') {
@@ -73,17 +82,20 @@ for (const profile of [{ role: 'admin', locale: 'ru', theme: 'light', width: 530
       await expect(page.locator('#recording-editor-title')).toHaveValue('Third')
       await expect(page.locator('#recording-editor-duration')).toHaveValue('124.321')
       await page.goBack()
-      await expect(page.locator('[data-audio-match=unknown]')).toBeVisible()
+      await expect(page.locator('[data-audio-match=unknown]')).toHaveCount(2)
     } else {
       await expect(page.getByText('Preview a new catalog entry')).toHaveCount(0)
       await page.screenshot({ path: info.outputPath('local-matching-user.png'), fullPage: true })
     }
     await page.getByRole('button', { name: ru ? 'Повторить незавершённый поиск' : 'Retry incomplete search' }).click()
     await expect(page.locator('[data-audio-match=pending]')).toHaveCount(0)
-    await expect(page.locator('[data-audio-match=unknown]')).toHaveCount(2)
+    await expect(page.locator('[data-audio-match=unknown]')).toHaveCount(3)
+    await expect(page.locator('[data-audio-match=ambiguous]')).toBeVisible()
     const requests = await page.evaluate(() => Reflect.get(window, 'matchingRequests'))
-    expect(requests.filter((request: { name: string; args?: { title?: string } }) =>
-      request.name === 'import_metadata_lookup' && request.args?.title === 'Third')).toHaveLength(1)
+    for (const title of ['Third', 'Sixth']) {
+      expect(requests.filter((request: { name: string; args?: { title?: string } }) =>
+        request.name === 'import_metadata_lookup' && request.args?.title === title)).toHaveLength(2)
+    }
     expect(requests.some((request: { name: string }) => /download_(?:start|enqueue)|import_confirm|recording_admin/.test(request.name))).toBe(false)
   })
 }

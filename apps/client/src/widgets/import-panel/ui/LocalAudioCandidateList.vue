@@ -126,7 +126,7 @@ async function search() {
     </template>
   </UiDisclosure>
   <LocalAudioDraftPanel
-    v-if="canPropose && !disabled && !rejected && !choice && row.tags && (match?.state === 'unknown' || match?.state === 'insufficient')"
+    v-if="canPropose && !disabled && !rejected && !choice && row.tags && !match?.issue && (match?.state === 'unknown' || match?.state === 'insufficient')"
     :row="row" @draft="$emit('draft', $event)"
   />
 </template>

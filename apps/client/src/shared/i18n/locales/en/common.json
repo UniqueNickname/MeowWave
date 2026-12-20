@@ -107,7 +107,8 @@
     "retry": "Retry incomplete search",
     "continue": "Continue search",
     "offlineHint": "You’re offline. Review files manually or resume when connected.",
-    "unavailableHint": "The catalog or some sources did not respond. Existing matches were kept. Review the remaining files manually or retry the search.",
+    "unavailableHint": "Available matches are shown. Review the remaining files manually or retry rows with missing responses.",
+    "noMatchPartial": "No match from the sources that responded",
     "issue": {
       "offline": "Waiting for a connection",
       "catalog": "Catalog search incomplete",
