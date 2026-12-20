@@ -340,7 +340,7 @@ pub(super) async fn import_recording(
         if let Some(track) = super::resolve_track(&mut tx, &id).await? {
             let imported: bool = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM metadata_evidence
-                 WHERE kind='recording' AND entity_id IN (?, ?) AND field='metadata' AND origin IN ('deezer','bandcamp','netease')
+                 WHERE kind='recording' AND entity_id IN (?, ?) AND field='metadata' AND origin IN ('deezer','bandcamp','netease','monochrome')
                    AND json_extract(value, '$.discovery_id')=?)",
             )
             .bind(&id)

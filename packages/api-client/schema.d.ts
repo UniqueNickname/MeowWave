@@ -2919,7 +2919,7 @@ export interface components {
         /** @enum {string} */
         CentralSourceOperation: "metadata" | "artwork" | "playback" | "download" | "lyrics";
         /** @enum {string} */
-        CentralSourceId: "musicbrainz" | "deezer" | "itunes" | "yandex_music" | "cover_art_archive" | "lrclib" | "youtube" | "soundcloud" | "hitmos_fm" | "vk_music" | "bandcamp" | "netease";
+        CentralSourceId: "musicbrainz" | "deezer" | "itunes" | "yandex_music" | "cover_art_archive" | "lrclib" | "youtube" | "soundcloud" | "hitmos_fm" | "vk_music" | "bandcamp" | "netease" | "monochrome";
         CentralSourceRule: {
             operation: components["schemas"]["CentralSourceOperation"];
             source: components["schemas"]["CentralSourceId"];

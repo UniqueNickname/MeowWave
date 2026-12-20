@@ -26,6 +26,7 @@ pub(in crate::catalog) enum Candidate {
     DeezerEdition { album: ExternalKey, url: Url },
     NeteaseEdition { album: u64, url: Option<Url> },
     BandcampEdition { album: String, url: Option<Url> },
+    MonochromeEdition { album: u64, url: Option<Url> },
     CaaGroup(Uuid),
 }
 
@@ -36,6 +37,7 @@ impl Candidate {
             Self::DeezerEdition { .. } => SourceId::Deezer,
             Self::NeteaseEdition { .. } => SourceId::Netease,
             Self::BandcampEdition { .. } => SourceId::Bandcamp,
+            Self::MonochromeEdition { .. } => SourceId::Monochrome,
         }
     }
 
@@ -72,6 +74,17 @@ impl Candidate {
             Self::BandcampEdition { album, url } => {
                 super::bandcamp::fetch(catalog, DiscoveryEntity::Album, album, url.clone(), account)
                     .await
+            }
+            Self::MonochromeEdition { album, url } => {
+                let url = if let Some(known) = url {
+                    Some(known.clone())
+                } else if let Some(provider) = catalog.monochrome.as_ref() {
+                    provider.cover(*album).await
+                } else {
+                    None
+                };
+                let Some(url) = url else { return Ok(None) };
+                super::discovery::fetch_bound_cover(catalog, url, account).await
             }
             Self::NeteaseEdition { album, url } => {
                 super::netease::fetch(
@@ -149,11 +162,23 @@ impl ReleaseEvidence {
                     .as_deref()
                     .and_then(meowwave_native_music::bandcamp_artwork::cover_url),
             });
+        let monochrome = self
+            .deezer_id
+            .as_deref()
+            .and_then(|id| DiscoveryEntity::Album.monochrome_number(id))
+            .map(|album| Candidate::MonochromeEdition {
+                album,
+                url: self
+                    .deezer_url
+                    .as_deref()
+                    .and_then(meowwave_native_music::monochrome_artwork::cover_url),
+            });
         let mut candidates: Vec<_> = [
             release.map(Candidate::CaaEdition),
             deezer,
             netease,
             bandcamp,
+            monochrome,
             group.map(Candidate::CaaGroup),
         ]
         .into_iter()

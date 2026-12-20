@@ -27,6 +27,17 @@ async fn bandcamp_page(
         .await
 }
 
+async fn monochrome_page(
+    catalog: &Catalog,
+    query: &DiscoveryQuery,
+) -> Result<DiscoveryResult, MetadataError> {
+    let provider = catalog
+        .monochrome
+        .as_ref()
+        .ok_or(MetadataError::Unavailable)?;
+    provider.discover(query).await
+}
+
 pub(super) async fn scoped_page(
     catalog: &Catalog,
     scope: Scope,
@@ -35,6 +46,18 @@ pub(super) async fn scoped_page(
     match netease::entity(scope).and_then(|kind| kind.scoped(id)) {
         Some(ScopedProvider::Bandcamp) => bandcamp_page(catalog, scope, id).await,
         Some(ScopedProvider::Netease) => netease_page(catalog, scope, id).await,
+        Some(ScopedProvider::Monochrome) => {
+            monochrome_page(
+                catalog,
+                &DiscoveryQuery {
+                    scope,
+                    id: Some(id.into()),
+                    q: None,
+                    offset: 0,
+                },
+            )
+            .await
+        }
         None => Err(MetadataError::Invalid),
     }
 }
@@ -63,7 +86,7 @@ pub(in crate::catalog) async fn resolve(
     query: DiscoveryQuery,
 ) -> Result<DiscoveryResult, MetadataError> {
     if let Some(id) = query.id.as_deref() {
-        if id.starts_with("bc-") || id.starts_with("ne-") {
+        if id.starts_with("bc-") || id.starts_with("ne-") || id.starts_with("mc-") {
             if query.q.is_some() || query.offset != 0 {
                 return Err(MetadataError::Invalid);
             }
@@ -102,6 +125,9 @@ pub(in crate::catalog) async fn resolve(
     }
     if !url && catalog.netease.is_some() {
         candidates.push(SourceId::Netease);
+    }
+    if !url && query.offset == 0 && catalog.monochrome.is_some() {
+        candidates.push(SourceId::Monochrome);
     }
     let order = metadata_order(&catalog.database, candidates).await;
     if crate::metadata::debug_enabled() {
@@ -156,9 +182,28 @@ pub(in crate::catalog) async fn resolve(
             .unwrap_or(Err(MetadataError::Unavailable)),
         )
     };
-    let (bc, nc, dz) = tokio::join!(bandcamp, netease, deezer);
+    let monochrome = async {
+        if !order.contains(&SourceId::Monochrome) {
+            return None;
+        }
+        let seconds = if first == SourceId::Monochrome { 12 } else { 5 };
+        Some(
+            timeout(
+                Duration::from_secs(seconds),
+                monochrome_page(catalog, &query),
+            )
+            .await
+            .unwrap_or(Err(MetadataError::Unavailable)),
+        )
+    };
+    let (bc, nc, dz, mc) = tokio::join!(bandcamp, netease, deezer, monochrome);
     if crate::metadata::debug_enabled() {
-        for (name, outcome) in [("bandcamp", &bc), ("netease", &nc), ("deezer", &dz)] {
+        for (name, outcome) in [
+            ("bandcamp", &bc),
+            ("netease", &nc),
+            ("deezer", &dz),
+            ("monochrome", &mc),
+        ] {
             match outcome {
                 Some(Ok(result)) => eprintln!("Metadata discovery: stage=provider source={name} artists={} albums={} tracks={} partial={}", result.artists.len(),result.albums.len(),result.tracks.len(),result.partial),
                 Some(Err(error)) => eprintln!("Metadata discovery: stage=provider source={name} error={error}"),
@@ -170,6 +215,7 @@ pub(in crate::catalog) async fn resolve(
         (SourceId::Bandcamp, bc),
         (SourceId::Netease, nc),
         (SourceId::Deezer, dz),
+        (SourceId::Monochrome, mc),
     ];
     results.sort_by_key(|(id, _)| order.iter().position(|candidate| candidate == id));
     results
@@ -205,6 +251,7 @@ pub(in crate::catalog) fn origin(id: &str) -> &'static str {
     match DiscoveryEntity::Track.scoped(id) {
         Some(ScopedProvider::Bandcamp) => "bandcamp",
         Some(ScopedProvider::Netease) => "netease",
+        Some(ScopedProvider::Monochrome) => "monochrome",
         None => "deezer",
     }
 }

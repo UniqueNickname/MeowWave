@@ -10,6 +10,7 @@ pub enum Entity {
 pub enum ScopedProvider {
     Bandcamp,
     Netease,
+    Monochrome,
 }
 
 impl Entity {
@@ -37,6 +38,14 @@ impl Entity {
         self.number(id.strip_prefix("ne-")?)
     }
 
+    pub fn monochrome(self, number: u64) -> String {
+        format!("mc-{}{number}", self.kind())
+    }
+
+    pub fn monochrome_number(self, id: &str) -> Option<u64> {
+        self.number(id.strip_prefix("mc-")?)
+    }
+
     fn number(self, id: &str) -> Option<u64> {
         let raw = id.strip_prefix(self.kind())?;
         let number = raw.parse::<u64>().ok()?;
@@ -48,6 +57,8 @@ impl Entity {
             Some(ScopedProvider::Bandcamp)
         } else if self.netease_number(id).is_some() {
             Some(ScopedProvider::Netease)
+        } else if self.monochrome_number(id).is_some() {
+            Some(ScopedProvider::Monochrome)
         } else {
             None
         }
@@ -67,6 +78,8 @@ pub fn recording_key(id: &str) -> String {
         format!("meowwave/discovery/bandcamp/recording/{number}")
     } else if let Some(number) = track.netease_number(id) {
         format!("meowwave/discovery/netease/recording/{number}")
+    } else if let Some(number) = track.monochrome_number(id) {
+        format!("meowwave/discovery/monochrome/recording/{number}")
     } else {
         format!("meowwave/discovery/deezer/recording/{id}")
     }
