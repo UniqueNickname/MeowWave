@@ -72,17 +72,19 @@ pub(crate) async fn catalog_artwork(
     local_only: Option<bool>,
     images: State<'_, discovery::DiscoveryArtwork>,
 ) -> Result<Option<String>, AuthError> {
-    if matches!(&kind, Kind::Release) {
-        let selected = manual::display(
-            &state,
-            manual::Target::release(id),
-            local_only == Some(true),
-            full_size == Some(true),
-        )
-        .await?;
-        if selected.artwork.is_some() || selected.locked {
-            return Ok(selected.artwork);
-        }
+    let target = match kind {
+        Kind::Release => manual::Target::release(id),
+        Kind::Recording => manual::Target::recording(id),
+    };
+    let selected = manual::display(
+        &state,
+        target,
+        local_only == Some(true),
+        full_size == Some(true),
+    )
+    .await?;
+    if selected.artwork.is_some() || selected.locked {
+        return Ok(selected.artwork);
     }
     if local_only == Some(true) {
         let scope = crate::library::local_profile::profile_scope(&state).await?;

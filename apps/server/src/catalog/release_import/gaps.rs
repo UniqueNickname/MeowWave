@@ -223,11 +223,14 @@ pub(super) async fn release(
         .await?;
     }
     // Never splice a guessed layout into any pre-existing track list.
-    let missing_tracks: bool =
-        sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM release_tracks WHERE release_id=?)")
-            .bind(id)
-            .fetch_one(&mut *db)
-            .await?;
+    let missing_tracks: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS(SELECT 1 FROM release_tracks WHERE release_id=?1)
+               AND NOT EXISTS(SELECT 1 FROM metadata_evidence WHERE kind='release' AND entity_id=?1
+                   AND field='tracklist' AND locked_by IS NOT NULL)",
+    )
+    .bind(id)
+    .fetch_one(&mut *db)
+    .await?;
     if missing_tracks {
         write_tracks(db, id, value, now).await?;
         evidence(db, Kind::Release, id, "tracklist", json!({"mbid":value.id,"track_count":value.media.iter().map(|disc|disc.tracks.len()).sum::<usize>()}), now).await?;

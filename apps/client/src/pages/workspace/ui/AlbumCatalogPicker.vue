@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { previewArtistName, readCatalogSearchPage } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
 
-const props = defineProps<{ kind: 'artist' | 'recording'; disabled: boolean }>()
+const props = defineProps<{ kind: 'artist' | 'recording' | 'release'; disabled: boolean }>()
 defineEmits<{ select: [id: string, title: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const query = ref('')
@@ -40,13 +40,17 @@ async function search() {
       }))
       truncated.value = result.truncated
     } else {
-      const result = await readCatalogSearchPage({ kind: 'search', filter: 'recording', query: name }, null)
+      const result = await readCatalogSearchPage({ kind: 'search', filter: props.kind, query: name }, null)
       if (stamp !== generation) return
-      const recordings = result.items.flatMap(x => x.kind === 'recording' ? [x.recording] : [])
-      items.value = recordings.slice(0, 12).map(x => ({
-        id: x.id, title: x.title, info: [...x.artists.map(a => a.name), x.version_kind, x.id].filter(Boolean).join(' · '),
-      }))
-      truncated.value = recordings.length > 12 || Boolean(result.next_cursor)
+      const matches = result.items.flatMap((x) => {
+        if (props.kind === 'release' && x.kind === 'release')
+          return [{ id: x.release.id, title: x.release.title, info: [...x.release.artists.map(a => a.name), x.release.release_date?.slice(0, 4), x.release.id].filter(Boolean).join(' · ') }]
+        if (props.kind === 'recording' && x.kind === 'recording')
+          return [{ id: x.recording.id, title: x.recording.title, info: [...x.recording.artists.map(a => a.name), x.recording.version_kind, x.recording.id].filter(Boolean).join(' · ') }]
+        return []
+      })
+      items.value = matches.slice(0, 12)
+      truncated.value = matches.length > 12 || Boolean(result.next_cursor)
     }
   } catch {
     if (stamp === generation) failed.value = true
@@ -60,7 +64,7 @@ async function search() {
   <div :class="$style.panel">
     <div :class="$style.search">
       <UiField
-        :id="`album-picker-${kind}`" v-model="query" :label="t(kind === 'artist' ? 'albumEditor.findArtist' : 'albumEditor.findTrack')"
+        :id="`album-picker-${kind}`" v-model="query" :label="t(kind === 'artist' ? 'albumEditor.findArtist' : kind === 'release' ? 'recordingEditor.findEdition' : 'albumEditor.findTrack')"
         :disabled="disabled" :max-length="300" @update:model-value="reset" @keydown.enter.prevent.stop="search"
       />
       <UiButton type="button" variant="soft" :disabled="disabled || loading || !query.trim()" @click="search">

@@ -17,13 +17,14 @@ import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome, useRadioPreview } from '../../../features/recommendations'
 import { collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
-import { notify, UiButton, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
+import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer, PlaybackSession } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { prepareRadioRecording } from '../model/radioRecording'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
+import { useCatalogEditorNavigation } from '../model/useCatalogEditorNavigation'
 import { useWorkspaceLibrary } from '../model/useWorkspaceLibrary'
 import { useWorkspaceNavigation } from '../model/useWorkspaceNavigation'
 import { useWorkspacePlaylistPicker } from '../model/useWorkspacePlaylistPicker'
@@ -34,9 +35,11 @@ import LibraryBrowse from './LibraryBrowse.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
 import RecommendationDownloadActions from './RecommendationDownloadActions.vue'
 import TrackActionDialog from './TrackActionDialog.vue'
+import WorkspaceCatalogEditors from './WorkspaceCatalogEditors.vue'
 import WorkspaceHeading from './WorkspaceHeading.vue'
 import WorkspaceLayout from './WorkspaceLayout.vue'
 import WorkspaceManualDownload from './WorkspaceManualDownload.vue'
+import WorkspaceReauthNotice from './WorkspaceReauthNotice.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
 const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
@@ -207,6 +210,7 @@ const trackMenu = useWorkspaceTrackMenu({
 
 const manualDownloadEnabled = computed(() => account.role === 'admin' && account.status === 'active'
   && localPlayer.value && !account.network_reauth_required)
+const catalogEditor = useCatalogEditorNavigation(router, route, view, refreshCatalog, () => notify.success(t('recordingEditor.saved')))
 const manualTrack = shallowRef<Exclude<PlaybackTrack, { kind: 'external' }>>()
 watch([manualDownloadEnabled, () => account.id, () => session.serverUrl.value, () => route.fullPath], () => { manualTrack.value = undefined }, { flush: 'sync' })
 function canManualDownload(track: PlaybackTrack) {
@@ -311,13 +315,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
       />
     </template>
-    <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" :edit-artwork="manualDownloadEnabled" :artist-revision="artistRevision" :artwork-profile="`${session.serverUrl.value}:${account.id}`" :artwork-offline="account.network_reauth_required" @open-artist="openCatalog" @artist-changed="artistChanged" @open-album="openCatalog" />
-    <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
-      {{ t('authReauthRequired') }}
-      <UiButton variant="ghost" @click="emit('navigate', 'account')">
-        {{ t('authAccount') }}
-      </UiButton>
-    </p>
+    <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio' && section !== 'catalog-editor'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" :edit-artwork="manualDownloadEnabled" :artist-revision="artistRevision" :artwork-profile="`${session.serverUrl.value}:${account.id}`" :artwork-offline="account.network_reauth_required" @open-artist="openCatalog" />
+    <WorkspaceReauthNotice v-if="account.network_reauth_required" @open-account="emit('navigate', 'account')" />
     <UiModal ref="playlistPickerModal" :open="Boolean(pendingTrack && (!cachedPlaylists || cachedCatalog))" :dismissible="!adding" size="wide" :aria-label="t('trackAddPlaylist')" @close="closePlaylistPicker">
       <UiMediaPicker
         v-if="pendingTrack" id="playlist-add-track" v-model="targetPlaylist"
@@ -418,6 +417,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :playing="player?.playing" @retry-album="albumDownloads.retry" @cancel-collection="albumDownloads.cancelCollection" @play="item => player?.openManagedTrack(item)"
       @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
     />
+    <WorkspaceCatalogEditors v-else-if="section === 'catalog-editor' && manualDownloadEnabled" @artist-changed="artistChanged" />
     <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
       <slot />
     </div>
@@ -447,21 +447,20 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @published="show(view)"
       @filter="filterResults"
       @open-catalog="openCatalog"
-      @more="load"
-      @enqueue="enqueue"
+      @more="load" @enqueue="enqueue"
       @add-to-playlist="pickPlaylist"
       @toggle-like="toggleLike"
-      @radio="startRadio('artist', $event, 'title' in view ? view.title : undefined)" @edit-artwork="workspaceHeading?.openArtworkEditor()" @edit-artist="workspaceHeading?.openArtistEditor()" @edit-album="workspaceHeading?.openAlbumEditor()"
+      @radio="startRadio('artist', $event, 'title' in view ? view.title : undefined)" @edit-artwork="workspaceHeading?.openArtworkEditor()" @edit-artist="workspaceHeading?.openArtistEditor()" @edit-album="workspaceHeading?.openAlbumEditor()" @create-recording="catalogEditor.create()"
       @discovery-radio="startRadio('discovery_artist', $event, 'title' in view ? view.title : undefined)"
     />
     <TrackActionDialog
       v-if="trackMenu.target.value" :key="trackMenu.serial.value" :target="trackMenu.target.value" :mode="trackMenu.mode.value"
       :playlists="playlistCards" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"
-      :download-items="inventory.downloadItems.value" :radio-enabled="localPlayer && !account.network_reauth_required" :can-manual-download="canManualDownload"
+      :download-items="inventory.downloadItems.value" :radio-enabled="localPlayer && !account.network_reauth_required" :can-manual-download="canManualDownload" :can-edit-recording="manualDownloadEnabled && section !== 'catalog-editor'"
       @close="trackMenu.close"
       @open="trackMenu.navigate" @queue="trackMenu.queue" @playlist="trackMenu.playlist"
       @radio="startTrackRadio" @manual-download="openManualDownload"
-      @less-like="lessLikeThis"
+      @less-like="lessLikeThis" @edit-recording="trackMenu.close(); catalogEditor.edit($event)"
     />
     <WorkspaceManualDownload v-if="manualDownloadEnabled && manualTrack" :track="manualTrack" :allowed="manualDownloadEnabled" @close="manualTrack = undefined" />
     <template #queue>

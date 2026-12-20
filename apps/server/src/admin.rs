@@ -71,6 +71,10 @@ pub(crate) fn router(
             "/v1/admin/catalog-mutations/artist-preview",
             post(catalog_mutations::preview_artist),
         )
+        .route(
+            "/v1/admin/catalog-mutations/recording-preview",
+            post(catalog_mutations::preview_recording).layer(DefaultBodyLimit::max(256 * 1024)),
+        )
         .route("/v1/admin/status", get(accounts::status))
         .route(
             "/v1/admin/source-policy",

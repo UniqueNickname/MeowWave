@@ -409,3 +409,6 @@ async fn artist_editor_keeps_original_name_and_external_identity_separate() {
 
 #[path = "admin_catalog_mutations/album.rs"]
 mod album;
+
+#[path = "admin_catalog_mutations/recording.rs"]
+mod recording;

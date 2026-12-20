@@ -68,6 +68,8 @@ pub(crate) enum Entity {
         version_kind: String,
         explicit: Option<bool>,
         credits: Option<Vec<RecordingCredit>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        aliases: Option<Vec<String>>,
     },
 }
 
@@ -234,9 +236,11 @@ impl Entity {
                 duration_ms,
                 version_kind,
                 credits,
+                aliases,
                 ..
             } => {
                 valid_label(title, 300)
+                    && aliases.as_deref().is_none_or(valid_aliases)
                     && duration_ms.is_none_or(|ms| (1..=86_400_000).contains(&ms))
                     && valid_label(version_kind, 64)
                     && (!create || credits.as_ref().is_some_and(|rows| !rows.is_empty()))
@@ -270,6 +274,12 @@ pub(crate) enum Command {
         current_group: Option<super::album::Expected>,
         edition: Box<super::album::Edition>,
         current_edition: Option<super::album::Expected>,
+    },
+    SaveRecording {
+        recording: Box<super::recording::RecordingDraft>,
+        current_recording: Option<super::album::Expected>,
+        #[serde(default)]
+        placements: Vec<super::recording::PlacementDraft>,
     },
     Deactivate {
         plan_id: Uuid,

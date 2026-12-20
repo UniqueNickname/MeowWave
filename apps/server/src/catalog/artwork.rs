@@ -228,6 +228,7 @@ pub(super) async fn linked_target(
             Entity::Artist,
             "SELECT artist_id FROM discovery_artist_identities WHERE discovery_id=?",
         ),
+        Kind::Recording => return Err(AuthFailure::Validation),
         Kind::Release => (
             Entity::Release,
             "SELECT release_id FROM discovery_album_identities WHERE discovery_id=?",
@@ -323,6 +324,13 @@ pub(super) async fn recording_artwork(
 ) -> Result<Response, AuthFailure> {
     let Path(recording) = path.map_err(|_| AuthFailure::Validation)?;
     let account = authorize(&catalog, peer, &headers).await?;
+    let current = manual::current(&catalog, Kind::Recording, recording).await?;
+    if let Some(image) = manual::fetch(&catalog, &current, &account).await? {
+        return Ok(response(Some(image), &headers));
+    }
+    if current.locked {
+        return Ok(response(None, &headers));
+    }
     let release: Option<String> = sqlx::query_scalar(
         "WITH RECURSIVE chain(id) AS (SELECT ? UNION SELECT r.merged_to FROM recordings r
             JOIN chain ON chain.id=r.id WHERE r.merged_to IS NOT NULL)

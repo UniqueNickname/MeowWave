@@ -171,6 +171,7 @@ async fn grant(
     let kind = match grant.entity_kind.as_str() {
         "artist" => Kind::Artist,
         "release" => Kind::Release,
+        "recording" => Kind::Recording,
         _ => return Err(AuthFailure::Forbidden),
     };
     let id = Uuid::parse_str(&grant.entity_id).map_err(|_| AuthFailure::Forbidden)?;
@@ -269,11 +270,12 @@ async fn complete(
     let entity = target.id.to_string();
     sqlx::query(
         "INSERT INTO artwork_assets
-           (id,artist_id,release_id,provenance,sha256,size_bytes,mime_type,width,height,variant,revision)
-         VALUES (?,?,?,'administrator upload',?,?,?,?,?,'manual',?)",
+           (id,artist_id,release_id,recording_id,provenance,sha256,size_bytes,mime_type,width,height,variant,revision)
+         VALUES (?,?,?,?,'administrator upload',?,?,?,?,?,'manual',?)",
     )
     .bind(&asset_id).bind((target.kind==Kind::Artist).then_some(&entity))
     .bind((target.kind==Kind::Release).then_some(&entity))
+    .bind((target.kind==Kind::Recording).then_some(&entity))
     .bind(&grant.digest).bind(grant.size_bytes as i64).bind(&input.mime_type)
     .bind(input.width).bind(input.height).bind(current.revision.saturating_add(1))
     .execute(&mut *tx).await?;

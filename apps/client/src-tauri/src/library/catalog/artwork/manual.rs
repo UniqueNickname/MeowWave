@@ -22,51 +22,8 @@ use crate::{
     },
 };
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Kind {
-    Artist,
-    Release,
-}
-
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Target {
-    kind: Kind,
-    id: Uuid,
-}
-
-impl Target {
-    pub(super) fn release(id: Uuid) -> Self {
-        Self {
-            kind: Kind::Release,
-            id,
-        }
-    }
-
-    fn path(self) -> String {
-        let kind = match self.kind {
-            Kind::Artist => "artist",
-            Kind::Release => "release",
-        };
-        format!("v1/admin/artwork/{kind}/{}", self.id)
-    }
-
-    fn cache(self) -> String {
-        let kind = match self.kind {
-            Kind::Artist => "artists",
-            Kind::Release => "releases",
-        };
-        format!("manual/{kind}/{}", self.id)
-    }
-
-    fn preview_path(self) -> String {
-        match self.kind {
-            Kind::Artist => format!("v1/catalog/artists/{}/artwork", self.id),
-            Kind::Release => format!("v1/catalog/releases/{}/artwork-override", self.id),
-        }
-    }
-}
+mod target;
+pub(crate) use target::{Kind, Target};
 
 #[derive(Deserialize, sqlx::FromRow)]
 struct Cache {
@@ -454,8 +411,10 @@ pub(crate) async fn catalog_artwork_target(
     let key = match kind {
         Kind::Artist => "artist",
         Kind::Release => "release",
+        Kind::Recording => return Err(AuthError::ValidationFailed),
     };
     let cache = match kind {
+        Kind::Recording => return Err(AuthError::ValidationFailed),
         Kind::Artist => {
             "SELECT entity_id FROM cached_entities WHERE
            (kind='follow_artist' AND json_extract(payload,'$.artist.discovery_id')=?1)

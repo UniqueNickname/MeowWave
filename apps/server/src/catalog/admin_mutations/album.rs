@@ -15,8 +15,8 @@ use super::{
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Expected {
-    id: Uuid,
-    revision: String,
+    pub(super) id: Uuid,
+    pub(super) revision: String,
 }
 
 #[derive(Deserialize, Serialize)]

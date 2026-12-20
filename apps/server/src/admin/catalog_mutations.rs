@@ -32,7 +32,10 @@ pub(super) async fn read(
     let mut tx = state.database.begin().await?;
     require_admin(&mut *tx, &headers).await?;
     let Path((kind, id)) = path.map_err(|_| AuthFailure::Validation)?;
-    let result = mutations::read(&mut tx, kind, id).await?;
+    let mut result = mutations::read(&mut tx, kind, id).await?;
+    if kind == Kind::Recording {
+        result = mutations::augment_recording_view(&mut tx, id, result).await?;
+    }
     tx.commit().await?;
     Ok(respond(StatusCode::OK, Some(result)))
 }
@@ -156,6 +159,32 @@ pub(super) async fn commit(
             };
             (status, "save_catalog_album", Kind::Release, id, view)
         }
+        Command::SaveRecording {
+            recording,
+            current_recording,
+            placements,
+        } => {
+            let creating = current_recording.is_none();
+            let view = mutations::save_recording(
+                &mut tx,
+                *recording,
+                current_recording,
+                placements,
+                &actor,
+                now,
+            )
+            .await?;
+            let id = view["id"]
+                .as_str()
+                .ok_or(AuthFailure::Unavailable)?
+                .to_owned();
+            let status = if creating {
+                StatusCode::CREATED
+            } else {
+                StatusCode::OK
+            };
+            (status, "save_catalog_recording", Kind::Recording, id, view)
+        }
         Command::Deactivate { plan_id } => {
             let (kind, id, view) =
                 mutations::apply_archive(&mut tx, plan_id, &actor, &device, now).await?;
@@ -206,6 +235,21 @@ pub(super) async fn preview_artist(
     require_admin(&mut *tx, &headers).await?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
     let result = mutations::preview_artist(&mut tx, &input.name, input.except).await?;
+    tx.commit().await?;
+    Ok(respond(StatusCode::OK, Some(result)))
+}
+
+pub(super) async fn preview_recording(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AdminState>>,
+    headers: HeaderMap,
+    input: Result<Json<mutations::PreviewDraft>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(peer)?;
+    let mut tx = state.database.begin().await?;
+    require_admin(&mut *tx, &headers).await?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let result = mutations::preview_recording(&mut tx, input).await?;
     tx.commit().await?;
     Ok(respond(StatusCode::OK, Some(result)))
 }

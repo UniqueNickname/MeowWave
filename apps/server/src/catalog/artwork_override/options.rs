@@ -80,6 +80,7 @@ pub(crate) async fn available(
     policy: &SourceSnapshot,
 ) -> Result<Vec<(OptionView, Selection)>, AuthFailure> {
     let choices: Vec<Selection> = match target.kind {
+        Kind::Recording => Vec::new(),
         Kind::Artist => artist(db, target, policy).await?.into_iter().collect(),
         Kind::Release => ReleaseEvidence::load(db, &target.id.to_string())
             .await?

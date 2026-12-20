@@ -4,14 +4,6 @@
   justify-content: flex-end;
 }
 
-.reauth-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  padding-inline: var(--space-md);
-}
-
 .page-content {
   inline-size: min(100%, 48rem);
   padding: clamp(1rem, 3vw, 2rem);
