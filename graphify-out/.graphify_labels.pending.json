@@ -346,6 +346,7 @@
   "344": "MediaCommand",
   "345": "AudioProvenance",
   "346": "Sources",
+  "347": "tests/availability.rs",
   "349": "AudioFeatures",
   "350": "Recording",
   "352": "ConfigError",
