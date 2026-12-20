@@ -64,7 +64,7 @@ function allowed(next: WorkspaceSection): WorkspaceSection {
     || (supportsSourceSettings.value === false && (!canManageStorage.value || desktopAdmin.value === false)))) return 'settings'
   if (next === 'storage-settings' && !canManageStorage.value) return 'settings'
   if (next === 'recommendation-settings' && (!canManageStorage.value || desktopAdmin.value === false)) return 'settings'
-  if (next === 'recording-editor' && (!canManageStorage.value || desktopAdmin.value === false || account.value?.network_reauth_required)) return 'catalog'
+  if (next === 'catalog-editor' && (!canManageStorage.value || desktopAdmin.value === false || account.value?.network_reauth_required)) return 'catalog'
   if (next === 'import' && account.value?.status !== 'active') return 'settings'
   return next
 }

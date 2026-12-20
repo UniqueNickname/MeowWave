@@ -80,10 +80,13 @@ for (const { role, lang, theme, width } of [
       await page.keyboard.press('Escape')
       await page.evaluate(() => { location.hash = '#/library/artists' })
       await expect(page.getByRole('button', { name: create })).toHaveCount(0)
+      await page.goto(`/#/artist/${currentId}/edit`)
+      await expect(page).not.toHaveURL(/\/edit$/)
+      await expect(page.locator('#artist-editor-name')).toHaveCount(0)
       return
     }
     await page.getByRole('menuitem', { name: edit }).click()
-    const dialog = page.getByRole('dialog', { name: edit })
+    const dialog = page.getByRole('article', { name: edit })
     const display = dialog.locator('#artist-editor-display')
     await display.fill('Draft name')
     await dialog.getByRole('button', { name: ru ? 'Отмена' : 'Cancel' }).click()
@@ -100,8 +103,6 @@ for (const { role, lang, theme, width } of [
     await expect(cover).toBeVisible()
     await cover.getByRole('button', { name: ru ? 'Готово' : 'Done' }).click()
     await expect(cover).toHaveCount(0)
-    await page.getByRole('button', { name: ru ? 'Действия для «Twin Artist»' : 'More actions for Twin Artist' }).click()
-    await page.getByRole('menuitem', { name: edit }).click()
     await display.fill('Stage Name')
     await dialog.getByRole('button', { name: save, exact: true }).click()
     await expect(dialog.getByRole('alert')).toContainText(ru ? 'изменилась' : 'changed')
@@ -122,7 +123,8 @@ for (const { role, lang, theme, width } of [
 
     await page.evaluate(() => { location.hash = '#/library/artists' })
     await page.getByRole('button', { name: create }).click()
-    const creation = page.getByRole('dialog', { name: create })
+    await expect(page).toHaveURL('/#/library/artists/new')
+    const creation = page.getByRole('article', { name: create })
     await creation.locator('#artist-editor-name').fill('Twin Artist')
     await creation.getByRole('button', { name: save, exact: true }).click()
     await expect(creation.getByText(ru ? 'Исполнители с таким же именем' : 'Artists with the same name')).toBeVisible()

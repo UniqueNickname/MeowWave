@@ -1,4 +1,4 @@
-export type WorkspaceSection = 'catalog' | 'recording-editor' | 'settings' | 'general-settings' | 'source-settings' | 'storage-settings' | 'recommendation-settings' | 'account' | 'import' | 'downloads' | 'radio' | 'history' | 'frequent' | LibrarySection
+export type WorkspaceSection = 'catalog' | 'catalog-editor' | 'settings' | 'general-settings' | 'source-settings' | 'storage-settings' | 'recommendation-settings' | 'account' | 'import' | 'downloads' | 'radio' | 'history' | 'frequent' | LibrarySection
 
 export function isSettingsSection(section: WorkspaceSection) {
   return ['settings', 'general-settings', 'source-settings', 'storage-settings', 'recommendation-settings', 'account', 'import'].includes(section)

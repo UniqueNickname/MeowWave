@@ -9,13 +9,11 @@ import { UiButton, UiDisclosure, UiField, UiFileUpload, UiIconButton, UiSkeleton
 import { useRecordingCover } from '../model/useRecordingCover'
 import { useRecordingEditor } from '../model/useRecordingEditor'
 import AlbumCatalogPicker from './AlbumCatalogPicker.vue'
-import CatalogArtistEditor from './CatalogArtistEditor.vue'
 import RecordingCreditCard from './RecordingCreditCard.vue'
 
 const props = defineProps<{ target: RecordingEditorTarget }>()
-const emit = defineEmits<{ close: []; saved: [id: string] }>()
+const emit = defineEmits<{ close: []; createArtist: []; saved: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const addingArtist = ref(false)
 const coverInput = ref<HTMLInputElement>()
 const coverSection = ref<HTMLElement>()
 const heading = ref<HTMLElement>()
@@ -75,6 +73,7 @@ function location(rows: RecordingPosition[]) {
     || t('recordingEditor.noPlacement')
 }
 
+defineExpose({ addCredit })
 const duration = computed(() => {
   const ms = original.value?.entity.duration_ms
   if (!ms) return undefined
@@ -82,18 +81,15 @@ const duration = computed(() => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 })
 
-onMounted(async () => {
+onMounted(() => {
   heading.value?.focus({ preventScroll: true })
-  await Promise.all([load(), cover.load()])
-  if (!props.target.focusCover || !alive) return
-  await nextTick()
-  coverSection.value?.scrollIntoView({ block: 'nearest' })
-  coverSection.value?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+  void load()
+  void cover.load()
 })
 </script>
 
 <template>
-  <article :class="$style.page" aria-labelledby="workspace-heading">
+  <article :class="$style.page" aria-labelledby="recording-page-heading">
     <header :class="$style.heading">
       <UiButton type="button" variant="ghost" :disabled="busy || uploading" @click="closeEditor">
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('back') }}
@@ -104,7 +100,7 @@ onMounted(async () => {
           <p v-if="form.placements[0]" :class="$style.help">
             {{ form.placements[0].title }}
           </p>
-          <h1 id="workspace-heading" ref="heading" tabindex="-1">
+          <h1 id="recording-page-heading" ref="heading" tabindex="-1">
             {{ caption }}
           </h1>
           <p :class="$style.help">
@@ -113,11 +109,6 @@ onMounted(async () => {
         </div>
       </div>
     </header>
-    <CatalogArtistEditor
-      v-if="addingArtist" @close="addingArtist = false"
-      @saved="state => { addCredit(state.id, state.entity.display_name || state.entity.name); addingArtist = false }"
-      @open-artist="candidate => { addCredit(candidate.id, candidate.display_name || candidate.name); addingArtist = false }"
-    />
     <div v-if="loading" aria-busy="true" :class="$style.editor">
       <UiSkeleton /><UiSkeleton />
     </div>
@@ -241,7 +232,7 @@ onMounted(async () => {
             </li>
           </ul>
           <AlbumCatalogPicker kind="artist" :disabled="disabled || form.credits.length >= 50" @select="addCredit" />
-          <UiButton type="button" variant="ghost" :disabled="disabled || form.credits.length >= 50" @click="addingArtist = true">
+          <UiButton type="button" variant="ghost" :disabled="disabled || form.credits.length >= 50" @click="$emit('createArtist')">
             {{ t('artistEditor.create') }}
           </UiButton>
         </section>

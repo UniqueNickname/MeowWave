@@ -51,6 +51,7 @@
     "conflict": "A position is occupied or protected, or the data has changed. Fix the position or reload from the server."
   },
   "albumEditor": {
+    "pageDescription": "Manage the edition, artist credits and tracklist.",
     "create": "Create album",
     "edit": "Edit album",
     "newEdition": "Add edition",
@@ -96,6 +97,7 @@
     "conflict": "The album or a selected record changed. Reload the data before saving."
   },
   "artistEditor": {
+    "pageDescription": "Manage the artist’s name, aliases and biography.",
       "create": "Create artist",
       "edit": "Edit artist",
       "name": "Original name",
