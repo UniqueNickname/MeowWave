@@ -3,5 +3,6 @@ export { readDiscoverySourceOrder, resolveOrderedDiscoveryTrack } from './model/
 export { resolveDiscoveryTrack } from './model/resolveDiscoveryTrack'
 export { useCatalogDiscovery } from './model/useCatalogDiscovery'
 export { useUnifiedMetadata } from './model/useUnifiedMetadata'
+export { releaseCardKey } from './model/unifiedCatalog'
 export { default as DiscoveryResults } from './ui/DiscoveryResults.vue'
 export { default as ExternalSearchPanel } from './ui/ExternalSearchPanel.vue'

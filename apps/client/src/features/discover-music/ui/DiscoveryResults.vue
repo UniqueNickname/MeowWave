@@ -18,7 +18,7 @@ import { artistProvider, artistSources, discoveryArtistDestination } from '../mo
 import { discoveryDownloadState, findDiscoveryDownload } from '../model/discoveryDownloadRows'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
-import { canonicalLocalArtists, discographyEvidenceAlbums, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
+import { canonicalLocalArtists, discographyEvidenceAlbums, uniqueLocalReleaseCards, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
 import { useDiscographyEvidence } from '../model/useDiscographyEvidence'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useMetadataReleaseAction } from '../model/useMetadataReleaseAction'
@@ -114,9 +114,9 @@ const seedTracks = computed(() => seedRows.value.filter(entry => entry.entity ==
 const seedArtists = computed(() => seedRows.value.filter(entry => entry.entity === 'artist'))
 const seedAlbums = computed(() => seedRows.value.filter(entry => entry.entity === 'release'))
 const localArtists = computed(() => canonicalLocalArtists((props.localEntries ?? []).filter(entry => entry.kind === 'artist'), props.result.canonical_artists))
-const localAlbums = computed(() => (props.localEntries ?? []).filter(entry => entry.kind === 'release'))
+const localAlbums = computed(() => uniqueLocalReleaseCards((props.localEntries ?? []).filter(entry => entry.kind === 'release'), props.result.release_card_aliases))
 const extraArtists = computed(() => unmatchedDiscoveryArtists(props.result.artists, localArtists.value.map(entry => entry.artist), props.result.canonical_artists))
-const extraAlbums = computed(() => unmatchedDiscoveryAlbums(props.result.albums, localAlbums.value.map(entry => entry.release)))
+const extraAlbums = computed(() => unmatchedDiscoveryAlbums(props.result.albums, localAlbums.value.map(entry => entry.release), props.result.release_card_aliases))
 const releaseTracks = useDiscographyEvidence(
   () => artistPage.value ? props.destination?.id : undefined,
   () => discographyEvidenceAlbums(props.metadataItems ?? [], props.result.albums),

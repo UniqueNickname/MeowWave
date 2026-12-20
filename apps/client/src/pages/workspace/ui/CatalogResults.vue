@@ -9,7 +9,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackSelection, catalogPlaybackTracks } from '../../../entities/playback-queue'
-import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
+import { DiscoveryResults, ExternalSearchPanel, releaseCardKey, useAlbumDownloadQueue, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
 import { CollectionDownloadButton, CollectionTrackDownload, TrackDownloadButton, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { readCatalogPage } from '../../../shared/platform'
@@ -172,7 +172,7 @@ watch([() => props.view, trackEntries, releaseEntries, () => props.cursor, disco
     }
     emit('collectionSubtitle', parts.filter(Boolean).join(' · '), artists)
   } else if (props.view.kind === 'artist') {
-    const known = new Set(releaseEntries.value.map(({ release }) => release.discovery_id ?? release.id))
+    const known = new Set(releaseEntries.value.map(({ release }) => releaseCardKey(release.discovery_id ?? release.id, discovery.value?.release_card_aliases)))
     emit('collectionSubtitle', !props.cursor && !discovery.value?.partial ? t('collectionReleases', { count: new Set([...known, ...(discovery.value?.albums ?? []).map(album => album.id)]).size }) : '')
   }
 }, { immediate: true })

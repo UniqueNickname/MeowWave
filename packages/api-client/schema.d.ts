@@ -3419,6 +3419,9 @@ export interface components {
             }[];
         };
         DiscoveryResult: {
+            release_card_aliases?: {
+                [key: string]: string;
+            };
             canonical_artists?: {
                 [key: string]: string;
             };

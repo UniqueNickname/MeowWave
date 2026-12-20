@@ -180,6 +180,12 @@ async fn first_search_confirms_pair_once_and_the_two_routes_share_a_discography(
     assert_eq!(first.artists.len(), 5);
     let after = proofs.load(Ordering::SeqCst);
     assert_eq!(after, 5, "shared evidence is fetched only once per request");
+    // An already confirmed artist may have no edition proof for a particular
+    // card. Exercise a full page without relying on the search's sample rows.
+    sqlx::query("DELETE FROM artist_identity_release_equivalences")
+        .execute(&catalog.database)
+        .await
+        .unwrap();
     let reopened = crate::open_database(&path).await.unwrap();
     catalog.database = reopened.clone();
     catalog.monochrome = Some(crate::metadata::monochrome::Monochrome::for_local_test(
@@ -202,6 +208,7 @@ async fn first_search_confirms_pair_once_and_the_two_routes_share_a_discography(
             HashSet::from(["W", "X", "Y", "Z"])
         );
         assert_eq!(page.albums.len(), 4);
+        assert_eq!(page.release_card_aliases.len(), 2);
     }
     let again = super::super::resolve(&catalog, search).await.unwrap();
     assert_eq!(again.canonical_artists, first.canonical_artists);

@@ -4,6 +4,7 @@ use super::*;
 use crate::catalog::{artist_identity, artist_identity_groups as groups};
 use meowwave_native_music::provider_registry::central::SourceOperation;
 
+mod release_cards;
 mod snapshots;
 
 async fn related_ids(
@@ -46,7 +47,7 @@ pub(super) async fn page(
     .bind(&profile.id)
     .fetch_all(&catalog.database)
     .await?;
-    let editions = edition_groups(pairs);
+    let editions = edition_groups(pairs.clone());
     let mut sources: Vec<_> = keys
         .iter()
         .filter_map(|key| groups::artist_source(key).map(|source| (source, key)))
@@ -68,7 +69,7 @@ pub(super) async fn page(
         .canonical_artists
         .insert(id.to_owned(), profile.id.clone());
     let mut observed_art = None;
-    let mut releases = HashSet::new();
+    let mut releases = Vec::new();
     let mut track_ids = HashSet::new();
     let mut tracks_meta: Vec<(String, String, u64, Vec<String>)> = Vec::new();
     let load = |index: usize| {
@@ -102,16 +103,13 @@ pub(super) async fn page(
                 .and_then(|artist| artist.artwork.clone());
         }
         for mut album in page.albums {
-            let identity = editions.get(&album.id).unwrap_or(&album.id);
-            if releases.insert(identity.clone()) {
-                if !current_art {
-                    album.artwork = None;
-                    if let Some(artist) = &mut album.artist {
-                        artist.artwork = None;
-                    }
+            if !current_art {
+                album.artwork = None;
+                if let Some(artist) = &mut album.artist {
+                    artist.artwork = None;
                 }
-                result.albums.push(album);
             }
+            releases.push((album, key.clone()));
         }
         for mut track in page.tracks {
             if !track_ids.insert(track.id.clone()) {
@@ -155,6 +153,13 @@ pub(super) async fn page(
             result.tracks.push(track);
         }
     }
+    let extra_pairs = release_cards::verify_variants(catalog, &releases, &sources).await;
+    let card_editions = if extra_pairs.is_empty() {
+        editions
+    } else {
+        edition_groups(pairs.into_iter().chain(extra_pairs).collect())
+    };
+    (result.albums, result.release_card_aliases) = release_cards::cards(releases, &card_editions);
     let name: Option<String> =
         sqlx::query_scalar("SELECT display_name FROM admin_artist_profiles WHERE artist_id=?")
             .bind(&profile.id)

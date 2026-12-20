@@ -196,8 +196,26 @@ export function unmatchedDiscoveryArtists(items: DiscoveryArtist[], local: Local
   })
 }
 
-export function unmatchedDiscoveryAlbums(items: DiscoveryAlbum[], local: LocalRelease[]) {
-  return items.filter(album => !local.some(entry => entry.discovery_id === album.id))
+export function releaseCardKey(id: string, aliases: Readonly<Record<string, string>> = {}) {
+  return Object.hasOwn(aliases, id) ? aliases[id]! : id
+}
+
+export function uniqueLocalReleaseCards(
+  entries: Extract<CatalogEntry, { kind: 'release' }>[],
+  aliases: Readonly<Record<string, string>> = {},
+) {
+  const seen = new Set<string>()
+  return entries.filter(({ release }) => {
+    const id = releaseCardKey(release.discovery_id ?? release.id, aliases)
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
+}
+
+export function unmatchedDiscoveryAlbums(items: DiscoveryAlbum[], local: LocalRelease[], aliases: Readonly<Record<string, string>> = {}) {
+  const known = new Set(local.flatMap(entry => entry.discovery_id ? [releaseCardKey(entry.discovery_id, aliases)] : []))
+  return items.filter(album => !known.has(releaseCardKey(album.id, aliases)))
 }
 
 export function selectMetadataRelease(item: MetadataCandidate) {

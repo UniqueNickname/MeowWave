@@ -9,7 +9,7 @@ use crate::{
     metadata::deezer::{DiscoveryAlbum, DiscoveryArtist},
 };
 
-mod proof;
+pub(super) mod proof;
 mod reconcile;
 
 const PROOF_BUDGET: Duration = Duration::from_secs(18);

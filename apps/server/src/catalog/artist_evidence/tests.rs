@@ -189,3 +189,18 @@ fn two_verified_singles_allow_a_one_day_shift_for_artist_identity_only() {
     b_shifted.date = Some("2012-10-13".into());
     assert_eq!(compare(&[a, b], &[a_shifted, b_shifted]), None);
 }
+
+#[test]
+fn retailer_single_and_ep_cards_require_matching_full_content() {
+    let mut single = album("A release", "2024-09-06", 0);
+    single.kind = "single".into();
+    single.standard_id = Some("5063466494511".into());
+    let mut ep = single.clone();
+    ep.kind = "ep".into();
+    assert!(same_release_card_content(&single, &ep));
+    assert!(!same_edition(&single, &ep));
+    ep.tracks[1].title.push_str(" (acoustic)");
+    assert!(!same_release_card_content(&single, &ep));
+    ep.tracks.truncate(1);
+    assert!(!same_release_card_content(&single, &ep));
+}

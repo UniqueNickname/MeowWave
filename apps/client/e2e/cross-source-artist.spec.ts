@@ -15,6 +15,11 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
       const albums = ['W', 'X', 'Y', 'Z'].map((title, index) => ({
         id: String(index + 50), title: `Fixture release ${title}`, artist, release_type: 'album', release_date: `202${index}`,
       }))
+      const savedX = {
+        kind: 'release', release: { id: 'saved-x', discovery_id: 'mc-a-51', title: 'Fixture release X',
+          artists: [], type: 'album', release_date: '2021' },
+      }
+      const cardAliases = { 'mc-a-51': '51' }
       const empty = { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
@@ -27,10 +32,14 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
           if (name === 'catalog_discovery') {
             const request = args?.request as { q?: string; id?: string } | undefined
             if (request?.q === 'aikko') return { ...empty, artists: hits, canonical_artists: canonical }
-            if (request?.id) return { ...empty, artists: [canonicalArtist], albums, canonical_artists: canonical }
+            if (request?.id) return { ...empty, artists: [canonicalArtist], albums, canonical_artists: canonical, release_card_aliases: cardAliases }
             return empty
           }
-          if (name === 'playlist_page' || name === 'catalog_page') return { items: [], next_cursor: null, cached: false }
+          if (name === 'catalog_page') {
+            const view = args?.view as { kind?: string; id?: string } | undefined
+            return { items: view?.kind === 'artist' && view.id === root ? [savedX] : [], next_cursor: null, cached: false }
+          }
+          if (name === 'playlist_page') return { items: [], next_cursor: null, cached: false }
           if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
           return null
         },
@@ -55,6 +64,9 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
     await expect(page.getByText('Fixture release X', { exact: true })).toHaveCount(1)
     await expect(page.getByText(scenario.locale === 'ru' ? 'Релизов: 4' : 'Releases: 4', { exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('grouped-artist.png') })
+    await page.getByText('Fixture release X', { exact: true }).click()
+    await expect(page).toHaveURL(/\/discovery\/album\/mc-a-51/)
+
     await page.evaluate(() => { location.hash = '/discovery/artist/mc-b-40?title=aikko' })
     await expect(page).toHaveURL(new RegExp(`/artist/${root}`))
   })

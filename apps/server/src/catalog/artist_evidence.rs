@@ -305,6 +305,24 @@ fn version_label(raw: &str) -> String {
         .replace(['(', ')', '[', ']'], " "))
 }
 
+// A one-day offset or a storefront's Single/EP classification can
+// differ for the same card. Require the full strict track signature and
+// keep this result out of durable release identity.
+pub(crate) fn same_release_card_content(a: &Release, b: &Release) -> bool {
+    if a.kind == b.kind {
+        return signature_with_dates(a, b, close_dates).is_some();
+    }
+    if !matches!(
+        (a.kind.as_str(), b.kind.as_str()),
+        ("single", "ep") | ("ep", "single")
+    ) {
+        return false;
+    }
+    let mut other = b.clone();
+    other.kind.clone_from(&a.kind);
+    signature(a, &other).is_some()
+}
+
 pub(crate) fn same_edition(a: &Release, b: &Release) -> bool {
     signature(a, b).is_some() || comparable_editions(a, b) == Some(true)
 }

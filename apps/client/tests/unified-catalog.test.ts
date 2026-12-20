@@ -2,7 +2,7 @@ import type { CatalogTrack, DiscoveryAlbum, DiscoveryResult, DiscoveryTrack, Met
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
 import { matchesLocalRecording } from '../src/features/discover-music/model/recordingIdentity'
-import { canonicalLocalArtists, discographyEvidenceAlbums, officialMetadataReleases, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
+import { canonicalLocalArtists, discographyEvidenceAlbums, officialMetadataReleases, uniqueLocalReleaseCards, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
 import { mergeDiscoveryPages } from '../src/features/discover-music/model/useCatalogDiscovery'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
@@ -194,4 +194,14 @@ it('uses fresh confirmed roots even when the local search returned old artist ID
   expect(unmatchedDiscoveryArtists([
     { id: 'mc-b-42', name: 'aikko', artwork: null }, { id: 'mc-b-99', name: 'Aikko', artwork: null },
   ], [entry.artist], confirmed)).toEqual([{ id: 'mc-b-99', name: 'Aikko', artwork: null }])
+})
+
+it('prefers the saved release card when the server groups its online counterpart', () => {
+  const aliases = { 'mc-a-41': album.id, 'ne-a-44': album.id }
+  const saved = { kind: 'release' as const, release: { id: 'saved', discovery_id: 'mc-a-41', title: album.title, artists: [] } }
+  const second = { ...saved, release: { ...saved.release, id: 'second', discovery_id: 'ne-a-44' } }
+  const deluxe = { ...album, id: 'mc-a-42', title: 'Mirage (Deluxe)' }
+  const local = uniqueLocalReleaseCards([saved, second], aliases)
+  expect(local).toEqual([saved])
+  expect(unmatchedDiscoveryAlbums([album, deluxe], local.map(entry => entry.release), aliases)).toEqual([deluxe])
 })

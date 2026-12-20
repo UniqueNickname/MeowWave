@@ -82,7 +82,7 @@ struct Discography {
 type Cached<T> = Arc<OnceCell<Result<T, ()>>>;
 type ReleaseKey = (String, String);
 
-pub(super) struct RequestCache {
+pub(in crate::catalog::metadata_api::discovery) struct RequestCache {
     discographies: Mutex<HashMap<String, Cached<Arc<Discography>>>>,
     releases: Mutex<HashMap<ReleaseKey, Cached<Option<artist_evidence::Release>>>>,
     network: Semaphore,
@@ -112,7 +112,9 @@ async fn cached<K: Eq + std::hash::Hash, T: Clone>(
 
 // All callers provide a small, bounded set; work remains in the request,
 // so cancellation drops pending futures and releases admission permits.
-pub(super) async fn collect<F: Future>(futures: impl IntoIterator<Item = F>) -> Vec<F::Output> {
+pub(in crate::catalog::metadata_api::discovery) async fn collect<F: Future>(
+    futures: impl IntoIterator<Item = F>,
+) -> Vec<F::Output> {
     let mut pending: Vec<_> = futures
         .into_iter()
         .map(|future| (Box::pin(future), None))
@@ -182,6 +184,27 @@ impl RequestCache {
             },
         )
         .await
+    }
+
+    pub(in crate::catalog::metadata_api::discovery) async fn observed_release(
+        &self,
+        catalog: &Catalog,
+        artist: &DiscoveryArtist,
+        release: &str,
+    ) -> Option<artist_evidence::Release> {
+        let provider = Provider::for_artist(catalog, artist)?;
+        self.evidence(
+            provider,
+            artist,
+            &Discography {
+                albums: Arc::from([]),
+                evidence: BTreeMap::new(),
+            },
+            release,
+        )
+        .await
+        .ok()
+        .flatten()
     }
 
     pub(super) async fn compare(
