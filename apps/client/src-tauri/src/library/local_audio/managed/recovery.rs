@@ -8,7 +8,9 @@ pub(crate) async fn verified_recovery_asset(
     device: Uuid,
     recording: Uuid,
 ) -> Option<String> {
-    let mut profile = LocalAudioProfile::open(state, Some(profile_path)).await.ok()?;
+    let mut profile = LocalAudioProfile::open(state, Some(profile_path))
+        .await
+        .ok()?;
     if profile.device != device {
         return None;
     }
