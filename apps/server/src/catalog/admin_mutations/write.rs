@@ -19,6 +19,17 @@ pub(crate) async fn apply(
     actor: &str,
     now: i64,
 ) -> Result<Value, AuthFailure> {
+    apply_with_duration_lock(db, id, entity, actor, now, true).await
+}
+
+pub(super) async fn apply_with_duration_lock(
+    db: &mut SqliteConnection,
+    id: Option<(Uuid, String)>,
+    entity: Entity,
+    actor: &str,
+    now: i64,
+    lock_duration: bool,
+) -> Result<Value, AuthFailure> {
     let create = id.is_none();
     let kind = entity.kind();
     entity.validate(create)?;
@@ -144,6 +155,7 @@ pub(crate) async fn apply(
             let mut recordings = edition_recordings(db, &key).await?;
             if let Some(tracks) = tracks {
                 tracklist(db, &key, tracks).await?;
+                super::recording::lock_tracklist(db, &key, actor, now).await?;
                 recordings.extend(tracks.iter().map(|row| row.recording_id.to_string()));
             }
             release_sync::publish(db, &key, now).await?;
@@ -157,6 +169,7 @@ pub(crate) async fn apply(
             version_kind,
             explicit,
             credits,
+            aliases,
         } => {
             sqlx::query(
                 "INSERT INTO recordings(id,title,sort_key,duration_ms,version_kind,explicit,added_at,revision)
@@ -168,13 +181,21 @@ pub(crate) async fn apply(
             if let Some(credits) = credits {
                 recording_credits(db, &key, credits).await?;
             }
+            if let Some(aliases) = aliases {
+                super::album::write_aliases(db, kind, &key, aliases).await?;
+            }
             projection::publish_update(db, &key, now).await?;
             sqlx::query(
                 "INSERT INTO recording_metadata_locks(recording_id,field,revision)
                  SELECT r.id,f.value,r.revision FROM recordings r
                  JOIN json_each('[\"title\",\"duration_ms\",\"version_kind\",\"explicit\"]') f
-                 WHERE r.id=? ON CONFLICT(recording_id,field) DO UPDATE SET revision=excluded.revision",
-            ).bind(&key).execute(&mut *db).await?;
+                 WHERE r.id=? AND (f.value<>'duration_ms' OR ?)
+                 ON CONFLICT(recording_id,field) DO UPDATE SET revision=excluded.revision",
+            )
+            .bind(&key)
+            .bind(lock_duration)
+            .execute(&mut *db)
+            .await?;
         }
     }
     state::stamp(db, kind, id, actor, now, create).await?;
@@ -182,7 +203,11 @@ pub(crate) async fn apply(
     state::read(db, kind, id).await
 }
 
-async fn active_ref(db: &mut SqliteConnection, kind: Kind, id: Uuid) -> Result<(), AuthFailure> {
+pub(super) async fn active_ref(
+    db: &mut SqliteConnection,
+    kind: Kind,
+    id: Uuid,
+) -> Result<(), AuthFailure> {
     let existence_sql = match kind {
         Kind::Artist => "SELECT EXISTS(SELECT 1 FROM artists WHERE id=?1)",
         Kind::ReleaseGroup => "SELECT EXISTS(SELECT 1 FROM release_groups WHERE id=?1)",
@@ -251,7 +276,7 @@ async fn release_credits(
     Ok(())
 }
 
-async fn tracklist(
+pub(super) async fn tracklist(
     db: &mut SqliteConnection,
     id: &str,
     rows: &[ReleaseTrack],

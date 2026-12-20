@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { Ban, Disc3, ImagePlus, Radio, UserRoundPen } from '@lucide/vue'
+import { Ban, Disc3, ImagePlus, Music2, Radio, UserRoundPen } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readArtistFeedback, setArtistFeedback } from '../../../shared/platform/recommendations'
@@ -14,10 +14,11 @@ const props = defineProps<{
   radio?: boolean
   busy?: boolean
   artwork?: boolean
+  createRecording?: boolean
   editAlbum?: boolean
   editArtist?: boolean
 }>()
-const emit = defineEmits<{ radio: []; artwork: []; artist: []; album: [] }>()
+const emit = defineEmits<{ radio: []; artwork: []; artist: []; album: []; recording: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const state = ref<{ active: boolean; cached?: boolean }>()
 const updating = ref(false)
@@ -58,10 +59,11 @@ const actions = computed(() => [
     disabled: !state.value || state.value.cached || props.offline || updating.value,
   }] : []),
   ...(props.editArtist ? [{ id: 'artist', label: t('artistEditor.edit') }] : []),
+  ...(props.createRecording ? [{ id: 'recording', label: t('recordingEditor.create') }] : []),
   ...(props.editAlbum ? [{ id: 'album', label: t('albumEditor.edit') }] : []),
   ...(props.artwork ? [{ id: 'artwork', label: t('catalogArtworkAdmin.edit') }] : []),
 ])
-const icons = { radio: Radio, recommendations: Ban, artwork: ImagePlus, artist: UserRoundPen, album: Disc3 }
+const icons = { radio: Radio, recommendations: Ban, artwork: ImagePlus, artist: UserRoundPen, album: Disc3, recording: Music2 }
 
 function select(id: string) {
   if (id === 'radio') emit('radio')
@@ -69,6 +71,7 @@ function select(id: string) {
   else if (id === 'artwork') emit('artwork')
   else if (id === 'artist') emit('artist')
   else if (id === 'album') emit('album')
+  else if (id === 'recording') emit('recording')
 }
 
 watch(() => [props.artistId, props.discovery, props.offline], () => { void read() }, { immediate: true })

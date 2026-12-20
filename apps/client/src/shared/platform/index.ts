@@ -14,6 +14,10 @@ export {
   previewArtistName, readAdminArtist, readArtistProfile, saveAdminArtist, validateArtistArchive,
 } from './catalog-artist-admin'
 export * from './catalog-artwork-admin'
+export {
+  previewAdminRecording, readAdminRecording, type RecordingAdminState, type RecordingCredit, type RecordingDraft,
+  type RecordingMembership, type RecordingPosition, type RecordingPreview, saveAdminRecording,
+} from './catalog-recording-admin'
 export * from './central-source-policy'
 export { changeDeviceCatalog, deviceCatalogRevision, type DeviceCatalogStatus, readDeviceCatalog } from './device-catalog'
 export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack, readDiscoverySource, rememberDiscoverySource } from './discovery'

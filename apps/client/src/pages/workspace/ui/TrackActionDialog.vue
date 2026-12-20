@@ -2,7 +2,7 @@
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
-import { Ban, ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Radio, Trash2, UserRound, X } from '@lucide/vue'
+import { Ban, ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Pencil, Radio, Trash2, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
@@ -13,8 +13,8 @@ import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
 import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 
-const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; canManualDownload?: (track: PlaybackTrack) => boolean }>()
-const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack | DiscoveryTrack, savedId?: string]; radio: [seed: string | PlaybackTrack]; lessLike: [recordingId: string]; manualDownload: [track: PlaybackTrack] }>()
+const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; canEditRecording?: boolean; canManualDownload?: (track: PlaybackTrack) => boolean }>()
+const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack | DiscoveryTrack, savedId?: string]; radio: [seed: string | PlaybackTrack]; lessLike: [recordingId: string]; manualDownload: [track: PlaybackTrack]; editRecording: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
 const ready = ref(false)
@@ -208,6 +208,9 @@ onUnmounted(() => {
       <template v-if="mode === 'actions'">
         <button v-for="action in target.queueActions ?? []" :key="action.kind" type="button" role="menuitem" :aria-label="action.label" :disabled="busy || action.disabled" @click="action.run(); close()">
           <component :is="{ open: FolderOpen, up: ChevronUp, down: ChevronDown, remove: X }[action.kind]" :size="20" aria-hidden="true" /> {{ action.label }}
+        </button>
+        <button v-if="canEditRecording && !localOnly && recordingId && (track?.kind === 'catalog' || resolved)" type="button" role="menuitem" :disabled="busy" @click="$emit('editRecording', recordingId)">
+          <Pencil :size="20" aria-hidden="true" /> {{ t('recordingEditor.edit') }}
         </button>
         <button v-if="!localOnly && radioEnabled && (recordingId || track)" type="button" role="menuitem" :disabled="busy" @click="radio">
           <Radio :size="20" aria-hidden="true" /> {{ t('recommendationOpenRadio') }}

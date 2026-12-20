@@ -1936,6 +1936,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/catalog-mutations/recording-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Проверить и показать изменения позиций точной записи в изданиях, не сохраняя их. Только admin. */
+        post: operations["previewAdminCatalogRecording"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/catalog-mutations/archive-preview": {
         parameters: {
             query?: never;
@@ -3129,8 +3146,59 @@ export interface components {
             version_kind: string;
             duration_ms?: number | null;
             explicit?: boolean | null;
+            aliases?: string[] | null;
             /** @description При создании записи необходим хотя бы один кредит; null при обновлении сохраняет прежние. */
             credits?: components["schemas"]["AdminCatalogRecordingCredit"][] | null;
+        };
+        AdminCatalogRecordingDraft: {
+            title: string;
+            version_kind: string;
+            explicit?: boolean | null;
+            aliases: string[];
+            credits?: components["schemas"]["AdminCatalogRecordingCredit"][] | null;
+        };
+        AdminRecordingPosition: {
+            disc: number;
+            position: number;
+        };
+        AdminRecordingPlacementDraft: {
+            /** Format: uuid */
+            release_id: string;
+            revision: components["schemas"]["AdminCatalogRevision"];
+            positions: components["schemas"]["AdminRecordingPosition"][];
+        };
+        AdminRecordingMembership: {
+            /** Format: uuid */
+            release_id: string;
+            title: string;
+            revision: components["schemas"]["AdminCatalogRevision"];
+            archived: boolean;
+            positions: {
+                disc: number;
+                position: number;
+                locked: boolean;
+            }[];
+        };
+        AdminRecordingPreview: {
+            changes: {
+                /** Format: uuid */
+                release_id: string;
+                title: string;
+                before: components["schemas"]["AdminRecordingPosition"][];
+                after: components["schemas"]["AdminRecordingPosition"][];
+            }[];
+        };
+        AdminCatalogRecordingMutationData: {
+            recording: components["schemas"]["AdminCatalogRecordingDraft"];
+            current_recording?: components["schemas"]["AdminCatalogExpected"];
+            placements?: components["schemas"]["AdminRecordingPlacementDraft"][];
+        };
+        AdminCatalogRecordingMutation: {
+            /** @constant */
+            operation: "save_recording";
+            recording: components["schemas"]["AdminCatalogRecordingDraft"];
+            current_recording?: components["schemas"]["AdminCatalogExpected"];
+            placements?: components["schemas"]["AdminRecordingPlacementDraft"][];
         };
         AdminCatalogEntity: components["schemas"]["AdminCatalogArtist"] | components["schemas"]["AdminCatalogReleaseGroup"] | components["schemas"]["AdminCatalogRelease"] | components["schemas"]["AdminCatalogRecording"];
         AdminCatalogMutation: {
@@ -3149,7 +3217,7 @@ export interface components {
             operation: "deactivate";
             /** Format: uuid */
             plan_id: string;
-        } | components["schemas"]["AdminCatalogAlbumMutation"];
+        } | components["schemas"]["AdminCatalogAlbumMutation"] | components["schemas"]["AdminCatalogRecordingMutation"];
         AdminCatalogState: {
             /** Format: uuid */
             id: string;
@@ -3159,6 +3227,11 @@ export interface components {
             manually_edited: boolean;
             archived: boolean;
             external_ids: components["schemas"]["AdminArtistExternalId"][];
+            /** @description Только для административного редактора записи. */
+            placements?: components["schemas"]["AdminRecordingMembership"][];
+            credit_names?: {
+                [key: string]: string;
+            };
             /** @description Названия известных записей издания для показа в редакторе, не входят в ревизию. */
             recording_titles?: {
                 [key: string]: string;
@@ -8639,6 +8712,36 @@ export interface operations {
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewAdminCatalogRecording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCatalogRecordingMutationData"];
+            };
+        };
+        responses: {
+            /** @description Изменения треклистов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRecordingPreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
         };
     };

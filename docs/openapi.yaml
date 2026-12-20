@@ -3110,6 +3110,21 @@
         "401": {$ref: "#/components/responses/Error401"}
         "403": {$ref: "#/components/responses/Error403"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/recording-preview":
+    post:
+      operationId: previewAdminCatalogRecording
+      summary: "Проверить и показать изменения позиций точной записи в изданиях, не сохраняя их. Только admin."
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AdminCatalogRecordingMutationData"}}}
+      responses:
+        "200": {description: "Изменения треклистов", content: {application/json: {schema: {$ref: "#/components/schemas/AdminRecordingPreview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/admin/catalog-mutations/archive-preview":
     post:
       operationId: previewAdminCatalogArchive
@@ -5043,12 +5058,88 @@
         version_kind: {type: string, minLength: 1, maxLength: 64}
         duration_ms: {type: [integer, "null"], minimum: 1, maximum: 86400000}
         explicit: {type: [boolean, "null"]}
+        aliases: {type: [array, "null"], maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
         credits:
           description: "При создании записи необходим хотя бы один кредит; null при обновлении сохраняет прежние."
           type: [array, "null"]
           minItems: 1
           maxItems: 50
           items: {$ref: "#/components/schemas/AdminCatalogRecordingCredit"}
+    AdminCatalogRecordingDraft:
+      type: object
+      additionalProperties: false
+      required: [title, version_kind, aliases]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 300}
+        version_kind: {type: string, minLength: 1, maxLength: 64}
+        explicit: {type: [boolean, "null"]}
+        aliases: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+        credits: {type: [array, "null"], minItems: 1, maxItems: 50, items: {$ref: "#/components/schemas/AdminCatalogRecordingCredit"}}
+    AdminRecordingPosition:
+      type: object
+      additionalProperties: false
+      required: [disc, position]
+      properties:
+        disc: {type: integer, minimum: 1, maximum: 65535}
+        position: {type: integer, minimum: 1, maximum: 65535}
+    AdminRecordingPlacementDraft:
+      type: object
+      additionalProperties: false
+      required: [release_id, revision, positions]
+      properties:
+        release_id: {type: string, format: uuid}
+        revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+        positions: {type: array, maxItems: 500, items: {$ref: "#/components/schemas/AdminRecordingPosition"}}
+    AdminRecordingMembership:
+      type: object
+      required: [release_id, title, revision, archived, positions]
+      properties:
+        release_id: {type: string, format: uuid}
+        title: {type: string}
+        revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
+        archived: {type: boolean}
+        positions:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [disc, position, locked]
+            properties:
+              disc: {type: integer, minimum: 1, maximum: 65535}
+              position: {type: integer, minimum: 1, maximum: 65535}
+              locked: {type: boolean}
+    AdminRecordingPreview:
+      type: object
+      required: [changes]
+      properties:
+        changes:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [release_id, title, before, after]
+            properties:
+              release_id: {type: string, format: uuid}
+              title: {type: string}
+              before: {type: array, items: {$ref: "#/components/schemas/AdminRecordingPosition"}}
+              after: {type: array, items: {$ref: "#/components/schemas/AdminRecordingPosition"}}
+    AdminCatalogRecordingMutationData:
+      type: object
+      additionalProperties: false
+      required: [recording]
+      properties:
+        recording: {$ref: "#/components/schemas/AdminCatalogRecordingDraft"}
+        current_recording: {$ref: "#/components/schemas/AdminCatalogExpected"}
+        placements: {type: array, maxItems: 50, items: {$ref: "#/components/schemas/AdminRecordingPlacementDraft"}}
+    AdminCatalogRecordingMutation:
+      type: object
+      additionalProperties: false
+      required: [operation, recording]
+      properties:
+        operation: {const: save_recording}
+        recording: {$ref: "#/components/schemas/AdminCatalogRecordingDraft"}
+        current_recording: {$ref: "#/components/schemas/AdminCatalogExpected"}
+        placements: {type: array, maxItems: 50, items: {$ref: "#/components/schemas/AdminRecordingPlacementDraft"}}
     AdminCatalogEntity:
       oneOf:
         - {$ref: "#/components/schemas/AdminCatalogArtist"}
@@ -5078,6 +5169,7 @@
             operation: {const: deactivate}
             plan_id: {type: string, format: uuid}
         - {$ref: "#/components/schemas/AdminCatalogAlbumMutation"}
+        - {$ref: "#/components/schemas/AdminCatalogRecordingMutation"}
     AdminCatalogState:
       type: object
       required: [id, revision, entity, manually_created, manually_edited, archived, external_ids]
@@ -5089,6 +5181,8 @@
         manually_edited: {type: boolean}
         archived: {type: boolean}
         external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
+        placements: {type: array, description: "Только для административного редактора записи.", maxItems: 50, items: {$ref: "#/components/schemas/AdminRecordingMembership"}}
+        credit_names: {type: object, maxProperties: 50, additionalProperties: {type: string}}
         recording_titles:
           description: "Названия известных записей издания для показа в редакторе, не входят в ревизию."
           type: object

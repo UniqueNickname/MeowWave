@@ -30,6 +30,8 @@ const RELEASE: &str = "SELECT json_object('kind','release','group_id',r.group_id
         FROM (SELECT * FROM release_tracks WHERE release_id=r.id ORDER BY disc,position)))),
     revision FROM releases r WHERE id=?";
 const RECORDING: &str = "SELECT json_object('kind','recording','title',r.title,'duration_ms',r.duration_ms,
+    'aliases',json((SELECT json_group_array(value) FROM (SELECT value FROM names
+       WHERE kind='recording' AND entity_id=r.id AND origin='manual_override' AND name_kind='alias' ORDER BY search_key))),
     'version_kind',r.version_kind,'explicit',json(CASE r.explicit WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE 'null' END),
     'credits',json((SELECT json_group_array(json_object('artist_id',artist_id,'role',role))
         FROM (SELECT * FROM recording_credits WHERE recording_id=r.id ORDER BY position)))),
