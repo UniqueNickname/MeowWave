@@ -17,8 +17,8 @@ const RELEASE_LIMIT: usize = 4;
 
 const SEARCH_PROFILES: usize = 120;
 const COHORT_LIMIT: usize = 2;
-const PROFILES_PER_COHORT: usize = 8;
-const PAIRS_PER_COHORT: usize = 16;
+const PROFILES_PER_COHORT: usize = 12;
+const PAIRS_PER_COHORT: usize = PROFILES_PER_COHORT * (PROFILES_PER_COHORT - 1) / 2;
 
 struct Cohort<'a> {
     key: String,
@@ -48,8 +48,24 @@ fn cohorts<'a>(artists: &'a [DiscoveryArtist], enabled: &[SourceId]) -> Vec<Coho
             (!key.is_empty() && profiles.len() <= PROFILES_PER_COHORT && sources.len() >= 2)
                 .then_some(Cohort { key, profiles })
         })
-        .take(COHORT_LIMIT)
         .collect()
+}
+
+fn planned_cohorts<'a>(
+    artists: &'a [DiscoveryArtist],
+    enabled: &[SourceId],
+    query: Option<&str>,
+) -> Vec<Cohort<'a>> {
+    let mut planned = cohorts(artists, enabled);
+    // An exact-name cohort may appear after several fuzzy matches, especially
+    // with short queries. Reserve the request budget for the actual term first.
+    if let Some(term) = query.map(search_key) {
+        if planned.iter().any(|cohort| cohort.key == term) {
+            planned.retain(|cohort| cohort.key == term);
+        }
+    }
+    planned.truncate(COHORT_LIMIT);
+    planned
 }
 
 fn candidates<'a>(a: &'a [DiscoveryAlbum], b: &'a [DiscoveryAlbum]) -> Vec<(&'a str, &'a str)> {
@@ -164,13 +180,7 @@ pub(super) async fn identify(
         candidates.extend(local);
         let listed: HashSet<_> = result.artists.iter().map(|item| item.id.as_str()).collect();
         let deadline = Instant::now() + PROOF_BUDGET;
-        let mut planned = cohorts(&candidates, enabled);
-        if let Some(term) = query.map(search_key) {
-            if planned.iter().any(|cohort| cohort.key == term) {
-                planned.retain(|cohort| cohort.key == term);
-            }
-        }
-        for cohort in planned {
+        for cohort in planned_cohorts(&candidates, enabled, query) {
             if let Err(error) =
                 reconcile::compare_cohort(catalog, cohort, &listed, enabled, deadline).await
             {

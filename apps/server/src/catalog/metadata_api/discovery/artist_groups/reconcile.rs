@@ -116,7 +116,7 @@ fn ordered(a: usize, b: usize) -> (usize, usize) {
 
 type Edge = (usize, usize);
 
-// Enumerate subsets of at most eight profiles. A verified core needs direct
+// Enumerate subsets of at most twelve profiles. A verified core needs direct
 // evidence inside the core; a loosely attached new source is not required
 // to join, and must not prevent stronger independent matches.
 // Several short releases can be misfiled on a namesake page. Such evidence
@@ -210,20 +210,8 @@ fn confirmed_components(nodes: &[Node], graph: &Graph, unknown: &HashSet<Edge>) 
         .collect()
 }
 
-pub(super) async fn compare_cohort(
-    catalog: &Catalog,
-    cohort: Cohort<'_>,
-    listed: &HashSet<&str>,
-    enabled: &[SourceId],
-    deadline: Instant,
-) -> Result<(), AuthFailure> {
-    let key = format!("artist-name/{}", cohort.key);
-    let Ok(Ok(_flight)) = timeout_at(deadline, catalog.artist_evidence_flight.enter(&key)).await
-    else {
-        return Ok(());
-    };
-    let nodes = nodes(catalog, &cohort, listed).await?;
-    let pairs: Vec<_> = nodes
+fn planned_pairs(nodes: &[Node], enabled: &[SourceId]) -> Option<Vec<Edge>> {
+    let mut pairs: Vec<_> = nodes
         .iter()
         .enumerate()
         .flat_map(|(i, a)| {
@@ -240,8 +228,31 @@ pub(super) async fn compare_cohort(
         .sum::<usize>()
         > PAIRS_PER_COHORT
     {
-        return Ok(());
+        return None;
     }
+    // Check links to already known catalog artists before unrelated pairs.
+    // All contenders remain in the graph: a later conflicting or unresolved
+    // profile still participates in the same ambiguity checks before writing.
+    pairs.sort_by_key(|&(i, j)| !(nodes[i].root.is_some() || nodes[j].root.is_some()));
+    Some(pairs)
+}
+
+pub(super) async fn compare_cohort(
+    catalog: &Catalog,
+    cohort: Cohort<'_>,
+    listed: &HashSet<&str>,
+    enabled: &[SourceId],
+    deadline: Instant,
+) -> Result<(), AuthFailure> {
+    let key = format!("artist-name/{}", cohort.key);
+    let Ok(Ok(_flight)) = timeout_at(deadline, catalog.artist_evidence_flight.enter(&key)).await
+    else {
+        return Ok(());
+    };
+    let nodes = nodes(catalog, &cohort, listed).await?;
+    let Some(pairs) = planned_pairs(&nodes, enabled) else {
+        return Ok(());
+    };
     let cache = proof::RequestCache::default();
     let matches = proof::collect(pairs.iter().map(|&(i, j)| {
         let (a, b, cache) = (&nodes[i], &nodes[j], &cache);

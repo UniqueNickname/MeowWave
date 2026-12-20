@@ -24,7 +24,9 @@ async fn related_ids(
         return Ok(None);
     };
     let keys = groups::keys_for(&mut db, &profile.id).await?;
-    Ok((keys.len() > 1).then_some((profile, keys)))
+    // One exact provider link is already enough to route a provider page and
+    // a saved artist to the same UUID. Multiple providers need extra proof.
+    Ok((!keys.is_empty()).then_some((profile, keys)))
 }
 
 pub(super) async fn page(

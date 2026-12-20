@@ -150,6 +150,25 @@ async fn first_search_confirms_pair_once_and_the_two_routes_share_a_discography(
         tx.commit().await.unwrap();
         artist.id
     };
+    // Even with just one saved exact provider ID, the artist's old external
+    // link and saved UUID must resolve to one page before any name search.
+    for key in ["10", saved.as_str()] {
+        let page = super::super::resolve(
+            &catalog,
+            DiscoveryQuery {
+                q: None,
+                scope: Scope::Artist,
+                id: Some(key.into()),
+                offset: 0,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.artists[0].id, saved);
+        assert_eq!(page.canonical_artists.get("10"), Some(&saved));
+        assert_eq!(page.albums.len(), 3);
+    }
+
     let search = DiscoveryQuery {
         q: Some("aikko".into()),
         scope: Scope::Artist,
@@ -271,7 +290,7 @@ fn ken_case_variants_are_candidates_and_over_budget_names_are_not_truncated() {
     let enabled = [SourceId::Deezer, SourceId::Monochrome];
     assert_eq!(cohorts(&valid, &enabled)[0].profiles.len(), 2);
     let mut crowded = vec![valid[0].clone(), valid[1].clone()];
-    for id in 31..38 {
+    for id in 31..(31 + PROFILES_PER_COHORT - 1) {
         crowded.push(artist(&format!("mc-b-{id}"), "Ken Ashcorp"));
     }
     assert!(cohorts(&crowded, &enabled).is_empty());
@@ -394,4 +413,30 @@ async fn confirms_one_full_matching_barcode_using_exact_deezer_recording_pages()
         root
     );
     task.abort();
+}
+
+#[test]
+fn exact_short_name_gets_the_budget_before_fuzzy_name_groups() {
+    let mut candidates = vec![];
+    for (i, name) in ["Example Fuzzy One", "Example Fuzzy Two", "EX"]
+        .into_iter()
+        .enumerate()
+    {
+        for id in [format!("10{i}"), format!("mc-b-20{i}")] {
+            candidates.push(DiscoveryArtist {
+                id,
+                name: name.into(),
+                artwork: None,
+                release_count: None,
+            });
+        }
+    }
+    let plan = planned_cohorts(
+        &candidates,
+        &[SourceId::Deezer, SourceId::Monochrome],
+        Some(" ex "),
+    );
+    assert_eq!(plan.len(), 1);
+    assert_eq!(plan[0].key, "ex");
+    assert_eq!(plan[0].profiles.len(), 2);
 }

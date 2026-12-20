@@ -108,3 +108,29 @@ fn misfiled_singles_do_not_block_the_stronger_already_linked_artist_group() {
     graph.get_mut(&(0, 2)).unwrap()[0].2.support = proof::Support::FullAlbum;
     assert!(confirmed_components(&nodes, &graph, &HashSet::new()).is_empty());
 }
+
+#[test]
+fn common_names_check_saved_links_first_without_dropping_other_candidates() {
+    let mut nodes = [
+        node("10"),
+        node("11"),
+        node("12"),
+        node("13"),
+        node("ne-b-20"),
+        node("ne-b-21"),
+        node("ne-b-22"),
+        node("mc-b-30"),
+    ];
+    nodes[7].root = Some("saved-catalog-artist".into());
+    nodes[7].listed = false;
+    let enabled = [SourceId::Deezer, SourceId::Netease, SourceId::Monochrome];
+    let plan = planned_pairs(&nodes, &enabled).unwrap();
+    assert_eq!(plan.len(), 19);
+    assert!(plan[..7].iter().all(|&(_, right)| right == 7));
+    let one_verified = graph(&[(0, 7)]);
+    assert_eq!(
+        confirmed_components(&nodes, &one_verified, &HashSet::new()),
+        [vec![0, 7]]
+    );
+    assert!(confirmed_components(&nodes, &one_verified, &HashSet::from([(1, 7)])).is_empty());
+}
