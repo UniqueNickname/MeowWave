@@ -57,6 +57,7 @@ export type NativeCommand =
   | 'import_jobs'
   | 'import_preview'
   | 'like_conflicts'
+  | 'local_audio_scan'
   | 'lookup_music_sources'
   | 'lyrics_backfill_plan'
   | 'lyrics_library_status'

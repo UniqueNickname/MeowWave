@@ -1,4 +1,46 @@
 {
+  "localAudioScan": {
+    "title": "Local audio",
+    "description": "Select files or folders to inspect their tags. Nothing is uploaded or added to your library during this scan.",
+    "files": "Select audio files",
+    "folders": "Select folders",
+    "stop": "Stop scan",
+    "picking": "Waiting for the file picker…",
+    "previous": "Previous page",
+    "next": "Next page",
+    "details": "File details",
+    "fileName": "File name",
+    "position": "Disc / track",
+    "albumArtists": "Album artists",
+    "composers": "Composers",
+    "cover": "Embedded artwork",
+    "present": "Present",
+    "lyrics": "Nearby lyrics files",
+    "status": {
+      "active": "Scanning… Files found: {count}",
+      "completed": "Scan complete. Files found: {count}",
+      "canceled": "Scan stopped. Files found: {count}",
+      "limit_reached": "Scan reached its limit. Results: {count}. Select fewer folders to continue.",
+      "unavailable": "The scan could not finish. Results read: {count}"
+    },
+    "issue": {
+      "missing": "File missing",
+      "unreadable": "Could not read the file",
+      "unsafe_path": "Link or path outside the selected folder",
+      "too_large": "File is larger than 512 MiB",
+      "unsupported": "Unsupported file format",
+      "invalid_audio": "Could not read the audio or tags",
+      "missing_tags": "Missing title or artist",
+      "duplicate": "Identical file already scanned",
+      "changed": "File changed during the scan",
+      "invalid_sidecar": "Could not read a nearby lyrics file"
+    },
+    "error": {
+      "unavailable": "The local scan is unavailable. Try again.",
+      "busy": "Another local scan is running. Stop it first.",
+      "selectionLimit": "Select up to 256 files or folders at a time."
+    }
+  },
   "recordingEditor": {
     "description": "Manage the song’s details, credits and editions.",
     "details": "Song details",

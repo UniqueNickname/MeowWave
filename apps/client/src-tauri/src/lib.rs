@@ -93,6 +93,7 @@ pub fn run() {
             app.manage(music::DiscoveryService::default());
             app.manage(library::catalog::artwork::discovery::DiscoveryArtwork::new()?);
             app.manage(downloads::DownloadService::default());
+            app.manage(library::local_audio_scan::Service::default());
             #[cfg(windows)]
             {
                 app.manage(audio::AudioService::new()?);
@@ -102,6 +103,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             native_runtime,
+            library::local_audio_scan::local_audio_scan,
             auth::auth_connect,
             auth::auth_profile,
             auth::auth_logout,
