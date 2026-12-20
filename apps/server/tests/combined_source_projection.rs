@@ -23,7 +23,7 @@ async fn combined_catalog_preserves_both_sources_after_either_branch() {
             ),
             ..sqlx::migrate::Migrator::DEFAULT
         };
-        previous.run_direct(&mut db).await.unwrap();
+        previous.run(&mut db).await.unwrap();
         let (provider, existing_id) = if skipped[0] == 126 {
             ("monochrome", "mc-t-89")
         } else {
@@ -37,7 +37,7 @@ async fn combined_catalog_preserves_both_sources_after_either_branch() {
         .await
         .unwrap();
         add_evidence(&mut db, "existing", provider, existing_id).await;
-        full.run_direct(&mut db).await.unwrap();
+        full.run(&mut db).await.unwrap();
         sqlx::query(
             "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
              VALUES ('other', 'Other', 'other', 'studio', 0, 1)",
