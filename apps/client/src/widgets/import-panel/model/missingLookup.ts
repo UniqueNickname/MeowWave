@@ -17,7 +17,7 @@ export interface MissingChoice {
 export type ProviderCooldowns = Map<ImportMetadataSource, number>
 
 const whitespace = /\s+/g
-const deezerId = /^[1-9][0-9]*$/
+const deezerId = /^[1-9]\d*$/
 
 function normalize(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(whitespace, ' ')
@@ -67,7 +67,7 @@ export function groupMissingChoices(choices: MissingChoice[], album?: string): M
 export function metadataChoiceSource(choice: MissingChoice): ImportMetadataSource | undefined {
   if (choice.kind === 'release') return 'musicbrainz'
   if (choice.kind !== 'discovery') return undefined
-  if (/^[1-9]\d*$/.test(choice.id)) return 'deezer'
+  if (deezerId.test(choice.id)) return 'deezer'
   if (choice.id.startsWith('bc-t-')) return 'bandcamp'
   if (choice.id.startsWith('ne-t-')) return 'netease'
   if (choice.id.startsWith('mc-t-')) return 'monochrome'
