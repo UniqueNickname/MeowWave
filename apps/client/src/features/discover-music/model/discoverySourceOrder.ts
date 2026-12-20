@@ -10,7 +10,7 @@ const defaults = [...new Set(automaticProviders.map(sourceOf))]
 export async function readDiscoverySourceOrder(action: SourceAction, sources = nativePlaybackSources) {
   const snapshot = await sources.readMusicSources(action).catch(() => undefined)
   const choices = snapshot?.invalid_policy ? undefined : snapshot?.policy?.[action]
-  const extra = (['bandcamp', 'netease', 'khinsider'] as const).filter(provider => choices?.[provider] !== undefined)
+  const extra = (['bandcamp', 'netease'] as const).filter(provider => choices?.[provider] !== undefined)
   const surfaces = [...automaticProviders, ...extra]
   const candidates = [...defaults, ...extra]
   const reason = (provider: MusicProvider) => {

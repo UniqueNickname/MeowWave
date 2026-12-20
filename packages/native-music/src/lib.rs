@@ -30,7 +30,6 @@ pub enum MusicProvider {
     HitmosFm,
     Bandcamp,
     Netease,
-    Khinsider,
 }
 
 /// Discovery surfaces are separate from the stable audio-source namespace.
@@ -44,7 +43,6 @@ pub enum MusicSearchProvider {
     HitmosFm,
     Bandcamp,
     Netease,
-    Khinsider,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -109,7 +107,6 @@ impl MusicSearchProvider {
         let result = match self {
             Self::Bandcamp => bandcamp::search(query, titles, current),
             Self::Netease => netease::search(query, current),
-            Self::Khinsider => khinsider::search(query, titles, current),
             Self::HitmosFm => hitmos::search(self.source(), query, current),
             _ => ytdlp::search(self, query, titles, current),
         };
@@ -131,7 +128,6 @@ impl MusicSearchProvider {
             Self::HitmosFm => MusicProvider::HitmosFm,
             Self::Bandcamp => MusicProvider::Bandcamp,
             Self::Netease => MusicProvider::Netease,
-            Self::Khinsider => MusicProvider::Khinsider,
         }
     }
 }
@@ -149,7 +145,6 @@ impl MusicProvider {
             Self::HitmosFm => "hitmos_fm",
             Self::Bandcamp => "bandcamp",
             Self::Netease => "netease",
-            Self::Khinsider => "khinsider",
         }
     }
 
@@ -160,7 +155,6 @@ impl MusicProvider {
             "hitmos_fm" => Some(Self::HitmosFm),
             "bandcamp" => Some(Self::Bandcamp),
             "netease" => Some(Self::Netease),
-            "khinsider" => Some(Self::Khinsider),
             _ => None,
         }
     }
@@ -174,7 +168,6 @@ impl MusicProvider {
                         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
             }
             Self::Bandcamp => bandcamp::valid_id(id),
-            Self::Khinsider => khinsider::SongPage::from_key(id).is_some(),
             Self::Netease => {
                 id.parse::<u64>().is_ok_and(|id| id > 0)
                     && !id.starts_with('0')
@@ -192,10 +185,6 @@ impl MusicProvider {
         let result = match self {
             Self::Bandcamp => bandcamp::probe(external_id),
             Self::Netease => netease::probe(external_id, false),
-            Self::Khinsider => khinsider::inspect_track(
-                &khinsider::SongPage::from_key(external_id).ok_or(MusicError::InvalidQuery)?,
-            )
-            .map(|_| ()),
             Self::HitmosFm => hitmos::probe(self, external_id),
             _ => ytdlp::probe(self, external_id),
         };
@@ -231,11 +220,6 @@ impl MusicProvider {
             Self::HitmosFm => hitmos::prepare(self, external_id, title_hint, None, progress),
             Self::Bandcamp => bandcamp::prepare(external_id, None, progress),
             Self::Netease => netease::prepare(external_id, None, progress),
-            Self::Khinsider => khinsider::prepare_track(
-                &khinsider::SongPage::from_key(external_id).ok_or(MusicError::InvalidQuery)?,
-                None,
-                progress,
-            ),
             _ => ytdlp::prepare(self, external_id, None, progress),
         }
     }
@@ -254,11 +238,6 @@ impl MusicProvider {
         let result = match self {
             Self::Bandcamp => bandcamp::prepare(external_id, Some(directory), progress),
             Self::Netease => netease::prepare(external_id, Some(directory), progress),
-            Self::Khinsider => khinsider::prepare_track(
-                &khinsider::SongPage::from_key(external_id).ok_or(MusicError::InvalidQuery)?,
-                Some(directory),
-                progress,
-            ),
             Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, Some(directory), progress)
             }

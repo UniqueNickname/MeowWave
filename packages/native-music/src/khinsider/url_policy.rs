@@ -131,18 +131,6 @@ impl SongPage {
         format!("{}/{}", self.album, self.file)
     }
 
-    pub(super) fn matches_file(&self, url: &Url) -> bool {
-        fn stem(file: &str) -> Option<String> {
-            use unicode_normalization::UnicodeNormalization;
-            let file = decode_safe_segment(file)?;
-            let (stem, _) = file.rsplit_once('.')?;
-            Some(stem.nfkc().flat_map(char::to_lowercase).collect())
-        }
-        let expected = stem(&self.file);
-        let actual = url.path().rsplit('/').next().and_then(stem);
-        expected.is_some() && expected == actual
-    }
-
     pub fn url(&self) -> Url {
         // Values are opaque outside this module's checked constructors.
         Url::parse(&format!("{ROOT}{PAGE}{}", self.key())).expect("validated song page")
@@ -154,7 +142,7 @@ pub(super) fn page_allowed(url: &Url) -> bool {
         return false;
     }
     if url.path() != "/search" {
-        return album_slug(url).is_some() || SongPage::parse(url).is_some();
+        return album_slug(url).is_some();
     }
     let values: Vec<_> = url.query_pairs().collect();
     matches!(&values[..], [(key, query)] if key == "search" && search_page(query).as_ref() == Some(url))
@@ -186,14 +174,6 @@ fn cdn(url: &Url) -> bool {
                 let count = path.split('/').count();
                 (2..=8).contains(&count) && path.split('/').all(safe_segment)
             })
-}
-
-pub fn media_url(url: &Url) -> bool {
-    cdn(url)
-        && url
-            .path()
-            .rsplit_once('.')
-            .is_some_and(|(_, ext)| matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "flac"))
 }
 
 pub fn artwork_url(url: &Url) -> bool {

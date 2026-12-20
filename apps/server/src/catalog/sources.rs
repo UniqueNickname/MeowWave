@@ -134,7 +134,7 @@ pub(super) async fn list(
                 o.observed_at AS last_success_at
          FROM recording_sources s JOIN linked ON linked.id = s.recording_id
          LEFT JOIN playback_source_observations o ON o.source_id = s.id
-         WHERE (?2 IS NULL OR
+         WHERE s.provider != 'khinsider' AND (?2 IS NULL OR
             (-coalesce(o.observed_at, 0), s.id) > (
                 -coalesce((SELECT observed_at FROM playback_source_observations WHERE source_id=?2), 0),
                 ?2

@@ -3376,7 +3376,7 @@ export interface components {
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease";
                 external_key: string;
             };
         };
@@ -4670,7 +4670,7 @@ export interface components {
             state: "available" | "missing" | "removed";
             download?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease";
                 external_key: string;
                 duration_ms: number;
                 placement?: components["schemas"]["StorageJobPlacement"];
@@ -5599,7 +5599,7 @@ export interface operations {
     lookupMusicSources: {
         parameters: {
             query: {
-                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease";
                 external_keys: string;
             };
             header?: never;
@@ -8492,7 +8492,7 @@ export interface operations {
                     fence: number;
                     samples: {
                         /** @enum {string} */
-                        provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider";
+                        provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease";
                         /** @enum {string} */
                         outcome: "success" | "canceled" | "disabled" | "unsupported" | "timeout" | "mismatch" | "unavailable" | "authentication" | "local_failure";
                         elapsed_ms: number;

@@ -53,15 +53,6 @@ impl CandidateKey {
         {
             return false;
         }
-        if let Some(key) = meowwave_native_music::discovery_id::Entity::Track
-            .khinsider_key(&self.id)
-            .filter(|_| track.provider == meowwave_native_music::MusicProvider::Khinsider)
-        {
-            return track.external_id == key
-                && track
-                    .duration_ms
-                    .is_some_and(|duration| duration.abs_diff(self.duration_ms) <= 2_000);
-        }
         let matches = |artist: &str, title: &str, album: Option<&str>| {
             album.filter(|album| valid_text(album, 300)).map_or_else(
                 || matches_track(artist, title, self.duration_ms, track),

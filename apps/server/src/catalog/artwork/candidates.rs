@@ -155,7 +155,7 @@ impl ReleaseEvidence {
             .deezer_id
             .as_deref()
             .and_then(|id| DiscoveryEntity::Album.khinsider_key(id))
-            .and_then(|_| self.deezer_url.as_deref())
+            .and(self.deezer_url.as_deref())
             .and_then(|raw| Url::parse(raw).ok())
             .filter(meowwave_native_music::khinsider::artwork_url)
             .map(Candidate::KhinsiderEdition);

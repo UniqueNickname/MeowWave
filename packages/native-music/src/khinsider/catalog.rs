@@ -1,9 +1,9 @@
-//! Parse the public search table, release track list and explicit per-track offers.
+//! Parse the public search table, release track list and artwork.
 use reqwest::Url;
 use scraper::{ElementRef, Html, Selector};
 use std::collections::HashSet;
 
-use super::{artwork_url, media_url, url_policy::album_slug, SongPage};
+use super::{artwork_url, url_policy::album_slug, SongPage};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AlbumHit {
@@ -36,18 +36,6 @@ pub struct Album {
 pub enum ParseError {
     InvalidPage,
     UnexpectedMarkup,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Format {
-    Mp3,
-    Flac,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Offer {
-    pub url: Url,
-    pub format: Format,
 }
 
 fn selector(pattern: &str) -> Selector {
@@ -241,46 +229,6 @@ pub fn parse_album(html: &str, page: &Url) -> Result<Album, ParseError> {
         tracks,
         partial,
     })
-}
-
-/// Read only explicit normal audio links exposed by a public track page.
-pub fn parse_offers(html: &str, song: &SongPage) -> Result<Vec<Offer>, ParseError> {
-    let doc = Html::parse_document(html);
-    if doc.select(&selector("#pageContent")).next().is_none() {
-        return Err(ParseError::UnexpectedMarkup);
-    }
-    let album_link = selector("#pageContent a[href]");
-    let verified = doc.select(&album_link).any(|node| {
-        let url = node
-            .attr("href")
-            .and_then(|href| song.url().join(href).ok());
-        url.as_ref().and_then(album_slug) == Some(song.album())
-    });
-    if !verified {
-        return Err(ParseError::UnexpectedMarkup);
-    }
-    let mut seen = HashSet::new();
-    let mut offers: Vec<_> = doc
-        .select(&selector(
-            "#pageContent a[href], #pageContent audio[src], #pageContent audio source[src]",
-        ))
-        .filter_map(|node| {
-            let value = node.attr("href").or_else(|| node.attr("src"))?;
-            let url = song.url().join(value).ok()?;
-            if !media_url(&url) || !song.matches_file(&url) || !seen.insert(url.clone()) {
-                return None;
-            }
-            let format = if url.path().to_ascii_lowercase().ends_with(".flac") {
-                Format::Flac
-            } else {
-                Format::Mp3
-            };
-            Some(Offer { url, format })
-        })
-        .take(4)
-        .collect();
-    offers.sort_by_key(|offer| offer.format != Format::Flac);
-    Ok(offers)
 }
 
 #[cfg(test)]

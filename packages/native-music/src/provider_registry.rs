@@ -15,6 +15,7 @@ pub enum ProviderId {
     VkMusic,
     Bandcamp,
     Netease,
+    // Kept only to read provenance for previously acquired files.
     Khinsider,
 }
 
@@ -274,24 +275,6 @@ pub static REGISTRY: &[Provider] = &[
         default_automatic: false,
         check_host: None,
     },
-    Provider {
-        id: ProviderId::Khinsider,
-        display_key: "khinsider",
-        source: Some(MusicProvider::Khinsider),
-        search_surfaces: &[MusicSearchProvider::Khinsider],
-        runtime: Runtime::Native,
-        windows: &[Capability::Search, Capability::Stream, Capability::Download],
-        storage: &[Capability::Download],
-        android: &[],
-        declared_domains: &[
-            target(crate::khinsider::HOST, DomainRole::Search),
-            restricted("*.vgmsite.com"),
-            restricted("*.vgmtreasurechest.com"),
-        ],
-        observation_coverage: ObservationCoverage::Partial,
-        default_automatic: true,
-        check_host: Some(crate::khinsider::HOST),
-    },
 ];
 
 impl MusicProvider {
@@ -303,7 +286,6 @@ impl MusicProvider {
             Self::HitmosFm => 2,
             Self::Bandcamp => 3,
             Self::Netease => 4,
-            Self::Khinsider => 6,
         };
         &REGISTRY[index]
     }

@@ -750,7 +750,7 @@
       "summary": "Поиск канонических записей по источникам"
       "description": "Точное сопоставление provider и external_key (до 50 ключей через запятую). Не создаёт записей, неизвестные ключи пропускаются."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
+      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -3208,7 +3208,7 @@
                     "additionalProperties": false
                     "required": ["provider","outcome","elapsed_ms"]
                     "properties":
-                      "provider": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider"]}
+                      "provider": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease"]}
                       "outcome": {"type":"string","enum":["success","canceled","disabled","unsupported","timeout","mismatch","unavailable","authentication","local_failure"]}
                       "elapsed_ms": {"type":"integer","minimum":0,"maximum":900000}
       "responses":
@@ -5455,7 +5455,7 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider"]
+              "enum": ["youtube","soundcloud","hitmos_fm","bandcamp","netease"]
             "external_key":
               "type": "string"
               "pattern": "^(?:[A-Za-z0-9_-]{11}|[1-9][0-9]{0,19}(?::[a-z0-9-]{1,63}/[a-z0-9-]{1,128})?)$"
@@ -6956,7 +6956,7 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider"]
+              "enum": ["youtube","soundcloud","hitmos_fm","bandcamp","netease"]
             "external_key":
               "type": "string"
             "duration_ms":

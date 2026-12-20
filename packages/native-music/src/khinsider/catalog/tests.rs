@@ -45,23 +45,9 @@ fn exact_track_pages_do_not_guess_artist_or_cross_release_boundaries() {
 }
 
 #[test]
-fn media_offers_are_limited_to_checked_raster_or_audio_namespaces() {
-    let song = SongPage::from_key("score/track.mp3").unwrap();
-    assert!(SongPage::from_key("score/01.%2520Once%2520Upon%2520a%2520Time.mp3").is_some());
-    assert!(SongPage::from_key("score/%252fescape.mp3").is_none());
-    let html = r#"<div id="pageContent">
-    <a href="/game-soundtracks/album/score">Score</a>
-    <audio src="https://cdn.vgmsite.com/soundtracks/score/track.mp3"></audio>
-    <a href="https://nu.vgmtreasurechest.com/soundtracks/score/track.flac">FLAC</a>
-    <a href="https://cdn.vgmsite.com.evil.example/soundtracks/score/track.mp3">External</a>
-    <a href="https://cdn.vgmsite.com/soundtracks/score/%2ftrack.mp3">Escaped route</a>
-    <a href="https://cdn.vgmsite.com/soundtracks/score/other.mp3">Other song</a>
-    <a href="https://cdn.vgmsite.com/soundtracks/score/track.zip">Archive</a></div>"#;
-    let tracks = parse_offers(html, &song).unwrap();
-    assert_eq!(tracks.len(), 2);
-    assert_eq!(tracks[0].format, Format::Flac);
-    assert_eq!(tracks[1].format, Format::Mp3);
-    assert!(parse_offers(&html.replace("/album/score", "/album/other"), &song).is_err());
+fn validates_encoded_metadata_ids_without_admitting_track_pages_for_requests() {
+    let song = SongPage::from_key("score/01.%2520Once%2520Upon%2520a%2520Time.mp3").unwrap();
+    assert!(!super::super::url_policy::page_allowed(&song.url()));
     for key in [
         "score/../track.mp3",
         "score/a%2fb.mp3",
