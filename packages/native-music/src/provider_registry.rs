@@ -322,7 +322,8 @@ mod tests {
                 assert!(!provider.supports(Platform::Storage, Capability::Search));
             }
         }
-        assert_eq!(surfaces.len(), 8);
+        assert_eq!(surfaces.len(), 7);
+        assert!(!ids.contains(&ProviderId::Khinsider));
         assert!(MusicProvider::HitmosFm.definition().default_automatic);
         assert!(REGISTRY[5].supports(Platform::Windows, Capability::Manual));
         assert!(!REGISTRY[5].supports(Platform::Storage, Capability::Manual));

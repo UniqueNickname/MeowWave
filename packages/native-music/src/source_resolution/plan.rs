@@ -366,7 +366,7 @@ mod tests {
             Some("Artist Song".into()),
             SearchPolicy::Playback,
         );
-        assert_eq!(plan.queries().len(), 9);
+        assert_eq!(plan.queries().len(), 8);
         assert_eq!(plan.titles().len(), 7);
     }
 
