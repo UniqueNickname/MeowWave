@@ -6,12 +6,12 @@
   "follow_symlinks": false,
   "full_clean": false,
   "gitignore": true,
-  "graph_mtime_ns": 1797728546757484058,
-  "graph_size": 15132404,
+  "graph_mtime_ns": 1797729410747216106,
+  "graph_size": 14526180,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "150969f05444c1fee389cca7b5cdc46b",
-  "scan_root": "/tmp/meow169-graph",
+  "scan_digest": "f0bd5e23bc98eb4ea1020391ad93fa4e",
+  "scan_root": "/tmp/bcart-graph",
   "viz_node_limit": ""
 }
