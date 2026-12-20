@@ -7,6 +7,10 @@ export {
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
 export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogNavigationDestination, type CatalogSearchEntry, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, localCatalogDestination, type LocalCatalogDestination, type LocalCatalogHit, type LocalCatalogView, type MetadataCandidate, readCatalogPage, readCatalogSearchPage, readDiscoveryAlbum, readFollowedArtist, readFollowedArtists, readLocalCatalogEntity, readSavedAlbum, releaseDestination, resolveLocalRecording, type SavedAlbumState, searchMetadata, setDiscoveryAlbum, setFollowedArtist, setSavedAlbum, type SnapshotStatus } from './catalog'
+export {
+  archiveAdminArtist, type ArtistArchivePlan, type ArtistCandidate, type ArtistState, previewArtistArchive,
+  previewArtistName, readAdminArtist, readArtistProfile, saveAdminArtist, validateArtistArchive,
+} from './catalog-artist-admin'
 export * from './catalog-artwork-admin'
 export * from './central-source-policy'
 export { changeDeviceCatalog, deviceCatalogRevision, type DeviceCatalogStatus, readDeviceCatalog } from './device-catalog'

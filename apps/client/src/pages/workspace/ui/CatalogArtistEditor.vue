@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { ArtistCandidate, ArtistState } from '../../../shared/platform/catalog-artist-admin'
+import type { ArtistCandidate, ArtistState } from '../../../shared/platform'
 import { Archive, ImagePlus, UserRound } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

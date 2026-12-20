@@ -1,6 +1,6 @@
-import type { ArtistArchivePlan, ArtistCandidate, ArtistState } from '../../../shared/platform/catalog-artist-admin'
+import type { ArtistArchivePlan, ArtistCandidate, ArtistState } from '../../../shared/platform'
 import { computed, onScopeDispose, reactive, ref } from 'vue'
-import { archiveAdminArtist, previewArtistArchive, previewArtistName, readAdminArtist, saveAdminArtist, validateArtistArchive } from '../../../shared/platform/catalog-artist-admin'
+import { archiveAdminArtist, previewArtistArchive, previewArtistName, readAdminArtist, saveAdminArtist, validateArtistArchive } from '../../../shared/platform'
 
 const lineBreak = /\r?\n/
 
