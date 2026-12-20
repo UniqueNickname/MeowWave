@@ -8,22 +8,23 @@ test('matches 36 files through the normal album search and saves only after choo
     Reflect.set(window, 'isTauri', true)
     const requests: { name: string; args?: Record<string, unknown> }[] = []
     Reflect.set(window, 'albumImportRequests', requests)
-    const artist = { id: 'mc-r-4', name: 'Knut Avenstroup Haugen' }
-    const album = { id: 'mc-a-100', title: 'Lords of the Fallen (Original Soundtrack)', release_date: '2023-01-01', artist }
+    const artist = { id: '400', name: 'Knut Avenstroup Haugen' }
+    const album = { id: '100', title: 'Lords of the Fallen (Original Soundtrack)', release_date: '2023-01-01', artist }
     const duration = 223_400
     const tracks = Array.from({ length: 36 }, (_, index) => ({
-      id: `mc-t-${index + 1}`, title: index === 0 ? 'Anathema Phase 1' : `Soundtrack cue ${index}`, duration_ms: duration + index * 1000, album, artist,
+      id: String(index + 101), title: index === 0 ? 'Anathema Phase 1' : `Soundtrack cue ${index}`, duration_ms: duration + index * 1000, album, artist,
     }))
     const idOf = (index: number) => `690be4e0-1ac6-481b-a60f-${String(index + 1).padStart(12, '0')}`
     const recording = (index: number) => ({
       id: idOf(index), title: tracks[index]!.title, duration_ms: tracks[index]!.duration_ms, artists: [artist],
       metadata: { album_title: album.title, discovery_album_id: album.id, discovery_id: tracks[index]!.id },
     })
-    const rows = tracks.map(track => ({
+    const rows = tracks.map((track, index) => ({
       name: `${track.title}.mp3`, file: { bytes: 1024, sha256: 'f'.repeat(64) }, modified_ms: 1,
       tags: {
-        title: track.title, album: album.title, artists: [`${artist.name}, The Budapest Scoring Orchestra and Choir`],
-        album_artists: [], composers: [], track: 1, disc: 1, duration_ms: track.duration_ms, mbid: null, isrc: null, cover: null,
+        title: track.title, album: 'Lords of the Fallen — OST',
+        artists: index < 24 ? [`${artist.name}, The Budapest Scoring Orchestra and Choir`] : [],
+        album_artists: [artist.name], composers: [], track: 1, disc: 1, duration_ms: track.duration_ms, mbid: null, isrc: null, cover: null,
       },
       sidecars: [], issues: [],
     }))
@@ -39,9 +40,11 @@ test('matches 36 files through the normal album search and saves only after choo
         if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
         if (name === 'catalog_page') return { items: [], next_cursor: null, cached: false }
         if (name === 'catalog_discovery') {
-          const request = args?.request as { q?: string; id?: string }
-          if (request?.q === album.title) return { albums: [album], partial: true, tracks: [] }
-          if (request?.id === album.id) return { albums: [album], partial: false, tracks }
+          const request = args?.request as { q?: string; id?: string; offset?: number; scope?: string }
+          if (request?.q === 'Lords of the Fallen' && !request.scope) return { albums: [album], partial: true, tracks: [] }
+          if (request?.id === album.id) return request.offset === 24
+            ? { albums: [], partial: false, tracks: tracks.slice(24), next_offset: null }
+            : { albums: [album], partial: false, tracks: tracks.slice(0, 24), next_offset: 24 }
           return { albums: [], partial: false, tracks: [] }
         }
         if (name === 'discovery_track_states') {
@@ -85,7 +88,7 @@ test('matches 36 files through the normal album search and saves only after choo
   await expect(page.getByRole('button', { name: 'Сопоставить файлы: 36' })).toBeVisible()
   const requests = () => page.evaluate(() => Reflect.get(window, 'albumImportRequests') as { name: string; args?: { request?: { operation?: string } } }[])
   const before = await requests()
-  expect(before.filter(call => call.name === 'catalog_discovery')).toHaveLength(2)
+  expect(before.filter(call => call.name === 'catalog_discovery')).toHaveLength(5)
   expect(before.some(call => call.name === 'import_metadata_lookup' || call.name === 'discovery_import_recording')).toBe(false)
   await page.getByRole('button', { name: 'Сопоставить файлы: 36' }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath('album-preview.png'), fullPage: true })

@@ -45,7 +45,8 @@ function queryPart(value: string) {
 
 export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], context: LookupContext): Promise<AudioMatch> {
   const initial = classifyLocalAudio(row, assets)
-  if (initial.state !== 'unknown' || !sufficientAudioTags(row)) return initial
+  const hasAlbumTags = !!(row.file && row.tags?.title?.trim() && row.tags.duration_ms && row.tags.album?.trim())
+  if (initial.state !== 'unknown' && !(initial.state === 'insufficient' && hasAlbumTags && context.albums)) return initial
   const tags = row.tags!
   const key = JSON.stringify([tags.title, tags.artists, tags.album, tags.duration_ms, tags.mbid, tags.isrc])
   const saved = context.cache.get(key)
@@ -78,7 +79,7 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
     } while (cursor && seen.size < MAX_CATALOG_PAGES && !seen.has(cursor))
     if (cursor) issue ??= 'catalog'
   }
-  if (!offline && tags.mbid && mbidPattern.test(tags.mbid)) {
+  if (sufficientAudioTags(row) && !offline && tags.mbid && mbidPattern.test(tags.mbid)) {
     await search(`mbid:${tags.mbid.toLowerCase()}`, 'mbid')
     const exact = classifyLocalAudio(row, candidates, !!issue)
     if (exact.state === 'unique' || exact.state === 'conflict') {
@@ -87,9 +88,10 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
     }
   }
   if (context.albums && !context.signal.aborted) {
-    const fromAlbum = await albumAudioCandidates(row, context.albums, offline, context.signal)
+    const fromAlbum = await albumAudioCandidates(row, context.albums, offline, context.signal, () => { issue ??= 'sources' })
     if (fromAlbum.length) return { state: 'ambiguous', candidates: fromAlbum }
   }
+  if (initial.state === 'insufficient') return issue ? { state: 'pending', candidates: [], issue } : initial
   if (!offline && tags.isrc && isrcPattern.test(tags.isrc)) await search(tags.isrc.toUpperCase(), 'isrc')
   if (!offline) await search(title, 'catalog', false)
   await search(title, 'catalog', true)

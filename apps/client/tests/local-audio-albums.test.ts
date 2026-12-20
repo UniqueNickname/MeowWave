@@ -86,3 +86,49 @@ it('does not treat a URL embedded in local tags as an album lookup', async () =>
   expect(calls.search).not.toHaveBeenCalled()
   expect(calls.discover).not.toHaveBeenCalled()
 })
+
+it('reads the next 12 tracks even when a first page of 24 is already usable', async () => {
+  fixture()
+  const pagedAlbum = { ...album, id: '100' }
+  const pagedTracks = tracks.map((track, index) => ({ ...track, id: String(index + 101), album: pagedAlbum }))
+  calls.discover.mockReset().mockImplementation(({ q, offset }) => Promise.resolve(q
+    ? { albums: [pagedAlbum], partial: false, tracks: [] }
+    : offset === 0
+      ? { albums: [pagedAlbum], tracks: pagedTracks.slice(0, 24), partial: false, next_offset: 24 }
+      : { albums: [], tracks: pagedTracks.slice(24), partial: false, next_offset: null }))
+  const cache = new Map()
+  const signal = new AbortController().signal
+  const matches = await Promise.all(tracks.map((_, index) => albumAudioCandidates(row(index), cache, false, signal)))
+  expect(matches.map(list => list[0]?.id)).toEqual(pagedTracks.map(track => track.id))
+  expect(calls.discover.mock.calls.map(([request]) => request.offset)).toEqual([0, 0, 24])
+})
+
+it('falls back to regular search for soundtrack tags with different punctuation and credits', async () => {
+  fixture()
+  const release = { ...album, title: 'Example Game Original Soundtrack' }
+  const track = { ...tracks[0]!, album: release, title: 'Opening Cue', artist: { name: 'Game Sound Team' } }
+  calls.discover.mockReset().mockImplementation(({ q, id, scope }) => Promise.resolve(id
+    ? { albums: [release], tracks: [track], partial: false }
+    : { albums: q === 'Example Game' && !scope ? [release] : [], tracks: [], partial: false }))
+  const local = { ...row(0), tags: { ...row(0).tags!, title: track.title, album: 'Example Game — OST',
+    artists: [], album_artists: ['Game Sound Team'] } }
+  const choices = await albumAudioCandidates(local, new Map(), false, new AbortController().signal)
+  expect(choices.map(choice => choice.id)).toEqual([track.id])
+  expect(calls.publish).not.toHaveBeenCalled()
+  expect(await albumAudioCandidates({ ...local, tags: { ...local.tags, title: 'Opening Cue (Live)' } }, new Map(), false, new AbortController().signal)).toEqual([])
+})
+
+it('preserves usable results and flags an incomplete release without borrowing a different edition', async () => {
+  fixture()
+  const report = vi.fn()
+  calls.discover.mockReset().mockImplementation(({ q, offset }) => Promise.resolve(q
+    ? { albums: [album], partial: false }
+    : offset === 0
+      ? { albums: [album], tracks: [tracks[0]], partial: false, next_offset: 1 }
+      : { albums: [{ ...album, id: 'mc-a-9000' }], tracks: [tracks[1]], partial: false }))
+  const cache = new Map()
+  const signal = new AbortController().signal
+  expect((await albumAudioCandidates(row(0), cache, false, signal, report))[0]?.id).toBe(tracks[0]?.id)
+  expect(await albumAudioCandidates(row(1), cache, false, signal, report)).toEqual([])
+  expect(report).toHaveBeenCalledTimes(2)
+})

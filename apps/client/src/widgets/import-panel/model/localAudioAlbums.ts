@@ -1,8 +1,8 @@
-import type { CatalogTrack, DiscoveryTrack, ScanRow } from '../../../shared/platform'
+import type { CatalogTrack, DiscoveryResult, DiscoveryTrack, ScanRow } from '../../../shared/platform'
 import type { AudioCandidate } from './localAudioMatching'
 import { discoverCatalog, readCatalogPage, readCatalogSearchPage } from '../../../shared/platform'
 import { readDiscoveryTrackStates } from '../../../shared/platform/catalog'
-import { audioNameKey, sameReleaseAudioSuggestion } from './localAudioMatching'
+import { albumTitleKey, editionAudioSuggestion, soundtrackBase } from './localAudioMatching'
 import { metadataChoiceSource } from './missingLookup'
 
 export interface AudioAlbum {
@@ -11,7 +11,8 @@ export interface AudioAlbum {
   artist?: string
   year?: string
 }
-export type AlbumCache = Map<string, Promise<AudioCandidate[]>>
+interface AlbumLookup { tracks: AudioCandidate[]; incomplete: boolean }
+export type AlbumCache = Map<string, Promise<AlbumLookup>>
 const MAX_ALBUMS = 12
 const MAX_EDITIONS = 4
 const MAX_PAGES = 5
@@ -32,78 +33,122 @@ function fromDiscovery(track: DiscoveryTrack, album: AudioAlbum): AudioCandidate
   return [{
     id: track.id, kind: 'discovery', title: track.title,
     artists: [...new Set([track.artist.name, ...(track.contributors ?? []).map(credit => credit.name)])],
-    album: album.title, duration: track.duration_ms, evidence: 'provider', provider, edition: album,
+    album: album.title, duration: track.duration_ms, evidence: 'provider', provider, edition: album, aliases: track.search_aliases,
   }]
 }
 
-async function catalogTracks(album: AudioAlbum, localOnly: boolean, signal: AbortSignal) {
+async function catalogTracks(album: AudioAlbum, localOnly: boolean, signal: AbortSignal): Promise<AlbumLookup> {
   const tracks: AudioCandidate[] = []
   const seen = new Set<string | null>()
   let cursor: string | null = null
   do {
-    if (signal.aborted) return []
+    if (signal.aborted) return { tracks: [], incomplete: true }
     seen.add(cursor)
-    const page = await readCatalogPage({ kind: 'release', id: album.id, title: album.title }, cursor, localOnly, signal)
+    const page: Awaited<ReturnType<typeof readCatalogPage>> | null = await readCatalogPage({ kind: 'release', id: album.id, title: album.title }, cursor, localOnly, signal).catch(() => null)
+    if (!page) return { tracks: tracks.slice(0, MAX_TRACKS), incomplete: true }
     for (const entry of page.items) {
       if (entry.kind === 'recording') tracks.push(fromCatalog(entry.recording, album))
     }
     cursor = page.next_cursor ?? null
   } while (cursor && !seen.has(cursor) && seen.size < MAX_PAGES && tracks.length < MAX_TRACKS)
-  return tracks.slice(0, MAX_TRACKS)
+  return { tracks: tracks.slice(0, MAX_TRACKS), incomplete: !!cursor || tracks.length > MAX_TRACKS }
 }
 
 async function discoveryTracks(album: AudioAlbum, signal: AbortSignal) {
-  const page = await discoverCatalog({ scope: 'release', id: album.id, offset: 0 }, false, signal)
-  // Do not use a tracklist accidentally returned for another ID/edition.
-  const exactHeader = page.albums?.some(release => release.id === album.id)
-  const candidates = (page.tracks ?? []).slice(0, MAX_TRACKS).flatMap(track =>
-    exactHeader || track.album?.id === album.id ? fromDiscovery(track, album) : [],
-  )
+  let offset: number | null = 0
+  let incomplete = false
+  let exactHeader = false
+  const seen = new Set<number>()
+  const byId = new Map<string, AudioCandidate>()
+  while (offset !== null && !seen.has(offset) && seen.size < MAX_PAGES && byId.size < MAX_TRACKS && !signal.aborted) {
+    seen.add(offset)
+    const page: DiscoveryResult | null = await discoverCatalog({ scope: 'release', id: album.id, offset }, false, signal).catch(() => null)
+    if (!page) { incomplete = true; break }
+    const headers = page.albums ?? []
+    if (headers.length && !headers.some(release => release.id === album.id)) { incomplete = true; break }
+    exactHeader ||= headers.some(release => release.id === album.id)
+    for (const track of page.tracks ?? []) {
+      if (byId.size >= MAX_TRACKS) { incomplete = true; break }
+      // An exact header can cover later pages without their own repeated
+      // header; a contradictory per-track release ID is always rejected.
+      if (exactHeader || track.album?.id === album.id)
+        for (const candidate of fromDiscovery(track, album)) byId.set(candidate.id, candidate)
+    }
+    incomplete ||= page.partial
+    offset = page.next_offset ?? null
+  }
+  if (signal.aborted) return { tracks: [], incomplete: true }
+  const candidates = [...byId.values()]
   const known = Object.assign({}, ...await Promise.all(Array.from({ length: Math.ceil(candidates.length / 40) }, (_, index) =>
     readDiscoveryTrackStates(candidates.slice(index * 40, index * 40 + 40).map(track => track.id)).catch(() => ({})),
   ))) as Awaited<ReturnType<typeof readDiscoveryTrackStates>>
-  return candidates.flatMap((track): AudioCandidate[] => {
+  const tracks = candidates.flatMap((track): AudioCandidate[] => {
     const state = known[track.id]
     if (state?.kind === 'ambiguous') return []
-    return [state?.kind === 'known' && state.recording.metadata?.discovery_album_id === album.id
-      ? fromCatalog(state.recording, album) : track]
+    if (state?.kind !== 'known' || state.recording.metadata?.discovery_album_id !== album.id) return [track]
+    // Use canonical identity and duration without losing the exact provider's
+    // contributors or aliases when the saved catalog snapshot is incomplete.
+    const canonical = fromCatalog(state.recording, album)
+    return [{ ...canonical, artists: [...new Set([...canonical.artists, ...track.artists])], aliases: track.aliases }]
   })
+  return { tracks, incomplete: incomplete || offset !== null }
 }
 
-async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal) {
-  const key = audioNameKey(title)
+async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal): Promise<AlbumLookup> {
+  const key = albumTitleKey(title)
   const catalog = await readCatalogSearchPage({ kind: 'search', filter: 'release', query: title }, null, localOnly, signal).catch(() => null)
   const canonical = (catalog?.items ?? []).flatMap((entry): AudioAlbum[] =>
-    entry.kind === 'release' && audioNameKey(entry.release.title) === key
+    entry.kind === 'release' && albumTitleKey(entry.release.title) === key
       ? [{ id: entry.release.id, title: entry.release.title, artist: entry.release.artists.map(artist => artist.name).join(', '), year: entry.release.release_date?.slice(0, 4) }]
       : [],
   )
-  const local = await Promise.all(canonical.slice(0, MAX_EDITIONS).map(album => catalogTracks(album, localOnly, signal).catch(() => [])))
-  if (localOnly || signal.aborted) return local.flat()
-  const external = await discoverCatalog({ scope: 'release', q: title, offset: 0 }, false, signal).catch(() => null)
-  const editions = (external?.albums ?? []).filter(album => audioNameKey(album.title) === key)
-    .slice(0, MAX_EDITIONS).map(album => ({
-      id: album.id, title: album.title, artist: album.artist?.name, year: album.release_date?.slice(0, 4),
-    }))
-  const remote = await Promise.all(editions.map(album => discoveryTracks(album, signal).catch(() => [])))
-  return [...local.flat(), ...remote.flat()]
+  const local = await Promise.all(canonical.slice(0, MAX_EDITIONS).map(album => catalogTracks(album, localOnly, signal)))
+  const localTracks = local.flatMap(result => result.tracks)
+  const localIncomplete = !catalog || local.some(result => result.incomplete)
+  if (localOnly || signal.aborted) return { tracks: localTracks, incomplete: localIncomplete }
+
+  const editions = new Map<string, AudioAlbum>()
+  let incomplete = localIncomplete
+  const read = async (q: string, releaseOnly: boolean) => {
+    if (signal.aborted) return
+    const result = await discoverCatalog(releaseOnly ? { scope: 'release', q, offset: 0 } : { q }, false, signal).catch(() => null)
+    incomplete ||= !result || result.partial
+    for (const album of result?.albums ?? []) {
+      if (editions.size >= MAX_EDITIONS) break
+      if (albumTitleKey(album.title) === key)
+        editions.set(album.id, { id: album.id, title: album.title, artist: album.artist?.name, year: album.release_date?.slice(0, 4) })
+    }
+  }
+  await read(title, true)
+  if (!editions.size) {
+    // Reuse the same query shape as the main search. OST tags can also be
+    // shortened to a game title, but returned editions must still agree.
+    await read(title, false)
+    const base = soundtrackBase(title)
+    if (!editions.size && base && base !== title) await read(base, false)
+  }
+  const remote = await Promise.all(Array.from(editions.values(), album => discoveryTracks(album, signal)))
+  return { tracks: [...localTracks, ...remote.flatMap(result => result.tracks)], incomplete: incomplete || remote.some(result => result.incomplete) }
 }
 
-export async function albumAudioCandidates(row: ScanRow, cache: AlbumCache, offline: boolean, signal: AbortSignal) {
+export async function albumAudioCandidates(row: ScanRow, cache: AlbumCache, offline: boolean, signal: AbortSignal, onIncomplete?: () => void) {
   const album = row.tags?.album?.replaceAll(control, ' ').trim()
   if (!album || urlPrefix.test(album) || Array.from(album).length > 200) return []
-  const key = audioNameKey(album)
-  let tracks = cache.get(key)
-  if (!tracks) {
+  const key = albumTitleKey(album)
+  if (!key) return []
+  let lookup = cache.get(key)
+  if (!lookup) {
     if (cache.size >= MAX_ALBUMS) return []
-    tracks = loadAlbum(album, offline, signal)
-    cache.set(key, tracks)
+    lookup = loadAlbum(album, offline, signal)
+    cache.set(key, lookup)
   }
+  const { tracks, incomplete } = await lookup
   if (signal.aborted) return []
+  if (incomplete) onIncomplete?.()
   const seen = new Set<string>()
-  return (await tracks).filter((candidate) => {
+  return tracks.filter((candidate) => {
     const id = `${candidate.edition?.id}:${candidate.kind}:${candidate.id}`
-    if (seen.has(id) || !sameReleaseAudioSuggestion(row, candidate)) return false
+    if (seen.has(id) || !editionAudioSuggestion(row, candidate)) return false
     seen.add(id)
     return true
   })

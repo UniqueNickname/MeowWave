@@ -14,6 +14,7 @@ export interface AudioCandidate {
   evidence: AudioEvidence
   provider?: string
   edition?: AudioAlbum
+  aliases?: { title: string; artist: string; album?: string }[]
 }
 export type AudioLookupIssue = 'offline' | 'catalog' | 'sources' | 'deferred'
 export interface AudioMatch { state: AudioMatchState; candidates: AudioCandidate[]; issue?: AudioLookupIssue }
@@ -40,6 +41,42 @@ const versionRules: Array<[string, RegExp]> = [
 
 export function audioNameKey(text: string) {
   return text.normalize('NFKC').trim().toLowerCase().replace(whitespace, ' ')
+}
+
+// Normalize presentation, not editions: never remove "Deluxe", "Live",
+// translations or arbitrary parentheticals from an album's identity.
+const soundtrackSuffix = /[\s([—–-]+(?:original soundtrack|original sound track|original game soundtrack|ost)[\s)\]]*$/iu
+
+export function soundtrackBase(title: string) {
+  return title.normalize('NFKC').trim().replace(soundtrackSuffix, '').trim()
+}
+
+const singleQuotes = /[‘’]/gu
+const doubleQuotes = /[“”]/gu
+
+export function albumTitleKey(title: string) {
+  return audioNameKey(soundtrackBase(title)).replace(singleQuotes, "'").replace(doubleQuotes, '"')
+}
+
+function artistKeys(names: ReadonlyArray<string>) {
+  return new Set(names.flatMap(name => [name, ...name.split(creditSeparator)]).map(audioNameKey).filter(Boolean))
+}
+
+// A complete rendition still needs a compatible duration and version even
+// when an album credit or a provider-declared title alias supplies evidence.
+export function editionAudioSuggestion(row: ScanRow, candidate: AudioCandidate) {
+  const tags = row.tags
+  if (!row.file || !tags?.title || !tags.album || !candidate.edition || !compatibleAudioDuration(row, candidate)) return false
+  if (albumTitleKey(tags.album) !== albumTitleKey(candidate.edition.title)
+    || versions(tags.title) !== versions(candidate.title, candidate.version)) return false
+  const trackCredits = artistKeys([...tags.artists, ...tags.composers])
+  const albumCredits = artistKeys(tags.album_artists)
+  const relatedRelease = !!candidate.edition.artist && [...artistKeys([candidate.edition.artist])].some(name => albumCredits.has(name))
+  const relatedTrack = [...artistKeys(candidate.artists)].some(name => trackCredits.has(name) || albumCredits.has(name))
+  if (sameTitle(tags.title, candidate.title) && (relatedTrack || relatedRelease)) return true
+  return !!candidate.aliases?.some(alias => (!alias.album || albumTitleKey(alias.album) === albumTitleKey(tags.album!))
+    && sameTitle(tags.title!, alias.title)
+    && (trackCredits.has(audioNameKey(alias.artist)) || albumCredits.has(audioNameKey(alias.artist))))
 }
 
 function credit(values: string[]) {

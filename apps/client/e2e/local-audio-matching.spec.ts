@@ -34,6 +34,7 @@ for (const profile of [{ role: 'admin', locale: 'ru', theme: 'light', width: 530
               row('First', 'e8029ed9-1d80-42d8-bb44-9e0cb214191d'), row('Second', null), row('Third', null), row('Fourth', null), row('Fifth', null), row('Sixth', null),
             ] }
           }
+          if (name === 'catalog_discovery') return { albums: [], artists: [], tracks: [], partial: false, next_offset: null }
           if (name === 'catalog_page') {
             const target = args?.view as { query?: string; filter?: string } | undefined
             if (target?.query?.startsWith('mbid:')) {
