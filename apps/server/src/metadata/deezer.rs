@@ -74,7 +74,7 @@ pub struct DiscoveryResult {
     pub tracks: Vec<DiscoveryTrack>,
     pub partial: bool,
     pub next_offset: Option<u32>,
-    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub canonical_artists: std::collections::BTreeMap<String, String>,
 }
 
