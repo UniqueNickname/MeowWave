@@ -1148,6 +1148,7 @@
   "importExternalFailed": "Не удалось импортировать выбранное совпадение или проверить аудио.",
   "importExternalNoMatch": "Подходящий вариант пока не найден.",
   "importLookupPending": "Ожидает автоматического поиска…",
+  "importLookupDisabled": "Источники метаданных для этой строки отключены или не установлены.",
   "importLookupPartial": "Некоторые источники недоступны. Результаты могут быть неполными.",
   "importSelectFoundTrack": "Принять совпадение",
   "importLookupProgress": "Проверено {checked} из {total} треков",

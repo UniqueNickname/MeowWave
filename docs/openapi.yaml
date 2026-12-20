@@ -375,6 +375,45 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/import-metadata":
+    "get":
+      "operationId": "planImportMetadata"
+      "summary": "Настроенные источники для сопоставления коллекций в порядке приоритета"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Доступные адаптеры поиска и подтверждения (пустой список допустим)"
+          "content":
+            "application/json":
+              "schema": {"type":"object","required":["providers"],"properties":{"providers":{"type":"array","items":{"type":"string","enum":["musicbrainz","deezer","bandcamp","netease","monochrome","khinsider"]}}}}
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/import-metadata/{source}":
+    "get":
+      "operationId": "queryImportMetadata"
+      "summary": "Поиск кандидатов в одном источнике метаданных без аудио"
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"source","in":"path","required":true,"schema":{"type":"string","enum":["musicbrainz","deezer","bandcamp","netease","monochrome","khinsider"]}},{"name":"title","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"artist","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}}]
+      "responses":
+        "200":
+          "description": "Кандидаты либо отказ по актуальным правилам, включая отключение в процессе поиска"
+          "content":
+            "application/json":
+              "schema": {"type":"object","properties":{"disabled":{"type":"boolean"},"partial":{"type":"boolean"},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"recordings":{"type":"array","items":{"type":"object","additionalProperties":true}}}}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/discovery":
     "get":
       "operationId": "discoverExternalCatalog"
@@ -402,7 +441,7 @@
     "post":
       "operationId": "importDiscoveryRecording"
       "summary": "Импорт проверенных метаданных записи"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"}}]
+      "parameters": [{"name":"collection_import","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"}}]
       "responses":
         "200":
           "description": "Каноническая запись и внешняя идентичность"
@@ -488,7 +527,7 @@
     "post":
       "operationId": "importMusicBrainzRelease"
       "summary": "Импорт проверенного треклиста релиза"
-      "parameters": [{"name":"mbid","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "parameters": [{"name":"collection_import","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"mbid","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
       "responses":
         "200":
           "description": "Канонический ID издания"

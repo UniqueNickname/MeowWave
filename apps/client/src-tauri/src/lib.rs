@@ -135,6 +135,7 @@ pub fn run() {
             library::catalog::metadata::catalog_discovery,
             auth::collection_reads::collection_cancel_read,
             library::catalog::metadata::metadata_search,
+            library::catalog::metadata::import_metadata_lookup,
             library::catalog::metadata::metadata_import_release,
             library::catalog::metadata::discovery_import_recording,
             library::catalog::followed_artists::followed_artists,

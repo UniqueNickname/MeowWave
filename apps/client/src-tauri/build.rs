@@ -36,6 +36,7 @@ fn main() {
             "collection_cancel_read",
             "discovery_import_recording",
             "metadata_search",
+            "import_metadata_lookup",
             "metadata_import_release",
             "followed_artists",
             "followed_artist_state",

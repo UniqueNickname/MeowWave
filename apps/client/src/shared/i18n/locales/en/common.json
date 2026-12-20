@@ -1148,6 +1148,7 @@
   "importExternalFailed": "Could not import the selected match or verify its audio.",
   "importExternalNoMatch": "No suitable match found yet.",
   "importLookupPending": "Waiting for automatic lookup…",
+  "importLookupDisabled": "Metadata sources for this row are disabled or not installed.",
   "importLookupPartial": "Some sources were unavailable. Results may be incomplete.",
   "importSelectFoundTrack": "Use this match",
   "importLookupProgress": "Checked {checked} of {total} tracks",

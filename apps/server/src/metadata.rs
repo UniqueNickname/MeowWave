@@ -50,6 +50,8 @@ pub enum MetadataError {
     Busy,
     #[error("metadata provider rate limited")]
     RateLimited,
+    #[error("metadata provider rate limited; retry after {0}s")]
+    RetryAfter(u64),
     #[error("metadata cache unavailable")]
     Cache(#[from] sqlx::Error),
 }

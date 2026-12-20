@@ -55,6 +55,7 @@ export type NativeCommand =
   | 'followed_artists'
   | 'import_confirm'
   | 'import_jobs'
+  | 'import_metadata_lookup'
   | 'import_preview'
   | 'like_conflicts'
   | 'local_audio_scan'

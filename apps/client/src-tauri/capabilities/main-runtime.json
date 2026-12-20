@@ -38,6 +38,7 @@
     "allow-recommendations",
     "allow-recommendation-cached",
     "allow-catalog-discovery",
+    "allow-import-metadata-lookup",
     "allow-collection-cancel-read",
     "allow-discovery-import-recording",
     "allow-metadata-search",

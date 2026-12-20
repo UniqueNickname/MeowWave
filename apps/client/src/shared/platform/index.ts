@@ -23,6 +23,8 @@ export { changeDeviceCatalog, deviceCatalogRevision, type DeviceCatalogStatus, r
 export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack, readDiscoverySource, rememberDiscoverySource } from './discovery'
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
 export { pickCollectionFile, type PickedCollectionFile } from './files'
+export type { ImportMetadataSource } from './importMetadata'
+export { importMetadataPlan, queryImportMetadata } from './importMetadata'
 export { cancelYandexLogin, confirmImport, connectYandex, disconnectYandex, type ImportConfirmResult, type ImportItemInput, type ImportPreviewResult, type ImportSource, openYandexDevicePage, pollYandexLogin, previewImport, readYandexCollections, readYandexPlaylist, readYandexSaved, readYandexTracks, startYandexLogin, type YandexCode, type YandexCollection, type YandexSavedItem, type YandexSnapshot, type YandexStatus, yandexStatus, type YandexTrack } from './imports'
 export { invoke } from './invoke'
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'
@@ -39,9 +41,9 @@ export {
 } from './recommendation-admin'
 export { createPlatformAdapter, getNativeRuntime, type PlatformAdapter, type PlatformCapabilities, platformCapabilities, providePlatformAdapter, type RuntimeInfo, usePlatformAdapter, usePlatformCapabilities } from './runtime'
 export { type PlatformServices, type PlaybackTransport, requirePlatformService } from './services'
+
 export { type AudioProviderId, type DomainRole, type ObservedSourceDomain, probeMusicProvider, readMusicSources, saveMusicSources, type SourceAction, type SourceChoice, type SourcePolicies, type SourceSettingsRow, type SourceSettingsSnapshot, type SourceSkipReason } from './source-settings'
 export { readSourceStatistics, readStorageSourceStatistics, type SourceInventory, type SourceOperationStats, type SourceOrigin, type SourceStatistics, type StatisticsOperation } from './source-statistics'
-
 export { cancelStorageBatch, cancelStorageJob, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, forgetStorageNode, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStoragePolicy } from './storage-admin'
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 export { type PlaylistRenameConflict, readPlaylistRenameConflicts, resolvePlaylistRename } from './sync'
