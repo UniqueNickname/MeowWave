@@ -27,5 +27,12 @@ watchEffect((onCleanup) => {
 </script>
 
 <template>
-  <UiArtistCard :title="name" :artwork="artwork" :interactive="false" />
+  <UiArtistCard :class="$style.artist" :title="name" :artwork="artwork" :interactive="false" />
 </template>
+
+<style module lang="scss">
+.artist {
+  inline-size: min(100%, 8.5rem);
+  justify-self: center;
+}
+</style>

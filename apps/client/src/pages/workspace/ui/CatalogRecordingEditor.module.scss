@@ -95,7 +95,7 @@
   background: var(--color-surface);
 }
 
-.controls, .actions, .position {
+.actions, .position {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
@@ -143,29 +143,6 @@
   @include type.text-inherit;
 }
 
-.credits {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr));
-  gap: var(--space-sm);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.credit {
-  display: grid;
-  align-content: start;
-  min-inline-size: 0;
-  gap: var(--space-xs);
-  padding: var(--space-xs);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-}
-
-.controls {
-  justify-content: center;
-}
-
 .position label {
   display: inline-flex;
   align-items: center;
@@ -207,6 +184,6 @@
   color: var(--color-danger-text, var(--color-error));
 }
 
-.preview, .credit, .edition, .help, .error {
+.preview, .edition, .help, .error {
   overflow-wrap: anywhere;
 }

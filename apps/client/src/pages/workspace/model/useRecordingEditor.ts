@@ -87,12 +87,6 @@ export function useRecordingEditor(target: RecordingEditorTarget, saved: (state:
     creditNames.value[id] = title
     form.credits.push({ artist_id: id, role: 'credited' })
   }
-  function moveCredit(index: number, delta: -1 | 1) {
-    const other = index + delta
-    if (other < 0 || other >= form.credits.length) return
-    const [row] = form.credits.splice(index, 1)
-    if (row) form.credits.splice(other, 0, row)
-  }
   function addPosition(edition: RecordingMembership) {
     if (edition.positions.length >= 500 || edition.archived) return
     const last = edition.positions.at(-1)
@@ -186,5 +180,5 @@ export function useRecordingEditor(target: RecordingEditorTarget, saved: (state:
       if (stamp === generation) busy.value = false
     }
   }
-  return { form, original, creditNames, ready, loading, busy, issue, review, disabled, load, addCredit, moveCredit, addEdition, addPosition, preview, confirm }
+  return { form, original, creditNames, ready, loading, busy, issue, review, disabled, load, addCredit, addEdition, addPosition, preview, confirm }
 }

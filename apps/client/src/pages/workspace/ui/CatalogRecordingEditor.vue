@@ -2,14 +2,14 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { RecordingAdminState, RecordingPosition } from '../../../shared/platform'
 import type { RecordingEditorTarget } from '../model/useRecordingEditor'
-import { ArrowDown, ArrowLeft, ArrowUp, Image, Music2, Trash2, X } from '@lucide/vue'
+import { ArrowLeft, Image, Music2, Trash2, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDisclosure, UiField, UiFileUpload, UiIconButton, UiSkeleton } from '../../../shared/ui'
 import { useRecordingCover } from '../model/useRecordingCover'
 import { useRecordingEditor } from '../model/useRecordingEditor'
 import AlbumCatalogPicker from './AlbumCatalogPicker.vue'
-import RecordingCreditCard from './RecordingCreditCard.vue'
+import CatalogCreditEditor from './CatalogCreditEditor.vue'
 
 const props = defineProps<{ target: RecordingEditorTarget }>()
 const emit = defineEmits<{ close: []; createArtist: []; saved: [id: string] }>()
@@ -65,7 +65,7 @@ function closeEditor() {
   else emit('close')
 }
 const caption = computed(() => t(props.target.id ? 'recordingEditor.edit' : 'recordingEditor.create'))
-const { form, original, creditNames, loading, busy, ready, issue, review, disabled, load, addCredit, moveCredit, addEdition, addPosition, preview, confirm } =
+const { form, original, creditNames, loading, busy, ready, issue, review, disabled, load, addCredit, addEdition, addPosition, preview, confirm } =
   useRecordingEditor(props.target, saved)
 
 function location(rows: RecordingPosition[]) {
@@ -210,32 +210,14 @@ onMounted(() => {
             </p>
           </section>
         </div>
-        <section :class="$style.panel" aria-labelledby="recording-artists-heading">
-          <h2 id="recording-artists-heading">
-            {{ t('albumEditor.artists', { count: form.credits.length }) }}
-          </h2>
-          <ul v-if="form.credits.length" :class="$style.credits">
-            <li v-for="(credit, i) in form.credits" :key="credit.artist_id" :class="$style.credit">
-              <RecordingCreditCard :id="credit.artist_id" :name="creditNames[credit.artist_id] || credit.artist_id" />
-              <UiField :id="`recording-credit-role-${i}`" v-model="credit.role" :label="t('recordingEditor.role')" :max-length="64" required :disabled="disabled" />
-              <div :class="$style.controls">
-                <UiIconButton compact :label="t('recordingEditor.moveCreditUp', { n: i + 1 })" :disabled="disabled || i === 0" @click="moveCredit(i, -1)">
-                  <ArrowUp :size="16" aria-hidden="true" />
-                </UiIconButton>
-                <UiIconButton compact :label="t('recordingEditor.moveCreditDown', { n: i + 1 })" :disabled="disabled || i === form.credits.length - 1" @click="moveCredit(i, 1)">
-                  <ArrowDown :size="16" aria-hidden="true" />
-                </UiIconButton>
-                <UiIconButton compact :label="t('albumEditor.removeArtist', { title: creditNames[credit.artist_id] || credit.artist_id })" :disabled="disabled" @click="form.credits.splice(i, 1)">
-                  <Trash2 :size="16" aria-hidden="true" />
-                </UiIconButton>
-              </div>
-            </li>
-          </ul>
-          <AlbumCatalogPicker kind="artist" :disabled="disabled || form.credits.length >= 50" @select="addCredit" />
-          <UiButton type="button" variant="ghost" :disabled="disabled || form.credits.length >= 50" @click="$emit('createArtist')">
-            {{ t('artistEditor.create') }}
-          </UiButton>
-        </section>
+        <CatalogCreditEditor
+          v-model:credits="form.credits" heading-id="recording-artists-heading" :disabled="disabled"
+          :artist-name="credit => creditNames[credit.artist_id] || credit.artist_id" @select="addCredit" @create-artist="$emit('createArtist')"
+        >
+          <template #fields="{ credit, index }">
+            <UiField :id="`recording-credit-role-${index}`" v-model="credit.role" :label="t('recordingEditor.role')" :max-length="64" required :disabled="disabled" />
+          </template>
+        </CatalogCreditEditor>
         <UiDisclosure :label="t('recordingEditor.editions')">
           <p :class="$style.help">
             {{ t('recordingEditor.placementHelp') }}

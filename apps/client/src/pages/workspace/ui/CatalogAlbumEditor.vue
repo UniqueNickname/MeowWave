@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { UiButton, UiDisclosure, UiField, UiIconButton, UiSkeleton } from '../../../shared/ui'
 import { useAlbumEditor } from '../model/useAlbumEditor'
 import AlbumCatalogPicker from './AlbumCatalogPicker.vue'
+import CatalogCreditEditor from './CatalogCreditEditor.vue'
 import CatalogEditorPage from './CatalogEditorPage.vue'
 
 const props = defineProps<{ target: AlbumEditorTarget }>()
@@ -60,21 +61,15 @@ defineExpose({ addArtist })
             <UiField id="album-editor-group-aliases" v-model="form.groupAliases" :label="t('albumEditor.aliases')" :rows="2" :max-length="15050" :disabled="disabled" />
           </div>
         </UiDisclosure>
-        <UiDisclosure compact :open="!target.id" :label="t('albumEditor.artists', { count: form.credits.length })">
-          <div :class="$style.stack">
-            <div v-for="(credit, i) in form.credits" :key="credit.artist_id" :class="$style.credit">
-              <UiField :id="`album-credit-${i}`" v-model="credit.credited_name" :label="t('albumEditor.creditedName')" :max-length="300" required :disabled="disabled" />
-              <UiField :id="`album-join-${i}`" v-model="credit.joinphrase" :label="t('albumEditor.joinphrase')" :max-length="32" :disabled="disabled" />
-              <UiIconButton :label="t('albumEditor.removeArtist', { title: credit.credited_name })" :disabled="disabled" @click="form.credits.splice(i, 1)">
-                <Trash2 :size="16" />
-              </UiIconButton>
-            </div>
-            <AlbumCatalogPicker kind="artist" :disabled="disabled || form.credits.length >= 50" @select="addArtist" />
-            <UiButton type="button" variant="ghost" :disabled="disabled || form.credits.length >= 50" @click="$emit('createArtist')">
-              {{ t('artistEditor.create') }}
-            </UiButton>
-          </div>
-        </UiDisclosure>
+        <CatalogCreditEditor
+          v-model:credits="form.credits" heading-id="album-artists-heading" :disabled="disabled"
+          :artist-name="credit => credit.credited_name" @select="addArtist" @create-artist="$emit('createArtist')"
+        >
+          <template #fields="{ credit, index }">
+            <UiField :id="`album-credit-${index}`" v-model="credit.credited_name" :label="t('albumEditor.creditedName')" :max-length="300" required :disabled="disabled" />
+            <UiField :id="`album-join-${index}`" v-model="credit.joinphrase" :label="t('albumEditor.joinphrase')" :max-length="32" :disabled="disabled" />
+          </template>
+        </CatalogCreditEditor>
         <UiDisclosure compact :label="t('albumEditor.tracks', { count: form.tracks.length })">
           <div :class="$style.stack">
             <p :class="$style.help">
@@ -130,7 +125,7 @@ defineExpose({ addArtist })
   min-width: 0;
 }
 
-.actions, .credit, .track {
+.actions, .track {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -146,18 +141,6 @@ defineExpose({ addArtist })
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
   gap: var(--space-sm);
-}
-
-.credit {
-  align-items: end;
-}
-
-.credit > :first-child {
-  flex: 1 1 10rem;
-}
-
-.credit > :nth-child(2) {
-  flex: 1 1 6rem;
 }
 
 .track > span {

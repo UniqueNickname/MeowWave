@@ -39,6 +39,9 @@ for (const { role, locale, theme, width } of [
           if (name === 'download_inventory_snapshot') return { revision: 'initial', items: [] }
           if (name === 'download_queue') return []
           if (name === 'followed_artists' || name === 'saved_albums') return []
+          if (name === 'catalog_artwork_override' && (args?.target as { kind?: string })?.kind === 'artist') {
+            return { artwork: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAANUlEQVR4nA3HMREAMAgEQYShAg0IeCEMSr7Ey9lJttvIoosprogULUacfpZeZrlVpGkz1lkPuaUbrJRmvwMAAAAASUVORK5CYII=', locked: false }
+          }
           if (name === 'catalog_artwork_admin_read') return { revision: 0, locked: false, selected: null, options: [] }
           if (name === 'catalog_artist_admin') {
             const request = args?.request as { operation: string; artist: { name: string } }
@@ -105,14 +108,23 @@ for (const { role, locale, theme, width } of [
     await artistEditor.locator('#artist-editor-name').fill('New guest artist')
     await artistEditor.getByRole('button', { name: save, exact: true }).click()
     await expect(dialog.locator('#album-editor-title')).toHaveValue('Collected works')
-    const artists = dialog.locator('details').filter({ hasText: ru ? 'Исполнители (' : 'Artists (' })
-    if (!await artists.evaluate(el => (el as HTMLDetailsElement).open)) await artists.locator('summary').click()
+    const artists = dialog.getByRole('region', { name: /Исполнители|Artists/ })
     await expect(artists.locator('#album-credit-0')).toHaveValue('New guest artist')
     for (const country of ['RU', 'JP']) {
       await artists.locator('#album-picker-artist').fill('Twin')
       await artists.getByRole('button', { name: search }).click()
       await artists.locator('li').filter({ hasText: country }).getByRole('button', { name: 'Twin' }).click()
     }
+    await expect(artists.locator('img')).toHaveCount(3)
+    await artists.locator('#album-credit-0').fill('Guest credit')
+    await artists.locator('#album-join-0').fill(' + ')
+    await artists.getByRole('listitem').first().getByRole('button', { name: ru ? /Опустить исполнителя/ : /Move artist .* down/ }).click()
+    await expect(artists.locator('#album-credit-1')).toHaveValue('Guest credit')
+    await expect(artists.locator('#album-join-1')).toHaveValue(' + ')
+    await artists.getByRole('listitem').last().getByRole('button', { name: ru ? /Удалить исполнителя|Убрать исполнителя/ : /Remove artist/ }).click()
+    await expect(artists.locator('img')).toHaveCount(2)
+    await artists.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath('album-credits.png'), fullPage: true })
     const tracks = dialog.locator('details').filter({ hasText: ru ? 'Треклист (' : 'Tracklist (' })
     await tracks.locator('summary').click()
     for (const title of ['First recording', 'Second recording']) {
@@ -149,6 +161,8 @@ for (const { role, locale, theme, width } of [
     await expect(editor.getByRole('alert')).toContainText(ru ? 'изменились' : 'changed')
     await editor.getByRole('button', { name: ru ? 'Загрузить с сервера' : 'Reload from server' }).click()
     await expect(editor.locator('#album-editor-title')).toHaveValue('Collected works')
+    await expect(editor.locator('#album-credit-1')).toHaveValue('Guest credit')
+    await expect(editor.locator('#album-join-1')).toHaveValue(/\+/)
     await editor.getByRole('button', { name: cover }).click()
     const artwork = page.getByRole('dialog', { name: ru ? 'Обложка' : 'Artwork', exact: true })
     await expect(artwork).toBeVisible()
