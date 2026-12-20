@@ -6,12 +6,12 @@
   "follow_symlinks": false,
   "full_clean": false,
   "gitignore": true,
-  "graph_mtime_ns": 1797729410747216106,
-  "graph_size": 14526180,
+  "graph_mtime_ns": 1797731362602619761,
+  "graph_size": 14542521,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "f0bd5e23bc98eb4ea1020391ad93fa4e",
-  "scan_root": "/tmp/bcart-graph",
+  "scan_digest": "f41c1f3c93bf0ff3fdd2524918a538ac",
+  "scan_root": "/tmp/kh146-graph",
   "viz_node_limit": ""
 }
