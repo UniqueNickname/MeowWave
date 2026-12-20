@@ -91,6 +91,12 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         recording_id: target.recording_id.to_string(),
         asset_id: target.asset_id.to_string(),
         provider: "lrclib".into(),
+        metadata: resolved.scoped_metadata(
+            "lrclib",
+            &target.recording_id.to_string(),
+            Some(&target.asset_id.to_string()),
+            query.duration_ms,
+        ),
         query,
         format: resolved.text.format,
         original: resolved.original,

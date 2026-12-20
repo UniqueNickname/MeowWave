@@ -78,3 +78,72 @@ async fn one_handle_pins_observations_after_the_selector_changes() {
         .await
         .is_err());
 }
+
+#[tokio::test]
+async fn optional_raw_measurements_follow_verified_links_and_selected_generation() {
+    let root = tempfile::tempdir().unwrap();
+    let original = "a".repeat(64);
+    let next = "b".repeat(64);
+    let catalog = root.path().join("catalog");
+    std::fs::create_dir(&catalog).unwrap();
+    fixture(&catalog, &original, true).await;
+    let database = crate::open_database(&root.path().join("server.sqlite"))
+        .await
+        .unwrap();
+    let mut db = database.acquire().await.unwrap();
+    const SEED: &str = "00000000-0000-4000-8000-000000000001";
+    const OTHER: &str = "00000000-0000-4000-8000-000000000002";
+    sqlx::query(
+        "INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision)
+         VALUES (?,'Seed','seed','master',0,1),(?,'Other','other','master',0,1)",
+    )
+    .bind(SEED)
+    .bind(OTHER)
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO catalog_external_ids(provider,entity_kind,external_id,recording_id,verified)
+         VALUES ('spotify','recording','aaaaaaaaaaaaaaaaaaaaaa',?,1),
+                ('spotify','recording','bbbbbbbbbbbbbbbbbbbbbb',?,0)",
+    )
+    .bind(SEED)
+    .bind(OTHER)
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    let selection = || [SEED, OTHER].into_iter();
+    assert!(thematic_measurements_at(&mut db, selection(), None)
+        .await
+        .is_empty());
+
+    let first = thematic_measurements_at(&mut db, selection(), Some(&catalog)).await;
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[SEED].energy, Some(0.0));
+
+    fixture(&catalog, &next, false).await;
+    assert!(
+        thematic_measurements_at(&mut db, selection(), Some(&catalog))
+            .await
+            .is_empty()
+    );
+    std::fs::write(
+        catalog.join("current.json"),
+        json!({"snapshot_id": original}).to_string(),
+    )
+    .unwrap();
+    let rolled_back = thematic_measurements_at(&mut db, selection(), Some(&catalog)).await;
+    assert_eq!(rolled_back.len(), 1);
+    assert_eq!(rolled_back[SEED].energy, Some(0.0));
+
+    sqlx::query("UPDATE catalog_external_ids SET verified=0 WHERE recording_id=?")
+        .bind(SEED)
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    assert!(
+        thematic_measurements_at(&mut db, selection(), Some(&catalog))
+            .await
+            .is_empty()
+    );
+}

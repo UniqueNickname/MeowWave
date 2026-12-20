@@ -12,8 +12,10 @@ export interface ImportJobInput {
 export interface ImportLookupRow {
   choices: MissingChoice[]
   partial: boolean
-  searchedAudioProviders: MusicSearchProvider[]
-  rejectedAudioIds: string[]
+  disabled?: boolean
+  // Legacy checkpoints only; these values are never read or written by lookup.
+  searchedAudioProviders?: MusicSearchProvider[]
+  rejectedAudioIds?: string[]
   failed?: boolean
   pending?: { choice: MissingChoice; operationId: string }
   recordingId?: string

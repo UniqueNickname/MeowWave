@@ -154,9 +154,12 @@ async fn step(
                 return auth_outcome(lane, first);
             }
             let second = catalog::observations::flush_one(auth).await;
-            match (first, second) {
-                (Ok(a), Ok(b)) => work(a || b),
-                (Err(e), _) | (_, Err(e)) => auth_outcome(lane, Err(e)),
+            // Keep admission and policy revocation moving on reconnect even if
+            // a source lookup failed; these are independent durable reports.
+            let storage = crate::library::storage_audio_sync::flush(auth).await;
+            match (first, second, storage) {
+                (Ok(a), Ok(b), Ok(c)) => work(a || b || c),
+                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => auth_outcome(lane, Err(e)),
             }
         }
         Lane::Downloads => {

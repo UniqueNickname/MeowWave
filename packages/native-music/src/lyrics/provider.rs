@@ -14,6 +14,8 @@ use super::{LyricsError, LyricsQuery, LyricsText};
 pub struct ProviderCapabilities {
     pub supports_plain: bool,
     pub supports_lrc: bool,
+    pub supports_timed_words: bool,
+    pub supports_timed_syllables: bool,
     pub search_by_metadata: bool,
     pub search_by_external_id: bool,
 }
@@ -100,6 +102,24 @@ impl ProviderPolicy {
 pub struct ResolvedLyrics {
     pub text: LyricsText,
     pub original: String,
+    pub metadata: Option<super::candidate::CandidateMetadata>,
+}
+
+impl ResolvedLyrics {
+    pub fn scoped_metadata(
+        &self,
+        provider: &str,
+        recording_id: &str,
+        asset_id: Option<&str>,
+        duration_ms: Option<u64>,
+    ) -> Option<super::candidate::CandidateMetadata> {
+        let mut metadata = self.metadata.clone()?;
+        metadata.recording_id = Some(recording_id.to_owned());
+        metadata.asset_id = asset_id.map(str::to_owned);
+        metadata
+            .valid(provider, &self.text, duration_ms)
+            .then_some(metadata)
+    }
 }
 
 /// Provider-specific request construction and decoding are separate from transport.

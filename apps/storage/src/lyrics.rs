@@ -11,6 +11,7 @@ use meowwave_native_music::lyrics::{
     lrclib::LrclibAdapter, service::LyricsService, LyricsError, LyricsFormat, LyricsQuery,
     StoredLyrics,
 };
+use meowwave_native_music::provider_registry::central::SourceSnapshot;
 use reqwest::Client;
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Value};
@@ -181,6 +182,7 @@ impl Storage {
         client: &Client,
         credentials: &Credentials,
         service: &LyricsService,
+        source_policy: Option<&SourceSnapshot>,
     ) -> Result<()> {
         let Ok(_lyrics) = self.lyrics_slot.try_acquire() else {
             return Ok(());
@@ -198,7 +200,7 @@ impl Storage {
             return Ok(());
         };
         let mut outcome = self
-            .acquire_lyrics(service, &target)
+            .acquire_lyrics(service, &target, source_policy)
             .await
             .unwrap_or_else(|_| json!({"status":"retry"}));
         outcome["generation"] = json!(credentials.generation);
@@ -209,7 +211,12 @@ impl Storage {
         Ok(())
     }
 
-    async fn acquire_lyrics(&self, service: &LyricsService, target: &Target) -> Result<Value> {
+    async fn acquire_lyrics(
+        &self,
+        service: &LyricsService,
+        target: &Target,
+        source_policy: Option<&SourceSnapshot>,
+    ) -> Result<Value> {
         if target.query.len() > 4096 || Uuid::parse_str(&target.recording_id).is_err() {
             return Err("invalid lyrics target".into());
         }
@@ -237,10 +244,16 @@ impl Storage {
             restore_text_sidecar(&path, manifest, Some(manifest));
             return ready(&path, manifest);
         }
+        if service.network_check(source_policy).is_err() {
+            return usable.map_or_else(
+                || Ok(json!({"status":"retry"})),
+                |manifest| ready(&path, manifest),
+            );
+        }
         if fs2::available_space(&self.root)? < self.reserve.saturating_add(2 * LIMIT as u64) {
             return Err("insufficient space for lyrics".into());
         }
-        let resolved = match service.resolve(&query).await {
+        let resolved = match service.resolve(&query, source_policy).await {
             Ok(resolved) => resolved,
             Err(error) => {
                 if let Some(manifest) = usable {
@@ -257,6 +270,12 @@ impl Storage {
             recording_id: target.recording_id.clone(),
             asset_id: target.asset_id.clone(),
             provider: "lrclib".into(),
+            metadata: resolved.scoped_metadata(
+                "lrclib",
+                &target.recording_id,
+                Some(&target.asset_id),
+                query.duration_ms,
+            ),
             query,
             format: resolved.text.format,
             original: resolved.original,

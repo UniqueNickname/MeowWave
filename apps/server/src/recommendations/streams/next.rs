@@ -17,7 +17,6 @@ use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::Response;
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -104,7 +103,7 @@ async fn next_attempt(
     if input.expected_revision != revision {
         return Err(AuthFailure::SyncConflict);
     }
-    let mut issued: HashSet<String> =
+    let mut issued: Vec<String> =
         serde_json::from_str(&saved_history).map_err(|_| AuthFailure::Unavailable)?;
     let wanted = usize::from(input.count);
     let (items, evidence) = if kind == "radio" {
@@ -112,7 +111,7 @@ async fn next_attempt(
         // already delivered its entire queue. Keep existing issued history.
         (Vec::new(), serde_json::json!({"kind":"fixed_radio_end"}))
     } else {
-        let items = wave_batch(&mut transaction, &account, wanted, &issued, now).await?;
+        let items = wave_batch(&mut transaction, &account, wanted, stream_id, &issued, now).await?;
         let evidence = crate::recommendations::generation::stream_evidence(
             &mut transaction,
             &account.user_id,
@@ -140,9 +139,7 @@ async fn next_attempt(
     let issued_json = if kind == "radio" {
         saved_history
     } else {
-        let mut ordered: Vec<&String> = issued.iter().collect();
-        ordered.sort();
-        serde_json::to_string(&ordered).map_err(|_| AuthFailure::Unavailable)?
+        serde_json::to_string(&issued).map_err(|_| AuthFailure::Unavailable)?
     };
     let mut body = batch_json(
         &mut transaction,
@@ -159,17 +156,22 @@ async fn next_attempt(
     if let Some(snapshot) = radio_snapshot_revision {
         body["snapshot_revision"] = serde_json::json!(snapshot);
     }
-    sqlx::query(
+    let updated = sqlx::query(
         "UPDATE recommendation_streams
-         SET revision = ?, issued = ?, last_activity_at = ?, expires_at = ? WHERE id = ?",
+         SET revision = ?, issued = ?, last_activity_at = ?, expires_at = ?
+         WHERE id = ? AND revision = ?",
     )
     .bind(revision)
     .bind(&issued_json)
     .bind(now)
     .bind(expires_at)
     .bind(stream_id)
+    .bind(input.expected_revision)
     .execute(&mut *transaction)
     .await?;
+    if updated.rows_affected() != 1 {
+        return Err(AuthFailure::SyncConflict);
+    }
     persist_batch(
         &mut transaction,
         &account,

@@ -4,7 +4,7 @@ use std::future::Future;
 // A concurrent writer can invalidate an SQLite WAL snapshot before its first
 // write. Retry the whole read/compute/publish sequence, not the stale write.
 // Existing receipt and revision checks are repeated on the new snapshot.
-pub(super) async fn retry_snapshot<T, F>(attempt: impl Fn(bool) -> F) -> Result<T, AuthFailure>
+pub(crate) async fn retry_snapshot<T, F>(attempt: impl Fn(bool) -> F) -> Result<T, AuthFailure>
 where
     F: Future<Output = Result<T, AuthFailure>>,
 {

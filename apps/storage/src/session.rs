@@ -266,7 +266,7 @@ async fn lyrics_worker(
         session
             .guard(&policy, async {
                 if storage
-                    .lyrics_step(&http, &credentials, &service)
+                    .lyrics_step(&http, &credentials, &service, policy.source_policy.as_ref())
                     .await
                     .is_err()
                 {

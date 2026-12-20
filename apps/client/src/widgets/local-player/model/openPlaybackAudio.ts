@@ -84,7 +84,7 @@ export async function openPlaybackAudio(
     }
   }
   const order = await readDiscoverySourceOrder('playback', transport.sources)
-  if (options.preparedSource && order[0]?.allows(options.preparedSource.provider)
+  if (options.preparedSource && order.passes[0]?.allows(options.preparedSource.provider)
     && await accept(options.preparedSource).catch(() => false)) return snapshot
   if (!current()) return null
   async function acceptPreview(candidate: ExternalTrack) {
@@ -105,5 +105,8 @@ export async function openPlaybackAudio(
   const success = await resolveOrderedDiscoveryTrack(
     order, entry.track, accept, current, generation, () => { if (current()) phase('searching') }, undefined, acceptPreview, transport.sources,
   )
+  if (current() && !order.passes.length && order.candidates.some(provider => order.reason(provider) === 'central_disabled')) {
+    throw new Error('PLAYBACK_SOURCES_BLOCKED')
+  }
   return success ? snapshot : null
 }

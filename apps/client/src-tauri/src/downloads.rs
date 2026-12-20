@@ -16,6 +16,7 @@ use uuid::Uuid;
 mod file_details;
 pub(crate) mod local_file;
 mod models;
+pub(crate) mod storage_request;
 #[cfg(windows)]
 use models::Phase;
 pub(crate) use models::{DownloadItem, DownloadStatus};

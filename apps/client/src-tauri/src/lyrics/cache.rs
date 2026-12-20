@@ -4,6 +4,8 @@ use sqlx::SqliteConnection;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+use meowwave_native_music::lyrics::candidate::{self, CandidateMetadata};
+
 use super::provider::{CachePolicy, LicensePolicy, ProviderPolicy, ResolvedLyrics};
 use super::{LyricsError, LyricsQuery, LyricsText};
 use crate::library::lyrics_profile::LyricsProfile;
@@ -13,6 +15,7 @@ mod managed;
 
 const VERSION: &str = "2";
 const LOCALE: &str = "und";
+const MAX_ENTRY: usize = 2 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Entry {
@@ -20,6 +23,12 @@ pub(super) struct Entry {
     text: LyricsText,
     original: String,
     rights: LicensePolicy,
+    #[serde(
+        default,
+        deserialize_with = "candidate::deserialize_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    metadata: Option<CandidateMetadata>,
 }
 
 fn now_ms() -> Result<u64, LyricsError> {
@@ -61,15 +70,47 @@ async fn read_entry(
     if expires_at.is_some_and(|expiry| expiry <= now) || !policy.cache_is_valid(expires_at, now) {
         return Ok(None);
     }
-    let entry: Entry =
+    if payload.len() > MAX_ENTRY {
+        return Ok(None);
+    }
+    let mut entry: Entry =
         serde_json::from_str(&payload).map_err(|_| LyricsError::LyricsUnavailable)?;
     if !entry.valid(query) || offset_ms != entry.text.offset_ms {
         return Ok(None);
     }
+    entry.retain_metadata(recording, &policy.name);
     Ok(Some(entry))
 }
 
 impl Entry {
+    fn from_resolved(
+        recording: Uuid,
+        policy: &ProviderPolicy,
+        query: &LyricsQuery,
+        resolved: &ResolvedLyrics,
+    ) -> Self {
+        Self {
+            query: query.clone(),
+            text: resolved.text.clone(),
+            original: resolved.original.clone(),
+            rights: policy.license.clone(),
+            metadata: resolved.scoped_metadata(
+                &policy.name,
+                &recording.to_string(),
+                None,
+                query.duration_ms,
+            ),
+        }
+    }
+
+    fn retain_metadata(&mut self, recording: Uuid, provider: &str) {
+        self.metadata = self.metadata.take().filter(|metadata| {
+            metadata.recording_id.as_deref() == Some(recording.to_string().as_str())
+                && metadata.asset_id.is_none()
+                && metadata.valid(provider, &self.text, self.query.duration_ms)
+        });
+    }
+
     fn valid(&self, query: Option<&LyricsQuery>) -> bool {
         self.rights.allow_display
             && self.rights.allow_cache
@@ -114,6 +155,7 @@ pub(crate) async fn read_profile(
                 let resolved = ResolvedLyrics {
                     text: entry.text.clone(),
                     original: entry.original,
+                    metadata: entry.metadata,
                 };
                 let _ = write(
                     &mut profile.database,
@@ -147,12 +189,7 @@ pub(crate) async fn write_profile(
         )
         .await
         {
-            let entry = Entry {
-                query: query.clone(),
-                text: resolved.text.clone(),
-                original: resolved.original.clone(),
-                rights: policy.license.clone(),
-            };
+            let entry = Entry::from_resolved(recording, policy, query, resolved);
             managed::save(audio, recording, &policy.name, &entry).await;
         }
     }
@@ -184,13 +221,11 @@ pub(crate) async fn write(
                 .ok_or(LyricsError::LyricsUnavailable)?,
         ),
     };
-    let payload = serde_json::to_string(&Entry {
-        query: query.clone(),
-        text: resolved.text.clone(),
-        original: resolved.original.clone(),
-        rights: policy.license.clone(),
-    })
-    .map_err(|_| LyricsError::LyricsUnavailable)?;
+    let payload = serde_json::to_string(&Entry::from_resolved(recording, policy, query, resolved))
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    if payload.len() > MAX_ENTRY {
+        return Err(LyricsError::LyricsUnavailable);
+    }
     sqlx::query(
         "INSERT INTO text_cache (recording_id, provider, locale, version, payload, expires_at, offset_ms)
          VALUES (?, ?, ?, ?, ?, ?, ?)
