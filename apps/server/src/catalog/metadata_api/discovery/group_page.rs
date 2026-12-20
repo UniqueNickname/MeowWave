@@ -26,18 +26,6 @@ async fn related_ids(
     Ok((keys.len() > 1).then_some((profile, keys)))
 }
 
-fn artist_source(id: &str) -> Option<SourceId> {
-    match DiscoveryEntity::Artist.scoped(id) {
-        Some(ScopedProvider::Bandcamp) => Some(SourceId::Bandcamp),
-        Some(ScopedProvider::Netease) => Some(SourceId::Netease),
-        Some(ScopedProvider::Monochrome) => Some(SourceId::Monochrome),
-        Some(ScopedProvider::Khinsider) => None,
-        None => DiscoveryEntity::Artist
-            .valid(id)
-            .then_some(SourceId::Deezer),
-    }
-}
-
 pub(super) async fn page(
     catalog: &Catalog,
     id: &str,
@@ -61,7 +49,7 @@ pub(super) async fn page(
     let editions = edition_groups(pairs);
     let mut sources: Vec<_> = keys
         .iter()
-        .filter_map(|key| artist_source(key).map(|source| (source, key)))
+        .filter_map(|key| groups::artist_source(key).map(|source| (source, key)))
         .filter_map(|(source, key)| {
             let rule = snapshot.rule(SourceOperation::Metadata, source)?;
             let enabled = snapshot.allows(SourceOperation::Metadata, source);
@@ -91,8 +79,8 @@ pub(super) async fn page(
             Some((source, key, page, failed))
         }
     };
-    let (a, b, c) = tokio::join!(load(0), load(1), load(2));
-    for (source, key, page, failed) in [a, b, c].into_iter().flatten() {
+    let (a, b, c, d) = tokio::join!(load(0), load(1), load(2), load(3));
+    for (source, key, page, failed) in [a, b, c, d].into_iter().flatten() {
         result.partial |= failed;
         let Some(page) = page else {
             continue;

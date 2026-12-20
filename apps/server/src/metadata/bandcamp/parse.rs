@@ -58,19 +58,19 @@ pub(super) fn kind(url: &Url) -> Option<Entity> {
     }
 }
 
-fn text(v: &Value, limit: usize) -> Option<String> {
+pub(super) fn text(v: &Value, limit: usize) -> Option<String> {
     let value = v.as_str()?.trim();
     (!value.is_empty() && value.chars().count() <= limit && !value.chars().any(char::is_control))
         .then(|| value.to_owned())
 }
 
-fn number(v: &Value) -> Option<u64> {
+pub(super) fn number(v: &Value) -> Option<u64> {
     v.as_u64().filter(|id| *id > 0)
 }
-fn flag(v: &Value) -> bool {
+pub(super) fn flag(v: &Value) -> bool {
     v == true || v == 1
 }
-fn data(html: &str, key: &str) -> Option<Value> {
+pub(super) fn data(html: &str, key: &str) -> Option<Value> {
     serde_json::from_str(&entities(attribute(html, key)?)).ok()
 }
 
@@ -329,7 +329,7 @@ fn release_page(html: &str, url: &Url, entity: Entity) -> Option<Page> {
     Some(page)
 }
 
-fn date(value: &str) -> Option<String> {
+pub(super) fn date(value: &str) -> Option<String> {
     let mut words = value.split_whitespace();
     let day = words.next()?.parse().ok()?;
     let month = words.next()?;

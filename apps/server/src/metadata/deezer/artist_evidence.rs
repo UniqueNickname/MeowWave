@@ -1,6 +1,9 @@
 use super::*;
 use crate::catalog::artist_evidence::{Release, Track};
 
+// The limit on Deezer's album detail also limits its nested track list.
+const EVIDENCE_TRACK_LIMIT: u32 = 100;
+
 impl Deezer {
     pub(crate) async fn artist_release_evidence(
         &self,
@@ -10,8 +13,9 @@ impl Deezer {
         if !mapping::valid_id(id) || !mapping::valid_id(&owner.id) {
             return Err(MetadataError::Invalid);
         }
-        self.admit_network(super::super::source::DEEZER).await?;
-        let raw = self.get(&format!("/album/{id}"), None, 0, 1).await?;
+        let raw = self
+            .get(&format!("/album/{id}"), None, 0, EVIDENCE_TRACK_LIMIT)
+            .await?;
         let Some(primary) = album(&raw, None).filter(|album| {
             album.id == id
                 && album
@@ -27,7 +31,7 @@ impl Deezer {
         };
         let count = raw["nb_tracks"].as_u64();
         if items.is_empty()
-            || items.len() > 100
+            || items.len() > EVIDENCE_TRACK_LIMIT as usize
             || count != Some(items.len() as u64)
             || data["next"].is_string()
         {

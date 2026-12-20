@@ -83,3 +83,48 @@ fn contradictory_recording_identifiers_override_matching_strings() {
     c.tracks[0].isrc = Some("USABC2100002".into());
     assert_eq!(compare(&[a.clone(), b], &[a, c]), None);
 }
+
+#[test]
+fn regional_issues_with_feature_credits_can_identify_an_artist_but_are_not_one_edition() {
+    let expanded = |title: &str| {
+        let mut release = album(title, "2022-04-01", 0);
+        let example = release.tracks[0].clone();
+        for i in 4..=12 {
+            release.tracks.push(Track {
+                title: format!("{title} {}", i - 1),
+                position: (1, i),
+                ..example.clone()
+            });
+        }
+        release.standard_id = Some("699618582215".into());
+        release
+    };
+    let (x, y) = (expanded("First album"), expanded("Second album"));
+    let alternate = |mut r: Release| {
+        r.kind = "unknown".into();
+        r.standard_id = Some("699618592108".into());
+        r.tracks[4].title.push_str(" (feat. Guest)");
+        r.tracks[4].credits.push("Guest".into());
+        r.tracks[8].duration_ms += 5_800;
+        r
+    };
+    let (alt_x, alt_y) = (alternate(x.clone()), alternate(y.clone()));
+    assert_eq!(
+        compare(std::slice::from_ref(&x), std::slice::from_ref(&alt_x)),
+        None
+    );
+    assert_eq!(
+        compare(&[x.clone(), y.clone()], &[alt_x.clone(), alt_y.clone()]),
+        Some(Evidence::ParallelEditions)
+    );
+    assert!(!same_edition(&x, &alt_x));
+    let mut different = alt_y.clone();
+    different.tracks[0].title.push_str(" (Live)");
+    assert_eq!(
+        compare(&[x.clone(), y.clone()], &[alt_x.clone(), different]),
+        None
+    );
+    let mut short = alt_y;
+    short.tracks[0].duration_ms -= 20_000;
+    assert_eq!(compare(&[x, y], &[alt_x, short]), None);
+}

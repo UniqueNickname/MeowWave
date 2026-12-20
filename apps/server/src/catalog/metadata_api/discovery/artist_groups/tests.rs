@@ -1,5 +1,9 @@
 use super::*;
-use axum::{extract::Path, routing::get, Json, Router};
+use axum::{
+    extract::{Path, Query},
+    routing::get,
+    Json, Router,
+};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
 use serde_json::{json, Value};
 use std::sync::{
@@ -17,7 +21,7 @@ fn mono_artist(id: u64, name: &str) -> Value {
 
 fn deezer_release(id: u64, title: &str, data: Option<Value>) -> Value {
     json!({"id":id,"title":title,"artist":deezer_artist(10,"Aikko"),"release_date":"2021-02-04",
-        "record_type":"single","nb_tracks":1,"tracks":data.unwrap_or_default()})
+        "record_type":"single","nb_tracks":2,"tracks":data.unwrap_or_default()})
 }
 
 fn mono_release(id: u64, title: &str) -> Value {
@@ -40,7 +44,7 @@ fn fixture_server(counter: Arc<AtomicUsize>) -> Router {
             Json(json!({"data":[deezer_artist(10,"Aikko"),deezer_artist(77,"Jhené Aiko")]}))
         }))
         .route("/search/artists", get(|| async {
-            Json(json!({"artists":[mono_artist(20,"aikko"),mono_artist(88,"aiko")]}))
+            Json(json!({"artists":[mono_artist(20,"aikko"),mono_artist(21,"Aikko"),mono_artist(22,"Aikko"),mono_artist(88,"aiko")]}))
         }))
         .route("/artist/10", get(|| async { Json(deezer_artist(10,"Aikko")) }))
         .route("/artist/10/top", get(|| async { Json(json!({"data":[]})) }))
@@ -51,16 +55,23 @@ fn fixture_server(counter: Arc<AtomicUsize>) -> Router {
             Json(json!({"artistId":"20","name":"aikko",
                 "singles":[mono_release(201,"X"),mono_release(202,"Y"),mono_release(204,"Z")]}))
         }))
+        .route("/artists/21", get(|| async {
+            Json(json!({"artistId":"21","name":"Aikko","singles":[mono_release(211,"X")]}))
+        }))
+        .route("/artists/22", get(|| async {
+            Json(json!({"artistId":"22","name":"Aikko","singles":[mono_release(224,"Z")]}))
+        }))
         .route("/album/{id}", get({
             let counter = Arc::clone(&counter);
-            move |Path(id): Path<u64>| {
+            move |Path(id): Path<u64>, Query(params): Query<BTreeMap<String, String>>| {
                 let counter = Arc::clone(&counter);
                 async move {
                     counter.fetch_add(1, Ordering::SeqCst);
                     let title = track_title(id);
-                    Json(deezer_release(id,title,Some(json!({
-                        "data":[{"id":id*10,"artist":deezer_artist(10,"Aikko"),"title":title,"duration":180}]
-                    }))))
+                    let limit = params.get("limit").and_then(|raw| raw.parse::<usize>().ok()).unwrap_or(1);
+                    let rows: Vec<_> = [title.to_owned(), format!("{title} outro")].iter().take(limit).enumerate()
+                        .map(|(index, name)| json!({"id":id*10+index as u64,"artist":deezer_artist(10,"Aikko"),"title":name,"duration":180})).collect();
+                    Json(deezer_release(id,title,Some(json!({ "data": rows }))))
                 }
             }
         }))
@@ -70,10 +81,14 @@ fn fixture_server(counter: Arc<AtomicUsize>) -> Router {
                 counter.fetch_add(1, Ordering::SeqCst);
                 let title = track_title(id);
                 let mut item = mono_release(id,title);
-                item["tracks"] = json!([{
-                    "trackId":(id*10).to_string(),"title":title,"artists":[mono_artist(20,"aikko")],
-                    "discNumber":1,"trackNumber":1,"duration":180_300
-                }]);
+                let owner = 20 + (id - 200) / 10;
+                item["artists"] = json!([mono_artist(owner, "aikko")]);
+                item["tracks"] = json!([
+                    {"trackId":(id*10).to_string(),"title":title,"artists":[mono_artist(owner,"aikko")],
+                    "discNumber":1,"trackNumber":1,"duration":180_300},
+                    {"trackId":(id*10+1).to_string(),"title":format!("{title} outro"),"artists":[mono_artist(owner,"aikko")],
+                    "discNumber":1,"trackNumber":2,"duration":180_300}
+                ]);
                 Json(item)
             }
         }))
@@ -125,9 +140,13 @@ async fn first_search_confirms_pair_once_and_the_two_routes_share_a_discography(
         .expect("proof confirmed")
         .clone();
     assert_eq!(first.canonical_artists.get("mc-b-20"), Some(&canonical));
-    assert_eq!(first.artists.len(), 3);
+    assert!(first.artists.iter().any(|item| item.id == "mc-b-21"));
+    assert!(first.artists.iter().any(|item| item.id == "mc-b-22"));
+    assert!(!first.canonical_artists.contains_key("mc-b-21"));
+    assert!(!first.canonical_artists.contains_key("mc-b-22"));
+    assert_eq!(first.artists.len(), 5);
     let after = proofs.load(Ordering::SeqCst);
-    assert_eq!(after, 4);
+    assert_eq!(after, 5, "shared evidence is fetched only once per request");
     let reopened = crate::open_database(&path).await.unwrap();
     catalog.database = reopened.clone();
     catalog.monochrome = Some(crate::metadata::monochrome::Monochrome::for_local_test(
@@ -197,7 +216,7 @@ async fn first_search_confirms_pair_once_and_the_two_routes_share_a_discography(
 }
 
 #[test]
-fn ken_case_variants_are_candidates_but_conflicting_provider_ids_refuse_inference() {
+fn ken_case_variants_are_candidates_and_over_budget_names_are_not_truncated() {
     let artist = |id: &str, name: &str| DiscoveryArtist {
         id: id.into(),
         name: name.into(),
@@ -209,11 +228,11 @@ fn ken_case_variants_are_candidates_but_conflicting_provider_ids_refuse_inferenc
         artist("mc-b-22", "KEN ASHCORP"),
         artist("mc-b-23", "Ken Ash"),
     ];
-    assert_eq!(pairs(&valid).len(), 1);
-    let conflicting = [
-        valid[0].clone(),
-        valid[1].clone(),
-        artist("44", "Ken Ashcorp"),
-    ];
-    assert!(pairs(&conflicting).is_empty());
+    let enabled = [SourceId::Deezer, SourceId::Monochrome];
+    assert_eq!(cohorts(&valid, &enabled)[0].profiles.len(), 2);
+    let mut crowded = vec![valid[0].clone(), valid[1].clone()];
+    for id in 31..38 {
+        crowded.push(artist(&format!("mc-b-{id}"), "Ken Ashcorp"));
+    }
+    assert!(cohorts(&crowded, &enabled).is_empty());
 }

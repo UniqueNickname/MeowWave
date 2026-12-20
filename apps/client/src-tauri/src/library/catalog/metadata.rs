@@ -261,11 +261,14 @@ async fn discover(
             .ok_or(AuthError::ServerUnreachable)?;
         return serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable);
     }
+    let mut call = state.http.get(url.clone()).bearer_auth(access.as_str());
+    if matches!(kind, "all" | "artist") {
+        // Provider search and bounded artist-identity verification can run
+        // in sequence. Keep the transport cancelable by the collection ticket.
+        call = call.timeout(std::time::Duration::from_secs(34));
+    }
     let result: Value = ticket
-        .http(send_json_bounded(
-            state.http.get(url.clone()).bearer_auth(access.as_str()),
-            2 * 1024 * 1024,
-        ))
+        .http(send_json_bounded(call, 2 * 1024 * 1024))
         .await?;
     if debug {
         eprintln!("meowwave: metadata scope={kind} stage=http_response");

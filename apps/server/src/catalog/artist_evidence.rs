@@ -23,6 +23,7 @@ pub(crate) struct Release {
 pub(crate) enum Evidence {
     MultipleReleases,
     StandardIdentifiers,
+    ParallelEditions,
 }
 
 fn key(text: &str) -> String {
@@ -142,8 +143,112 @@ fn signature(a: &Release, b: &Release) -> Option<bool> {
     Some(both_standard_ids.is_some() && codes.len() >= 2)
 }
 
+// Distributor display formats may append a guest credit to the track title.
+// Strip only the recognized terminal credit, never a version suffix.
+fn recording_label(title: &str) -> String {
+    let title = key(title);
+    for marker in [" (feat. ", " (ft. ", " [feat. ", " [ft. "] {
+        if let Some((name, tail)) = title.rsplit_once(marker) {
+            let closing = if marker.contains('(') { ')' } else { ']' };
+            if let Some(credits) = tail.strip_suffix(closing) {
+                if !name.is_empty()
+                    && !credits.is_empty()
+                    && !credits.contains(['(', ')', '[', ']'])
+                {
+                    return name.to_owned();
+                }
+            }
+        }
+    }
+    title
+}
+
+fn close_dates(a: &str, b: &str) -> bool {
+    let parse =
+        |raw| time::Date::parse(raw, &time::format_description::well_known::Iso8601::DATE).ok();
+    date_matches(a, b)
+        || parse(a)
+            .zip(parse(b))
+            .is_some_and(|(a, b)| (a - b).whole_days().abs() <= 1)
+}
+
+fn comparable_editions(a: &Release, b: &Release) -> Option<bool> {
+    if title(a).is_empty()
+        || title(a) != title(b)
+        || (a.kind != b.kind && a.kind != "unknown" && b.kind != "unknown")
+        || !a
+            .date
+            .as_deref()
+            .zip(b.date.as_deref())
+            .is_some_and(|(a, b)| close_dates(a, b))
+        || a.tracks.len() != b.tracks.len()
+        || !(5..=100).contains(&a.tracks.len())
+    {
+        return None;
+    }
+    let mut near = 0;
+    let mut previous = (0, 0);
+    let mut titles = HashSet::new();
+    for (x, y) in a.tracks.iter().zip(&b.tracks) {
+        let label = recording_label(&x.title);
+        let first_credit = x
+            .credits
+            .first()
+            .zip(y.credits.first())
+            .is_some_and(|(a, b)| !key(a).is_empty() && key(a) == key(b));
+        let guest_credits = |track: &Track| {
+            track
+                .credits
+                .iter()
+                .skip(1)
+                .map(|name| key(name))
+                .collect::<HashSet<_>>()
+        };
+        let gx = guest_credits(x);
+        let gy = guest_credits(y);
+        let isrc_conflict = x
+            .isrc
+            .as_deref()
+            .filter(|code| valid_isrc(code))
+            .zip(y.isrc.as_deref().filter(|code| valid_isrc(code)))
+            .is_some_and(|(x, y)| x != y);
+        let delta = x.duration_ms.abs_diff(y.duration_ms);
+        if x.position <= previous
+            || x.position != y.position
+            || x.position.0 == 0
+            || x.position.1 == 0
+            || x.duration_ms == 0
+            || y.duration_ms == 0
+            || delta > 7_000
+            || label.is_empty()
+            || label != recording_label(&y.title)
+            || !first_credit
+            || (!gx.is_empty() && !gy.is_empty() && gx != gy)
+            || isrc_conflict
+        {
+            return None;
+        }
+        near += usize::from(delta <= 2_500);
+        previous = x.position;
+        titles.insert(label);
+    }
+    if titles.len() < 5 || near * 10 < a.tracks.len() * 9 {
+        return None;
+    }
+    let gtin_matches = a
+        .standard_id
+        .as_deref()
+        .and_then(gtin)
+        .zip(b.standard_id.as_deref().and_then(gtin))
+        .is_some_and(|(a, b)| a == b);
+    // Regional issues may identify the same primary artist. Do not use that
+    // evidence to fold the actual releases when edition IDs differ, or when
+    // even one recording duration falls outside the normal tolerance.
+    Some(near == a.tracks.len() && gtin_matches)
+}
+
 pub(crate) fn same_edition(a: &Release, b: &Release) -> bool {
-    signature(a, b).is_some()
+    signature(a, b).is_some() || comparable_editions(a, b) == Some(true)
 }
 
 /// Caller selects only releases with a verified primary artist. This function
@@ -151,6 +256,7 @@ pub(crate) fn same_edition(a: &Release, b: &Release) -> bool {
 pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
     let mut independent = Vec::<HashSet<String>>::new();
     let mut strong = false;
+    let mut parallel_editions = false;
     for left in a {
         let label = title(left);
         // Multiple issues of the same title are not distinct evidence. A
@@ -163,22 +269,32 @@ pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
         let Some(right) = b.iter().find(|release| title(release) == label) else {
             continue;
         };
-        if let Some(exact_codes) = signature(left, right) {
-            let recordings: HashSet<_> =
-                left.tracks.iter().map(|track| key(&track.title)).collect();
+        let exact = signature(left, right);
+        let parallel = exact.is_none() && comparable_editions(left, right).is_some();
+        if exact.is_some() || parallel {
+            let recordings: HashSet<_> = left
+                .tracks
+                .iter()
+                .map(|track| recording_label(&track.title))
+                .collect();
             if independent
                 .iter()
                 .all(|votes| votes.is_disjoint(&recordings))
             {
                 independent.push(recordings);
+                parallel_editions |= parallel;
             }
-            strong |= exact_codes;
+            strong |= exact == Some(true);
         }
     }
     if strong {
         Some(Evidence::StandardIdentifiers)
     } else if independent.len() >= 2 {
-        Some(Evidence::MultipleReleases)
+        Some(if parallel_editions {
+            Evidence::ParallelEditions
+        } else {
+            Evidence::MultipleReleases
+        })
     } else {
         None
     }
