@@ -38,7 +38,7 @@ function duration(ms: number) {
       <UiButton v-if="working" variant="ghost" :disabled="stopping" @click="cancel">
         {{ t('localAudioScan.stop') }}
       </UiButton>
-      <UiButton v-if="snapshot?.end && snapshot.total && !matching" variant="primary" @click="run">
+      <UiButton v-if="snapshot?.end && snapshot.total > completed && !matching" variant="primary" @click="run">
         {{ t(matches.size ? 'localAudioMatch.retry' : 'localAudioMatch.start') }}
       </UiButton>
       <UiButton v-if="matching" variant="ghost" @click="stopMatching">
@@ -51,7 +51,7 @@ function duration(ms: number) {
     <p v-if="matchError" role="alert" :class="$style.note">
       {{ t('localAudioMatch.error') }}
     </p>
-    <p v-if="picking || snapshot" role="status" :class="$style.note">
+    <p v-if="picking || (snapshot && (!matches.size || snapshot.end !== 'completed') && !matching)" role="status" :class="$style.note">
       {{ picking ? t('localAudioScan.picking') : snapshot && t(`localAudioScan.status.${snapshot.end ?? 'active'}`, { count: snapshot.total }) }}
     </p>
     <p v-if="issue" role="alert" :class="$style.note">
