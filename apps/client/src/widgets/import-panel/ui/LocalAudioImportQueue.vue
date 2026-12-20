@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { localAudioScan } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
 
-const props = defineProps<{ start?: { id: string; revision: number } }>()
+const props = defineProps<{ start?: { id: string; revision: number; offer_to_storage: boolean } }>()
 const emit = defineEmits<{ busy: [boolean] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const job = ref<AudioImportJob>()
@@ -41,7 +41,7 @@ async function refresh() {
     if (token === statusToken) schedule()
   }
 }
-async function act(change: AudioImportAction | { id: string; revision: number }) {
+async function act(change: AudioImportAction | { id: string; revision: number; offer_to_storage: boolean }) {
   if (busy.value) return
   statusToken++
   busy.value = true
@@ -79,6 +79,9 @@ void refresh()
         {{ t(`localAudioImport.state.${job.stage ?? job.state}`) }}
         · {{ t('localAudioImport.progress', { count: job.imported, total: job.total }) }}
         · {{ displayBytes(job.imported_bytes) }} / {{ displayBytes(job.total_bytes) }}
+      </p>
+      <p v-if="job.offer_to_storage && job.imported">
+        {{ t('localAudioImport.storageQueued') }}
       </p>
       <progress :value="job.imported" :max="job.total" :aria-label="t('localAudioImport.heading')" />
       <p v-if="job.failed">

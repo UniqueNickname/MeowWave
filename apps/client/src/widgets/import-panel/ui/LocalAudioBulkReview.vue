@@ -5,19 +5,20 @@ import type { AudioMatch } from '../model/localAudioMatching'
 import type { AudioReviewFilter } from '../model/localAudioReview'
 import { computed, ref, toRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiField, UiModal, UiSelect } from '../../../shared/ui'
+import { UiButton, UiField, UiModal, UiSelect, UiSwitch } from '../../../shared/ui'
 import { audioReviewStates, canonicalAudioChoice, reviewState, validOrigin } from '../model/localAudioReview'
 import { useLocalAudioReview } from '../model/useLocalAudioReview'
 import LocalAudioReviewRow from './LocalAudioReviewRow.vue'
 
 const props = defineProps<{ id: string; matches: ReadonlyMap<number, AudioMatch>; canPropose?: boolean; importBusy?: boolean }>()
-defineEmits<{ back: []; draft: [value: LocalAudioDraft]; import: [revision: number] }>()
+defineEmits<{ back: []; draft: [value: LocalAudioDraft]; import: [revision: number, offerToStorage: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const base = useId()
 const ready = ref(true)
 const { draft, flags, groups, choices, rows, visible, filter, page, pages, loading, saving, issue, edit, load, readPage } =
   useLocalAudioReview(toRef(() => props.id), props.matches, ready)
 const label = ref('')
+const offerToStorage = ref(false)
 watch(() => draft.value?.origin, origin => { label.value = origin ?? '' }, { immediate: true })
 const options = computed(() => (['all', ...audioReviewStates] as AudioReviewFilter[]).map(value => ({
   value, label: t('localAudioReview.filterOption', { label: t(`localAudioReview.state.${value}`), count: groups.value?.[value].length ?? 0 }),
@@ -83,7 +84,11 @@ async function applyPreview() {
       <div v-if="confirmed" :class="$style.box">
         <strong role="status">{{ t('localAudioReview.confirmed', { count: confirmed.length }) }}</strong>
         <p>{{ t('localAudioReview.preparedHint') }}</p>
-        <UiButton type="button" variant="primary" :disabled="saving || importBusy" @click="$emit('import', draft.revision)">
+        <div :class="$style.actions">
+          <UiSwitch :id="`${base}-storage`" v-model="offerToStorage" :label="t('localAudioImport.offerStorage')" :disabled="saving || importBusy" />
+          <label :for="`${base}-storage`">{{ t('localAudioImport.offerStorage') }}</label>
+        </div>
+        <UiButton type="button" variant="primary" :disabled="saving || importBusy" @click="$emit('import', draft.revision, offerToStorage)">
           {{ t('localAudioImport.start') }}
         </UiButton>
         <UiButton type="button" variant="soft" :disabled="saving || importBusy" @click="edit({ kind: 'reopen' })">

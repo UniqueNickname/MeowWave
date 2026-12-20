@@ -36,13 +36,19 @@ fn confirmed_job_is_idempotent_and_keeps_provenance_after_restart() {
         .execute(&mut db)
         .await
         .unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../../../migrations/0076_bulk_import_storage_offers.sql"
+        ))
+        .execute(&mut db)
+        .await
+        .unwrap();
         let device = Uuid::new_v4();
         let scan = Uuid::new_v4();
-        let id = enqueue(&mut db, device, scan, 42, vec![seed("Monochrome")])
+        let id = enqueue(&mut db, device, scan, 42, true, vec![seed("Monochrome")])
             .await
             .unwrap();
         assert_eq!(
-            enqueue(&mut db, device, scan, 42, vec![seed("Other")])
+            enqueue(&mut db, device, scan, 42, false, vec![seed("Other")])
                 .await
                 .unwrap(),
             id
@@ -61,6 +67,7 @@ fn confirmed_job_is_idempotent_and_keeps_provenance_after_restart() {
         let again = claim(&mut db, device).await.unwrap().unwrap();
         assert_eq!(again.file_key, first.file_key);
         assert_eq!(again.attempts, 2);
+        assert!(again.offer_to_storage);
         assert_eq!(again.declared_origin.as_deref(), Some("Monochrome"));
         assert!(finish(&mut db, &first, Ok(Some("stale"))).await.is_err());
         assert!(advance(&mut db, &again, "copying").await.unwrap());
@@ -93,6 +100,12 @@ fn pause_cancel_and_retry_are_revision_checked_and_keep_finished_files() {
         .execute(&mut db)
         .await
         .unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../../../migrations/0076_bulk_import_storage_offers.sql"
+        ))
+        .execute(&mut db)
+        .await
+        .unwrap();
         let device = Uuid::new_v4();
         let mut second = seed("Nyaa.si");
         second.ordinal = 1;
@@ -101,6 +114,7 @@ fn pause_cancel_and_retry_are_revision_checked_and_keep_finished_files() {
             device,
             Uuid::new_v4(),
             7,
+            false,
             vec![seed("Monochrome"), second],
         )
         .await

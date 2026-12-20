@@ -132,6 +132,9 @@ async fn run(
         }
         if let Some((existing, _)) = profile.verified_managed(recording).await? {
             return if existing.sha256 == work.sha256 && existing.size_bytes == work.size_bytes {
+                if work.offer_to_storage {
+                    profile.offer_existing_import(&existing).await?;
+                }
                 Ok(Some(existing.asset_id))
             } else {
                 Err(AudioError::DownloadIdentityMismatch)
@@ -214,6 +217,7 @@ async fn run(
             job_id: work.job_id.clone(),
             file_key: work.file_key.clone(),
             attempt: work.attempts,
+            offer_to_storage: work.offer_to_storage,
             declared_origin: work.declared_origin.clone(),
             size: work.size_bytes,
             digest: work.sha256.clone(),

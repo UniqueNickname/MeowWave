@@ -6,7 +6,57 @@ use crate::library::availability::{
 };
 use sqlx::Connection;
 
+const ERROR: AudioError = AudioError::AudioLinkStorageUnavailable;
+
+/// Only the caller's identical-digest row is eligible for enrichment.
+pub(super) fn preserve_provenance(
+    previous: Option<&str>,
+    incoming: &AudioProvenance,
+) -> Result<String, serde_json::Error> {
+    use meowwave_native_music::audio_provenance::Delivery;
+    let Some(raw) = previous else {
+        return serde_json::to_string(incoming);
+    };
+    if !incoming.local_file || incoming.origin.is_some() {
+        return Ok(raw.to_owned());
+    }
+    let Ok(old) = serde_json::from_str::<AudioProvenance>(raw) else {
+        return Ok(raw.to_owned());
+    };
+    if old.downloaded_via != Delivery::Storage || old.origin.is_some() {
+        return Ok(raw.to_owned());
+    }
+    let declared = old
+        .declared_import_origin
+        .clone()
+        .or_else(|| incoming.declared_import_origin.clone());
+    serde_json::to_string(&old.with_local_file(true, declared.as_deref()))
+}
+
 impl LocalAudioProfile<'_> {
+    pub(crate) async fn offer_existing_import(
+        &mut self,
+        asset: &ManagedAudio,
+    ) -> Result<(), AudioError> {
+        let mut tx = self
+            .database
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(|_| ERROR)?;
+        let recording = Uuid::parse_str(&asset.recording_id).map_err(|_| ERROR)?;
+        crate::library::storage_audio_sync::offer_bulk_import(
+            &mut tx,
+            self.device,
+            recording,
+            &asset.sha256,
+        )
+        .await
+        .map_err(|_| ERROR)?;
+        tx.commit().await.map_err(|_| ERROR)?;
+        self.wake.notice(crate::profile_work::wake::Lane::Reports);
+        Ok(())
+    }
+
     pub(super) async fn write_managed(
         &mut self,
         asset: &ManagedAudio,
@@ -67,6 +117,16 @@ impl LocalAudioProfile<'_> {
             if updated.rows_affected() != 1 {
                 return Err(AudioError::DownloadCanceled);
             }
+            if origin.offer_to_storage {
+                crate::library::storage_audio_sync::offer_bulk_import(
+                    &mut transaction,
+                    self.device,
+                    Uuid::parse_str(&asset.recording_id).map_err(|_| ERROR)?,
+                    &asset.sha256,
+                )
+                .await
+                .map_err(|_| ERROR)?;
+            }
         }
         enqueue_report(
             &mut transaction,
@@ -105,5 +165,37 @@ impl LocalAudioProfile<'_> {
             .commit()
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use meowwave_native_music::{
+        audio_provenance::{AudioOrigin, Delivery, Method},
+        MusicProvider,
+    };
+
+    #[test]
+    fn identical_storage_bytes_fill_old_local_metadata_without_replacing_provenance() {
+        let legacy = serde_json::to_string(&AudioProvenance::new(Delivery::Storage, None)).unwrap();
+        let incoming =
+            AudioProvenance::new(Delivery::Storage, None).with_local_file(true, Some("Nyaa.si"));
+        let json = preserve_provenance(Some(&legacy), &incoming).unwrap();
+        let result: AudioProvenance = serde_json::from_str(&json).unwrap();
+        assert!(result.local_file);
+        assert_eq!(result.declared_import_origin.as_deref(), Some("Nyaa.si"));
+        let other =
+            AudioProvenance::new(Delivery::Storage, None).with_local_file(true, Some("Other"));
+        assert_eq!(preserve_provenance(Some(&json), &other).unwrap(), json);
+        let verified = AudioOrigin::descriptor(
+            MusicProvider::Youtube,
+            "ABCDEFGHIJK",
+            Method::ProviderDownload,
+            None,
+        );
+        let json =
+            serde_json::to_string(&AudioProvenance::new(Delivery::Storage, verified)).unwrap();
+        assert_eq!(preserve_provenance(Some(&json), &incoming).unwrap(), json);
     }
 }

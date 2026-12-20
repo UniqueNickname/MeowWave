@@ -1,5 +1,7 @@
 {
   "localAudioImport": {
+    "offerStorage": "Отправить импортированные копии в Storage",
+    "storageQueued": "Отправка в Storage запрошена.",
     "heading": "Фоновый импорт аудио",
     "start": "Начать импорт",
     "pause": "Пауза",

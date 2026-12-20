@@ -29,7 +29,7 @@ for (const profile of [
       const result = (draft = read()) => ({ kind: 'review', rows: flags, draft })
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: Record<string, unknown>) {
-          const request = args?.request as { operation?: string; indices?: number[]; edit?: AudioReviewEdit; revision?: number; action?: 'pause' | 'resume' | 'cancel' | 'retry' } | undefined
+          const request = args?.request as { operation?: string; indices?: number[]; edit?: AudioReviewEdit; revision?: number; offer_to_storage?: boolean; action?: 'pause' | 'resume' | 'cancel' | 'retry' } | undefined
           calls.push({ name, operation: request?.operation })
           if (name === 'native_runtime') return { platform: 'windows', version: '0.1' }
           if (name === 'auth_connect' || name === 'auth_profile') return { status: 'active', username: 'Listener', id: 'fixture', role, version: 1 }
@@ -43,7 +43,7 @@ for (const profile of [
                 const draft = read()
                 if (!draft.confirmed?.length || draft.revision !== request.revision)
                   throw new Error('Confirmation required')
-                job ??= { id: 'fixture-queue', revision: 1, state: 'active', total: draft.confirmed.length,
+                job ??= { id: 'fixture-queue', revision: 1, offer_to_storage: request.offer_to_storage === true, state: 'active', total: draft.confirmed.length,
                   total_bytes: draft.confirmed.length * 42, imported: 0, imported_bytes: 0, failed: 0, canceled: 0,
                   stage: 'copying', last_error: null }
               }
@@ -193,6 +193,9 @@ for (const profile of [
     if (profile.locale === 'en') await expect(page.getByText('Preview a new catalog entry')).toHaveCount(0)
     await page.getByRole('button', { name: tx('Review and confirm', 'Проверить и подтвердить') }).click()
     await dialog.getByRole('button', { name: tx('Confirm', 'Подтвердить'), exact: true }).click()
+    const storage = page.getByRole('switch', { name: tx('Also send imported copies to Storage', 'Отправить импортированные копии в Storage') })
+    await expect(storage).toHaveAttribute('aria-checked', 'false')
+    if (profile.locale === 'ru') await storage.click()
     await page.getByRole('button', { name: tx('Start import', 'Начать импорт'), exact: true }).click()
     const queue = page.getByRole('region', { name: tx('Background audio import', 'Фоновый импорт аудио') })
     await expect(queue.getByRole('status')).toContainText(tx('Copying and checking file', 'Копирование и проверка файла'))
@@ -204,6 +207,7 @@ for (const profile of [
     await queue.getByRole('button', { name: tx('Resume', 'Продолжить'), exact: true }).click()
     await expect(queue.getByRole('status')).toContainText(tx('Finished', 'Завершено'))
     await expect(queue.getByRole('progressbar')).toHaveAttribute('value', '3')
+    await expect(queue.getByText(tx('Storage transfer requested.', 'Отправка в Storage запрошена.'))).toHaveCount(profile.locale === 'ru' ? 1 : 0)
     await queue.screenshot({ path: info.outputPath('audio-bulk-job.png') })
   })
 }

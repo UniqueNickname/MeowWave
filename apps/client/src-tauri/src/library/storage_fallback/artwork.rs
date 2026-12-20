@@ -33,6 +33,7 @@ fn payload(bytes: Vec<u8>) -> Option<Payload> {
         body: bytes.into(),
         duration_ms: 0,
         origin_header: None,
+        declared_origin_header: None,
         local_file: false,
     })
 }

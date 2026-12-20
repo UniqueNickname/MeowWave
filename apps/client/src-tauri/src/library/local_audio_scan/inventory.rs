@@ -357,7 +357,11 @@ impl Service {
                     _ => Ok(spool.review()),
                 }
             }
-            Request::StartImport { id, revision } => {
+            Request::StartImport {
+                id,
+                revision,
+                offer_to_storage,
+            } => {
                 let _profile = hold_profile_scope(auth, &scope)
                     .await
                     .map_err(|_| Error::Missing)?;
@@ -370,7 +374,15 @@ impl Service {
                 let mut db = crate::library::profile_db::open_database(&scope.path)
                     .await
                     .map_err(|_| Error::Unavailable)?;
-                let id = super::queue::enqueue(&mut db, scope.device, id, revision, seeds).await?;
+                let id = super::queue::enqueue(
+                    &mut db,
+                    scope.device,
+                    id,
+                    revision,
+                    offer_to_storage,
+                    seeds,
+                )
+                .await?;
                 auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
                 Ok(Response::ImportStatus {
                     job: super::queue::status(&mut db, scope.device, Some(&id)).await?,

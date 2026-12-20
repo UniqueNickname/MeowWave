@@ -32,6 +32,7 @@ pub(crate) struct LocalImportOrigin {
     pub(crate) job_id: String,
     pub(crate) file_key: String,
     pub(crate) attempt: i64,
+    pub(crate) offer_to_storage: bool,
     pub(crate) declared_origin: Option<String>,
     pub(crate) size: i64,
     pub(crate) digest: Vec<u8>,
@@ -382,14 +383,13 @@ impl LocalAudioProfile<'_> {
             }
         }
         let same_file = previous.as_ref().filter(|old| old.sha256 == sha256);
-        let provenance = if let Some(old) = same_file.filter(|old| old.provenance.is_some()) {
-            old.provenance.clone()
-        } else {
-            Some(
-                serde_json::to_string(&acquisition.provenance)
-                    .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
+        let provenance = Some(
+            write::preserve_provenance(
+                same_file.and_then(|old| old.provenance.as_deref()),
+                &acquisition.provenance,
             )
-        };
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
+        );
         let audio_quality = measured_audio
             .or(acquisition.provenance.measured_audio)
             .map(|audio| serde_json::to_string(&audio))
@@ -416,6 +416,17 @@ impl LocalAudioProfile<'_> {
                         .local_import
                         .as_ref()
                         .and_then(|origin| origin.declared_origin.clone())
+                })
+                .or_else(|| {
+                    if !acquisition.provenance.local_file {
+                        return None;
+                    }
+                    acquisition
+                        .provenance
+                        .declared_import_origin
+                        .as_deref()
+                        .and_then(meowwave_native_music::audio_provenance::validate_declared_origin)
+                        .map(str::to_owned)
                 }),
         };
         if let Some(import) = &acquisition.local_import {
@@ -462,6 +473,13 @@ impl LocalAudioProfile<'_> {
             eprintln!("meowwave: could not save optional album artwork");
         }
         self.managed_committed();
+        if acquisition
+            .local_import
+            .as_ref()
+            .is_some_and(|origin| origin.offer_to_storage)
+        {
+            self.wake.notice(crate::profile_work::wake::Lane::Reports);
+        }
         Ok(asset)
     }
 }

@@ -18,7 +18,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { id, snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize } = useLocalAudioScan()
 const { matching, matches, completed, error: matchError, run, stop: stopMatching } = useLocalAudioMatching(id, snapshot)
 const reviewOpen = ref(false)
-const importStart = ref<{ id: string; revision: number }>()
+const importStart = ref<{ id: string; revision: number; offer_to_storage: boolean }>()
 const importBusy = ref(false)
 watch(id, () => { reviewOpen.value = false })
 function duration(ms: number) {
@@ -38,7 +38,7 @@ function duration(ms: number) {
     <LocalAudioImportQueue :start="importStart" @busy="importBusy = $event" />
     <LocalAudioBulkReview
       v-if="reviewOpen && id" :id="id" :matches="matches" :can-propose="canPropose"
-      :import-busy="importBusy" @import="importStart = { id: id!, revision: $event }"
+      :import-busy="importBusy" @import="(revision, offerToStorage) => { importStart = { id: id!, revision, offer_to_storage: offerToStorage } }"
       @back="reviewOpen = false" @draft="$emit('draft', $event)"
     />
     <template v-else>

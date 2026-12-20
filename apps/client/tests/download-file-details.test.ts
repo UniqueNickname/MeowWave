@@ -61,6 +61,20 @@ it('shows provenance for this file, then updates on replacement and rejects a si
     expect(root.textContent).toContain('Local import')
     expect(root.textContent).not.toContain('Local file')
     expect(root.querySelector('input')).toBeNull()
+    item.value = { ...item.value, file_details: {
+      delivery: 'storage', local_file: true, declared_import_origin: 'Monochrome', origin: null, audio: null,
+    } }
+    await nextTick()
+    expect(root.textContent).toContain('Shared Storage')
+    expect(root.textContent).toContain('Monochrome')
+    expect(root.textContent).toContain('Entered manually')
+    expect(root.querySelector('input')).toBeNull()
+    item.value = { ...item.value, file_details: {
+      delivery: 'storage', local_file: true, origin: null, audio: null,
+    } }
+    await nextTick()
+    expect(root.textContent).toContain('Local file')
+    expect(root.textContent).not.toContain('Monochrome')
     item.value = { ...item.value, file_details: { delivery: null, origin: null, legacy_provider: 'soundcloud', audio: null } }
     await nextTick()
     expect(root.textContent).toContain('SoundCloud')

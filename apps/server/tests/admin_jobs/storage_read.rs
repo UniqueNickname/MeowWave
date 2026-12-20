@@ -230,3 +230,103 @@ pub(super) async fn assert_fallback_origin(router: &Router, owner: &str, recordi
     assert_eq!(grant["origin"]["confidence"], "client_reported");
     assert_eq!(grant["measured_audio"]["sample_rate"], 44100);
 }
+
+pub(super) async fn claim_import_label(
+    router: &Router,
+    route: &str,
+    credential: &str,
+    input: &Value,
+    label: &str,
+) -> (StatusCode, Value) {
+    use meowwave_native_music::audio_provenance::{
+        declared_origin_header, DECLARED_IMPORT_ORIGIN_HEADER, LOCAL_FILE_HEADER,
+    };
+    let encoded = declared_origin_header(label).unwrap();
+    call_with_headers(
+        router,
+        Method::POST,
+        route,
+        Some(credential),
+        None,
+        Some(input),
+        &[
+            (LOCAL_FILE_HEADER, "1"),
+            (DECLARED_IMPORT_ORIGIN_HEADER, &encoded),
+        ],
+    )
+    .await
+}
+
+pub(super) async fn assert_import_label_scoped(
+    router: &Router,
+    db: &sqlx::SqlitePool,
+    owner: &str,
+    second_device: &str,
+    recording: &str,
+    label: &str,
+) {
+    let requested = json!({"recording_id": recording});
+    let issue = "/v1/storage/read-ticket";
+    for same_account in [owner, second_device] {
+        let (status, response) = call_key(
+            router,
+            Method::POST,
+            issue,
+            Some(same_account),
+            None,
+            Some(&requested),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(response["grant"]["object_key"], "a".repeat(64));
+        assert_eq!(response["grant"]["declared_import_origin"], label);
+        assert_eq!(response["grant"]["local_file"], true);
+        assert!(response["grant"]["origin"].is_null());
+    }
+    create_user(router, owner, "Другойчитатель").await;
+    let different = login(router, "Другойчитатель", "a replacement synthetic password").await;
+    let (status, response) = call_key(
+        router,
+        Method::POST,
+        issue,
+        different["access_token"].as_str(),
+        None,
+        Some(&requested),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["grant"]["object_key"], "a".repeat(64));
+    assert!(response["grant"]["declared_import_origin"].is_null());
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM storage_audio_import_labels")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+pub(super) async fn assert_claim_disabled(
+    router: &Router,
+    database: &sqlx::SqlitePool,
+    claim: &str,
+    credential: &str,
+    input: &Value,
+) {
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled=0")
+        .execute(database)
+        .await
+        .unwrap();
+    let (status, _) = call_key(
+        router,
+        Method::POST,
+        claim,
+        Some(credential),
+        None,
+        Some(input),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled=1")
+        .execute(database)
+        .await
+        .unwrap();
+}

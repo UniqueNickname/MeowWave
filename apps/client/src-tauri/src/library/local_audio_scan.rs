@@ -50,6 +50,8 @@ pub(crate) enum Request {
     StartImport {
         id: Uuid,
         revision: u32,
+        #[serde(default)]
+        offer_to_storage: bool,
     },
     ImportStatus {
         id: Option<Uuid>,
@@ -148,8 +150,12 @@ pub(crate) async fn local_audio_scan(
                 let _ = (id, offset);
             }
             Request::Resume => {}
-            Request::StartImport { id, revision } => {
-                let _ = (id, revision);
+            Request::StartImport {
+                id,
+                revision,
+                offer_to_storage,
+            } => {
+                let _ = (id, revision, offer_to_storage);
             }
             Request::ImportStatus { id } => {
                 let _ = id;

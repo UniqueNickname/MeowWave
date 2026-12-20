@@ -58,6 +58,7 @@ export type AudioImportAction = 'pause' | 'resume' | 'cancel' | 'retry'
 export interface AudioImportJob {
   id: string
   revision: number
+  offer_to_storage: boolean
   state: 'queued' | 'active' | 'paused' | 'canceled' | 'finished'
   total: number
   total_bytes: number
@@ -76,7 +77,7 @@ type Request = { operation: 'pick'; selection: 'files' | 'folders' }
   | { operation: 'resume' }
   | { operation: 'review'; id: string }
   | { operation: 'review_rows'; id: string; indices: number[] }
-  | { operation: 'start_import'; id: string; revision: number }
+  | { operation: 'start_import'; id: string; revision: number; offer_to_storage?: boolean }
   | { operation: 'import_status'; id?: string }
   | { operation: 'control_import'; id: string; revision: number; action: AudioImportAction }
   | { operation: 'review_edit'; id: string; revision: number; edit: AudioReviewEdit }

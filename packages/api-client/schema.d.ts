@@ -4820,6 +4820,10 @@ export interface components {
             duration_ms?: number | null;
             origin?: components["schemas"]["AudioOrigin"] | null;
             measured_audio?: components["schemas"]["MeasuredAudio"] | null;
+            /** @description Исходная копия была локальным импортом. */
+            local_file?: boolean;
+            /** @description Ручная метка конкретного файла, только при выдаче разрешения тому же пользователю. */
+            declared_import_origin?: string | null;
             expires_at_ms: number;
         };
         StorageReadResult: {
@@ -10002,6 +10006,8 @@ export interface operations {
                 "X-MeowWave-Audio-Origin"?: string;
                 /** @description Клиент явно сообщил о локально выбранном аудиофайле. Учитывается только с действующей audio fallback lease и совпадающими digest и размером; не подтверждает источник и не даёт разрешение на скачивание. */
                 "x-meowwave-audio-local-file"?: "1";
+                /** @description Ручное название источника локального файла: одно значение UTF-8, закодированное base64url без заполнения, до 80 символов после декодирования. Принимается только для локального аудио без имени провайдера и с действующим разрешением; связывается с точными байтами и пользователем из ticket. Не является идентификатором провайдера, URL или разрешением на получение аудио. */
+                "x-meowwave-audio-import-label"?: string;
             };
             path?: never;
             cookie?: never;

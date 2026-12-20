@@ -2,6 +2,15 @@ use super::*;
 
 #[tokio::test]
 async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_device() {
+    fallback_roundtrip(None).await;
+}
+
+#[tokio::test]
+async fn imported_label_survives_storage_and_is_scoped_to_the_uploading_account() {
+    fallback_roundtrip(Some("Monochrome")).await;
+}
+
+async fn fallback_roundtrip(import_label: Option<&str>) {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let owner = owner_token(&router).await;
@@ -249,26 +258,15 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    sqlx::query("UPDATE storage_policy SET auto_fill_enabled=0")
-        .execute(&database)
-        .await
-        .unwrap();
-    let (status, _) = call_key(
-        &router,
-        Method::POST,
-        claim,
-        Some(credential),
-        None,
-        Some(&input),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    sqlx::query("UPDATE storage_policy SET auto_fill_enabled=1")
-        .execute(&database)
-        .await
-        .unwrap();
-    let (status, leased) =
-        super::storage_read::claim_with_fixture_origin(&router, claim, credential, &input).await;
+    super::storage_read::assert_claim_disabled(&router, &database, claim, credential, &input).await;
+    let (status, leased) = match import_label {
+        Some(label) => {
+            super::storage_read::claim_import_label(&router, claim, credential, &input, label).await
+        }
+        None => {
+            super::storage_read::claim_with_fixture_origin(&router, claim, credential, &input).await
+        }
+    };
     assert_eq!(status, StatusCode::OK);
     let (status, _) = call_key(
         &router,
@@ -334,7 +332,14 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(first, replay);
-    super::storage_read::assert_fallback_origin(&router, &owner, &recording).await;
+    if let Some(label) = import_label {
+        super::storage_read::assert_import_label_scoped(
+            &router, &database, &owner, &other, &recording, label,
+        )
+        .await;
+    } else {
+        super::storage_read::assert_fallback_origin(&router, &owner, &recording).await;
+    }
     let status: String = sqlx::query_scalar("SELECT status FROM storage_jobs WHERE id=?")
         .bind(leased["job_id"].as_str().unwrap())
         .fetch_one(&database)

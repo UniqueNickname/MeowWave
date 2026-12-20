@@ -1,5 +1,7 @@
 {
   "localAudioImport": {
+    "offerStorage": "Also send imported copies to Storage",
+    "storageQueued": "Storage transfer requested.",
     "heading": "Background audio import",
     "start": "Start import",
     "pause": "Pause",

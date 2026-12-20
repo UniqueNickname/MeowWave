@@ -302,11 +302,21 @@ async fn claim(
     .bind(claims.fence)
     .fetch_one(&mut *tx)
     .await?;
+    let asserted_origin = super::provenance::claim_origin(&headers, artwork, now);
+    let local_file =
+        super::provenance::claim_local_file(&headers, artwork) && asserted_origin.is_none();
+    let import_label = super::provenance::claim_import_label(&headers, local_file);
     sqlx::query(
-        "INSERT INTO storage_client_upload_leases (job_id,fence,digest,size_bytes,duration_ms,audio_origin,local_file)
-         VALUES (?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET fence=excluded.fence,
+        "INSERT INTO storage_client_upload_leases (job_id,fence,digest,size_bytes,duration_ms,audio_origin,local_file,import_label,import_label_user_id)
+         VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET fence=excluded.fence,
          digest=excluded.digest,size_bytes=excluded.size_bytes,duration_ms=excluded.duration_ms,
-         audio_origin=excluded.audio_origin,local_file=excluded.local_file",
+         audio_origin=excluded.audio_origin,local_file=excluded.local_file,
+         import_label=CASE WHEN storage_client_upload_leases.digest=excluded.digest
+            AND storage_client_upload_leases.size_bytes=excluded.size_bytes
+            AND storage_client_upload_leases.import_label_user_id=excluded.import_label_user_id
+            THEN coalesce(storage_client_upload_leases.import_label,excluded.import_label)
+            ELSE excluded.import_label END,
+         import_label_user_id=excluded.import_label_user_id",
     )
     .bind(&candidate.job_id)
     .bind(fence)
@@ -315,8 +325,10 @@ async fn claim(
     // Artwork has no duration. The existing positive-duration lease column
     // uses 1 as a sentinel for artwork jobs (whose kind is separately fenced).
     .bind(input.duration_ms.max(1))
-    .bind(super::provenance::claim_origin(&headers, artwork, now))
-    .bind(super::provenance::claim_local_file(&headers, artwork))
+    .bind(asserted_origin)
+    .bind(local_file)
+    .bind(import_label)
+    .bind(local_file.then_some(claims.user_id.as_str()))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
