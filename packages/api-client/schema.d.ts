@@ -2919,7 +2919,7 @@ export interface components {
         /** @enum {string} */
         CentralSourceOperation: "metadata" | "artwork" | "playback" | "download" | "lyrics";
         /** @enum {string} */
-        CentralSourceId: "musicbrainz" | "deezer" | "itunes" | "yandex_music" | "cover_art_archive" | "lrclib" | "youtube" | "soundcloud" | "hitmos_fm" | "vk_music" | "bandcamp" | "netease";
+        CentralSourceId: "musicbrainz" | "deezer" | "itunes" | "yandex_music" | "cover_art_archive" | "lrclib" | "youtube" | "soundcloud" | "hitmos_fm" | "vk_music" | "bandcamp" | "netease" | "khinsider";
         CentralSourceRule: {
             operation: components["schemas"]["CentralSourceOperation"];
             source: components["schemas"]["CentralSourceId"];
@@ -4426,7 +4426,7 @@ export interface components {
         };
         AudioOrigin: {
             /** @enum {unknown} */
-            provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "vk_music";
+            provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider" | "vk_music";
             external_key: string;
             canonical_url?: string | null;
             /** @enum {unknown} */
@@ -8555,7 +8555,7 @@ export interface operations {
                         };
                         files: {
                             /** @enum {string} */
-                            origin: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "vk_music" | "manual" | "import" | "unknown";
+                            origin: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider" | "vk_music" | "manual" | "import" | "unknown";
                             files: number;
                             bytes: number;
                         }[];

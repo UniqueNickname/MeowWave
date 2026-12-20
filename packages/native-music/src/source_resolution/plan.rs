@@ -97,7 +97,7 @@ impl SearchPlan {
             .collect();
         queries.push((Youtube, focused_query(artist, title)));
         queries.push((MusicSearchProvider::Bandcamp, query.clone()));
-        queries.push((MusicSearchProvider::Netease, query));
+        queries.push((MusicSearchProvider::Netease, query.clone()));
         if policy != SearchPolicy::Download {
             queries.push((Youtube, video_query(artist, title)));
         }

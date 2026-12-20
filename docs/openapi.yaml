@@ -381,7 +381,7 @@
       "summary": "Поиск внешнего каталога метаданных"
       "description": "Первую страницу формируют разрешённые источники в порядке приоритета. Следующие страницы доступны у Deezer и NetEase, когда источник возвращает продолжение. Числовые ID относятся к Deezer. Для Bandcamp и NetEase используйте полученные от сервера ID с префиксом bc- или ne- и типом b (artist), a (release) или t (recording). Параметр q также принимает прямую HTTPS-ссылку на /music, /album/… или /track/… на поддомене bandcamp.com без параметров."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording","recording_aliases"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^(?:(?:bc|ne)-[bat]-)?[1-9][0-9]{0,19}$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
+      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording","recording_aliases"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne)-[bat]-)?[1-9][0-9]{0,19}|kh-[at]-[A-Za-z0-9_/%.,!~+()-]{1,240})$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
       "responses":
         "200":
           "description": "Кандидаты внешнего каталога без аудио"
@@ -402,7 +402,7 @@
     "post":
       "operationId": "importDiscoveryRecording"
       "summary": "Импорт проверенных метаданных записи"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:bc|ne)-t-)?[1-9][0-9]{0,19}$"}}]
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"}}]
       "responses":
         "200":
           "description": "Каноническая запись и внешняя идентичность"
@@ -423,7 +423,7 @@
     "post":
       "operationId": "importDiscoveryAlbum"
       "summary": "Импорт проверенных метаданных альбома"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:bc|ne)-a-)?[1-9][0-9]{0,19}$"}}]
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne)-a-)?[1-9][0-9]{0,19}|kh-a-[A-Za-z0-9_-]{1,240})$"}}]
       "responses":
         "200":
           "description": "Канонический альбом и внешняя идентичность"
@@ -3273,7 +3273,7 @@
                       "type": "object"
                       "required": ["origin","files","bytes"]
                       "properties":
-                        "origin": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","vk_music","manual","import","unknown"]}
+                        "origin": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider","vk_music","manual","import","unknown"]}
                         "files": {"type":"integer","minimum":1}
                         "bytes": {"type":"integer","minimum":1}
         "400":
@@ -4787,7 +4787,7 @@
       enum: [metadata, artwork, playback, download, lyrics]
     CentralSourceId:
       type: string
-      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music, bandcamp, netease]
+      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music, bandcamp, netease, khinsider]
     CentralSourceRule:
       type: object
       additionalProperties: false
@@ -5442,7 +5442,7 @@
               "pattern": "^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$"
         "discovery_id":
           "type": "string"
-          "pattern": "^(?:(?:bc|ne)-t-)?[1-9][0-9]{0,19}$"
+          "pattern": "^(?:(?:(?:bc|ne)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"
         "target_recording_id":
           "type": "string"
           "format": "uuid"
@@ -6161,7 +6161,7 @@
           "format": "uuid"
         "seed_discovery_id":
           "type": "string"
-          "pattern": "^(?:(?:bc|ne)-t-)?[1-9][0-9]{0,19}$"
+          "pattern": "^(?:(?:(?:bc|ne)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"
         "seed_artist":
           "type": "string"
           "minLength": 1
@@ -6691,7 +6691,7 @@
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
-    "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","vk_music"]},"external_key":{"type":"string","maxLength":213},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
+    "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider","vk_music"]},"external_key":{"type":"string","maxLength":213},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
     "MeasuredAudio": {"type":"object","additionalProperties":false,"properties":{"container":{"type":"string","maxLength":32},"codec":{"type":"string","maxLength":32},"bitrate":{"type":["integer","null"],"minimum":1},"sample_rate":{"type":["integer","null"],"minimum":1}},"required":["container","codec"]}
     "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"origin":{"oneOf":[{"$ref":"#/components/schemas/AudioOrigin"},{"type":"null"}]},"measured_audio":{"oneOf":[{"$ref":"#/components/schemas/MeasuredAudio"},{"type":"null"}]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}

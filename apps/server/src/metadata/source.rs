@@ -50,3 +50,8 @@ pub(crate) async fn metadata_order(
     });
     candidates
 }
+
+pub(crate) const KHINSIDER: NetworkSource =
+    NetworkSource(SourceOperation::Metadata, SourceId::Khinsider);
+pub(crate) const KHINSIDER_ARTWORK: NetworkSource =
+    NetworkSource(SourceOperation::Artwork, SourceId::Khinsider);

@@ -22,10 +22,23 @@ pub(crate) async fn load(
         sqlx::query_as("SELECT version, overrides FROM central_source_policy WHERE id = 1")
             .fetch_one(database)
             .await?;
-    let rules =
-        serde_json::from_str::<Vec<SourceRule>>(&json).map_err(|_| AuthFailure::Unavailable)?;
-    validate_rules(&rules, &definitions()).map_err(|_| AuthFailure::Unavailable)?;
+    let rules = persisted_rules(&json)?;
     Ok((version, rules))
+}
+
+fn persisted_rules(json: &str) -> Result<Vec<SourceRule>, AuthFailure> {
+    let mut rules =
+        serde_json::from_str::<Vec<SourceRule>>(json).map_err(|_| AuthFailure::Unavailable)?;
+    // Existing overrides from the experimental build cannot grant retired operations.
+    rules.retain(|rule| {
+        rule.source != SourceId::Khinsider
+            || !matches!(
+                rule.operation,
+                SourceOperation::Playback | SourceOperation::Download
+            )
+    });
+    validate_rules(&rules, &definitions()).map_err(|_| AuthFailure::Unavailable)?;
+    Ok(rules)
 }
 
 fn deezer_runtime_enabled() -> bool {
@@ -143,4 +156,32 @@ pub(crate) fn router(database: SqlitePool) -> Router {
     Router::new()
         .route("/v1/source-policy", get(for_client))
         .with_state(database)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retains_catalog_and_other_rules_when_retiring_khinsider_audio() {
+        let rules = persisted_rules(
+            r#"[
+            {"source":"khinsider","operation":"playback","enabled":true,"priority":1},
+            {"source":"khinsider","operation":"download","enabled":true,"priority":2},
+            {"source":"khinsider","operation":"artwork","enabled":false,"priority":3},
+            {"source":"youtube","operation":"download","enabled":false,"priority":4}
+        ]"#,
+        )
+        .ok()
+        .unwrap();
+        assert_eq!(rules.len(), 2);
+        assert!(!rules[0].enabled);
+        assert_eq!(rules[0].operation, SourceOperation::Artwork);
+        assert_eq!(rules[1].source, SourceId::Youtube);
+        let catalog = snapshot(1, &rules, &definitions(), Some(SourceSurface::Server));
+        assert!(catalog.allows(SourceOperation::Metadata, SourceId::Khinsider));
+        assert!(!catalog.allows(SourceOperation::Artwork, SourceId::Khinsider));
+        let storage = snapshot(1, &rules, &definitions(), Some(SourceSurface::Storage));
+        assert!(!storage.allows(SourceOperation::Download, SourceId::Khinsider));
+    }
 }

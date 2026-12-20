@@ -15,6 +15,8 @@ pub enum ProviderId {
     VkMusic,
     Bandcamp,
     Netease,
+    // Kept only to read provenance for previously acquired files.
+    Khinsider,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -321,6 +323,7 @@ mod tests {
             }
         }
         assert_eq!(surfaces.len(), 7);
+        assert!(!ids.contains(&ProviderId::Khinsider));
         assert!(MusicProvider::HitmosFm.definition().default_automatic);
         assert!(REGISTRY[5].supports(Platform::Windows, Capability::Manual));
         assert!(!REGISTRY[5].supports(Platform::Storage, Capability::Manual));

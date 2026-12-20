@@ -9,6 +9,7 @@ pub mod bandcamp_artwork;
 pub mod catalog_snapshot;
 pub mod discovery_id;
 mod hitmos;
+pub mod khinsider;
 pub mod lyrics;
 pub mod matching;
 pub mod media_layout;

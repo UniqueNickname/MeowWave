@@ -42,11 +42,8 @@ pub(crate) async fn resolve(
         let id = discovery_id
             .filter(|id| meowwave_native_music::discovery_id::Entity::Track.valid(id))
             .ok_or(AudioError::ExternalSourceMissing)?;
-        let url = endpoint(
-            &origin,
-            &format!("v1/catalog/discovery/recordings/{id}/import"),
-        )
-        .map_err(|_| AudioError::ExternalSourceMissing)?;
+        let url = endpoint(&origin, &super::metadata::provider_recording_path(id))
+            .map_err(|_| AudioError::ExternalSourceMissing)?;
         state.http.post(url)
     };
     let mut recording: Recording =
