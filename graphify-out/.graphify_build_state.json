@@ -6,12 +6,12 @@
   "follow_symlinks": false,
   "full_clean": false,
   "gitignore": true,
-  "graph_mtime_ns": 1797745677547923802,
-  "graph_size": 14738084,
+  "graph_mtime_ns": 1797746849293069765,
+  "graph_size": 14745278,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "a2f1e32ed5aa0923f67a77d345cd3626",
-  "scan_root": "/tmp/mw-badge-sync",
+  "scan_digest": "f6b3903bc2546810d38793c486191e6b",
+  "scan_root": "/tmp/mw-q171",
   "viz_node_limit": ""
 }
