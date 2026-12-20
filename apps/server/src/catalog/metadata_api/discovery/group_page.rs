@@ -152,6 +152,21 @@ pub(super) async fn page(
                     }
                 }
             }
+            if let Some(album) = &track.album {
+                let other_album_artist = album
+                    .artist
+                    .as_ref()
+                    .is_some_and(|artist| !keys.contains(&artist.id));
+                let visible_credit = std::iter::once(&track.artist)
+                    .chain(track.contributors.iter().flatten())
+                    .any(|artist| keys.contains(&artist.id));
+                if other_album_artist
+                    && visible_credit
+                    && !releases.iter().any(|(known, _)| known.id == album.id)
+                {
+                    releases.push((album.clone(), key.clone()));
+                }
+            }
             result.tracks.push(track);
         }
     }

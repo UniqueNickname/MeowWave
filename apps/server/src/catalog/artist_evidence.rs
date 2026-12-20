@@ -25,6 +25,7 @@ pub(crate) enum Evidence {
     MultipleReleases,
     StandardIdentifiers,
     ParallelEditions,
+    RecordingCredits { recordings: u8, isrc: bool },
 }
 
 fn key(text: &str) -> String {

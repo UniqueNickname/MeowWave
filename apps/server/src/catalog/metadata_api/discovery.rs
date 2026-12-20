@@ -150,7 +150,8 @@ pub(in crate::catalog) async fn resolve(
 ) -> Result<DiscoveryResult, MetadataError> {
     if let Some(id) = query.id.as_deref() {
         if matches!(query.scope, Scope::Artist) && query.q.is_none() && query.offset == 0 {
-            if let Some(result) = group_page::page(catalog, id).await? {
+            if let Some(mut result) = group_page::page(catalog, id).await? {
+                let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
                 return Ok(result);
             }
             if Uuid::parse_str(id).is_ok() {
@@ -165,7 +166,9 @@ pub(in crate::catalog) async fn resolve(
             if query.q.is_some() || query.offset != 0 {
                 return Err(MetadataError::Invalid);
             }
-            return scoped_page(catalog, query.scope, id).await;
+            let mut result = scoped_page(catalog, query.scope, id).await?;
+            let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
+            return Ok(result);
         }
         query.validate()?;
         let provider = catalog
@@ -176,12 +179,16 @@ pub(in crate::catalog) async fn resolve(
             let track =
                 aliases::resolve(&catalog.database, provider, catalog.metadata.as_ref(), id)
                     .await?;
-            return Ok(DiscoveryResult {
+            let mut result = DiscoveryResult {
                 tracks: vec![track],
                 ..Default::default()
-            });
+            };
+            let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
+            return Ok(result);
         }
-        return provider.discover(query).await;
+        let mut result = provider.discover(query).await?;
+        let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
+        return Ok(result);
     }
     query.validate()?;
     let url = query

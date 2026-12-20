@@ -14,6 +14,24 @@ impl Deezer {
         &self.http
     }
 
+    pub(crate) async fn credited_recording_evidence(
+        &self,
+        id: &str,
+    ) -> Result<(DiscoveryTrack, Option<String>), MetadataError> {
+        if !mapping::valid_id(id) {
+            return Err(MetadataError::Invalid);
+        }
+        let value = self.get(&format!("/track/{id}"), None, 0, 1).await?;
+        let track = track(&value, None)
+            .filter(|track| track.id == id)
+            .ok_or(MetadataError::InvalidResponse)?;
+        let isrc = value["isrc"]
+            .as_str()
+            .filter(|code| crate::catalog::artist_evidence::valid_isrc(code))
+            .map(str::to_owned);
+        Ok((track, isrc))
+    }
+
     pub(crate) async fn alias_evidence(&self, id: &str) -> Result<AliasEvidence, MetadataError> {
         if !mapping::valid_id(id) {
             return Err(MetadataError::Invalid);

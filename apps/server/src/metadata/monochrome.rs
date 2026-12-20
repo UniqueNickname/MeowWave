@@ -191,6 +191,24 @@ impl Monochrome {
         Ok(cached.and_then(|number| number.parse().ok()))
     }
 
+    pub(crate) async fn cached_recording_isrc(
+        &self,
+        id: &str,
+    ) -> Result<Option<String>, MetadataError> {
+        let id = Entity::Track
+            .monochrome_number(id)
+            .ok_or(MetadataError::Invalid)?;
+        let code = sqlx::query_scalar::<_, Option<String>>(
+            "SELECT isrc FROM monochrome_track_releases WHERE track_id=?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.db)
+        .await?
+        .flatten()
+        .filter(|code| crate::catalog::artist_evidence::valid_isrc(code));
+        Ok(code)
+    }
+
     async fn remember(&self, id: u64, release: u64, row: &Value) -> Result<(), MetadataError> {
         sqlx::query("INSERT INTO monochrome_track_releases(track_id,release_id,isrc) VALUES (?,?,?)
             ON CONFLICT(track_id) DO UPDATE SET isrc=coalesce(monochrome_track_releases.isrc,excluded.isrc)

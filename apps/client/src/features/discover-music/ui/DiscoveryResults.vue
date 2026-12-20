@@ -7,7 +7,7 @@ import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
-import { catalogPlaybackTracks, TrackMenuButton, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
+import { catalogPlaybackTracks, resolveCreditDestinations, TrackMenuButton, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { discoverCatalog, localCatalogDestination  } from '../../../shared/platform'
 import { queueDiscoveryLike } from '../../../shared/platform/catalog'
@@ -15,6 +15,7 @@ import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaGridSkeleton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { artistProvider, artistSources, discoveryArtistDestination } from '../model/discoveryArtist'
+import { artistReleaseGroups, guestReleaseIds } from '../model/artistReleaseGroups'
 import { discoveryDownloadState, findDiscoveryDownload } from '../model/discoveryDownloadRows'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -164,12 +165,9 @@ const unifiedAlbums = computed(() => [
   ...metadataAlbums.value.map(album => ({ kind: 'metadata' as const, id: album.id, title: album.title, type: album.type, date: album.date, album })),
 ])
 const releaseGroups = computed(() => {
-  const sorted = [...unifiedAlbums.value].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
-  return [
-    { label: 'artistAlbums' as const, items: sorted.filter(album => album.type === 'album') },
-    { label: 'artistSingles' as const, items: sorted.filter(album => album.type === 'single' || album.type === 'ep') },
-    { label: 'artistOtherReleases' as const, items: sorted.filter(album => !['album', 'single', 'ep'].includes(album.type ?? '')) },
-  ]
+  const root = artistPage.value ? props.result.artists[0]?.id : undefined
+  return artistReleaseGroups(unifiedAlbums.value, guestReleaseIds(props.result, root), props.result.release_card_aliases,
+    entry => entry.kind === 'local' ? entry.entry.release.discovery_id ?? entry.id : entry.id)
 })
 
 function needsReleaseDate(entry: typeof unifiedAlbums.value[number]) {
@@ -242,6 +240,12 @@ watch([() => props.destination, () => props.result], () => {
     emit('collectionSubtitle', parts.filter(Boolean).join(' · '), artists)
   }
 }, { immediate: true })
+
+function discoveryMenuTarget(track: DiscoveryTrack) {
+  const target = trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })
+  const known = credits.known(track)
+  return known ? { ...target, artists: resolveCreditDestinations(known, props.result.canonical_artists) } : target
+}
 
 async function albumAction(action: 'play' | 'shuffle' | 'download') {
   const destination = props.destination
@@ -407,7 +411,7 @@ async function like(track: DiscoveryTrack) {
           <UiTrackRow
             :data-discovery-track="track.id" :position="index + 1 + (search ? localTracks.length + seedTracks.length : 0)" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
             :resolving="audioResolving && activeTrackKey === `discovery:${track.id}`"
-            :title="track.title" :subtitle="credits.label(track)" :album="track.album?.title"
+            :title="track.title" :subtitle="credits.label(track, result.canonical_artists)" :album="track.album?.title"
             :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
             :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
             @play="play(index)"
@@ -423,7 +427,7 @@ async function like(track: DiscoveryTrack) {
               </UiIconButton>
             </template>
             <template #menu>
-              <TrackMenuButton :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })" />
+              <TrackMenuButton :target="discoveryMenuTarget(track)" />
             </template>
           </UiTrackRow>
         </li>

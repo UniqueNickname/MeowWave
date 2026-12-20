@@ -156,7 +156,10 @@ pub(super) async fn confirm(
             Evidence::MultipleReleases => "independent_ordered_releases",
             Evidence::StandardIdentifiers => "standard_release_and_recording_ids",
             Evidence::ParallelEditions => "independent_parallel_editions",
+            Evidence::RecordingCredits { isrc: true, .. } => "recording_ids_and_performer_credits",
+            Evidence::RecordingCredits { .. } => "independent_performer_credits",
         },
+        "recordings": recording_count(evidence),
         "providers": [a, b],
         "editions": editions,
     })
@@ -248,6 +251,13 @@ async fn save_editions(
     Ok(())
 }
 
+fn recording_count(evidence: Evidence) -> Option<u8> {
+    match evidence {
+        Evidence::RecordingCredits { recordings, .. } => Some(recordings),
+        _ => None,
+    }
+}
+
 pub(crate) type ProviderProof<'a> = (&'a str, Evidence, &'a [(String, String)]);
 
 pub(crate) async fn extend_group(
@@ -299,10 +309,12 @@ pub(crate) async fn extend_group(
     let detail = serde_json::json!({
         "method": "direct_evidence_for_every_member",
         "votes": proofs.iter().map(|(key, mode, editions)| serde_json::json!({
-            "discovery_id": key, "editions": editions, "method": match mode {
+            "discovery_id": key, "editions": editions, "recordings": recording_count(*mode), "method": match mode {
                 Evidence::MultipleReleases => "independent_ordered_releases",
                 Evidence::StandardIdentifiers => "standard_release_and_recording_ids",
             Evidence::ParallelEditions => "independent_parallel_editions",
+            Evidence::RecordingCredits { isrc: true, .. } => "recording_ids_and_performer_credits",
+            Evidence::RecordingCredits { .. } => "independent_performer_credits",
             }
         })).collect::<Vec<_>>(),
     })

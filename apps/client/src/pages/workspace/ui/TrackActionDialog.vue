@@ -6,7 +6,7 @@ import { Ban, ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlu
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
-import { downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
+import { discoveryCreditDestinations, downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
 import { DownloadFileDetails } from '../../../features/manage-downloads'
 import { discoverCatalog } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
@@ -169,9 +169,9 @@ onMounted(async () => {
     if (disposed) return
     const exact = details?.tracks.find(item => item.id === id)
     if (exact) {
-      contributors.value = [...new Map([exact.artist, ...(details?.artists ?? [])].map(artist => [artist.id, {
-        kind: 'discovery' as const, scope: 'artist' as const, id: artist.id, title: artist.name, artwork: artist.artwork,
-      }])).values()]
+      contributors.value = discoveryCreditDestinations(
+        [exact.artist, ...(exact.contributors ?? details?.artists ?? [])], details?.canonical_artists,
+      )
       if (exact.album) discoveryAlbum.value = { kind: 'discovery', scope: 'release', id: exact.album.id, title: exact.album.title, artwork: exact.album.artwork }
     }
   }

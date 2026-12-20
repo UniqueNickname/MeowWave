@@ -7,10 +7,14 @@ use std::{
 
 use tokio::sync::{Mutex, OnceCell, Semaphore};
 
+use super::recording_evidence::Recording;
 use super::*;
+use crate::metadata::deezer::DiscoveryTrack;
+mod recordings;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Support {
+    RecordingCredits,
     ShortReleases,
     FullAlbum,
     StandardIdentifiers,
@@ -97,6 +101,9 @@ type Cached<T> = Arc<OnceCell<Result<T, ()>>>;
 type ReleaseKey = (String, String, bool);
 
 pub(in crate::catalog::metadata_api::discovery) struct RequestCache {
+    seeds: Vec<DiscoveryTrack>,
+    artist_recordings: Mutex<HashMap<String, Cached<Arc<[Recording]>>>>,
+    recording_details: Mutex<HashMap<String, Cached<Option<Recording>>>>,
     discographies: Mutex<HashMap<String, Cached<Arc<Discography>>>>,
     releases: Mutex<HashMap<ReleaseKey, Cached<Option<artist_evidence::Release>>>>,
     network: Semaphore,
@@ -107,6 +114,9 @@ pub(in crate::catalog::metadata_api::discovery) struct RequestCache {
 impl Default for RequestCache {
     fn default() -> Self {
         Self {
+            seeds: Vec::new(),
+            artist_recordings: Mutex::default(),
+            recording_details: Mutex::default(),
             discographies: Mutex::default(),
             releases: Mutex::default(),
             network: Semaphore::new(4),
@@ -171,7 +181,11 @@ impl RequestCache {
         }
     }
 
-    pub(super) fn for_cohort(cohort: &Cohort<'_>, aliases: &Aliases) -> Self {
+    pub(super) fn for_cohort(
+        cohort: &Cohort<'_>,
+        aliases: &Aliases,
+        seeds: &[DiscoveryTrack],
+    ) -> Self {
         let comparison_aliases = cohort
             .profiles
             .iter()
@@ -179,11 +193,13 @@ impl RequestCache {
                 let alias = aliases
                     .get(&artist.id)?
                     .iter()
-                    .find(|alias| search_key(alias) == cohort.key)?;
-                (search_key(&artist.name) != cohort.key).then(|| (artist.id.clone(), alias.clone()))
+                    .find(|alias| candidate_key(alias) == cohort.key)?;
+                (candidate_key(&artist.name) != cohort.key)
+                    .then(|| (artist.id.clone(), alias.clone()))
             })
             .collect();
         Self {
+            seeds: seeds.iter().take(120).cloned().collect(),
             comparison_aliases,
             ..Self::default()
         }
@@ -306,6 +322,22 @@ impl RequestCache {
     }
 
     pub(super) async fn compare(
+        &self,
+        catalog: &Catalog,
+        a: &DiscoveryArtist,
+        b: &DiscoveryArtist,
+    ) -> Result<Option<Proof>, MetadataError> {
+        match self.compare_releases(catalog, a, b).await {
+            Ok(Some(proof)) => Ok(Some(proof)),
+            release => match self.compare_recordings(catalog, a, b).await {
+                Ok(Some(proof)) => Ok(Some(proof)),
+                Ok(None) => release,
+                Err(error) => Err(error),
+            },
+        }
+    }
+
+    async fn compare_releases(
         &self,
         catalog: &Catalog,
         a: &DiscoveryArtist,
