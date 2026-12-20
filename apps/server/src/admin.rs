@@ -67,6 +67,10 @@ pub(crate) fn router(
             "/v1/admin/catalog-mutations/archive-plans/{plan_id}/validate",
             post(catalog_mutations::validate),
         )
+        .route(
+            "/v1/admin/catalog-mutations/artist-preview",
+            post(catalog_mutations::preview_artist),
+        )
         .route("/v1/admin/status", get(accounts::status))
         .route(
             "/v1/admin/source-policy",

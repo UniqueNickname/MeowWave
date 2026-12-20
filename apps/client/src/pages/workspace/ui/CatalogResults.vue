@@ -55,7 +55,7 @@ const props = defineProps<{
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: (CatalogDestination | DiscoveryDestination)[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogNavigationDestination]; albumChanged: []; artistChanged: []; editArtwork: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: (CatalogDestination | DiscoveryDestination)[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogNavigationDestination]; albumChanged: []; artistChanged: []; editArtwork: []; editArtist: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const albumDownloads = useAlbumDownloadQueue()
 const matched = ref<CatalogTrack[]>([])
@@ -257,7 +257,7 @@ const filters = [
       <CatalogPageActionsMenu
         :key="view.id" :title="view.title" :artist-id="view.id" :offline="cached"
         :radio="sourcePlayback && !cached" :busy="audioBusy" :artwork="canEditArtwork"
-        @radio="$emit('radio', view.id)" @artwork="$emit('editArtwork')"
+        :edit-artist="canEditArtwork" @artist="$emit('editArtist')" @radio="$emit('radio', view.id)" @artwork="$emit('editArtwork')"
       />
     </UiCollectionActions>
     <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
@@ -363,7 +363,7 @@ const filters = [
           v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="view.id"
           :title="view.title" :artist-id="view.id" discovery :offline="cached"
           :radio="sourcePlayback && !cached" :busy="audioBusy" :artwork="canEditArtwork"
-          @radio="$emit('discoveryRadio', view.id)" @artwork="$emit('editArtwork')"
+          :edit-artist="canEditArtwork" @artist="$emit('editArtist')" @radio="$emit('discoveryRadio', view.id)" @artwork="$emit('editArtwork')"
         />
       </template>
       <template #album-actions>

@@ -44,6 +44,8 @@ fn main() {
             "saved_album_state",
             "set_saved_album",
             "catalog_artwork",
+            "catalog_artist_admin",
+            "catalog_artist_profile",
             "catalog_artwork_admin_read",
             "catalog_artwork_admin_write",
             "catalog_artwork_admin_preview",

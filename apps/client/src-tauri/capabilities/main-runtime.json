@@ -49,6 +49,8 @@
     "allow-saved-album-state",
     "allow-set-saved-album",
     "allow-catalog-artwork",
+    "allow-catalog-artist-admin",
+    "allow-catalog-artist-profile",
     "allow-catalog-artwork-admin-read",
     "allow-catalog-artwork-admin-write",
     "allow-catalog-artwork-admin-preview",

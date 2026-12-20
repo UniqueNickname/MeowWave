@@ -159,3 +159,25 @@ pub(super) async fn commit(
     tx.commit().await?;
     Ok(respond(status, Some(result)))
 }
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ArtistPreview {
+    name: String,
+    except: Option<Uuid>,
+}
+
+pub(super) async fn preview_artist(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AdminState>>,
+    headers: HeaderMap,
+    input: Result<Json<ArtistPreview>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(peer)?;
+    let mut tx = state.database.begin().await?;
+    require_admin(&mut *tx, &headers).await?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let result = mutations::preview_artist(&mut tx, &input.name, input.except).await?;
+    tx.commit().await?;
+    Ok(respond(StatusCode::OK, Some(result)))
+}

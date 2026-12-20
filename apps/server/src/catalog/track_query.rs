@@ -12,7 +12,7 @@ macro_rules! track_select {
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
-                   'name', a.name,
+                   'name', coalesce((SELECT p.display_name FROM admin_artist_profiles p WHERE p.artist_id=a.id),a.name),
                    'country', a.country,
                    'discovery_id', (SELECT d.discovery_id FROM discovery_artist_identities d WHERE d.artist_id=a.id),
                    'artwork', (SELECT d.artwork FROM discovery_artist_identities d WHERE d.artist_id=a.id),

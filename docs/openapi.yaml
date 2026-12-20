@@ -3089,6 +3089,27 @@
         "403": {$ref: "#/components/responses/Error403"}
         "404": {$ref: "#/components/responses/Error404"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/catalog-mutations/artist-preview":
+    post:
+      operationId: previewAdminArtistDuplicates
+      summary: "Одноимённые артисты по точному нормализованному имени или алиасу; без привязки и сохранения."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 300}
+                except: {type: string, format: uuid}
+      responses:
+        "200": {description: "До десяти точных совпадений", content: {application/json: {schema: {$ref: "#/components/schemas/AdminArtistPreview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/admin/catalog-mutations/archive-preview":
     post:
       operationId: previewAdminCatalogArchive
@@ -4920,7 +4941,31 @@
         kind: {const: artist}
         name: {type: string, minLength: 1, maxLength: 300}
         country: {type: [string, "null"], pattern: '^[A-Z]{2}$'}
+        display_name: {type: [string, "null"], minLength: 1, maxLength: 300}
+        biography: {type: [string, "null"], minLength: 1, maxLength: 4000}
+        language: {type: [string, "null"], minLength: 2, maxLength: 24}
         aliases: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+    AdminArtistExternalId:
+      type: object
+      required: [provider, external_id]
+      properties:
+        provider: {type: string}
+        external_id: {type: string}
+    AdminArtistCandidate:
+      type: object
+      required: [id, name, display_name, country, external_ids]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        display_name: {type: [string, "null"]}
+        country: {type: [string, "null"]}
+        external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
+    AdminArtistPreview:
+      type: object
+      required: [items, truncated]
+      properties:
+        items: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/AdminArtistCandidate"}}
+        truncated: {type: boolean}
     AdminCatalogReleaseGroup:
       type: object
       additionalProperties: false
@@ -4994,7 +5039,7 @@
             plan_id: {type: string, format: uuid}
     AdminCatalogState:
       type: object
-      required: [id, revision, entity, manually_created, manually_edited, archived]
+      required: [id, revision, entity, manually_created, manually_edited, archived, external_ids]
       properties:
         id: {type: string, format: uuid}
         revision: {$ref: "#/components/schemas/AdminCatalogRevision"}
@@ -5002,6 +5047,7 @@
         manually_created: {type: boolean}
         manually_edited: {type: boolean}
         archived: {type: boolean}
+        external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
     AdminCatalogArchiveTarget:
       type: object
       additionalProperties: false
@@ -5411,6 +5457,8 @@
           "format": "uuid"
         "name":
           "type": "string"
+        "biography": {type: string, maxLength: 4000}
+        "language": {type: string, maxLength: 24}
         "country":
           "type": "string"
         "alias_names":
