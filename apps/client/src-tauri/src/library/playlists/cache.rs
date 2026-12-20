@@ -44,18 +44,52 @@ pub(super) async fn pending_list(
         return Ok(None);
     };
     let mut transaction = database.begin().await.map_err(storage_error)?;
-    let any: bool = sqlx::query_scalar(
+    let (drafts, deletions_with_snapshot): (bool, bool) = sqlx::query_as(
         "SELECT EXISTS(SELECT 1 FROM local_playlist_creations)
-             OR EXISTS(SELECT 1 FROM local_playlist_edits)
-             OR EXISTS(SELECT 1 FROM local_playlist_deletions)",
+             OR EXISTS(SELECT 1 FROM local_playlist_edits),
+             EXISTS(SELECT 1 FROM local_playlist_deletions)
+             AND EXISTS(SELECT 1 FROM sync_state WHERE scope='library')",
     )
     .fetch_one(&mut *transaction)
     .await
     .map_err(storage_error)?;
-    if any {
+    if drafts || deletions_with_snapshot {
         return load_list(&mut transaction, None).await.map(Some);
     }
     Ok(None)
+}
+
+/// Before the first snapshot a queued deletion must not replace the rest of
+/// the online library with an empty list. Keep filtering across online pages.
+pub(super) async fn hide_pending_deletions(
+    state: &AuthClient,
+    session: &Session,
+    page: &mut PlaylistPage,
+) -> Result<(), AuthError> {
+    if page.items.is_empty() || !session.can_read_offline() {
+        return Ok(());
+    }
+    let database_path = profile_path(&state.data_root, &session.origin, session.user.id);
+    if !database_path
+        .try_exists()
+        .map_err(|_| AuthError::SyncStorageUnavailable)?
+    {
+        return Ok(());
+    }
+    let mut database = open_database(&database_path).await?;
+    let ids: Vec<_> = page.items.iter().map(|playlist| playlist.id).collect();
+    let json = serde_json::to_string(&ids).map_err(|_| AuthError::UnexpectedResponse)?;
+    let hidden: Vec<String> = sqlx::query_scalar(
+        "SELECT d.entity_id FROM local_playlist_deletions d
+         JOIN json_each(?) j ON j.value=d.entity_id",
+    )
+    .bind(json)
+    .fetch_all(&mut database)
+    .await
+    .map_err(storage_error)?;
+    page.items
+        .retain(|playlist| !hidden.contains(&playlist.id.to_string()));
+    Ok(())
 }
 
 async fn load_list(

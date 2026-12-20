@@ -41,6 +41,13 @@ impl Collection {
         }
     }
 
+    fn read_table(self) -> &'static str {
+        match self {
+            Self::Album => self.table(),
+            Self::Artist => "canonical_followed_artists",
+        }
+    }
+
     fn receipts(self) -> &'static str {
         match self {
             Self::Album => "saved_album_receipts",
@@ -137,7 +144,7 @@ pub(crate) async fn snapshot_artists(
     limit: i64,
 ) -> Result<Vec<SavedState>, AuthFailure> {
     let rows = sqlx::query_as::<_, SavedRow>(
-        "SELECT entity_id, active, version, changed_at FROM followed_artists
+        "SELECT entity_id, active, version, changed_at FROM canonical_followed_artists
          WHERE user_id = ? ORDER BY entity_id LIMIT ?",
     )
     .bind(user)
@@ -230,7 +237,7 @@ async fn list(
         "SELECT entity_id, active, version, changed_at FROM {}
          WHERE user_id = ? AND active = 1 AND (changed_at, entity_id) < (?, ?)
          ORDER BY changed_at DESC, entity_id DESC LIMIT ?",
-        collection.table(),
+        collection.read_table(),
     )))
     .bind(&account.user_id)
     .bind(before)
@@ -375,9 +382,17 @@ pub(crate) async fn apply(
     if !exists {
         return Err(collection.not_found());
     }
+    let requested_id = entity_id;
+    let redirected = match collection {
+        Collection::Album => None,
+        Collection::Artist => {
+            crate::catalog::artist_identity_groups::canonical(database, entity_id).await?
+        }
+    };
+    let entity_id = redirected.as_deref().unwrap_or(entity_id);
     let current: Option<SavedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT entity_id, active, version, changed_at FROM {} WHERE user_id = ? AND entity_id = ?",
-        collection.table(),
+        collection.read_table(),
     )))
     .bind(&account.user_id)
     .bind(entity_id)
@@ -448,7 +463,7 @@ pub(crate) async fn apply(
     )))
     .bind(&account.user_id)
     .bind(&account.device_id)
-    .bind(entity_id)
+    .bind(requested_id)
     .bind(request_id)
     .bind(digest.as_slice())
     .bind(serde_json::to_string(&state).map_err(|_| AuthFailure::Unavailable)?)

@@ -1,23 +1,31 @@
 <script setup lang="ts">
 import type { ImportErrorCode } from '../../../features/import-collection'
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { LocalAudioDraft } from '../../../shared/platform'
 import { FileText, Music } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fileImportItems, useImportCollection } from '../../../features/import-collection'
+import { getNativeRuntime } from '../../../shared/platform'
 import { UiButton, UiFileUpload, UiPanel } from '../../../shared/ui'
 import { useImportJobs } from '../model/importJobs'
 import ImportConfirmation from './ImportConfirmation.vue'
 import ImportFormatGuide from './ImportFormatGuide.vue'
 import ImportJobsPanel from './ImportJobsPanel.vue'
+import LocalAudioScanPanel from './LocalAudioScanPanel.vue'
 import YandexImportPanel from './YandexImportPanel.vue'
 
+defineProps<{ canProposeLocalAudio?: boolean }>()
+
+defineEmits<{ localAudioDraft: [value: LocalAudioDraft] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear } = useImportCollection()
 const manager = useImportJobs()
 const { openJob, openId } = manager
 const pasted = ref('')
-const source = ref<'file' | 'yandex'>('yandex')
+const source = ref<'file' | 'yandex' | 'local'>('yandex')
+const localSupported = ref(false)
+onMounted(() => { void getNativeRuntime().then(runtime => { localSupported.value = runtime?.platform === 'windows' }, () => {}) })
 const fileItems = computed(() => fileImportItems(preview.value?.rows ?? []))
 const sourceAlbums = computed(() => Object.fromEntries((preview.value?.rows ?? []).filter(row => !row.pathOutsideRoot).flatMap((row, index) => {
   const item = fileItems.value[index]
@@ -65,8 +73,8 @@ function submitPasted() {
       <h1>{{ t('importTitle') }}</h1>
       <p>{{ t('importPageSubtitle') }}</p>
     </header>
-    <ImportJobsPanel />
-    <template v-if="openJob">
+    <ImportJobsPanel v-if="source !== 'local'" />
+    <template v-if="openJob && source !== 'local'">
       <UiButton variant="ghost" @click="clear(); openId = null">
         {{ t('importNewJob') }}
       </UiButton>
@@ -82,8 +90,12 @@ function submitPasted() {
           <FileText :size="18" aria-hidden="true" />
           {{ t('importFileSource') }}
         </UiButton>
+        <UiButton v-if="localSupported" :variant="source === 'local' ? 'primary' : 'soft'" :aria-pressed="source === 'local'" @click="source = 'local'">
+          {{ t('localAudioScan.title') }}
+        </UiButton>
       </div>
       <YandexImportPanel v-if="source === 'yandex'" />
+      <LocalAudioScanPanel v-else-if="source === 'local'" :can-propose="canProposeLocalAudio" @draft="$emit('localAudioDraft', $event)" />
       <template v-else>
         <UiPanel :class="$style.panel" aria-labelledby="import-file-heading">
           <div :class="$style.header">

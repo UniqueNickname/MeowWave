@@ -7,8 +7,8 @@ use super::{Deserialize, Horizon, Serialize};
 use crate::vector_math::{cosine, normalize};
 
 mod storage;
-pub(crate) use storage::current_models;
 pub(super) use storage::refresh;
+pub(crate) use storage::{collection_models, current_models};
 #[cfg(test)]
 mod tests;
 
@@ -49,6 +49,13 @@ impl ClusterModel {
             .into_iter()
             .map(|d| d.centroid)
             .collect()
+    }
+
+    pub(crate) fn collection_directions(&self) -> impl Iterator<Item = (&str, &[f32], f64)> {
+        self.private
+            .directions
+            .iter()
+            .map(|d| (d.id.as_str(), d.centroid.as_slice(), d.mass))
     }
 
     fn space(&self) -> Space {
@@ -222,7 +229,10 @@ fn retain_identities(current: &mut [Direction], previous: &[Direction]) {
         }
     }
     // A new anchor may have named a different direction in the previous fit.
-    let mut ids: HashSet<_> = used_new.iter().map(|&i| current[i].id.clone()).collect();
+    // A rejected or retired predecessor cannot be recovered just because
+    // the same recording happened to seed an acoustically different cluster.
+    let mut ids: HashSet<_> = previous.iter().map(|d| d.id.clone()).collect();
+    ids.extend(used_new.iter().map(|&i| current[i].id.clone()));
     for (index, cluster) in current.iter_mut().enumerate() {
         if used_new.contains(&index) {
             continue;

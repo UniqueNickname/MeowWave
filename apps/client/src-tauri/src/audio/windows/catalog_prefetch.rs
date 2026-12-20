@@ -1,6 +1,16 @@
 //! Sequential source-only preparation. Never send a native playback request.
-use crate::library::local_profile::profile_scope;
-use meowwave_native_music::source_resolution::{find_source_with_plan, SearchPlan, SearchPolicy};
+use meowwave_native_music::provider_registry::policy::SkipReason;
+use std::collections::HashSet;
+
+use crate::library::local_profile::{profile_scope, ProfileScope};
+use meowwave_native_music::{
+    provider_registry::central::SourceOperation,
+    search_trace::{self, SearchTrace},
+    source_resolution::{
+        new_source, ObservedCandidates, SearchPlan, SearchPolicy, CANDIDATES_PER_QUERY,
+    },
+};
+use tokio::sync::watch;
 
 use super::{AudioError, AudioService, AuthClient, Uuid};
 use crate::library::catalog::{
@@ -46,11 +56,14 @@ pub(in crate::audio) async fn prefetch_catalog_source(
             return Ok(current());
         }
     }
-    let policy = crate::music::provider_policy::load(&scope).await.playback;
-    if storage::has_available(auth, recording).await
-        || verified_sources::read(&scope, recording)
-            .await
-            .is_some_and(|source| policy.enabled(source.source.provider))
+    if storage::has_available(auth, recording).await {
+        return Ok(current());
+    }
+    let policy =
+        crate::music::provider_policy::effective(auth, &scope, SourceOperation::Playback).await;
+    if verified_sources::read(&scope, recording)
+        .await
+        .is_some_and(|source| policy.enabled(source.source.provider))
         || prefetched_sources::read(&scope, recording)
             .await
             .is_some_and(|source| policy.enabled(source.source.provider))
@@ -68,41 +81,31 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     }
     // A catalog descriptor is not proof of availability. Probe known sources
     // before searching, so stale entries cannot suppress queue preparation.
-    policy.order(&mut sources, |resolved| resolved.source.provider);
-    let worker_epoch = epoch.clone();
-    let available = tauri::async_runtime::spawn_blocking(move || {
-        sources.into_iter().find(|resolved| {
-            if *worker_epoch.borrow() != generation {
-                return false;
-            }
-            let trace = meowwave_native_music::search_trace::SearchTrace::new(
-                &resolved.scope.path,
-                &resolved.title,
-                resolved.artist.as_deref().unwrap_or_default(),
-                resolved.duration_ms,
-            );
-            meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
-                resolved
-                    .source
-                    .provider
-                    .probe(&resolved.source.external_key)
-                    .is_ok()
-            })
-        })
-    })
-    .await
-    .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-    if !current() {
-        return Ok(false);
-    }
-    if let Some(resolved) = available {
-        if let Some(target) = target.as_ref().filter(|target| target.scope == scope) {
-            prefetched_sources::remember(auth, target, &resolved.source)
-                .await
-                .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    while !sources.is_empty() && current() {
+        let policy =
+            crate::music::provider_policy::effective(auth, &scope, SourceOperation::Playback).await;
+        policy.order(&mut sources, |resolved| resolved.source.provider);
+        if sources.is_empty() || !current() {
+            break;
         }
-        eprintln!("meowwave: queue source preparation verified: {recording}");
-        return Ok(current());
+        let resolved = sources.remove(0);
+        if resolved.scope != scope {
+            continue;
+        }
+        let trace = SearchTrace::new(
+            &scope.path,
+            &resolved.title,
+            resolved.artist.as_deref().unwrap_or_default(),
+            resolved.duration_ms,
+        );
+        if probe(&epoch, generation, resolved.source.clone(), trace).await? && current() {
+            if let Some(target) = target.as_ref().filter(|target| target.scope == scope) {
+                prefetched_sources::remember(auth, target, &resolved.source)
+                    .await
+                    .map_err(|_| AudioError::AudioProfileUnavailable)?;
+            }
+            return Ok(current());
+        }
     }
     if !allow_search {
         return Ok(false);
@@ -131,36 +134,111 @@ pub(in crate::audio) async fn prefetch_catalog_source(
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
         aliases.iter().find_map(|alias| alias.album_query()),
         SearchPolicy::Prefetch,
-    )
-    .with_provider_policy(&policy);
-    let worker_epoch = epoch.clone();
-    let trace = meowwave_native_music::search_trace::SearchTrace::new(
-        &target.scope.path,
-        &title,
-        &artist,
-        Some(duration),
     );
-    let candidate = tauri::async_runtime::spawn_blocking(move || {
-        meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
-            find_source_with_plan(&plan, || *worker_epoch.borrow() == generation)
-        })
-    })
-    .await
-    .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-    let Some(candidate) = candidate.filter(|_| current()) else {
+    let trace = SearchTrace::new(&target.scope.path, &title, &artist, Some(duration));
+    let prepared = search(auth, &scope, &epoch, generation, &plan, trace).await?;
+    let Some(source) = prepared.filter(|_| current()) else {
         eprintln!("meowwave: queue source preparation incomplete: {recording}");
         return Ok(false);
     };
     if profile_scope(auth).await.ok().as_ref() != Some(&scope) || !current() {
         return Ok(false);
     }
-    let source = SourceInput {
-        provider: candidate.provider,
-        external_key: candidate.external_id,
-    };
     prefetched_sources::remember(auth, &target, &source)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
     eprintln!("meowwave: queue source preparation saved: {recording}");
     Ok(current())
+}
+
+async fn probe(
+    epoch: &watch::Receiver<u64>,
+    generation: u64,
+    source: SourceInput,
+    trace: Option<SearchTrace>,
+) -> Result<bool, AudioError> {
+    let epoch = epoch.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if *epoch.borrow() != generation {
+            return false;
+        }
+        search_trace::scoped(trace.as_ref(), || {
+            source
+                .provider
+                .probe_while(&source.external_key, || *epoch.borrow() == generation)
+                .is_ok()
+        })
+    })
+    .await
+    .map_err(|_| AudioError::ExternalAudioUnavailable)
+}
+
+async fn search(
+    auth: &AuthClient,
+    scope: &ProfileScope,
+    epoch: &watch::Receiver<u64>,
+    generation: u64,
+    plan: &SearchPlan,
+    trace: Option<SearchTrace>,
+) -> Result<Option<SourceInput>, AudioError> {
+    let current = || *epoch.borrow() == generation;
+    let mut attempted = HashSet::new();
+    let mut seen = HashSet::new();
+    let mut observed = ObservedCandidates::default();
+    let titles = plan.titles();
+    while current() {
+        let policy =
+            crate::music::provider_policy::effective(auth, scope, SourceOperation::Playback).await;
+        let Some((provider, query)) = plan.next_permitted_query(&policy, &mut attempted) else {
+            plan.trace_skipped(trace.as_ref(), &policy, &attempted, SkipReason::NotPlanned);
+            break;
+        };
+        let worker_epoch = epoch.clone();
+        let titles = titles.clone();
+        let worker_trace = trace.clone();
+        let mut candidates = tauri::async_runtime::spawn_blocking(move || {
+            search_trace::scoped(worker_trace.as_ref(), || {
+                provider
+                    .search_for(&query, &titles, || *worker_epoch.borrow() == generation)
+                    .unwrap_or_default()
+            })
+        })
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        if !current() {
+            return Ok(None);
+        }
+        observed.retain_new(&mut candidates);
+        plan.sort_candidates(&mut candidates);
+        for candidate in candidates
+            .into_iter()
+            .filter(|candidate| plan.matches(candidate))
+            .filter(|candidate| new_source(&mut seen, candidate))
+            .take(CANDIDATES_PER_QUERY)
+        {
+            let policy =
+                crate::music::provider_policy::effective(auth, scope, SourceOperation::Playback)
+                    .await;
+            if !current() {
+                return Ok(None);
+            }
+            if !policy.enabled(candidate.provider) {
+                continue;
+            }
+            let source = SourceInput {
+                provider: candidate.provider,
+                external_key: candidate.external_id,
+            };
+            if probe(epoch, generation, source.clone(), trace.clone()).await? && current() {
+                plan.trace_skipped(
+                    trace.as_ref(),
+                    &policy,
+                    &attempted,
+                    SkipReason::SourceSelected,
+                );
+                return Ok(Some(source));
+            }
+        }
+    }
+    Ok(None)
 }

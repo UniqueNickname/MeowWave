@@ -21,11 +21,17 @@ enum Exact<'a> {
     External(&'a str),
     Isrc(String),
     Uuid(String),
+    RecordingMbid(String),
 }
 
 impl<'a> Exact<'a> {
     fn parse(value: &'a str) -> Option<Self> {
         let trimmed = value.trim();
+        if let Some(raw) = trimmed.strip_prefix("mbid:") {
+            return Uuid::parse_str(raw)
+                .ok()
+                .map(|id| Self::RecordingMbid(id.to_string()));
+        }
         if let Ok(id) = Uuid::parse_str(trimmed) {
             return Some(Self::Uuid(id.to_string()));
         }
@@ -52,24 +58,30 @@ pub(super) async fn search(
 ) -> Result<SearchPage, AuthFailure> {
     let exact = Exact::parse(&query.q);
     let kind = query.kind.as_ref().map(SearchKind::as_str);
-    let (mut seed, status, generation) = if catalog.local_identity.has_snapshot_configuration() {
-        match catalog.local_identity.search_permit() {
-            Ok(_permit) => match catalog.local_identity.open_snapshot_for_search().await {
-                Some(mut db) => {
-                    match seed_hits(&mut db, query.kind, search, exact.as_ref()).await {
-                        Ok(rows) => (rows, "ready", Some(db.id)),
-                        Err(_) => (Vec::new(), "unavailable", None),
-                    }
-                }
-                None => (Vec::new(), "unavailable", None),
-            },
-            Err(_) => (Vec::new(), "unavailable", None),
-        }
+    let mbid_only = matches!(exact, Some(Exact::RecordingMbid(_)));
+    let text = if mbid_only {
+        Vec::new()
     } else {
-        (Vec::new(), "disabled", None)
+        canonical_hits(db, search, kind).await?
     };
-    let text = canonical_hits(db, search, kind).await?;
     let mut exact_local = canonical_exact(db, exact.as_ref(), kind).await?;
+    let (mut seed, status, generation) =
+        if !mbid_only && catalog.local_identity.has_snapshot_configuration() {
+            match catalog.local_identity.search_permit() {
+                Ok(_permit) => match catalog.local_identity.open_snapshot().await {
+                    Some(mut db) => {
+                        match seed_hits(&mut db, query.kind, search, exact.as_ref()).await {
+                            Ok(rows) => (rows, "ready", Some(db.id)),
+                            Err(_) => (Vec::new(), "unavailable", None),
+                        }
+                    }
+                    None => (Vec::new(), "unavailable", None),
+                },
+                Err(_) => (Vec::new(), "unavailable", None),
+            }
+        } else {
+            (Vec::new(), "disabled", None)
+        };
     // A recording link can select a playable canonical row. An artist link is
     // not proof that the target provider's entire discography is interchangeable.
     let exact_artist = matches!(exact, Some(Exact::External(id))
@@ -217,10 +229,13 @@ async fn canonical_hits(
          ), matches AS (
              SELECT rowid,0 AS priority FROM direct UNION ALL SELECT rowid,1 FROM other
          )
-         SELECT min(m.priority) AS priority,d.kind,d.entity_id
+         SELECT min(m.priority) AS priority,d.kind,coalesce(i.canonical_id,d.entity_id) AS entity_id
          FROM matches m JOIN catalog_search_documents d ON d.row_id=m.rowid
+         LEFT JOIN artist_identity_members i ON d.kind='artist' AND i.member_id=d.entity_id
          WHERE (?3 IS NULL OR d.kind=?3)
-         GROUP BY d.row_id ORDER BY priority,d.kind,d.entity_id LIMIT ?4",
+           AND NOT EXISTS (SELECT 1 FROM admin_catalog_entities e
+                WHERE e.kind=d.kind AND e.entity_id IN (d.entity_id,i.canonical_id) AND e.archived_at IS NOT NULL)
+         GROUP BY d.kind,coalesce(i.canonical_id,d.entity_id) ORDER BY priority,d.kind,entity_id LIMIT ?4",
     ).bind(format!("canonical : ({search})")).bind(search).bind(kind)
         .bind(PER_KIND * 3).fetch_all(db).await?)
 }
@@ -236,19 +251,26 @@ async fn canonical_exact(
     let (mode, value) = match query {
         Exact::Uuid(id) => ("uuid", id.as_str()),
         Exact::Isrc(id) => ("isrc", id.as_str()),
+        Exact::RecordingMbid(id) => ("recording_mbid", id.as_str()),
         // Verified links are also searched when the dataset is not attached.
         Exact::External(id) => ("external", *id),
     };
     Ok(sqlx::query_as::<_, Hit>(
         "WITH RECURSIVE refs(kind, entity_id) AS (
              SELECT 'recording',id FROM recordings WHERE ?1='uuid' AND id=?2
-             UNION SELECT 'artist',id FROM artists WHERE ?1='uuid' AND id=?2
+             UNION SELECT 'artist',coalesce(m.canonical_id,a.id) FROM artists a
+                  LEFT JOIN artist_identity_members m ON m.member_id=a.id
+                  WHERE ?1='uuid' AND a.id=?2
              UNION SELECT 'release',id FROM releases WHERE ?1='uuid' AND id=?2
              UNION SELECT 'recording',e.entity_id FROM catalog_isrc_evidence i
                   JOIN metadata_evidence e ON e.id=i.evidence_id WHERE ?1='isrc' AND i.isrc=?2
              UNION SELECT 'recording',recording_id FROM catalog_external_ids
+                  WHERE ?1='recording_mbid' AND provider='musicbrainz'
+                    AND entity_kind='recording' AND external_id=?2 AND verified=1
+             UNION SELECT 'recording',recording_id FROM catalog_external_ids
                   WHERE ?1='external' AND provider='spotify' AND entity_kind='recording' AND external_id=?2 AND verified=1
-             UNION SELECT 'artist',artist_id FROM local_catalog_artist_ids
+             UNION SELECT 'artist',coalesce(m.canonical_id,x.artist_id) FROM local_catalog_artist_ids x
+                  LEFT JOIN artist_identity_members m ON m.member_id=x.artist_id
                   WHERE ?1='external' AND namespace='spotify' AND external_id=?2
              LIMIT 65
          ), targets(kind,entity_id) AS (
@@ -259,6 +281,9 @@ async fn canonical_exact(
          SELECT 0 AS priority, t.kind, t.entity_id FROM targets t
          WHERE (?3 IS NULL OR t.kind=?3) AND (t.kind<>'recording' OR EXISTS(
              SELECT 1 FROM recordings r WHERE r.id=t.entity_id AND r.merged_to IS NULL
+         )) AND (?1<>'recording_mbid' OR NOT EXISTS (
+             SELECT 1 FROM admin_catalog_entities e
+             WHERE e.kind='recording' AND e.entity_id=t.entity_id AND e.archived_at IS NOT NULL
          )) ORDER BY t.kind,t.entity_id LIMIT 64",
     ).bind(mode).bind(value).bind(kind).fetch_all(db).await?)
 }

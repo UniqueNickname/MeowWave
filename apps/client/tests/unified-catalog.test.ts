@@ -2,7 +2,7 @@ import type { CatalogTrack, DiscoveryAlbum, DiscoveryResult, DiscoveryTrack, Met
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
 import { matchesLocalRecording } from '../src/features/discover-music/model/recordingIdentity'
-import { discographyEvidenceAlbums, officialMetadataReleases, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
+import { discographyEvidenceAlbums, officialMetadataReleases, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
 import { mergeDiscoveryPages } from '../src/features/discover-music/model/useCatalogDiscovery'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
@@ -165,4 +165,20 @@ it('keeps name-only MusicBrainz releases out of the discography of an identified
   await vi.waitFor(() => expect(mount.textContent).toContain(owned.title))
   expect(mount.textContent).not.toContain('Unrelated single')
   expect(invoke).not.toHaveBeenCalledWith('metadata_search', expect.anything())
+})
+
+it('keeps the first proven artist through pagination and suppresses an exact local counterpart', () => {
+  const first: DiscoveryResult = { artists: [artist], tracks: [], albums: [], partial: false, next_offset: 25 }
+  const same = { id: 'mc-b-90', name: artist.name, artwork: null }
+  const different = { id: 'mc-b-91', name: artist.name, artwork: null }
+  const next: DiscoveryResult = {
+    ...first,
+    artists: [same, different],
+    next_offset: null,
+    canonical_artists: { [artist.id]: 'one-root', [same.id]: 'one-root' },
+  }
+  const merged = mergeDiscoveryPages(first, next)
+  expect(merged.artists.map(item => item.id)).toEqual([artist.id, different.id])
+  expect(unmatchedDiscoveryArtists(merged.artists, [{ id: 'one-root', name: artist.name }], merged.canonical_artists))
+    .toEqual([different])
 })
