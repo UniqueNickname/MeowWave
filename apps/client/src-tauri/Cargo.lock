@@ -1099,6 +1099,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ego-tree"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7bd50d24b1b75aa817bb0339cb9f2e0e664bdfab1e160a69a0fda9145b77fab2"
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2573,6 +2579,7 @@ dependencies = [
  "ed25519-dalek",
  "icu_casemap",
  "icu_normalizer",
+ "image",
  "meowwave-native-music",
  "meowwave-server",
  "reqwest",
@@ -2598,6 +2605,7 @@ name = "meowwave-native-music"
 version = "0.1.0"
 dependencies = [
  "reqwest",
+ "scraper",
  "serde",
  "serde_json",
  "sqlx",
@@ -2624,6 +2632,7 @@ dependencies = [
  "icu_properties",
  "image",
  "jiff 0.2.46",
+ "libc",
  "meowwave-native-music",
  "reqwest",
  "rpassword",
@@ -3737,6 +3746,19 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "scraper"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6844b5f49a5579f12ba4f89d9f7eec6d71889e4aa0bc7181821040ce66f08fff"
+dependencies = [
+ "cssparser",
+ "ego-tree",
+ "html5ever",
+ "precomputed-hash",
+ "selectors",
+]
 
 [[package]]
 name = "security-framework"

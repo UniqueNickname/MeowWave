@@ -13,6 +13,7 @@ defineProps<{
   rows?: number
   keyShortcut?: string
   inlineLabel?: boolean
+  placeholder?: string
   iconSubmitLabel?: string
   revealLabel?: string
   concealLabel?: string
@@ -44,7 +45,7 @@ defineExpose({ focus: () => input.value?.focus() })
         :required="required" :disabled="disabled" :autocomplete="autocomplete"
         :maxlength="maxLength"
         :aria-keyshortcuts="keyShortcut"
-        :placeholder="inlineLabel ? label : undefined" :spellcheck="false"
+        :placeholder="placeholder ?? (inlineLabel ? label : undefined)" :spellcheck="false"
       >
       <button
         v-if="type === 'password' && revealLabel" :class="$style.reveal" type="button" :disabled="disabled"

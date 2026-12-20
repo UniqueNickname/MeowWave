@@ -22,7 +22,7 @@ struct Reply {
 }
 
 #[derive(Deserialize)]
-struct Grant {
+pub(super) struct Grant {
     ticket: String,
     endpoint: String,
     object_key: String,
@@ -45,7 +45,7 @@ fn valid_image(bytes: &[u8], mime: &str) -> bool {
     }
 }
 
-async fn transfer(grant: Grant) -> Option<String> {
+pub(super) async fn transfer(grant: Grant) -> Option<String> {
     if !(1..=LIMIT).contains(&grant.size_bytes)
         || grant.object_key.len() != 64
         || !grant

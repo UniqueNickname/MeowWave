@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PlaybackTrack, TrackMenuTarget } from '../../../entities/playback-queue'
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogFilter, CatalogNavigationDestination, CatalogSearchEntry, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem, MetadataCandidate } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
@@ -7,7 +7,7 @@ import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
-import { catalogPlaybackTracks, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
+import { catalogPlaybackTracks, TrackMenuButton, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { discoverCatalog, localCatalogDestination  } from '../../../shared/platform'
 import { queueDiscoveryLike } from '../../../shared/platform/catalog'
@@ -60,13 +60,14 @@ defineSlots<{
     download: () => void
     cancel: () => void
   }) => unknown
-  'track-actions': (props: {
-    target: TrackMenuTarget
+  'track-download': (props: {
+    title: string
     state?: { downloaded: boolean; pending?: boolean; disabled?: boolean }
     download: () => void
   }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const artistProvider = (id?: string | null) => id?.startsWith('bc-b-') ? 'Bandcamp' : id?.startsWith('ne-b-') ? 'NetEase Cloud Music' : id?.startsWith('mc-b-') ? 'Monochrome' : id ? 'Deezer' : undefined
 const artistHero = computed(() => {
   const destination = props.destination
   return destination?.scope === 'artist'
@@ -353,9 +354,9 @@ async function like(track: DiscoveryTrack) {
         :subtitle="t('catalogSnapshotArtistRef', { id: entry.external_id.slice(-8) })"
         @open="$emit('open', localCatalogDestination(entry))"
       />
-      <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" :artist-subtitle="entry.artist.discovery_id ? 'Deezer' : undefined" @open="$emit('open', $event)" />
+      <CatalogMediaCard v-for="entry in localArtists" :key="entry.artist.id" :entry="entry" :artist-subtitle="artistProvider(entry.artist.discovery_id)" @open="$emit('open', $event)" />
       <UiArtistCard
-        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)" subtitle="Deezer"
+        v-for="artist in extraArtists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)" :subtitle="artistProvider(artist.id)"
         @open="$emit('open', { kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artwork(artist.artwork) })"
       />
       <UiArtistCard v-for="[id, name] in artistLabels" :key="id" :title="name" :interactive="false" />
@@ -401,7 +402,7 @@ async function like(track: DiscoveryTrack) {
     </template>
     <template v-else-if="tracks.length || metadataTracks.length || (search && (localTracks.length || seedTracks.length))">
       <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>
-      <UiTrackList :hide-header="artistPage">
+      <UiTrackList :hide-header="artistPage" :hide-album="destination?.scope === 'release'">
         <slot name="local-tracks" :play="playLocal" />
         <slot name="seed-tracks" />
         <li v-for="(track, index) in visibleTracks" :key="`${track.id}:${index}`">
@@ -414,14 +415,17 @@ async function like(track: DiscoveryTrack) {
             @play="play(index)"
           >
             <template #actions>
-              <UiIconButton v-if="sourcePlayback" compact :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :busy="likes?.discoveryLookupPending(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || likeDisabled(track.id)" @click="like(track)">
+              <UiIconButton v-if="sourcePlayback" compact data-track-row-action="like" :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :busy="likes?.discoveryLookupPending(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || likeDisabled(track.id)" @click="like(track)">
                 <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
               </UiIconButton>
               <slot
-                name="track-actions" :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })"
+                name="track-download" :title="track.title"
                 :state="sourcePlayback ? { downloaded: Boolean(downloaded(track)), pending: pending(track), disabled: Boolean(downloaded(track)) && (audioBusy || downloadBusy) } : undefined"
                 :download="() => download(track)"
               />
+            </template>
+            <template #menu>
+              <TrackMenuButton :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })" />
             </template>
           </UiTrackRow>
         </li>
