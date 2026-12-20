@@ -1,8 +1,18 @@
-use meowwave_server::{open_database, sqlite_options};
+use meowwave_server::sqlite_options;
 use sqlx::{Connection, SqliteConnection};
+use std::path::Path;
+
+// These tests protect the behavior of the historical migrations.
+async fn open_legacy_database(path: &Path) -> SqliteConnection {
+    let mut database = SqliteConnection::connect_with(&sqlite_options(path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(119, &mut database).await.unwrap();
+    database
+}
 
 #[tokio::test]
-async fn storage_intents_are_durable_shared_and_not_created_by_catalog_publication() {
+async fn legacy_storage_intents_are_durable_shared_and_not_created_by_catalog_publication() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("meowwave.sqlite");
     let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
@@ -29,10 +39,10 @@ async fn storage_intents_are_durable_shared_and_not_created_by_catalog_publicati
     .await
     .unwrap();
     previous.close().await.unwrap();
-    let database = open_database(&path).await.unwrap();
+    let mut database = open_legacy_database(&path).await;
     let initial: Vec<String> =
         sqlx::query_scalar("SELECT recording_id FROM storage_recording_intents")
-            .fetch_all(&database)
+            .fetch_all(&mut database)
             .await
             .unwrap();
     assert_eq!(initial, ["liked"]);
@@ -43,16 +53,16 @@ async fn storage_intents_are_durable_shared_and_not_created_by_catalog_publicati
          INSERT INTO saved_albums VALUES ('a', 'group', 1, 1, 30);
          INSERT INTO saved_albums VALUES ('b', 'group', 1, 1, 40);",
     )
-    .execute(&database)
+    .execute(&mut database)
     .await
     .unwrap();
-    database.close().await;
+    database.close().await.unwrap();
 
-    let database = open_database(&path).await.unwrap();
+    let mut database = open_legacy_database(&path).await;
     let jobs: Vec<(String, String)> = sqlx::query_as(
         "SELECT coalesce(recording_id, release_id), kind FROM storage_jobs ORDER BY 1",
     )
-    .fetch_all(&database)
+    .fetch_all(&mut database)
     .await
     .unwrap();
     assert_eq!(
@@ -64,7 +74,7 @@ async fn storage_intents_are_durable_shared_and_not_created_by_catalog_publicati
         ]
     );
     let enabled: bool = sqlx::query_scalar("SELECT auto_fill_enabled FROM storage_policy")
-        .fetch_one(&database)
+        .fetch_one(&mut database)
         .await
         .unwrap();
     assert!(enabled);
@@ -98,7 +108,7 @@ async fn playback_only_intents_are_removed_on_upgrade_and_not_recreated() {
     .await
     .unwrap();
     previous.close().await.unwrap();
-    let database = open_database(&path).await.unwrap();
+    let mut database = open_legacy_database(&path).await;
     sqlx::raw_sql(
         "UPDATE playback_attempts SET listened_ms = 2000 WHERE attempt_id = 'attempt1';
          INSERT INTO playback_attempts
@@ -106,30 +116,30 @@ async fn playback_only_intents_are_removed_on_upgrade_and_not_recreated() {
               listened_ms, unique_ms, union_ranges, context)
          VALUES ('device', 'attempt3', 'a', 'new', 1, 40, 1000, 1000, '[]', '{}');",
     )
-    .execute(&database)
+    .execute(&mut database)
     .await
     .unwrap();
     let intents: Vec<String> = sqlx::query_scalar(
         "SELECT recording_id FROM storage_recording_intents ORDER BY recording_id",
     )
-    .fetch_all(&database)
+    .fetch_all(&mut database)
     .await
     .unwrap();
     assert_eq!(intents, ["liked"]);
     let status: String =
         sqlx::query_scalar("SELECT status FROM storage_jobs WHERE recording_id = 'played'")
-            .fetch_one(&database)
+            .fetch_one(&mut database)
             .await
             .unwrap();
     assert_eq!(status, "cancelled");
     sqlx::query("INSERT INTO likes VALUES ('a', 'played', 1, 1, 50)")
-        .execute(&database)
+        .execute(&mut database)
         .await
         .unwrap();
     let queued: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM storage_jobs WHERE recording_id = 'played' AND status = 'queued'",
     )
-    .fetch_one(&database)
+    .fetch_one(&mut database)
     .await
     .unwrap();
     assert_eq!(queued, 1);

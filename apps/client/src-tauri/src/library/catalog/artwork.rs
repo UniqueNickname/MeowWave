@@ -14,6 +14,7 @@ use crate::{
 
 pub(crate) mod discovery;
 pub(crate) mod files;
+pub(crate) mod manual;
 mod shared;
 
 const LIMIT: usize = 262_144;
@@ -71,6 +72,18 @@ pub(crate) async fn catalog_artwork(
     local_only: Option<bool>,
     images: State<'_, discovery::DiscoveryArtwork>,
 ) -> Result<Option<String>, AuthError> {
+    if matches!(&kind, Kind::Release) {
+        let selected = manual::display(
+            &state,
+            manual::Target::release(id),
+            local_only == Some(true),
+            full_size == Some(true),
+        )
+        .await?;
+        if selected.artwork.is_some() || selected.locked {
+            return Ok(selected.artwork);
+        }
+    }
     if local_only == Some(true) {
         let scope = crate::library::local_profile::profile_scope(&state).await?;
         return local_image(&state, &scope, &format!("{}/{id}", kind.plural())).await;

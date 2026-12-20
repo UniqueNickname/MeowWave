@@ -75,56 +75,49 @@ pub(in crate::audio) async fn open_catalog_source(
                 return result;
             }
         }
-        // Storage is authoritative when its copy is available. Reuse the last
-        // successful external descriptor only if shared playback cannot open.
-        let policy = crate::music::provider_policy::load(&scope).await.playback;
-        if let Some(resolved) = verified_sources::read(&scope, recording)
-            .await
-            .filter(|source| policy.enabled(source.source.provider))
-        {
-            seen.insert((
-                resolved.source.provider.as_str(),
-                resolved.source.external_key.clone(),
-            ));
-            match try_source(service, auth, resolved, launch, search_app).await {
-                Err(error) if retry_source(error) => last_error = error,
-                result => return result,
-            }
+        // Proven and prefetched descriptors lead only within equal ranks.
+        // A descriptor still relies on admission for a new external open.
+        let mut sources = Vec::new();
+        if let Some(resolved) = verified_sources::read(&scope, recording).await {
+            sources.push((resolved, false));
         }
-        if let Some(resolved) = prefetched_sources::read(&scope, recording)
-            .await
-            .filter(|source| policy.enabled(source.source.provider))
-        {
-            if seen.insert((
-                resolved.source.provider.as_str(),
-                resolved.source.external_key.clone(),
-            )) {
-                // A failed probe hint must not prevent a new search on playback.
-                match try_source(service, auth, resolved.clone(), launch, search_app).await {
-                    Err(error) if retry_source(error) => {
-                        prefetched_sources::forget(auth, &resolved).await;
-                        last_error = error;
-                    }
-                    Ok(Some(snapshot)) => {
-                        prefetched_sources::forget(auth, &resolved).await;
-                        return Ok(Some(snapshot));
-                    }
-                    result => return result,
-                }
-            }
+        if let Some(resolved) = prefetched_sources::read(&scope, recording).await {
+            sources.push((resolved, true));
         }
-        let (mut sources, search) = load_playback_sources(auth, recording)
-            .await
-            .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-        policy.order(&mut sources, |resolved| resolved.source.provider);
-        for resolved in sources {
+        let search = match load_playback_sources(auth, recording).await {
+            Ok((registered, search)) => {
+                sources.extend(registered.into_iter().map(|source| (source, false)));
+                search
+            }
+            Err(_) if sources.is_empty() => return Err(AudioError::ExternalAudioUnavailable),
+            Err(_) => None,
+        };
+        while !sources.is_empty() {
+            let policy = crate::music::provider_policy::effective(
+                auth,
+                &scope,
+                meowwave_native_music::provider_registry::central::SourceOperation::Playback,
+            )
+            .await;
+            policy.order(&mut sources, |(resolved, _)| resolved.source.provider);
+            if sources.is_empty() {
+                break;
+            }
+            let (resolved, prefetched) = sources.remove(0);
             if !seen.insert((
                 resolved.source.provider.as_str(),
                 resolved.source.external_key.clone(),
             )) {
                 continue;
             }
-            match try_source(service, auth, resolved, launch, search_app).await {
+            let result = try_source(service, auth, resolved.clone(), launch, search_app).await;
+            if prefetched
+                && (result.as_ref().is_ok_and(Option::is_some)
+                    || matches!(&result, Err(error) if retry_source(*error)))
+            {
+                prefetched_sources::forget(auth, &resolved).await;
+            }
+            match result {
                 Err(error) if retry_source(error) => last_error = error,
                 result => return result,
             }
@@ -149,6 +142,7 @@ fn retry_source(error: AudioError) -> bool {
         error,
         AudioError::ExternalAudioUnavailable
             | AudioError::ExternalProviderUnavailable
+            | AudioError::ExternalYtDlpMissing
             | AudioError::ExternalProviderAuthenticationRequired
             | AudioError::AudioFormatUnsupported
             | AudioError::AudioPlaybackFailed

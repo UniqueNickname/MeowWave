@@ -1,14 +1,14 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { android, enter, mount, mountApp, openCatalogLibrary, openQueueAction, openTrackMenu, recording, signIn, submit, unmountApp, user } from './support/authHarness'
+import { android, enter, mount, mountApp, openCatalogLibrary, openQueueAction, openTrackMenu, recording, signIn, submit, submitAudioSearch, unmountApp, user } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 describe('catalog and playback', () => {
   it('opens a downloaded local file, controls native playback and keeps it across pages', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
-    const nativeTrack = { title: 'Local test.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
+    let nativeTrack = { title: 'Local test.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'download_list') return [{ recording_id: recording.recording.id, title: nativeTrack.title, size_bytes: 4096, duration_ms: 9000, artist: 'Example Band', album: 'Example Album' }]
       if (command === 'catalog_artwork') return 'data:image/jpeg;base64,/9j/'
@@ -16,8 +16,8 @@ describe('catalog and playback', () => {
       if (command === 'player_recording') return { ...recording.recording, like: { active: false, pending: false, conflict: false } }
       if (command === 'audio_control') {
         const { action } = args as { action: { kind: string; position_ms?: number } }
-        if (action.kind === 'play') return { ...nativeTrack, state: 'playing' }
-        if (action.kind === 'seek') return { ...nativeTrack, state: 'playing', position_ms: action.position_ms }
+        if (action.kind === 'play') nativeTrack = { ...nativeTrack, state: 'playing' }
+        if (action.kind === 'seek') nativeTrack = { ...nativeTrack, position_ms: action.position_ms ?? nativeTrack.position_ms }
         return nativeTrack
       }
       return defaultInvoke(command, args)
@@ -147,7 +147,7 @@ describe('catalog and playback', () => {
     })
     await signIn()
     enter('#catalog-query', 'external')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(track.title))
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'external' })
     expect(mount.querySelector('#search-youtube')).toBeNull()
@@ -212,7 +212,7 @@ describe('catalog and playback', () => {
     })
     await signIn()
     enter('#catalog-query', 'music')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Play Music result from YouTube Music"]')).not.toBeNull())
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'music' })
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'music' }))
@@ -220,7 +220,7 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'youtube', externalKeys: [track.external_id] })
     expect(mount.querySelector('#external-search')?.textContent).not.toContain('Video result')
     unavailable = true
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain('Video result'))
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain('Some sources were unavailable: YouTube Music'))
   })
@@ -238,7 +238,7 @@ describe('catalog and playback', () => {
     })
     await signIn()
     enter('#catalog-query', 'external')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Add External track to catalog"]')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('[aria-label="Add External track to catalog"]')!.click()
     await nextTick()
@@ -369,7 +369,7 @@ describe('catalog and playback', () => {
     await vi.waitFor(() => expect(mount.querySelector(heart)?.getAttribute('aria-pressed')).toBe('true'))
     mount.querySelector<HTMLButtonElement>(heart)!.click()
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('No liked tracks yet.'))
-    expect(mount.querySelector('main')?.textContent).toContain('Like changes are waiting to sync.')
+    expect(mount.querySelector('main')?.textContent).not.toContain('Like changes are waiting to sync.')
     expect(invoke).toHaveBeenCalledWith('set_liked', expect.objectContaining({ recordingId: recording.recording.id, active: false }))
     expect(invoke).not.toHaveBeenCalledWith('sync_snapshot', expect.anything())
   })

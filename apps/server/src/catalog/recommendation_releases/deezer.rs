@@ -12,13 +12,12 @@ const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
 pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
-    let Some(provider) = catalog
-        .discovery
-        .as_ref()
-        .filter(|p| p.ready_for_background())
-    else {
+    let Some(provider) = catalog.discovery.as_ref() else {
         return Ok(false);
     };
+    if !provider.available_for_background().await {
+        return Ok(false);
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String, String, Option<String>)> = sqlx::query_as(
         "WITH raw_interest(user_id, artist_id) AS (
@@ -218,6 +217,17 @@ async fn store(
     let date = date.to_owned();
     let release = album_identity::import(db, album).await?;
     let id = release["id"].as_str().ok_or(AuthFailure::Unavailable)?;
+    let protected: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM admin_catalog_entities e JOIN releases r ON r.id=?1
+         WHERE (e.kind='release' AND e.entity_id=r.id)
+            OR (e.kind='release_group' AND e.entity_id=r.group_id))",
+    )
+    .bind(id)
+    .fetch_one(&mut *db)
+    .await?;
+    if protected {
+        return Ok(false);
+    }
     let updated = sqlx::query(
         "UPDATE release_groups SET first_date=?1,date_precision='day'
          WHERE id=(SELECT group_id FROM releases WHERE id=?2)

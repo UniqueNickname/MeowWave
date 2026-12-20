@@ -18,6 +18,7 @@ pub(crate) use windows::AudioService;
 pub(crate) enum AudioError {
     AudioUnavailable,
     ExternalProviderUnavailable,
+    ExternalYtDlpMissing,
     ExternalProviderAuthenticationRequired,
     ExternalAudioUnavailable,
     ExternalSourceMissing,
@@ -71,6 +72,18 @@ pub(crate) enum ListeningContext {
         id: uuid::Uuid,
     },
     Thematic {
+        id: uuid::Uuid,
+    },
+    Wave {
+        id: uuid::Uuid,
+    },
+    Acoustic {
+        id: uuid::Uuid,
+    },
+    Discovery {
+        id: uuid::Uuid,
+    },
+    Forgotten {
         id: uuid::Uuid,
     },
 }

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use super::super::Result;
 
-pub(super) fn artwork(path: &Path) -> Result<Value> {
+pub(crate) fn artwork(path: &Path) -> Result<Value> {
     let mut reader = ImageReader::new(BufReader::new(File::open(path)?)).with_guessed_format()?;
     let mime = match reader.format() {
         Some(ImageFormat::Jpeg) => "image/jpeg",

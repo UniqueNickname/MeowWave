@@ -148,6 +148,8 @@ pub(super) async fn search_catalog(
              SELECT d.kind, d.entity_id, min(m.priority) AS priority
              FROM matches m JOIN catalog_search_documents d ON d.row_id = m.rowid
              WHERE (?3 IS NULL OR d.kind = ?3)
+               AND NOT EXISTS (SELECT 1 FROM admin_catalog_entities e
+                    WHERE e.kind=d.kind AND e.entity_id=d.entity_id AND e.archived_at IS NOT NULL)
              GROUP BY d.row_id
          )
          SELECT priority, kind, entity_id FROM ranked

@@ -5,7 +5,7 @@ import type { RecommendationCollection } from '../../../shared/platform/recommen
 import { ChevronRight } from '@lucide/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { mixArtists, mixCounts } from '../model/dailyMixSummary'
+import { dailyMixWeekday, mixArtists, mixCounts } from '../model/dailyMixSummary'
 import DailyMixCollage from './DailyMixCollage.vue'
 
 const props = defineProps<{ collection: RecommendationCollection; tracks: CatalogTrack[] }>()
@@ -18,10 +18,8 @@ const summary = computed(() => {
 })
 const counts = computed(() => mixCounts(props.collection, props.tracks.length))
 const title = computed(() => {
-  const day = new Date(`${props.collection.slot}T00:00:00Z`)
-  return Number.isNaN(day.getTime()) ? t('recommendationDailyMix') : t('recommendationMixDay', {
-    day: day.toLocaleDateString(locale.value, { weekday: 'long', timeZone: 'UTC' }),
-  })
+  const day = dailyMixWeekday(props.collection, locale.value)
+  return day ? t('recommendationMixDay', { day }) : t('recommendationDailyMix')
 })
 </script>
 
