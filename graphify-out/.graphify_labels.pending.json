@@ -131,7 +131,7 @@
   "129": "device_snapshot.rs",
   "130": "accounts.rs",
   "131": "playlists/cache.rs",
-  "132": "AccountPage.vue",
+  "132": "WorkspaceHeading.vue",
   "133": "library/catalog/artwork/manual.rs",
   "134": "library/catalog/artwork/discovery.rs",
   "135": "complete.rs",
@@ -371,5 +371,9 @@
   "369": "Claim",
   "370": "RowFlag",
   "371": "bandcamp_artwork.rs",
+  "372": "DownloadWorkPanel.vue",
+  "373": "CatalogResults.vue",
+  "374": "StorageAdminPanel.vue",
+  "375": "AccountDevices.vue",
   "378": "entity.rs"
 }

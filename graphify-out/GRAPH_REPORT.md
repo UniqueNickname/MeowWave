@@ -1,16 +1,16 @@
 # Graph Report - MeowWave
 
 ## Corpus Check
-- 1231 files · ~716,694 words
+- 1230 files · ~716,320 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 13965 nodes · 39308 edges · 373 communities (349 shown, 24 thin omitted)
+- 13965 nodes · 39308 edges · 377 communities (353 shown, 24 thin omitted)
 - Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3925 edges (avg confidence: 0.79)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1ef4186e2a50fa28aafd974380f562d834e17c34`
+- Built from commit: `0c37584af8b6dac4e0c184cc0f9b6557825ef90b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -147,7 +147,7 @@
 - device_snapshot.rs
 - accounts.rs
 - playlists/cache.rs
-- AccountPage.vue
+- WorkspaceHeading.vue
 - library/catalog/artwork/manual.rs
 - library/catalog/artwork/discovery.rs
 - complete.rs
@@ -372,6 +372,10 @@
 - Claim
 - RowFlag
 - bandcamp_artwork.rs
+- DownloadWorkPanel.vue
+- CatalogResults.vue
+- StorageAdminPanel.vue
+- AccountDevices.vue
 - entity.rs
 
 ## God Nodes (most connected - your core abstractions)
@@ -389,38 +393,38 @@
 ## Surprising Connections (you probably didn't know these)
 - `Поддерживаемые форматы локального импорта` --references--> `ImportItemInput`  [INFERRED]
   docs/IMPORT.md → apps/client/src/shared/platform/imports.ts
-- `exact_group_is_atomic_and_repeated_bindings_cannot_be_confirmed()` --calls--> `entry()`  [INFERRED]
-  apps/client/src-tauri/src/library/local_audio_scan/review.rs → packages/native-music/src/provider_registry/central.rs
-- `Календарь рекомендаций` --references--> `queue()`  [INFERRED]
-  docs/TESTING.md → apps/client/src/pages/workspace/model/useWorkspaceTrackMenu.ts
 - `Музыкальные источники MeowWave` --references--> `LyricsProvider`  [INFERRED]
   docs/MUSIC_PROVIDERS.md → apps/client/src/features/lyrics/model/types.ts
 - `Матрица требований MeowWave` --references--> `LyricsProvider`  [INFERRED]
   docs/TRACEABILITY.md → apps/client/src/features/lyrics/model/types.ts
+- `Календарь рекомендаций` --references--> `queue()`  [INFERRED]
+  docs/TESTING.md → apps/client/src/pages/workspace/model/useWorkspaceTrackMenu.ts
+- `cache_respects_recording_metadata_and_both_license_policies()` --calls--> `lrclib_provider()`  [INFERRED]
+  apps/client/src-tauri/src/lyrics/cache/tests.rs → packages/native-music/src/lyrics/lrclib.rs
 
 ## Import Cycles
 - 1-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth.rs`
+- 1-file cycle: `apps/client/src-tauri/src/downloads/local_file.rs -> apps/client/src-tauri/src/downloads/local_file.rs`
+- 1-file cycle: `apps/client/src-tauri/src/library/catalog/verified_sources.rs -> apps/client/src-tauri/src/library/catalog/verified_sources.rs`
 - 1-file cycle: `apps/server/src/recommendations/radio/queue.rs -> apps/server/src/recommendations/radio/queue.rs`
 - 1-file cycle: `apps/server/src/recommendations/radio/snapshot.rs -> apps/server/src/recommendations/radio/snapshot.rs`
 - 1-file cycle: `apps/server/src/recommendations/collections/daily.rs -> apps/server/src/recommendations/collections/daily.rs`
-- 1-file cycle: `apps/client/src-tauri/src/library/catalog/verified_sources.rs -> apps/client/src-tauri/src/library/catalog/verified_sources.rs`
-- 1-file cycle: `apps/client/src-tauri/src/downloads/local_file.rs -> apps/client/src-tauri/src/downloads/local_file.rs`
 - 1-file cycle: `apps/server/src/recommendations/config.rs -> apps/server/src/recommendations/config.rs`
 - 1-file cycle: `apps/server/src/recommendations/collections/acoustic/presentation.rs -> apps/server/src/recommendations/collections/acoustic/presentation.rs`
-- 2-file cycle: `apps/client/src-tauri/src/downloads/windows.rs -> apps/client/src-tauri/src/downloads/windows/job_run.rs -> apps/client/src-tauri/src/downloads/windows.rs`
-- 2-file cycle: `apps/client/src-tauri/src/audio.rs -> apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio.rs`
+- 2-file cycle: `apps/server/src/playlists.rs -> apps/server/src/playlists/likes.rs -> apps/server/src/playlists.rs`
+- 2-file cycle: `apps/server/src/sync/push.rs -> apps/server/src/sync/push/operations.rs -> apps/server/src/sync/push.rs`
+- 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/catalog_prefetch.rs -> apps/client/src-tauri/src/audio/windows.rs`
 - 2-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth/api.rs -> apps/client/src-tauri/src/auth.rs`
-- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/managed.rs -> apps/client/src-tauri/src/library/local_audio/managed/recovery.rs -> apps/client/src-tauri/src/library/local_audio/managed.rs`
-- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/retention.rs -> apps/client/src-tauri/src/library/local_audio/retention/quarantine.rs -> apps/client/src-tauri/src/library/local_audio/retention.rs`
-- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/retention.rs -> apps/client/src-tauri/src/library/local_audio/retention/removal.rs -> apps/client/src-tauri/src/library/local_audio/retention.rs`
-- 2-file cycle: `apps/server/src/sync/taste.rs -> apps/server/src/sync/taste/clusters/storage.rs -> apps/server/src/sync/taste.rs`
-- 2-file cycle: `apps/server/src/sync/taste.rs -> apps/server/src/sync/taste/feedback.rs -> apps/server/src/sync/taste.rs`
-- 2-file cycle: `apps/server/src/sync/taste.rs -> apps/server/src/sync/taste/jobs.rs -> apps/server/src/sync/taste.rs`
+- 2-file cycle: `apps/client/src-tauri/src/downloads/windows.rs -> apps/client/src-tauri/src/downloads/windows/job_run.rs -> apps/client/src-tauri/src/downloads/windows.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/catalog.rs -> apps/client/src-tauri/src/library/catalog/fetch_page.rs -> apps/client/src-tauri/src/library/catalog.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/catalog.rs -> apps/client/src-tauri/src/library/catalog/page_read.rs -> apps/client/src-tauri/src/library/catalog.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/catalog/display_metadata.rs -> apps/client/src-tauri/src/library/local_audio/managed/inventory/display.rs -> apps/client/src-tauri/src/library/catalog/display_metadata.rs`
 - 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/manual.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
 - 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/playlists.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
 - 2-file cycle: `apps/client/src-tauri/src/library/local_audio/auto_download.rs -> apps/client/src-tauri/src/library/local_audio/auto_download/policy.rs -> apps/client/src-tauri/src/library/local_audio/auto_download.rs`
+- 2-file cycle: `apps/client/src-tauri/src/library/local_audio/retention.rs -> apps/client/src-tauri/src/library/local_audio/retention/quarantine.rs -> apps/client/src-tauri/src/library/local_audio/retention.rs`
 
-## Communities (373 total, 24 thin omitted)
+## Communities (377 total, 24 thin omitted)
 
 ### Community 0 - "user_id"
 Cohesion: 0.05
@@ -436,7 +440,7 @@ Nodes (62): dependencies, @fontsource-variable/literata@^5.3.0, @fontsource-vari
 
 ### Community 3 - "vue"
 Cohesion: 0.01
-Nodes (183): trackAlbumDestination(), catalogPlaybackSelection(), catalogPlaybackTracks(), createCredits(), known(), label(), load(), destinations() (+175 more)
+Nodes (174): trackAlbumDestination(), catalogPlaybackSelection(), catalogPlaybackTracks(), createCredits(), known(), label(), load(), destinations() (+166 more)
 
 ### Community 4 - "library/recommendations.rs"
 Cohesion: 0.06
@@ -447,8 +451,8 @@ Cohesion: 0.08
 Nodes (49): canonicalLocalArtists(), closeDuration(), discographyEvidenceAlbums(), discoveryCredits(), displayTitleKey(), fromDiscovery(), key(), LocalArtist (+41 more)
 
 ### Community 7 - "downloads.ts"
-Cohesion: 0.01
-Nodes (192): useAlbumDownloadQueue(), downloadAudioQuality(), reasons, ACTIVE_PHASES, DownloadInventory, key, provideDownloadInventory(), useDownloadAudioForRow() (+184 more)
+Cohesion: 0.02
+Nodes (132): albumQueueKey, CollectionRequest, failedDiscoverySources(), Job, jobId(), provideAlbumDownloadQueue(), canChooseManualSource(), canRetryYoutube() (+124 more)
 
 ### Community 8 - "worker/fallback.rs"
 Cohesion: 0.09
@@ -460,7 +464,7 @@ Nodes (74): LANE, prefetch_catalog_source(), probe(), search(), Entry, MAX_TRACK
 
 ### Community 10 - "catalog.ts"
 Cohesion: 0.02
-Nodes (137): artistDestination(), createStore(), flush(), refresh(), remember(), resolve(), key, mergeTrackMetadata() (+129 more)
+Nodes (166): artistDestination(), createStore(), flush(), refresh(), remember(), resolve(), key, mergeTrackMetadata() (+158 more)
 
 ### Community 11 - "super"
 Cohesion: 0.08
@@ -484,7 +488,7 @@ Nodes (8): change_password(), PasswordChange, availability_reports_are_private_d
 
 ### Community 16 - "WorkspacePage.vue"
 Cohesion: 0.02
-Nodes (66): isLibrarySection(), isSettingsSection(), LibrarySection, closePlaylistPicker(), actions, emit, icons, props (+58 more)
+Nodes (68): prepareRadioRecording(), isLibrarySection(), isSettingsSection(), LibrarySection, closePlaylistPicker(), actions, emit, icons (+60 more)
 
 ### Community 17 - "vk_audio.rs"
 Cohesion: 0.11
@@ -504,7 +508,7 @@ Nodes (35): digest(), emit(), error_row(), Fingerprint, hex(), Issue, Changed, D
 
 ### Community 21 - "SourceSettingsPage.vue"
 Cohesion: 0.06
-Nodes (50): actions, choice(), moveSource(), orderedProviders(), supportsChoice(), blocked, canProbe(), checkError (+42 more)
+Nodes (49): actions, choice(), moveSource(), orderedProviders(), supportsChoice(), cancel(), drag, dragIndex (+41 more)
 
 ### Community 22 - "MetadataError"
 Cohesion: 0.09
@@ -575,12 +579,12 @@ Cohesion: 0.13
 Nodes (11): event_pending(), listening_journal_replays_after_lost_receipt_and_keeps_other_device_pending(), offline_playlist_converges_on_two_devices_after_a_lost_receipt(), playlist_page(), seed_event(), DAY_MS, imported_provider_track_still_reaches_the_mix_during_an_outage(), refresh() (+3 more)
 
 ### Community 39 - "ExternalSearchPanel.vue"
-Cohesion: 0.03
-Nodes (124): albumQueueKey, CollectionRequest, failedDiscoverySources(), Job, jobId(), provideAlbumDownloadQueue(), canChooseManualSource(), canRetryYoutube() (+116 more)
+Cohesion: 0.04
+Nodes (91): discoveryErrorMessage(), defaults, DiscoveryOrder, readDiscoverySourceOrder(), ResolveArgs, resolveOrderedDiscoveryTrack(), SourcePass, createMusicSearchTrace() (+83 more)
 
 ### Community 40 - "StorageAdminPanel.vue"
-Cohesion: 0.02
-Nodes (125): action(), activeJobs, applyPolicy(), budget, busy, canClearHistory, canPair, canSave (+117 more)
+Cohesion: 0.03
+Nodes (87): changeFromDraft(), Draft, generationKeys, limits, radioGenerationKeys, RuleDraft, ruleGenerationKeys, toDraft() (+79 more)
 
 ### Community 41 - "Pool"
 Cohesion: 0.14
@@ -596,7 +600,7 @@ Nodes (18): claim(), defer(), DEFER_MS, enqueue(), EXPLICIT_COOLDOWN_MS, failure
 
 ### Community 44 - "ui/index.ts"
 Cohesion: 0.01
-Nodes (284): busy, choosing, modal, playlist, props, status, { t }, emit (+276 more)
+Nodes (232): updateLibrary, busy, choosing, modal, playlist, props, status, { t } (+224 more)
 
 ### Community 45 - "aliases.rs"
 Cohesion: 0.15
@@ -611,8 +615,8 @@ Cohesion: 0.07
 Nodes (34): fixed_radio_migration_preserves_legacy_station_stream_and_queue(), generation_migration_preserves_existing_runs_streams_and_receipts(), MIGRATIONS, open_database(), sqlite_options(), bandcamp_upgrade_keeps_sources_observations_and_samples_without_granting_downloads(), audit_failure_rolls_back_the_administrator(), concurrent_bootstrap_attempts_on_the_same_file_create_one_admin() (+26 more)
 
 ### Community 48 - "DiscoveryResults.vue"
-Cohesion: 0.03
-Nodes (73): artistProvider(), artistSources(), discoveryArtistDestination(), discoveryDownloadState(), findDiscoveryDownload(), exactRecordingQuery(), identity(), matchesLocalRecording() (+65 more)
+Cohesion: 0.05
+Nodes (55): artistProvider(), artistSources(), discoveryArtistDestination(), discoveryDownloadState(), findDiscoveryDownload(), exactRecordingQuery(), identity(), matchesLocalRecording() (+47 more)
 
 ### Community 49 - "yandex/provider.rs"
 Cohesion: 0.07
@@ -675,8 +679,8 @@ Cohesion: 0.16
 Nodes (16): BrowseError, Database, Invalid, Missing, EntityKind, Artist, Recording, Release (+8 more)
 
 ### Community 64 - "PlaylistTracks.vue"
-Cohesion: 0.02
-Nodes (169): trackMenuTarget(), Alias, LikeState, Token, mergeById(), mergeDiscoveryPages(), useCatalogDiscovery(), load() (+161 more)
+Cohesion: 0.03
+Nodes (138): trackMenuTarget(), mergeById(), mergeDiscoveryPages(), useCatalogDiscovery(), load(), readPages(), remember(), usePlaylists() (+130 more)
 
 ### Community 65 - "admin_accounts.rs"
 Cohesion: 0.19
@@ -732,7 +736,7 @@ Nodes (16): POLICY, POLICY, collision_path(), COMPONENT_LIMIT, cover_filename(),
 
 ### Community 78 - "RecommendationCollectionPage.vue"
 Cohesion: 0.02
-Nodes (196): invoke(), ContextItem, useDiscoveryArtwork(), worker(), loadStations(), acousticPresentation(), Translate, validNames() (+188 more)
+Nodes (212): invoke(), ContextItem, useDiscoveryArtwork(), worker(), loadStations(), acousticPresentation(), Translate, validNames() (+204 more)
 
 ### Community 79 - "connection.rs"
 Cohesion: 0.10
@@ -756,7 +760,7 @@ Nodes (28): batch(), canonical_key(), CLOCK_TOLERANCE_MS, Entry, Evidence, has_p
 
 ### Community 85 - "CentralSourceSettingsPage.vue"
 Cohesion: 0.07
-Nodes (50): centralOperations, effectiveRows(), initializeSourceDraft(), key(), moveCentralSource(), replaceCentralRule(), saveSourceDraft(), SourceDraft (+42 more)
+Nodes (49): centralOperations, effectiveRows(), initializeSourceDraft(), key(), moveCentralSource(), replaceCentralRule(), saveSourceDraft(), SourceDraft (+41 more)
 
 ### Community 86 - "tauri.conf.json"
 Cohesion: 0.10
@@ -938,9 +942,9 @@ Nodes (18): AccountRow, AccountStatus, Active, Blocked, AccountUpdate, DeviceRow
 Cohesion: 0.15
 Nodes (16): can_fallback(), decode(), hide_pending_deletions(), items(), list(), load_items(), load_list(), LocalPage (+8 more)
 
-### Community 132 - "AccountPage.vue"
-Cohesion: 0.08
-Nodes (20): updateLibrary, conflicts, emit, failed, load(), props, resolve(), resolving (+12 more)
+### Community 132 - "WorkspaceHeading.vue"
+Cohesion: 0.03
+Nodes (96): revision, overrideRevision, useRecordingCover(), choose(), load(), save(), target(), automaticPreview (+88 more)
 
 ### Community 133 - "library/catalog/artwork/manual.rs"
 Cohesion: 0.06
@@ -956,7 +960,7 @@ Nodes (13): Complete, complete(), describe(), Lease, location(), Media, Artwork,
 
 ### Community 136 - "platform/index.ts"
 Cohesion: 0.02
-Nodes (271): AccountSession, errors, useAccountSession(), connect(), loadProfile(), logout(), showError(), useDiscographyEvidence() (+263 more)
+Nodes (240): AccountSession, errors, useAccountSession(), connect(), loadProfile(), logout(), showError(), useDiscographyEvidence() (+232 more)
 
 ### Community 137 - "downloads/windows.rs"
 Cohesion: 0.04
@@ -1367,8 +1371,8 @@ Cohesion: 0.29
 Nodes (10): check(), Directory, directory(), inside(), open(), opened_path(), unsafe_type(), copy() (+2 more)
 
 ### Community 245 - "WorkspaceHeading.vue"
-Cohesion: 0.02
-Nodes (148): AlbumEditorTarget, DraftFields, errorCode(), fields(), GroupType, Issue, optional(), reference() (+140 more)
+Cohesion: 0.04
+Nodes (83): AlbumEditorTarget, DraftFields, errorCode(), fields(), GroupType, Issue, optional(), reference() (+75 more)
 
 ### Community 246 - "clusters/storage.rs"
 Cohesion: 0.11
@@ -1814,28 +1818,44 @@ Nodes (4): Claim, Busy, Cached, Leased
 Cohesion: 0.50
 Nodes (4): RowFlag, Duplicate, Error, Ready
 
+### Community 372 - "DownloadWorkPanel.vue"
+Cohesion: 0.03
+Nodes (89): activeId, activeStages, averageLabel, blockedStages, changeParallelism(), done, embeddings, estimateLabel (+81 more)
+
+### Community 373 - "CatalogResults.vue"
+Cohesion: 0.02
+Nodes (74): downloads, emit, endedLabel, groups, localCount, offline, playable, playFixed() (+66 more)
+
+### Community 374 - "StorageAdminPanel.vue"
+Cohesion: 0.06
+Nodes (38): action(), activeJobs, applyPolicy(), budget, busy, canClearHistory, canPair, canSave (+30 more)
+
+### Community 375 - "AccountDevices.vue"
+Cohesion: 0.14
+Nodes (15): currentId, cursor, dateFormat, devices, emit, loadDevices(), loadFailed, loading (+7 more)
+
 ### Community 378 - "entity.rs"
 Cohesion: 0.10
 Nodes (14): valid_external_id(), EntityQuery, read(), read_page(), ALBUM, ARTIST, authenticated_http_entity_page_has_no_write_and_rejects_cross_entity_cursor(), fixture() (+6 more)
 
 ## Knowledge Gaps
-- **851 isolated node(s):** `LocalAudioProfile<'_>`, `Files`, `Folders`, `Pick`, `Page` (+846 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 4045 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **851 isolated node(s):** `Cancel`, `Pause`, `Resume`, `Retry`, `EmptyAudio` (+846 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 4044 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **24 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vue` connect `vue` to `client/package.json`, `AccountPage.vue`, `unifiedCatalog.ts`, `downloads.ts`, `platform/index.ts`, `catalog.ts`, `workspaceRouter.ts`, `WorkspacePage.vue`, `SourceSettingsPage.vue`, `usePlayerVolume`, `ManualYoutubeDownloadDialog.vue`, `ExternalSearchPanel.vue`, `StorageAdminPanel.vue`, `ui/index.ts`, `writePreference`, `LocalAudioCandidateList.vue`, `DiscoveryResults.vue`, `vitest`, `ImportPanel.vue`, `App.vue`, `playback-controller.test.ts`, `localAudioReview.ts`, `lyrics/index.ts`, `PlaylistTracks.vue`, `importJobs.ts`, `useDownloadHistory.ts`, `RecommendationCollectionPage.vue`, `useLocalAudioScan.ts`, `CentralSourceSettingsPage.vue`, `useLibrarySync`, `MetadataResults.vue`, `localAudioMatching.ts`, `artist-cover-color.test.ts`, `ImportConfirmation.vue`, `WorkspaceHeading.vue`, `CatalogArtistEditor.vue`, `LocalAudioImportQueue.vue`, `UiSelect.vue`, `UiDropdownMenu.vue`?**
-  _High betweenness centrality (0.115) - this node is a cross-community bridge._
+- **Why does `AuthFailure` connect `AuthFailure` to `start.rs`, `local_peer`, `json`, `auth/login.rs`, `deserialize`, `src/playlists.rs`, `storage_coordination/queue.rs`, `src/catalog.rs`, `recommendations/config.rs`, `convergence.rs`, `Catalog`, `enrichment.rs`, `sync/snapshots.rs`, `admin_mutations/model.rs`, `stats.rs`, `http.rs`, `hashset`, `audit`, `arc`, `embedding_analysis.rs`, `admin/jobs.rs`, `seal`, `hashmap`, `deserialize`, `catalog/sources.rs`, `iso_time`, `recommendation_artists.rs`, `src/source_policy.rs`, `responses.rs`, `collection.rs`, `scheduler/radio.rs`, `idempotency_key`, `recommendation_settings/model.rs`, `require_active`, `queue_admin.rs`, `accounts.rs`, `complete.rs`, `local_identity.rs`, `local.rs`, `src/catalog/artwork.rs`, `src/preferences.rs`, `src/catalog/artwork/discovery.rs`, `src/sync.rs`, `archive.rs`, `collections/mod.rs`, `SourceOperation`, `artist_groups.rs`, `sync/availability.rs`, `admin/artwork.rs`, `provenance.rs`, `storage_coordination/fallback.rs`, `write.rs`, `src/imports.rs`, `generation.rs`, `sync/taste.rs`, `search_key`, `reconcile.rs`, `storage_coordination/lyrics.rs`, `wave_context.rs`, `embedding_scoring.rs`, `playlists/storage.rs`, `options.rs`, `ActiveAccount`, `proposals.rs`, `src/metadata.rs`, `iso_time`, `calendar.rs`, `collections/handlers.rs`, `admin_mutations/model.rs`, `recommendation_releases.rs`, `seeds.rs`, `listening.rs`, `state.rs`, `collections/specialized.rs`, `local/tests.rs`, `scheduler/queue.rs`, `admin_mutations/album.rs`, `update`, `respond`, `artwork/tests.rs`, `get_artist_feedback`, `catalog/search.rs`, `Kind`, `entity.rs`?**
+  _High betweenness centrality (0.125) - this node is a cross-community bridge._
 - **Are the 115 inferred relationships involving `AuthFailure` (e.g. with `list_devices()` and `revoke_device()`) actually correct?**
   _`AuthFailure` has 115 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `LocalAudioProfile<'_>`, `Files`, `Folders` to the rest of the system?**
+- **What connects `Cancel`, `Pause`, `Resume` to the rest of the system?**
   _851 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `user_id` be split into smaller, more focused modules?**
   _Cohesion score 0.05345501955671447 - nodes in this community are weakly interconnected._
-- **Why does `AuthFailure` connect `AuthFailure` to `start.rs`, `local_peer`, `json`, `auth/login.rs`, `deserialize`, `src/playlists.rs`, `storage_coordination/queue.rs`, `src/catalog.rs`, `recommendations/config.rs`, `convergence.rs`, `Catalog`, `enrichment.rs`, `sync/snapshots.rs`, `admin_mutations/model.rs`, `stats.rs`, `http.rs`, `hashset`, `audit`, `arc`, `embedding_analysis.rs`, `admin/jobs.rs`, `seal`, `hashmap`, `deserialize`, `catalog/sources.rs`, `iso_time`, `recommendation_artists.rs`, `src/source_policy.rs`, `responses.rs`, `collection.rs`, `scheduler/radio.rs`, `idempotency_key`, `recommendation_settings/model.rs`, `require_active`, `queue_admin.rs`, `accounts.rs`, `complete.rs`, `local_identity.rs`, `local.rs`, `src/catalog/artwork.rs`, `src/preferences.rs`, `src/catalog/artwork/discovery.rs`, `src/sync.rs`, `archive.rs`, `collections/mod.rs`, `SourceOperation`, `artist_groups.rs`, `sync/availability.rs`, `admin/artwork.rs`, `provenance.rs`, `storage_coordination/fallback.rs`, `write.rs`, `src/imports.rs`, `generation.rs`, `sync/taste.rs`, `search_key`, `reconcile.rs`, `storage_coordination/lyrics.rs`, `wave_context.rs`, `embedding_scoring.rs`, `playlists/storage.rs`, `options.rs`, `ActiveAccount`, `proposals.rs`, `src/metadata.rs`, `iso_time`, `calendar.rs`, `collections/handlers.rs`, `admin_mutations/model.rs`, `recommendation_releases.rs`, `seeds.rs`, `listening.rs`, `state.rs`, `collections/specialized.rs`, `local/tests.rs`, `scheduler/queue.rs`, `admin_mutations/album.rs`, `update`, `respond`, `artwork/tests.rs`, `get_artist_feedback`, `catalog/search.rs`, `Kind`, `entity.rs`?**
-  _High betweenness centrality (0.113) - this node is a cross-community bridge._
+- **Why does `vue` connect `vue` to `client/package.json`, `WorkspaceHeading.vue`, `unifiedCatalog.ts`, `downloads.ts`, `platform/index.ts`, `catalog.ts`, `workspaceRouter.ts`, `WorkspacePage.vue`, `SourceSettingsPage.vue`, `usePlayerVolume`, `ManualYoutubeDownloadDialog.vue`, `ExternalSearchPanel.vue`, `StorageAdminPanel.vue`, `ui/index.ts`, `writePreference`, `LocalAudioCandidateList.vue`, `DiscoveryResults.vue`, `vitest`, `ImportPanel.vue`, `App.vue`, `playback-controller.test.ts`, `localAudioReview.ts`, `lyrics/index.ts`, `PlaylistTracks.vue`, `importJobs.ts`, `useDownloadHistory.ts`, `RecommendationCollectionPage.vue`, `useLocalAudioScan.ts`, `CentralSourceSettingsPage.vue`, `useLibrarySync`, `MetadataResults.vue`, `LocalAudioImportQueue.vue`, `localAudioMatching.ts`, `artist-cover-color.test.ts`, `ImportConfirmation.vue`, `DownloadWorkPanel.vue`, `CatalogResults.vue`, `StorageAdminPanel.vue`, `AccountDevices.vue`, `WorkspaceHeading.vue`, `CatalogArtistEditor.vue`, `UiSelect.vue`, `UiDropdownMenu.vue`?**
+  _High betweenness centrality (0.117) - this node is a cross-community bridge._
 - **Are the 79 inferred relationships involving `AuthClient` (e.g. with `audio_open()` and `audio_open_catalog_source()`) actually correct?**
   _`AuthClient` has 79 INFERRED edges - model-reasoned connections that need verification._
 - **Should `clock` be split into smaller, more focused modules?**
