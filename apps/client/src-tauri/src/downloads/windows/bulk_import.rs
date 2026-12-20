@@ -59,6 +59,13 @@ pub(super) async fn process(
     {
         return Ok(false);
     }
+    {
+        let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+        if profile.device != scope.device {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        profile.recover_import_placements().await?;
+    }
     let tokens = queue::staged_tokens(&mut db, scope.device)
         .await
         .map_err(storage_error)?;

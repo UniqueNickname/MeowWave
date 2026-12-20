@@ -56,7 +56,8 @@ impl LocalAudioProfile<'_> {
         }
         if let Some(origin) = local_import {
             let updated = sqlx::query(
-                "UPDATE local_audio_import_files SET state='done',asset_id=?,bytes_committed=size_bytes,error=NULL
+                "UPDATE local_audio_import_files SET state='done',asset_id=?,bytes_committed=size_bytes,error=NULL,
+                     pending_path=NULL,pending_extension=NULL,pending_file_id=NULL
                  WHERE job_id=? AND file_key=? AND attempts=? AND state='committing'
                  AND recording_id=? AND sha256=? AND size_bytes=?",
             )

@@ -30,6 +30,11 @@ CREATE TABLE local_audio_import_files (
     asset_id TEXT,
     staging_id TEXT,
     error TEXT,
+    pending_path TEXT,
+    pending_extension TEXT,
+    pending_file_id BLOB CHECK (pending_file_id IS NULL OR length(pending_file_id) = 24),
+    CHECK ((pending_path IS NULL AND pending_extension IS NULL AND pending_file_id IS NULL)
+        OR (pending_path IS NOT NULL AND pending_extension IS NOT NULL AND pending_file_id IS NOT NULL)),
     PRIMARY KEY (job_id, file_key),
     UNIQUE (job_id, ordinal),
     UNIQUE (job_id, recording_id),

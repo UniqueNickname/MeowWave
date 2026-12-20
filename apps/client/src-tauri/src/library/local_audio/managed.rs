@@ -12,6 +12,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+mod import_recovery;
 pub(crate) mod inventory;
 mod placement;
 mod recovery;
@@ -417,6 +418,10 @@ impl LocalAudioProfile<'_> {
                         .and_then(|origin| origin.declared_origin.clone())
                 }),
         };
+        if let Some(import) = &acquisition.local_import {
+            self.journal_import_placement(&asset, import, part.as_file())
+                .await?;
+        }
         part.persist_noclobber(&destination)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         if let Err(error) = self
@@ -428,7 +433,10 @@ impl LocalAudioProfile<'_> {
             )
             .await
         {
-            let _ = fs::remove_file(destination);
+            if acquisition.local_import.is_none() {
+                let _ = fs::remove_file(destination);
+            }
+            // The import journal can prove file ownership on the next pass.
             return Err(error);
         }
         // A replaced row may refer to a damaged or user-modified file.

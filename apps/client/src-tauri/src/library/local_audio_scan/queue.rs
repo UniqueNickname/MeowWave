@@ -217,7 +217,7 @@ pub(crate) async fn needs_processing(
     sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM local_audio_import_jobs j WHERE j.device_id=?
           AND (j.state IN ('queued','active') OR EXISTS(
-            SELECT 1 FROM local_audio_import_files f WHERE f.job_id=j.id AND f.staging_id IS NOT NULL)))",
+            SELECT 1 FROM local_audio_import_files f WHERE f.job_id=j.id AND (f.staging_id IS NOT NULL OR f.pending_file_id IS NOT NULL))))",
     )
     .bind(device.to_string()).fetch_one(db).await.map_err(unavailable)
 }
