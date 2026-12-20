@@ -13,7 +13,7 @@ pub(super) mod proof;
 mod reconcile;
 
 const PROOF_BUDGET: Duration = Duration::from_secs(18);
-const RELEASE_LIMIT: usize = 4;
+const RELEASE_LIMIT: usize = 6;
 const ALIAS_RELEASE_LIMIT: usize = 8;
 
 const SEARCH_PROFILES: usize = 120;
@@ -112,16 +112,20 @@ fn candidates<'a>(
     limit: usize,
 ) -> Vec<(&'a str, &'a str)> {
     let label = |album: &DiscoveryAlbum| artist_evidence::release_label(&album.title);
+    let mut titles = HashSet::new();
     let mut matches: Vec<_> = a
         .iter()
         .filter_map(|left| {
             let key = label(left);
-            if key.is_empty() || a.iter().filter(|album| label(album) == key).count() != 1 {
+            if key.is_empty() || !titles.insert(key.clone()) {
                 return None;
             }
-            let mut found = b.iter().filter(|item| label(item) == key);
-            let right = found.next()?;
-            found.next().is_none().then_some((left, right))
+            let l: Vec<_> = a.iter().filter(|album| label(album) == key).collect();
+            let r: Vec<_> = b.iter().filter(|album| label(album) == key).collect();
+            match (l.as_slice(), r.as_slice()) {
+                ([left], [right]) => Some((*left, *right)),
+                _ => dated_candidate(&l, &r),
+            }
         })
         .collect();
     let family = |album: &DiscoveryAlbum| artist_evidence::family_label(&album.title);
@@ -145,6 +149,7 @@ fn candidates<'a>(
     matches.sort_by_key(|(left, right)| {
         let title = artist_evidence::release_label(&left.title);
         (
+            !album_days_match(left, right),
             label(left) == label(right)
                 && ["deluxe", "remix", "instrumental", "anniversary"]
                     .iter()
@@ -157,6 +162,47 @@ fn candidates<'a>(
         .take(limit)
         .map(|(left, right)| (left.id.as_str(), right.id.as_str()))
         .collect()
+}
+
+// Storefronts may list an EP and an earlier single under the same title.
+// Use only a unique full-day match and never resolve same-day ambiguity
+// by list position. The detailed release/recording proof is still mandatory.
+fn album_days_match(left: &DiscoveryAlbum, right: &DiscoveryAlbum) -> bool {
+    let day = |album: &DiscoveryAlbum| {
+        time::Date::parse(
+            album.release_date.as_deref()?,
+            &time::format_description::well_known::Iso8601::DATE,
+        )
+        .ok()
+    };
+    day(left).zip(day(right)).is_some_and(|(a, b)| a == b)
+}
+
+fn dated_candidate<'a>(
+    a: &[&'a DiscoveryAlbum],
+    b: &[&'a DiscoveryAlbum],
+) -> Option<(&'a DiscoveryAlbum, &'a DiscoveryAlbum)> {
+    let mut pairs = a.iter().copied().filter_map(|left| {
+        let mut other = b
+            .iter()
+            .copied()
+            .filter(|right| album_days_match(left, right));
+        let right = other.next()?;
+        (other.next().is_none() && a.iter().filter(|x| album_days_match(x, right)).count() == 1)
+            .then_some((left, right))
+    });
+    let first = pairs.next()?;
+    let Some(second) = pairs.next() else {
+        return Some(first);
+    };
+    let collection =
+        |release: &DiscoveryAlbum| matches!(release.release_type.as_deref(), Some("album" | "ep"));
+    let mut full = std::iter::once(first)
+        .chain(std::iter::once(second))
+        .chain(pairs)
+        .filter(|(left, right)| collection(left) && collection(right));
+    let only = full.next()?;
+    full.next().is_none().then_some(only)
 }
 
 async fn local_candidates(

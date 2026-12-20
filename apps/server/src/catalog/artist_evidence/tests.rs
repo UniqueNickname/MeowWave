@@ -240,3 +240,49 @@ fn full_width_brackets_do_not_hide_the_same_recording_version() {
     localized.tracks[0].title = "Recording （Live）".into();
     assert!(!same_edition(&ordinary, &localized));
 }
+
+#[test]
+fn translated_ep_needs_shared_barcode_and_independent_recording_ids() {
+    let mut a = album("Edition", "2025-09-10", 0);
+    a.kind = "ep".into();
+    a.standard_id = Some("4547366770209".into());
+    let mut b = a.clone();
+    b.tracks[1].title = "別の表記".into();
+    b.tracks[0].isrc = Some("USABC2100001".into());
+    b.tracks[1].isrc = Some("USABC2100002".into());
+
+    assert!(can_corroborate_isrc(&a, &b));
+    assert!(
+        !exact_album_recording_ids(&a, &b),
+        "layout alone is not proof"
+    );
+    a.tracks[0].isrc = b.tracks[0].isrc.clone();
+    a.tracks[1].isrc = b.tracks[1].isrc.clone();
+    assert!(exact_album_recording_ids(&a, &b));
+    assert!(
+        !same_edition(&a, &b),
+        "partial recording IDs are not an edition alias"
+    );
+    let barcode = b.standard_id.take();
+    assert!(!exact_album_recording_ids(&a, &b));
+    b.standard_id = barcode;
+    b.tracks[2].isrc = Some("USABC2100003".into());
+    a.tracks[2].isrc = Some("USABC2100004".into());
+    assert!(!exact_album_recording_ids(&a, &b));
+}
+
+#[test]
+fn typography_does_not_change_a_version_in_a_complete_localized_album() {
+    let mut a = album("Edition", "2025-09-10", 0);
+    for i in 0..2 {
+        let mut track = a.tracks[i].clone();
+        track.position.1 += 3;
+        track.title += " (Acoustic)";
+        a.tracks.push(track);
+    }
+    let mut b = a.clone();
+    b.tracks[3].title = b.tracks[3].title.replace(" (Acoustic)", " - Acoustic");
+    assert_eq!(comparable_editions(&a, &b), Some(false));
+    b.tracks[3].title = b.tracks[3].title.replace("Acoustic", "Instrumental");
+    assert_eq!(comparable_editions(&a, &b), None);
+}

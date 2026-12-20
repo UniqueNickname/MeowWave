@@ -200,7 +200,7 @@ fn comparable_editions(a: &Release, b: &Release) -> Option<bool> {
     {
         return None;
     }
-    let all_near = ordered_overlap(&a.tracks, &b.tracks, recording_label)?;
+    let all_near = ordered_overlap(&a.tracks, &b.tracks, version_label)?;
     let gtin_matches = a
         .standard_id
         .as_deref()
@@ -213,27 +213,31 @@ fn comparable_editions(a: &Release, b: &Release) -> Option<bool> {
     Some(all_near && gtin_matches)
 }
 
+fn compatible_credits(x: &Track, y: &Track) -> bool {
+    let first_credit = x
+        .credits
+        .first()
+        .zip(y.credits.first())
+        .is_some_and(|(a, b)| !key(a).is_empty() && key(a) == key(b));
+    let guest_credits = |track: &Track| {
+        track
+            .credits
+            .iter()
+            .skip(1)
+            .map(|name| key(name))
+            .collect::<HashSet<_>>()
+    };
+    let gx = guest_credits(x);
+    let gy = guest_credits(y);
+    first_credit && (gx.is_empty() || gy.is_empty() || gx == gy)
+}
+
 fn ordered_overlap(a: &[Track], b: &[Track], label_for: impl Fn(&str) -> String) -> Option<bool> {
     let mut near = 0;
     let mut previous = (0, 0);
     let mut titles = HashSet::new();
     for (x, y) in a.iter().zip(b) {
         let label = label_for(&x.title);
-        let first_credit = x
-            .credits
-            .first()
-            .zip(y.credits.first())
-            .is_some_and(|(a, b)| !key(a).is_empty() && key(a) == key(b));
-        let guest_credits = |track: &Track| {
-            track
-                .credits
-                .iter()
-                .skip(1)
-                .map(|name| key(name))
-                .collect::<HashSet<_>>()
-        };
-        let gx = guest_credits(x);
-        let gy = guest_credits(y);
         let isrc_conflict = x
             .isrc
             .as_deref()
@@ -250,8 +254,7 @@ fn ordered_overlap(a: &[Track], b: &[Track], label_for: impl Fn(&str) -> String)
             || delta > 7_000
             || label.is_empty()
             || label != label_for(&y.title)
-            || !first_credit
-            || (!gx.is_empty() && !gy.is_empty() && gx != gy)
+            || !compatible_credits(x, y)
             || isrc_conflict
         {
             return None;
@@ -305,7 +308,7 @@ fn deluxe_overlap(a: &Release, b: &Release) -> bool {
         && ordered_overlap(&base.tracks, &deluxe.tracks[..n], version_label).is_some()
 }
 
-fn version_label(raw: &str) -> String {
+pub(crate) fn version_label(raw: &str) -> String {
     key(&recording_label(raw)
         .replace(" - ", " ")
         .replace(['(', ')', '[', ']'], " "))
@@ -329,18 +332,71 @@ pub(crate) fn same_release_card_content(a: &Release, b: &Release) -> bool {
     signature(a, &other).is_some()
 }
 
+// For a shared edition identifier, exact recording codes can reconcile
+// translated track names. Without both standard identifiers, retain the
+// ordinary title and credit checks. This never votes based on durations alone.
 pub(crate) fn can_corroborate_isrc(a: &Release, b: &Release) -> bool {
-    comparable_editions(a, b) == Some(true)
-        && b.tracks
-            .iter()
-            .filter_map(|track| track.isrc.as_deref().filter(|code| valid_isrc(code)))
-            .collect::<HashSet<_>>()
-            .len()
-            >= 2
+    let shared_edition = a
+        .standard_id
+        .as_deref()
+        .and_then(gtin)
+        .zip(b.standard_id.as_deref().and_then(gtin))
+        .is_some_and(|(x, y)| x == y);
+    if !shared_edition
+        || title(a).is_empty()
+        || title(a) != title(b)
+        || a.kind != b.kind
+        || !matches!(a.kind.as_str(), "album" | "ep")
+        || !a
+            .date
+            .as_deref()
+            .zip(b.date.as_deref())
+            .is_some_and(|(x, y)| close_dates(x, y))
+        || a.tracks.len() != b.tracks.len()
+        || !(2..=100).contains(&a.tracks.len())
+    {
+        return false;
+    }
+
+    let mut previous = (0, 0);
+    for (left, right) in a.tracks.iter().zip(&b.tracks) {
+        if left.position <= previous
+            || left.position != right.position
+            || left.position.0 == 0
+            || left.position.1 == 0
+            || left.duration_ms == 0
+            || right.duration_ms == 0
+            || left.duration_ms.abs_diff(right.duration_ms) > 2_500
+            || !compatible_credits(left, right)
+        {
+            return false;
+        }
+        if let (Some(x), Some(y)) = (
+            left.isrc.as_deref().filter(|code| valid_isrc(code)),
+            right.isrc.as_deref().filter(|code| valid_isrc(code)),
+        ) {
+            if x != y {
+                return false;
+            }
+        }
+        previous = left.position;
+    }
+    b.tracks
+        .iter()
+        .filter_map(|t| t.isrc.as_deref().filter(|code| valid_isrc(code)))
+        .collect::<HashSet<_>>()
+        .len()
+        >= 2
 }
 
 pub(crate) fn exact_album_recording_ids(a: &Release, b: &Release) -> bool {
     can_corroborate_isrc(a, b)
+        && a.tracks.iter().zip(&b.tracks).all(|(a, b)| {
+            version_label(&a.title) == version_label(&b.title)
+                || a.isrc
+                    .as_deref()
+                    .is_some_and(|code| valid_isrc(code) && b.isrc.as_deref() == Some(code))
+        })
         && a.tracks
             .iter()
             .zip(&b.tracks)

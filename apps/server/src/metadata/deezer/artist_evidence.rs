@@ -1,5 +1,5 @@
 use super::*;
-use crate::catalog::artist_evidence::{Release, Track};
+use crate::catalog::artist_evidence::{version_label, Release, Track};
 
 // The limit on Deezer's album detail also limits its nested track list.
 const EVIDENCE_TRACK_LIMIT: u32 = 100;
@@ -7,7 +7,7 @@ const EVIDENCE_TRACK_LIMIT: u32 = 100;
 impl Deezer {
     // Deezer's album response gives exact track IDs but omits their ISRCs.
     // Hydrate a small sample only when the matching album already has a
-    // confirmed shared barcode and compatible complete track lists.
+    // shared barcode and compatible ordered positions, durations and credits.
     pub(crate) async fn corroborate_artist_release(
         &self,
         id: &str,
@@ -30,20 +30,31 @@ impl Deezer {
         {
             return Ok(());
         }
-        let mut selected = items.iter().enumerate().filter_map(|(index, row)| {
-            let expected = album.tracks.get(index)?;
-            let other = peer.tracks.get(index)?;
-            if expected.isrc.is_some()
-                || !other
-                    .isrc
-                    .as_deref()
-                    .is_some_and(crate::catalog::artist_evidence::valid_isrc)
-                || row["title"].as_str() != Some(expected.title.as_str())
-            {
-                return None;
-            }
-            Some((index, mapping::id(row)?))
-        });
+        let mut selected: Vec<_> = items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| {
+                let expected = album.tracks.get(index)?;
+                let other = peer.tracks.get(index)?;
+                if expected.isrc.is_some()
+                    || !other
+                        .isrc
+                        .as_deref()
+                        .is_some_and(crate::catalog::artist_evidence::valid_isrc)
+                    || row["title"].as_str() != Some(expected.title.as_str())
+                {
+                    return None;
+                }
+                Some((
+                    index,
+                    mapping::id(row)?,
+                    version_label(&expected.title) == version_label(&other.title),
+                ))
+            })
+            .collect();
+        // Every translated title needs its own exact recording identifier.
+        selected.sort_by_key(|(_, _, same_title)| *same_title);
+        let mut selected = selected.into_iter().map(|(i, id, _)| (i, id));
         let expected_tracks = &album.tracks;
         let load = |candidate: Option<(usize, String)>| async move {
             let (index, track_id) = candidate?;

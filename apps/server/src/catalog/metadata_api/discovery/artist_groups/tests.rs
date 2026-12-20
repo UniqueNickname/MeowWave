@@ -446,3 +446,26 @@ fn exact_short_name_gets_the_budget_before_fuzzy_name_groups() {
 }
 
 mod aliases;
+
+#[test]
+fn picks_the_dated_ep_over_its_namesake_single_without_resolving_same_day_ties() {
+    let album = |id: &str, date: &str, kind: &str| DiscoveryAlbum {
+        id: id.into(),
+        title: "Shared release name".into(),
+        artist: None,
+        artwork: None,
+        release_date: Some(date.into()),
+        release_type: Some(kind.into()),
+    };
+    let left = [
+        album("a-single", "2025-07-02", "single"),
+        album("a-ep", "2025-09-10", "ep"),
+    ];
+    let right = [
+        album("b-single", "2025-07-02", "single"),
+        album("b-ep", "2025-09-10", "ep"),
+    ];
+    assert_eq!(candidates(&left, &right, 6), [("a-ep", "b-ep")]);
+    let right = [right[1].clone(), album("b-rival", "2025-09-10", "ep")];
+    assert!(candidates(&left, &right, 6).is_empty());
+}
