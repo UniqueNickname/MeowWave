@@ -32,7 +32,13 @@ fn valid_text(value: &str, max: usize) -> bool {
 
 impl DisplayMetadata {
     pub(super) fn validated(mut self) -> Option<Self> {
-        if !valid_text(&self.title, 300) || !valid_text(&self.artist, 128) {
+        let without_artist = self.artist.is_empty()
+            && self
+                .discovery_id
+                .as_deref()
+                .and_then(|id| meowwave_native_music::discovery_id::Entity::Track.khinsider_key(id))
+                .is_some();
+        if !valid_text(&self.title, 300) || (!without_artist && !valid_text(&self.artist, 128)) {
             return None;
         }
         use meowwave_native_music::discovery_id::Entity;

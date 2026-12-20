@@ -15,6 +15,7 @@ pub enum ProviderId {
     VkMusic,
     Bandcamp,
     Netease,
+    Khinsider,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -273,6 +274,24 @@ pub static REGISTRY: &[Provider] = &[
         default_automatic: false,
         check_host: None,
     },
+    Provider {
+        id: ProviderId::Khinsider,
+        display_key: "khinsider",
+        source: Some(MusicProvider::Khinsider),
+        search_surfaces: &[MusicSearchProvider::Khinsider],
+        runtime: Runtime::Native,
+        windows: &[Capability::Search, Capability::Stream, Capability::Download],
+        storage: &[Capability::Download],
+        android: &[],
+        declared_domains: &[
+            target(crate::khinsider::HOST, DomainRole::Search),
+            restricted("*.vgmsite.com"),
+            restricted("*.vgmtreasurechest.com"),
+        ],
+        observation_coverage: ObservationCoverage::Partial,
+        default_automatic: true,
+        check_host: Some(crate::khinsider::HOST),
+    },
 ];
 
 impl MusicProvider {
@@ -284,6 +303,7 @@ impl MusicProvider {
             Self::HitmosFm => 2,
             Self::Bandcamp => 3,
             Self::Netease => 4,
+            Self::Khinsider => 6,
         };
         &REGISTRY[index]
     }
@@ -320,7 +340,7 @@ mod tests {
                 assert!(!provider.supports(Platform::Storage, Capability::Search));
             }
         }
-        assert_eq!(surfaces.len(), 7);
+        assert_eq!(surfaces.len(), 8);
         assert!(MusicProvider::HitmosFm.definition().default_automatic);
         assert!(REGISTRY[5].supports(Platform::Windows, Capability::Manual));
         assert!(!REGISTRY[5].supports(Platform::Storage, Capability::Manual));

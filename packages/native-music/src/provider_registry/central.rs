@@ -20,6 +20,7 @@ pub enum SourceId {
     VkMusic,
     Bandcamp,
     Netease,
+    Khinsider,
 }
 
 impl From<crate::MusicProvider> for SourceId {
@@ -30,6 +31,7 @@ impl From<crate::MusicProvider> for SourceId {
             crate::MusicProvider::HitmosFm => Self::HitmosFm,
             crate::MusicProvider::Bandcamp => Self::Bandcamp,
             crate::MusicProvider::Netease => Self::Netease,
+            crate::MusicProvider::Khinsider => Self::Khinsider,
         }
     }
 }
@@ -119,6 +121,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             ProviderId::VkMusic => SourceId::VkMusic,
             ProviderId::Bandcamp => SourceId::Bandcamp,
             ProviderId::Netease => SourceId::Netease,
+            ProviderId::Khinsider => SourceId::Khinsider,
         };
         let mut admissions = Vec::new();
         for (platform, surface) in [
@@ -137,14 +140,17 @@ pub fn definitions() -> Vec<SourceDefinition> {
         }
         if matches!(
             id,
-            SourceId::Youtube | SourceId::Bandcamp | SourceId::Netease
+            SourceId::Youtube | SourceId::Bandcamp | SourceId::Netease | SourceId::Khinsider
         ) {
             admissions.push(Admission {
                 operation: Metadata,
                 surface: Server,
             });
         }
-        if matches!(id, SourceId::Bandcamp | SourceId::Netease) {
+        if matches!(
+            id,
+            SourceId::Bandcamp | SourceId::Netease | SourceId::Khinsider
+        ) {
             admissions.extend([
                 Admission {
                     operation: Artwork,
@@ -362,6 +368,29 @@ mod tests {
         assert!(playback_only.allows(Playback, SourceId::Bandcamp));
         assert!(!playback_only.allows(Download, SourceId::Bandcamp));
         assert!(crate::source_resolution::descriptor_provider("bandcamp", "artist/song").is_none());
+    }
+
+    #[test]
+    fn khinsider_artwork_metadata_and_audio_have_independent_policy() {
+        let registry = definitions();
+        let default = resolve(1, &[], &registry, |_, _| true);
+        for operation in [Metadata, Artwork, Playback, Download] {
+            assert!(default.allows(operation, SourceId::Khinsider));
+        }
+        assert!(!default.allows(Lyrics, SourceId::Khinsider));
+        let changed = resolve(
+            2,
+            &[
+                rule(Download, SourceId::Khinsider, false),
+                rule(Metadata, SourceId::Khinsider, false),
+            ],
+            &registry,
+            |_, _| true,
+        );
+        assert!(changed.allows(Playback, SourceId::Khinsider));
+        assert!(changed.allows(Artwork, SourceId::Khinsider));
+        assert!(!changed.allows(Download, SourceId::Khinsider));
+        assert!(!changed.allows(Metadata, SourceId::Khinsider));
     }
 
     #[test]

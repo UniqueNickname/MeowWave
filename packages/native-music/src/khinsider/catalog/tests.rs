@@ -55,6 +55,7 @@ fn media_offers_are_limited_to_checked_raster_or_audio_namespaces() {
     <a href="https://nu.vgmtreasurechest.com/soundtracks/score/track.flac">FLAC</a>
     <a href="https://cdn.vgmsite.com.evil.example/soundtracks/score/track.mp3">External</a>
     <a href="https://cdn.vgmsite.com/soundtracks/score/%2ftrack.mp3">Escaped route</a>
+    <a href="https://cdn.vgmsite.com/soundtracks/score/other.mp3">Other song</a>
     <a href="https://cdn.vgmsite.com/soundtracks/score/track.zip">Archive</a></div>"#;
     let tracks = parse_offers(html, &song).unwrap();
     assert_eq!(tracks.len(), 2);

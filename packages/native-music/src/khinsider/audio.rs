@@ -15,7 +15,7 @@ use std::{
 
 const LIMIT: u64 = 128 * 1024 * 1024;
 
-fn run<T>(work: impl Future<Output = Result<T, MusicError>>) -> Result<T, MusicError> {
+pub(super) fn run<T>(work: impl Future<Output = Result<T, MusicError>>) -> Result<T, MusicError> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -23,7 +23,7 @@ fn run<T>(work: impl Future<Output = Result<T, MusicError>>) -> Result<T, MusicE
         .block_on(work)
 }
 
-async fn cancelable<T>(
+pub(super) async fn cancelable<T>(
     current: &impl Fn() -> bool,
     work: impl Future<Output = Result<T, MusicError>>,
 ) -> Result<T, MusicError> {
@@ -90,7 +90,6 @@ async fn response(client: &BrowserlessCatalog, offer: &Offer) -> Result<Response
             return Err(MusicError::ProviderUnavailable);
         }
         let response = client
-            .client
             .get(url.clone())
             .timeout(Duration::from_secs(45))
             .send()
@@ -197,24 +196,28 @@ pub fn prepare_track(
 ) -> Result<PreparedAudio, MusicError> {
     run(async {
         let client = BrowserlessCatalog::new("MeowWave/0.1")?;
-        let current = || progress(0);
-        let expected = cancelable(&current, duration(&client, song)).await?;
-        let candidates = cancelable(&current, offers(&client, song)).await?;
-        let mut error = MusicError::ProviderUnavailable;
-        for offer in candidates.iter().take(3) {
-            match cancelable(
-                &current,
-                download(&client, offer, root, expected, &progress),
-            )
-            .await
-            {
-                Ok(file) => return Ok(file),
-                Err(MusicError::DiscoveryBusy) => return Err(MusicError::DiscoveryBusy),
-                Err(problem) => error = problem,
-            }
-        }
-        Err(error)
+        prepare(&client, song, root, &progress).await
     })
+}
+
+async fn prepare(
+    client: &BrowserlessCatalog,
+    song: &SongPage,
+    root: Option<&Path>,
+    progress: &impl Fn(u64) -> bool,
+) -> Result<PreparedAudio, MusicError> {
+    let current = || progress(0);
+    let expected = cancelable(&current, duration(client, song)).await?;
+    let candidates = cancelable(&current, offers(client, song)).await?;
+    let mut error = MusicError::ProviderUnavailable;
+    for offer in candidates.iter().take(3) {
+        match cancelable(&current, download(client, offer, root, expected, progress)).await {
+            Ok(file) => return Ok(file),
+            Err(MusicError::DiscoveryBusy) => return Err(MusicError::DiscoveryBusy),
+            Err(problem) => error = problem,
+        }
+    }
+    Err(error)
 }
 
 #[cfg(test)]
@@ -228,5 +231,68 @@ mod tests {
         assert!(!signature(b"ID3\x03", Format::Flac));
         assert!(!signature(b"<html>", Format::Mp3));
         assert!(!signature(b"<html>", Format::Flac));
+    }
+    #[test]
+    fn exact_track_transfers_fixture_through_real_transport() {
+        use std::io::{BufRead, BufReader};
+        use std::net::TcpListener;
+        use std::sync::{Arc, Mutex};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let visited = Arc::new(Mutex::new(Vec::new()));
+        let log = visited.clone();
+        let audio = include_bytes!("fixtures/tone.flac");
+        let worker = std::thread::spawn(move || {
+            let album = br#"<div id="pageContent"><h2>Fixture album</h2>
+            <table id="songlist"><tr><td><a href="/game-soundtracks/album/fixture/tone.mp3">Tone</a></td><td>0:01</td></tr></table></div>"#;
+            let track =
+                br#"<div id="pageContent"><a href="/game-soundtracks/album/fixture">Album</a>
+            <a href="https://cdn.vgmsite.com/soundtracks/fixture/tone.flac">FLAC</a></div>"#;
+            for expected in [
+                "/game-soundtracks/album/fixture",
+                "/game-soundtracks/album/fixture/tone.mp3",
+                "/soundtracks/fixture/tone.flac",
+            ] {
+                let (mut socket, _) = listener.accept().unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut input = BufReader::new(&socket);
+                let mut line = String::new();
+                input.read_line(&mut line).unwrap();
+                assert_eq!(line.split_whitespace().nth(1), Some(expected));
+                log.lock().unwrap().push(expected);
+                loop {
+                    line.clear();
+                    if input.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                let (kind, bytes): (&str, &[u8]) = match expected {
+                    "/game-soundtracks/album/fixture" => ("text/html", album),
+                    "/game-soundtracks/album/fixture/tone.mp3" => ("text/html", track),
+                    _ => ("audio/flac", audio),
+                };
+                write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).unwrap();
+                socket.write_all(bytes).unwrap();
+            }
+        });
+        let song = SongPage::from_key("fixture/tone.mp3").unwrap();
+        let file = run(async {
+            let client = BrowserlessCatalog {
+                client: reqwest::Client::builder().no_proxy().build().unwrap(),
+                next: Mutex::new(std::time::Instant::now()),
+                fixture: Some(origin),
+            };
+            prepare(&client, &song, None, &|_| true).await
+        })
+        .unwrap_or_else(|error| panic!("fixture transfer failed: {error:?}"));
+        worker.join().unwrap();
+        assert_eq!(visited.lock().unwrap().len(), 3);
+        assert_eq!(file.expected_duration_ms, Some(1000));
+        assert_eq!(std::fs::read(&file.path).unwrap(), audio);
+        let path = file.path.clone();
+        drop(file);
+        assert!(!path.exists());
     }
 }

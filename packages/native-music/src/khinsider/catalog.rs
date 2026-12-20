@@ -267,7 +267,7 @@ pub fn parse_offers(html: &str, song: &SongPage) -> Result<Vec<Offer>, ParseErro
         .filter_map(|node| {
             let value = node.attr("href").or_else(|| node.attr("src"))?;
             let url = song.url().join(value).ok()?;
-            if !media_url(&url) || !seen.insert(url.clone()) {
+            if !media_url(&url) || !song.matches_file(&url) || !seen.insert(url.clone()) {
                 return None;
             }
             let format = if url.path().to_ascii_lowercase().ends_with(".flac") {

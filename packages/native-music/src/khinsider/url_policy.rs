@@ -14,9 +14,9 @@ fn trusted(url: &Url) -> bool {
         && url.as_str().len() <= 4096
 }
 
-fn safe_segment(segment: &str) -> bool {
+fn decode_safe_segment(segment: &str) -> Option<String> {
     if segment.is_empty() || segment.len() > 512 || matches!(segment, "." | "..") {
-        return false;
+        return None;
     }
     fn decode(bytes: &[u8]) -> Option<Vec<u8>> {
         let mut output = Vec::with_capacity(bytes.len());
@@ -35,20 +35,20 @@ fn safe_segment(segment: &str) -> bool {
         }
         Some(output)
     }
-    let Some(first) = decode(segment.as_bytes()) else {
-        return false;
-    };
-    let final_bytes = if first.contains(&b'%') {
-        let Some(second) = decode(&first) else {
-            return false;
-        };
-        second
+    let first = decode(segment.as_bytes())?;
+    let last = if first.contains(&b'%') {
+        decode(&first)?
     } else {
         first
     };
-    !final_bytes.contains(&b'%')
-        && !matches!(final_bytes.as_slice(), b"." | b"..")
-        && std::str::from_utf8(&final_bytes).is_ok()
+    if last.contains(&b'%') || matches!(last.as_slice(), b"." | b"..") {
+        return None;
+    }
+    String::from_utf8(last).ok()
+}
+
+fn safe_segment(segment: &str) -> bool {
+    decode_safe_segment(segment).is_some()
 }
 
 fn slug(slug: &str) -> bool {
@@ -99,6 +99,7 @@ impl SongPage {
             || url.host_str() != Some(HOST)
             || url.query().is_some()
             || !slug(album)
+            || album.len() + file.len() + 1 > 213
             || !safe_segment(file)
         {
             return None;
@@ -112,7 +113,7 @@ impl SongPage {
         }
         Some(Self {
             album: album.into(),
-            file: file.into(),
+            file: file.replace(',', "%2C"),
         })
     }
 
@@ -128,6 +129,18 @@ impl SongPage {
 
     pub fn key(&self) -> String {
         format!("{}/{}", self.album, self.file)
+    }
+
+    pub(super) fn matches_file(&self, url: &Url) -> bool {
+        fn stem(file: &str) -> Option<String> {
+            use unicode_normalization::UnicodeNormalization;
+            let file = decode_safe_segment(file)?;
+            let (stem, _) = file.rsplit_once('.')?;
+            Some(stem.nfkc().flat_map(char::to_lowercase).collect())
+        }
+        let expected = stem(&self.file);
+        let actual = url.path().rsplit('/').next().and_then(stem);
+        expected.is_some() && expected == actual
     }
 
     pub fn url(&self) -> Url {

@@ -282,7 +282,10 @@ pub(crate) async fn check_music_source(
     let trace = search_trace::for_request(&auth, trace_track.as_ref()).await;
     // Direct HTTP probes have a bounded lane of their own; the adapter still
     // enforces its request interval. Keep yt-dlp single-flight.
-    let direct = matches!(provider, MusicProvider::HitmosFm | MusicProvider::Bandcamp);
+    let direct = matches!(
+        provider,
+        MusicProvider::HitmosFm | MusicProvider::Bandcamp | MusicProvider::Khinsider
+    );
     let _direct = if direct {
         let permit = if background.unwrap_or(false) {
             discovery
@@ -323,8 +326,10 @@ pub(crate) async fn check_music_source(
         operation
     };
     check_admission(&auth, &scope, provider, operation, trace.as_ref()).await?;
-    let check_download = matches!(provider, MusicProvider::Bandcamp | MusicProvider::Netease)
-        && operation == Some(SourceOperation::Download);
+    let check_download = matches!(
+        provider,
+        MusicProvider::Bandcamp | MusicProvider::Netease | MusicProvider::Khinsider
+    ) && operation == Some(SourceOperation::Download);
     if !check_download
         && discovery
             .cache

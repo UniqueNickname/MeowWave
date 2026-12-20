@@ -1,7 +1,8 @@
 //! KHInsider soundtracks: stable page identities, public catalog parsing and bounded transport.
-//! These primitives do not register a source or make requests on their own.
+//! Transport is used by catalog and native audio callers after checking their source policy.
 mod audio;
 pub mod catalog;
+mod search;
 mod url_policy;
 
 pub use url_policy::{album_page, artwork_url, media_url, search_page, SongPage};
@@ -21,6 +22,8 @@ const MAX_HTML: usize = 2 * 1024 * 1024;
 pub struct BrowserlessCatalog {
     client: Client,
     next: Mutex<Instant>,
+    #[cfg(test)]
+    fixture: Option<Url>,
 }
 
 impl BrowserlessCatalog {
@@ -36,7 +39,19 @@ impl BrowserlessCatalog {
         Ok(Self {
             client,
             next: Mutex::new(Instant::now()),
+            #[cfg(test)]
+            fixture: None,
         })
+    }
+
+    fn get(&self, url: Url) -> reqwest::RequestBuilder {
+        #[cfg(test)]
+        let url = self
+            .fixture
+            .as_ref()
+            .and_then(|base| base.join(url.path()).ok())
+            .unwrap_or(url);
+        self.client.get(url)
     }
 
     /// The caller must recheck the operation's policy immediately before this call.
@@ -56,7 +71,7 @@ impl BrowserlessCatalog {
             delay
         };
         tokio::time::sleep(delay).await;
-        let mut response = self.client.get(url).send().await.map_err(network_error)?;
+        let mut response = self.get(url).send().await.map_err(network_error)?;
         match response.status() {
             StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND => {
                 return Err(MusicError::ProviderUnavailable);
@@ -100,4 +115,15 @@ fn network_error(error: reqwest::Error) -> MusicError {
     } else {
         MusicError::ProviderFailed
     }
+}
+
+pub(super) fn search(
+    query: &str,
+    titles: &[String],
+    current: impl Fn() -> bool,
+) -> Result<Vec<crate::ExternalTrack>, MusicError> {
+    audio::run(audio::cancelable(&current, async {
+        let client = BrowserlessCatalog::new("MeowWave/0.1")?;
+        search::find(&client, query, titles).await
+    }))
 }
