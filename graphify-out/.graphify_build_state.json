@@ -6,12 +6,12 @@
   "follow_symlinks": false,
   "full_clean": false,
   "gitignore": true,
-  "graph_mtime_ns": 1797729410747216106,
-  "graph_size": 14526180,
+  "graph_mtime_ns": 1797732111317536191,
+  "graph_size": 14604949,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "f0bd5e23bc98eb4ea1020391ad93fa4e",
-  "scan_root": "/tmp/bcart-graph",
+  "scan_digest": "c13b0950801b6fb903a2bd846678b996",
+  "scan_root": "/tmp/mono147-graph",
   "viz_node_limit": ""
 }
