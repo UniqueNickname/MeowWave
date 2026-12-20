@@ -375,7 +375,7 @@ async function like(track: DiscoveryTrack) {
       </template>
     </UiMediaSlider>
     <UiCollectionActions
-      v-if="artistPage && !groupedArtist" :playable="sourcePlayback && tracks.length > 0" :busy="audioBusy || loading || Boolean(busy)"
+      v-if="artistPage && !groupedArtist" :playable="sourcePlayback && (loading || tracks.length > 0)" :busy="audioBusy || loading || Boolean(busy)"
       @play="shuffled => $emit('playContext', tracks.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, shuffled)"
     >
       <slot name="artist-actions" />

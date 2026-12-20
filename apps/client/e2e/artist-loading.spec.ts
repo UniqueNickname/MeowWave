@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light', width: 750 }]) {
-  test(`artist reserves popular-track rows while early albums are visible (${theme})`, async ({ page }, info) => {
+  test(`artist keeps its skeleton until local and discovery results settle (${theme})`, async ({ page }, info) => {
     let resolveAlbums!: () => void
     let resolveTracks!: () => void
     const albums = new Promise<void>((resolve) => { resolveAlbums = resolve })
@@ -46,6 +46,7 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
             if (view.kind === 'search' && view.filter === 'artist') return { ...base, items: [{ kind: 'artist', artist: savedArtist }] }
             if (view.kind === 'artist' && view.id === savedArtist.id) {
               await Reflect.get(window, 'awaitArtistAlbums')()
+              Reflect.set(window, 'artistAlbumsReplyReady', true)
               return { ...base, items: [localAlbum] }
             }
             return { ...base, items: [] }
@@ -70,6 +71,9 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
     await page.locator('#auth-password').press('Enter')
     await page.getByRole('button', { name: 'Fixture Artist', exact: true }).click()
 
+    const toolbar = page.locator('[data-collection-actions]').filter({ has: page.getByRole('button', { name: 'More actions for Fixture Artist' }) })
+    await expect(toolbar.getByRole('button', { name: 'Play in order' })).toBeDisabled()
+    await expect(toolbar.getByRole('button', { name: 'Shuffle play' })).toBeDisabled()
     const trackSkeleton = page.locator('[data-track-list-skeleton]')
     const albumSkeleton = page.locator('[data-media-grid-skeleton]')
     await expect(page.getByRole('heading', { name: 'Popular tracks' })).toBeVisible()
@@ -79,17 +83,23 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
     await page.screenshot({ path: info.outputPath(`artist-loading-${theme}.png`) })
 
     resolveAlbums()
+    await page.waitForFunction(() => Reflect.get(window, 'artistAlbumsReplyReady') === true)
+    await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+    })
     const card = page.getByRole('button', { name: /Early fixture album/ })
-    await expect(card).toBeVisible()
-    await expect(albumSkeleton).toHaveCount(0)
+    await expect(card).toHaveCount(0)
+    await expect(albumSkeleton).toBeVisible()
     await expect(trackSkeleton.locator('li')).toHaveCount(5)
-    const before = (await card.boundingBox())!.y
     resolveTracks()
     await expect(trackSkeleton).toHaveCount(0)
+    await expect(albumSkeleton).toHaveCount(0)
+    await expect(card).toBeVisible()
+    await expect(toolbar.getByRole('button', { name: 'Play in order' })).toBeEnabled()
+    await expect(toolbar.getByRole('button', { name: 'Shuffle play' })).toBeEnabled()
     await expect(page.locator('[data-discovery-track]')).toHaveCount(5)
     await expect(page.locator('#artist-popular-toggle')).toBeEnabled()
-    const after = (await card.boundingBox())!.y
-    expect(Math.abs(after - before)).toBeLessThanOrEqual(1)
     const actions = page.getByRole('button', { name: 'More actions for Fixture Artist' })
     await expect(page.getByRole('button', { name: 'Exclude artist from recommendations' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Open radio', exact: true })).toHaveCount(0)
@@ -108,5 +118,13 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
     await page.keyboard.press('Escape')
     await page.locator('#artist-popular-toggle').click()
     await expect(page.locator('[data-discovery-track]')).toHaveCount(7)
+    await toolbar.getByRole('button', { name: 'Play in order' }).click()
+    const player = page.locator('#local-player')
+    await expect(player).toContainText('Fixture Track 1')
+    await expect(toolbar.getByRole('button', { name: 'Shuffle play' })).toBeEnabled()
+    // A deterministic random draw proves shuffle really chooses another row.
+    await page.evaluate(() => { Math.random = () => 0.99 })
+    await toolbar.getByRole('button', { name: 'Shuffle play' }).click()
+    await expect(player).toContainText('Fixture Track 7')
   })
 }
