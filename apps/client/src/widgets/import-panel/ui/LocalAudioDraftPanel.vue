@@ -82,9 +82,11 @@ function openRecording(releaseId: string) {
   display: grid;
   gap: var(--space-xs);
 }
+
 .fields > button {
   justify-self: start;
 }
+
 .actions {
   display: flex;
   flex-wrap: wrap;
