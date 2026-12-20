@@ -124,6 +124,11 @@ mod tests {
              INSERT INTO radio_stations (id,user_id,source,seed_kind,seed_id,config_version,created_at,updated_at)
                VALUES ('station','user','user','recording','song','legacy',1,2);
              INSERT INTO radio_station_items VALUES ('station',0,'song');
+             INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+               VALUES ('song','Song','song','master',1,1),('other','Other','other','master',1,1);
+             INSERT INTO playlists (id,user_id,title,revision) VALUES ('playlist','user','Saved songs',7);
+             INSERT INTO playlist_items (id,user_id,playlist_id,recording_id,order_key)
+               VALUES ('first','user','playlist','other',0),('second','user','playlist','song',1);
              INSERT INTO recommendation_streams
                (id,user_id,device_id,station_id,kind,config_version,revision,issued,last_activity_at,expires_at)
                VALUES ('stream','user','device','station','radio','legacy',2,'[\"song\"]',1,100);
@@ -148,6 +153,21 @@ mod tests {
                 r#"{"legacy":true}"#.into(),
                 "song".into()
             )
+        );
+        let playlist: Vec<(String, String, i64, String)> = sqlx::query_as(
+            "SELECT p.user_id,p.title,p.revision,i.recording_id
+             FROM playlists p JOIN playlist_items i ON i.playlist_id=p.id
+             WHERE p.id='playlist' ORDER BY i.order_key",
+        )
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert_eq!(
+            playlist,
+            [
+                ("user".into(), "Saved songs".into(), 7, "other".into()),
+                ("user".into(), "Saved songs".into(), 7, "song".into()),
+            ]
         );
         assert!(sqlx::query("PRAGMA foreign_key_check")
             .fetch_all(&db)

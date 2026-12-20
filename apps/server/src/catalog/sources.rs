@@ -29,21 +29,8 @@ pub(super) struct SourceInput {
 
 impl SourceInput {
     pub(super) fn is_valid(&self) -> bool {
-        match self.provider.as_str() {
-            "youtube" => {
-                self.external_key.len() == 11
-                    && self
-                        .external_key
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-            }
-            "soundcloud" | "hitmos_fm" => {
-                (1..=20).contains(&self.external_key.len())
-                    && !self.external_key.starts_with('0')
-                    && self.external_key.bytes().all(|byte| byte.is_ascii_digit())
-            }
-            _ => false,
-        }
+        meowwave_native_music::MusicProvider::from_name(&self.provider)
+            .is_some_and(|provider| provider.valid_id(&self.external_key))
     }
 
     pub(super) async fn find(
@@ -147,7 +134,7 @@ pub(super) async fn list(
                 o.observed_at AS last_success_at
          FROM recording_sources s JOIN linked ON linked.id = s.recording_id
          LEFT JOIN playback_source_observations o ON o.source_id = s.id
-         WHERE (?2 IS NULL OR
+         WHERE s.provider != 'khinsider' AND (?2 IS NULL OR
             (-coalesce(o.observed_at, 0), s.id) > (
                 -coalesce((SELECT observed_at FROM playback_source_observations WHERE source_id=?2), 0),
                 ?2

@@ -14,23 +14,7 @@ use crate::{
 
 pub(super) mod gaps;
 
-#[derive(Clone, Copy)]
-enum Kind {
-    Artist,
-    Recording,
-    Group,
-    Release,
-}
-impl Kind {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Artist => "artist",
-            Self::Recording => "recording",
-            Self::Group => "release_group",
-            Self::Release => "release",
-        }
-    }
-}
+use crate::metadata::identity::{Entity as Kind, ExternalKey};
 
 async fn existing(
     db: &mut SqliteConnection,
@@ -39,8 +23,8 @@ async fn existing(
 ) -> Result<Option<String>, AuthFailure> {
     Ok(sqlx::query_scalar("SELECT coalesce(artist_id, recording_id, release_group_id, release_id)
          FROM catalog_external_ids WHERE provider='musicbrainz' AND entity_kind=? AND external_id=?")
-        .bind(kind.name())
-        .bind(mbid.to_string())
+        .bind(kind.as_str())
+        .bind(ExternalKey::musicbrainz(kind, mbid).id().to_owned())
         .fetch_optional(db)
         .await?)
 }
@@ -56,11 +40,11 @@ async fn identify(
         (provider, entity_kind, external_id, artist_id, recording_id, release_group_id, release_id)
         VALUES ('musicbrainz', ?, ?, ?, ?, ?, ?)",
     )
-    .bind(kind.name())
-    .bind(mbid.to_string())
+    .bind(kind.as_str())
+    .bind(ExternalKey::musicbrainz(kind, mbid).id().to_owned())
     .bind(matches!(kind, Kind::Artist).then_some(id))
     .bind(matches!(kind, Kind::Recording).then_some(id))
-    .bind(matches!(kind, Kind::Group).then_some(id))
+    .bind(matches!(kind, Kind::ReleaseGroup).then_some(id))
     .bind(matches!(kind, Kind::Release).then_some(id))
     .execute(db)
     .await?;
@@ -77,7 +61,7 @@ async fn evidence(
 ) -> Result<(), AuthFailure> {
     sqlx::query("INSERT INTO metadata_evidence (id, kind, entity_id, field, value, origin, confidence, observed_at)
         VALUES (?, ?, ?, ?, ?, 'musicbrainz', 1, ?)")
-        .bind(Uuid::new_v4().to_string()).bind(kind.name()).bind(id).bind(field).bind(value.to_string()).bind(now)
+        .bind(Uuid::new_v4().to_string()).bind(kind.as_str()).bind(id).bind(field).bind(value.to_string()).bind(now)
         .execute(db).await?;
     Ok(())
 }
@@ -104,7 +88,7 @@ fn validate_credits(credits: &[ArtistCredit]) -> Result<(), AuthFailure> {
     Ok(())
 }
 
-fn date(value: Option<&str>) -> (Option<String>, &'static str) {
+pub(super) fn date(value: Option<&str>) -> (Option<String>, &'static str) {
     let Some(value) = value else {
         return (None, "unknown");
     };
@@ -181,12 +165,14 @@ pub(super) async fn recording(
     now: i64,
 ) -> Result<String, AuthFailure> {
     if let Some(id) = existing(db, Kind::Recording, value.id).await? {
-        gaps::recording(db, &id, value, now).await?;
-        return Ok(resolve_track(db, &id)
+        let canonical = resolve_track(db, &id)
             .await?
-            .ok_or(AuthFailure::TrackNotFound)?
-            .id
-            .to_string());
+            .ok_or(AuthFailure::TrackNotFound)?;
+        if !gaps::identity_compatible(db, &canonical, value, fallback).await? {
+            return Err(AuthFailure::Validation);
+        }
+        gaps::recording(db, &id, value, now).await?;
+        return Ok(canonical.id.to_string());
     }
     label(&value.title)?;
     let credits = if value.artist_credit.is_empty() {
@@ -290,7 +276,7 @@ pub(super) async fn import(
         gaps::release(db, &id, value, now).await?;
         return Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable);
     }
-    let group_id = if let Some(id) = existing(db, Kind::Group, group.id).await? {
+    let group_id = if let Some(id) = existing(db, Kind::ReleaseGroup, group.id).await? {
         gaps::group_date(db, &id, group.first_release_date.as_deref(), now).await?;
         id
     } else {
@@ -305,10 +291,10 @@ pub(super) async fn import(
         sqlx::query("INSERT INTO release_groups (id,title,sort_key,type,first_date,date_precision,created_at) VALUES (?,?,?,?,?,?,?)")
             .bind(&id).bind(&group.title).bind(search_key(&group.title)).bind(kind).bind(first).bind(precision).bind(now)
             .execute(&mut *db).await?;
-        identify(db, Kind::Group, group.id, &id).await?;
+        identify(db, Kind::ReleaseGroup, group.id, &id).await?;
         evidence(
             db,
-            Kind::Group,
+            Kind::ReleaseGroup,
             &id,
             "metadata",
             json!({"mbid":group.id,"title":group.title,"date":group.first_release_date}),

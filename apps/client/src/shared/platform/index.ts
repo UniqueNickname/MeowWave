@@ -7,6 +7,18 @@ export {
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
 export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogNavigationDestination, type CatalogSearchEntry, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, localCatalogDestination, type LocalCatalogDestination, type LocalCatalogHit, type LocalCatalogView, type MetadataCandidate, readCatalogPage, readCatalogSearchPage, readDiscoveryAlbum, readFollowedArtist, readFollowedArtists, readLocalCatalogEntity, readSavedAlbum, releaseDestination, resolveLocalRecording, type SavedAlbumState, searchMetadata, setDiscoveryAlbum, setFollowedArtist, setSavedAlbum, type SnapshotStatus } from './catalog'
+export type { AlbumCredit, AlbumDraft, AlbumEdition, AlbumGroup, AlbumState, AlbumTrackPlacement } from './catalog-album-admin'
+export { readAdminAlbum, saveAdminAlbum } from './catalog-album-admin'
+export {
+  archiveAdminArtist, type ArtistArchivePlan, type ArtistCandidate, type ArtistState, previewArtistArchive,
+  previewArtistName, readAdminArtist, readArtistProfile, saveAdminArtist, validateArtistArchive,
+} from './catalog-artist-admin'
+export * from './catalog-artwork-admin'
+export {
+  previewAdminRecording, readAdminRecording, type RecordingAdminState, type RecordingCredit, type RecordingDraft,
+  type RecordingMembership, type RecordingPosition, type RecordingPreview, saveAdminRecording,
+} from './catalog-recording-admin'
+export * from './central-source-policy'
 export { changeDeviceCatalog, deviceCatalogRevision, type DeviceCatalogStatus, readDeviceCatalog } from './device-catalog'
 export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack, readDiscoverySource, rememberDiscoverySource } from './discovery'
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
@@ -17,10 +29,18 @@ export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './l
 export { checkMusicSource, type ExternalPublication, type ExternalTrack, lookupMusicSources, type MusicProvider, type MusicSearchProvider, openCatalogSource, openExternalAudio, publishExternalRecording, requestExternalAction, searchMusic } from './music'
 export { nativePlaybackSources, type PlaybackSources } from "./playbackSources"
 export { createPlaylist, deletePlaylist, editPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
+export {
+  changeRecommendationJob, enqueueRecommendationJobs, previewRecommendationTuning, readRecommendationHistory,
+  readRecommendationJobs, readRecommendationSettings, readRecommendationTuning, type RecommendationDiagnosticsHistory,
+  type RecommendationGenerationPolicy, type RecommendationJob, type RecommendationJobInput,
+  type RecommendationRule, type RecommendationSettings, type RecommendationSettingsChange, type RecommendationTuning,
+  type RecommendationTuningChange, saveRecommendationSettings, saveRecommendationTuning,
+} from './recommendation-admin'
 export { createPlatformAdapter, getNativeRuntime, type PlatformAdapter, type PlatformCapabilities, platformCapabilities, providePlatformAdapter, type RuntimeInfo, usePlatformAdapter, usePlatformCapabilities } from './runtime'
 export { type PlatformServices, type PlaybackTransport, requirePlatformService } from './services'
-export { type AudioProviderId, type DomainRole, type ObservedSourceDomain, probeMusicProvider, readMusicSources, saveMusicSources, type SourceAction, type SourceChoice, type SourcePolicies, type SourceSettingsRow, type SourceSettingsSnapshot } from './source-settings'
+export { type AudioProviderId, type DomainRole, type ObservedSourceDomain, probeMusicProvider, readMusicSources, saveMusicSources, type SourceAction, type SourceChoice, type SourcePolicies, type SourceSettingsRow, type SourceSettingsSnapshot, type SourceSkipReason } from './source-settings'
 export { readSourceStatistics, readStorageSourceStatistics, type SourceInventory, type SourceOperationStats, type SourceOrigin, type SourceStatistics, type StatisticsOperation } from './source-statistics'
 export { cancelStorageBatch, cancelStorageJob, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, forgetStorageNode, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStoragePolicy } from './storage-admin'
+
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 export { type PlaylistRenameConflict, readPlaylistRenameConflicts, resolvePlaylistRename } from './sync'

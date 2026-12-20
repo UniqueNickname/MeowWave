@@ -74,9 +74,7 @@ impl MetadataProposal {
         };
         let valid_discovery = self.discovery_id.as_ref().is_none_or(|id| {
             matches!(self.provenance, Provenance::ProviderObservation)
-                && (1..=20).contains(&id.len())
-                && !id.starts_with('0')
-                && id.bytes().all(|byte| byte.is_ascii_digit())
+                && meowwave_native_music::discovery_id::Entity::Track.valid(id)
         });
         valid_discovery
             && self.target_recording_id.is_none_or(|_| {

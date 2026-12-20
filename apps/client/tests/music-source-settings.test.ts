@@ -5,7 +5,7 @@ import { getRouter, mount, mountApp, signIn, unmountApp, user } from './support/
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
-const provider = (id: 'soundcloud' | 'youtube' | 'vk_music', editable = true): SourceSettingsSnapshot['providers'][number] => ({
+const provider = (id: 'bandcamp' | 'soundcloud' | 'youtube' | 'vk_music', editable = true): SourceSettingsSnapshot['providers'][number] => ({
   definition: {
     id,
     display_key: id,
@@ -77,10 +77,10 @@ describe('music source settings', () => {
     const order = (mode: string) => Array.from(mount.querySelectorAll(`#sources-${mode}-title + ol [role="switch"]`), node => node.id)
     expect(order('playback')).toEqual(['source-soundcloud-playback', 'source-youtube-playback'])
     expect(order('download')).toEqual(['source-soundcloud-download', 'source-youtube-download'])
-    const move = mount.querySelector<HTMLButtonElement>('#source-youtube-playback-up')!
+    const move = mount.querySelector<HTMLButtonElement>('#source-youtube-playback-reorder')!
     move.focus()
-    move.click()
-    await vi.waitFor(() => expect(document.activeElement?.id).toBe('source-youtube-playback'))
+    move.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    await vi.waitFor(() => expect(document.activeElement).toBe(move))
     expect(order('playback')).toEqual(['source-youtube-playback', 'source-soundcloud-playback'])
     expect(order('download')).toEqual(['source-soundcloud-download', 'source-youtube-download'])
     await click('#source-soundcloud-download')
@@ -169,4 +169,26 @@ describe('music source settings', () => {
     await vi.waitFor(() => expect(location.hash).toBe('#/settings'))
     expect(invoke).not.toHaveBeenCalledWith('music_source_settings')
   })
+})
+
+it('shows a server restriction next to the saved local switch for the affected operation only', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const state = fixture()
+  state.providers.push(provider('bandcamp'))
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'music_source_settings') {
+      if ((args as { operation?: string } | undefined)?.operation === 'playback') {
+        return { policy: state.policy, skipped: { bandcamp: 'central_disabled' } }
+      }
+      return state
+    }
+    return fallback(command, args)
+  })
+  await signIn()
+  await openSources()
+  const playback = mount.querySelector('#source-bandcamp-playback')!
+  await vi.waitFor(() => expect(playback.closest('li')?.textContent).toContain('Disabled for everyone'))
+  expect(playback.getAttribute('aria-checked')).toBe('true')
+  expect(mount.querySelector('#source-bandcamp-download')?.closest('li')?.textContent).not.toContain('Disabled for everyone')
+  expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
 })

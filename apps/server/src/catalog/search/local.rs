@@ -52,9 +52,11 @@ pub(super) async fn search(
 ) -> Result<SearchPage, AuthFailure> {
     let exact = Exact::parse(&query.q);
     let kind = query.kind.as_ref().map(SearchKind::as_str);
+    let text = canonical_hits(db, search, kind).await?;
+    let mut exact_local = canonical_exact(db, exact.as_ref(), kind).await?;
     let (mut seed, status, generation) = if catalog.local_identity.has_snapshot_configuration() {
         match catalog.local_identity.search_permit() {
-            Ok(_permit) => match catalog.local_identity.open_snapshot_for_search().await {
+            Ok(_permit) => match catalog.local_identity.open_snapshot().await {
                 Some(mut db) => {
                     match seed_hits(&mut db, query.kind, search, exact.as_ref()).await {
                         Ok(rows) => (rows, "ready", Some(db.id)),
@@ -68,8 +70,6 @@ pub(super) async fn search(
     } else {
         (Vec::new(), "disabled", None)
     };
-    let text = canonical_hits(db, search, kind).await?;
-    let mut exact_local = canonical_exact(db, exact.as_ref(), kind).await?;
     // A recording link can select a playable canonical row. An artist link is
     // not proof that the target provider's entire discography is interchangeable.
     let exact_artist = matches!(exact, Some(Exact::External(id))
@@ -220,6 +220,8 @@ async fn canonical_hits(
          SELECT min(m.priority) AS priority,d.kind,d.entity_id
          FROM matches m JOIN catalog_search_documents d ON d.row_id=m.rowid
          WHERE (?3 IS NULL OR d.kind=?3)
+           AND NOT EXISTS (SELECT 1 FROM admin_catalog_entities e
+                WHERE e.kind=d.kind AND e.entity_id=d.entity_id AND e.archived_at IS NOT NULL)
          GROUP BY d.row_id ORDER BY priority,d.kind,d.entity_id LIMIT ?4",
     ).bind(format!("canonical : ({search})")).bind(search).bind(kind)
         .bind(PER_KIND * 3).fetch_all(db).await?)

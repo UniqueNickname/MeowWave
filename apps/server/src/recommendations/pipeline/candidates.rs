@@ -13,6 +13,7 @@ use super::{
     TASTE_CONFIG_VERSION,
 };
 
+mod rows;
 mod sources;
 
 use sources::balanced_sources;
@@ -21,7 +22,6 @@ const SOURCE_LIMIT: usize = 200;
 const TOTAL_LIMIT: usize = 1_000;
 const ARTIST_POOL_LIMIT: i64 = 10;
 const TOP_ARTISTS: usize = 20;
-const CHUNK: usize = 400;
 
 #[derive(Debug, Deserialize)]
 struct Weight {
@@ -47,21 +47,6 @@ struct ProfileJson {
     long: HorizonSlice,
 }
 
-// Строка загрузки записи: id, work_id, список исполнителей, релиз, дата.
-type RecordingRow = (
-    String,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-);
-
 pub(crate) async fn build_pool(
     database: &mut SqliteConnection,
     user: &str,
@@ -69,7 +54,7 @@ pub(crate) async fn build_pool(
     now: i64,
     seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
-    build(database, user, device, now, None, &[], seen).await
+    build(database, user, device, now, (None, None), &[], seen).await
 }
 
 pub(crate) async fn build_thematic_pool(
@@ -78,7 +63,16 @@ pub(crate) async fn build_thematic_pool(
     now: i64,
     templates: &[Template],
 ) -> Result<Pool, AuthFailure> {
-    build(database, user, None, now, None, templates, &HashSet::new()).await
+    build(
+        database,
+        user,
+        None,
+        now,
+        (None, None),
+        templates,
+        &HashSet::new(),
+    )
+    .await
 }
 
 pub(crate) async fn build_radio_pool(
@@ -91,7 +85,70 @@ pub(crate) async fn build_radio_pool(
     seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
     let neighborhood = super::radio::Neighborhood::load(database, kind, seed_id).await?;
-    build(database, user, device, now, Some(neighborhood), &[], seen).await
+    build(
+        database,
+        user,
+        device,
+        now,
+        (Some(neighborhood), None),
+        &[],
+        seen,
+    )
+    .await
+}
+
+pub(in crate::recommendations) async fn load_specialized_candidates(
+    db: &mut SqliteConnection,
+    owner: &str,
+    ids: &[String],
+) -> Result<Vec<Candidate>, AuthFailure> {
+    let disliked = sqlx::query_scalar("SELECT artist_id FROM disliked_artists WHERE user_id=?")
+        .bind(owner)
+        .fetch_all(&mut *db)
+        .await?
+        .into_iter()
+        .collect();
+    let available = sqlx::query_scalar(
+        "SELECT a.recording_id FROM device_availability a
+         JOIN devices d ON d.user_id=a.user_id AND d.id=a.device_id
+         WHERE a.user_id=? AND a.state='available' AND d.revoked_at IS NULL",
+    )
+    .bind(owner)
+    .fetch_all(&mut *db)
+    .await?
+    .into_iter()
+    .collect();
+    rows::load_candidates(
+        db,
+        owner,
+        ids,
+        false,
+        &disliked,
+        &available,
+        &HashSet::new(),
+    )
+    .await
+}
+
+type AcousticInput = (Vec<String>, super::embedding_scoring::ModelProfile);
+
+pub(in crate::recommendations) async fn build_acoustic_pool(
+    database: &mut SqliteConnection,
+    user: &str,
+    now: i64,
+    reference: super::embedding_scoring::AcousticReference,
+    ids: Vec<String>,
+) -> Result<Pool, AuthFailure> {
+    build(
+        database,
+        user,
+        None,
+        now,
+        (None, Some((ids, reference.into_profile()))),
+        &[],
+        &HashSet::new(),
+    )
+    .await
 }
 
 async fn build(
@@ -99,7 +156,7 @@ async fn build(
     user: &str,
     device: Option<&str>,
     now: i64,
-    mut radio: Option<super::radio::Neighborhood>,
+    (mut radio, acoustic): (Option<super::radio::Neighborhood>, Option<AcousticInput>),
     templates: &[Template],
     seen: &HashSet<String>,
 ) -> Result<Pool, AuthFailure> {
@@ -235,9 +292,17 @@ async fn build(
             .for_each(|weight| *weight /= max_affinity);
     }
 
-    let mut ids = match &radio {
-        Some(neighborhood) => neighborhood.recordings(database).await?,
-        None => catalog_ids(database, &familiar, &affinity, &followed, now).await?,
+    let targeted = acoustic.is_some();
+    let (mut ids, profile) = if let Some((ids, profile)) = acoustic {
+        (ids, Some(profile))
+    } else {
+        (
+            match &radio {
+                Some(neighborhood) => neighborhood.recordings(database).await?,
+                None => catalog_ids(database, &familiar, &affinity, &followed, now).await?,
+            },
+            None,
+        )
     };
     if !templates.is_empty() {
         let mut targeted = super::thematic_candidates::ids(database, templates).await?;
@@ -247,27 +312,31 @@ async fn build(
         targeted.truncate(TOTAL_LIMIT);
         ids = targeted;
     }
-    let mut embedding_profiles = match &radio {
-        Some(station) => {
-            let references = if matches!(station.kind, SeedKind::Recording) {
-                vec![(station.seed_id.clone(), 1.0)]
-            } else {
-                super::radio::artist_references(database, &station.artists, user)
-                    .await?
-                    .into_iter()
-                    .map(|id| (id, 1.0))
-                    .collect()
-            };
-            embedding_scoring::profiles(database, &references).await?
+    let mut embedding_profiles = if let Some(profile) = profile {
+        vec![profile]
+    } else {
+        match &radio {
+            Some(station) => {
+                let references = if matches!(station.kind, SeedKind::Recording) {
+                    vec![(station.seed_id.clone(), 1.0)]
+                } else {
+                    super::radio::artist_references(database, &station.artists, user)
+                        .await?
+                        .into_iter()
+                        .map(|id| (id, 1.0))
+                        .collect()
+                };
+                embedding_scoring::profiles(database, &references).await?
+            }
+            None => embedding_scoring::taste_profiles(database, user, now).await?,
         }
-        None => embedding_scoring::taste_profiles(database, user, now).await?,
     };
     // One acoustic space per station: an incompatible second model is
     // ordinary missing evidence, never another cosine on the same scale.
     if radio.is_some() {
         embedding_profiles.truncate(1);
     }
-    if let Some(profile) = embedding_profiles.first() {
+    if let Some(profile) = embedding_profiles.first().filter(|_| !targeted) {
         if let Some(station) = radio.as_mut() {
             station.control_scores =
                 embedding_scoring::control_scores(database, profile, &station.seed_id).await?;
@@ -284,95 +353,16 @@ async fn build(
             .collect()
     };
 
-    let mut candidates = Vec::new();
-    for chunk in unique.chunks(CHUNK) {
-        let placeholders = vec!["?"; chunk.len()].join(", ");
-        let mut query = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT r.id, r.work_id,
-                    (SELECT group_concat(c.artist_id ORDER BY c.position) FROM recommendation_credits c
-                      WHERE c.recording_id = r.id AND c.role = 'credited') AS artists,
-                    (SELECT t.release_id FROM release_tracks t
-                      WHERE t.recording_id = r.id ORDER BY t.release_id LIMIT 1) AS release_id,
-                    (SELECT rel.group_id FROM release_tracks t JOIN releases rel ON rel.id = t.release_id
-                      WHERE t.recording_id = r.id ORDER BY t.release_id LIMIT 1) AS release_group_id,
-                    (SELECT g.first_date FROM release_tracks t2
-                      JOIN releases rel2 ON rel2.id = t2.release_id
-                      JOIN release_groups g ON g.id = rel2.group_id
-                      WHERE t2.recording_id = r.id AND g.date_precision = 'day'
-                      ORDER BY g.first_date LIMIT 1) AS first_date,
-                    EXISTS(SELECT 1 FROM recording_sources s WHERE s.recording_id = r.id),
-                    EXISTS(SELECT 1 FROM audio_assets a
-                      JOIN storage_audio_objects ao ON ao.asset_id = a.id
-                      JOIN storage_objects o ON o.node_id = ao.node_id AND o.object_key = ao.object_key
-                      WHERE a.recording_id = r.id AND a.verification_state = 'verified' AND o.status = 'ready'),
-                    EXISTS(SELECT 1 FROM likes l WHERE l.user_id = ? AND l.entity_id = r.id AND l.active = 1),
-                    EXISTS(SELECT 1 FROM playback_attempts p
-                        WHERE p.user_id = ? AND p.recording_id = r.id AND p.qualified = 1 AND p.terminal IS NOT 'skip'),
-                    (coalesce(r.duration_ms, 0) BETWEEN 1 AND 1205000 AND r.version_kind IN ('master', 'unknown'))
-             FROM recordings r
-             WHERE r.merged_to IS NULL AND r.id IN ({placeholders})"
-        )));
-        query = query.bind(user).bind(user);
-        for id in chunk {
-            query = query.bind(id);
-        }
-        let rows: Vec<RecordingRow> = query.fetch_all(&mut *database).await?;
-
-        for (
-            id,
-            work_id,
-            artists,
-            release_id,
-            release_group_id,
-            first_date,
-            known_source,
-            shared_copy,
-            liked,
-            listened,
-            searchable,
-        ) in rows
-        {
-            let artists: Vec<String> = artists
-                .map(|list| list.split(',').map(str::to_owned).collect())
-                .unwrap_or_default();
-            if artists.iter().any(|artist| disliked.contains(artist)) {
-                continue;
-            }
-            // Credited metadata supports a lazy lookup by title and artist at playback.
-            if !available.contains(&id)
-                && !known_source
-                && !shared_copy
-                && (!searchable || artists.is_empty())
-            {
-                continue;
-            }
-            candidates.push(Candidate {
-                familiar: familiar.contains(&id) || liked || listened,
-                liked,
-                downloaded: available.contains(&id),
-                work_id: work_id.unwrap_or_else(|| id.clone()),
-                lead_artist: artists.first().cloned(),
-                artists,
-                id,
-                release_id,
-                release_group_id,
-                first_date,
-                source_quality: if shared_copy {
-                    1.0
-                } else if known_source {
-                    0.9
-                } else {
-                    0.5
-                },
-                tags: HashMap::new(),
-                recording_tags: HashSet::new(),
-                embedding_cosine: None,
-                embedding_version: None,
-                scoring_source: ScoringSource::Metadata,
-                embedding_vector: None,
-            });
-        }
-    }
+    let mut candidates = rows::load_candidates(
+        database,
+        user,
+        &unique,
+        !templates.is_empty(),
+        &disliked,
+        &available,
+        &familiar,
+    )
+    .await?;
 
     super::discovery::deduplicate(database, &mut candidates, radio.as_ref()).await?;
     embedding_scoring::apply(database, &mut candidates, &embedding_profiles).await?;
