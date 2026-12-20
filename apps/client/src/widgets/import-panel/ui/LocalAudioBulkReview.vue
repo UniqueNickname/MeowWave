@@ -5,13 +5,13 @@ import type { AudioMatch } from '../model/localAudioMatching'
 import type { AudioReviewFilter } from '../model/localAudioReview'
 import { computed, ref, toRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiField, UiModal, UiSelect, UiSwitch } from '../../../shared/ui'
+import { UiButton, UiDisclosure, UiField, UiModal, UiSelect, UiSwitch } from '../../../shared/ui'
 import { audioReviewStates, canonicalAudioChoice, reviewState, validOrigin } from '../model/localAudioReview'
 import { useLocalAudioReview } from '../model/useLocalAudioReview'
 import LocalAudioReviewRow from './LocalAudioReviewRow.vue'
 
-const props = defineProps<{ id: string; matches: ReadonlyMap<number, AudioMatch>; canPropose?: boolean; importBusy?: boolean }>()
-defineEmits<{ back: []; draft: [value: LocalAudioDraft]; import: [revision: number, offerToStorage: boolean] }>()
+const props = defineProps<{ id: string; matches: ReadonlyMap<number, AudioMatch>; canPropose?: boolean; importBusy?: boolean; canMatch?: boolean }>()
+defineEmits<{ back: []; match: []; draft: [value: LocalAudioDraft]; import: [revision: number, offerToStorage: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const base = useId()
 const ready = ref(true)
@@ -71,6 +71,12 @@ async function applyPreview() {
         {{ t('localAudioReview.back') }}
       </UiButton>
     </header>
+    <div v-if="draft && !confirmed && canMatch && (groups?.pending.length || groups?.incomplete.length)" :class="$style.actions">
+      <p>{{ t('localAudioReview.pendingHint') }}</p>
+      <UiButton type="button" variant="soft" :disabled="saving" @click="$emit('match')">
+        {{ t('localAudioReview.searchPending') }}
+      </UiButton>
+    </div>
     <p v-if="issue" role="alert">
       {{ t(`localAudioReview.error.${issue}`) }}
     </p>
@@ -95,24 +101,26 @@ async function applyPreview() {
           {{ t('localAudioReview.reopen') }}
         </UiButton>
       </div>
-      <form v-else :class="$style.box" @submit.prevent="edit({ kind: 'batch_origin', value: label })">
-        <UiField :id="`${base}-origin`" v-model="label" :label="t('localAudioReview.batchOrigin')" :placeholder="t('localAudioReview.local')" :disabled="saving" autocomplete="off" />
-        <p>{{ t('localAudioReview.originHint') }}</p>
-        <div :class="$style.actions">
-          <UiButton type="submit" variant="soft" :disabled="saving || !validOrigin(label) || label.trim() === (draft.origin ?? '')">
-            {{ t('localAudioReview.saveOrigin') }}
-          </UiButton>
-          <UiButton type="button" variant="ghost" :disabled="saving || draft.origin === 'Monochrome'" @click="edit({ kind: 'batch_origin', value: 'Monochrome' })">
-            Monochrome
-          </UiButton>
-          <UiButton v-if="draft.origin" type="button" variant="ghost" :disabled="saving" @click="edit({ kind: 'batch_origin', value: '' })">
-            {{ t('localAudioReview.clearOrigin') }}
-          </UiButton>
-        </div>
-        <p v-if="!validOrigin(label)" role="alert">
-          {{ t('localAudioReview.invalidOrigin') }}
-        </p>
-      </form>
+      <UiDisclosure v-else compact :label="t('localAudioReview.batchOrigin')">
+        <form :class="$style['origin-form']" @submit.prevent="edit({ kind: 'batch_origin', value: label })">
+          <UiField :id="`${base}-origin`" v-model="label" :label="t('localAudioReview.batchOrigin')" :placeholder="t('localAudioReview.local')" :disabled="saving" autocomplete="off" />
+          <p>{{ t('localAudioReview.originHint') }}</p>
+          <div :class="$style.actions">
+            <UiButton type="submit" variant="soft" :disabled="saving || !validOrigin(label) || label.trim() === (draft.origin ?? '')">
+              {{ t('localAudioReview.saveOrigin') }}
+            </UiButton>
+            <UiButton type="button" variant="ghost" :disabled="saving || draft.origin === 'Monochrome'" @click="edit({ kind: 'batch_origin', value: 'Monochrome' })">
+              Monochrome
+            </UiButton>
+            <UiButton v-if="draft.origin" type="button" variant="ghost" :disabled="saving" @click="edit({ kind: 'batch_origin', value: '' })">
+              {{ t('localAudioReview.clearOrigin') }}
+            </UiButton>
+          </div>
+          <p v-if="!validOrigin(label)" role="alert">
+            {{ t('localAudioReview.invalidOrigin') }}
+          </p>
+        </form>
+      </UiDisclosure>
       <div v-if="!confirmed" :class="$style.selection">
         <p aria-live="polite">
           {{ t('localAudioReview.selectedCount', { count: choices?.count ?? 0 }) }}
@@ -186,7 +194,7 @@ async function applyPreview() {
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
 
-.review, .box, .confirm {
+.review, .box, .origin-form, .confirm {
   display: grid;
   min-inline-size: 0;
   gap: var(--space-sm);
@@ -214,7 +222,7 @@ async function applyPreview() {
   @include type.text-heading(section);
 }
 
-.review > p, .header p, .box p, .selection p, .confirm p, .actions span {
+.review > p, .header p, .box p, .origin-form p, .selection p, .confirm p, .actions span {
   margin: 0;
   color: var(--color-text-secondary);
 

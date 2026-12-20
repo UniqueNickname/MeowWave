@@ -31,6 +31,8 @@
   },
   "localAudioReview": {
     "heading": "Bulk import preview",
+    "searchPending": "Check remaining files",
+    "pendingHint": "Some files are not matched yet. You can resume the search or choose a recording manually.",
     "hint": "Review the files and choose existing recordings before confirming the selection. No files are copied here.",
     "back": "Back to scan",
     "batchOrigin": "Audio source for this batch",
@@ -52,6 +54,7 @@
       "unknown": "Not found",
       "duplicate": "Duplicate",
       "error": "File error",
+      "incomplete": "Search incomplete",
       "pending": "Not yet checked",
       "excluded": "Excluded"
     },
@@ -101,7 +104,16 @@
   },
   "localAudioMatch": {
     "start": "Match tracks",
-    "retry": "Continue or retry matching",
+    "retry": "Retry incomplete search",
+    "continue": "Continue search",
+    "offlineHint": "You’re offline. Review files manually or resume when connected.",
+    "unavailableHint": "The catalog or some sources did not respond. Existing matches were kept. Review the remaining files manually or retry the search.",
+    "issue": {
+      "offline": "Waiting for a connection",
+      "catalog": "Catalog search incomplete",
+      "sources": "Some sources did not respond",
+      "deferred": "Waiting for the next search pass"
+    },
     "stop": "Stop matching",
     "searching": "Matching… {count} of {total} files reviewed",
     "reviewed": "Reviewed {count} of {total} files",
@@ -121,7 +133,7 @@
       "duplicate": "Identical file",
       "conflict": "Version or identity conflict",
       "insufficient": "Not enough metadata",
-      "pending": "Needs another attempt"
+      "pending": "Search incomplete"
     },
     "evidence": {
       "digest": "Previously verified file",
@@ -134,6 +146,8 @@
   },
   "localAudioScan": {
     "title": "Local audio",
+    "nextStep": "Match files to the catalog",
+    "catalogHint": "Tags were read. Next, find which catalog recording each file belongs to.",
     "description": "Select files or folders to inspect their tags. Nothing is uploaded or added to your library during this scan.",
     "files": "Select audio files",
     "folders": "Select folders",

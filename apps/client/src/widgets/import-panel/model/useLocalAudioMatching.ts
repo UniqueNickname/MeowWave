@@ -2,7 +2,7 @@ import type { Ref } from 'vue'
 import type { ScanPage } from '../../../shared/platform'
 import type { AudioCandidate, AudioMatch } from './localAudioMatching'
 import type { ProviderCooldowns } from './missingLookup'
-import { onScopeDispose, ref, shallowReactive, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowReactive, watch } from 'vue'
 import { localAudioScan } from '../../../shared/platform'
 import { matchLocalAudio } from './localAudioLookup'
 
@@ -15,6 +15,10 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
   const completed = ref(0)
   const error = ref(false)
   const matches = shallowReactive(new Map<number, AudioMatch>())
+  const attempted = ref(false)
+  const remaining = computed(() => Math.max(0, (inventory.value?.total ?? 0) - completed.value))
+  const unavailable = computed(() => [...matches.values()].some(match => match.issue === 'catalog' || match.issue === 'sources'))
+  const offline = computed(() => [...matches.values()].some(match => match.issue === 'offline'))
   const cooldowns: ProviderCooldowns = new Map()
   let controller: AbortController | undefined
 
@@ -28,6 +32,8 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
     matches.clear()
     completed.value = 0
     error.value = false
+    attempted.value = false
+    cooldowns.clear()
   }, { flush: 'sync' })
   onScopeDispose(stop)
 
@@ -38,6 +44,7 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
     const run = new AbortController()
     controller = run
     matching.value = true
+    attempted.value = true
     error.value = false
     const cache = new Map<string, AudioMatch>()
     let remoteLookups = 0
@@ -80,5 +87,5 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
     }
   }
 
-  return { matching, matches, completed, error, run, stop }
+  return { matching, matches, completed, attempted, remaining, unavailable, offline, error, run, stop }
 }

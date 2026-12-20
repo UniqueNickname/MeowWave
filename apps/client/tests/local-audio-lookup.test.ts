@@ -63,12 +63,56 @@ describe('local file metadata lookup', () => {
     await matchLocalAudio(row, [], state)
     expect(calls.source.mock.calls).toEqual([['monochrome', 'Tokyo song', '東京']])
   })
+  it('does not require a retry just because the optional device snapshot has more results', async () => {
+    calls.catalog.mockImplementation((_query, _cursor, localOnly) => Promise.resolve(localOnly
+      ? { ...empty(), cached: true, device_snapshot: true, next_cursor: 'snapshot:2' }
+      : empty()))
+    calls.providers.mockResolvedValue([])
+    expect(await matchLocalAudio(row, [], context())).toEqual({ state: 'unknown', candidates: [] })
+    expect(calls.catalog.mock.calls.filter(call => call[2])).toHaveLength(1)
+  })
+
+  it('checks the next catalog page before deciding a tagged track is absent', async () => {
+    calls.catalog.mockImplementation((query, cursor, localOnly) => Promise.resolve(
+      !localOnly && query.query === 'Tokyo song' && !cursor
+        ? { ...empty(), next_cursor: 'second' }
+        : cursor === 'second'
+          ? { ...empty(), items: [{ kind: 'recording', recording: {
+              id: 'canonical', title: 'Tokyo song', duration_ms: 180_000, artists: [{ name: '東京' }],
+            } }] }
+          : empty(),
+    ))
+    const result = await matchLocalAudio(row, [], context())
+    expect(result.state).toBe('ambiguous')
+    expect(result.candidates[0]?.id).toBe('canonical')
+    expect(calls.providers).not.toHaveBeenCalled()
+  })
+
+  it('surfaces a soundtrack with abbreviated credits for manual review only', async () => {
+    const tagged = { ...row, tags: { ...row.tags!, mbid: null, artists: ['東京, Orchestra and Choir'] } }
+    calls.catalog.mockResolvedValue({
+      ...empty(),
+      items: [
+        { kind: 'recording', recording: { id: 'same-album', title: 'Tokyo song', duration_ms: 180_000,
+          metadata: { album_title: 'Album' }, artists: [{ name: '東京' }] } },
+        { kind: 'recording', recording: { id: 'other-album', title: 'Tokyo song', duration_ms: 180_000,
+          metadata: { album_title: 'Another Album' }, artists: [{ name: '東京' }] } },
+        { kind: 'recording', recording: { id: 'wrong-version', title: 'Tokyo song', duration_ms: 180_000,
+          metadata: { album_title: 'Album' }, artists: [{ name: '東京' }], version_kind: 'live' } },
+      ],
+    })
+    const result = await matchLocalAudio(tagged, [], context())
+    expect(result.state).toBe('ambiguous')
+    expect(result.candidates.map(candidate => candidate.id)).toEqual(['same-album'])
+    expect(calls.providers).not.toHaveBeenCalled()
+  })
+
   it('leaves a timeout pending and retries on the next pass', async () => {
     calls.catalog.mockResolvedValue(empty())
     calls.providers.mockResolvedValue(['monochrome'])
     calls.source.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue({ tracks: [] })
     const state = context()
-    expect((await matchLocalAudio(row, [], state)).state).toBe('pending')
+    expect(await matchLocalAudio(row, [], state)).toEqual({ state: 'pending', issue: 'sources', candidates: [] })
     expect((await matchLocalAudio(row, [], state)).state).toBe('unknown')
   })
 })

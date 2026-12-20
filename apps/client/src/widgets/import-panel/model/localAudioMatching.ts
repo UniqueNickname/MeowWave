@@ -13,9 +13,11 @@ export interface AudioCandidate {
   evidence: AudioEvidence
   provider?: string
 }
-export interface AudioMatch { state: AudioMatchState; candidates: AudioCandidate[] }
+export type AudioLookupIssue = 'offline' | 'catalog' | 'sources' | 'deferred'
+export interface AudioMatch { state: AudioMatchState; candidates: AudioCandidate[]; issue?: AudioLookupIssue }
 
 const whitespace = /\s+/g
+const creditSeparator = /[,;]\s+/u
 const bilingualSeparator = /\s+[|/]\s+/
 const versionRules: Array<[string, RegExp]> = [
   ['live', /\b(?:live|concert)\b|концерт|ライブ/u],
@@ -73,6 +75,19 @@ export function strictAudioMatch(row: ScanRow, candidate: AudioCandidate) {
     && compatibleAudioDuration(row, candidate)
 }
 
+// Compilations can credit only the composer in one catalog and the composer,
+// orchestra and singers in the file. Keep these as suggestions, never identity.
+export function sameReleaseAudioSuggestion(row: ScanRow, candidate: AudioCandidate) {
+  const tags = row.tags
+  if (candidate.kind !== 'canonical' || !tags?.title || !tags.album?.trim() || !candidate.album?.trim()) return false
+  const artists = new Set(tags.artists.flatMap(name => [name, ...name.split(creditSeparator)]).map(key).filter(Boolean))
+  return key(tags.album) === key(candidate.album)
+    && sameTitle(tags.title, candidate.title)
+    && versions(tags.title) === versions(candidate.title, candidate.version)
+    && compatibleAudioDuration(row, candidate)
+    && candidate.artists.some(name => artists.has(key(name)))
+}
+
 const ranks: Record<AudioEvidence, number> = { digest: 0, mbid: 1, isrc: 2, catalog: 3, snapshot: 4, provider: 5 }
 
 export function classifyLocalAudio(row: ScanRow, input: AudioCandidate[], partial = false): AudioMatch {
@@ -96,6 +111,8 @@ export function classifyLocalAudio(row: ScanRow, input: AudioCandidate[], partia
     return { state: 'conflict', candidates: exact.slice(0, 5) }
   if (exact.length === 1 && !partial) return { state: 'unique', candidates: exact }
   if (plausible.length) return { state: 'ambiguous', candidates: plausible.slice(0, 5) }
+  const sameRelease = candidates.filter(candidate => sameReleaseAudioSuggestion(row, candidate))
+  if (sameRelease.length) return { state: 'ambiguous', candidates: sameRelease.slice(0, 5) }
   const near = candidates.filter(candidate => row.tags?.title && sameTitle(row.tags.title, candidate.title)
     && credit(row.tags.artists) === credit(candidate.artists))
   if (near.length) return { state: 'conflict', candidates: near.slice(0, 5) }

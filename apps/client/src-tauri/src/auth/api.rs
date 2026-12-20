@@ -154,7 +154,7 @@ impl ReadProfile {
             .map_err(AuthError::without_retry_after)
     }
 
-    async fn request_sync_read<T: DeserializeOwned>(
+    pub(crate) async fn request_sync_read<T: DeserializeOwned>(
         &mut self,
         state: &AuthClient,
         path: &str,

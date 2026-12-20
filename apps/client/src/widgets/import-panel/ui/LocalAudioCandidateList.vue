@@ -7,6 +7,7 @@ import { computed, onScopeDispose, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCatalogSearchPage } from '../../../shared/platform'
 import { UiButton, UiDisclosure, UiField } from '../../../shared/ui'
+import { sameReleaseAudioSuggestion } from '../model/localAudioMatching'
 import { canonicalAudioChoice, manualAudioCandidate, selectableAudioCandidate } from '../model/localAudioReview'
 import ImportCandidateCard from './ImportCandidateCard.vue'
 import LocalAudioDraftPanel from './LocalAudioDraftPanel.vue'
@@ -42,7 +43,7 @@ function card(candidate: AudioCandidate): ReviewCandidate {
 
 function available(candidate: AudioCandidate) {
   return selectableAudioCandidate(props.row, candidate)
-    || (found.value.includes(candidate) && manualAudioCandidate(props.row, candidate))
+    || ((found.value.includes(candidate) || sameReleaseAudioSuggestion(props.row, candidate)) && manualAudioCandidate(props.row, candidate))
 }
 
 function choose(candidate: AudioCandidate) {

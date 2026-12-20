@@ -1,5 +1,5 @@
 import type { CatalogSearchEntry, ImportItemInput, ScanRow } from '../../../shared/platform'
-import type { AudioCandidate, AudioEvidence, AudioMatch } from './localAudioMatching'
+import type { AudioCandidate, AudioEvidence, AudioLookupIssue, AudioMatch } from './localAudioMatching'
 import type { ProviderCooldowns } from './missingLookup'
 import { readCatalogSearchPage } from '../../../shared/platform'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
@@ -8,6 +8,7 @@ import { lookupMissingTrack } from './missingLookup'
 
 const mbidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const isrcPattern = /^[a-z]{2}[a-z0-9]{3}\d{7}$/i
+const MAX_CATALOG_PAGES = 3
 const controls = /\p{Cc}/gu
 
 function catalogCandidate(entry: CatalogSearchEntry, evidence: AudioEvidence): AudioCandidate[] {
@@ -50,36 +51,44 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
   if (!title || !await waitForForegroundPlayback(() => !context.signal.aborted)) return { state: 'pending', candidates: [] }
   const candidates: AudioCandidate[] = []
   const offline = !navigator.onLine
-  let partial = offline
+  let issue: AudioLookupIssue | undefined = offline ? 'offline' : undefined
   const search = async (query: string, evidence: AudioEvidence, localOnly = offline) => {
-    if (context.signal.aborted) return
-    try {
-      const page = await readCatalogSearchPage({ kind: 'search', filter: 'recording', query }, null, localOnly, context.signal)
-      if (evidence === 'mbid' && (page.cached || page.device_snapshot)) {
-        partial = true
+    let cursor: string | null = null
+    const seen = new Set<string | null>()
+    do {
+      if (context.signal.aborted) return
+      try {
+        seen.add(cursor)
+        const page = await readCatalogSearchPage({ kind: 'search', filter: 'recording', query }, cursor, localOnly, context.signal)
+        const fallback = page.cached || page.device_snapshot
+        if (!localOnly && fallback) issue ??= 'catalog'
+        if (evidence !== 'mbid' || !fallback)
+          candidates.push(...page.items.flatMap(entry => catalogCandidate(entry, evidence)))
+        // The optional device cache/snapshot is supplemental. Its cursor must
+        // not make a successful server lookup look permanently unfinished.
+        if (localOnly || fallback) return
+        cursor = page.next_cursor ?? null
+      } catch {
+        if (!localOnly) issue ??= 'catalog'
         return
       }
-      if (!localOnly && page.cached) partial = true
-      if (page.next_cursor != null) partial = true
-      candidates.push(...page.items.flatMap(entry => catalogCandidate(entry, evidence)))
-    } catch {
-      if (!localOnly || offline) partial = true
-    }
+    } while (cursor && seen.size < MAX_CATALOG_PAGES && !seen.has(cursor))
+    if (cursor) issue ??= 'catalog'
   }
   if (!offline && tags.mbid && mbidPattern.test(tags.mbid)) {
     await search(`mbid:${tags.mbid.toLowerCase()}`, 'mbid')
-    const exact = classifyLocalAudio(row, candidates, partial)
+    const exact = classifyLocalAudio(row, candidates, !!issue)
     if (exact.state === 'unique' || exact.state === 'conflict') {
       context.cache.set(key, exact)
       return exact
     }
   }
   if (!offline && tags.isrc && isrcPattern.test(tags.isrc)) await search(tags.isrc.toUpperCase(), 'isrc')
-  await search(title, 'catalog', true)
   if (!offline) await search(title, 'catalog', false)
-  let outcome = classifyLocalAudio(row, candidates, partial)
+  await search(title, 'catalog', true)
+  let outcome = classifyLocalAudio(row, candidates, !!issue)
   if (outcome.state !== 'ambiguous' && outcome.state !== 'conflict' && !offline && !context.signal.aborted) {
-    if (!context.borrowExternal()) return { state: 'pending', candidates: [] }
+    if (!context.borrowExternal()) return { state: 'pending', candidates: [], issue: issue ?? 'deferred' }
     const line: ImportItemInput = {
       line_id: 'local-audio-preview', title, artists: tags.artists.map(queryPart).filter(Boolean), duration_ms: tags.duration_ms ?? undefined,
     }
@@ -87,15 +96,16 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
     try {
       external = await lookupMissingTrack(line, tags.album ?? undefined, context.cooldowns, () => !context.signal.aborted)
     } catch {
-      return { state: 'pending', candidates: [] }
+      return { state: 'pending', candidates: [], issue: issue ?? 'sources' }
     }
     candidates.push(...external.choices.map(choice => ({
       kind: choice.kind, id: choice.id, title: choice.title, artists: choice.artists, album: choice.album,
       duration: choice.length, version: choice.versionHint, provider: choice.provider, evidence: 'provider' as const,
     })))
-    outcome = classifyLocalAudio(row, candidates, partial || external.partial)
+    if (external.partial) issue ??= 'sources'
+    outcome = classifyLocalAudio(row, candidates, !!issue)
   }
   if (!offline && outcome.state !== 'pending' && !outcome.candidates.some(candidate => candidate.evidence === 'provider'))
     context.cache.set(key, outcome)
-  return outcome
+  return outcome.state === 'pending' && issue ? { ...outcome, issue } : outcome
 }

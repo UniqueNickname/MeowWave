@@ -3,7 +3,7 @@ import type { AudioCandidate, AudioMatch } from './localAudioMatching'
 import { AUDIO_ORIGIN_MAX } from '../../../shared/platform'
 import { compatibleAudioDuration, strictAudioMatch } from './localAudioMatching'
 
-export const audioReviewStates = ['matched', 'ambiguous', 'unknown', 'duplicate', 'error', 'pending', 'excluded'] as const
+export const audioReviewStates = ['matched', 'ambiguous', 'unknown', 'duplicate', 'error', 'incomplete', 'pending', 'excluded'] as const
 export type AudioReviewState = typeof audioReviewStates[number]
 export type AudioReviewFilter = AudioReviewState | 'all'
 
@@ -15,12 +15,12 @@ export function reviewState(flag: AudioReviewFlag, match: AudioMatch | undefined
   if (decision?.choice || match?.state === 'unique') return 'matched'
   if (match?.state === 'conflict' || match?.state === 'ambiguous') return 'ambiguous'
   if (match?.state === 'unknown' || match?.state === 'insufficient') return 'unknown'
-  return 'pending'
+  return match?.issue && match.issue !== 'deferred' ? 'incomplete' : 'pending'
 }
 
 export function reviewGroups(flags: readonly AudioReviewFlag[], matches: ReadonlyMap<number, AudioMatch>, draft: AudioReviewDraft) {
   const groups: Record<AudioReviewFilter, number[]> = {
-    all: [], matched: [], ambiguous: [], unknown: [], duplicate: [], error: [], pending: [], excluded: [],
+    all: [], matched: [], ambiguous: [], unknown: [], duplicate: [], error: [], incomplete: [], pending: [], excluded: [],
   }
   flags.forEach((flag, index) => {
     groups.all.push(index)

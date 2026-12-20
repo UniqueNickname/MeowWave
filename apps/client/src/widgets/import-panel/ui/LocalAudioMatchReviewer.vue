@@ -14,7 +14,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 <template>
   <div :class="$style.result" :data-audio-match="match.state">
-    <strong>{{ t(`localAudioMatch.state.${match.state}`) }}</strong>
+    <strong>{{ t(match.state === 'pending' && match.issue ? `localAudioMatch.issue.${match.issue}` : `localAudioMatch.state.${match.state}`) }}</strong>
     <UiDisclosure v-if="match.candidates.length" compact :label="t('localAudioMatch.candidates', { count: match.candidates.length })">
       <ul :class="$style.candidates">
         <li v-for="candidate in match.candidates" :key="`${candidate.kind}:${candidate.id}`">
