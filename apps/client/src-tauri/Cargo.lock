@@ -2638,6 +2638,7 @@ version = "0.1.0"
 dependencies = [
  "httpdate",
  "lofty",
+ "quick-xml",
  "reqwest",
  "scraper",
  "serde",

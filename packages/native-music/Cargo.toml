@@ -11,6 +11,7 @@ catalog-snapshot = ["dep:sqlx", "tokio/fs", "tokio/io-util"]
 httpdate = "1"
 lofty = "0.25.5"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros"], optional = true }
+quick-xml = { version = "0.42", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -11,7 +11,7 @@ const MAX_SPANS: usize = 8192;
 pub(super) const MAX_LINES: usize = 4096;
 pub(super) const MAX_TEXT_BYTES: usize = 512 * 1024;
 pub const CANDIDATE_SCHEMA: u16 = 1;
-const COMPARISON_REVISION: u16 = 1;
+pub(super) const COMPARISON_REVISION: u16 = 1;
 
 #[derive(Debug, Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
