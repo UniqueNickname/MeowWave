@@ -274,6 +274,7 @@
       "archiveFailed": "Не удалось деактивировать исполнителя. Попробуйте ещё раз."
     },
   "catalogArtworkAdmin": {
+    "automatic": "Автоматическая обложка",
     "edit": "Изменить обложку",
     "title": "Обложка",
     "selected": "Выбрано: {source}",
@@ -294,6 +295,9 @@
       "caa_group": "Cover Art Archive · группа релизов",
       "deezer_edition": "Deezer · издание",
       "deezer_artist": "Deezer · исполнитель",
+      "bandcamp_artist": "Bandcamp · исполнитель",
+      "monochrome_artist": "Monochrome · исполнитель",
+      "netease_artist": "NetEase Cloud Music · исполнитель",
       "upload": "Своё изображение"
     }
   },

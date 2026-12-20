@@ -1,6 +1,7 @@
 use reqwest::Url;
 
 mod acknowledgement;
+mod availability_recovery;
 mod batch;
 mod conflicts;
 mod items;

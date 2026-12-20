@@ -93,7 +93,7 @@ async fn original_rows_remain_reversible_and_subscriptions_are_owner_scoped() {
         &first.id,
         &members,
         netease.clone(),
-        [
+        &[
             (&members[0], Evidence::MultipleReleases, &[]),
             (&members[1], Evidence::StandardIdentifiers, &[]),
         ],
@@ -122,7 +122,7 @@ async fn original_rows_remain_reversible_and_subscriptions_are_owner_scoped() {
         &first.id,
         &members,
         netease,
-        [
+        &[
             (&members[0], Evidence::MultipleReleases, &[]),
             (&members[1], Evidence::MultipleReleases, &[]),
         ],

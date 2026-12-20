@@ -2,6 +2,10 @@
 use super::{artist_evidence::Evidence, artist_identity};
 use crate::auth::{now_ms, AuthFailure};
 use crate::metadata::deezer::DiscoveryArtist;
+use meowwave_native_music::{
+    discovery_id::{Entity, ScopedProvider},
+    provider_registry::central::SourceId,
+};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 use std::collections::BTreeMap;
 
@@ -53,7 +57,7 @@ pub(super) async fn keys_for(
     .await?)
 }
 
-async fn rejected_pair(
+pub(super) async fn rejected_pair(
     database: &mut SqliteConnection,
     a: &str,
     b: &str,
@@ -110,7 +114,10 @@ pub(super) async fn confirm(
     evidence: Evidence,
     editions: &[(String, String)],
 ) -> Result<(), AuthFailure> {
-    let Some((a, b)) = provider_pair(&left.id, &right.id) else {
+    let Some((a, b)) = artist_source(&left.id)
+        .zip(artist_source(&right.id))
+        .filter(|(a, b)| a != b)
+    else {
         return Err(AuthFailure::Validation);
     };
     let exact_roots = resolve_keys(database, &[&left.id, &right.id]).await?;
@@ -148,6 +155,7 @@ pub(super) async fn confirm(
         "method": match evidence {
             Evidence::MultipleReleases => "independent_ordered_releases",
             Evidence::StandardIdentifiers => "standard_release_and_recording_ids",
+            Evidence::ParallelEditions => "independent_parallel_editions",
         },
         "providers": [a, b],
         "editions": editions,
@@ -176,15 +184,13 @@ pub(super) async fn confirm(
     Ok(())
 }
 
-fn provider_pair(a: &str, b: &str) -> Option<(&'static str, &'static str)> {
-    use meowwave_native_music::discovery_id::Entity;
-    let kind = Entity::Artist;
-    if kind.valid(a) && kind.scoped(a).is_none() && kind.monochrome_number(b).is_some() {
-        Some(("deezer", "monochrome"))
-    } else if kind.valid(b) && kind.scoped(b).is_none() && kind.monochrome_number(a).is_some() {
-        Some(("monochrome", "deezer"))
-    } else {
-        None
+pub(super) fn artist_source(id: &str) -> Option<SourceId> {
+    match Entity::Artist.scoped(id) {
+        Some(ScopedProvider::Bandcamp) => Some(SourceId::Bandcamp),
+        Some(ScopedProvider::Netease) => Some(SourceId::Netease),
+        Some(ScopedProvider::Monochrome) => Some(SourceId::Monochrome),
+        Some(ScopedProvider::Khinsider) => None,
+        None => Entity::Artist.valid(id).then_some(SourceId::Deezer),
     }
 }
 
@@ -249,13 +255,20 @@ pub(crate) async fn extend_group(
     root: &str,
     members: &[String],
     new: DiscoveryArtist,
-    proofs: [ProviderProof<'_>; 2],
+    proofs: &[ProviderProof<'_>],
 ) -> Result<(), AuthFailure> {
-    use meowwave_native_music::discovery_id::Entity;
-    if Entity::Artist.netease_number(&new.id).is_none()
-        || members.len() != 2
-        || proofs[0].0 != members[0]
-        || proofs[1].0 != members[1]
+    let Some(source) = artist_source(&new.id) else {
+        return Ok(());
+    };
+    if !(2..=3).contains(&members.len())
+        || proofs.len() != members.len()
+        || proofs
+            .iter()
+            .zip(members)
+            .any(|(proof, member)| proof.0 != member)
+        || members
+            .iter()
+            .any(|member| artist_source(member) == Some(source))
         || keys_for(database, root).await? != members
     {
         return Ok(());
@@ -289,6 +302,7 @@ pub(crate) async fn extend_group(
             "discovery_id": key, "editions": editions, "method": match mode {
                 Evidence::MultipleReleases => "independent_ordered_releases",
                 Evidence::StandardIdentifiers => "standard_release_and_recording_ids",
+            Evidence::ParallelEditions => "independent_parallel_editions",
             }
         })).collect::<Vec<_>>(),
     })
@@ -301,6 +315,13 @@ pub(crate) async fn extend_group(
         .bind(time)
         .execute(&mut *database)
         .await?;
+    sqlx::query(
+        "UPDATE sync_state SET epoch=lower(hex(randomblob(16))) WHERE singleton=1
+         AND EXISTS(SELECT 1 FROM followed_artists WHERE entity_id=?)",
+    )
+    .bind(&added.id)
+    .execute(&mut *database)
+    .await?;
     for (_, _, editions) in proofs {
         save_editions(database, &added.id, editions).await?;
     }

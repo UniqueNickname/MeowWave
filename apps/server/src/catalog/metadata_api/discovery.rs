@@ -321,10 +321,12 @@ pub(in crate::catalog) async fn resolve(
         .filter_map(|(_, result)| result)
         .reduce(|first, next| merge(Some(first), Some(next)))
         .unwrap_or(Err(MetadataError::Unavailable))?;
-    let new_pairs = query.offset == 0
-        && order.contains(&SourceId::Deezer)
-        && order.contains(&SourceId::Monochrome);
-    let _ = artist_groups::identify(catalog, &mut result, new_pairs).await;
+    let enabled = if query.offset == 0 {
+        order.as_slice()
+    } else {
+        &[]
+    };
+    let _ = artist_groups::identify(catalog, &mut result, enabled, query.q.as_deref()).await;
     Ok(result)
 }
 
@@ -335,6 +337,7 @@ fn merge(
     match (first, second) {
         (Some(Ok(mut a)), Some(Ok(b))) => {
             a.artists.extend(b.artists);
+            a.artist_lookup_aliases.extend(b.artist_lookup_aliases);
             a.albums.extend(b.albums);
             a.tracks.extend(b.tracks);
             a.next_offset = a.next_offset.or(b.next_offset);

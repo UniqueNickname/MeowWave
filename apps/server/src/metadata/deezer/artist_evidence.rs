@@ -1,23 +1,122 @@
 use super::*;
-use crate::catalog::artist_evidence::{Release, Track};
+use crate::catalog::artist_evidence::{version_label, Release, Track};
+
+// The limit on Deezer's album detail also limits its nested track list.
+const EVIDENCE_TRACK_LIMIT: u32 = 100;
 
 impl Deezer {
+    // Deezer's album response gives exact track IDs but omits their ISRCs.
+    // Hydrate a small sample only when the matching album already has a
+    // shared barcode and compatible ordered positions, durations and credits.
+    pub(crate) async fn corroborate_artist_release(
+        &self,
+        id: &str,
+        owner: &DiscoveryArtist,
+        album: &mut Release,
+        peer: &Release,
+    ) -> Result<(), MetadataError> {
+        if !mapping::valid_id(id) || !mapping::valid_id(&owner.id) {
+            return Err(MetadataError::Invalid);
+        }
+        let raw = self
+            .get(&format!("/album/{id}"), None, 0, EVIDENCE_TRACK_LIMIT)
+            .await?;
+        let items = rows(&raw["tracks"])?;
+        if mapping::id(&raw).as_deref() != Some(id)
+            || artist(&raw["artist"]).is_none_or(|artist| artist.id != owner.id)
+            || raw["upc"].as_str() != album.standard_id.as_deref()
+            || raw["nb_tracks"].as_u64() != Some(items.len() as u64)
+            || items.len() != album.tracks.len()
+        {
+            return Ok(());
+        }
+        let mut selected: Vec<_> = items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| {
+                let expected = album.tracks.get(index)?;
+                let other = peer.tracks.get(index)?;
+                if expected.isrc.is_some()
+                    || !other
+                        .isrc
+                        .as_deref()
+                        .is_some_and(crate::catalog::artist_evidence::valid_isrc)
+                    || row["title"].as_str() != Some(expected.title.as_str())
+                {
+                    return None;
+                }
+                Some((
+                    index,
+                    mapping::id(row)?,
+                    version_label(&expected.title) == version_label(&other.title),
+                ))
+            })
+            .collect();
+        // Every translated title needs its own exact recording identifier.
+        selected.sort_by_key(|(_, _, same_title)| *same_title);
+        let mut selected = selected.into_iter().map(|(i, id, _)| (i, id));
+        let expected_tracks = &album.tracks;
+        let load = |candidate: Option<(usize, String)>| async move {
+            let (index, track_id) = candidate?;
+            let detail = self
+                .get(&format!("/track/{track_id}"), None, 0, 1)
+                .await
+                .ok()?;
+            let existing = expected_tracks.get(index)?;
+            if mapping::id(&detail).as_deref() != Some(&track_id)
+                || mapping::id(&detail["album"]).as_deref() != Some(id)
+                || detail["title"].as_str() != Some(existing.title.as_str())
+                || detail["duration"]
+                    .as_u64()?
+                    .saturating_mul(1_000)
+                    .abs_diff(existing.duration_ms)
+                    > 2_500
+            {
+                return None;
+            }
+            let code = detail["isrc"]
+                .as_str()
+                .filter(|code| crate::catalog::artist_evidence::valid_isrc(code))?;
+            Some((index, code.to_owned()))
+        };
+        let (a, b, c, d) = tokio::join!(
+            load(selected.next()),
+            load(selected.next()),
+            load(selected.next()),
+            load(selected.next())
+        );
+        for (index, code) in [a, b, c, d].into_iter().flatten() {
+            album.tracks[index].isrc = Some(code);
+        }
+        Ok(())
+    }
+
     pub(crate) async fn artist_release_evidence(
         &self,
         id: &str,
         owner: &DiscoveryArtist,
+        admit_release_credit: bool,
     ) -> Result<Option<Release>, MetadataError> {
         if !mapping::valid_id(id) || !mapping::valid_id(&owner.id) {
             return Err(MetadataError::Invalid);
         }
-        self.admit_network(super::super::source::DEEZER).await?;
-        let raw = self.get(&format!("/album/{id}"), None, 0, 1).await?;
+        let raw = self
+            .get(&format!("/album/{id}"), None, 0, EVIDENCE_TRACK_LIMIT)
+            .await?;
+        let credited = admit_release_credit
+            && raw["contributors"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(artist)
+                .any(|credit| credit.id == owner.id);
         let Some(primary) = album(&raw, None).filter(|album| {
             album.id == id
-                && album
-                    .artist
-                    .as_ref()
-                    .is_some_and(|artist| artist.id == owner.id)
+                && (credited
+                    || album
+                        .artist
+                        .as_ref()
+                        .is_some_and(|artist| artist.id == owner.id))
         }) else {
             return Ok(None);
         };
@@ -27,7 +126,7 @@ impl Deezer {
         };
         let count = raw["nb_tracks"].as_u64();
         if items.is_empty()
-            || items.len() > 100
+            || items.len() > EVIDENCE_TRACK_LIMIT as usize
             || count != Some(items.len() as u64)
             || data["next"].is_string()
         {
@@ -52,9 +151,10 @@ impl Deezer {
                 isrc: row["isrc"].as_str().map(str::to_owned),
             });
         }
-        if !items
-            .iter()
-            .any(|row| artist(&row["artist"]).is_some_and(|credit| credit.id == owner.id))
+        if !credited
+            && !items
+                .iter()
+                .any(|row| artist(&row["artist"]).is_some_and(|credit| credit.id == owner.id))
         {
             return Ok(None);
         }

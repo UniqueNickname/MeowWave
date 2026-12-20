@@ -83,8 +83,8 @@ async fn ordered_alias_sources_respect_provider_priority_and_metadata_only() {
         super::source_order(&db, true, true).await,
         [
             SourceId::Musicbrainz,
-            SourceId::YandexMusic,
-            SourceId::Itunes
+            SourceId::Itunes,
+            SourceId::YandexMusic
         ],
     );
     sqlx::query("UPDATE central_source_policy SET overrides=?")
