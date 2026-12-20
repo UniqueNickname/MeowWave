@@ -4751,7 +4751,7 @@
           "schema":
             "$ref": "#/components/schemas/Error"
   "schemas":
-    CatalogArtworkKind: {type: string, enum: [artist, release]}
+    CatalogArtworkKind: {type: string, enum: [artist, release, recording]}
     CatalogArtworkOption: {type: string, enum: [caa_edition, caa_group, deezer_edition, deezer_artist]}
     CatalogArtworkTarget:
       type: object
@@ -5073,6 +5073,7 @@
         title: {type: string, minLength: 1, maxLength: 300}
         version_kind: {type: string, minLength: 1, maxLength: 64}
         explicit: {type: [boolean, "null"]}
+        duration_ms: {type: [integer, "null"], minimum: 1, maximum: 86400000}
         aliases: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
         credits: {type: [array, "null"], minItems: 1, maxItems: 50, items: {$ref: "#/components/schemas/AdminCatalogRecordingCredit"}}
     AdminRecordingPosition:

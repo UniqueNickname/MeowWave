@@ -5,7 +5,7 @@ import type { WorkspaceSection } from '../model/section'
 import type { AlbumEditorTarget } from '../model/useAlbumEditor'
 import type { RecordingEditorTarget } from '../model/useRecordingEditor'
 import { Disc3, Heart, ListMusic, UserRound, UserRoundPlus } from '@lucide/vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isNativeApp, readArtistProfile, readArtworkOverride, resolveArtworkTarget } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
@@ -114,8 +114,17 @@ const artistTarget = computed(() => artworkTarget.value?.kind === 'artist' ? art
 const artistEditor = ref<{ id?: string }>()
 const albumEditor = ref<AlbumEditorTarget>()
 const recordingEditor = ref<RecordingEditorTarget>()
+const recordingArtworkTarget = ref<CatalogArtworkTarget>()
+const recordingArtworkEditor = ref<InstanceType<typeof CatalogArtworkEditor>>()
+async function openRecordingArtwork(id: string) {
+  if (!props.editArtwork) return
+  recordingArtworkTarget.value = { kind: 'recording', id }
+  await nextTick()
+  if (recordingArtworkTarget.value?.id === id && props.editArtwork) recordingArtworkEditor.value?.show()
+}
 watch([() => 'id' in props.view ? props.view.id : props.view.kind, () => props.section, () => props.artworkProfile, () => props.editArtwork], () => {
   recordingEditor.value = undefined
+  recordingArtworkTarget.value = undefined
 }, { flush: 'sync' })
 
 function openRecordingEditor(id: string) {
@@ -123,7 +132,7 @@ function openRecordingEditor(id: string) {
 }
 
 function createRecording() {
-  if (props.editArtwork && props.view.kind === 'release') recordingEditor.value = { releaseId: props.view.id }
+  if (props.editArtwork && props.view.kind === 'release') recordingEditor.value = { releaseId: props.view.id, artists: props.view.artistCredits }
 }
 
 function finishRecording() {
@@ -187,6 +196,7 @@ defineExpose({
   openArtistEditor: showArtistEditor,
   openAlbumEditor: showAlbumEditor,
   openRecordingEditor,
+  openRecordingArtwork,
   createRecording,
   openArtworkEditor: () => { if (canEditArtwork.value) artworkEditor.value?.show() },
 })
@@ -257,6 +267,10 @@ watch([releaseId, artworkRevision, () => props.artworkProfile, () => props.artwo
   <CatalogRecordingEditor
     v-if="recordingEditor && editArtwork" :key="recordingEditor.id ?? recordingEditor.releaseId" :target="recordingEditor"
     @saved="finishRecording" @close="recordingEditor = undefined"
+  />
+  <CatalogArtworkEditor
+    v-if="recordingArtworkTarget && editArtwork" ref="recordingArtworkEditor"
+    :key="recordingArtworkTarget.id" :target="recordingArtworkTarget"
   />
   <CatalogArtworkEditor
     v-if="canEditArtwork && artworkTarget" ref="artworkEditor"

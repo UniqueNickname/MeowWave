@@ -461,7 +461,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @close="trackMenu.close"
       @open="trackMenu.navigate" @queue="trackMenu.queue" @playlist="trackMenu.playlist"
       @radio="startTrackRadio" @manual-download="openManualDownload"
-      @less-like="lessLikeThis" @edit-recording="trackMenu.close(); workspaceHeading?.openRecordingEditor($event)"
+      @less-like="lessLikeThis" @edit-recording="trackMenu.close(); workspaceHeading?.openRecordingEditor($event)" @edit-recording-artwork="trackMenu.close(); workspaceHeading?.openRecordingArtwork($event)"
     />
     <WorkspaceManualDownload v-if="manualDownloadEnabled && manualTrack" :track="manualTrack" :allowed="manualDownloadEnabled" @close="manualTrack = undefined" />
     <template #queue>

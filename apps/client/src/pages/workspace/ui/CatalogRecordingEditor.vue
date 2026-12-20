@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { RecordingPosition } from '../../../shared/platform'
+import type { RecordingAdminState, RecordingPosition } from '../../../shared/platform'
 import type { RecordingEditorTarget } from '../model/useRecordingEditor'
 import { ArrowDown, ArrowUp, Music2, Trash2 } from '@lucide/vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onScopeDispose, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiDisclosure, UiField, UiIconButton, UiModal, UiSkeleton } from '../../../shared/ui'
+import { artworkFileLimit, invalidateArtworkChoice, readArtworkOptions, readArtworkUpload, uploadArtwork } from '../../../shared/platform'
+import { UiButton, UiDisclosure, UiField, UiFileUpload, UiIconButton, UiModal, UiSkeleton } from '../../../shared/ui'
 import { useRecordingEditor } from '../model/useRecordingEditor'
 import AlbumCatalogPicker from './AlbumCatalogPicker.vue'
 import CatalogArtistEditor from './CatalogArtistEditor.vue'
@@ -15,9 +16,66 @@ const emit = defineEmits<{ close: []; saved: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
 const addingArtist = ref(false)
+const coverInput = ref<HTMLInputElement>()
+const stagedCover = shallowRef<File>()
+const persisted = ref<RecordingAdminState>()
+const uploading = ref(false)
+const coverIssue = ref<'invalidFile' | 'uploadError'>()
+let alive = true
+onScopeDispose(() => { alive = false })
+
+function takeCover(files: File[]) {
+  const file = files[0]
+  if (files.length !== 1 || !file || file.size < 1 || file.size > artworkFileLimit || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    coverIssue.value = 'invalidFile'
+    return
+  }
+  coverIssue.value = undefined
+  stagedCover.value = file
+}
+function chosenImage(event: Event) {
+  const input = event.target as HTMLInputElement
+  if (input.files?.length) takeCover(Array.from(input.files))
+  input.value = ''
+}
+
+async function uploadCover() {
+  const file = stagedCover.value
+  const id = persisted.value?.id
+  if (!file || !id || uploading.value) return
+  uploading.value = true
+  coverIssue.value = undefined
+  const target = { kind: 'recording' as const, id }
+  try {
+    const [current, image] = await Promise.all([readArtworkOptions(target), readArtworkUpload(file)])
+    if (!alive) return
+    await uploadArtwork(target, current.revision, image, crypto.randomUUID())
+    if (!alive) return
+    invalidateArtworkChoice(target)
+    emit('saved', id)
+  } catch {
+    if (alive) coverIssue.value = 'uploadError'
+  } finally {
+    uploading.value = false
+  }
+}
+
+function saved(state: RecordingAdminState) {
+  if (!stagedCover.value) {
+    emit('saved', state.id)
+    return
+  }
+  persisted.value = state
+  void uploadCover()
+}
+
+function closeEditor() {
+  if (persisted.value) emit('saved', persisted.value.id)
+  else emit('close')
+}
 const caption = computed(() => t(props.target.id ? 'recordingEditor.edit' : 'recordingEditor.create'))
 const { form, original, creditNames, loading, busy, ready, issue, review, disabled, load, addCredit, moveCredit, addEdition, addPosition, preview, confirm } =
-  useRecordingEditor(props.target, state => emit('saved', state.id))
+  useRecordingEditor(props.target, saved)
 
 function location(rows: RecordingPosition[]) {
   return rows.map(r => t('recordingEditor.positionLabel', { disc: r.disc, position: r.position })).join(', ')
@@ -40,7 +98,7 @@ onMounted(() => { void load() })
     @saved="state => { addCredit(state.id, state.entity.display_name || state.entity.name); addingArtist = false }"
     @open-artist="candidate => { addCredit(candidate.id, candidate.display_name || candidate.name); addingArtist = false }"
   />
-  <UiModal v-else ref="modal" size="wide" :dismissible="!busy" :aria-label="caption" @close="$emit('close')">
+  <UiModal v-else ref="modal" size="wide" :dismissible="!busy && !uploading" :aria-label="caption" @close="closeEditor">
     <div :class="$style.editor">
       <header :class="$style.heading">
         <Music2 :size="21" aria-hidden="true" />
@@ -49,6 +107,25 @@ onMounted(() => { void load() })
       <div v-if="loading" aria-busy="true" :class="$style.editor">
         <UiSkeleton /><UiSkeleton />
       </div>
+      <section v-else-if="persisted" :class="$style.editor" :aria-busy="uploading">
+        <p :class="$style.help">
+          {{ t('recordingEditor.saved') }}
+        </p>
+        <p v-if="uploading" role="status" :class="$style.help">
+          {{ t('recordingEditor.coverUploading') }}
+        </p>
+        <p v-if="coverIssue" role="alert" :class="$style.error">
+          {{ t('recordingEditor.savedCoverFailed') }}
+        </p>
+        <footer v-if="!uploading" :class="$style.actions">
+          <UiButton variant="ghost" @click="closeEditor">
+            {{ t('recordingEditor.finishWithoutCover') }}
+          </UiButton>
+          <UiButton variant="primary" @click="uploadCover">
+            {{ t('recordingEditor.retryCover') }}
+          </UiButton>
+        </footer>
+      </section>
       <form v-else :class="$style.editor" @submit.prevent="review ? confirm() : preview()">
         <section v-if="review" :class="$style.editor" :aria-label="t('recordingEditor.review')">
           <strong>{{ t('recordingEditor.review') }}</strong>
@@ -80,6 +157,21 @@ onMounted(() => { void load() })
           </div>
           <p v-if="duration" :class="$style.help">
             {{ t('recordingEditor.duration', { duration }) }}
+          </p>
+          <UiField v-else id="recording-editor-duration" v-model="form.duration" :label="t('recordingEditor.expectedDuration')" placeholder="3:24" :max-length="12" :disabled="disabled" />
+          <p v-if="!duration" :class="$style.help">
+            {{ t('recordingEditor.durationHelp') }}
+          </p>
+          <UiFileUpload
+            :title="t('catalogArtworkAdmin.upload')" :hint="t('recordingEditor.coverHint')" formats="PNG · JPEG · WebP"
+            :file-name="stagedCover?.name" :disabled="disabled" @pick="coverInput?.click()" @files="takeCover"
+          />
+          <input ref="coverInput" hidden type="file" accept="image/png,image/jpeg,image/webp" @change="chosenImage">
+          <UiButton v-if="stagedCover" type="button" variant="ghost" :disabled="disabled" @click="stagedCover = undefined">
+            {{ t('recordingEditor.removeStagedCover') }}
+          </UiButton>
+          <p v-if="coverIssue" role="alert" :class="$style.error">
+            {{ t(`catalogArtworkAdmin.${coverIssue}`) }}
           </p>
           <UiField id="recording-editor-aliases" v-model="form.aliases" :label="t('albumEditor.aliases')" :max-length="15050" :rows="2" :disabled="disabled" />
           <UiDisclosure compact :open="!target.id" :label="t('albumEditor.artists', { count: form.credits.length })">

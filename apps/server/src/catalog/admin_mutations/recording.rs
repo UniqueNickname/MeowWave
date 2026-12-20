@@ -23,6 +23,8 @@ pub(crate) struct RecordingDraft {
     title: String,
     version_kind: String,
     explicit: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_ms: Option<i64>,
     aliases: Vec<String>,
     credits: Option<Vec<RecordingCredit>>,
 }
@@ -74,9 +76,24 @@ async fn entity(
 ) -> Result<Entity, AuthFailure> {
     let duration_ms = if let Some(target) = current {
         let state = state::current(db, Kind::Recording, target.id, &target.revision).await?;
-        state["entity"]["duration_ms"].as_i64()
+        let saved = state["entity"]["duration_ms"].as_i64();
+        if let Some(requested) = input.duration_ms {
+            if saved.is_some_and(|ms| ms != requested) {
+                return Err(AuthFailure::SyncConflict);
+            }
+            let has_asset: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM audio_assets WHERE recording_id=?)",
+            )
+            .bind(target.id.to_string())
+            .fetch_one(&mut *db)
+            .await?;
+            if saved.is_none() && has_asset {
+                return Err(AuthFailure::SyncConflict);
+            }
+        }
+        saved.or(input.duration_ms)
     } else {
-        None
+        input.duration_ms
     };
     let entity = Entity::Recording {
         title: input.title,
@@ -191,6 +208,7 @@ pub(crate) async fn save_recording(
     actor: &str,
     now: i64,
 ) -> Result<Value, AuthFailure> {
+    let lock_duration = input.duration_ms.is_some();
     let entity = entity(db, input, current.as_ref()).await?;
     let changes = plan(db, current.as_ref().map(|x| x.id), placements).await?;
     let placements_changed = !changes.is_empty();
@@ -200,7 +218,7 @@ pub(crate) async fn save_recording(
         entity,
         actor,
         now,
-        false,
+        lock_duration,
     )
     .await?;
     let id = saved["id"]

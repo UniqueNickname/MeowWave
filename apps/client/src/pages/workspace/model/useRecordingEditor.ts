@@ -2,9 +2,11 @@ import type { AlbumEdition, AlbumState, RecordingAdminState, RecordingCredit, Re
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { previewAdminRecording, readAdminAlbum, readAdminRecording, saveAdminRecording } from '../../../shared/platform'
 
-export interface RecordingEditorTarget { id?: string; releaseId?: string }
+export interface RecordingEditorTarget { id?: string; releaseId?: string; artists?: { id: string; name: string }[] }
 type Issue = 'loadFailed' | 'saveFailed' | 'editionFailed' | 'conflict' | 'invalid' | 'forbidden'
 type Explicit = 'unknown' | 'yes' | 'no'
+const decimalSeconds = /^\d{1,5}(?:[.,]\d{1,3})?$/
+const clockDuration = /^(\d{1,4}):([0-5]\d)([.,]\d{1,3})?$/
 
 const key = (row: RecordingPosition) => `${row.disc}:${row.position}`
 const positions = (edition?: RecordingMembership) => edition?.positions.map(({ disc, position }) => ({ disc, position }))
@@ -13,7 +15,7 @@ const positions = (edition?: RecordingMembership) => edition?.positions.map(({ d
 function defaultFields(state?: RecordingAdminState) {
   const e = state?.entity
   return {
-    title: e?.title ?? '', version: e?.version_kind ?? 'original', aliases: e?.aliases?.join('\n') ?? '',
+    title: e?.title ?? '', duration: '', version: e?.version_kind ?? 'original', aliases: e?.aliases?.join('\n') ?? '',
     explicit: (e?.explicit === true ? 'yes' : e?.explicit === false ? 'no' : 'unknown') as Explicit,
     credits: e?.credits?.map(row => ({ ...row })) ?? [] as RecordingCredit[],
     placements: state?.placements?.map(x => ({ ...x, positions: x.positions.map(p => ({ ...p })) })) ?? [] as RecordingMembership[],
@@ -67,6 +69,10 @@ export function useRecordingEditor(target: RecordingEditorTarget, saved: (state:
         if (stamp !== generation) return
         if (album.archived) { issue.value = 'forbidden'; return }
         form.placements.push(fromAlbum(album))
+        const credits = album.entity.credits?.length
+          ? album.entity.credits.map(x => ({ id: x.artist_id, name: x.credited_name }))
+          : target.artists ?? []
+        for (const artist of credits) addCredit(artist.id, artist.name)
       }
       ready.value = true
     } catch (error) {
@@ -110,9 +116,21 @@ export function useRecordingEditor(target: RecordingEditorTarget, saved: (state:
     }
   }
 
+  function expectedDuration() {
+    const text = form.duration.trim()
+    if (!text || original.value?.entity.duration_ms != null) return null
+    const simple = decimalSeconds.test(text)
+    const clock = clockDuration.exec(text)
+    const seconds = simple ? Number(text.replace(',', '.')) : clock ? Number(clock[1]) * 60 + Number(`${clock[2]}${clock[3] ?? ''}`.replace(',', '.')) : Number.NaN
+    const ms = Math.round(seconds * 1000)
+    return Number.isFinite(ms) && ms >= 1 && ms <= 86400000 ? ms : undefined
+  }
+
   function draft(): RecordingDraft | undefined {
     if (!form.title.trim() || !form.version.trim() || !form.credits.length
       || form.credits.some(credit => !credit.role.trim())) return
+    const duration = expectedDuration()
+    if (duration === undefined) return
     const editions = []
     for (const edited of form.placements) {
       const pos = positions(edited)
@@ -126,7 +144,7 @@ export function useRecordingEditor(target: RecordingEditorTarget, saved: (state:
     return {
       current_recording: current && { id: current.id, revision: current.revision },
       recording: {
-        title: form.title.trim(), version_kind: form.version.trim(), explicit: form.explicit === 'unknown' ? null : form.explicit === 'yes',
+        title: form.title.trim(), duration_ms: duration, version_kind: form.version.trim(), explicit: form.explicit === 'unknown' ? null : form.explicit === 'yes',
         aliases: form.aliases.split('\n').map(x => x.trim()).filter(Boolean),
         credits: JSON.stringify(form.credits) === JSON.stringify(current?.entity.credits) ? null : form.credits.map(x => ({ ...x, role: x.role.trim() })),
       },

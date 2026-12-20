@@ -130,12 +130,25 @@ async fn stable_recording_with_two_placements_preview_revisions_and_separate_ver
     assert_eq!(search["items"][0]["recording"]["id"], rid);
 
     assert_eq!(commit(&app, &admin, edit).await.0, StatusCode::CONFLICT);
-    let bad_duration = json!({"operation":"save_recording","recording":{
-       "title":"Changed duration","version_kind":"live","aliases":[],"duration_ms":42},"placements":[]});
+    let bad_duration = json!({
+        "operation":"save_recording","current_recording":{"id":rid,"revision":updated["revision"]},
+        "recording":{"title":"Changed duration","version_kind":"live","aliases":[],"duration_ms":42000},
+        "placements":[]
+    });
     assert_eq!(
         commit(&app, &admin, bad_duration).await.0,
-        StatusCode::BAD_REQUEST
+        StatusCode::CONFLICT
     );
+    let new_duration = json!({"operation":"save_recording","recording":{
+        "title":"Duration at creation","version_kind":"original","aliases":[],"duration_ms":204000,
+        "credits":[{"artist_id":a["id"],"role":"credited"}]},"placements":[]});
+    let (status, created) = commit(&app, &admin, new_duration).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["entity"]["duration_ms"], 204000);
+    let path = format!("/v1/catalog/recordings/{}", created["id"].as_str().unwrap());
+    let (status, resolved) = call(&app, "GET", &path, Some(&admin), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{resolved}");
+    assert_eq!(resolved["duration_ms"], 204000);
 }
 
 #[tokio::test]

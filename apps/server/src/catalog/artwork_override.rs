@@ -14,6 +14,7 @@ pub(crate) use options::{available, OptionView};
 pub(crate) enum Kind {
     Artist,
     Release,
+    Recording,
 }
 
 impl Kind {
@@ -21,6 +22,7 @@ impl Kind {
         match self {
             Self::Artist => "artist",
             Self::Release => "release",
+            Self::Recording => "recording",
         }
     }
 }
@@ -97,6 +99,9 @@ pub(crate) async fn check_target(
     let sql = match target.kind {
         Kind::Artist => "SELECT EXISTS(SELECT 1 FROM artists WHERE id=?)",
         Kind::Release => "SELECT EXISTS(SELECT 1 FROM releases WHERE id=?)",
+        Kind::Recording => {
+            "SELECT EXISTS(SELECT 1 FROM recordings WHERE id=? AND merged_to IS NULL)"
+        }
     };
     let exists: bool = sqlx::query_scalar(sql)
         .bind(target.id.to_string())
@@ -108,6 +113,7 @@ pub(crate) async fn check_target(
         Err(match target.kind {
             Kind::Artist => AuthFailure::ArtistNotFound,
             Kind::Release => AuthFailure::ReleaseNotFound,
+            Kind::Recording => AuthFailure::TrackNotFound,
         })
     }
 }
@@ -162,14 +168,12 @@ pub(crate) async fn replace(
     let revision = expected.checked_add(1).ok_or(AuthFailure::SyncConflict)?;
     if let Some(asset_id) = selection.and_then(|s| s.asset_id.as_deref()) {
         let linked: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM artwork_assets WHERE id=?
-             AND ((?='artist' AND artist_id=?) OR (?='release' AND release_id=?)))",
+            "SELECT EXISTS(SELECT 1 FROM artwork_assets WHERE id=?3
+             AND ((?1='artist' AND artist_id=?2) OR (?1='release' AND release_id=?2) OR (?1='recording' AND recording_id=?2)))",
         )
+        .bind(target.kind.as_str())
+        .bind(&id)
         .bind(asset_id)
-        .bind(target.kind.as_str())
-        .bind(&id)
-        .bind(target.kind.as_str())
-        .bind(&id)
         .fetch_one(&mut *db)
         .await?;
         if !linked {
@@ -178,8 +182,8 @@ pub(crate) async fn replace(
     }
     sqlx::query(
         "INSERT INTO catalog_artwork_overrides
-         (entity_kind,entity_id,artist_id,release_id,source,external_id,remote_url,asset_id,locked,revision)
-         VALUES (?,?,?,?,?,?,?,?,?,?)
+         (entity_kind,entity_id,artist_id,release_id,recording_id,source,external_id,remote_url,asset_id,locked,revision)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(entity_kind,entity_id) DO UPDATE SET
            source=excluded.source,external_id=excluded.external_id,remote_url=excluded.remote_url,
            asset_id=excluded.asset_id,locked=excluded.locked,revision=excluded.revision",
@@ -188,6 +192,7 @@ pub(crate) async fn replace(
     .bind(&id)
     .bind((target.kind == Kind::Artist).then_some(&id))
     .bind((target.kind == Kind::Release).then_some(&id))
+    .bind((target.kind == Kind::Recording).then_some(&id))
     .bind(selection.map(|s| s.choice.as_str()))
     .bind(selection.and_then(|s| s.external_id.as_deref()))
     .bind(selection.and_then(|s| s.remote_url.as_deref()))

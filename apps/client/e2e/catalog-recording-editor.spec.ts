@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { expect, test } from '@playwright/test'
 
 const recordId = '10000000-0000-4000-8000-000000000001'
@@ -25,6 +26,14 @@ for (const { role, locale, theme, width } of [
         { release_id: otherAlbumId, title: 'Protected edition', revision: 'a2', archived: false, positions: [{ disc: 1, position: 3, locked: true }] },
       ]
       const credits = [{ artist_id: artistId, role: 'credited' }]
+      let artworkRevision = 0
+      let attempts = 0
+      let lastCreationDuration = 0
+      Reflect.set(window, '__recordingTest', {
+        attempts: () => attempts,
+        duration: () => lastCreationDuration,
+        artwork: () => artworkRevision,
+      })
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: Record<string, unknown>) {
@@ -38,13 +47,21 @@ for (const { role, locale, theme, width } of [
           if (name === 'recommendations' || name === 'recommendation_cached' || name === 'playlist_page') return { items: [], next_cursor: null }
           if (name === 'download_inventory_snapshot') return { revision: 'initial', items: [] }
           if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
-          if (name === 'catalog_album_admin') return { id: albumId, revision: 'a1', archived: false, entity: { kind: 'release', title: album.title, tracks } }
+          if (name === 'catalog_album_admin') return { id: albumId, revision: 'a1', archived: false, entity: { kind: 'release', title: album.title, tracks, credits: [{ artist_id: artistId, credited_name: 'Local artist', joinphrase: '' }] } }
           if (name === 'catalog_artist_admin') return { items: [{ ...artist, external_ids: [], country: 'JP' }], truncated: false }
+          if (name === 'catalog_artwork_admin_read') return { revision: artworkRevision, locked: false, selected: artworkRevision ? 'upload' : null, options: [] }
+          if (name === 'catalog_artwork_admin_upload') {
+            const target = args?.target as { kind?: string; id?: string }
+            if (target?.kind !== 'recording' || !target?.id) throw new Error('wrong artwork target')
+            if (attempts++ === 0) throw new Error('Storage unavailable')
+            artworkRevision++
+            return { revision: artworkRevision, locked: false, selected: 'upload', options: [] }
+          }
           if (name !== 'catalog_recording_admin') return null
           if (role !== 'admin') throw Object.assign(new Error('AUTH_FORBIDDEN'), { code: 'AUTH_FORBIDDEN' })
           const req = args?.request as {
             operation: string
-            draft?: { recording: { title: string; aliases: string[]; version_kind: string }; current_recording?: { id: string }; placements: { release_id: string; positions: { disc: number; position: number }[] }[] }
+            draft?: { recording: { title: string; aliases: string[]; version_kind: string; duration_ms?: number }; current_recording?: { id: string }; placements: { release_id: string; positions: { disc: number; position: number }[] }[] }
           }
           if (req.operation === 'read') return {
             id: recording.id, revision: 'v1', archived: false, placements: editions,
@@ -56,7 +73,10 @@ for (const { role, locale, theme, width } of [
             return { changes: draft.placements.map(p => ({ ...p, title: album.title, before: draft.current_recording ? editions[0]!.positions : [], after: p.positions })) }
           }
           if (draft.current_recording) recording.title = draft.recording.title
-          else tracks.push({ ...recording, ...draft.recording, id: '10000000-0000-4000-8000-000000000005', position: 2 })
+          else {
+            lastCreationDuration = draft.recording.duration_ms ?? 0
+            tracks.push({ ...recording, ...draft.recording, duration_ms: lastCreationDuration, id: '10000000-0000-4000-8000-000000000005', position: 2 })
+          }
           return { id: draft.current_recording?.id ?? tracks[1]?.id }
         },
         transformCallback() { return 0 },
@@ -101,12 +121,26 @@ for (const { role, locale, theme, width } of [
     await page.getByRole('menuitem', { name: create }).click()
     const creation = page.getByRole('dialog', { name: create })
     await creation.locator('#recording-editor-title').fill('Brand new version')
-    await creation.locator('#album-picker-artist').fill('Local artist')
-    await creation.getByRole('button', { name: ru ? 'Найти' : 'Search', exact: true }).click()
-    await creation.getByRole('button', { name: 'Local artist', exact: true }).click()
+    await expect(creation.getByText('Local artist', { exact: true })).toBeVisible()
+    await creation.locator('#recording-editor-duration').fill('3:24')
+    await creation.locator('input[type="file"]').setInputFiles({
+      name: 'recording-cover.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Yy1sAAAAASUVORK5CYII=', 'base64'),
+    })
+    await expect(creation.getByText('recording-cover.png')).toBeVisible()
     await creation.getByRole('button', { name: preview, exact: true }).click()
     await expect(creation.getByText('Local album', { exact: true })).toBeVisible()
     await creation.getByRole('button', { name: save, exact: true }).click()
-    await expect(page.getByRole('button', { name: action('Brand new version') })).toBeVisible()
+    await expect(creation.getByRole('alert')).toContainText(ru ? 'Песня сохранена' : 'The song was saved')
+    await creation.getByRole('button', { name: ru ? 'Повторить загрузку обложки' : 'Retry artwork upload' }).click()
+    await expect(page.getByRole('button', { name: action('Brand new version') })).toHaveCount(1)
+    const result = await page.evaluate(() => {
+      const testState = Reflect.get(window, '__recordingTest')
+      return { duration: testState.duration(), attempts: testState.attempts(), artwork: testState.artwork() }
+    })
+    expect(result).toEqual({ duration: 204_000, attempts: 2, artwork: 1 })
+    await page.getByRole('button', { name: action('Brand new version') }).click()
+    await page.getByRole('menuitem', { name: ru ? 'Изменить обложку' : 'Change artwork' }).click()
+    await expect(page.getByRole('dialog', { name: ru ? 'Обложка' : 'Artwork', exact: true })).toBeVisible()
   })
 }

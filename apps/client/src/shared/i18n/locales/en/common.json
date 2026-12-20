@@ -1,5 +1,13 @@
 {
     "recordingEditor": {
+    "expectedDuration": "Expected file duration (m:ss or seconds)",
+    "durationHelp": "The selected audio file is checked against this duration. If unsure, enter it later, before attaching a file.",
+    "coverHint": "The cover uploads after the song is saved. Up to 8 MiB; requires an available Storage node.",
+    "removeStagedCover": "Don’t upload the selected artwork",
+    "coverUploading": "Uploading artwork…",
+    "savedCoverFailed": "The song was saved, but the artwork didn’t upload. Retry without creating another song.",
+    "finishWithoutCover": "Finish without new artwork",
+    "retryCover": "Retry artwork upload",
     "create": "Create song",
     "edit": "Edit song",
     "title": "Recording title",

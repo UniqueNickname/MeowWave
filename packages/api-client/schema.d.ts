@@ -2922,7 +2922,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
-        CatalogArtworkKind: "artist" | "release";
+        CatalogArtworkKind: "artist" | "release" | "recording";
         /** @enum {string} */
         CatalogArtworkOption: "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist";
         CatalogArtworkTarget: {
@@ -3154,6 +3154,7 @@ export interface components {
             title: string;
             version_kind: string;
             explicit?: boolean | null;
+            duration_ms?: number | null;
             aliases: string[];
             credits?: components["schemas"]["AdminCatalogRecordingCredit"][] | null;
         };
