@@ -34,7 +34,7 @@ fn manual_selection(candidate: Candidate) -> Option<Selection> {
             album.id().to_owned(),
             Some(url.to_string()),
         ),
-        Candidate::NeteaseEdition { .. } => return None,
+        Candidate::NeteaseEdition { .. } | Candidate::BandcampEdition { .. } => return None,
     };
     Some(Selection {
         choice,

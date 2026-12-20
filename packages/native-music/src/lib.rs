@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 pub mod artwork_upload;
 pub mod audio_provenance;
 pub mod bandcamp;
+pub mod bandcamp_artwork;
 #[cfg(feature = "catalog-snapshot")]
 pub mod catalog_snapshot;
 pub mod discovery_id;

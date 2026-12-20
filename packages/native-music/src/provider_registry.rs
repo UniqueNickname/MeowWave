@@ -226,6 +226,7 @@ pub static REGISTRY: &[Provider] = &[
             target("bandcamp.com", DomainRole::Search),
             target("*.bandcamp.com", DomainRole::Descriptor),
             target("t4.bcbits.com", DomainRole::Media),
+            target("f4.bcbits.com", DomainRole::Media),
             target("t5.bcbits.com", DomainRole::Media),
             target("popplers{1–2 digits}.bandcamp.com", DomainRole::Descriptor),
             restricted("p{1–2 digits}.bcbits.com"),

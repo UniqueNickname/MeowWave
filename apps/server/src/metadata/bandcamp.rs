@@ -6,7 +6,7 @@ use super::{
     backoff::RequestGate,
     deezer::{DiscoveryQuery, DiscoveryResult, Scope},
     single_flight::SingleFlight,
-    source::BANDCAMP,
+    source::{NetworkSource, BANDCAMP, BANDCAMP_ARTWORK},
     MetadataError,
 };
 use meowwave_native_music::discovery_id::Entity;
@@ -66,6 +66,7 @@ impl Bandcamp {
         &self,
         url: &Url,
         search: Option<(&str, Scope)>,
+        operation: NetworkSource,
     ) -> Result<Vec<u8>, MetadataError> {
         if (search.is_some() && url.as_str() != SEARCH)
             || (search.is_none() && parse::kind(url).is_none())
@@ -103,7 +104,7 @@ impl Bandcamp {
         } else {
             self.http.get(url.clone())
         };
-        if !BANDCAMP.permitted(&self.db).await {
+        if !operation.permitted(&self.db).await {
             return Err(MetadataError::Unavailable);
         }
         if super::debug_enabled() {
@@ -156,7 +157,26 @@ impl Bandcamp {
     }
 
     async fn page(&self, url: &Url, id: Option<&str>) -> Result<parse::Page, MetadataError> {
-        parse::detail(&self.request(url, None).await?, url, id)
+        parse::detail(&self.request(url, None, BANDCAMP).await?, url, id)
+    }
+
+    pub(crate) async fn exact_cover(&self, kind: Entity, id: &str) -> Option<Url> {
+        kind.bandcamp_number(id)?;
+        if !BANDCAMP_ARTWORK.permitted(&self.db).await {
+            return None;
+        }
+        let location: String =
+            sqlx::query_scalar("SELECT page FROM bandcamp_metadata_pages WHERE discovery_id=?")
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await
+                .ok()??;
+        let url = Url::parse(&location).ok()?;
+        if parse::kind(&url) != Some(kind) {
+            return None;
+        }
+        let bytes = self.request(&url, None, BANDCAMP_ARTWORK).await.ok()?;
+        parse::detail(&bytes, &url, Some(id)).ok()?.cover
     }
 
     async fn fetch(
@@ -189,7 +209,7 @@ impl Bandcamp {
         }
         let url = Url::parse(SEARCH).map_err(|_| MetadataError::Invalid)?;
         let mut page = parse::hints(
-            &self.request(&url, Some((text, q.scope))).await?,
+            &self.request(&url, Some((text, q.scope)), BANDCAMP).await?,
             q.scope,
             text,
         )?;
@@ -234,12 +254,27 @@ impl Bandcamp {
         budget: Duration,
     ) -> Result<DiscoveryResult, MetadataError> {
         let deadline = Instant::now() + budget;
-        tokio::time::timeout_at(
+        let mut result = tokio::time::timeout_at(
             deadline,
             self.lookup(query, deadline - Duration::from_millis(250)),
         )
         .await
-        .unwrap_or(Err(MetadataError::Unavailable))
+        .unwrap_or(Err(MetadataError::Unavailable))?;
+        if !BANDCAMP_ARTWORK.permitted(&self.db).await {
+            for artist in &mut result.artists {
+                artist.artwork = None;
+            }
+            for album in &mut result.albums {
+                hide_album_artwork(album);
+            }
+            for track in &mut result.tracks {
+                track.artist.artwork = None;
+                if let Some(album) = &mut track.album {
+                    hide_album_artwork(album);
+                }
+            }
+        }
+        Ok(result)
     }
 
     async fn lookup(
@@ -301,5 +336,12 @@ impl Bandcamp {
             );
         }
         Ok(result)
+    }
+}
+
+fn hide_album_artwork(album: &mut super::deezer::DiscoveryAlbum) {
+    album.artwork = None;
+    if let Some(artist) = &mut album.artist {
+        artist.artwork = None;
     }
 }

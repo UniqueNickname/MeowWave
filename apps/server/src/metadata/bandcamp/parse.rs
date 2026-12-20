@@ -3,6 +3,7 @@ use super::{DiscoveryResult, MetadataError, Scope};
 use crate::metadata::deezer::{DiscoveryAlbum, DiscoveryArtist, DiscoveryTrack};
 use meowwave_native_music::{
     bandcamp::{attribute, entities},
+    bandcamp_artwork::cover_url,
     discovery_id::Entity,
 };
 use reqwest::Url;
@@ -14,6 +15,7 @@ pub(super) struct Page {
     pub result: DiscoveryResult,
     pub locators: BTreeMap<String, String>,
     pub tracks: Vec<(String, Url)>,
+    pub cover: Option<Url>,
 }
 
 fn segment(value: &str, limit: usize) -> bool {
@@ -72,6 +74,31 @@ fn data(html: &str, key: &str) -> Option<Value> {
     serde_json::from_str(&entities(attribute(html, key)?)).ok()
 }
 
+fn cover(value: &Value) -> Option<String> {
+    cover_url(value.as_str()?).map(Into::into)
+}
+
+fn numbered_cover(value: &Value, prefix: &str) -> Option<String> {
+    let id = number(value)?;
+    cover(&serde_json::Value::String(format!(
+        "https://f4.bcbits.com/img/{prefix}{id:010}_9.jpg"
+    )))
+}
+
+fn artist_cover(html: &str, band: &Value) -> Option<String> {
+    numbered_cover(&band["image_id"], "").or_else(|| {
+        html.split("<meta")
+            .skip(1)
+            .filter_map(|tag| tag.split_once('>'))
+            .find_map(|(tag, _)| {
+                if attribute(tag, "property=")? != "og:image" {
+                    return None;
+                }
+                cover_url(&entities(attribute(tag, "content=")?)).map(Into::into)
+            })
+    })
+}
+
 fn artist(id: u64, name: String) -> DiscoveryArtist {
     DiscoveryArtist {
         id: Entity::Artist.bandcamp(id),
@@ -110,7 +137,8 @@ impl Page {
         let name = text(&row["name"], 300)?;
         if ty == "b" && matches!(scope, Scope::All | Scope::Artist) {
             let url = Url::parse(row["item_url_root"].as_str()?).ok()?;
-            let band = self.add_artist(id, text(&row["name"], 128)?, &url)?;
+            let mut band = self.add_artist(id, text(&row["name"], 128)?, &url)?;
+            band.artwork = cover(&row["img"]);
             self.result.artists.push(band);
         } else if ty == "a" && matches!(scope, Scope::All | Scope::Release) {
             let url = Url::parse(row["item_url_path"].as_str()?).ok()?;
@@ -119,7 +147,9 @@ impl Page {
                 text(&row["band_name"], 128)?,
                 &url,
             )?;
-            let value = album(id, name, &band);
+            let mut value = album(id, name, &band);
+            // Autocomplete sometimes omits the album-art prefix from img.
+            value.artwork = numbered_cover(&row["art_id"], "a").or_else(|| cover(&row["img"]));
             self.remember(&value.id, &url)?;
             self.result.albums.push(value);
         } else if ty == "t" && matches!(scope, Scope::All | Scope::Recording) {
@@ -170,11 +200,23 @@ fn parent(
     let ld: Value = serde_json::from_str(raw).ok()?;
     let info = &ld["inAlbum"];
     let url = Url::parse(info.pointer("/albumRelease/0/@id")?.as_str()?).ok()?;
-    let value = album(
+    let mut value = album(
         number(&root["current"]["album_id"])?,
         text(&info["name"], 300)?,
         by,
     );
+    if !page
+        .locators
+        .get(&value.artist.as_ref()?.id)
+        .is_some_and(|artist| {
+            Url::parse(artist)
+                .ok()
+                .is_some_and(|artist| artist.host_str() == url.host_str())
+        })
+    {
+        return None;
+    }
+    value.artwork = page.cover.as_ref().map(ToString::to_string);
     page.remember(&value.id, &url)?;
     Some(value)
 }
@@ -223,8 +265,11 @@ fn release_page(html: &str, url: &Url, entity: Entity) -> Option<Page> {
     {
         return None;
     }
-    let mut page = Page::default();
-    let by = page.add_artist(
+    let mut page = Page {
+        cover: numbered_cover(&root["art_id"], "a").and_then(|raw| cover_url(&raw)),
+        ..Page::default()
+    };
+    let mut by = page.add_artist(
         number(&current["band_id"])?,
         text(&root["artist"], 128)?,
         url,
@@ -235,10 +280,12 @@ fn release_page(html: &str, url: &Url, entity: Entity) -> Option<Page> {
         {
             return None;
         }
+        by.artwork = numbered_cover(&band["image_id"], "");
     }
     let release = match entity {
         Entity::Album if root["item_type"] == "album" => {
             let mut value = album(id, text(&current["title"], 300)?, &by);
+            value.artwork = page.cover.as_ref().map(ToString::to_string);
             value.release_date = current["release_date"].as_str().and_then(date);
             page.remember(&value.id, url)?;
             page.result.albums.push(value.clone());
@@ -304,7 +351,9 @@ fn artist_page(html: &str, url: &Url) -> Option<Page> {
     let band = data(html, "data-band=")?;
     let id = number(&band["id"])?;
     let mut page = Page::default();
-    let by = page.add_artist(id, text(&band["name"], 128)?, url)?;
+    let mut by = page.add_artist(id, text(&band["name"], 128)?, url)?;
+    by.artwork = artist_cover(html, &band);
+    page.cover = by.artwork.as_deref().and_then(cover_url);
     let mut rows = Vec::new();
     for part in html.split("<li data-item-id=").skip(1).take(200) {
         let Some((item, _)) = part.split_once("</li>") else {
@@ -329,6 +378,7 @@ fn artist_page(html: &str, url: &Url) -> Option<Page> {
             "type": "album",
             "title": title,
             "page_url": attribute(item, "href="),
+            "artwork": item.split_once("<img").and_then(|(_, image)| attribute(image, "src=")),
             "band_id": attribute(item, "data-band-id=").and_then(|v| v.parse::<u64>().ok()),
         }));
     }
@@ -347,7 +397,8 @@ fn artist_page(html: &str, url: &Url) -> Option<Page> {
         ) else {
             continue;
         };
-        let value = album(number, title, &by);
+        let mut value = album(number, title, &by);
+        value.artwork = cover(&row["artwork"]).or_else(|| numbered_cover(&row["art_id"], "a"));
         if link.host_str() == url.host_str()
             && page.remember(&value.id, &link).is_some()
             && seen.insert(number)
