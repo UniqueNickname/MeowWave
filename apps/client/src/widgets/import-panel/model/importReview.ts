@@ -52,7 +52,7 @@ export function importReviewRows(job: ImportJob, downloadedIds: ReadonlySet<stri
           version: candidate.version_kind, downloaded: downloadedIds.has(candidate.id),
           selected: selected === candidate.id, matchesAlbum: albumMatches(candidate.metadata?.album_title, album), count: 1,
         }))
-      : groupMissingChoices(lookup?.choices ?? [], album, !lookup?.failed).map(({ choice, count, matchesAlbum }) => ({
+      : groupMissingChoices(lookup?.choices ?? [], album).map(({ choice, count, matchesAlbum }) => ({
           key: `${choice.kind}:${choice.id}`, target: { kind: 'external', choice },
           title: choice.title, artists: choice.artists, album: choice.album, length: choice.length,
           versionHint: choice.versionHint, artwork: choice.artwork, downloaded: false,

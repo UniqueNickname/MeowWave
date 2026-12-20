@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { WorkspaceSection } from '../pages/workspace'
 import type { AppLocale, Messages } from '../shared/i18n'
+import type { LocalAudioDraft } from '../shared/platform'
 import type { Theme } from '../shared/theme'
 import { ArrowLeft, Settings } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchSyncEffect } from 'vue'
@@ -10,10 +11,10 @@ import { useAccountSession } from '../features/account-session'
 import { useLibrarySync } from '../features/library-sync'
 import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
-import { SettingsPage, SourceSettingsPage, StorageSettingsPage } from '../pages/settings'
+import { RecommendationSettingsPage, SettingsPage, SourcesSettingsPage, StorageSettingsPage } from '../pages/settings'
 import { routeSection, sectionLocation, WorkspacePage } from '../pages/workspace'
 import { applyLocale } from '../shared/i18n'
-import { createPlatformAdapter, isNativeApp, providePlatformAdapter } from '../shared/platform'
+import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
 import { UiButton, UiNotifications } from '../shared/ui'
 import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
@@ -22,7 +23,17 @@ import { PreferencesPanel } from '../widgets/preferences-panel'
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const theme = ref<Theme>(getInitialTheme())
 const nativeApp = isNativeApp()
-const platform = createPlatformAdapter()
+const desktopAdmin = ref<boolean>()
+const platform = createPlatformAdapter(async () => {
+  try {
+    const runtime = await getNativeRuntime()
+    desktopAdmin.value = runtime?.platform === 'windows'
+    return runtime
+  } catch (reason) {
+    desktopAdmin.value = false
+    throw reason
+  }
+})
 providePlatformAdapter(platform)
 const supportsSourceSettings = ref<boolean>()
 if (nativeApp) {
@@ -45,13 +56,35 @@ const router = useRouter()
 const route = useRoute()
 const section = computed(() => routeSection(route))
 const canManageStorage = computed(() => account.value?.status === 'active' && account.value.role === 'admin')
+const canManageRecommendations = computed(() => canManageStorage.value && desktopAdmin.value === true)
 const canManageSources = computed(() => account.value?.status === 'active' && supportsSourceSettings.value === true)
-const settingsChild = computed(() => ['general-settings', 'source-settings', 'storage-settings', 'account', 'import'].includes(section.value))
+const canOpenSources = computed(() => canManageSources.value || canManageRecommendations.value)
+const settingsChild = computed(() => ['general-settings', 'source-settings', 'storage-settings', 'recommendation-settings', 'account', 'import'].includes(section.value))
 function allowed(next: WorkspaceSection): WorkspaceSection {
-  if (next === 'source-settings' && (account.value?.status !== 'active' || supportsSourceSettings.value === false)) return 'settings'
+  if (next === 'source-settings' && (account.value?.status !== 'active'
+    || (supportsSourceSettings.value === false && (!canManageStorage.value || desktopAdmin.value === false)))) return 'settings'
   if (next === 'storage-settings' && !canManageStorage.value) return 'settings'
+  if (next === 'recommendation-settings' && (!canManageStorage.value || desktopAdmin.value === false)) return 'settings'
+  if (next === 'catalog-editor' && (!canManageStorage.value || desktopAdmin.value === false || account.value?.network_reauth_required)) return 'catalog'
   if (next === 'import' && account.value?.status !== 'active') return 'settings'
   return next
+}
+
+const localAudioEditorActive = ref(false)
+watch(section, (current) => {
+  if (current !== 'catalog-editor' && current !== 'import') localAudioEditorActive.value = false
+})
+watch(() => account.value?.id, () => { localAudioEditorActive.value = false })
+
+function openLocalAudioDraft(draft: LocalAudioDraft) {
+  if (!canManageRecommendations.value || account.value?.network_reauth_required) return
+  localAudioEditorActive.value = true
+  const state = { localAudioDraftTitle: draft.title, localAudioDraftProfile: JSON.stringify([session.serverUrl.value, account.value?.id]) }
+  if (draft.kind === 'recording') {
+    void router.push({ name: 'recording-create', params: { albumId: draft.releaseId }, state: { ...state, localAudioDraftDuration: draft.durationMs } })
+  } else {
+    void router.push({ name: draft.kind === 'artist' ? 'artist-create' : 'album-create', state })
+  }
 }
 
 function navigate(requested: WorkspaceSection, replace = false) {
@@ -59,8 +92,15 @@ function navigate(requested: WorkspaceSection, replace = false) {
   void (replace ? router.replace(target) : router.push(target))
 }
 
+function selectSourceScope(scope: 'device' | 'global') {
+  void router.replace({ name: 'source-settings', query: scope === 'global' ? { scope } : {} })
+}
+
 function enforceSection() {
-  if (account.value && allowed(section.value) !== section.value) navigate('settings', true)
+  if (!account.value) return
+  if (allowed(section.value) !== section.value) navigate(allowed(section.value), true)
+  else if (section.value === 'source-settings' && route.query.scope === 'global'
+    && (!canManageStorage.value || desktopAdmin.value === false)) selectSourceScope('device')
 }
 
 watch(section, async () => {
@@ -68,7 +108,7 @@ watch(section, async () => {
   await nextTick()
   document.querySelector<HTMLElement>('#workspace-heading, #standalone-settings-heading')?.focus({ preventScroll: true })
 })
-watch(supportsSourceSettings, enforceSection)
+watch([supportsSourceSettings, desktopAdmin, () => route.query.scope], enforceSection)
 watch(account, (current, previous) => {
   if (!current && previous) navigate('catalog', true)
   else if (current) enforceSection()
@@ -114,17 +154,24 @@ watchSyncEffect(() => applyTheme(theme.value))
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('settings') }}
       </UiButton>
       <SettingsPage
-        v-if="section === 'settings'" :can-import="account.status === 'active'" :can-sources="canManageSources" :can-storage="canManageStorage" can-account
+        v-if="section === 'settings'" :can-import="account.status === 'active'" :can-sources="canOpenSources" :can-storage="canManageStorage" :can-recommendations="canManageRecommendations" can-account
         @open-general="navigate('general-settings')" @open-sources="navigate('source-settings')" @open-storage="navigate('storage-settings')"
+        @open-recommendations="navigate('recommendation-settings')"
         @open-import="navigate('import')" @open-account="navigate('account')"
       />
       <PreferencesPanel v-else-if="section === 'general-settings'" v-model="theme" />
-      <SourceSettingsPage
-        v-else-if="section === 'source-settings' && canManageSources"
-        :can-storage="canManageStorage" @open-storage="navigate('storage-settings')"
+      <SourcesSettingsPage
+        v-else-if="section === 'source-settings' && canOpenSources"
+        :can-device="canManageSources" :can-global="canManageRecommendations" :can-storage="canManageStorage"
+        :scope="route.query.scope === 'global' ? 'global' : 'device'"
+        @select-scope="selectSourceScope" @open-storage="navigate('storage-settings')" @expired="session.loadProfile"
       />
       <StorageSettingsPage v-else-if="section === 'storage-settings' && canManageStorage" :key="account.id" @expired="session.loadProfile" />
-      <ImportPanel v-else-if="section === 'import' && account.status === 'active'" />
+      <RecommendationSettingsPage v-else-if="section === 'recommendation-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" @open-collection="(kind, id) => router.push({ name: 'recommendation', params: { kind, id } })" />
+      <ImportPanel
+        v-else-if="account.status === 'active' && (section === 'import' || (section === 'catalog-editor' && localAudioEditorActive))"
+        v-show="section === 'import'" :can-propose-local-audio="canManageRecommendations && !account.network_reauth_required" @local-audio-draft="openLocalAudioDraft"
+      />
       <AccountPage
         v-else-if="section === 'account'" :account="account" :session="session"
         :update-library="updateLibrary" :library-revision="libraryRevision"

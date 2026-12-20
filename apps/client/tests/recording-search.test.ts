@@ -2,7 +2,7 @@ import type { ExternalTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { exactRecordingQuery, sameRecording } from '../src/features/discover-music/model/recordingIdentity'
-import { enter, mount, signIn, submit } from './support/authHarness'
+import { enter, mount, signIn, submitAudioSearch } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -35,7 +35,7 @@ describe('recording-first discovery', () => {
     })
     await signIn()
     enter('#catalog-query', 'Artist - Song')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
     expect(mount.querySelector('#external-search [aria-label="Play Song from SoundCloud"]')).not.toBeNull()
     expect(mount.querySelector('#external-search')?.textContent).not.toContain('Official Audio')
@@ -59,7 +59,7 @@ describe('recording-first discovery', () => {
     })
     await signIn()
     enter('#catalog-query', 'Artist')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
     expect(mount.querySelectorAll('#external-search li')).toHaveLength(2)
     expect(mount.querySelector('#external-search')?.textContent).toContain('Song (Live)')
@@ -79,7 +79,7 @@ describe('recording-first discovery', () => {
     })
     await signIn()
     enter('#catalog-query', 'Artist - Song')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
     expect(mount.querySelector('#external-search [aria-label="Play Artist - Song (Official Audio) from YouTube"]')).not.toBeNull()
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual([

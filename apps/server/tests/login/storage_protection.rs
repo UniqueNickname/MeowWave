@@ -89,13 +89,13 @@ async fn respects_all_protection_reasons_and_invalidates_stale_evidence() {
     let group = Uuid::new_v4().to_string();
     let release = Uuid::new_v4().to_string();
     sqlx::query(
-        "INSERT INTO release_groups VALUES (?, 'Album', 'album', 'album', NULL, 'unknown', 1)",
+        "INSERT INTO release_groups(id,title,sort_key,type,first_date,date_precision,created_at) VALUES (?, 'Album', 'album', 'album', NULL, 'unknown', 1)",
     )
     .bind(&group)
     .execute(&database)
     .await
     .unwrap();
-    sqlx::query("INSERT INTO releases VALUES (?, ?, 'Album', NULL, 'unknown', NULL, NULL, 1)")
+    sqlx::query("INSERT INTO releases(id,group_id,title,release_date,date_precision,territory,cover_ref,revision) VALUES (?, ?, 'Album', NULL, 'unknown', NULL, NULL, 1)")
         .bind(&release)
         .bind(&group)
         .execute(&database)

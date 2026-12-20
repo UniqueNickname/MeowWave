@@ -130,25 +130,35 @@ pub(crate) async fn current_models(
     // A concurrent update or slow read may temporarily remove vector scoring;
     // do not resurrect stale directions or block the metadata fallback.
     match timeout(READ_BUDGET, validated(db, user, now)).await {
-        Ok(value) => value,
+        Ok(value) => value.map(Option::unwrap_or_default),
         Err(_) => Ok(Vec::new()),
     }
+}
+
+pub(crate) async fn collection_models(
+    db: &mut SqliteConnection,
+    user: &str,
+    now: i64,
+) -> Result<Option<Vec<ClusterModel>>, sqlx::Error> {
+    timeout(READ_BUDGET, validated(db, user, now))
+        .await
+        .map_err(|_| busy())?
 }
 
 async fn validated(
     db: &mut SqliteConnection,
     user: &str,
     now: i64,
-) -> Result<Vec<ClusterModel>, sqlx::Error> {
+) -> Result<Option<Vec<ClusterModel>>, sqlx::Error> {
     let sources = read_sources(db, user).await?;
     let Some(snapshot) = fresh_snapshot(db, user, now, &sources).await? else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let mut models = serde_json::from_str::<Horizons>(&snapshot.profile)
         .map_err(|e| sqlx::Error::Decode(Box::new(e)))?
         .models;
     if models.is_empty() {
-        return Ok(models);
+        return Ok(Some(models));
     }
     let allowed = allowed(db).await?;
     models.retain(|m| allowed.contains(&m.space()));
@@ -174,7 +184,7 @@ async fn validated(
         });
     }
     models.retain(|m| !m.private.directions.is_empty());
-    Ok(models)
+    Ok(Some(models))
 }
 
 type Evidence = (String, String, String, Option<Vec<u8>>);

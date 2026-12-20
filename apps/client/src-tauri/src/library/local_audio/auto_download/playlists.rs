@@ -23,6 +23,7 @@ pub(crate) async fn set_playlist_enabled(
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let device = profile.device;
     set(&mut profile.database, device, playlist, enabled).await?;
+    auth.wake.notice(crate::profile_work::wake::Lane::Reports);
     Ok(enabled)
 }
 

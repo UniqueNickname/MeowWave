@@ -13,6 +13,7 @@ export type DownloadAttempt =
 
 export interface DownloadFileDetails {
   delivery: 'direct' | 'storage' | 'local_import' | 'manual' | 'client_fallback' | null
+  declared_import_origin?: string
   legacy_provider?: 'youtube' | 'soundcloud' | 'hitmos_fm'
   origin: {
     provider: DownloadProvider
@@ -54,6 +55,10 @@ export interface DownloadItem {
   discovery_artist_id?: string | null
   discovery_album_id?: string | null
   file_details?: DownloadFileDetails | null
+}
+
+export function requestStorageDownloads(recordingIds: string[]): Promise<void> {
+  return invoke('request_storage_downloads', { recordingIds })
 }
 
 export function startDownload(recordingId: string, youtubeId?: string, ignoreDuration = false): Promise<void> {
@@ -155,7 +160,7 @@ export interface QueuedDownload {
 }
 
 export function isDownloadSourceError(error: string | null | undefined): boolean {
-  return ['EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_AUDIO_UNAVAILABLE',
+  return ['EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_YT_DLP_MISSING', 'EXTERNAL_AUDIO_UNAVAILABLE',
     'DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED',
     'AUDIO_FORMAT_UNSUPPORTED'].includes(error ?? '')
 }

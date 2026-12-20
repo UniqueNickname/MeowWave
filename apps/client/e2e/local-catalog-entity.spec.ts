@@ -38,6 +38,7 @@ test('local catalog entity pages preserve editions, unknown positions and cached
           case 'download_inventory_snapshot': return { revision: 'fixture', items: [] }
           case 'resolve_local_recording': return { id: 'b6f128db-af80-46c9-b3c1-8c72dd31bb32', title: track.title, artists: [], like: liked, duration_ms: track.duration_ms, version_kind: 'unknown' }
           case 'set_liked': return { ...liked, active: true }
+          case 'catalog_discovery': return { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
           case 'metadata_search': return { data: { recordings: [] }, stale: false }
           case 'catalog_page': {
             const view = args?.view as { kind: string; scope?: string; id?: string }
@@ -75,6 +76,8 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await page.locator('#catalog-query').fill('Fixture Artist')
   await page.locator('#catalog-query').press('Enter')
   await expect(page.getByRole('button', { name: /Fixture Artist …AAAAAAA[12] · Local catalog/ })).toHaveCount(2)
+  await expect.poll(() => calls.filter(call => ['metadata_search', 'catalog_discovery'].includes(call.command)).length).toBe(2)
+  const beforeEntityNavigation = calls.length
   await page.screenshot({ path: test.info().outputPath('same-name-artists-dark.png') })
   await page.getByRole('button', { name: /Fixture Artist …AAAAAAA1 · Local catalog/ }).click()
   await expect(page.locator('#workspace-heading')).toHaveText('Fixture Artist')
@@ -95,7 +98,7 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await expect(row.getByText('—', { exact: true }).first()).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.screenshot({ path: test.info().outputPath('local-album-dark.png') })
-  expect(calls.filter(call => ['metadata_search', 'discover_catalog', 'catalog_discovery'].includes(call.command))).toEqual([])
+  expect(calls.slice(beforeEntityNavigation).filter(call => ['metadata_search', 'discover_catalog', 'catalog_discovery'].includes(call.command))).toEqual([])
 
   await row.getByRole('button', { name: 'Track details: Fixture Track' }).click()
   await expect(page.locator('#workspace-heading')).toHaveText('Fixture Track')
@@ -103,7 +106,7 @@ test('local catalog entity pages preserve editions, unknown positions and cached
   await expect(page.getByRole('button', { name: 'Same Edition', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Check metadata online' })).toBeVisible()
   await page.getByRole('button', { name: 'Check metadata online' }).click()
-  await expect.poll(() => calls.filter(call => call.command === 'metadata_search').length).toBe(1)
+  await expect.poll(() => calls.slice(beforeEntityNavigation).filter(call => call.command === 'metadata_search').length).toBe(1)
 
   await page.context().setOffline(true)
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false)

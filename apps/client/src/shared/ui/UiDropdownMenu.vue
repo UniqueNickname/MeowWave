@@ -8,7 +8,7 @@ interface Action {
   disabled?: boolean
 }
 
-defineProps<{ label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean; current?: boolean }>()
+const props = defineProps<{ alignStart?: boolean; label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean; current?: boolean }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const id = useId()
 const trigger = ref<HTMLButtonElement>()
@@ -29,7 +29,8 @@ function position() {
   const below = anchor.bottom + 4
   const above = anchor.top - height - 4
   top.value = Math.max(4, Math.min(below + height > window.innerHeight && above >= 4 ? above : below, window.innerHeight - height - 4))
-  left.value = Math.max(4, Math.min(anchor.right - width, window.innerWidth - width - 4))
+  const inlineStart = props.alignStart ? anchor.left : anchor.right - width
+  left.value = Math.max(4, Math.min(inlineStart, window.innerWidth - width - 4))
 }
 
 function outside(event: PointerEvent) {

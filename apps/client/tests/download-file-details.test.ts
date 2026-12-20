@@ -48,8 +48,19 @@ it('shows provenance for this file, then updates on replacement and rejects a si
     item.value = { ...item.value, file_details: { delivery: 'local_import', origin: null, audio: null } }
     await nextTick()
     expect(root.textContent).toContain('Local import')
-    expect(root.textContent).toContain('Unknown')
+    expect(root.textContent).toContain('Local file')
+    expect(root.textContent).not.toContain('Unknown')
     expect(root.textContent).not.toContain('YouTube')
+    expect(root.querySelector('input')).toBeNull()
+    item.value = { ...item.value, file_details: {
+      delivery: 'local_import', declared_import_origin: 'Monochrome', origin: null, audio: null,
+    } }
+    await nextTick()
+    expect(root.textContent).toContain('Monochrome')
+    expect(root.textContent).toContain('Entered manually')
+    expect(root.textContent).toContain('Local import')
+    expect(root.textContent).not.toContain('Local file')
+    expect(root.querySelector('input')).toBeNull()
     item.value = { ...item.value, file_details: { delivery: null, origin: null, legacy_provider: 'soundcloud', audio: null } }
     await nextTick()
     expect(root.textContent).toContain('SoundCloud')
@@ -57,6 +68,7 @@ it('shows provenance for this file, then updates on replacement and rejects a si
     item.value = { ...item.value, file_details: null }
     await nextTick()
     expect(root.textContent).not.toContain('Local import')
+    expect(root.textContent).toContain('Unknown')
     expect(root.textContent).toContain('No measured audio characteristics are available.')
   } finally {
     if (previous) Object.defineProperty(navigator, 'clipboard', previous)
