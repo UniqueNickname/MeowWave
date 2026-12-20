@@ -163,7 +163,10 @@ async fn probe(
             return false;
         }
         search_trace::scoped(trace.as_ref(), || {
-            source.provider.probe(&source.external_key).is_ok()
+            source
+                .provider
+                .probe_while(&source.external_key, || *epoch.borrow() == generation)
+                .is_ok()
         })
     })
     .await

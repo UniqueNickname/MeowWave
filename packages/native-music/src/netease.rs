@@ -2,7 +2,7 @@
 use std::{
     path::Path,
     sync::Mutex,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use reqwest::{redirect, Client, StatusCode};
@@ -15,6 +15,8 @@ const DETAIL: &str = "https://music.163.com/api/song/detail/";
 const RESPONSE_LIMIT: usize = 512 * 1024;
 const MAX_DURATION_MS: u64 = 1_200_000;
 static COOLDOWN: Mutex<Option<Instant>> = Mutex::new(None);
+#[cfg(test)]
+pub(crate) static TEST_FLOW: Mutex<()> = Mutex::new(());
 
 #[derive(Deserialize)]
 struct Envelope {
@@ -103,9 +105,9 @@ impl Song {
     }
 }
 
-fn mark_cooldown(seconds: u64) {
+fn mark_cooldown(delay: Option<Duration>) {
     if let Ok(mut slot) = COOLDOWN.lock() {
-        let until = Instant::now() + Duration::from_secs(seconds.clamp(1, 300));
+        let until = crate::retry_after::deadline(Instant::now(), delay);
         *slot = Some(slot.map_or(until, |previous| previous.max(until)));
     }
 }
@@ -126,12 +128,12 @@ fn network_error(error: reqwest::Error) -> MusicError {
     }
 }
 
-fn status_error(code: u16, retry_after: Option<u64>) -> MusicError {
+fn status_error(code: u16, retry_after: Option<Duration>) -> MusicError {
     match code {
         401 | 403 | 404 => MusicError::ProviderUnavailable,
         429 => {
-            mark_cooldown(retry_after.unwrap_or(30));
-            MusicError::ProviderTimeout
+            mark_cooldown(retry_after);
+            MusicError::DiscoveryBusy
         }
         408 | 504 => MusicError::ProviderTimeout,
         _ => MusicError::ProviderFailed,
@@ -147,7 +149,7 @@ fn json(
         return Err(MusicError::ProviderFailed);
     }
     if in_cooldown() {
-        return Err(MusicError::ProviderTimeout);
+        return Err(MusicError::DiscoveryBusy);
     }
     // Fixed HTTPS destinations and no redirects. Requests never carry
     // account cookies, client impersonation headers, or location overrides.
@@ -164,7 +166,7 @@ fn json(
                 .map_err(network_error)?;
             let mut url = reqwest::Url::parse(endpoint).map_err(|_| MusicError::ProviderFailed)?;
             url.query_pairs_mut().extend_pairs(params.iter().copied());
-            let mut response = client.get(url).send().await.map_err(network_error)?;
+            let mut response = crate::transport::send(client.get(url)).await.map_err(network_error)?;
             crate::provider_registry::diagnostics::record(
                 crate::provider_registry::ProviderId::Netease,
                 if endpoint == SEARCH { crate::provider_registry::DomainRole::Search } else { crate::provider_registry::DomainRole::Descriptor },
@@ -175,9 +177,7 @@ fn json(
                 serde_json::json!({"operation": if endpoint == SEARCH { "search" } else { "detail" }, "status": status.as_u16()})
             });
             if status != StatusCode::OK {
-                return Err(status_error(status.as_u16(), response.headers().get("retry-after")
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.parse().ok())));
+                return Err(status_error(status.as_u16(), crate::retry_after::delay(response.headers(), SystemTime::now())));
             }
             if response.content_length().is_some_and(|len| len > RESPONSE_LIMIT as u64) {
                 return Err(MusicError::ProviderFailed);
@@ -251,10 +251,14 @@ fn availability(id: &str, download: bool, current: &impl Fn() -> bool) -> Result
         .ok_or(MusicError::ProviderUnavailable)
 }
 
-pub(super) fn probe(id: &str, download: bool) -> Result<(), MusicError> {
-    let expected = availability(id, download, &|| true)?;
-    let grant = crate::ytdlp::netease::resolve(id, expected, &|| true)?;
-    media::probe(grant)
+pub(super) fn probe(
+    id: &str,
+    download: bool,
+    current: &impl Fn() -> bool,
+) -> Result<(), MusicError> {
+    let expected = availability(id, download, current)?;
+    let grant = crate::ytdlp::netease::resolve(id, expected, current)?;
+    media::probe(grant, current)
 }
 
 pub(super) fn prepare(

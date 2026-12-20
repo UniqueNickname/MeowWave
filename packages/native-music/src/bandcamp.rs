@@ -11,7 +11,7 @@ use std::{
     future::Future,
     io::Write,
     sync::Mutex,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 const HOME: &str = "https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic";
@@ -105,7 +105,7 @@ async fn request(
         let response = tokio::select! {
             biased;
             _ = canceled => return Err(MusicError::ProviderFailed),
-            response = request.send() => response,
+            response = crate::transport::send(request) => response,
         }.map_err(|e| {
             crate::search_trace::event("bandcamp_transport_error", || {
                 serde_json::json!({"connect": e.is_connect(), "timeout": e.is_timeout(), "stage": stage})
@@ -158,15 +158,10 @@ async fn request(
         return match response.status() {
             StatusCode::OK if current() => Ok(response),
             StatusCode::TOO_MANY_REQUESTS => {
-                let seconds = response
-                    .headers()
-                    .get(header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .unwrap_or(30)
-                    .clamp(15, 300);
+                let delay = crate::retry_after::delay(response.headers(), SystemTime::now());
+                let until = crate::retry_after::deadline(Instant::now(), delay);
                 if let Ok(mut next) = NEXT.lock() {
-                    *next = Some(Instant::now() + Duration::from_secs(seconds));
+                    *next = Some(next.map_or(until, |previous| previous.max(until)));
                 }
                 Err(MusicError::DiscoveryBusy)
             }
@@ -275,11 +270,11 @@ pub(super) fn search(
     })
 }
 
-pub(super) fn probe(id: &str) -> Result<(), MusicError> {
+pub(super) fn probe(id: &str, current: &impl Fn() -> bool) -> Result<(), MusicError> {
     let (number, route) = parse::descriptor(id).ok_or(MusicError::InvalidQuery)?;
     run(async {
         let client = client()?;
-        resolve(&client, route, Some(number), &|| true)
+        resolve(&client, route, Some(number), current)
             .await
             .map(|_| ())
     })

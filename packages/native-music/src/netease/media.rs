@@ -1,4 +1,8 @@
-use std::{io::Write, path::Path, time::Duration};
+use std::{
+    io::Write,
+    path::Path,
+    time::{Duration, SystemTime},
+};
 
 use reqwest::{header, redirect, Client, Response, StatusCode};
 
@@ -8,7 +12,7 @@ use crate::{
     MusicError, PreparedAudio,
 };
 
-use super::{network_error, status_error};
+use super::{in_cooldown, network_error, status_error};
 
 const MAX_AUDIO: u64 = 128 * 1024 * 1024;
 
@@ -20,6 +24,9 @@ fn runtime() -> Result<tokio::runtime::Runtime, MusicError> {
 }
 
 async fn request(grant: &Grant, sample: bool) -> Result<Response, MusicError> {
+    if in_cooldown() {
+        return Err(MusicError::DiscoveryBusy);
+    }
     let client = Client::builder()
         .redirect(redirect::Policy::none())
         .timeout(Duration::from_secs(if sample { 15 } else { 90 }))
@@ -29,7 +36,9 @@ async fn request(grant: &Grant, sample: bool) -> Result<Response, MusicError> {
     if sample {
         request = request.header(header::RANGE, "bytes=0-4095");
     }
-    let response = request.send().await.map_err(network_error)?;
+    let response = crate::transport::send(request)
+        .await
+        .map_err(network_error)?;
     if let Some(host) = response.url().host_str() {
         diagnostics::record(ProviderId::Netease, DomainRole::Media, host);
     }
@@ -37,11 +46,7 @@ async fn request(grant: &Grant, sample: bool) -> Result<Response, MusicError> {
     if !(status == StatusCode::OK || sample && status == StatusCode::PARTIAL_CONTENT) {
         return Err(status_error(
             status.as_u16(),
-            response
-                .headers()
-                .get(header::RETRY_AFTER)
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.parse().ok()),
+            crate::retry_after::delay(response.headers(), SystemTime::now()),
         ));
     }
     Ok(response)
@@ -60,22 +65,29 @@ fn audio_header(bytes: &[u8], extension: &str) -> bool {
     }
 }
 
-pub(super) fn probe(grant: Grant) -> Result<(), MusicError> {
+pub(super) fn probe(grant: Grant, current: &impl Fn() -> bool) -> Result<(), MusicError> {
     runtime()?.block_on(async {
-        let mut response = request(&grant, true).await?;
-        let mut prefix = Vec::new();
-        while prefix.len() < 8 {
-            let chunk = response
-                .chunk()
-                .await
-                .map_err(network_error)?
-                .ok_or(MusicError::ProviderFailed)?;
-            prefix.extend_from_slice(&chunk[..chunk.len().min(8 - prefix.len())]);
-        }
-        if audio_header(&prefix, grant.extension) {
-            Ok(())
-        } else {
-            Err(MusicError::ProviderFailed)
+        let probe = async {
+            let mut response = request(&grant, true).await?;
+            let mut prefix = Vec::new();
+            while prefix.len() < 8 {
+                let chunk = response
+                    .chunk()
+                    .await
+                    .map_err(network_error)?
+                    .ok_or(MusicError::ProviderFailed)?;
+                prefix.extend_from_slice(&chunk[..chunk.len().min(8 - prefix.len())]);
+            }
+            if audio_header(&prefix, grant.extension) {
+                Ok(())
+            } else {
+                Err(MusicError::ProviderFailed)
+            }
+        };
+        tokio::select! {
+            biased;
+            _ = crate::transport::canceled(current) => Err(MusicError::ProviderFailed),
+            result = probe => result,
         }
     })
 }

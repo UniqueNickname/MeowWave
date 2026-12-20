@@ -18,21 +18,42 @@ use meowwave_native_music::{
 use reqwest::Url;
 use sqlx::SqlitePool;
 
+#[cfg(test)]
+type PageFixture = fn(&Url) -> Result<String, MetadataError>;
+
 pub(crate) struct Khinsider {
     db: SqlitePool,
     catalog: BrowserlessCatalog,
+    #[cfg(test)]
+    fixture: Option<PageFixture>,
 }
 
 impl Khinsider {
     pub(crate) fn new(db: SqlitePool) -> Result<Self, MetadataError> {
         let catalog = BrowserlessCatalog::new(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
             .map_err(failure)?;
-        Ok(Self { db, catalog })
+        Ok(Self {
+            db,
+            catalog,
+            #[cfg(test)]
+            fixture: None,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_fixture(db: SqlitePool, fixture: PageFixture) -> Self {
+        let mut provider = Self::new(db).unwrap();
+        provider.fixture = Some(fixture);
+        provider
     }
 
     async fn page(&self, url: Url) -> Result<String, MetadataError> {
         if !KHINSIDER.permitted(&self.db).await {
             return Err(MetadataError::Unavailable);
+        }
+        #[cfg(test)]
+        if let Some(fixture) = self.fixture {
+            return fixture(&url);
         }
         self.catalog.get_page(url).await.map_err(failure)
     }

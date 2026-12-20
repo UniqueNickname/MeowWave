@@ -100,7 +100,6 @@ async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
         // policy. Fence the next external operation before it starts.
         still_current().await?;
         let key = source.external_key.clone();
-        let title = target.title.clone().unwrap_or_default();
         let temporary = storage.root.join("temporary");
         let cancel = Cancel(Arc::new(AtomicBool::new(false)));
         let stopped = cancel.0.clone();
@@ -115,7 +114,8 @@ async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
         let prepared = tokio::task::spawn_blocking(move || {
             let _writer = writer;
             let exceeded = AtomicBool::new(false);
-            let result = provider.prepare_download(&key, &title, &temporary, |bytes| {
+            // A Storage job authorizes an exact descriptor, not a title search.
+            let result = provider.prepare_exact_download(&key, &temporary, |bytes| {
                 if bytes > budget {
                     exceeded.store(true, Ordering::Relaxed);
                     return false;
@@ -133,7 +133,10 @@ async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
                 return Err(Failure::DiskFull);
             }
             (Err(error), false) => {
-                network_failure |= error == MusicError::ProviderTimeout;
+                network_failure |= matches!(
+                    error,
+                    MusicError::ProviderTimeout | MusicError::DiscoveryBusy
+                );
                 samples.note(provider, from_music(error), started);
                 continue;
             }

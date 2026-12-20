@@ -60,6 +60,12 @@ fn run(
     timeout: Duration,
     within_budget: impl Fn() -> bool,
 ) -> Result<Vec<u8>, MusicError> {
+    #[cfg(test)]
+    if let Some(bytes) = crate::transport::fixture::extractor_output(command) {
+        return within_budget()
+            .then_some(bytes)
+            .ok_or(MusicError::ProviderFailed);
+    }
     let mut output = tempfile::tempfile().map_err(|_| MusicError::ProviderFailed)?;
     let writer = output.try_clone().map_err(|_| MusicError::ProviderFailed)?;
     let mut stderr = tempfile::tempfile().map_err(|_| MusicError::ProviderFailed)?;
@@ -273,7 +279,11 @@ fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static s
 
 // A flat search result only proves that a listing exists. Check the same
 // selected format used by prepare, including actual format accessibility.
-pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError> {
+pub(super) fn probe(
+    provider: MusicProvider,
+    id: &str,
+    current: &impl Fn() -> bool,
+) -> Result<(), MusicError> {
     let (target, format) = audio_target(provider, id)?;
     let mut command = command();
     command.args([
@@ -289,7 +299,7 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
         "--",
         &target,
     ]);
-    let bytes = run(&mut command, Duration::from_secs(18), || true)?;
+    let bytes = run(&mut command, Duration::from_secs(18), current)?;
     let actual = std::str::from_utf8(&bytes)
         .map_err(|_| MusicError::ProviderFailed)?
         .trim();

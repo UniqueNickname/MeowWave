@@ -156,6 +156,13 @@ pub(in crate::catalog) async fn resolve(
     if !url && query.offset == 0 && catalog.monochrome.is_some() {
         candidates.push(SourceId::Monochrome);
     }
+    if !url
+        && query.offset == 0
+        && matches!(query.scope, Scope::All | Scope::Release | Scope::Recording)
+        && catalog.khinsider.is_some()
+    {
+        candidates.push(SourceId::Khinsider);
+    }
     let order = metadata_order(&catalog.database, candidates).await;
     if crate::metadata::debug_enabled() {
         eprintln!(
@@ -299,3 +306,6 @@ pub(in crate::catalog) fn origin(id: &str) -> &'static str {
         None => "deezer",
     }
 }
+
+#[cfg(test)]
+mod tests;

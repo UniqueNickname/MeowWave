@@ -17,11 +17,16 @@ pub mod monochrome_artwork;
 mod netease;
 pub mod netease_artwork;
 pub mod provider_registry;
+mod retry_after;
 pub mod search_trace;
 pub mod source_assessment;
 pub mod source_resolution;
 pub mod source_statistics;
+mod transport;
 mod ytdlp;
+
+#[cfg(test)]
+mod source_flow_tests;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -183,11 +188,23 @@ impl MusicProvider {
     }
 
     pub fn probe(self, external_id: &str) -> Result<(), MusicError> {
+        self.probe_while(external_id, || true)
+    }
+
+    /// Stop a speculative probe before a new request or when its queue changes.
+    pub fn probe_while(
+        self,
+        external_id: &str,
+        current: impl Fn() -> bool,
+    ) -> Result<(), MusicError> {
+        if !current() {
+            return Err(MusicError::ProviderFailed);
+        }
         let result = match self {
-            Self::Bandcamp => bandcamp::probe(external_id),
-            Self::Netease => netease::probe(external_id, false),
-            Self::HitmosFm => hitmos::probe(self, external_id),
-            _ => ytdlp::probe(self, external_id),
+            Self::Bandcamp => bandcamp::probe(external_id, &current),
+            Self::Netease => netease::probe(external_id, false, &current),
+            Self::HitmosFm => hitmos::probe(self, external_id, &current),
+            _ => ytdlp::probe(self, external_id, &current),
         };
         search_trace::event("source_probe", || {
             serde_json::json!({
@@ -203,7 +220,7 @@ impl MusicProvider {
     pub fn probe_download(self, external_id: &str) -> Result<(), MusicError> {
         match self {
             Self::Bandcamp => bandcamp::probe_download(external_id),
-            Self::Netease => netease::probe(external_id, true),
+            Self::Netease => netease::probe(external_id, true, &|| true),
             _ => self.probe(external_id),
         }
     }
@@ -223,6 +240,16 @@ impl MusicProvider {
             Self::Netease => netease::prepare(external_id, None, progress),
             _ => ytdlp::prepare(self, external_id, None, progress),
         }
+    }
+
+    /// Storage may open the supplied source, but cannot rediscover it by title.
+    pub fn prepare_exact_download(
+        self,
+        external_id: &str,
+        directory: &std::path::Path,
+        progress: impl Fn(u64) -> bool,
+    ) -> Result<PreparedAudio, MusicError> {
+        self.prepare_download(external_id, "", directory, progress)
     }
 
     pub fn prepare_download(

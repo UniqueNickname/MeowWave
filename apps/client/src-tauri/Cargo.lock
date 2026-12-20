@@ -2604,6 +2604,7 @@ dependencies = [
 name = "meowwave-native-music"
 version = "0.1.0"
 dependencies = [
+ "httpdate",
  "reqwest",
  "scraper",
  "serde",

@@ -143,9 +143,12 @@ pub(crate) async fn search_music(
         .await
         .search(&scope, provider, &cache_query)
     {
+        if !current() {
+            return Ok(Vec::new());
+        }
         if !background {
             eprintln!(
-                "meowwave: search {provider:?} query={query:?}: cached {} candidates",
+                "meowwave: search {provider:?}: cached {} candidates",
                 tracks.len()
             );
         }
@@ -159,7 +162,7 @@ pub(crate) async fn search_music(
         return Ok(tracks);
     }
     if !background {
-        eprintln!("meowwave: search {provider:?} query={query:?}: started");
+        eprintln!("meowwave: search {provider:?}: started");
     }
     #[cfg(windows)]
     source_settings::register_profile(&scope);
@@ -202,6 +205,9 @@ pub(crate) async fn search_music(
         );
     }
     let tracks = result?;
+    if !current() {
+        return Ok(Vec::new());
+    }
     if !background {
         eprintln!("meowwave: search {provider:?}: {} candidates", tracks.len());
     }
@@ -212,11 +218,11 @@ pub(crate) async fn search_music(
     {
         return Err(MusicError::AuthRequired);
     }
-    discovery
-        .cache
-        .lock()
-        .await
-        .remember_search(scope, provider, cache_query, tracks.clone());
+    let mut cache = discovery.cache.lock().await;
+    if !current() {
+        return Ok(Vec::new());
+    }
+    cache.remember_search(scope, provider, cache_query, tracks.clone());
     Ok(tracks)
 }
 

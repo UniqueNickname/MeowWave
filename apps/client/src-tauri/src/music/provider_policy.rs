@@ -36,8 +36,9 @@ pub(crate) async fn effective(
 }
 
 pub(crate) async fn effective_all(auth: &AuthClient, scope: &ProfileScope) -> DeviceSourcePolicies {
-    let device = load(scope).await;
     let snapshot = super::central_policy::fresh(auth).await;
+    // A device setting may change while the server request is in flight.
+    let device = load(scope).await;
     if crate::library::local_profile::profile_scope(auth)
         .await
         .ok()

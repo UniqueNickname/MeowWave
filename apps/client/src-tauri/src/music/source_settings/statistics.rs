@@ -45,6 +45,7 @@ impl Outcome {
     pub(crate) fn music(error: MusicError) -> Self {
         match error {
             MusicError::ProviderTimeout => Self::Timeout,
+            MusicError::DiscoveryBusy => Self::RateLimited,
             MusicError::ProviderAuthenticationRequired | MusicError::AuthRequired => {
                 Self::Authentication
             }
