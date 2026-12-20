@@ -68,6 +68,16 @@ impl Monochrome {
         Self::build(db, origin, true)
     }
 
+    #[cfg(test)]
+    pub(crate) fn for_local_test(db: SqlitePool, address: std::net::SocketAddr) -> Self {
+        Self::build(
+            db,
+            Url::parse(&format!("http://{address}/")).unwrap(),
+            false,
+        )
+        .unwrap()
+    }
+
     fn build(db: SqlitePool, base: Url, tls: bool) -> Result<Self, MetadataError> {
         let client = Client::builder()
             .https_only(tls)
@@ -94,8 +104,8 @@ impl Monochrome {
         let _permit = self.slots.try_acquire().map_err(|_| MetadataError::Busy)?;
         {
             let mut gate = self.gate.lock().await;
-            if gate.blocked() {
-                return Err(MetadataError::RateLimited);
+            if let Some(seconds) = gate.retry_after() {
+                return Err(MetadataError::RetryAfter(seconds));
             }
             sleep_until(gate.next).await;
             gate.next = Instant::now() + Duration::from_millis(250);
@@ -115,11 +125,12 @@ impl Monochrome {
                 .headers()
                 .get(reqwest::header::RETRY_AFTER)
                 .and_then(|value| value.to_str().ok()?.parse::<u64>().ok());
-            self.gate
-                .lock()
-                .await
-                .failure("Monochrome unavailable", delay);
-            return Err(MetadataError::RateLimited);
+            if response.status().is_server_error() && delay.is_none() {
+                return Err(MetadataError::Unavailable);
+            }
+            let mut gate = self.gate.lock().await;
+            gate.failure("Monochrome unavailable", delay);
+            return Err(MetadataError::RetryAfter(gate.retry_after().unwrap_or(30)));
         }
         // Do not retry refusals or follow redirects to alternative origins.
         if response.status() != StatusCode::OK {

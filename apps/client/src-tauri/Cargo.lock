@@ -2642,10 +2642,12 @@ dependencies = [
  "scraper",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "tempfile",
  "tokio",
  "unicode-normalization",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

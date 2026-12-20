@@ -104,6 +104,43 @@ async fn netease_page(
         .await
 }
 
+pub(super) async fn search_source(
+    catalog: &Catalog,
+    source: SourceId,
+    query: DiscoveryQuery,
+) -> Result<DiscoveryResult, MetadataError> {
+    query.validate()?;
+    match source {
+        SourceId::Deezer => {
+            catalog
+                .discovery
+                .as_ref()
+                .ok_or(MetadataError::Unavailable)?
+                .discover(query)
+                .await
+        }
+        SourceId::Bandcamp => {
+            catalog
+                .bandcamp
+                .as_ref()
+                .ok_or(MetadataError::Unavailable)?
+                .discover_with_budget(&query, Duration::from_secs(10))
+                .await
+        }
+        SourceId::Netease => {
+            catalog
+                .netease
+                .as_ref()
+                .ok_or(MetadataError::Unavailable)?
+                .discover(&query)
+                .await
+        }
+        SourceId::Monochrome => monochrome_page(catalog, &query).await,
+        SourceId::Khinsider => khinsider_page(catalog, &query).await,
+        _ => Err(MetadataError::Invalid),
+    }
+}
+
 pub(in crate::catalog) async fn resolve(
     catalog: &Catalog,
     query: DiscoveryQuery,

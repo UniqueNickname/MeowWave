@@ -1,13 +1,12 @@
 import type { InjectionKey } from 'vue'
-import type { MusicSearchProvider } from '../../../shared/platform'
 import type { ImportJob, ImportJobInput } from './importJobTypes'
-import type { BlockedProviders, MissingChoice } from './missingLookup'
+import type { MissingChoice, ProviderCooldowns } from './missingLookup'
 import { computed, inject, provide, ref } from 'vue'
-import { confirmImport, previewImport, updateLibrarySnapshot } from '../../../shared/platform'
+import { confirmImport, importMetadataPlan, previewImport, updateLibrarySnapshot  } from '../../../shared/platform'
 import { readImportJobs, saveImportJobs } from '../../../shared/platform/imports'
 import { publishChoice, suggestedChoice, suggestedLocalChoice } from './importJobChoices'
 import { canEditMatches, missingRows, readyCount } from './importJobTypes'
-import { lookupMissingTrack } from './missingLookup'
+import { allowedChoices, lookupMissingTrack } from './missingLookup'
 
 interface JobStorage {
   load: () => Promise<{ scope: string; jobs: unknown[] }>
@@ -28,6 +27,7 @@ function validJob(value: unknown): value is ImportJob {
 
 export function createImportJobs(storage?: JobStorage) {
   const jobs = ref<ImportJob[]>([])
+  const cooldowns: ProviderCooldowns = new Map()
   const openId = ref<string | null>(null)
   const activeLine = ref<string | null>(null)
   const activeJobId = ref<string | null>(null)
@@ -97,6 +97,7 @@ export function createImportJobs(storage?: JobStorage) {
     available.value = false
     storageFailed.value = false
     lastCatalogImport = 0
+    cooldowns.clear()
     loading.value = !!key
     if (!key) return
     try {
@@ -106,6 +107,7 @@ export function createImportJobs(storage?: JobStorage) {
       if (!Array.isArray(saved.jobs) || !saved.jobs.every(validJob)) throw new Error('Invalid import checkpoint')
       scope = saved.scope
       jobs.value = saved.jobs.map(job => ({ ...job, phase: job.phase === 'running' ? 'queued' : job.phase }))
+      if (!await refreshSavedChoices(jobs.value, () => generation === epoch)) return
       available.value = true
       // Saved review jobs can gain confident matches without another search.
       for (const job of jobs.value) {
@@ -168,7 +170,7 @@ export function createImportJobs(storage?: JobStorage) {
     storageFailed.value = false
     job.error = false
     if (retryMissing) {
-      job.rows = Object.fromEntries(Object.entries(job.rows).filter(([line, row]) => job.selected[line] === '' || row.recordingId || row.pending || (row.choices.length && !row.failed)))
+      job.rows = Object.fromEntries(Object.entries(job.rows).filter(([line, row]) => job.selected[line] === '' || row.recordingId || row.pending || (row.choices.length && !row.failed && !row.partial)))
     }
     job.phase = job.confirmation ? 'confirming' : 'queued'
     void checkpoint().then(kick)
@@ -201,8 +203,27 @@ export function createImportJobs(storage?: JobStorage) {
     void checkpoint()
   }
 
+  async function refreshSavedChoices(items: ImportJob[], current: () => boolean) {
+    const unresolved = items.flatMap(job => Object.entries(job.rows).flatMap(([line, row]) =>
+      !row.recordingId && (row.choices.length || row.pending) ? [{ job, line, row }] : [],
+    ))
+    if (!unresolved.length) return current()
+    const plan = await importMetadataPlan().catch(() => null)
+    if (!current()) return false
+    for (const { job, line, row } of unresolved) {
+      // A user may have changed the row while the plan request was in flight.
+      if (job.rows[line] !== row) continue
+      const choices = allowedChoices(row.choices, plan ?? [])
+      const pending = row.pending && choices.some(choice => choice.id === row.pending?.choice.id && choice.kind === row.pending?.choice.kind)
+        ? row.pending : undefined
+      job.rows[line] = { ...row, choices, pending, partial: row.partial || !plan,
+        disabled: !!plan && !choices.length, automatic: !!pending && row.automatic }
+    }
+    return checkpoint()
+  }
+
   async function scan(job: ImportJob, current: () => boolean) {
-    const blocked: BlockedProviders = new Set()
+    if (!await refreshSavedChoices([job], current)) return
     if (!job.report) {
       const report = await previewImport(job.source, job.items)
       if (!current()) return
@@ -225,10 +246,9 @@ export function createImportJobs(storage?: JobStorage) {
       activeLine.value = item.line_id
       const row = job.rows[item.line_id]
       if (!row?.pending) {
-        const searchedAudioProviders = new Set<MusicSearchProvider>()
-        const result = await lookupMissingTrack(item.payload, job.sourceAlbums?.[item.line_id], blocked, current, { searchedAudioProviders })
+        const result = await lookupMissingTrack(item.payload, job.sourceAlbums?.[item.line_id], cooldowns, current)
         if (!current()) return
-        const lookedUp = { ...result, searchedAudioProviders: [...searchedAudioProviders], rejectedAudioIds: [] }
+        const lookedUp = result
         const choice = suggestedChoice(lookedUp, item.payload, job.sourceAlbums?.[item.line_id])
         job.rows = { ...job.rows, [item.line_id]: choice
           ? { ...lookedUp, automatic: true, pending: { choice, operationId: crypto.randomUUID() } }
@@ -237,13 +257,11 @@ export function createImportJobs(storage?: JobStorage) {
         continue
       }
       if (!await checkpoint() || !current()) return
-      if (row.pending.choice.kind !== 'audio') {
-        const delay = Math.max(0, lastCatalogImport + IMPORT_INTERVAL - Date.now())
-        if (delay) await new Promise(resolve => setTimeout(resolve, delay))
-        if (!current()) return
-        lastCatalogImport = Date.now()
-      }
-      const result = await publishChoice(row, item.payload, job.sourceAlbums?.[item.line_id], blocked, current)
+      const delay = Math.max(0, lastCatalogImport + IMPORT_INTERVAL - Date.now())
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+      if (!current()) return
+      lastCatalogImport = Date.now()
+      const result = await publishChoice(row, item.payload, current)
       if (!current()) return
       job.rows = { ...job.rows, [item.line_id]: result }
       if (!await checkpoint()) return

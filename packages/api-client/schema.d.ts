@@ -262,6 +262,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/import-metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Настроенные источники для сопоставления коллекций в порядке приоритета */
+        get: operations["planImportMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/import-metadata/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Поиск кандидатов в одном источнике метаданных без аудио */
+        get: operations["queryImportMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/discovery": {
         parameters: {
             query?: never;
@@ -5491,6 +5525,68 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    planImportMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Доступные адаптеры поиска и подтверждения (пустой список допустим) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: ("musicbrainz" | "deezer" | "bandcamp" | "netease" | "monochrome" | "khinsider")[];
+                    };
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    queryImportMetadata: {
+        parameters: {
+            query: {
+                title: string;
+                artist: string;
+            };
+            header?: never;
+            path: {
+                source: "musicbrainz" | "deezer" | "bandcamp" | "netease" | "monochrome" | "khinsider";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Кандидаты либо отказ по актуальным правилам, включая отключение в процессе поиска */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        disabled?: boolean;
+                        partial?: boolean;
+                        tracks?: components["schemas"]["DiscoveryTrack"][];
+                        recordings?: {
+                            [key: string]: unknown;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     discoverExternalCatalog: {
         parameters: {
             query?: {
@@ -5523,7 +5619,9 @@ export interface operations {
     };
     importDiscoveryRecording: {
         parameters: {
-            query?: never;
+            query?: {
+                collection_import?: boolean;
+            };
             header?: never;
             path: {
                 provider_id: string;
@@ -5637,7 +5735,9 @@ export interface operations {
     };
     importMusicBrainzRelease: {
         parameters: {
-            query?: never;
+            query?: {
+                collection_import?: boolean;
+            };
             header?: never;
             path: {
                 mbid: string;
