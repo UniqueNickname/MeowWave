@@ -5,6 +5,7 @@ import { useDownloadInventory } from '../src/features/manage-downloads'
 
 const native = vi.hoisted(() => ({
   inventory: vi.fn(),
+  priority: vi.fn(),
   status: vi.fn(),
   queue: vi.fn(),
   discover: vi.fn(),
@@ -12,6 +13,7 @@ const native = vi.hoisted(() => ({
 vi.mock('../src/shared/platform/downloads', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/shared/platform/downloads')>(),
   readDownloadInventorySnapshot: native.inventory,
+  readPriorityDownloadedTracks: native.priority,
   readDownloadQueue: native.queue,
 }))
 vi.mock('../src/shared/platform', async (importOriginal) => ({
@@ -35,6 +37,7 @@ const later = <T>() => {
 function setup() {
   vi.useFakeTimers()
   native.inventory.mockReset()
+  native.priority.mockReset().mockResolvedValue({ items: [] })
   native.status.mockReset().mockResolvedValue(null)
   native.queue.mockReset().mockResolvedValue([{
     operation_id: 'queued', recording_id: 'pending', title: 'Pending file', phase: 'queued',
@@ -85,6 +88,27 @@ describe('profile download inventory', () => {
       scope.stop()
     }
   })
+
+  it.each([['same asset', 'verified', 128_000], ['different asset', 'other', undefined]])(
+    'uses current measured quality only for the %s',
+    async (_case, asset_id, bitrate) => {
+      const { inventory, scope } = setup()
+      const measured = { ...track, asset_id: 'verified' }
+      native.inventory.mockImplementation(async (_known, reconcile) => reconcile
+        ? { revision: 'a', unavailable_ids: [] }
+        : { revision: 'a', items: [measured] })
+      native.priority.mockResolvedValue({ items: [{ ...track, asset_id, file_details: undefined }] })
+      try {
+        inventory.start()
+        scope.run(() => inventory.priority(() => [track.recording_id]))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(inventory.downloadsById.value.get(track.recording_id)?.asset_id).toBe(asset_id)
+        expect(inventory.downloadsById.value.get(track.recording_id)?.file_details?.audio?.bitrate).toBe(bitrate)
+      } finally {
+        scope.stop()
+      }
+    },
+  )
 
   it('uses only cheap revision probes while stable, then catches a removed file without retransmitting metadata', async () => {
     const { inventory, scope } = setup()

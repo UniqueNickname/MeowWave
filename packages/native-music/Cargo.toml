@@ -9,6 +9,7 @@ catalog-snapshot = ["dep:sqlx", "tokio/fs", "tokio/io-util"]
 
 [dependencies]
 httpdate = "1"
+lofty = "0.25.5"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros"], optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 serde = { version = "1", features = ["derive"] }
@@ -19,4 +20,5 @@ tokio = { version = "1", features = ["macros", "rt", "net", "sync", "time"] }
 unicode-normalization = "0.1"
 
 [dev-dependencies]
+base64 = "0.22"
 http = "1"

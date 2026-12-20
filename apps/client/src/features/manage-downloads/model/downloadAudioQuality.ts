@@ -4,11 +4,11 @@ import type { DownloadFileDetails } from '../../../shared/platform/downloads'
 export function downloadAudioQuality(audio: DownloadFileDetails['audio'] | undefined) {
   if (!audio) return undefined
   const { codec, container, bitrate } = audio
-  if (container === 'flac' && codec === 'flac') return { format: 'FLAC' }
-  if (container === 'wav' && codec.startsWith('pcm_')) return { format: 'WAV' }
+  if ((container === 'flac' || container === 'm4a') && codec === 'flac') return { format: 'FLAC' }
+  if (container === 'wav' && (codec === 'pcm' || codec.startsWith('pcm_'))) return { format: 'WAV' }
   if (container === 'm4a' && codec === 'alac') return { format: 'ALAC' }
 
-  const format = container === 'mp3' && codec === 'mp3' ? 'MP3'
+  const format = (container === 'mp3' || container === 'm4a') && codec === 'mp3' ? 'MP3'
     : (container === 'aac' || container === 'm4a') && codec === 'aac' ? 'AAC'
       : container === 'ogg' && codec === 'opus' ? 'OPUS'
         : container === 'ogg' && codec === 'vorbis' ? 'OGG'

@@ -22,6 +22,7 @@ export function useDownloadInventory(profile = () => '') {
     const ids = new Set(window.items.map(item => item.recording_id))
     return [...window.items, ...registry.value.filter(item => !ids.has(item.recording_id))]
   })
+  const listedById = computed(() => new Map(listed.value.map(item => [item.recording_id, item])))
   const listedAssets = computed(() => new Map(listed.value.map(item => [item.recording_id, item.asset_id])))
   const items = computed(() => {
     if (!observed.value.length) return listed.value
@@ -61,7 +62,13 @@ export function useDownloadInventory(profile = () => '') {
     const missing = unavailable.value
     const full = checked.value && missing ? registry.value.filter(item => !missing.has(item.recording_id)) : []
     if (!priority.checked.value.size) return full
-    return [...full.filter(item => !priority.checked.value.has(item.recording_id)), ...priority.available.value]
+    const visible = priority.available.value.map((item) => {
+      const current = listedById.value.get(item.recording_id)
+      return item.asset_id && current?.asset_id === item.asset_id && current.file_details?.audio && !item.file_details?.audio
+        ? { ...item, file_details: current.file_details }
+        : item
+    })
+    return [...full.filter(item => !priority.checked.value.has(item.recording_id)), ...visible]
   })
   const downloadsById = computed(() => new Map(downloadItems.value.map(item => [item.recording_id, item] as const)))
   const downloadedIds = computed(() => new Set(downloadsById.value.keys()))
