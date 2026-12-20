@@ -28,7 +28,7 @@ impl Monochrome {
             // The artist endpoint sometimes embeds the whole ordered album.
             // Incomplete projections still require the exact release endpoint.
             if row["trackCount"].as_u64().is_some() {
-                if let Some(bundle) = edition(row, artist) {
+                if let Some(bundle) = edition(row, artist, false) {
                     evidence.insert(album.id.clone(), bundle);
                 }
             }
@@ -41,22 +41,29 @@ impl Monochrome {
         &self,
         id: &str,
         owner: &DiscoveryArtist,
+        admit_release_credit: bool,
     ) -> Result<Option<Release>, MetadataError> {
         let number = Entity::Album
             .monochrome_number(id)
             .ok_or(MetadataError::Invalid)?;
         let raw = self.release_value(number, MONOCHROME).await?;
-        Ok(edition(&raw, owner))
+        Ok(edition(&raw, owner, admit_release_credit))
     }
 }
 
-fn edition(raw: &Value, owner: &DiscoveryArtist) -> Option<Release> {
+fn edition(raw: &Value, owner: &DiscoveryArtist, admit_release_credit: bool) -> Option<Release> {
     let number = projection::id(raw, "releaseId")?;
+    let credited = admit_release_credit
+        && projection::items(raw, "artists")
+            .iter()
+            .filter_map(|row| projection::artist(row, false))
+            .any(|credit| credit.id == owner.id);
     let album = projection::release(raw, false).filter(|album| {
-        album
-            .artist
-            .as_ref()
-            .is_some_and(|artist| artist.id == owner.id)
+        credited
+            || album
+                .artist
+                .as_ref()
+                .is_some_and(|artist| artist.id == owner.id)
     })?;
     let items = projection::items(raw, "tracks");
     if items.is_empty()
@@ -104,7 +111,7 @@ fn edition(raw: &Value, owner: &DiscoveryArtist) -> Option<Release> {
             isrc: projection::isrc(row),
         });
     }
-    primary_track.then_some(Release {
+    (primary_track || credited).then_some(Release {
         title: album.title,
         kind: album.release_type.unwrap_or_default(),
         date: album.release_date,

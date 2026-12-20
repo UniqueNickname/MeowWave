@@ -5,46 +5,130 @@ use crate::catalog::{
     artwork::discovery::release_cover,
 };
 
-type Candidate<'a> = (&'a DiscoveryAlbum, SourceId);
+#[derive(Clone, Copy)]
+struct Candidate<'a> {
+    album: &'a DiscoveryAlbum,
+    source: SourceId,
+    profile: &'a str,
+}
 
-fn plan<'a>(
+impl Candidate<'_> {
+    fn primary(self) -> bool {
+        self.album
+            .artist
+            .as_ref()
+            .is_some_and(|artist| artist.id == self.profile)
+    }
+}
+type Pair<'a> = (Candidate<'a>, Candidate<'a>);
+const LOCALIZED_LIMIT: usize = 32;
+const REGIONAL_LIMIT: usize = 8;
+
+fn confirmed(a: &DiscoveryAlbum, b: &DiscoveryAlbum, known: &BTreeMap<String, String>) -> bool {
+    known
+        .get(&a.id)
+        .zip(known.get(&b.id))
+        .is_some_and(|(x, y)| x == y)
+}
+
+fn regional<'a>(
     albums: &'a [(DiscoveryAlbum, String)],
     enabled: &HashSet<&str>,
     known: &BTreeMap<String, String>,
-) -> Vec<(Candidate<'a>, Candidate<'a>)> {
-    let mut days = BTreeMap::<_, BTreeMap<SourceId, Vec<(&DiscoveryAlbum, String)>>>::new();
+) -> Vec<Pair<'a>> {
+    let mut labels = BTreeMap::<_, BTreeMap<SourceId, Vec<(Candidate<'a>, time::Date)>>>::new();
     for (album, primary) in albums {
         let Some(source) =
             groups::artist_source(primary).filter(|_| enabled.contains(primary.as_str()))
         else {
             continue;
         };
-        if let Some((label, day, _)) = key(album, primary) {
+        if let Some((label, day, kind)) = display_key(album) {
+            let bucket = labels
+                .entry((label, kind))
+                .or_default()
+                .entry(source)
+                .or_default();
+            if !bucket.iter().any(|(other, _)| other.album.id == album.id) {
+                bucket.push((
+                    Candidate {
+                        album,
+                        source,
+                        profile: primary,
+                    },
+                    day,
+                ));
+            }
+        }
+    }
+    let mut pairs = Vec::new();
+    for sources in labels.values() {
+        let unique: Vec<_> = sources
+            .values()
+            .filter_map(|rows| {
+                let [row] = rows.as_slice() else { return None };
+                Some(*row)
+            })
+            .collect();
+        for (i, (a, da)) in unique.iter().enumerate() {
+            for (b, db) in &unique[i + 1..] {
+                let gap = (*da - *db).whole_days().abs();
+                if (2..=31).contains(&gap) && !confirmed(a.album, b.album, known) {
+                    pairs.push((gap, *a, *b));
+                }
+            }
+        }
+    }
+    pairs.sort_by_key(|(gap, a, b)| (*gap, a.album.id.as_str(), b.album.id.as_str()));
+    pairs
+        .into_iter()
+        .take(REGIONAL_LIMIT)
+        .map(|(_, a, b)| (a, b))
+        .collect()
+}
+
+fn plan<'a>(
+    albums: &'a [(DiscoveryAlbum, String)],
+    enabled: &HashSet<&str>,
+    known: &BTreeMap<String, String>,
+) -> Vec<Pair<'a>> {
+    let mut days = BTreeMap::<_, BTreeMap<SourceId, Vec<(Candidate<'a>, String)>>>::new();
+    for (album, primary) in albums {
+        let Some(source) =
+            groups::artist_source(primary).filter(|_| enabled.contains(primary.as_str()))
+        else {
+            continue;
+        };
+        if let Some((label, day, _)) = display_key(album) {
             let bucket = days.entry(day).or_default().entry(source).or_default();
-            if !bucket.iter().any(|(other, _)| other.id == album.id) {
-                bucket.push((album, label));
+            if !bucket.iter().any(|(other, _)| other.album.id == album.id) {
+                bucket.push((
+                    Candidate {
+                        album,
+                        source,
+                        profile: primary,
+                    },
+                    label,
+                ));
             }
         }
     }
     let mut pairs = Vec::new();
     for sources in days.values().rev() {
         let exact: Vec<_> = sources
-            .iter()
-            .filter_map(|(&source, choices)| {
-                let [(album, label)] = choices.as_slice() else {
+            .values()
+            .filter_map(|choices| {
+                let [(candidate, label)] = choices.as_slice() else {
                     return None;
                 };
-                Some((*album, source, label))
+                Some((*candidate, label))
             })
             .collect();
-        for (index, (a, sa, la)) in exact.iter().enumerate() {
-            for (b, sb, lb) in &exact[index + 1..] {
-                let known_pair = known
-                    .get(&a.id)
-                    .zip(known.get(&b.id))
-                    .is_some_and(|(x, y)| x == y);
-                if la != lb && !known_pair {
-                    pairs.push(((*a, *sa), (*b, *sb)));
+        for (index, (a, la)) in exact.iter().enumerate() {
+            for (b, lb) in &exact[index + 1..] {
+                if (la != lb || !a.primary() || !b.primary()) && !confirmed(a.album, b.album, known)
+                {
+                    pairs.push((*a, *b));
                 }
             }
         }
@@ -60,36 +144,49 @@ pub(super) async fn verify(
     cache: &RequestCache,
     deadline: tokio::time::Instant,
 ) -> Vec<(String, String)> {
-    collect(plan(albums, enabled, known).into_iter().take(12).map(
-        |((a, sa), (b, sb))| async move {
-            tokio::time::timeout_at(deadline, async {
-                let covers = async {
-                    tokio::join!(
-                        async { release_cover::read(catalog, sa, a.artwork.as_deref()?).await },
-                        async { release_cover::read(catalog, sb, b.artwork.as_deref()?).await },
-                    )
-                };
-                let tracks = async {
-                    Some(tokio::join!(
-                        cache.observed_release(catalog, a.artist.as_ref()?, &a.id),
-                        cache.observed_release(catalog, b.artist.as_ref()?, &b.id),
-                    ))
-                };
-                let ((left, right), observed) = tokio::join!(covers, tracks);
-                let (x, y) = observed?;
-                let matches = match assess(&x?, &y?)? {
-                    Confirmation::Barcode => true,
-                    Confirmation::CoverRequired => {
-                        left.zip(right).is_some_and(|(x, y)| x.matches(&y))
-                    }
-                };
-                matches.then(|| (a.id.clone(), b.id.clone()))
-            })
-            .await
-            .ok()
-            .flatten()
-        },
-    ))
+    // A separate quota prevents an active artist's new translated singles
+    // from starving dated regional matches in the older discography.
+    let candidates = regional(albums, enabled, known)
+        .into_iter()
+        .map(|p| (p, false))
+        .chain(
+            plan(albums, enabled, known)
+                .into_iter()
+                .take(LOCALIZED_LIMIT)
+                .map(|p| (p, true)),
+        );
+    collect(candidates.map(|((a, b), need_art)| async move {
+        tokio::time::timeout_at(deadline, async {
+            let covers = async {
+                if !need_art {
+                    return (None, None);
+                }
+                tokio::join!(
+                    async {
+                        release_cover::read(catalog, a.source, a.album.artwork.as_deref()?).await
+                    },
+                    async {
+                        release_cover::read(catalog, b.source, b.album.artwork.as_deref()?).await
+                    },
+                )
+            };
+            let tracks = async {
+                tokio::join!(
+                    cache.credited_release(catalog, a.profile, &a.album.id),
+                    cache.credited_release(catalog, b.profile, &b.album.id),
+                )
+            };
+            let ((left, right), (x, y)) = tokio::join!(covers, tracks);
+            let matches = match assess(&x?, &y?)? {
+                Confirmation::Barcode => true,
+                Confirmation::CoverRequired => left.zip(right).is_some_and(|(x, y)| x.matches(&y)),
+            };
+            matches.then(|| (a.album.id.clone(), b.album.id.clone()))
+        })
+        .await
+        .ok()
+        .flatten()
+    }))
     .await
     .into_iter()
     .flatten()
@@ -149,5 +246,24 @@ mod tests {
             "2026-02-04",
         ));
         assert!(plan(&ambiguous, &enabled, &BTreeMap::new()).is_empty());
+    }
+
+    #[test]
+    fn regional_and_collaborator_cards_are_nominated_for_strict_evidence() {
+        let enabled = HashSet::from(["11", "mc-b-33", "ne-b-22"]);
+        let rows = vec![
+            r("101", "11", "Aimai", "single", "2025-01-22"),
+            r("ne-a-21", "ne-b-22", "Aimai", "single", "2025-02-05"),
+        ];
+        assert_eq!(regional(&rows, &enabled, &BTreeMap::new()).len(), 1);
+        assert!(plan(&rows, &enabled, &BTreeMap::new()).is_empty());
+
+        let mut credited = r("ne-a-22", "ne-b-22", "Rendezvous", "single", "2024-09-25");
+        credited.0.artist.as_mut().unwrap().id = "ne-b-99".into();
+        let collaboration = vec![
+            r("102", "11", "Rendezvous", "single", "2024-09-25"),
+            credited,
+        ];
+        assert_eq!(plan(&collaboration, &enabled, &BTreeMap::new()).len(), 1);
     }
 }

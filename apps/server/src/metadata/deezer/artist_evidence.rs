@@ -95,6 +95,7 @@ impl Deezer {
         &self,
         id: &str,
         owner: &DiscoveryArtist,
+        admit_release_credit: bool,
     ) -> Result<Option<Release>, MetadataError> {
         if !mapping::valid_id(id) || !mapping::valid_id(&owner.id) {
             return Err(MetadataError::Invalid);
@@ -102,12 +103,20 @@ impl Deezer {
         let raw = self
             .get(&format!("/album/{id}"), None, 0, EVIDENCE_TRACK_LIMIT)
             .await?;
+        let credited = admit_release_credit
+            && raw["contributors"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(artist)
+                .any(|credit| credit.id == owner.id);
         let Some(primary) = album(&raw, None).filter(|album| {
             album.id == id
-                && album
-                    .artist
-                    .as_ref()
-                    .is_some_and(|artist| artist.id == owner.id)
+                && (credited
+                    || album
+                        .artist
+                        .as_ref()
+                        .is_some_and(|artist| artist.id == owner.id))
         }) else {
             return Ok(None);
         };
@@ -142,9 +151,10 @@ impl Deezer {
                 isrc: row["isrc"].as_str().map(str::to_owned),
             });
         }
-        if !items
-            .iter()
-            .any(|row| artist(&row["artist"]).is_some_and(|credit| credit.id == owner.id))
+        if !credited
+            && !items
+                .iter()
+                .any(|row| artist(&row["artist"]).is_some_and(|credit| credit.id == owner.id))
         {
             return Ok(None);
         }

@@ -65,13 +65,22 @@ impl<'a> Provider<'a> {
         id: &str,
         artist: &DiscoveryArtist,
         comparison_alias: Option<&str>,
+        admit_release_credit: bool,
     ) -> Result<Option<artist_evidence::Release>, MetadataError> {
         match self {
-            Self::Deezer(client) => client.artist_release_evidence(id, artist).await,
-            Self::Monochrome(client) => client.artist_release_evidence(id, artist).await,
+            Self::Deezer(client) => {
+                client
+                    .artist_release_evidence(id, artist, admit_release_credit)
+                    .await
+            }
+            Self::Monochrome(client) => {
+                client
+                    .artist_release_evidence(id, artist, admit_release_credit)
+                    .await
+            }
             Self::Netease(client) => {
                 client
-                    .artist_release_evidence(id, artist, comparison_alias)
+                    .artist_release_evidence(id, artist, comparison_alias, admit_release_credit)
                     .await
             }
             Self::Bandcamp(client) => client.artist_release_evidence(id, artist).await,
@@ -85,12 +94,13 @@ struct Discography {
 }
 
 type Cached<T> = Arc<OnceCell<Result<T, ()>>>;
-type ReleaseKey = (String, String);
+type ReleaseKey = (String, String, bool);
 
 pub(in crate::catalog::metadata_api::discovery) struct RequestCache {
     discographies: Mutex<HashMap<String, Cached<Arc<Discography>>>>,
     releases: Mutex<HashMap<ReleaseKey, Cached<Option<artist_evidence::Release>>>>,
     network: Semaphore,
+    card_provider_slots: Option<[Semaphore; 4]>,
     comparison_aliases: BTreeMap<String, String>,
 }
 
@@ -100,6 +110,7 @@ impl Default for RequestCache {
             discographies: Mutex::default(),
             releases: Mutex::default(),
             network: Semaphore::new(4),
+            card_provider_slots: None,
             comparison_aliases: BTreeMap::new(),
         }
     }
@@ -152,6 +163,14 @@ pub(in crate::catalog::metadata_api::discovery) async fn collect<F: Future>(
 }
 
 impl RequestCache {
+    pub(in crate::catalog::metadata_api::discovery) fn for_release_cards() -> Self {
+        Self {
+            network: Semaphore::new(8),
+            card_provider_slots: Some(std::array::from_fn(|_| Semaphore::new(2))),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn for_cohort(cohort: &Cohort<'_>, aliases: &Aliases) -> Self {
         let comparison_aliases = cohort
             .profiles
@@ -192,14 +211,35 @@ impl RequestCache {
         artist: &DiscoveryArtist,
         discography: &Discography,
         release: &str,
+        admit_release_credit: bool,
     ) -> Result<Option<artist_evidence::Release>, MetadataError> {
         if let Some(saved) = discography.evidence.get(release) {
             return Ok(Some(saved.clone()));
         }
         cached(
             &self.releases,
-            (artist.id.clone(), release.to_owned()),
+            (artist.id.clone(), release.to_owned(), admit_release_credit),
             async {
+                // Pipeline across sources, not within one provider's own
+                // small admission gate. A swarm of same-source requests
+                // otherwise fails Busy before older cards get compared.
+                let _provider_slot = match &self.card_provider_slots {
+                    Some(slots) => {
+                        let index = match provider {
+                            Provider::Deezer(_) => 0,
+                            Provider::Monochrome(_) => 1,
+                            Provider::Netease(_) => 2,
+                            Provider::Bandcamp(_) => 3,
+                        };
+                        Some(
+                            slots[index]
+                                .acquire()
+                                .await
+                                .map_err(|_| MetadataError::Busy)?,
+                        )
+                    }
+                    None => None,
+                };
                 let _slot = self
                     .network
                     .acquire()
@@ -210,6 +250,7 @@ impl RequestCache {
                         release,
                         artist,
                         self.comparison_aliases.get(&artist.id).map(String::as_str),
+                        admit_release_credit,
                     )
                     .await
             },
@@ -223,6 +264,31 @@ impl RequestCache {
         artist: &DiscoveryArtist,
         release: &str,
     ) -> Option<artist_evidence::Release> {
+        self.observed_card(catalog, artist, release, false).await
+    }
+
+    pub(in crate::catalog::metadata_api::discovery) async fn credited_release(
+        &self,
+        catalog: &Catalog,
+        artist_id: &str,
+        release: &str,
+    ) -> Option<artist_evidence::Release> {
+        let artist = DiscoveryArtist {
+            id: artist_id.into(),
+            name: String::new(),
+            artwork: None,
+            release_count: None,
+        };
+        self.observed_card(catalog, &artist, release, true).await
+    }
+
+    async fn observed_card(
+        &self,
+        catalog: &Catalog,
+        artist: &DiscoveryArtist,
+        release: &str,
+        admit_release_credit: bool,
+    ) -> Option<artist_evidence::Release> {
         let provider = Provider::for_artist(catalog, artist)?;
         self.evidence(
             provider,
@@ -232,6 +298,7 @@ impl RequestCache {
                 evidence: BTreeMap::new(),
             },
             release,
+            admit_release_credit,
         )
         .await
         .ok()
@@ -269,8 +336,8 @@ impl RequestCache {
                 let (lx, rx) = (&lx, &rx);
                 async move {
                     tokio::join!(
-                        self.evidence(left, a, lx, x),
-                        self.evidence(right, b, rx, y)
+                        self.evidence(left, a, lx, x, false),
+                        self.evidence(right, b, rx, y, false)
                     )
                 }
             }))

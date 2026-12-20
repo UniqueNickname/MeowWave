@@ -34,6 +34,24 @@ fn version_markers(title: &str) -> impl Iterator<Item = &'static str> {
     })
 }
 
+// A two-track vocal/instrumental edition can omit the second label when
+// the first and second tracks otherwise repeat the same title. Treat that
+// as a missing label, not permission to fold an instrumental single.
+fn missing_instrumental_label(a: &Release, b: &Release, pos: usize) -> bool {
+    if pos != 1 || a.tracks.len() != 2 || b.tracks.len() != 2 {
+        return false;
+    }
+    let missing = |a: &Release, b: &Release| {
+        let main = &a.tracks[0].title;
+        let follow = &a.tracks[1].title;
+        track_label(main) == track_label(follow)
+            && version_markers(main).next().is_none()
+            && version_markers(&b.tracks[0].title).next().is_none()
+            && version_markers(&b.tracks[1].title).eq(["instrumental"])
+    };
+    missing(a, b) || missing(b, a)
+}
+
 pub(crate) enum Confirmation {
     Barcode,
     CoverRequired,
@@ -51,8 +69,9 @@ pub(crate) fn assess(a: &Release, b: &Release) -> Option<Confirmation> {
         )
         .ok()
     };
-    if !day(a).zip(day(b)).is_some_and(|(x, y)| x == y)
-        || !matches!(a.kind.as_str(), "album" | "ep" | "single")
+    let dates = day(a).zip(day(b))?;
+    let delta = (dates.0 - dates.1).whole_days().abs();
+    if !matches!(a.kind.as_str(), "album" | "ep" | "single")
         || !(a.kind == b.kind
             || (count > 1
                 && matches!(
@@ -72,8 +91,18 @@ pub(crate) fn assess(a: &Release, b: &Release) -> Option<Confirmation> {
     if codes.is_some_and(|(x, y)| x != y) {
         return None;
     }
+    // Artwork alone cannot distinguish a later reissue. A regional date
+    // offset is admitted only with the same full barcode and known title.
+    if delta > 0
+        && (delta > 31
+            || codes.is_none()
+            || a.kind != b.kind
+            || release_label(&a.title) != release_label(&b.title))
+    {
+        return None;
+    }
     let mut previous = (0, 0);
-    for (x, y) in a.tracks.iter().zip(&b.tracks) {
+    for (pos, (x, y)) in a.tracks.iter().zip(&b.tracks).enumerate() {
         if x.position <= previous
             || x.position != y.position
             || x.position.0 == 0
@@ -81,8 +110,12 @@ pub(crate) fn assess(a: &Release, b: &Release) -> Option<Confirmation> {
             || x.duration_ms == 0
             || y.duration_ms == 0
             || x.duration_ms.abs_diff(y.duration_ms) > 1000
-            || !compatible_credits(x, y)
-            || version_markers(&x.title).ne(version_markers(&y.title))
+            // A shared barcode and an exact release-level credit in each
+            // catalog identify the same product even when a storefront has
+            // translated the lead collaborator's name.
+            || (codes.is_none() && !compatible_credits(x, y))
+            || (version_markers(&x.title).ne(version_markers(&y.title))
+                && !missing_instrumental_label(a, b, pos))
             || x.isrc
                 .as_deref()
                 .filter(|s| valid_isrc(s))
@@ -151,5 +184,33 @@ mod tests {
         b.tracks[0].isrc = None;
         b.tracks[0].duration_ms += 1001;
         assert!(assess(&a, &b).is_none());
+    }
+
+    #[test]
+    fn regional_date_drift_needs_a_shared_barcode_and_identical_title() {
+        let mut a = release("Aimai", "single", &["Aimai"]);
+        let mut b = a.clone();
+        b.date = Some("2026-09-23".into());
+        assert!(assess(&a, &b).is_none());
+        a.standard_id = Some("4547366730593".into());
+        b.standard_id = a.standard_id.clone();
+        assert!(matches!(assess(&a, &b), Some(Confirmation::Barcode)));
+        b.title = "Aimai reissue".into();
+        assert!(assess(&a, &b).is_none());
+        b.title = a.title.clone();
+        b.date = Some("2026-11-01".into());
+        assert!(assess(&a, &b).is_none());
+    }
+
+    #[test]
+    fn omitted_instrumental_suffix_is_only_tolerated_in_a_complete_two_track_edition() {
+        let a = release("Single", "single", &["Song", "Song"]);
+        let mut b = release("Single", "single", &["Song", "Song - Instrumental"]);
+        assert!(matches!(assess(&a, &b), Some(Confirmation::CoverRequired)));
+        b.tracks[1].title = "Song (Acoustic)".into();
+        assert!(assess(&a, &b).is_none());
+        let one = release("Single", "single", &["Song"]);
+        let instrumental = release("Single", "single", &["Song - Instrumental"]);
+        assert!(assess(&one, &instrumental).is_none());
     }
 }

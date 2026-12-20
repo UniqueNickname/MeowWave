@@ -27,6 +27,10 @@ fn key(album: &DiscoveryAlbum, primary: &str) -> Option<Key> {
     if album.artist.as_ref()?.id != primary {
         return None;
     }
+    display_key(album)
+}
+
+fn display_key(album: &DiscoveryAlbum) -> Option<Key> {
     let kind = album.release_type.as_deref()?;
     if !matches!(kind, "album" | "ep" | "single") {
         return None;
@@ -185,11 +189,11 @@ pub(super) async fn verify_variants(
             }
         }
     }
-    // At most 12 pairs, four requests in flight and a shared short deadline.
+    // Bounded edition checks share one deadline and eight metadata slots.
     // Slower/blocked services never turn a displayed release into an error.
     planned.sort_by_key(|(kind_diff, day, _, _)| (!kind_diff, std::cmp::Reverse(*day)));
-    let cache = RequestCache::default();
-    let deadline = tokio::time::Instant::now() + Duration::from_millis(2200);
+    let cache = RequestCache::for_release_cards();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     let matching_labels = collect(planned.into_iter().take(12).map(|(_, _, a, b)| {
         let cache = &cache;
         async move {

@@ -51,17 +51,23 @@ impl Netease {
         id: &str,
         owner: &DiscoveryArtist,
         comparison_alias: Option<&str>,
+        admit_release_credit: bool,
     ) -> Result<Option<Release>, MetadataError> {
         let id = Entity::Album
             .netease_number(id)
             .ok_or(MetadataError::Invalid)?;
         let raw = self.request(&format!("api/v1/album/{id}"), &[]).await?;
+        let credited = admit_release_credit
+            && mapping::rows(&raw["album"], "artists")
+                .filter_map(mapping::artist)
+                .any(|credit| credit.id == owner.id);
         let Some(album) = mapping::album(&raw["album"]).filter(|album| {
             Entity::Album.netease_number(&album.id) == Some(id)
-                && album
-                    .artist
-                    .as_ref()
-                    .is_some_and(|artist| artist.id == owner.id)
+                && (credited
+                    || album
+                        .artist
+                        .as_ref()
+                        .is_some_and(|artist| artist.id == owner.id))
         }) else {
             return Ok(None);
         };
@@ -104,7 +110,7 @@ impl Netease {
                 isrc: row["isrc"].as_str().map(str::to_owned),
             });
         }
-        Ok(primary_track.then_some(Release {
+        Ok((primary_track || credited).then_some(Release {
             title: album.title,
             kind: album.release_type.unwrap_or_default(),
             date: album.release_date,
