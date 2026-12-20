@@ -10,7 +10,7 @@ export type SourceRuntime = 'native' | 'yt_dlp' | 'browser'
 export type DomainRole = 'search' | 'descriptor' | 'media' | 'manual_api' | 'connectivity'
 export type SourceCoverage = 'partial' | 'unknown'
 type ProbeStatus = 'reachable' | 'access_denied' | 'rate_limited' | 'http_error' | 'timeout' | 'network_error'
-type SearchError = 'PROVIDER_UNAVAILABLE' | 'PROVIDER_AUTHENTICATION_REQUIRED' | 'PROVIDER_TIMEOUT' | 'PROVIDER_FAILED' | 'INVALID_QUERY' | 'DISCOVERY_BUSY' | 'AUTH_REQUIRED'
+type SearchError = 'YT_DLP_MISSING' | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_AUTHENTICATION_REQUIRED' | 'PROVIDER_TIMEOUT' | 'PROVIDER_FAILED' | 'INVALID_QUERY' | 'DISCOVERY_BUSY' | 'AUTH_REQUIRED'
 
 export interface SourceChoice {
   enabled: boolean

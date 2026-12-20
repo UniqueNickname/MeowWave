@@ -15,7 +15,8 @@ export function replaceCentralRule(draft: SourceDraft, rule: CentralSourceRule):
 export function effectiveRows(snapshot: CentralSourcePolicy, draft: SourceDraft, operation: CentralSourceOperation): CentralSourceRule[] {
   return snapshot.effective
     .filter(rule => rule.operation === operation)
-    .map(rule => draft.get(key(rule)) ?? { ...rule, enabled: true })
+    // Audio defaults come from the server. Metadata may also depend on deployment configuration.
+    .map(rule => draft.get(key(rule)) ?? (operation === 'playback' || operation === 'download' ? rule : { ...rule, enabled: true }))
     .sort((a, b) => a.priority - b.priority)
 }
 

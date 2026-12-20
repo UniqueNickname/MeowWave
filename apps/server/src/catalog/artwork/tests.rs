@@ -200,3 +200,63 @@ fn rejects_oversize_dimensions_even_with_a_small_png() {
     assert!(bytes.get_ref().len() < MAX_RESPONSE);
     assert!(thumbnail(bytes.into_inner()).is_err());
 }
+
+#[test]
+fn netease_album_is_available_by_exact_id_before_group_fallback_even_without_saved_cover() {
+    let mut evidence = edition();
+    evidence.deezer_id = Some("ne-a-73".into());
+    evidence.deezer_url = Some("https://not-the-netease-cdn.example/cover.jpg".into());
+    let mut policy = artwork_policy(Some(1), Some(20));
+    policy.rules.push(SourceRule {
+        source: SourceId::Netease,
+        operation: SourceOperation::Artwork,
+        enabled: true,
+        priority: 5,
+    });
+    assert!(matches!(
+        evidence.ordered(&policy).as_slice(),
+        [
+            Candidate::NeteaseEdition {
+                album: 73,
+                url: None
+            },
+            Candidate::CaaEdition(_),
+            Candidate::CaaGroup(_)
+        ]
+    ));
+    policy.rules.last_mut().unwrap().enabled = false;
+    assert!(matches!(
+        evidence.ordered(&policy).as_slice(),
+        [Candidate::CaaEdition(_), Candidate::CaaGroup(_)]
+    ));
+}
+
+#[test]
+fn bandcamp_release_cover_respects_artwork_policy_and_exact_album_identity() {
+    let mut evidence = edition();
+    evidence.deezer_id = Some("bc-a-73".into());
+    evidence.deezer_url = Some("https://f4.bcbits.com/img/a123_3.jpg".into());
+    let mut policy = artwork_policy(Some(1), Some(20));
+    policy.rules.push(SourceRule {
+        source: SourceId::Bandcamp,
+        operation: SourceOperation::Artwork,
+        enabled: true,
+        priority: 5,
+    });
+    assert!(matches!(
+        evidence.ordered(&policy).first(),
+        Some(Candidate::BandcampEdition { album, url: Some(url) })
+            if album == "bc-a-73" && url.path() == "/img/a123_9.jpg"
+    ));
+    evidence.deezer_id = Some("ne-a-73".into());
+    assert!(!evidence
+        .ordered(&policy)
+        .iter()
+        .any(|entry| matches!(entry, Candidate::BandcampEdition { .. })));
+    evidence.deezer_id = Some("bc-a-73".into());
+    policy.rules.last_mut().unwrap().enabled = false;
+    assert!(!evidence
+        .ordered(&policy)
+        .iter()
+        .any(|entry| matches!(entry, Candidate::BandcampEdition { .. })));
+}

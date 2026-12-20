@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { android, enter, mount, mountApp, openCatalogLibrary, openQueueAction, openTrackMenu, recording, signIn, submit, unmountApp, user } from './support/authHarness'
+import { android, enter, mount, mountApp, openCatalogLibrary, openQueueAction, openTrackMenu, recording, signIn, submit, submitAudioSearch, unmountApp, user } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -147,7 +147,7 @@ describe('catalog and playback', () => {
     })
     await signIn()
     enter('#catalog-query', 'external')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(track.title))
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'external' })
     expect(mount.querySelector('#search-youtube')).toBeNull()
@@ -212,7 +212,7 @@ describe('catalog and playback', () => {
     })
     await signIn()
     enter('#catalog-query', 'music')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Play Music result from YouTube Music"]')).not.toBeNull())
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'music' })
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'music' }))
@@ -220,7 +220,7 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'youtube', externalKeys: [track.external_id] })
     expect(mount.querySelector('#external-search')?.textContent).not.toContain('Video result')
     unavailable = true
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain('Video result'))
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain('Some sources were unavailable: YouTube Music'))
   })
@@ -238,7 +238,7 @@ describe('catalog and playback', () => {
     })
     await signIn()
     enter('#catalog-query', 'external')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Add External track to catalog"]')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('[aria-label="Add External track to catalog"]')!.click()
     await nextTick()

@@ -13,6 +13,8 @@ pub enum ProviderId {
     Soundcloud,
     HitmosFm,
     VkMusic,
+    Bandcamp,
+    Netease,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -212,6 +214,46 @@ pub static REGISTRY: &[Provider] = &[
         check_host: Some(HITMOS_PAGE_HOST),
     },
     Provider {
+        id: ProviderId::Bandcamp,
+        display_key: "bandcamp",
+        source: Some(MusicProvider::Bandcamp),
+        search_surfaces: &[MusicSearchProvider::Bandcamp],
+        runtime: Runtime::Native,
+        windows: &[Capability::Search, Capability::Stream, Capability::Download],
+        storage: &[Capability::Download],
+        android: &[],
+        declared_domains: &[
+            target("bandcamp.com", DomainRole::Search),
+            target("*.bandcamp.com", DomainRole::Descriptor),
+            target("t4.bcbits.com", DomainRole::Media),
+            target("f4.bcbits.com", DomainRole::Media),
+            target("t5.bcbits.com", DomainRole::Media),
+            target("popplers{1–2 digits}.bandcamp.com", DomainRole::Descriptor),
+            restricted("p{1–2 digits}.bcbits.com"),
+        ],
+        observation_coverage: ObservationCoverage::Partial,
+        default_automatic: true,
+        check_host: Some("bandcamp.com"),
+    },
+    Provider {
+        id: ProviderId::Netease,
+        display_key: "netease",
+        source: Some(MusicProvider::Netease),
+        search_surfaces: &[MusicSearchProvider::Netease],
+        runtime: Runtime::YtDlp,
+        windows: &[Capability::Search, Capability::Stream, Capability::Download],
+        storage: &[Capability::Download],
+        android: &[],
+        declared_domains: &[
+            target("music.163.com", DomainRole::Search),
+            target("music.163.com", DomainRole::Descriptor),
+            restricted("*.music.126.net"),
+        ],
+        observation_coverage: ObservationCoverage::Partial,
+        default_automatic: true,
+        check_host: Some("music.163.com"),
+    },
+    Provider {
         id: ProviderId::VkMusic,
         display_key: "vk_music",
         source: None,
@@ -240,6 +282,8 @@ impl MusicProvider {
             Self::Youtube => 0,
             Self::Soundcloud => 1,
             Self::HitmosFm => 2,
+            Self::Bandcamp => 3,
+            Self::Netease => 4,
         };
         &REGISTRY[index]
     }
@@ -276,9 +320,9 @@ mod tests {
                 assert!(!provider.supports(Platform::Storage, Capability::Search));
             }
         }
-        assert_eq!(surfaces.len(), 5);
+        assert_eq!(surfaces.len(), 7);
         assert!(MusicProvider::HitmosFm.definition().default_automatic);
-        assert!(REGISTRY[3].supports(Platform::Windows, Capability::Manual));
-        assert!(!REGISTRY[3].supports(Platform::Storage, Capability::Manual));
+        assert!(REGISTRY[5].supports(Platform::Windows, Capability::Manual));
+        assert!(!REGISTRY[5].supports(Platform::Storage, Capability::Manual));
     }
 }

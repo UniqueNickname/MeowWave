@@ -282,7 +282,7 @@ pub(crate) async fn check_music_source(
     let trace = search_trace::for_request(&auth, trace_track.as_ref()).await;
     // Direct HTTP probes have a bounded lane of their own; the adapter still
     // enforces its request interval. Keep yt-dlp single-flight.
-    let direct = provider == MusicProvider::HitmosFm;
+    let direct = matches!(provider, MusicProvider::HitmosFm | MusicProvider::Bandcamp);
     let _direct = if direct {
         let permit = if background.unwrap_or(false) {
             discovery
@@ -323,11 +323,14 @@ pub(crate) async fn check_music_source(
         operation
     };
     check_admission(&auth, &scope, provider, operation, trace.as_ref()).await?;
-    if discovery
-        .cache
-        .lock()
-        .await
-        .available(&scope, provider, &external_id)
+    let check_download = matches!(provider, MusicProvider::Bandcamp | MusicProvider::Netease)
+        && operation == Some(SourceOperation::Download);
+    if !check_download
+        && discovery
+            .cache
+            .lock()
+            .await
+            .available(&scope, provider, &external_id)
     {
         if let Some(trace) = &trace {
             trace.record(
@@ -339,7 +342,13 @@ pub(crate) async fn check_music_source(
     }
     let worker_id = external_id.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        meowwave_native_music::search_trace::scoped(trace.as_ref(), || provider.probe(&worker_id))
+        meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
+            if check_download {
+                provider.probe_download(&worker_id)
+            } else {
+                provider.probe(&worker_id)
+            }
+        })
     })
     .await
     .map_err(|_| MusicError::ProviderFailed)?;
@@ -361,7 +370,7 @@ pub(crate) async fn check_music_source(
     {
         return Err(MusicError::AuthRequired);
     }
-    if available {
+    if available && !check_download {
         discovery
             .cache
             .lock()

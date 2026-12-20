@@ -2,16 +2,16 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { MusicProvider, SourceAction, SourcePolicies, SourceSettingsRow, SourceSettingsSnapshot } from '../../../shared/platform'
 import { Download, HardDrive, Headphones, SlidersHorizontal } from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { probeMusicProvider, readMusicSources, saveMusicSources } from '../../../shared/platform'
+import { nativePlaybackSources, probeMusicProvider, readMusicSources, saveMusicSources } from '../../../shared/platform'
 import { UiButton, UiPanel, UiSkeleton } from '../../../shared/ui'
 import { actions, choice, moveSource, orderedProviders } from '../model/musicSourceOrder'
 import SourcePriorityList from './SourcePriorityList.vue'
 import SourceProviderCard from './SourceProviderCard.vue'
 import SourceStatisticsPanel from './SourceStatisticsPanel.vue'
 
-defineProps<{ canStorage?: boolean }>()
+const props = defineProps<{ canStorage?: boolean; active?: boolean }>()
 defineEmits<{ openStorage: [] }>()
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -38,12 +38,29 @@ const orders = computed(() => ({
   download: orderedProviders(rows.value, draft.value, 'download'),
 }))
 
+// Refresh effective restrictions when returning from the global tab, without
+// blocking local editing or replacing unsaved device choices.
+const blocked = ref<Record<SourceAction, MusicProvider[]>>({ playback: [], download: [] })
+watch([() => props.active, snapshot], ([active, value], _, onCleanup) => {
+  blocked.value = { playback: [], download: [] }
+  if (!active || !value || value.invalid_policy) return
+  let canceled = false
+  onCleanup(() => { canceled = true })
+  for (const action of actions) {
+    void nativePlaybackSources.readMusicSources(action).then((result) => {
+      if (canceled) return
+      blocked.value[action] = orders.value[action].filter(source => result.skipped?.[source] === 'central_disabled')
+    }).catch(() => {})
+  }
+})
+
 function priorityRows(action: SourceAction) {
   return orders.value[action].map(source => ({
     source,
     name: t(`sources.names.${source}`),
     enabled: choice(draft.value, source, action).enabled,
-    note: limited.value.includes(source) ? t('sources.limitedLabel') : undefined,
+    note: blocked.value[action].includes(source) ? t('sources.blockedByServer')
+      : limited.value.includes(source) ? t('sources.limitedLabel') : undefined,
   }))
 }
 

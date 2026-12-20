@@ -139,7 +139,10 @@ pub(super) async fn known_cover(
     url: &str,
     account: &str,
 ) -> Result<Response, AuthFailure> {
-    let Some(url) = trusted_cover_url(url) else {
+    let Some(url) = trusted_cover_url(url)
+        .or_else(|| meowwave_native_music::netease_artwork::cover_url(url))
+        .or_else(|| meowwave_native_music::bandcamp_artwork::cover_url(url))
+    else {
         return Ok(response(None, headers));
     };
     Ok(response(
@@ -153,10 +156,7 @@ pub(super) async fn fetch_bound_cover(
     url: reqwest::Url,
     account: &str,
 ) -> Result<Option<Image>, AuthFailure> {
-    if !crate::metadata::source::DEEZER_ARTWORK
-        .permitted(&catalog.database)
-        .await
-    {
+    if !source_for_url(&url).permitted(&catalog.database).await {
         return Ok(None);
     }
     catalog
@@ -192,13 +192,26 @@ fn trusted_dzcdn(value: &str, path: &str) -> Option<reqwest::Url> {
     .then_some(url)
 }
 
+fn source_for_url(url: &reqwest::Url) -> crate::metadata::source::NetworkSource {
+    use crate::metadata::source::{BANDCAMP_ARTWORK, DEEZER_ARTWORK, NETEASE_ARTWORK};
+    if meowwave_native_music::netease_artwork::cover_url(url.as_str()).is_some() {
+        NETEASE_ARTWORK
+    } else if meowwave_native_music::bandcamp_artwork::cover_url(url.as_str()).is_some() {
+        BANDCAMP_ARTWORK
+    } else {
+        DEEZER_ARTWORK
+    }
+}
+
 async fn download_url(catalog: &Catalog, url: reqwest::Url) -> Result<Option<Image>, AuthFailure> {
-    if !crate::metadata::source::DEEZER_ARTWORK
-        .permitted(&catalog.database)
-        .await
-    {
+    if !source_for_url(&url).permitted(&catalog.database).await {
         return Ok(None);
     }
+    let url = if meowwave_native_music::netease_artwork::cover_url(url.as_str()).is_some() {
+        meowwave_native_music::netease_artwork::thumbnail_url(url)
+    } else {
+        url
+    };
     let mut upstream = Client::builder()
         .https_only(true)
         .redirect(Policy::none())

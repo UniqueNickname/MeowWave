@@ -59,6 +59,8 @@ pub(crate) fn display_title(mut title: &str) -> &str {
         let Some((prefix, suffix)) = title.rsplit_once(open) else {
             return title;
         };
+        // A copyright notice in a catalog title is not an edition marker.
+        // Keep it in displayed metadata and strip only these exact bracketed labels.
         let label = normalize(suffix, true);
         if !matches!(
             label.as_str(),
@@ -78,6 +80,8 @@ pub(crate) fn display_title(mut title: &str) -> &str {
                 | "official visualizer"
                 | "visualizer"
                 | "mv"
+                | "cc by"
+                | "cc by 40"
         ) {
             return title;
         }

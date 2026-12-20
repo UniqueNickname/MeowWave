@@ -2,6 +2,7 @@
 use meowwave_native_music::provider_registry::central::{
     SourceId, SourceOperation, SourceSnapshot,
 };
+use meowwave_native_music::{discovery_id::Entity as DiscoveryEntity, netease_artwork::cover_url};
 use reqwest::Url;
 use uuid::Uuid;
 
@@ -23,6 +24,8 @@ pub(in crate::catalog) struct ReleaseEvidence {
 pub(in crate::catalog) enum Candidate {
     CaaEdition(Uuid),
     DeezerEdition { album: ExternalKey, url: Url },
+    NeteaseEdition { album: u64, url: Option<Url> },
+    BandcampEdition { album: String, url: Option<Url> },
     CaaGroup(Uuid),
 }
 
@@ -31,6 +34,8 @@ impl Candidate {
         match self {
             Self::CaaEdition(_) | Self::CaaGroup(_) => SourceId::CoverArtArchive,
             Self::DeezerEdition { .. } => SourceId::Deezer,
+            Self::NeteaseEdition { .. } => SourceId::Netease,
+            Self::BandcampEdition { .. } => SourceId::Bandcamp,
         }
     }
 
@@ -63,6 +68,20 @@ impl Candidate {
             }
             Self::DeezerEdition { url, .. } => {
                 super::discovery::fetch_bound_cover(catalog, url.clone(), account).await
+            }
+            Self::BandcampEdition { album, url } => {
+                super::bandcamp::fetch(catalog, DiscoveryEntity::Album, album, url.clone(), account)
+                    .await
+            }
+            Self::NeteaseEdition { album, url } => {
+                super::netease::fetch(
+                    catalog,
+                    DiscoveryEntity::Album,
+                    *album,
+                    url.clone(),
+                    account,
+                )
+                .await
             }
         }
     }
@@ -109,9 +128,32 @@ impl ReleaseEvidence {
             )
             .map(|(album, url)| Candidate::DeezerEdition { album, url });
 
+        // Online discovery providers are stored in the existing discovery identity table.
+        // Namespaced IDs are essential; a numeric Deezer ID is never a NetEase ID.
+        let netease = self
+            .deezer_id
+            .as_deref()
+            .and_then(|id| DiscoveryEntity::Album.netease_number(id))
+            .map(|album| Candidate::NeteaseEdition {
+                album,
+                url: self.deezer_url.as_deref().and_then(cover_url),
+            });
+        let bandcamp = self
+            .deezer_id
+            .as_deref()
+            .filter(|id| DiscoveryEntity::Album.bandcamp_number(id).is_some())
+            .map(|album| Candidate::BandcampEdition {
+                album: album.to_owned(),
+                url: self
+                    .deezer_url
+                    .as_deref()
+                    .and_then(meowwave_native_music::bandcamp_artwork::cover_url),
+            });
         let mut candidates: Vec<_> = [
             release.map(Candidate::CaaEdition),
             deezer,
+            netease,
+            bandcamp,
             group.map(Candidate::CaaGroup),
         ]
         .into_iter()

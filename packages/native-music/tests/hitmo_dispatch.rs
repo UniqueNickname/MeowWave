@@ -9,7 +9,7 @@ use meowwave_native_music::{
     source_resolution::{SearchPlan, SearchPolicy},
     MusicProvider, MusicSearchProvider,
 };
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 fn plan(operation: SearchPolicy) -> SearchPlan {
     SearchPlan::new(
@@ -49,6 +49,8 @@ fn automatic_download_dispatches_hitmo_independently_of_youtube() {
             "Kevin MacLeod Sneaky Snitch".into()
         ))
     );
+    assert_eq!(next().unwrap().0, MusicSearchProvider::Bandcamp);
+    assert_eq!(next().unwrap().0, MusicSearchProvider::Netease);
     assert_eq!(next(), None);
     let preferred = device.intersect(&policy(&[SourceRule {
         operation: SourceOperation::Download,
@@ -86,11 +88,20 @@ fn disabled_or_missing_download_rule_never_borrows_playback_permission() {
             .disabled_reason(MusicProvider::Soundcloud),
         Some(SkipReason::LocalDisabled)
     );
-    assert!(plan(SearchPolicy::Download)
+    let allowed = plan(SearchPolicy::Download)
         .with_provider_policy(&effective.download)
         .queries()
         .iter()
-        .all(|(p, _)| p.source() == MusicProvider::Youtube));
+        .map(|(p, _)| p.source())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        allowed,
+        BTreeSet::from([
+            MusicProvider::Youtube,
+            MusicProvider::Bandcamp,
+            MusicProvider::Netease
+        ])
+    );
     for operation in [SearchPolicy::Playback, SearchPolicy::Prefetch] {
         assert!(plan(operation)
             .with_provider_policy(&effective.playback)

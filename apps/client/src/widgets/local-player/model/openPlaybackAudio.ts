@@ -105,5 +105,8 @@ export async function openPlaybackAudio(
   const success = await resolveOrderedDiscoveryTrack(
     order, entry.track, accept, current, generation, () => { if (current()) phase('searching') }, undefined, acceptPreview, transport.sources,
   )
+  if (current() && !order.passes.length && order.candidates.some(provider => order.reason(provider) === 'central_disabled')) {
+    throw new Error('PLAYBACK_SOURCES_BLOCKED')
+  }
   return success ? snapshot : null
 }

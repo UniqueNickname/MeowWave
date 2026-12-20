@@ -110,10 +110,7 @@ pub(crate) async fn discovery_import_recording(
     state: State<'_, AuthClient>,
     provider_id: String,
 ) -> Result<Recording, AuthError> {
-    if !(1..=20).contains(&provider_id.len())
-        || provider_id.starts_with('0')
-        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
-    {
+    if !meowwave_native_music::discovery_id::Entity::Track.valid(&provider_id) {
         return Err(AuthError::ValidationFailed);
     }
     let (origin, account, device, access) = credentials(&state).await?;
@@ -336,9 +333,7 @@ pub(crate) async fn playback_aliases(
 
 #[cfg(windows)]
 fn valid_discovery_id(id: &str) -> bool {
-    (1..=20).contains(&id.len())
-        && !id.starts_with('0')
-        && id.bytes().all(|byte| byte.is_ascii_digit())
+    meowwave_native_music::discovery_id::Entity::Track.valid(id)
 }
 
 #[cfg(windows)]

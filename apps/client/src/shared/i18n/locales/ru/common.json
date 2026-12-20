@@ -520,14 +520,15 @@
   "discoveryPartial": "Часть каталожных результатов недоступна.",
   "discoverySearchFiles": "Найти аудиофайлы",
   "musicPartialSearch": "Некоторые источники недоступны: {providers}. Показаны остальные результаты.",
-  "musicProviderMissing": "yt-dlp не найден. Установите его и перезапустите MeowWave.",
+  "musicProviderUnavailable": "Источник аудио недоступен.",
+  "musicProviderMissing": "yt-dlp не найден. Проверьте, доступен ли установленный файл MeowWave.",
   "musicProviderTimeout": "Источник не ответил вовремя. Повторите поиск.",
   "musicProviderBusy": "Предыдущий запрос ещё выполняется. Повторите поиск.",
   "musicSearchFailed": "Не удалось получить результаты поиска музыки.",
+  "musicPlaybackBlocked": "Сервер отключил выбранные источники. Проверьте «Настройки → Источники → Для всех».",
   "musicPlaybackUnavailable": "Не удалось получить поддерживаемое аудио из источника.",
   "musicPlayExternal": "Воспроизвести «{title}» с {provider}",
   "catalogSnapshotUnavailable": "Локальный каталог недоступен. Показаны результаты медиатеки.",
-  "catalogSearchExternal": "Искать также онлайн",
   "catalogSnapshotArtistRef": "…{id} · Локальный каталог",
   "catalogLinkOfflineArtist": "Связать офлайн",
   "catalogLinkOfflineArtistDetail": "Связать {title} (…{id}) для офлайн",
@@ -1071,6 +1072,7 @@
     "title": "Источники",
     "directoryDescription": "Порядок поиска, доступ и диагностика источников",
     "deviceTab": "На этом устройстве",
+    "blockedByServer": "Отключён для всех",
     "globalTab": "Для всех",
     "description": "Настройки действуют для этого профиля на данном устройстве. Локальные файлы и доступное общее хранилище по-прежнему проверяются в первую очередь.",
     "priorityTitle": "Порядок поиска",
@@ -1170,6 +1172,8 @@
       "youtube": "YouTube",
       "soundcloud": "SoundCloud",
       "hitmos_fm": "Hitmos FM",
+      "bandcamp": "Bandcamp",
+      "netease": "NetEase Cloud Music",
       "vk_music": "VK Music"
     },
     "platforms": {
@@ -1214,6 +1218,7 @@
       "network_error": "Не удалось подключиться"
     },
     "errors": {
+      "YT_DLP_MISSING": "yt-dlp не найден",
       "PROVIDER_UNAVAILABLE": "Источник недоступен",
       "PROVIDER_AUTHENTICATION_REQUIRED": "Источник требует входа",
       "PROVIDER_TIMEOUT": "Истекло время ожидания",

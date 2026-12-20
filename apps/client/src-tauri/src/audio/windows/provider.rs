@@ -138,11 +138,17 @@ pub(super) async fn open_provider_audio(
         eprintln!("meowwave: playback {provider:?}: preparing audio");
         let input = source.clone();
         let prepared = tauri::async_runtime::spawn_blocking(move || {
-            input
-                .provider
-                .prepare_playback(&input.external_key, &title_hint, |_| {
-                    *current.borrow() == generation
-                })
+            let audio =
+                input
+                    .provider
+                    .prepare_playback(&input.external_key, &title_hint, |_| {
+                        *current.borrow() == generation
+                    })?;
+            if let Some(expected) = audio.expected_duration_ms {
+                crate::downloads::inspect(&audio.path, expected)
+                    .map_err(|_| MusicError::ProviderUnavailable)?;
+            }
+            Ok::<_, MusicError>(audio)
         })
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?
@@ -150,6 +156,7 @@ pub(super) async fn open_provider_audio(
             eprintln!("meowwave: playback {provider:?}: {error:?}");
             match error {
                 MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
                 MusicError::ProviderAuthenticationRequired => {
                     AudioError::ExternalProviderAuthenticationRequired
                 }
@@ -307,6 +314,7 @@ pub(super) async fn open_preview(
     .map_err(|_| AudioError::ExternalAudioUnavailable)?
     .map_err(|error| match error {
         crate::music::MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+        crate::music::MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
         crate::music::MusicError::ProviderAuthenticationRequired => {
             AudioError::ExternalProviderAuthenticationRequired
         }

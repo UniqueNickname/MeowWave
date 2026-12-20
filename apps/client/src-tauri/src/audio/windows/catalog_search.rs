@@ -85,9 +85,13 @@ pub(super) async fn open_discovered(
         {
             Ok(results) => results,
             Err(error) => {
-                if error == crate::music::MusicError::ProviderAuthenticationRequired {
-                    last_error = AudioError::ExternalProviderAuthenticationRequired;
-                }
+                last_error = match error {
+                    crate::music::MusicError::ProviderAuthenticationRequired => {
+                        AudioError::ExternalProviderAuthenticationRequired
+                    }
+                    crate::music::MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
+                    _ => last_error,
+                };
                 eprintln!("meowwave: playback: provider {provider:?} search failed: {error:?}");
                 continue;
             }
@@ -169,6 +173,7 @@ pub(super) async fn open_discovered(
                 Err(
                     error @ (AudioError::ExternalAudioUnavailable
                     | AudioError::ExternalProviderUnavailable
+                    | AudioError::ExternalYtDlpMissing
                     | AudioError::ExternalProviderAuthenticationRequired
                     | AudioError::AudioFormatUnsupported
                     | AudioError::AudioPlaybackFailed),
@@ -244,6 +249,7 @@ pub(super) async fn open_discovered(
             Err(
                 error @ (AudioError::ExternalAudioUnavailable
                 | AudioError::ExternalProviderUnavailable
+                | AudioError::ExternalYtDlpMissing
                 | AudioError::ExternalProviderAuthenticationRequired
                 | AudioError::AudioFormatUnsupported
                 | AudioError::AudioPlaybackFailed),
