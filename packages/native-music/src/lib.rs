@@ -12,6 +12,7 @@ pub mod lyrics;
 pub mod matching;
 pub mod media_layout;
 mod netease;
+pub mod netease_artwork;
 pub mod provider_registry;
 pub mod search_trace;
 pub mod source_assessment;

@@ -101,3 +101,87 @@ fn album_payload_with_short_fields_preserves_metadata_and_never_projects_media()
     assert!(!json.contains("example.invalid"));
     assert_eq!(track.album.unwrap().artist.unwrap().id, "ne-b-17");
 }
+
+#[tokio::test]
+async fn netease_covers_enrich_search_and_exact_lookup_respects_independent_policy() {
+    const COVER: &str = "https://p2.music.126.net/abc-X==/123456.jpg";
+    let temp = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&temp.path().join("net-art.sqlite"))
+        .await
+        .unwrap();
+    let fixture = Router::new()
+        .route("/api/search/get", get(|| async {
+            Json(json!({"code":200,"result":{"songs":[
+                {"id":42,"name":"Song","duration":180_000,"artists":[{"id":12,"name":"Artist"}],
+                 "album":{"id":73,"name":"Edition"}},
+                {"id":43,"name":"Wrong edition","duration":180_000,"artists":[{"id":12,"name":"Artist"}],
+                 "album":{"id":74,"name":"Another edition"}}
+            ]}}))
+        }))
+        .route("/api/song/detail/", get(move || async move {
+            Json(json!({"code":200,"songs":[
+                {"id":42,"name":"Song","duration":180_000,"album":{"id":73,"name":"Edition","picUrl":COVER}},
+                {"id":43,"name":"Wrong edition","duration":180_000,"album":{"id":73,"name":"Edition","picUrl":COVER}}
+            ]}))
+        }))
+        .route("/api/v1/album/73", get(move || async move {
+            Json(json!({"code":200,"album":{"id":73,"name":"Edition","picUrl":COVER}}))
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let provider = Netease::for_local_test(db.clone(), listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, fixture).await.unwrap() });
+    let query = DiscoveryQuery {
+        q: Some("Artist Song".into()),
+        scope: Scope::Recording,
+        id: None,
+        offset: 0,
+    };
+    let first = provider.discover(&query).await.unwrap();
+    assert_eq!(
+        first.tracks[0].album.as_ref().unwrap().artwork.as_deref(),
+        Some(COVER)
+    );
+    assert!(first.tracks[1].album.as_ref().unwrap().artwork.is_none());
+    assert_eq!(
+        provider
+            .exact_cover(Entity::Album, 73)
+            .await
+            .unwrap()
+            .as_str(),
+        COVER
+    );
+    assert_eq!(
+        provider
+            .exact_cover(Entity::Track, 42)
+            .await
+            .unwrap()
+            .as_str(),
+        COVER
+    );
+    assert!(provider.exact_cover(Entity::Track, 44).await.is_none());
+
+    sqlx::query("UPDATE central_source_policy SET overrides=? WHERE id=1")
+        .bind(r#"[{"operation":"artwork","source":"netease","enabled":false,"priority":0}]"#)
+        .execute(&db)
+        .await
+        .unwrap();
+    let disabled = provider.discover(&query).await.unwrap();
+    assert_eq!(disabled.tracks.len(), 2);
+    assert!(disabled.tracks[0].album.as_ref().unwrap().artwork.is_none());
+    assert!(provider.exact_cover(Entity::Album, 73).await.is_none());
+
+    sqlx::query("UPDATE central_source_policy SET overrides=? WHERE id=1")
+        .bind(r#"[{"operation":"metadata","source":"netease","enabled":false,"priority":0}]"#)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        provider
+            .exact_cover(Entity::Album, 73)
+            .await
+            .unwrap()
+            .as_str(),
+        COVER
+    );
+    server.abort();
+}

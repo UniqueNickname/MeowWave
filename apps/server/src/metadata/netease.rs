@@ -14,10 +14,11 @@ use super::{
     backoff::RequestGate,
     deezer::{DiscoveryQuery, DiscoveryResult, Scope},
     single_flight::SingleFlight,
-    source::NETEASE,
+    source::{NetworkSource, NETEASE, NETEASE_ARTWORK},
     MetadataError,
 };
 
+mod artwork;
 mod mapping;
 #[cfg(test)]
 mod tests;
@@ -90,6 +91,15 @@ impl Netease {
         path: &str,
         parameters: &[(&str, &str)],
     ) -> Result<Value, MetadataError> {
+        self.request_as(path, parameters, NETEASE).await
+    }
+
+    async fn request_as(
+        &self,
+        path: &str,
+        parameters: &[(&str, &str)],
+        source: NetworkSource,
+    ) -> Result<Value, MetadataError> {
         let _permit = self.slots.try_acquire().map_err(|_| MetadataError::Busy)?;
         {
             let mut gate = self.gate.lock().await;
@@ -99,7 +109,7 @@ impl Netease {
             sleep_until(gate.next).await;
             gate.next = Instant::now() + Duration::from_millis(250);
         }
-        if !NETEASE.permitted(&self.db).await {
+        if !source.permitted(&self.db).await {
             return Err(MetadataError::Unavailable);
         }
         let url = self.base.join(path).map_err(|_| MetadataError::Invalid)?;
@@ -166,7 +176,9 @@ impl Netease {
         &self,
         query: &DiscoveryQuery,
     ) -> Result<DiscoveryResult, MetadataError> {
-        let key = serde_json::to_string(query).map_err(|_| MetadataError::Invalid)?;
+        let include_artwork = NETEASE_ARTWORK.permitted(&self.db).await;
+        let key =
+            serde_json::to_string(&(query, include_artwork)).map_err(|_| MetadataError::Invalid)?;
         if let Some(data) = self.cached(&key).await {
             return Ok(data);
         }
@@ -174,7 +186,7 @@ impl Netease {
         if let Some(data) = self.cached(&key).await {
             return Ok(data);
         }
-        let data = if let Some(id) = query.id.as_deref() {
+        let mut data = if let Some(id) = query.id.as_deref() {
             if query.q.is_some() || query.offset != 0 {
                 return Err(MetadataError::Invalid);
             }
@@ -185,6 +197,13 @@ impl Netease {
             query.validate()?;
             self.search(query).await?
         };
+        if !include_artwork {
+            artwork::strip(&mut data);
+        } else if query.id.is_none() {
+            let _ =
+                tokio::time::timeout(Duration::from_millis(2500), self.enrich_covers(&mut data))
+                    .await;
+        }
         if !data.partial {
             let mut cache = self.cache.lock().await;
             if cache.len() >= MAX_CACHE {
@@ -341,6 +360,11 @@ impl Netease {
                 result.partial = data["album"]["size"]
                     .as_u64()
                     .is_some_and(|count| count > result.tracks.len() as u64);
+                for track in &mut result.tracks {
+                    if let Some(edition) = &mut track.album {
+                        edition.artwork.clone_from(&album.artwork);
+                    }
+                }
                 result.albums.push(album);
             }
             Entity::Artist => {

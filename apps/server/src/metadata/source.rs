@@ -18,6 +18,8 @@ pub(crate) const YANDEX: NetworkSource =
     NetworkSource(SourceOperation::Metadata, SourceId::YandexMusic);
 pub(crate) const CAA: NetworkSource =
     NetworkSource(SourceOperation::Artwork, SourceId::CoverArtArchive);
+pub(crate) const NETEASE_ARTWORK: NetworkSource =
+    NetworkSource(SourceOperation::Artwork, SourceId::Netease);
 pub(crate) const DEEZER_ARTWORK: NetworkSource =
     NetworkSource(SourceOperation::Artwork, SourceId::Deezer);
 

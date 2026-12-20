@@ -1,7 +1,7 @@
-//! Only descriptive fields enter the catalog; upstream audio and image URLs are discarded.
+//! Only catalog fields and validated covers enter the catalog. Upstream audio is discarded.
 use std::collections::HashSet;
 
-use meowwave_native_music::discovery_id::Entity;
+use meowwave_native_music::{discovery_id::Entity, netease_artwork::cover_url};
 use serde_json::Value;
 
 use crate::metadata::deezer::{DiscoveryAlbum, DiscoveryArtist, DiscoveryTrack};
@@ -29,11 +29,17 @@ fn id(value: &Value, kind: Entity) -> Option<String> {
     (id > 0).then(|| kind.netease(id))
 }
 
+fn artwork(value: &Value, fields: &[&str]) -> Option<String> {
+    fields
+        .iter()
+        .find_map(|field| cover_url(value[*field].as_str()?).map(|url| url.to_string()))
+}
+
 pub(super) fn artist(value: &Value) -> Option<DiscoveryArtist> {
     Some(DiscoveryArtist {
         id: id(value, Entity::Artist)?,
         name: text(&value["name"], 128)?,
-        artwork: None,
+        artwork: artwork(value, &["picUrl", "img1v1Url"]),
         release_count: value["albumSize"].as_u64().filter(|n| *n > 0),
     })
 }
@@ -56,7 +62,7 @@ pub(super) fn album(value: &Value) -> Option<DiscoveryAlbum> {
         id: id(value, Entity::Album)?,
         title: text(&value["name"], 300)?,
         artist: artist(&value["artist"]).or_else(|| rows(value, "artists").find_map(artist)),
-        artwork: None,
+        artwork: artwork(value, &["picUrl", "blurPicUrl"]),
         release_date,
         release_type,
     })

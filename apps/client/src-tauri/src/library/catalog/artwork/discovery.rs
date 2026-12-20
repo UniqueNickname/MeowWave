@@ -2,6 +2,10 @@ use crate::library::local_profile::{hold_profile_scope, profile_scope, ProfileSc
 use std::{collections::VecDeque, time::Duration};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
+use meowwave_native_music::{
+    netease_artwork,
+    provider_registry::central::{SourceId, SourceOperation},
+};
 use reqwest::{redirect::Policy, Url};
 use tauri::State;
 use tokio::{
@@ -64,7 +68,12 @@ impl DiscoveryArtwork {
         if let Some(image) = self.cached(&key).await {
             return Some(image);
         }
-        let mut response = self.http.get(url).send().await.ok()?;
+        let request = if netease_artwork::cover_url(url.as_str()).is_some() {
+            netease_artwork::thumbnail_url(url)
+        } else {
+            url
+        };
+        let mut response = self.http.get(request).send().await.ok()?;
         if !response.status().is_success()
             || response
                 .content_length()
@@ -98,6 +107,9 @@ impl DiscoveryArtwork {
 pub(crate) fn trusted(raw: &str) -> Option<Url> {
     if raw.len() > 1024 {
         return None;
+    }
+    if let Some(url) = netease_artwork::cover_url(raw) {
+        return Some(url);
     }
     let url = Url::parse(raw).ok()?;
     (url.scheme() == "https"
@@ -166,15 +178,13 @@ impl DiscoveryArtwork {
         let bytes = match legacy {
             Some(bytes) => Some(bytes),
             None => {
-                use meowwave_native_music::provider_registry::central::{
-                    SourceId, SourceOperation,
+                let source = if netease_artwork::cover_url(url.as_str()).is_some() {
+                    SourceId::Netease
+                } else {
+                    SourceId::Deezer
                 };
-                if crate::music::central_policy::allows(
-                    state,
-                    SourceOperation::Artwork,
-                    SourceId::Deezer,
-                )
-                .await
+                if crate::music::central_policy::allows(state, SourceOperation::Artwork, source)
+                    .await
                 {
                     hold_profile_scope(state, scope).await?;
                     self.get(url).await.and_then(|image| files::decode(&image))

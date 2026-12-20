@@ -141,6 +141,18 @@ pub fn definitions() -> Vec<SourceDefinition> {
                 surface: Server,
             });
         }
+        if id == SourceId::Netease {
+            admissions.extend([
+                Admission {
+                    operation: Artwork,
+                    surface: Server,
+                },
+                Admission {
+                    operation: Artwork,
+                    surface: Windows,
+                },
+            ]);
+        }
         result.push(SourceDefinition {
             id,
             admissions,
@@ -342,6 +354,7 @@ mod tests {
         let registry = definitions();
         let default = resolve(1, &[], &registry, |_, _| true);
         assert!(default.allows(Metadata, SourceId::Netease));
+        assert!(default.allows(Artwork, SourceId::Netease));
         assert!(default.allows(Playback, SourceId::Netease));
         assert!(default.allows(Download, SourceId::Netease));
         let changed = resolve(
