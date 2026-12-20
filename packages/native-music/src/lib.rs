@@ -12,6 +12,7 @@ pub mod discovery_id;
 pub mod download_artwork;
 mod hitmos;
 pub mod khinsider;
+pub mod local_audio_scan;
 pub mod lyrics;
 pub mod matching;
 pub mod media_layout;

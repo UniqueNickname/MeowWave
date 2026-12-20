@@ -77,6 +77,40 @@ pub(crate) async fn metadata_search(
     Ok(result)
 }
 
+#[tauri::command]
+pub(crate) async fn import_metadata_lookup(
+    state: State<'_, AuthClient>,
+    provider: Option<String>,
+    title: Option<String>,
+    artist: Option<String>,
+) -> Result<Value, AuthError> {
+    let (origin, account, device, access) = credentials(&state).await?;
+    let mut url = match (provider.as_deref(), title.as_deref(), artist.as_deref()) {
+        (None, None, None) => endpoint(&origin, "v1/catalog/import-metadata")?,
+        (
+            Some(
+                source @ ("musicbrainz" | "deezer" | "bandcamp" | "netease" | "monochrome"
+                | "khinsider"),
+            ),
+            Some(_),
+            Some(_),
+        ) => endpoint(&origin, &format!("v1/catalog/import-metadata/{source}"))?,
+        _ => return Err(AuthError::ValidationFailed),
+    };
+    if let (Some(title), Some(artist)) = (title, artist) {
+        url.query_pairs_mut()
+            .append_pair("title", &title)
+            .append_pair("artist", &artist);
+    }
+    let result = crate::auth::api::send_json_with_retry_after(
+        state.http.get(url).bearer_auth(access.as_str()),
+        2 * 1024 * 1024,
+    )
+    .await;
+    verify_profile(&state, &origin, account, device).await?;
+    result
+}
+
 #[derive(Deserialize)]
 struct Imported {
     release_id: Uuid,
@@ -86,12 +120,17 @@ struct Imported {
 pub(crate) async fn metadata_import_release(
     state: State<'_, AuthClient>,
     mbid: Uuid,
+    collection_import: Option<bool>,
 ) -> Result<Release, AuthError> {
     let (origin, account, device, access) = credentials(&state).await?;
-    let url = endpoint(
+    let mut url = endpoint(
         &origin,
         &format!("v1/catalog/metadata/releases/{mbid}/import"),
     )?;
+    if collection_import == Some(true) {
+        url.query_pairs_mut()
+            .append_pair("collection_import", "true");
+    }
     let imported: Imported =
         send_json_bounded(state.http.post(url).bearer_auth(access.as_str()), 64 * 1024).await?;
     verify_profile(&state, &origin, account, device).await?;
@@ -114,12 +153,17 @@ pub(super) fn provider_recording_path(id: &str) -> String {
 pub(crate) async fn discovery_import_recording(
     state: State<'_, AuthClient>,
     provider_id: String,
+    collection_import: Option<bool>,
 ) -> Result<Recording, AuthError> {
     if !meowwave_native_music::discovery_id::Entity::Track.valid(&provider_id) {
         return Err(AuthError::ValidationFailed);
     }
     let (origin, account, device, access) = credentials(&state).await?;
-    let url = endpoint(&origin, &provider_recording_path(&provider_id))?;
+    let mut url = endpoint(&origin, &provider_recording_path(&provider_id))?;
+    if collection_import == Some(true) {
+        url.query_pairs_mut()
+            .append_pair("collection_import", "true");
+    }
     let recording =
         send_json_bounded(state.http.post(url).bearer_auth(access.as_str()), 64 * 1024).await?;
     verify_profile(&state, &origin, account, device).await?;
@@ -217,11 +261,14 @@ async fn discover(
             .ok_or(AuthError::ServerUnreachable)?;
         return serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable);
     }
+    let mut call = state.http.get(url.clone()).bearer_auth(access.as_str());
+    if matches!(kind, "all" | "artist") {
+        // Provider search and bounded artist-identity verification can run
+        // in sequence. Keep the transport cancelable by the collection ticket.
+        call = call.timeout(std::time::Duration::from_secs(40));
+    }
     let result: Value = ticket
-        .http(send_json_bounded(
-            state.http.get(url.clone()).bearer_auth(access.as_str()),
-            2 * 1024 * 1024,
-        ))
+        .http(send_json_bounded(call, 2 * 1024 * 1024))
         .await?;
     if debug {
         eprintln!("meowwave: metadata scope={kind} stage=http_response");

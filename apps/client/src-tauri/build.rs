@@ -3,6 +3,7 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "native_runtime",
+            "local_audio_scan",
             "auth_connect",
             "auth_profile",
             "auth_logout",
@@ -35,6 +36,7 @@ fn main() {
             "collection_cancel_read",
             "discovery_import_recording",
             "metadata_search",
+            "import_metadata_lookup",
             "metadata_import_release",
             "followed_artists",
             "followed_artist_state",

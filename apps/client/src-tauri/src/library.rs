@@ -15,6 +15,7 @@ pub(crate) mod import_collections;
 pub(crate) mod likes;
 #[cfg(windows)]
 pub(crate) mod local_audio;
+pub(crate) mod local_audio_scan;
 pub(crate) mod local_profile;
 pub(crate) mod lyrics_profile;
 pub(crate) mod lyrics_storage;

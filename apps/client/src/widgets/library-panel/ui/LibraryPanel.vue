@@ -197,7 +197,8 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 
 .rail {
   display: grid;
-  justify-items: center;
+  align-content: start;
+  place-items: start center;
   gap: var(--space-xs);
   margin-block-start: var(--space-sm);
 }

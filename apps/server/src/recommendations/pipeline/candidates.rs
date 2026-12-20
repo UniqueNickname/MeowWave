@@ -175,7 +175,7 @@ async fn build(
         None => (ProfileJson::default(), None),
     };
     let mut followed: HashSet<String> = sqlx::query_scalar(
-        "SELECT entity_id FROM followed_artists WHERE user_id = ? AND active = 1",
+        "SELECT entity_id FROM canonical_followed_artists WHERE user_id = ? AND active = 1",
     )
     .bind(user)
     .fetch_all(&mut *database)

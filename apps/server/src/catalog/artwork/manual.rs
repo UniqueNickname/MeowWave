@@ -35,14 +35,18 @@ pub(super) async fn fetch(
             };
             candidate.fetch(catalog, account).await
         }
-        Choice::DeezerEdition | Choice::DeezerArtist => {
+        Choice::DeezerEdition
+        | Choice::DeezerArtist
+        | Choice::BandcampArtist
+        | Choice::MonochromeArtist
+        | Choice::NeteaseArtist => {
             let Some(url) = selection.remote_url.as_deref() else {
                 return Ok(None);
             };
-            let allowed = if selection.choice == Choice::DeezerArtist {
-                discovery::trusted_artist_url(url)
-            } else {
+            let allowed = if selection.choice == Choice::DeezerEdition {
                 discovery::trusted_cover_url(url)
+            } else {
+                artwork_override::artist_url(selection.choice, url)
             };
             let Some(url) = allowed else {
                 return Ok(None);

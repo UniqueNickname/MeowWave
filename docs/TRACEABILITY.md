@@ -121,7 +121,7 @@ TEST-LYRICS-MANUAL-MISSING-001: [SQLite](../apps/client/src-tauri/src/lyrics/loo
 
 - Локальный импорт Spotify JSON: [регрессии парсера](../apps/client/tests/import-collection.test.ts) проверяют объект tracks, японские названия, альбом, сохранение URI в нормализованной команде и отказ от произвольного URL в качестве provider_ref. Приёмка на пользовательском JSON и реальном каталоге требуется отдельно.
 
-- File Upload: [тест выбора и drop](../apps/client/tests/file-upload.test.ts), [регрессии парсера и лимита](../apps/client/tests/import-collection.test.ts). Ручная приёмка WebView2 drag-and-drop, тем и клавиатуры не выполнена.
+- File Upload: [тест выбора и drop](../apps/client/tests/file-upload.test.ts), [регрессии парсера и лимита](../apps/client/tests/import-collection.test.ts). Локальное аудио: [проверки нативного сканера](../packages/native-music/src/local_audio_scan/tests.rs), [постраничная выдача](../apps/client/src-tauri/src/library/local_audio_scan/inventory.rs) и [браузерные сценарии](../apps/client/e2e/local-audio-scan.spec.ts). Ручная приёмка WebView2 drag-and-drop, тем и клавиатуры не выполнена.
 
 - Проверка совпадений: [карточки и запрет создания](../apps/client/tests/import-match-review.test.ts), [контракт IPC](../apps/client/tests/import-remote.test.ts), [нативное подтверждение](../apps/client/src-tauri/src/library/import_collections.rs). Реальная проверка обложек и метаданных в пользовательском каталоге требуется отдельно.
 
@@ -140,3 +140,7 @@ TEST-PLAYER-FULLSCREEN-001: [тест интерфейса](../apps/client/tests
 TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) проверяет оба направления пользовательского смещения, LRC offset, обратный seek, сброс при смене трека и отсутствие регулировки plain; [интерфейс](../apps/client/tests/fullscreen-player.test.ts) проверяет кнопки, сохранение при переключении режима и отсутствие seek при регулировке.
 
 Администрирование рекомендаций: [ADMIN](ADMIN.md#настройки-рекомендаций), [SCHEDULER](SCHEDULER.md), [OpenAPI](openapi.yaml), [RBAC/сходимость/аудит](../apps/server/tests/admin_jobs.rs), [доступность и форма](../apps/client/e2e/recommendation-settings.spec.ts).
+
+### Межпровайдерная идентичность исполнителя
+
+- [Серверные фикстуры](../apps/server/src/catalog/metadata_api/discovery/artist_groups/tests.rs): доказательства, единый UUID, дискография после перезапуска и смены доступных источников. [Миграции и восстановление](../apps/server/src/catalog/artist_identity_groups/tests.rs): старые UUID, изоляция подписок, третий источник и отзыв связи. [Chromium](../apps/client/e2e/cross-source-artist.spec.ts): единая карточка, переход со старой ссылки и объединённые релизы.

@@ -145,12 +145,13 @@ pub(super) async fn search_catalog(
              UNION ALL
              SELECT rowid, 0 FROM catalog_search_index WHERE catalog_search_index MATCH ?2
          ), ranked AS (
-             SELECT d.kind, d.entity_id, min(m.priority) AS priority
+             SELECT d.kind, coalesce(i.canonical_id,d.entity_id) AS entity_id, min(m.priority) AS priority
              FROM matches m JOIN catalog_search_documents d ON d.row_id = m.rowid
+             LEFT JOIN artist_identity_members i ON d.kind='artist' AND i.member_id=d.entity_id
              WHERE (?3 IS NULL OR d.kind = ?3)
                AND NOT EXISTS (SELECT 1 FROM admin_catalog_entities e
-                    WHERE e.kind=d.kind AND e.entity_id=d.entity_id AND e.archived_at IS NOT NULL)
-             GROUP BY d.row_id
+                    WHERE e.kind=d.kind AND e.entity_id IN (d.entity_id, i.canonical_id) AND e.archived_at IS NOT NULL)
+             GROUP BY d.kind, coalesce(i.canonical_id,d.entity_id)
          )
          SELECT priority, kind, entity_id FROM ranked
          WHERE (?4 IS NULL OR (priority, kind, entity_id) > (?4, ?5, ?6))

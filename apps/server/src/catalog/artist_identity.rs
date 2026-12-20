@@ -21,11 +21,12 @@ pub(crate) async fn get(
     database: &mut SqliteConnection,
     id: &str,
 ) -> Result<ArtistIdentity, AuthFailure> {
+    let root = super::artist_identity_groups::canonical(database, id).await?;
     sqlx::query_as(
         "SELECT a.id,a.name,d.discovery_id,d.artwork FROM artists a
          LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id WHERE a.id=?",
     )
-    .bind(id)
+    .bind(root.as_deref().unwrap_or(id))
     .fetch_optional(database)
     .await?
     .ok_or(AuthFailure::ArtistNotFound)
@@ -36,7 +37,7 @@ pub(super) async fn by_discovery(
     id: &str,
 ) -> Result<Option<ArtistIdentity>, AuthFailure> {
     Ok(sqlx::query_as(
-        "SELECT a.id,a.name,d.discovery_id,d.artwork FROM discovery_artist_identities d
+        "SELECT a.id,a.name,d.discovery_id,d.artwork FROM canonical_discovery_artist_identities d
          JOIN artists a ON a.id=d.artist_id WHERE d.discovery_id=?",
     )
     .bind(id)

@@ -35,6 +35,16 @@ pub(super) async fn read(
     let mut result = mutations::read(&mut tx, kind, id).await?;
     if kind == Kind::Recording {
         result = mutations::augment_recording_view(&mut tx, id, result).await?;
+    } else if kind == Kind::Artist {
+        let members: Vec<String> = sqlx::query_scalar(
+            "SELECT member_id FROM artist_identity_members WHERE canonical_id=? ORDER BY member_id",
+        )
+        .bind(id.to_string())
+        .fetch_all(&mut *tx)
+        .await?;
+        if !members.is_empty() {
+            result["identity_members"] = serde_json::json!(members);
+        }
     }
     tx.commit().await?;
     Ok(respond(StatusCode::OK, Some(result)))
