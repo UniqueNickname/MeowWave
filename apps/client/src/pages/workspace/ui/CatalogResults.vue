@@ -101,10 +101,25 @@ const discoveryAlbum = computed(() => {
 const emptyDiscovery: DiscoveryResult = { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
 const unifiedQuery = computed(() => networkPermitted.value ? searchTerm.value : undefined)
 const { items: metadataItems, loading: metadataLoading, failed: metadataFailed, more: metadataMore, load: loadMetadata } = useUnifiedMetadata(() => unifiedQuery.value, () => props.searchRevision)
+const discoverySearchFailed = computed(() => discoveryFailed.value || (!discoveryLoading.value && discovery.value?.partial === true))
+const providerSearchFailed = computed(() => discoverySearchFailed.value || metadataFailed.value)
+function retrySearchSources() {
+  if (discoverySearchFailed.value) void loadDiscovery()
+  if (metadataFailed.value) void loadMetadata()
+}
 const externalQuery = computed(() => props.sourcePlayback && networkPermitted.value ? searchTerm.value : undefined)
 const showExternal = computed(() => Boolean(rawSearch.value && externalQuery.value && props.view.kind === 'search'
   && (!props.view.filter || props.view.filter === 'recording')))
 const onlineSearchPending = computed(() => Boolean(searchTerm.value && online.value && !networkPermitted.value))
+// Publish the first page only when all catalog searches settle, including
+// the debounce. Subsequent pagination keeps the already published results.
+const searchPublished = ref(false)
+const initialSearchPending = computed(() => Boolean(searchTerm.value && !searchPublished.value))
+watch([searchTerm, online, () => props.searchRevision], () => { searchPublished.value = false }, { flush: 'sync' })
+watch([searchTerm, onlineSearchPending, discoveryLoading, metadataLoading, () => props.loading, () => props.refreshing, searchPublished], () => {
+  if (searchTerm.value && !searchPublished.value && !onlineSearchPending.value && !discoveryLoading.value
+    && !metadataLoading.value && !props.loading && !props.refreshing) searchPublished.value = true
+}, { immediate: true, flush: 'post' })
 watch([searchTerm, () => props.view.kind === 'local_entity' ? [props.view.id, props.view.scope].join(':') : undefined, () => props.searchRevision], () => { rawSearch.value = false; resolvedSeed.value.clear() }, { flush: 'sync' })
 watch([externalQuery, () => props.searchRevision], () => { matched.value = [] }, { flush: 'sync' })
 
@@ -239,11 +254,11 @@ const filters = [
 </script>
 
 <template>
-  <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending">
+  <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
     <DeviceCatalogNotice
-      v-if="deviceSnapshot && view.kind !== 'local_entity' && seedTracks.length && online && !onlineActions" @enable="onlineActions = true"
+      v-if="!initialSearchPending && deviceSnapshot && view.kind !== 'local_entity' && seedTracks.length && online && !onlineActions" @enable="onlineActions = true"
     />
-    <p v-if="discoveryLimited" role="status">
+    <p v-if="!initialSearchPending && discoveryLimited" role="status">
       {{ t('collectionLimitReached') }}
     </p>
     <div v-if="view.kind === 'search'" :class="$style.filters" role="group" :aria-label="t('catalogFilter')">
@@ -339,13 +354,13 @@ const filters = [
       {{ t(expanded ? 'artistShowLess' : 'artistShowAll') }}
     </UiButton>
     <DiscoveryResults
-      v-if="discovery || view.kind === 'search' || artistView" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
+      v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
       :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
-      :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-failed="metadataFailed" :metadata-more="metadataMore"
+      :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="artistPending || discoveryLoading" :releases-loading="artistPending" :hide-tracks="showExternal || (view.kind === 'artist' && !showGroupPopular)" :active-track-key="activeTrackKey" :playing="playing"
       :audio-resolving="audioResolving"
-      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @retry-metadata="loadMetadata()" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
+      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="(subtitle, artists) => $emit('collectionSubtitle', subtitle, artists)"
       @collection-artwork="(destination, artwork) => $emit('collectionArtwork', destination, artwork)"
     >
@@ -400,31 +415,31 @@ const filters = [
       v-if="!artistPending && discoveryFailed && view.kind === 'discovery'" :artist="view.scope === 'artist' ? view : undefined" :has-content="!!(discoveryArtistEntries.length || visibleTracks.length || discovery?.albums.length || discovery?.tracks.length)"
       @retry="loadDiscovery()" @open="$emit('openCatalog', $event)"
     />
-    <div v-if="view.kind === 'search' && discoveryFailed" role="status" :class="$style.feedback">
+    <div v-if="!initialSearchPending && view.kind === 'search' && providerSearchFailed" role="status" :class="$style.feedback">
       {{ t('discoveryPartial') }}
-      <UiButton variant="ghost" @click="loadDiscovery()">
+      <UiButton variant="ghost" @click="retrySearchSources()">
         {{ t('authRetry') }}
       </UiButton>
     </div>
-    <UiButton v-if="externalQuery && !rawSearch && view.kind === 'search' && (!view.filter || view.filter === 'recording')" id="search-audio-files" variant="ghost" @click="rawSearch = true">
+    <UiButton v-if="!initialSearchPending && externalQuery && !rawSearch && view.kind === 'search' && (!view.filter || view.filter === 'recording')" id="search-audio-files" variant="ghost" @click="rawSearch = true">
       {{ t('discoverySearchFiles') }}
     </UiButton>
-    <UiButton v-if="showExternal" variant="ghost" @click="rawSearch = false">
+    <UiButton v-if="!initialSearchPending && showExternal" variant="ghost" @click="rawSearch = false">
       {{ t('catalogResults') }}
     </UiButton>
-    <UiTrackListSkeleton v-if="!linkedArtist && !artistView && (loading || onlineSearchPending || discoveryLoading) && !mergedItems.length && !discovery" :hide-album="releaseView" />
-    <p v-if="!artistPending && !linkedArtist && !mergedItems.length && !discoveryArtistEntries.length && !showExternal && !loading && !onlineSearchPending && !error && !discoveryLoading && !discoveryFailed && !metadataLoading && !metadataItems.length && !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length" :class="$style.empty" role="status">
+    <UiTrackListSkeleton v-if="initialSearchPending || (view.kind !== 'search' && !linkedArtist && !artistView && (loading || discoveryLoading) && !mergedItems.length && !discovery)" :hide-album="releaseView" />
+    <p v-if="!initialSearchPending && !artistPending && !linkedArtist && !mergedItems.length && !discoveryArtistEntries.length && !showExternal && !loading && !onlineSearchPending && !error && !discoveryLoading && !discoveryFailed && !providerSearchFailed && !metadataLoading && !metadataItems.length && !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
       {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : 'catalogEmpty') }}
     </p>
-    <p v-if="error && !linkedArtist" role="alert" :class="[$style.feedback, $style.error]">
+    <p v-if="!initialSearchPending && error && !linkedArtist" role="alert" :class="[$style.feedback, $style.error]">
       {{ t(error) }}
     </p>
     <p v-if="likeError" role="alert" :class="[$style.feedback, $style.error]">
       {{ t(likeError) }}
     </p>
     <UiButton
-      v-if="!linkedArtist && ((cursor && !['release', 'liked'].includes(view.kind)) || (error && error !== 'catalogInvalidQuery'))"
+      v-if="!initialSearchPending && !linkedArtist && ((cursor && !['release', 'liked'].includes(view.kind)) || (error && error !== 'catalogInvalidQuery'))"
       id="catalog-more"
       variant="ghost"
       :disabled="loading || refreshing"
@@ -433,7 +448,7 @@ const filters = [
       {{ t(error ? 'authRetry' : 'catalogMore') }}
     </UiButton>
     <ExternalSearchPanel
-      v-if="externalQuery && rawSearch"
+      v-if="!initialSearchPending && externalQuery && rawSearch"
       v-show="showExternal"
       :query="externalQuery" :revision="searchRevision" :audio-busy="audioBusy" :download-items="downloadItems" :queued-downloads="queuedDownloads" :download-busy="downloadBusy" :active-track-key="activeTrackKey" :playing="playing"
       :playlists="playlists"

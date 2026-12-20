@@ -31,7 +31,6 @@ const props = defineProps<{
   localEntries?: CatalogSearchEntry[]
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
-  metadataFailed?: boolean
   metadataMore?: boolean
   filter?: CatalogFilter
   destination?: DiscoveryDestination
@@ -52,7 +51,7 @@ const props = defineProps<{
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; retryMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
+const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 defineSlots<{
   'artist-actions': () => unknown
   'album-actions': () => unknown
@@ -471,9 +470,6 @@ async function like(track: DiscoveryTrack) {
     <div v-if="metadataLoading && !metadataItems?.length && !result.artists.length && !result.albums.length && !result.tracks.length && !localEntries?.length" role="status" :aria-label="t('loadingContent')">
       <UiSkeleton />
     </div>
-    <UiButton v-if="metadataFailed && !localEntries?.length && !result.artists.length && !result.albums.length && !result.tracks.length" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">
-      {{ t('authRetry') }}
-    </UiButton>
     <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">
       {{ t('catalogMore') }}
     </UiButton>

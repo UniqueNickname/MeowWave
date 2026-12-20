@@ -160,6 +160,9 @@ it('keeps name-only MusicBrainz releases out of the discography of an identified
   await vi.waitFor(() => {
     const card = [...mount.querySelectorAll('button')].find(button => button.textContent?.trim() === primary.name)
     expect(card).toBeDefined()
+    // The text search already waited for MusicBrainz. Only the identified
+    // artist page must not issue another search by display name.
+    vi.mocked(invoke).mockClear()
     card!.click()
   })
   await vi.waitFor(() => expect(mount.textContent).toContain(owned.title))

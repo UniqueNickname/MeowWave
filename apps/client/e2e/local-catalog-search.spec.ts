@@ -61,17 +61,20 @@ test('online metadata starts while the local catalog loads; audio search starts 
   await page.locator('#auth-password').press('Enter')
   await page.locator('#catalog-query').fill('東京')
   await page.locator('#catalog-query').press('Enter')
-  await expect(page.getByText(recording.title, { exact: true })).toBeVisible()
-  await expect(page.getByText(seed.title, { exact: true })).toHaveCount(0)
   await expect.poll(() => calls.includes('catalog_discovery') && calls.includes('metadata_search')).toBe(true)
-  await expect(page.getByText(netease.title, { exact: true })).toBeVisible()
+  await expect(page.locator('[data-track-list-skeleton]')).toBeVisible()
+  for (const title of [recording.title, seed.title, netease.title]) {
+    await expect(page.getByText(title, { exact: true })).toHaveCount(0)
+  }
   expect(calls.some(call => call.startsWith('search_music:'))).toBe(false)
   await expect(page.getByRole('button', { name: 'Also search online' })).toHaveCount(0)
 
   releaseRead!()
   const row = page.locator('[data-catalog-seed-track]')
+  await expect(page.locator('[data-track-list-skeleton]')).toHaveCount(0)
   await expect(row.getByText(seed.title, { exact: true })).toBeVisible()
   await expect(page.getByText(recording.title, { exact: true })).toBeVisible()
+  await expect(page.getByText(netease.title, { exact: true })).toBeVisible()
   expect(calls.some(call => call.startsWith('search_music:'))).toBe(false)
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
@@ -100,4 +103,54 @@ test('online metadata starts while the local catalog loads; audio search starts 
   await expect(page.getByText('Showing the local copy.')).toHaveCount(0)
   await expect(row).toHaveCount(0)
   expect(calls).toHaveLength(callsBeforeOffline)
+})
+
+test('a fast failure must not show a retry while discovery is still loading', async ({ page }) => {
+  let releaseDiscovery!: () => void
+  const discoveryAllowed = new Promise<void>((resolve) => { releaseDiscovery = resolve })
+  await page.exposeFunction('awaitDelayedSearch', () => discoveryAllowed)
+  await page.addInitScript(() => {
+    Reflect.set(window, 'isTauri', true)
+    Reflect.set(window, '__TAURI_INTERNALS__', {
+      async invoke(command: string) {
+        if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
+        if (command === 'auth_connect') return { id: 'fixture-user', username: 'Listener', role: 'user', status: 'active', version: 1 }
+        if (command === 'playlist_page' || command === 'catalog_page') return { items: [], next_cursor: null }
+        if (command === 'import_jobs') return { scope: 'fixture', jobs: [] }
+        if (command === 'followed_artists' || command === 'download_queue') return []
+        if (command === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
+        if (command === 'metadata_search') {
+          Reflect.set(window, 'metadataSearchFailed', true)
+          throw new Error('SERVICE_UNAVAILABLE')
+        }
+        if (command === 'catalog_discovery') {
+          await Reflect.get(window, 'awaitDelayedSearch')()
+          return {
+            tracks: [], albums: [], next_offset: null, partial: true,
+            artists: [{ id: '555', name: 'Delayed provider artist', artwork: null }],
+          }
+        }
+        return null
+      },
+    })
+  })
+  await page.goto('/')
+  await page.locator('#auth-username').fill('Listener')
+  await page.locator('#auth-password').fill('synthetic fixture')
+  await page.locator('#auth-password').press('Enter')
+  await page.locator('#catalog-query').fill('Persona 5')
+  await page.locator('#catalog-query').press('Enter')
+
+  const results = page.getByRole('region', { name: 'Search results' })
+  await page.waitForFunction(() => Reflect.get(window, 'metadataSearchFailed') === true)
+  await expect(results).toHaveAttribute('aria-busy', 'true')
+  await expect(results.locator('[data-track-list-skeleton]')).toBeVisible()
+  await expect(results.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0)
+  await expect(results.getByRole('button', { name: /Delayed provider artist/ })).toHaveCount(0)
+
+  releaseDiscovery()
+  await expect(results.getByRole('button', { name: /Delayed provider artist/ })).toBeVisible()
+  await expect(results).toHaveAttribute('aria-busy', 'false')
+  await expect(results.locator('[data-track-list-skeleton]')).toHaveCount(0)
+  await expect(results.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
 })
