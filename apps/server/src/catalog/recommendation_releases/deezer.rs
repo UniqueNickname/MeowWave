@@ -12,13 +12,12 @@ const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
 pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
-    let Some(provider) = catalog
-        .discovery
-        .as_ref()
-        .filter(|p| p.ready_for_background())
-    else {
+    let Some(provider) = catalog.discovery.as_ref() else {
         return Ok(false);
     };
+    if !provider.available_for_background().await {
+        return Ok(false);
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String, String, Option<String>)> = sqlx::query_as(
         "WITH raw_interest(user_id, artist_id) AS (

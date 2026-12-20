@@ -22,6 +22,7 @@ export function useDownloadInventory(profile = () => '') {
     const ids = new Set(window.items.map(item => item.recording_id))
     return [...window.items, ...registry.value.filter(item => !ids.has(item.recording_id))]
   })
+  const listedById = computed(() => new Map(listed.value.map(item => [item.recording_id, item])))
   const listedAssets = computed(() => new Map(listed.value.map(item => [item.recording_id, item.asset_id])))
   const items = computed(() => {
     if (!observed.value.length) return listed.value
@@ -61,9 +62,16 @@ export function useDownloadInventory(profile = () => '') {
     const missing = unavailable.value
     const full = checked.value && missing ? registry.value.filter(item => !missing.has(item.recording_id)) : []
     if (!priority.checked.value.size) return full
-    return [...full.filter(item => !priority.checked.value.has(item.recording_id)), ...priority.available.value]
+    const visible = priority.available.value.map((item) => {
+      const current = listedById.value.get(item.recording_id)
+      return item.asset_id && current?.asset_id === item.asset_id && current.file_details?.audio && !item.file_details?.audio
+        ? { ...item, file_details: current.file_details }
+        : item
+    })
+    return [...full.filter(item => !priority.checked.value.has(item.recording_id)), ...visible]
   })
-  const downloadedIds = computed(() => new Set(downloadItems.value.map(item => item.recording_id)))
+  const downloadsById = computed(() => new Map(downloadItems.value.map(item => [item.recording_id, item] as const)))
+  const downloadedIds = computed(() => new Set(downloadsById.value.keys()))
   function availability(id: string) {
     if (downloadedIds.value.has(id)) return 'ready'
     if (priority.checked.value.has(id) || (checked.value && unavailable.value?.has(id))) return 'missing'
@@ -346,7 +354,7 @@ export function useDownloadInventory(profile = () => '') {
     clearInterval(timer)
   })
   return {
-    items, downloadedIds, downloadItems, queuedDownloads, status, manualId, pendingIds, downloading,
+    items, downloadedIds, downloadItems, downloadsById, queuedDownloads, status, manualId, pendingIds, downloading,
     loaded, listComplete, previewTotal, checked, refreshing, error, jobsError, unavailable, savedPage, queuePage, collectionsPage, start, complete, removed, refresh, refreshJobs, acknowledge, priority: priority.register, availability,
   }
 }
@@ -358,6 +366,12 @@ export function provideDownloadInventory(profile: () => string) {
   const inventory = useDownloadInventory(profile)
   provide(key, inventory)
   return inventory
+}
+
+/** A row may be rendered outside a signed-in workspace (preview/test). */
+export function useDownloadAudioForRow() {
+  const inventory = inject(key, undefined)
+  return (id?: string) => id ? inventory?.downloadsById.value.get(id)?.file_details?.audio : undefined
 }
 
 export function useProvidedDownloadInventory(): DownloadInventory {

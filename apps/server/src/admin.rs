@@ -10,9 +10,14 @@ use sqlx::SqlitePool;
 use crate::auth::{OfflineGrant, PasswordChecks};
 
 mod accounts;
+mod artwork;
 mod deletion;
 mod deletion_data;
 mod jobs;
+mod recommendation_diagnostics;
+mod recommendation_settings;
+mod recording_metadata;
+mod source_policy;
 pub(crate) use jobs::job_json_by_id;
 
 struct AdminState {
@@ -22,6 +27,7 @@ struct AdminState {
     admin_devices_cursor: XChaCha20Poly1305,
     admin_jobs_cursor: XChaCha20Poly1305,
     receipt_cipher: XChaCha20Poly1305,
+    recommendation_history_cursor: XChaCha20Poly1305,
 }
 pub(crate) fn router(
     database: SqlitePool,
@@ -35,10 +41,23 @@ pub(crate) fn router(
         admin_users_cursor: grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?,
         admin_devices_cursor: grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?,
         admin_jobs_cursor: grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?,
+        recommendation_history_cursor: grant.receipt_cipher(b"meowwave/admin-rec-history/v1")?,
         receipt_cipher,
     };
     Ok(Router::new()
+        .route(
+            "/v1/admin/artwork/{kind}/{id}",
+            get(artwork::get).put(artwork::put),
+        )
         .route("/v1/admin/status", get(accounts::status))
+        .route(
+            "/v1/admin/source-policy",
+            get(source_policy::get).put(source_policy::put),
+        )
+        .route(
+            "/v1/admin/recordings/{recording_id}/metadata",
+            get(recording_metadata::get).put(recording_metadata::put),
+        )
         .route(
             "/v1/admin/users",
             get(accounts::list_users).post(accounts::create_user),
@@ -73,8 +92,37 @@ pub(crate) fn router(
         )
         .route("/v1/admin/jobs/{job_id}/retry", post(jobs::retry_job))
         .route(
+            "/v1/admin/recommendation-jobs",
+            get(jobs::list_recommendation_jobs).post(jobs::create_recommendation_jobs),
+        )
+        .route(
+            "/v1/admin/recommendation-jobs/{job_id}/cancel",
+            post(jobs::cancel_recommendation_job),
+        )
+        .route(
+            "/v1/admin/recommendation-jobs/{job_id}/retry",
+            post(jobs::retry_recommendation_job),
+        )
+        .route(
             "/v1/admin/schedule",
             get(jobs::get_schedule).put(jobs::update_schedule),
+        )
+        .route(
+            "/v1/admin/recommendation-settings",
+            get(recommendation_settings::get).put(recommendation_settings::put),
+        )
+        .route(
+            "/v1/admin/recommendation-diagnostics/history",
+            get(recommendation_diagnostics::history),
+        )
+        .route(
+            "/v1/admin/recommendation-diagnostics/tuning",
+            get(recommendation_diagnostics::read_tuning)
+                .put(recommendation_diagnostics::save_tuning),
+        )
+        .route(
+            "/v1/admin/recommendation-diagnostics/tuning/preview",
+            post(recommendation_diagnostics::preview_tuning),
         )
         .with_state(Arc::new(state)))
 }

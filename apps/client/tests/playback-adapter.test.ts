@@ -89,7 +89,7 @@ describe('injected playback transport', () => {
     expect(playback.prepareCatalog).toHaveBeenCalledWith('recording', 8, false)
     expect(playback.sources.searchMusic).not.toHaveBeenCalled()
     await expect(engine.prepare(discovery, 8, context.current)).resolves.toEqual(source)
-    expect(playback.checkSource).toHaveBeenCalledWith(source, false, undefined)
+    expect(playback.checkSource).toHaveBeenCalledWith(source, false, undefined, 'playback')
     expect(playback.sources.rememberDiscoverySource).toHaveBeenCalled()
     await expect(engine.openTrack(discovery, { ...context, preparedSource: source })).resolves.toBe(snapshot)
     expect(playback.openExternal).toHaveBeenCalledWith(source, 8, undefined)
@@ -115,7 +115,7 @@ describe('injected playback transport', () => {
     playback.sources.matchDiscoveryCandidates.mockResolvedValue([youtube])
     playback.sources.searchMusic.mockResolvedValue([youtube])
     await expect(engine.prepare(discovery, 8, context.current)).resolves.toEqual(youtube)
-    expect(playback.checkSource).toHaveBeenCalledExactlyOnceWith(youtube, false, undefined)
+    expect(playback.checkSource).toHaveBeenCalledExactlyOnceWith(youtube, false, undefined, 'playback')
     await expect(engine.openTrack(discovery, { ...context, preparedSource: source })).resolves.toBe(snapshot)
     expect(playback.openExternal).toHaveBeenCalledExactlyOnceWith(youtube, 8, undefined)
     expect(playback.sources.searchMusic.mock.calls.every(([provider]) => provider === 'youtube_music')).toBe(true)
@@ -134,4 +134,16 @@ describe('injected playback transport', () => {
     await incoming
     expect(playback.openManaged).toHaveBeenCalledExactlyOnceWith('new-profile', 9)
   })
+})
+
+it('explains central restrictions when the only locally enabled source is blocked', async () => {
+  const { engine, playback } = fixture()
+  const off = { enabled: false, priority: null }
+  playback.sources.readMusicSources.mockResolvedValue({
+    policy: { playback: { youtube: off, soundcloud: off, hitmos_fm: off, bandcamp: off }, download: {} },
+    skipped: { bandcamp: 'central_disabled' },
+  })
+  await expect(engine.openTrack(discovery, context)).rejects.toThrow('PLAYBACK_SOURCES_BLOCKED')
+  expect(playback.sources.searchMusic).not.toHaveBeenCalled()
+  expect(playback.openExternal).not.toHaveBeenCalled()
 })
