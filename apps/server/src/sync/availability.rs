@@ -31,22 +31,6 @@ struct DownloadPlacement {
     artist_artwork_url: Option<String>,
 }
 
-fn valid_artwork_url(raw: &str) -> bool {
-    if raw.len() > 1024 {
-        return false;
-    }
-    reqwest::Url::parse(raw).is_ok_and(|url| {
-        url.scheme() == "https"
-            && url.host_str() == Some("cdn-images.dzcdn.net")
-            && url.port_or_known_default() == Some(443)
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.path().starts_with("/images/")
-            && url.query().is_none()
-            && url.fragment().is_none()
-    })
-}
-
 impl DownloadPlacement {
     fn valid(&self) -> bool {
         [&self.artist, &self.album].into_iter().all(|field| {
@@ -64,7 +48,11 @@ impl DownloadPlacement {
                 .all(|value| value.is_none_or(|number| (1..=99999).contains(&number)))
             && [&self.artwork_url, &self.artist_artwork_url]
                 .into_iter()
-                .all(|value| value.as_deref().is_none_or(valid_artwork_url))
+                .all(|value| {
+                    value
+                        .as_deref()
+                        .is_none_or(meowwave_native_music::download_artwork::admissible)
+                })
     }
 }
 
