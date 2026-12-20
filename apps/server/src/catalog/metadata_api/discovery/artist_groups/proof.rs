@@ -329,10 +329,17 @@ impl RequestCache {
     ) -> Result<Option<Proof>, MetadataError> {
         match self.compare_releases(catalog, a, b).await {
             Ok(Some(proof)) => Ok(Some(proof)),
-            release => match self.compare_recordings(catalog, a, b).await {
-                Ok(Some(proof)) => Ok(Some(proof)),
-                Ok(None) => release,
-                Err(error) => Err(error),
+            release => match tokio::time::timeout(
+                Duration::from_secs(4),
+                self.compare_recordings(catalog, a, b),
+            )
+            .await
+            {
+                Ok(Ok(Some(proof))) => Ok(Some(proof)),
+                // An unavailable optional probe is not new uncertainty about
+                // a release comparison that already completed. Preserve the
+                // primary comparison's own unavailable/no-proof distinction.
+                _ => release,
             },
         }
     }
