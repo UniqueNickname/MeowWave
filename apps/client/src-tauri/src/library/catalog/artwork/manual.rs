@@ -89,7 +89,14 @@ pub(crate) async fn catalog_artwork_admin_preview(
 ) -> Result<Option<String>, AuthError> {
     if !matches!(
         choice.as_str(),
-        "caa_edition" | "caa_group" | "deezer_edition" | "deezer_artist"
+        "caa_edition"
+            | "caa_group"
+            | "deezer_edition"
+            | "deezer_artist"
+            | "bandcamp_artist"
+            | "monochrome_artist"
+            | "netease_artist"
+            | "automatic"
     ) {
         return Err(AuthError::ValidationFailed);
     }

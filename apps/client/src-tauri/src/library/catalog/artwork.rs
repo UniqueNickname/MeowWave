@@ -23,6 +23,7 @@ const MAX_STALE: i64 = 30 * 86_400_000;
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Kind {
+    Artist,
     Recording,
     Release,
 }
@@ -30,6 +31,7 @@ pub(crate) enum Kind {
 impl Kind {
     fn plural(&self) -> &'static str {
         match self {
+            Self::Artist => "artists",
             Self::Recording => "recordings",
             Self::Release => "releases",
         }
@@ -73,6 +75,7 @@ pub(crate) async fn catalog_artwork(
     images: State<'_, discovery::DiscoveryArtwork>,
 ) -> Result<Option<String>, AuthError> {
     let target = match kind {
+        Kind::Artist => manual::Target::artist(id),
         Kind::Release => manual::Target::release(id),
         Kind::Recording => manual::Target::recording(id),
     };

@@ -17,6 +17,13 @@ pub(crate) struct Target {
 }
 
 impl Target {
+    pub(in crate::library::catalog::artwork) fn artist(id: Uuid) -> Self {
+        Self {
+            kind: Kind::Artist,
+            id,
+        }
+    }
+
     pub(in crate::library::catalog::artwork) fn release(id: Uuid) -> Self {
         Self {
             kind: Kind::Release,

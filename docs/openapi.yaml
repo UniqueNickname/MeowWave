@@ -2954,7 +2954,7 @@
       parameters:
         - {name: kind, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkKind"}}
         - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
-        - {name: choice, in: path, required: true, schema: {$ref: "#/components/schemas/CatalogArtworkOption"}}
+        - {name: choice, in: path, required: true, schema: {anyOf: [{$ref: "#/components/schemas/CatalogArtworkOption"}, {const: automatic}]}}
       responses:
         "200": {description: "Миниатюра", content: {image/webp: {schema: {type: string, format: binary}}}}
         "204": {description: "Нет изображения"}
@@ -4808,7 +4808,7 @@
             "$ref": "#/components/schemas/Error"
   "schemas":
     CatalogArtworkKind: {type: string, enum: [artist, release, recording]}
-    CatalogArtworkOption: {type: string, enum: [caa_edition, caa_group, deezer_edition, deezer_artist]}
+    CatalogArtworkOption: {type: string, enum: [caa_edition, caa_group, deezer_edition, deezer_artist, bandcamp_artist, monochrome_artist, netease_artist]}
     CatalogArtworkTarget:
       type: object
       additionalProperties: false
@@ -4822,7 +4822,7 @@
       properties:
         revision: {type: integer, minimum: 0}
         locked: {type: boolean}
-        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, upload, null]}
+        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, bandcamp_artist, monochrome_artist, netease_artist, upload, null]}
         options:
           type: array
           items:
@@ -4835,7 +4835,7 @@
               preview_url:
                 type: string
                 format: uri
-                description: Exact linked Deezer artwork URL, when present; used by the client artwork cache.
+                description: Exact, allowlisted linked provider artwork URL, when present; used by the client artwork cache.
     CatalogArtworkEdit:
       type: object
       additionalProperties: false
@@ -4892,7 +4892,7 @@
       properties:
         revision: {type: integer, minimum: 0}
         locked: {type: boolean}
-        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, upload, null]}
+        selected: {type: ["string", "null"], enum: [caa_edition, caa_group, deezer_edition, deezer_artist, bandcamp_artist, monochrome_artist, netease_artist, upload, null]}
         grant:
           oneOf:
             - {type: "null"}

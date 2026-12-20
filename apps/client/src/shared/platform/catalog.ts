@@ -102,7 +102,7 @@ export function readDiscoveryRecording(discoveryId: string): Promise<CatalogTrac
   return invoke('player_recording', { discoveryId })
 }
 
-export function readCatalogArtwork(kind: 'recording' | 'release', id: string, fullSize = false, localOnly = false): Promise<string | null> {
+export function readCatalogArtwork(kind: 'artist' | 'recording' | 'release', id: string, fullSize = false, localOnly = false): Promise<string | null> {
   if (!isTauri()) return Promise.resolve(null)
   return invoke('catalog_artwork', { kind, id, fullSize, ...(localOnly ? { localOnly } : {}) })
 }

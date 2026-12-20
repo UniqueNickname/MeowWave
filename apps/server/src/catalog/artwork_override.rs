@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::auth::AuthFailure;
 
 mod options;
-pub(crate) use options::{available, OptionView};
+pub(crate) use options::{artist_choices, artist_url, available, OptionView};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -41,6 +41,9 @@ pub(crate) enum Choice {
     CaaGroup,
     DeezerEdition,
     DeezerArtist,
+    BandcampArtist,
+    MonochromeArtist,
+    NeteaseArtist,
     Upload,
 }
 
@@ -51,16 +54,22 @@ impl Choice {
             Self::CaaGroup => "caa_group",
             Self::DeezerEdition => "deezer_edition",
             Self::DeezerArtist => "deezer_artist",
+            Self::BandcampArtist => "bandcamp_artist",
+            Self::MonochromeArtist => "monochrome_artist",
+            Self::NeteaseArtist => "netease_artist",
             Self::Upload => "upload",
         }
     }
 
-    fn read(value: &str) -> Result<Self, AuthFailure> {
+    pub(crate) fn read(value: &str) -> Result<Self, AuthFailure> {
         match value {
             "caa_edition" => Ok(Self::CaaEdition),
             "caa_group" => Ok(Self::CaaGroup),
             "deezer_edition" => Ok(Self::DeezerEdition),
             "deezer_artist" => Ok(Self::DeezerArtist),
+            "bandcamp_artist" => Ok(Self::BandcampArtist),
+            "monochrome_artist" => Ok(Self::MonochromeArtist),
+            "netease_artist" => Ok(Self::NeteaseArtist),
             "upload" => Ok(Self::Upload),
             _ => Err(AuthFailure::Unavailable),
         }
