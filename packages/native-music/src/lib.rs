@@ -13,6 +13,7 @@ pub mod khinsider;
 pub mod lyrics;
 pub mod matching;
 pub mod media_layout;
+pub mod monochrome_artwork;
 mod netease;
 pub mod netease_artwork;
 pub mod provider_registry;

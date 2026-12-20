@@ -142,6 +142,7 @@ pub(super) async fn known_cover(
     let Some(url) = trusted_cover_url(url)
         .or_else(|| meowwave_native_music::netease_artwork::cover_url(url))
         .or_else(|| meowwave_native_music::bandcamp_artwork::cover_url(url))
+        .or_else(|| meowwave_native_music::monochrome_artwork::cover_url(url))
         .or_else(|| {
             reqwest::Url::parse(url)
                 .ok()
@@ -199,12 +200,14 @@ fn trusted_dzcdn(value: &str, path: &str) -> Option<reqwest::Url> {
 
 fn source_for_url(url: &reqwest::Url) -> crate::metadata::source::NetworkSource {
     use crate::metadata::source::{
-        BANDCAMP_ARTWORK, DEEZER_ARTWORK, KHINSIDER_ARTWORK, NETEASE_ARTWORK,
+        BANDCAMP_ARTWORK, DEEZER_ARTWORK, KHINSIDER_ARTWORK, MONOCHROME_ARTWORK, NETEASE_ARTWORK,
     };
     if meowwave_native_music::netease_artwork::cover_url(url.as_str()).is_some() {
         NETEASE_ARTWORK
     } else if meowwave_native_music::bandcamp_artwork::cover_url(url.as_str()).is_some() {
         BANDCAMP_ARTWORK
+    } else if meowwave_native_music::monochrome_artwork::cover_url(url.as_str()).is_some() {
+        MONOCHROME_ARTWORK
     } else if meowwave_native_music::khinsider::artwork_url(url) {
         KHINSIDER_ARTWORK
     } else {

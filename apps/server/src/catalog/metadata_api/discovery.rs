@@ -27,6 +27,17 @@ async fn bandcamp_page(
         .await
 }
 
+async fn monochrome_page(
+    catalog: &Catalog,
+    query: &DiscoveryQuery,
+) -> Result<DiscoveryResult, MetadataError> {
+    let provider = catalog
+        .monochrome
+        .as_ref()
+        .ok_or(MetadataError::Unavailable)?;
+    provider.discover(query).await
+}
+
 async fn khinsider_page(
     catalog: &Catalog,
     query: &DiscoveryQuery,
@@ -46,6 +57,18 @@ pub(super) async fn scoped_page(
     match netease::entity(scope).and_then(|kind| kind.scoped(id)) {
         Some(ScopedProvider::Bandcamp) => bandcamp_page(catalog, scope, id).await,
         Some(ScopedProvider::Netease) => netease_page(catalog, scope, id).await,
+        Some(ScopedProvider::Monochrome) => {
+            monochrome_page(
+                catalog,
+                &DiscoveryQuery {
+                    scope,
+                    id: Some(id.into()),
+                    q: None,
+                    offset: 0,
+                },
+            )
+            .await
+        }
         Some(ScopedProvider::Khinsider) => {
             khinsider_page(
                 catalog,
@@ -86,7 +109,11 @@ pub(in crate::catalog) async fn resolve(
     query: DiscoveryQuery,
 ) -> Result<DiscoveryResult, MetadataError> {
     if let Some(id) = query.id.as_deref() {
-        if id.starts_with("bc-") || id.starts_with("ne-") || id.starts_with("kh-") {
+        if id.starts_with("bc-")
+            || id.starts_with("ne-")
+            || id.starts_with("mc-")
+            || id.starts_with("kh-")
+        {
             if query.q.is_some() || query.offset != 0 {
                 return Err(MetadataError::Invalid);
             }
@@ -126,12 +153,8 @@ pub(in crate::catalog) async fn resolve(
     if !url && catalog.netease.is_some() {
         candidates.push(SourceId::Netease);
     }
-    if !url
-        && query.offset == 0
-        && catalog.khinsider.is_some()
-        && !matches!(query.scope, Scope::Artist)
-    {
-        candidates.push(SourceId::Khinsider);
+    if !url && query.offset == 0 && catalog.monochrome.is_some() {
+        candidates.push(SourceId::Monochrome);
     }
     let order = metadata_order(&catalog.database, candidates).await;
     if crate::metadata::debug_enabled() {
@@ -186,6 +209,20 @@ pub(in crate::catalog) async fn resolve(
             .unwrap_or(Err(MetadataError::Unavailable)),
         )
     };
+    let monochrome = async {
+        if !order.contains(&SourceId::Monochrome) {
+            return None;
+        }
+        let seconds = if first == SourceId::Monochrome { 12 } else { 5 };
+        Some(
+            timeout(
+                Duration::from_secs(seconds),
+                monochrome_page(catalog, &query),
+            )
+            .await
+            .unwrap_or(Err(MetadataError::Unavailable)),
+        )
+    };
     let khinsider = async {
         if !order.contains(&SourceId::Khinsider) {
             return None;
@@ -200,12 +237,13 @@ pub(in crate::catalog) async fn resolve(
             .unwrap_or(Err(MetadataError::Unavailable)),
         )
     };
-    let (bc, nc, dz, kh) = tokio::join!(bandcamp, netease, deezer, khinsider);
+    let (bc, nc, dz, mc, kh) = tokio::join!(bandcamp, netease, deezer, monochrome, khinsider);
     if crate::metadata::debug_enabled() {
         for (name, outcome) in [
             ("bandcamp", &bc),
             ("netease", &nc),
             ("deezer", &dz),
+            ("monochrome", &mc),
             ("khinsider", &kh),
         ] {
             match outcome {
@@ -219,6 +257,7 @@ pub(in crate::catalog) async fn resolve(
         (SourceId::Bandcamp, bc),
         (SourceId::Netease, nc),
         (SourceId::Deezer, dz),
+        (SourceId::Monochrome, mc),
         (SourceId::Khinsider, kh),
     ];
     results.sort_by_key(|(id, _)| order.iter().position(|candidate| candidate == id));
@@ -255,6 +294,7 @@ pub(in crate::catalog) fn origin(id: &str) -> &'static str {
     match DiscoveryEntity::Track.scoped(id) {
         Some(ScopedProvider::Bandcamp) => "bandcamp",
         Some(ScopedProvider::Netease) => "netease",
+        Some(ScopedProvider::Monochrome) => "monochrome",
         Some(ScopedProvider::Khinsider) => "khinsider",
         None => "deezer",
     }

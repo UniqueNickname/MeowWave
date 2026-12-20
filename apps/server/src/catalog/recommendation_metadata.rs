@@ -252,6 +252,7 @@ mod tests {
             cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
             bandcamp: None,
             netease: None,
+            monochrome: None,
             khinsider: None,
             embedding_attempts: Default::default(),
             embedding_claim_attempts: Default::default(),

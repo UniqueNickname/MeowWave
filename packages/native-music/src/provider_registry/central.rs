@@ -20,6 +20,7 @@ pub enum SourceId {
     VkMusic,
     Bandcamp,
     Netease,
+    Monochrome,
     Khinsider,
 }
 
@@ -105,6 +106,11 @@ pub fn definitions() -> Vec<SourceDefinition> {
             SourceId::CoverArtArchive,
             &[(Artwork, Server), (Artwork, Storage)],
             &["coverartarchive.org", "archive.org", "*.archive.org"],
+        ),
+        entry(
+            SourceId::Monochrome,
+            &[(Metadata, Server), (Artwork, Server), (Artwork, Windows)],
+            &[crate::monochrome_artwork::HOST],
         ),
         entry(
             SourceId::Lrclib,
@@ -373,6 +379,21 @@ mod tests {
         assert!(playback_only.allows(Playback, SourceId::Bandcamp));
         assert!(!playback_only.allows(Download, SourceId::Bandcamp));
         assert!(crate::source_resolution::descriptor_provider("bandcamp", "artist/song").is_none());
+    }
+
+    #[test]
+    fn monochrome_is_admitted_only_for_public_catalogue_and_artwork() {
+        let registry = definitions();
+        let default = resolve(1, &[], &registry, |_, _| true);
+        assert!(default.allows(Metadata, SourceId::Monochrome));
+        assert!(default.allows(Artwork, SourceId::Monochrome));
+        for denied in [Playback, Download, Lyrics] {
+            assert!(!default.allows(denied, SourceId::Monochrome));
+            assert_eq!(
+                validate_rules(&[rule(denied, SourceId::Monochrome, true)], &registry),
+                Err(InvalidRules::Unsupported),
+            );
+        }
     }
 
     #[test]

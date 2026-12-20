@@ -381,7 +381,7 @@
       "summary": "Поиск внешнего каталога метаданных"
       "description": "Первую страницу формируют разрешённые источники в порядке приоритета. Следующие страницы доступны у Deezer и NetEase, когда источник возвращает продолжение. Числовые ID относятся к Deezer. Для Bandcamp и NetEase используйте полученные от сервера ID с префиксом bc- или ne- и типом b (artist), a (release) или t (recording). Параметр q также принимает прямую HTTPS-ссылку на /music, /album/… или /track/… на поддомене bandcamp.com без параметров."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording","recording_aliases"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne)-[bat]-)?[1-9][0-9]{0,19}|kh-[at]-[A-Za-z0-9_/%.,!~+()-]{1,240})$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
+      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording","recording_aliases"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-[bat]-)?[1-9][0-9]{0,19}|kh-[at]-[A-Za-z0-9_/%.,!~+()-]{1,240})$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
       "responses":
         "200":
           "description": "Кандидаты внешнего каталога без аудио"
@@ -402,7 +402,7 @@
     "post":
       "operationId": "importDiscoveryRecording"
       "summary": "Импорт проверенных метаданных записи"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"}}]
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"}}]
       "responses":
         "200":
           "description": "Каноническая запись и внешняя идентичность"
@@ -423,7 +423,7 @@
     "post":
       "operationId": "importDiscoveryAlbum"
       "summary": "Импорт проверенных метаданных альбома"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne)-a-)?[1-9][0-9]{0,19}|kh-a-[A-Za-z0-9_-]{1,240})$"}}]
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:(?:bc|ne|mc)-a-)?[1-9][0-9]{0,19}|kh-a-[A-Za-z0-9_-]{1,240})$"}}]
       "responses":
         "200":
           "description": "Канонический альбом и внешняя идентичность"
@@ -445,7 +445,7 @@
       "operationId": "importDiscoveryArtist"
       "summary": "Импорт проверенной личности исполнителя"
       "parameters":
-        - {"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:bc|ne)-b-)?[1-9][0-9]{0,19}$"}}
+        - {"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^(?:(?:bc|ne|mc)-b-)?[1-9][0-9]{0,19}$"}}
         - {"name":"radio","in":"query","description":"Подготовить кандидатов для радио по исполнителю","schema":{"type":"boolean","default":false}}
       "responses":
         "200":
@@ -4787,7 +4787,7 @@
       enum: [metadata, artwork, playback, download, lyrics]
     CentralSourceId:
       type: string
-      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music, bandcamp, netease, khinsider]
+      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music, bandcamp, netease, khinsider, monochrome]
     CentralSourceRule:
       type: object
       additionalProperties: false
@@ -5442,7 +5442,7 @@
               "pattern": "^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$"
         "discovery_id":
           "type": "string"
-          "pattern": "^(?:(?:(?:bc|ne)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"
+          "pattern": "^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"
         "target_recording_id":
           "type": "string"
           "format": "uuid"
@@ -6161,7 +6161,7 @@
           "format": "uuid"
         "seed_discovery_id":
           "type": "string"
-          "pattern": "^(?:(?:(?:bc|ne)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"
+          "pattern": "^(?:(?:(?:bc|ne|mc)-t-)?[1-9][0-9]{0,19}|kh-t-[A-Za-z0-9_/%.,!~+()-]{6,213})$"
         "seed_artist":
           "type": "string"
           "minLength": 1

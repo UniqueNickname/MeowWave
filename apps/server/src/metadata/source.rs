@@ -51,6 +51,10 @@ pub(crate) async fn metadata_order(
     candidates
 }
 
+pub(crate) const MONOCHROME: NetworkSource =
+    NetworkSource(SourceOperation::Metadata, SourceId::Monochrome);
+pub(crate) const MONOCHROME_ARTWORK: NetworkSource =
+    NetworkSource(SourceOperation::Artwork, SourceId::Monochrome);
 pub(crate) const KHINSIDER: NetworkSource =
     NetworkSource(SourceOperation::Metadata, SourceId::Khinsider);
 pub(crate) const KHINSIDER_ARTWORK: NetworkSource =
