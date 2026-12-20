@@ -74,6 +74,16 @@ pub(crate) async fn apply(
     actor: &str,
     now: i64,
 ) -> Result<State, AuthFailure> {
+    let archived: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM admin_catalog_entities WHERE kind='recording'
+          AND entity_id=? AND archived_at IS NOT NULL)",
+    )
+    .bind(id)
+    .fetch_one(&mut *db)
+    .await?;
+    if archived {
+        return Err(AuthFailure::SyncConflict);
+    }
     let state = read(db, id).await?;
     if expected != state.revision {
         return Err(AuthFailure::SyncConflict);

@@ -220,6 +220,8 @@ async fn canonical_hits(
          SELECT min(m.priority) AS priority,d.kind,d.entity_id
          FROM matches m JOIN catalog_search_documents d ON d.row_id=m.rowid
          WHERE (?3 IS NULL OR d.kind=?3)
+           AND NOT EXISTS (SELECT 1 FROM admin_catalog_entities e
+                WHERE e.kind=d.kind AND e.entity_id=d.entity_id AND e.archived_at IS NOT NULL)
          GROUP BY d.row_id ORDER BY priority,d.kind,d.entity_id LIMIT ?4",
     ).bind(format!("canonical : ({search})")).bind(search).bind(kind)
         .bind(PER_KIND * 3).fetch_all(db).await?)

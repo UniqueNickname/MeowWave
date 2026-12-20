@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
 use crate::rate_limit::Limiter;
 
+pub(crate) mod admin_mutations;
 mod album_identity;
 pub(crate) mod artist_identity;
 mod artwork;
