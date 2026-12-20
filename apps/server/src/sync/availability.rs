@@ -31,22 +31,6 @@ struct DownloadPlacement {
     artist_artwork_url: Option<String>,
 }
 
-fn valid_artwork_url(raw: &str) -> bool {
-    if raw.len() > 1024 {
-        return false;
-    }
-    reqwest::Url::parse(raw).is_ok_and(|url| {
-        url.scheme() == "https"
-            && url.host_str() == Some("cdn-images.dzcdn.net")
-            && url.port_or_known_default() == Some(443)
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.path().starts_with("/images/")
-            && url.query().is_none()
-            && url.fragment().is_none()
-    })
-}
-
 impl DownloadPlacement {
     fn valid(&self) -> bool {
         [&self.artist, &self.album].into_iter().all(|field| {
@@ -64,7 +48,11 @@ impl DownloadPlacement {
                 .all(|value| value.is_none_or(|number| (1..=99999).contains(&number)))
             && [&self.artwork_url, &self.artist_artwork_url]
                 .into_iter()
-                .all(|value| value.as_deref().is_none_or(valid_artwork_url))
+                .all(|value| {
+                    value
+                        .as_deref()
+                        .is_none_or(meowwave_native_music::download_artwork::admissible)
+                })
     }
 }
 
@@ -177,8 +165,7 @@ pub(super) enum Outcome {
     Conflict(i64, Option<Availability>),
 }
 
-// The report records successful acquisition of a known exact source, not a
-// permission grant. Prioritize a fresh download over speculative intents.
+// This report is evidence about a known exact source, never a Storage order.
 async fn observe_download(
     database: &mut SqliteConnection,
     recording: &str,
@@ -223,43 +210,6 @@ async fn observe_download(
     .bind(now)
     .bind(placement)
     .execute(&mut *database)
-    .await?;
-    sqlx::query(
-        "INSERT INTO storage_recording_intents VALUES (?, ?)
-         ON CONFLICT(recording_id) DO NOTHING",
-    )
-    .bind(recording)
-    .bind(now)
-    .execute(&mut *database)
-    .await?;
-    sqlx::query(concat!(
-        "INSERT INTO storage_jobs (id, recording_id, kind, created_at, priority)
-         SELECT lower(hex(randomblob(16))), ?1, 'resolve', ?2, 10
-         WHERE NOT EXISTS (
-             SELECT 1 FROM storage_jobs WHERE recording_id = ?1
-                 AND status = 'cancelled' AND error_code = 'OWNER_CANCELLED'
-         ) AND NOT EXISTS (
-             SELECT 1 FROM storage_jobs WHERE recording_id = ?1
-                 AND kind IN ('resolve', 'audio') AND status IN ('queued', 'running', 'retry')
-         ) AND NOT EXISTS (
-             SELECT 1 FROM audio_assets a JOIN storage_audio_objects l ON l.asset_id = a.id
-             JOIN storage_objects o ON (o.node_id, o.object_key) = (l.node_id, l.object_key)
-             JOIN storage_nodes n ON n.id = o.node_id
-             WHERE a.recording_id = ?1 AND ",
-        include_str!("../storage_coordination/ready_audio.sql"),
-        "
-         ) ON CONFLICT DO NOTHING"
-    ))
-    .bind(recording)
-    .bind(now)
-    .execute(&mut *database)
-    .await?;
-    sqlx::query(
-        "UPDATE storage_jobs SET priority = max(priority, 10)
-         WHERE recording_id = ? AND kind IN ('resolve', 'audio') AND status IN ('queued', 'retry')",
-    )
-    .bind(recording)
-    .execute(database)
     .await?;
     Ok(())
 }

@@ -47,7 +47,7 @@ function toggle() {
 
 <template>
   <UiIconButton
-    v-if="state || showUnavailable" compact :label="t('trackLike', { title })" :pressed="state?.active ?? false"
+    v-if="state || showUnavailable" compact data-track-row-action="like" :label="t('trackLike', { title })" :pressed="state?.active ?? false"
     :disabled="!state || !recording || resolvingIdentity || likes?.saving() || state.conflict" @click="toggle"
   >
     <Heart :size="18" aria-hidden="true" :fill="state?.active ? 'currentColor' : 'none'" />

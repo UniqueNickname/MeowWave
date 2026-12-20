@@ -3,6 +3,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, DiscoveryDestination } from '../../../shared/platform'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { artworkChoiceRevision, readArtworkOverride } from '../../../shared/platform'
 import { readCatalogArtwork, releaseDestination } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { retryOptionalArtwork } from '../../../shared/platform/optionalArtwork'
@@ -14,11 +15,18 @@ defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; pl
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.entry.kind === 'release' ? props.entry.release.id : undefined)
+const target = computed(() => props.entry.kind === 'release'
+  ? { kind: 'release' as const, id: props.entry.release.id }
+  : { kind: 'artist' as const, id: props.entry.artist.id })
+const revision = computed(() => artworkChoiceRevision(target.value))
 const discoveryArtwork = computed(() => props.entry.kind === 'release' ? props.entry.release.discovery_artwork : props.entry.artist.artwork)
-watch([releaseId, discoveryArtwork, () => props.localArtworkOnly], ([id, url, localOnly], _, onCleanup) => {
+watch([target, releaseId, discoveryArtwork, () => props.localArtworkOnly, revision], ([entity, id, url, localOnly, changed], _, onCleanup) => {
   artwork.value = null
-  if (!id && !url) return
   onCleanup(retryOptionalArtwork(async () => {
+    if (!id || props.discography && url) {
+      const selected = await readArtworkOverride(entity, Boolean(localOnly) || !changed, false).catch(() => null)
+      if (selected?.artwork || selected?.locked) return selected.artwork
+    }
     if (props.discography && url) {
       const cover = await readDiscoveryArtwork(url, localOnly).catch(() => null)
       if (cover) return cover

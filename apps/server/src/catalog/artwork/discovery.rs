@@ -1,9 +1,11 @@
 //! Descriptive matches may supply a display-only thumbnail, never a catalog link.
 use super::*;
+pub(in crate::catalog) mod release_cover;
 use crate::{
     catalog::search_key,
     metadata::{
         deezer::{DiscoveryQuery, DiscoveryTrack, Scope},
+        identity::{Entity, ExternalKey},
         resolver::title_key,
     },
 };
@@ -14,6 +16,7 @@ struct Evidence {
     duration_ms: i64,
     version_kind: String,
     artists: String,
+    deezer_artist_id: Option<String>,
 }
 
 fn select_cover(evidence: &Evidence, tracks: &[DiscoveryTrack]) -> Option<String> {
@@ -27,21 +30,28 @@ fn select_cover(evidence: &Evidence, tracks: &[DiscoveryTrack]) -> Option<String
     ) {
         return None;
     }
+    let artist_id = ExternalKey::deezer(Entity::Artist, evidence.deezer_artist_id.as_deref()?)?;
     let duration = u64::try_from(evidence.duration_ms).ok()?;
     let mut covers = tracks
         .iter()
         .filter(|track| {
             title_key(&track.title) == title_key(&evidence.title)
+                && track.artist.id == artist_id.id()
                 && search_key(&track.artist.name) == search_key(artist)
                 && track.duration_ms.abs_diff(duration) <= 3000
         })
-        .filter_map(|track| track.album.as_ref()?.artwork.clone())
+        .filter_map(|track| {
+            let album = track.album.as_ref()?;
+            let key = ExternalKey::deezer(Entity::Release, &album.id)?;
+            let url = album.artwork.as_deref().and_then(trusted_cover_url)?;
+            Some((key.id().to_owned(), url.to_string()))
+        })
         .collect::<Vec<_>>();
     covers.sort();
     covers.dedup();
     // Different editions with different covers are ambiguous.
     if covers.len() == 1 {
-        covers.pop()
+        covers.pop().map(|(_, url)| url)
     } else {
         None
     }
@@ -53,6 +63,15 @@ pub(super) async fn recording_cover(
     id: Uuid,
     account: &str,
 ) -> Result<Response, AuthFailure> {
+    if !crate::metadata::source::DEEZER_ARTWORK
+        .permitted(&catalog.database)
+        .await
+        || !crate::metadata::source::DEEZER
+            .permitted(&catalog.database)
+            .await
+    {
+        return Ok(response(None, headers));
+    }
     let Some(provider) = catalog.discovery.as_ref() else {
         return Ok(response(None, headers));
     };
@@ -61,7 +80,10 @@ pub(super) async fn recording_cover(
            JOIN chain ON chain.id=r.id WHERE r.merged_to IS NOT NULL)
          SELECT r.title,r.duration_ms,r.version_kind,
            (SELECT json_group_array(a.name ORDER BY c.position) FROM catalog_display_credits c
-              JOIN artists a ON a.id=c.artist_id WHERE c.recording_id=r.id) AS artists
+              JOIN artists a ON a.id=c.artist_id WHERE c.recording_id=r.id) AS artists,
+           (SELECT d.discovery_id FROM catalog_display_credits c
+              LEFT JOIN discovery_artist_identities d ON d.artist_id=c.artist_id
+              WHERE c.recording_id=r.id ORDER BY c.position LIMIT 1) AS deezer_artist_id
          FROM recordings r WHERE r.id IN (SELECT id FROM chain)
            AND r.merged_to IS NULL AND r.duration_ms IS NOT NULL",
     )
@@ -79,7 +101,12 @@ pub(super) async fn recording_cover(
     if !matches!(
         evidence.version_kind.as_str(),
         "master" | "original" | "unknown"
-    ) {
+    ) || evidence
+        .deezer_artist_id
+        .as_deref()
+        .and_then(|id| ExternalKey::deezer(Entity::Artist, id))
+        .is_none()
+    {
         return Ok(response(None, headers));
     }
     catalog
@@ -101,7 +128,10 @@ pub(super) async fn recording_cover(
     let Some(url) = select_cover(&evidence, &result.tracks) else {
         return Ok(response(None, headers));
     };
-    download_url(&url, headers).await
+    let Some(url) = trusted_cover_url(&url) else {
+        return Ok(response(None, headers));
+    };
+    Ok(response(download_url(catalog, url).await?, headers))
 }
 
 pub(super) async fn known_cover(
@@ -110,31 +140,90 @@ pub(super) async fn known_cover(
     url: &str,
     account: &str,
 ) -> Result<Response, AuthFailure> {
+    let Some(url) = trusted_cover_url(url)
+        .or_else(|| meowwave_native_music::netease_artwork::cover_url(url))
+        .or_else(|| meowwave_native_music::bandcamp_artwork::cover_url(url))
+        .or_else(|| meowwave_native_music::monochrome_artwork::cover_url(url))
+        .or_else(|| {
+            reqwest::Url::parse(url)
+                .ok()
+                .filter(meowwave_native_music::khinsider::artwork_url)
+        })
+    else {
+        return Ok(response(None, headers));
+    };
+    Ok(response(
+        fetch_bound_cover(catalog, url, account).await?,
+        headers,
+    ))
+}
+
+pub(super) async fn fetch_bound_cover(
+    catalog: &Catalog,
+    url: reqwest::Url,
+    account: &str,
+) -> Result<Option<Image>, AuthFailure> {
+    if !source_for_url(&url).permitted(&catalog.database).await {
+        return Ok(None);
+    }
     catalog
         .discovery_artwork_attempts
         .lock()
         .map_err(|_| AuthFailure::Unavailable)?
         .consume(account.to_owned(), 10, Duration::from_secs(60))
         .map_err(AuthFailure::RateLimited)?;
-    download_url(url, headers).await
+    download_url(catalog, url).await
 }
 
-fn trusted_url(value: &str) -> Option<reqwest::Url> {
+pub(in crate::catalog) fn trusted_cover_url(value: &str) -> Option<reqwest::Url> {
+    trusted_dzcdn(value, "/images/cover/")
+}
+
+pub(in crate::catalog) fn trusted_artist_url(value: &str) -> Option<reqwest::Url> {
+    trusted_dzcdn(value, "/images/artist/")
+}
+
+fn trusted_dzcdn(value: &str, path: &str) -> Option<reqwest::Url> {
+    if value.len() > 1024 {
+        return None;
+    }
     let url = reqwest::Url::parse(value).ok()?;
     (url.scheme() == "https"
         && url.host_str() == Some("cdn-images.dzcdn.net")
         && url.port_or_known_default() == Some(443)
         && url.username().is_empty()
         && url.password().is_none()
-        && url.path().starts_with("/images/")
+        && url.path().starts_with(path)
         && url.query().is_none()
         && url.fragment().is_none())
     .then_some(url)
 }
 
-async fn download_url(url: &str, headers: &HeaderMap) -> Result<Response, AuthFailure> {
-    let Some(url) = trusted_url(url) else {
-        return Ok(response(None, headers));
+fn source_for_url(url: &reqwest::Url) -> crate::metadata::source::NetworkSource {
+    use crate::metadata::source::{
+        BANDCAMP_ARTWORK, DEEZER_ARTWORK, KHINSIDER_ARTWORK, MONOCHROME_ARTWORK, NETEASE_ARTWORK,
+    };
+    if meowwave_native_music::netease_artwork::cover_url(url.as_str()).is_some() {
+        NETEASE_ARTWORK
+    } else if meowwave_native_music::bandcamp_artwork::cover_url(url.as_str()).is_some() {
+        BANDCAMP_ARTWORK
+    } else if meowwave_native_music::monochrome_artwork::cover_url(url.as_str()).is_some() {
+        MONOCHROME_ARTWORK
+    } else if meowwave_native_music::khinsider::artwork_url(url) {
+        KHINSIDER_ARTWORK
+    } else {
+        DEEZER_ARTWORK
+    }
+}
+
+async fn download_url(catalog: &Catalog, url: reqwest::Url) -> Result<Option<Image>, AuthFailure> {
+    if !source_for_url(&url).permitted(&catalog.database).await {
+        return Ok(None);
+    }
+    let url = if meowwave_native_music::netease_artwork::cover_url(url.as_str()).is_some() {
+        meowwave_native_music::netease_artwork::thumbnail_url(url)
+    } else {
+        url
     };
     let mut upstream = Client::builder()
         .https_only(true)
@@ -147,6 +236,9 @@ async fn download_url(url: &str, headers: &HeaderMap) -> Result<Response, AuthFa
         .send()
         .await
         .map_err(|_| AuthFailure::Unavailable)?;
+    if matches!(upstream.status(), StatusCode::NOT_FOUND | StatusCode::GONE) {
+        return Ok(None);
+    }
     if !upstream.status().is_success()
         || upstream
             .content_length()
@@ -168,7 +260,7 @@ async fn download_url(url: &str, headers: &HeaderMap) -> Result<Response, AuthFa
     let image = tokio::task::spawn_blocking(move || thumbnail(bytes))
         .await
         .map_err(|_| AuthFailure::Unavailable)??;
-    Ok(response(Some(image), headers))
+    Ok(Some(image))
 }
 
 #[cfg(test)]
@@ -178,10 +270,12 @@ mod tests {
 
     #[test]
     fn known_cover_accepts_only_the_provider_cdn() {
-        assert!(trusted_url("https://cdn-images.dzcdn.net/images/cover/a.jpg").is_some());
-        assert!(trusted_url("https://cdn-images.dzcdn.net.evil.example/images/a.jpg").is_none());
-        assert!(trusted_url("http://cdn-images.dzcdn.net/images/a.jpg").is_none());
-        assert!(trusted_url("https://cdn-images.dzcdn.net:8443/images/a.jpg").is_none());
+        assert!(trusted_cover_url("https://cdn-images.dzcdn.net/images/cover/a.jpg").is_some());
+        assert!(
+            trusted_cover_url("https://cdn-images.dzcdn.net.evil.example/images/a.jpg").is_none()
+        );
+        assert!(trusted_cover_url("http://cdn-images.dzcdn.net/images/a.jpg").is_none());
+        assert!(trusted_cover_url("https://cdn-images.dzcdn.net:8443/images/a.jpg").is_none());
     }
 
     #[test]
@@ -191,6 +285,7 @@ mod tests {
             duration_ms: 180000,
             version_kind: "original".into(),
             artists: "[\"Artist\"]".into(),
+            deezer_artist_id: Some("1".into()),
         };
         let artist = DiscoveryArtist {
             id: "1".into(),
@@ -219,9 +314,11 @@ mod tests {
         let mut wrong = track.clone();
         wrong.duration_ms += 20000;
         assert!(select_cover(&evidence, &[wrong]).is_none());
+        let mut same_name = track.clone();
+        same_name.artist.id = "99".into();
+        assert!(select_cover(&evidence, &[same_name]).is_none());
         let mut other = track.clone();
-        other.album.as_mut().unwrap().artwork =
-            Some("https://cdn-images.dzcdn.net/images/cover/b.jpg".into());
+        other.album.as_mut().unwrap().id = "9".into();
         assert!(select_cover(&evidence, &[track, other]).is_none());
     }
 }

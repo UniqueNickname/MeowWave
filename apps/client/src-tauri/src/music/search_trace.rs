@@ -44,6 +44,11 @@ pub(super) async fn for_request(
 #[serde(tag = "stage", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum TraceEvent {
     Started,
+    ProviderSearchSkipped {
+        provider: MusicProvider,
+        operation: meowwave_native_music::provider_registry::central::SourceOperation,
+        reason: meowwave_native_music::provider_registry::policy::SkipReason,
+    },
     Hint {
         found: bool,
     },
@@ -121,7 +126,21 @@ pub(crate) async fn music_search_trace(
     if enabled {
         if let Some(event) = event.filter(TraceEvent::safe) {
             if let Some(trace) = for_request(&auth, track.as_ref()).await {
-                trace.record("discovery_flow", json!(event));
+                if let TraceEvent::ProviderSearchSkipped {
+                    provider,
+                    operation,
+                    reason,
+                } = event
+                {
+                    trace.record(
+                        "provider_search_skipped",
+                        json!({
+                            "provider": provider, "operation": operation, "reason": reason,
+                        }),
+                    );
+                } else {
+                    trace.record("discovery_flow", json!(event));
+                }
             }
         }
     }

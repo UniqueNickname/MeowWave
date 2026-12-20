@@ -14,10 +14,7 @@ async fn resolve_artist(
             .await?;
         return artist.map(Some).ok_or(AuthFailure::ArtistNotFound);
     }
-    if !(1..=20).contains(&id.len())
-        || id.starts_with('0')
-        || !id.bytes().all(|byte| byte.is_ascii_digit())
-    {
+    if !meowwave_native_music::discovery_id::Entity::Artist.valid(id) {
         return Err(AuthFailure::Validation);
     }
     Ok(sqlx::query_scalar(
