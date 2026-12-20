@@ -1,4 +1,4 @@
--- Include provider-scoped Bandcamp evidence in the existing catalog projection.
+-- Include provider-scoped Bandcamp and NetEase evidence in the existing catalog projection.
 DROP VIEW catalog_track_metadata;
 CREATE VIEW catalog_track_metadata AS
 SELECT r.id AS recording_id,
@@ -18,7 +18,7 @@ SELECT r.id AS recording_id,
 FROM recordings r
 LEFT JOIN metadata_evidence e ON e.id=(
     SELECT ev.id FROM metadata_evidence ev
-    WHERE ev.entity_id=r.id AND ev.kind='recording' AND ev.field='metadata' AND ev.origin IN ('deezer','bandcamp')
+    WHERE ev.entity_id=r.id AND ev.kind='recording' AND ev.field='metadata' AND ev.origin IN ('deezer','bandcamp','netease')
     ORDER BY ev.observed_at DESC,ev.id DESC LIMIT 1
 )
 LEFT JOIN releases p ON p.id=(

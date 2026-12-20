@@ -17,6 +17,7 @@ use crate::auth::{local_peer, require_active, AuthFailure};
 pub(super) mod candidates;
 pub(super) mod discovery;
 mod manual;
+mod netease;
 use super::artwork_override::Kind;
 
 const MAX_RESPONSE: usize = 2 * 1024 * 1024;
@@ -343,7 +344,16 @@ pub(super) async fn recording_artwork(
     .await?
     .flatten();
     if let Some(url) = known {
-        return discovery::known_cover(&catalog, &headers, &url, &account).await;
+        match discovery::known_cover(&catalog, &headers, &url, &account).await {
+            Ok(result) if result.status() != StatusCode::NO_CONTENT => return Ok(result),
+            Ok(_) => {}
+            Err(error) => upstream_error = Some(error),
+        }
+    }
+    match netease::recording_cover(&catalog, recording, &account).await {
+        Ok(Some(image)) => return Ok(response(Some(image), &headers)),
+        Ok(None) => {}
+        Err(error) => upstream_error = Some(error),
     }
     let result = discovery::recording_cover(&catalog, &headers, recording, &account).await?;
     if result.status() == StatusCode::NO_CONTENT {

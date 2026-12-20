@@ -93,7 +93,7 @@ fn album(id: u64, title: String, by: &DiscoveryArtist) -> DiscoveryAlbum {
 
 impl Page {
     fn remember(&mut self, id: &str, url: &Url) -> Option<()> {
-        kind(url)?.number(id)?;
+        kind(url)?.bandcamp_number(id)?;
         self.locators.insert(id.into(), url.to_string());
         Some(())
     }

@@ -67,7 +67,7 @@ defineSlots<{
   }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const artistProvider = (id?: string | null) => id?.startsWith('bc-b-') ? 'Bandcamp' : id ? 'Deezer' : undefined
+const artistProvider = (id?: string | null) => id?.startsWith('bc-b-') ? 'Bandcamp' : id?.startsWith('ne-b-') ? 'NetEase Cloud Music' : id ? 'Deezer' : undefined
 const artistHero = computed(() => {
   const destination = props.destination
   return destination?.scope === 'artist'

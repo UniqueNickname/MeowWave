@@ -10,6 +10,8 @@ pub(crate) const MUSICBRAINZ: NetworkSource =
     NetworkSource(SourceOperation::Metadata, SourceId::Musicbrainz);
 pub(crate) const BANDCAMP: NetworkSource =
     NetworkSource(SourceOperation::Metadata, SourceId::Bandcamp);
+pub(crate) const NETEASE: NetworkSource =
+    NetworkSource(SourceOperation::Metadata, SourceId::Netease);
 pub(crate) const DEEZER: NetworkSource = NetworkSource(SourceOperation::Metadata, SourceId::Deezer);
 pub(crate) const ITUNES: NetworkSource = NetworkSource(SourceOperation::Metadata, SourceId::Itunes);
 pub(crate) const YOUTUBE: NetworkSource =
@@ -18,6 +20,8 @@ pub(crate) const YANDEX: NetworkSource =
     NetworkSource(SourceOperation::Metadata, SourceId::YandexMusic);
 pub(crate) const CAA: NetworkSource =
     NetworkSource(SourceOperation::Artwork, SourceId::CoverArtArchive);
+pub(crate) const NETEASE_ARTWORK: NetworkSource =
+    NetworkSource(SourceOperation::Artwork, SourceId::Netease);
 pub(crate) const DEEZER_ARTWORK: NetworkSource =
     NetworkSource(SourceOperation::Artwork, SourceId::Deezer);
 

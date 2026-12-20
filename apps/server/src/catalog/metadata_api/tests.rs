@@ -72,6 +72,7 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
         database,
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         bandcamp: None,
+        netease: None,
         embedding_attempts: Default::default(),
         embedding_claim_attempts: Default::default(),
         metadata_import_attempts: Default::default(),
@@ -314,7 +315,7 @@ async fn imported_recording_and_release_do_not_require_external_providers() {
 }
 
 #[tokio::test]
-async fn bandcamp_and_deezer_recordings_with_equal_numbers_stay_distinct() {
+async fn scoped_providers_and_deezer_recordings_with_equal_numbers_stay_distinct() {
     use crate::catalog::recommendation_artists::{discovery_recording_id, import_recording};
     use crate::metadata::deezer::{DiscoveryArtist, DiscoveryTrack};
     let dir = tempfile::tempdir().unwrap();
@@ -322,7 +323,11 @@ async fn bandcamp_and_deezer_recordings_with_equal_numbers_stay_distinct() {
         .await
         .unwrap();
     let mut tx = db.begin().await.unwrap();
-    for (id, artist, origin) in [("42", "25", "deezer"), ("bc-t-42", "bc-b-25", "bandcamp")] {
+    for (id, artist, origin) in [
+        ("42", "25", "deezer"),
+        ("bc-t-42", "bc-b-25", "bandcamp"),
+        ("ne-t-42", "ne-b-25", "netease"),
+    ] {
         let track = DiscoveryTrack {
             id: id.into(),
             title: "Song".into(),
@@ -348,5 +353,84 @@ async fn bandcamp_and_deezer_recordings_with_equal_numbers_stay_distinct() {
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-    assert_eq!(artists, 2);
+    assert_eq!(artists, 3);
+}
+
+#[tokio::test]
+async fn netease_is_searchable_through_catalog_discovery_without_deezer() {
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("netease.sqlite"))
+        .await
+        .unwrap();
+    let password = "netease router fixture";
+    crate::auth::bootstrap_admin(&db, "Owner", password)
+        .await
+        .unwrap();
+    let peer = ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap());
+    let login = crate::auth::auth_router(db.clone(), &root.path().join("key"))
+        .await
+        .unwrap()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .extension(peer)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "username":"Owner","password":password,
+                        "device":{"id":Uuid::new_v4(),"name":"Fixture","platform":"windows"}
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(login.status(), StatusCode::OK);
+    let login: Value =
+        serde_json::from_slice(&to_bytes(login.into_body(), 65_536).await.unwrap()).unwrap();
+    let auth = format!("Bearer {}", login["access_token"].as_str().unwrap());
+    sqlx::query("UPDATE central_source_policy SET overrides=? WHERE id=1")
+        .bind(r#"[{"operation":"metadata","source":"deezer","enabled":false,"priority":0}]"#)
+        .execute(&db)
+        .await
+        .unwrap();
+    let upstream = Router::new().route(
+        "/api/search/get",
+        get(|| async {
+            Json(json!({"code":200,"result":{"songs":[{
+                "id":100,"name":"An English Title","duration":180_000,
+                "artists":[{"id":200,"name":"Example Artist"}]
+            }]}}))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let provider = crate::metadata::netease::Netease::for_local_test(
+        db.clone(),
+        listener.local_addr().unwrap(),
+    );
+    let task = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+    let (unused, mut catalog) = crate::catalog::router(db, XChaCha20Poly1305::new(&[5; 32].into()));
+    drop(unused);
+    let state = Arc::get_mut(&mut catalog).unwrap();
+    state.bandcamp = None;
+    state.netease = Some(Arc::new(provider));
+    let response = recording_routes()
+        .with_state(catalog)
+        .oneshot(
+            Request::get("/v1/catalog/discovery?q=Example%20Artist")
+                .extension(peer)
+                .header(header::AUTHORIZATION, auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let data: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 65_536).await.unwrap()).unwrap();
+    assert_eq!(data["partial"], false);
+    assert_eq!(data["tracks"].as_array().unwrap().len(), 1);
+    assert_eq!(data["tracks"][0]["id"], "ne-t-100");
+    assert_eq!(data["tracks"][0]["artist"]["name"], "Example Artist");
+    task.abort();
 }

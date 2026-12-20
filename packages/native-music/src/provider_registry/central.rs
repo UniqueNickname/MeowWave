@@ -19,6 +19,7 @@ pub enum SourceId {
     HitmosFm,
     VkMusic,
     Bandcamp,
+    Netease,
 }
 
 impl From<crate::MusicProvider> for SourceId {
@@ -28,6 +29,7 @@ impl From<crate::MusicProvider> for SourceId {
             crate::MusicProvider::Soundcloud => Self::Soundcloud,
             crate::MusicProvider::HitmosFm => Self::HitmosFm,
             crate::MusicProvider::Bandcamp => Self::Bandcamp,
+            crate::MusicProvider::Netease => Self::Netease,
         }
     }
 }
@@ -116,6 +118,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             ProviderId::HitmosFm => SourceId::HitmosFm,
             ProviderId::VkMusic => SourceId::VkMusic,
             ProviderId::Bandcamp => SourceId::Bandcamp,
+            ProviderId::Netease => SourceId::Netease,
         };
         let mut admissions = Vec::new();
         for (platform, surface) in [
@@ -132,11 +135,26 @@ pub fn definitions() -> Vec<SourceDefinition> {
                 }
             }
         }
-        if matches!(id, SourceId::Youtube | SourceId::Bandcamp) {
+        if matches!(
+            id,
+            SourceId::Youtube | SourceId::Bandcamp | SourceId::Netease
+        ) {
             admissions.push(Admission {
                 operation: Metadata,
                 surface: Server,
             });
+        }
+        if id == SourceId::Netease {
+            admissions.extend([
+                Admission {
+                    operation: Artwork,
+                    surface: Server,
+                },
+                Admission {
+                    operation: Artwork,
+                    surface: Windows,
+                },
+            ]);
         }
         result.push(SourceDefinition {
             id,
@@ -342,6 +360,32 @@ mod tests {
         assert!(playback_only.allows(Playback, SourceId::Bandcamp));
         assert!(!playback_only.allows(Download, SourceId::Bandcamp));
         assert!(crate::source_resolution::descriptor_provider("bandcamp", "artist/song").is_none());
+    }
+
+    #[test]
+    fn netease_metadata_and_audio_have_independent_default_rules() {
+        let registry = definitions();
+        let default = resolve(1, &[], &registry, |_, _| true);
+        assert!(default.allows(Metadata, SourceId::Netease));
+        assert!(default.allows(Artwork, SourceId::Netease));
+        assert!(default.allows(Playback, SourceId::Netease));
+        assert!(default.allows(Download, SourceId::Netease));
+        let changed = resolve(
+            2,
+            &[rule(Download, SourceId::Netease, false)],
+            &registry,
+            |_, _| true,
+        );
+        assert!(changed.allows(Playback, SourceId::Netease));
+        assert!(!changed.allows(Download, SourceId::Netease));
+        assert_eq!(
+            validate_rules(&[rule(Metadata, SourceId::Netease, true)], &registry),
+            Ok(())
+        );
+        assert_eq!(
+            crate::source_resolution::descriptor_provider("netease", "12345678"),
+            Some(crate::MusicProvider::Netease)
+        );
     }
 
     #[test]

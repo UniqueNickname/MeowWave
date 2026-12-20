@@ -1,17 +1,17 @@
 {
   "ambiguous_scale": "",
   "code_only": false,
-  "epoch": "v0.9.128-s65-g0034ea91ba3f",
+  "epoch": "v0.9.128-s65-g65ae2ecd6b46",
   "excludes": [],
   "follow_symlinks": false,
   "full_clean": false,
   "gitignore": true,
-  "graph_mtime_ns": 1797723320185019947,
-  "graph_size": 15019659,
+  "graph_mtime_ns": 1797727054884843162,
+  "graph_size": 15077964,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "e86042985ea4a36a80fc2d82d16af3c2",
-  "scan_root": ".",
+  "scan_digest": "f20a49779f71e072f2c93773f19d719e",
+  "scan_root": "/tmp/netcovers",
   "viz_node_limit": ""
 }

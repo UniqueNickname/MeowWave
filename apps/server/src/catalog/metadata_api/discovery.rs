@@ -1,15 +1,16 @@
 //! Exact IDs never cross provider boundaries. Free-text results retain the configured order.
 use super::*;
-use crate::metadata::{bandcamp, source::metadata_order};
+use crate::metadata::{bandcamp, netease, source::metadata_order};
+use meowwave_native_music::discovery_id::ScopedProvider;
 use meowwave_native_music::provider_registry::central::SourceId;
 use tokio::time::timeout;
 
-pub(super) async fn bandcamp_page(
+async fn bandcamp_page(
     catalog: &Catalog,
     scope: Scope,
     id: &str,
 ) -> Result<DiscoveryResult, MetadataError> {
-    if !bandcamp::entity(scope).is_some_and(|kind| kind.number(id).is_some()) {
+    if !bandcamp::entity(scope).is_some_and(|kind| kind.bandcamp_number(id).is_some()) {
         return Err(MetadataError::Invalid);
     }
     let provider = catalog
@@ -26,16 +27,47 @@ pub(super) async fn bandcamp_page(
         .await
 }
 
+pub(super) async fn scoped_page(
+    catalog: &Catalog,
+    scope: Scope,
+    id: &str,
+) -> Result<DiscoveryResult, MetadataError> {
+    match netease::entity(scope).and_then(|kind| kind.scoped(id)) {
+        Some(ScopedProvider::Bandcamp) => bandcamp_page(catalog, scope, id).await,
+        Some(ScopedProvider::Netease) => netease_page(catalog, scope, id).await,
+        None => Err(MetadataError::Invalid),
+    }
+}
+
+async fn netease_page(
+    catalog: &Catalog,
+    scope: Scope,
+    id: &str,
+) -> Result<DiscoveryResult, MetadataError> {
+    if !netease::entity(scope).is_some_and(|kind| kind.netease_number(id).is_some()) {
+        return Err(MetadataError::Invalid);
+    }
+    let provider = catalog.netease.as_ref().ok_or(MetadataError::Unavailable)?;
+    provider
+        .discover(&DiscoveryQuery {
+            scope,
+            id: Some(id.into()),
+            q: None,
+            offset: 0,
+        })
+        .await
+}
+
 pub(in crate::catalog) async fn resolve(
     catalog: &Catalog,
     query: DiscoveryQuery,
 ) -> Result<DiscoveryResult, MetadataError> {
     if let Some(id) = query.id.as_deref() {
-        if id.starts_with("bc-") {
+        if id.starts_with("bc-") || id.starts_with("ne-") {
             if query.q.is_some() || query.offset != 0 {
                 return Err(MetadataError::Invalid);
             }
-            return bandcamp_page(catalog, query.scope, id).await;
+            return scoped_page(catalog, query.scope, id).await;
         }
         query.validate()?;
         let provider = catalog
@@ -57,13 +89,19 @@ pub(in crate::catalog) async fn resolve(
     let url = query
         .q
         .as_deref()
-        .is_some_and(|v| v.trim().starts_with("https://"));
+        .is_some_and(|value| value.trim().starts_with("https://"));
     let mut candidates = Vec::new();
-    if !url && catalog.discovery.is_some() {
-        candidates.push(SourceId::Deezer)
+    if !url
+        && catalog.discovery.is_some()
+        && (query.offset == 0 || matches!(query.scope, Scope::All | Scope::Recording))
+    {
+        candidates.push(SourceId::Deezer);
     }
     if catalog.bandcamp.is_some() {
-        candidates.push(SourceId::Bandcamp)
+        candidates.push(SourceId::Bandcamp);
+    }
+    if !url && catalog.netease.is_some() {
+        candidates.push(SourceId::Netease);
     }
     let order = metadata_order(&catalog.database, candidates).await;
     if crate::metadata::debug_enabled() {
@@ -76,9 +114,22 @@ pub(in crate::catalog) async fn resolve(
         return Err(MetadataError::Unavailable);
     }
     let first = order[0];
+    let netease = async {
+        if !order.contains(&SourceId::Netease) {
+            return None;
+        }
+        let provider = catalog.netease.as_ref()?;
+        let seconds = if first == SourceId::Netease { 12 } else { 6 };
+        Some(
+            timeout(Duration::from_secs(seconds), provider.discover(&query))
+                .await
+                .unwrap_or(Err(MetadataError::Unavailable)),
+        )
+    };
     let bandcamp = async {
         if !order.contains(&SourceId::Bandcamp)
-            || (query.offset != 0 && order.contains(&SourceId::Deezer))
+            || (query.offset != 0
+                && (order.contains(&SourceId::Deezer) || order.contains(&SourceId::Netease)))
         {
             return None;
         }
@@ -105,9 +156,9 @@ pub(in crate::catalog) async fn resolve(
             .unwrap_or(Err(MetadataError::Unavailable)),
         )
     };
-    let (bc, dz) = tokio::join!(bandcamp, deezer);
+    let (bc, nc, dz) = tokio::join!(bandcamp, netease, deezer);
     if crate::metadata::debug_enabled() {
-        for (name, outcome) in [("bandcamp", &bc), ("deezer", &dz)] {
+        for (name, outcome) in [("bandcamp", &bc), ("netease", &nc), ("deezer", &dz)] {
             match outcome {
                 Some(Ok(result)) => eprintln!("Metadata discovery: stage=provider source={name} artists={} albums={} tracks={} partial={}", result.artists.len(),result.albums.len(),result.tracks.len(),result.partial),
                 Some(Err(error)) => eprintln!("Metadata discovery: stage=provider source={name} error={error}"),
@@ -115,11 +166,17 @@ pub(in crate::catalog) async fn resolve(
             }
         }
     }
-    if first == SourceId::Bandcamp {
-        merge(bc, dz)
-    } else {
-        merge(dz, bc)
-    }
+    let mut results = [
+        (SourceId::Bandcamp, bc),
+        (SourceId::Netease, nc),
+        (SourceId::Deezer, dz),
+    ];
+    results.sort_by_key(|(id, _)| order.iter().position(|candidate| candidate == id));
+    results
+        .into_iter()
+        .filter_map(|(_, result)| result)
+        .reduce(|first, next| merge(Some(first), Some(next)))
+        .unwrap_or(Err(MetadataError::Unavailable))
 }
 
 fn merge(
@@ -145,9 +202,9 @@ fn merge(
 }
 
 pub(in crate::catalog) fn origin(id: &str) -> &'static str {
-    if DiscoveryEntity::Track.number(id).is_some() {
-        "bandcamp"
-    } else {
-        "deezer"
+    match DiscoveryEntity::Track.scoped(id) {
+        Some(ScopedProvider::Bandcamp) => "bandcamp",
+        Some(ScopedProvider::Netease) => "netease",
+        None => "deezer",
     }
 }

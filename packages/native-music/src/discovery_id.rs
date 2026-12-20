@@ -6,27 +6,55 @@ pub enum Entity {
     Track,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScopedProvider {
+    Bandcamp,
+    Netease,
+}
+
 impl Entity {
-    fn prefix(self) -> &'static str {
+    fn kind(self) -> &'static str {
         match self {
-            Self::Artist => "bc-b-",
-            Self::Album => "bc-a-",
-            Self::Track => "bc-t-",
+            Self::Artist => "b-",
+            Self::Album => "a-",
+            Self::Track => "t-",
         }
     }
 
     pub fn bandcamp(self, number: u64) -> String {
-        format!("{}{number}", self.prefix())
+        format!("bc-{}{number}", self.kind())
     }
 
-    pub fn number(self, id: &str) -> Option<u64> {
-        let raw = id.strip_prefix(self.prefix())?;
+    pub fn netease(self, number: u64) -> String {
+        format!("ne-{}{number}", self.kind())
+    }
+
+    pub fn bandcamp_number(self, id: &str) -> Option<u64> {
+        self.number(id.strip_prefix("bc-")?)
+    }
+
+    pub fn netease_number(self, id: &str) -> Option<u64> {
+        self.number(id.strip_prefix("ne-")?)
+    }
+
+    fn number(self, id: &str) -> Option<u64> {
+        let raw = id.strip_prefix(self.kind())?;
         let number = raw.parse::<u64>().ok()?;
         (number != 0 && number.to_string() == raw).then_some(number)
     }
 
+    pub fn scoped(self, id: &str) -> Option<ScopedProvider> {
+        if self.bandcamp_number(id).is_some() {
+            Some(ScopedProvider::Bandcamp)
+        } else if self.netease_number(id).is_some() {
+            Some(ScopedProvider::Netease)
+        } else {
+            None
+        }
+    }
+
     pub fn valid(self, id: &str) -> bool {
-        self.number(id).is_some()
+        self.scoped(id).is_some()
             || ((1..=20).contains(&id.len())
                 && !id.starts_with('0')
                 && id.bytes().all(|b| b.is_ascii_digit()))
@@ -34,9 +62,13 @@ impl Entity {
 }
 
 pub fn recording_key(id: &str) -> String {
-    match Entity::Track.number(id) {
-        Some(number) => format!("meowwave/discovery/bandcamp/recording/{number}"),
-        None => format!("meowwave/discovery/deezer/recording/{id}"),
+    let track = Entity::Track;
+    if let Some(number) = track.bandcamp_number(id) {
+        format!("meowwave/discovery/bandcamp/recording/{number}")
+    } else if let Some(number) = track.netease_number(id) {
+        format!("meowwave/discovery/netease/recording/{number}")
+    } else {
+        format!("meowwave/discovery/deezer/recording/{id}")
     }
 }
 
@@ -46,20 +78,21 @@ mod tests {
 
     #[test]
     fn scopes_and_validates_identifiers() {
-        let key = Entity::Track.bandcamp(42);
-        assert!(Entity::Track.valid(&key));
-        assert!(!Entity::Album.valid(&key));
-        assert!(!Entity::Artist.valid(&key));
-        assert_ne!(recording_key("42"), recording_key(&key));
-        for invalid in [
-            "bc-t-0",
-            "bc-t-01",
-            "bc-t-+1",
-            "bc-t-42?x",
-            "bc-t-42/extra",
-            "bc-t-18446744073709551616",
-        ] {
-            assert!(!Entity::Track.valid(invalid));
+        let bc = Entity::Track.bandcamp(42);
+        let ne = Entity::Track.netease(42);
+        assert_ne!(recording_key(&bc), recording_key(&ne));
+        assert_eq!(Entity::Track.bandcamp_number(&ne), None);
+        assert_eq!(Entity::Track.netease_number(&bc), None);
+        for key in [&bc, &ne] {
+            assert!(Entity::Track.valid(key));
+            assert!(!Entity::Album.valid(key));
+            assert!(!Entity::Artist.valid(key));
+            assert_ne!(recording_key("42"), recording_key(key));
+        }
+        for prefix in ["bc-t-", "ne-t-"] {
+            for invalid in ["0", "01", "+1", "42?x", "42/extra", "18446744073709551616"] {
+                assert!(!Entity::Track.valid(&format!("{prefix}{invalid}")));
+            }
         }
     }
 }
