@@ -6,12 +6,12 @@
   "follow_symlinks": false,
   "full_clean": false,
   "gitignore": true,
-  "graph_mtime_ns": 1797724547529517260,
-  "graph_size": 15048660,
+  "graph_mtime_ns": 1797725602792626495,
+  "graph_size": 15039676,
   "html_present": true,
   "no_cluster": false,
   "rcfile": "",
-  "scan_digest": "fc98e04a70c8b4f0c5defc9e5a0799fc",
-  "scan_root": "/tmp/nmeta",
+  "scan_digest": "939593d32ac3c2febaf684d5230ae531",
+  "scan_root": "/tmp/netease-play",
   "viz_node_limit": ""
 }
