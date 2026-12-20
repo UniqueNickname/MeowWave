@@ -166,16 +166,20 @@ async fn exact_id_manual_catalog_contract_and_rollback() {
         .unwrap();
     assert_eq!(count, 0);
 
-    let bad = json!({"operation":"update","id":recording["id"],"expected_revision":recording["revision"],
+    let rr = format!("{BASE}/recording/{}", recording["id"].as_str().unwrap());
+    let (status, before) = call(&app, "GET", &rr, Some(&admin), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    // Publishing the release placement already advanced the recording revision.
+    assert_ne!(before["revision"], recording["revision"]);
+    let bad = json!({"operation":"update","id":before["id"],"expected_revision":before["revision"],
        "entity":{"kind":"recording","title":"Must not persist", "version_kind":"original",
          "credits":[{"artist_id":Uuid::new_v4(),"role":"credited"}]}});
     assert_eq!(commit(&app, &admin, bad).await.0, StatusCode::CONFLICT);
-    let rr = format!("{BASE}/recording/{}", recording["id"].as_str().unwrap());
     assert_eq!(
         call(&app, "GET", &rr, Some(&admin), None, None).await.1,
-        recording
+        before
     );
-    let valid = json!({"operation":"update","id":recording["id"],"expected_revision":recording["revision"],
+    let valid = json!({"operation":"update","id":recording["id"],"expected_revision":before["revision"],
        "entity":{"kind":"recording","title":"New sonata","version_kind":"original"}});
     let (ok, updated) = commit(&app, &admin, valid.clone()).await;
     assert_eq!(ok, StatusCode::OK, "{updated}");
