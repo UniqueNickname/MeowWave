@@ -7,11 +7,11 @@ use std::{
     },
 };
 
-use meowwave_native_music::local_audio_scan::{scan, ScanEnd, ScanRow};
+use meowwave_native_music::local_audio_scan::{scan, Issue, ScanEnd, ScanRow};
 use tauri::AppHandle;
 use uuid::Uuid;
 
-use super::{picker, AuthClient, Error, Request, Response, Service};
+use super::{picker, review, AuthClient, Error, Request, Response, Service};
 use crate::library::local_profile::{hold_profile_scope, profile_scope, ProfileScope};
 
 const PAGE: usize = 50;
@@ -23,6 +23,8 @@ struct Spool {
     rows: Vec<(u64, usize)>,
     end: Option<ScanEnd>,
     limit_hit: bool,
+    flags: Vec<review::RowFlag>,
+    review: review::Draft,
 }
 
 impl Spool {
@@ -32,10 +34,26 @@ impl Spool {
             rows: Vec::new(),
             end: None,
             limit_hit: false,
+            flags: Vec::new(),
+            review: review::Draft::default(),
         })
     }
 
     fn write(&mut self, row: ScanRow) -> Result<(), Error> {
+        let flag = if row.file.is_none()
+            || row
+                .tags
+                .as_ref()
+                .and_then(|tags| tags.duration_ms)
+                .unwrap_or(0)
+                == 0
+        {
+            review::RowFlag::Error
+        } else if row.issues.contains(&Issue::Duplicate) {
+            review::RowFlag::Duplicate
+        } else {
+            review::RowFlag::Ready
+        };
         let row = serde_json::to_vec(&row).map_err(|_| Error::Unavailable)?;
         if row.len() > MAX_ROW_BYTES {
             return Err(Error::Unavailable);
@@ -50,29 +68,46 @@ impl Spool {
         }
         self.file.write_all(&row).map_err(|_| Error::Unavailable)?;
         self.rows.push((offset, row.len()));
+        self.flags.push(flag);
         Ok(())
     }
 
     fn page(&mut self, offset: usize) -> Result<Response, Error> {
         let total = self.rows.len();
         let offset = offset.min(total);
-        let mut items = Vec::new();
-        for &(pos, len) in self.rows.iter().skip(offset).take(PAGE) {
-            let mut row = vec![0; len];
-            self.file
-                .seek(SeekFrom::Start(pos))
-                .map_err(|_| Error::Unavailable)?;
-            self.file
-                .read_exact(&mut row)
-                .map_err(|_| Error::Unavailable)?;
-            items.push(serde_json::from_slice(&row).map_err(|_| Error::Unavailable)?);
-        }
+        let items = self.read_rows(offset..total.min(offset + PAGE))?;
         Ok(Response::Page {
             items,
             offset,
             total,
             end: self.end,
         })
+    }
+    fn read_rows(
+        &mut self,
+        indices: impl IntoIterator<Item = usize>,
+    ) -> Result<Vec<serde_json::Value>, Error> {
+        indices
+            .into_iter()
+            .map(|index| {
+                let &(position, length) = self.rows.get(index).ok_or(Error::Invalid)?;
+                let mut row = vec![0; length];
+                self.file
+                    .seek(SeekFrom::Start(position))
+                    .map_err(|_| Error::Unavailable)?;
+                self.file
+                    .read_exact(&mut row)
+                    .map_err(|_| Error::Unavailable)?;
+                serde_json::from_slice(&row).map_err(|_| Error::Unavailable)
+            })
+            .collect()
+    }
+
+    fn review(&self) -> Response {
+        Response::Review {
+            rows: self.flags.clone(),
+            draft: self.review.clone(),
+        }
     }
 }
 
@@ -204,6 +239,42 @@ impl Service {
                 let items = super::evidence::assets(&mut db, offset, &items).await?;
                 Ok(Response::Evidence { items })
             }
+            Request::Resume => {
+                let _profile = hold_profile_scope(auth, &scope)
+                    .await
+                    .map_err(|_| Error::Missing)?;
+                let current = self.current.lock().map_err(|_| Error::Unavailable)?;
+                Ok(current
+                    .as_ref()
+                    .filter(|job| job.scope == scope)
+                    .map_or(Response::Cancelled, |job| Response::Started { id: job.id }))
+            }
+            Request::Review { id }
+            | Request::ReviewRows { id, .. }
+            | Request::ReviewEdit { id, .. } => {
+                let _profile = hold_profile_scope(auth, &scope)
+                    .await
+                    .map_err(|_| Error::Missing)?;
+                let job = self.job(id, &scope)?;
+                let mut spool = job.spool.lock().map_err(|_| Error::Unavailable)?;
+                if spool.end.is_none() {
+                    return Err(Error::Busy);
+                }
+                match request {
+                    Request::ReviewEdit { revision, edit, .. } => {
+                        let Spool { flags, review, .. } = &mut *spool;
+                        review.apply(flags, revision, edit)?;
+                        Ok(spool.review())
+                    }
+                    Request::ReviewRows { indices, .. } if indices.len() <= PAGE => {
+                        Ok(Response::ReviewRows {
+                            items: spool.read_rows(indices)?,
+                        })
+                    }
+                    Request::ReviewRows { .. } => Err(Error::Invalid),
+                    _ => Ok(spool.review()),
+                }
+            }
             Request::Cancel { id } => {
                 self.job(id, &scope)?
                     .canceled
@@ -217,6 +288,33 @@ impl Service {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_profile_cannot_reopen_a_review_by_id() {
+        let scope = ProfileScope {
+            path: "profile-a".into(),
+            device: Uuid::new_v4(),
+        };
+        let id = Uuid::new_v4();
+        let job = Arc::new(Job {
+            id,
+            scope: scope.clone(),
+            canceled: AtomicBool::new(false),
+            spool: Mutex::new(Spool::new().unwrap()),
+        });
+        let service = Service {
+            current: Mutex::new(Some(Arc::clone(&job))),
+            picking: AtomicBool::new(false),
+        };
+        assert!(service.job(id, &scope).is_ok());
+        let different = ProfileScope {
+            path: "profile-b".into(),
+            device: scope.device,
+        };
+        assert!(matches!(service.job(id, &different), Err(Error::Missing)));
+        assert!(job.canceled.load(Ordering::Acquire));
+        assert!(matches!(service.job(id, &scope), Err(Error::Missing)));
+    }
 
     #[test]
     fn only_basenames_and_bounded_pages_leave_the_spool() {

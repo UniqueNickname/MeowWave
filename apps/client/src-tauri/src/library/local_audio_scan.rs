@@ -10,6 +10,8 @@ mod evidence;
 mod inventory;
 #[cfg(windows)]
 mod picker;
+#[cfg(windows)]
+mod review;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -21,10 +23,34 @@ pub(crate) enum Selection {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", tag = "operation")]
 pub(crate) enum Request {
-    Pick { selection: Selection },
-    Page { id: Uuid, offset: usize },
-    Cancel { id: Uuid },
-    Evidence { id: Uuid, offset: usize },
+    Pick {
+        selection: Selection,
+    },
+    Page {
+        id: Uuid,
+        offset: usize,
+    },
+    Cancel {
+        id: Uuid,
+    },
+    Evidence {
+        id: Uuid,
+        offset: usize,
+    },
+    Resume,
+    Review {
+        id: Uuid,
+    },
+    ReviewRows {
+        id: Uuid,
+        indices: Vec<usize>,
+    },
+    #[cfg(windows)]
+    ReviewEdit {
+        id: Uuid,
+        revision: u32,
+        edit: review::Edit,
+    },
 }
 
 #[derive(Serialize)]
@@ -45,6 +71,13 @@ pub(crate) enum Response {
     Stopped,
     #[cfg(windows)]
     Evidence { items: Vec<evidence::AssetEvidence> },
+    #[cfg(windows)]
+    Review {
+        rows: Vec<review::RowFlag>,
+        draft: review::Draft,
+    },
+    #[cfg(windows)]
+    ReviewRows { items: Vec<serde_json::Value> },
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -60,6 +93,12 @@ pub(crate) enum Error {
     #[cfg(windows)]
     #[serde(rename = "AUDIO_SCAN_MISSING")]
     Missing,
+    #[cfg(windows)]
+    #[serde(rename = "AUDIO_REVIEW_CONFLICT")]
+    Conflict,
+    #[cfg(windows)]
+    #[serde(rename = "AUDIO_REVIEW_INVALID")]
+    Invalid,
 }
 
 #[derive(Default)]
@@ -90,6 +129,13 @@ pub(crate) async fn local_audio_scan(
             }
             Request::Page { id, offset } | Request::Evidence { id, offset } => {
                 let _ = (id, offset);
+            }
+            Request::Resume => {}
+            Request::Review { id } => {
+                let _ = id;
+            }
+            Request::ReviewRows { id, indices } => {
+                let _ = (id, indices);
             }
             Request::Cancel { id } => {
                 let _ = id;

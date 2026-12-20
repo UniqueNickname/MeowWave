@@ -57,6 +57,12 @@ export function sufficientAudioTags(row: ScanRow) {
   return !!row.file && !!row.tags?.title?.trim() && !!row.tags.artists.length && !!row.tags.duration_ms
 }
 
+export function compatibleAudioDuration(row: ScanRow, candidate: AudioCandidate) {
+  const duration = row.tags?.duration_ms
+  return !!duration && !!candidate.duration
+    && Math.abs(duration - candidate.duration) <= Math.min(5000, Math.max(2500, duration * 0.02))
+}
+
 export function strictAudioMatch(row: ScanRow, candidate: AudioCandidate) {
   const tags = row.tags
   if (!tags?.title || !tags.duration_ms || !candidate.duration) return false
@@ -64,7 +70,7 @@ export function strictAudioMatch(row: ScanRow, candidate: AudioCandidate) {
     && !!credit(tags.artists)
     && credit(tags.artists) === credit(candidate.artists)
     && versions(tags.title) === versions(candidate.title, candidate.version)
-    && Math.abs(tags.duration_ms - candidate.duration) <= Math.min(5000, Math.max(2500, tags.duration_ms * 0.02))
+    && compatibleAudioDuration(row, candidate)
 }
 
 const ranks: Record<AudioEvidence, number> = { digest: 0, mbid: 1, isrc: 2, catalog: 3, snapshot: 4, provider: 5 }
