@@ -3,7 +3,7 @@ use super::*;
 pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let id = next_manual_row(&mut profile.database, profile.device).await?;
-    let Some((id, youtube_id, ignore_duration)) = id else {
+    let Some((id, youtube_id, ignore_duration, discovery_id)) = id else {
         return Ok(None);
     };
     sqlx::query(
@@ -21,12 +21,13 @@ pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, 
             device: profile.device,
         },
         recording: Uuid::parse_str(&id).map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
+        discovery_id,
         youtube_id,
         ignore_duration,
     }))
 }
 
-type ManualRow = (String, Option<String>, bool);
+type ManualRow = (String, Option<String>, bool, Option<String>);
 
 async fn next_manual_row(
     db: &mut SqliteConnection,
@@ -34,7 +35,8 @@ async fn next_manual_row(
 ) -> Result<Option<ManualRow>, AudioError> {
     sqlx::query_as(
         "SELECT recording_id, CASE WHEN manual_youtube=1 AND provider='youtube' THEN external_key END,
-                CASE WHEN manual_youtube=1 AND provider='youtube' THEN ignore_duration ELSE 0 END
+                CASE WHEN manual_youtube=1 AND provider='youtube' THEN ignore_duration ELSE 0 END,
+                json_extract(display_metadata,'$.discovery_id')
          FROM provider_observations
          WHERE device_id=? AND recording_id IS NOT NULL AND download_requested=1
            AND download_after<=unixepoch()
@@ -42,7 +44,11 @@ async fn next_manual_row(
            AND NOT EXISTS (SELECT 1 FROM local_file_queue f
              WHERE f.device_id=provider_observations.device_id AND
              (f.recording_id=provider_observations.recording_id
-              OR f.discovery_id=json_extract(provider_observations.display_metadata,'$.discovery_id')))
+              OR f.discovery_id IN (
+                SELECT json_extract(provider_observations.display_metadata,'$.discovery_id')
+                UNION SELECT alias_id FROM verified_discovery_recording_aliases
+                      WHERE discovery_id=json_extract(provider_observations.display_metadata,'$.discovery_id')
+              )))
          ORDER BY manual_youtube DESC,download_after,operation_id LIMIT 1",
     )
     .bind(device.to_string())
@@ -60,6 +66,23 @@ pub(crate) async fn finish_manual(
     if profile.device != candidate.scope.device {
         return Err(AudioError::AudioProfileUnavailable);
     }
+    finish_rows(
+        &mut profile.database,
+        profile.device,
+        candidate.recording,
+        candidate.discovery_id.as_deref(),
+        result,
+    )
+    .await
+}
+
+async fn finish_rows(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: Uuid,
+    discovery_id: Option<&str>,
+    result: &Result<(), AudioError>,
+) -> Result<(), AudioError> {
     let done = matches!(result, Ok(()) | Err(AudioError::DownloadCanceled));
     let delay = if matches!(result, Err(AudioError::DownloadBusy)) {
         15
@@ -69,7 +92,11 @@ pub(crate) async fn finish_manual(
     sqlx::query(
         "UPDATE provider_observations SET download_requested=?, download_after=unixepoch()+?,
          download_error=?
-         WHERE device_id=? AND recording_id=? AND download_requested=1",
+         WHERE device_id=? AND download_requested=1
+           AND (recording_id=? OR json_extract(display_metadata,'$.discovery_id') IN (
+                SELECT ?6 UNION SELECT alias_id FROM verified_discovery_recording_aliases
+                                WHERE discovery_id=?6
+           ))",
     )
     .bind(!done)
     .bind(delay)
@@ -80,9 +107,14 @@ pub(crate) async fn finish_manual(
             .filter(|error| **error != AudioError::DownloadBusy)
             .map(crate::downloads::error_code),
     )
-    .bind(profile.device.to_string())
-    .bind(candidate.recording.to_string())
-    .execute(&mut profile.database)
+    .bind(device.to_string())
+    .bind(recording.to_string())
+    // Only successful acquisition satisfies sibling requests. A failure
+    // keeps the independent fallback source eligible to run.
+    .bind(discovery_id.filter(|id| {
+        result.is_ok() && meowwave_native_music::discovery_id::Entity::Track.valid(id)
+    }))
+    .execute(db)
     .await
     .map_err(storage_error)?;
     Ok(())
@@ -271,6 +303,90 @@ mod tests {
         .unwrap();
         assert!(next_manual_row(&mut db, device).await.unwrap().is_none());
         assert_eq!(queue_rows(&mut db, device).await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn successful_download_fulfills_other_sources_for_the_same_exact_track_only() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut db = open_database(&directory.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let independent = Uuid::new_v4();
+        let original = Uuid::new_v4();
+        sqlx::query("INSERT INTO verified_discovery_recording_pairs VALUES ('mc-t-194536113698861056','2522476051')")
+            .execute(&mut db).await.unwrap();
+        for (owner, provider, source, recording, discovery) in [
+            (device, "hitmos_fm", "first", Some(original), "2522476051"),
+            (
+                device,
+                "soundcloud",
+                "alias",
+                Some(Uuid::new_v4()),
+                "mc-t-194536113698861056",
+            ),
+            (device, "youtube", "unpublished", None, "2522476051"),
+            (
+                device,
+                "soundcloud",
+                "other_version",
+                Some(Uuid::new_v4()),
+                "2522476052",
+            ),
+            (
+                independent,
+                "hitmos_fm",
+                "other_device",
+                Some(Uuid::new_v4()),
+                "2522476051",
+            ),
+        ] {
+            sqlx::query(
+                "INSERT INTO provider_observations
+                 (device_id,provider,external_key,operation_id,payload,recording_id,download_requested,display_metadata)
+                 VALUES (?,?,?,?,json_object('title','Same display title'),?,1,json_object('discovery_id',?))",
+            )
+            .bind(owner.to_string())
+            .bind(provider)
+            .bind(source)
+            .bind(source)
+            .bind(recording.map(|id| id.to_string()))
+            .bind(discovery)
+            .execute(&mut db)
+            .await
+            .unwrap();
+        }
+        async fn pending(db: &mut SqliteConnection) -> Vec<String> {
+            sqlx::query_scalar::<_, String>(
+                "SELECT external_key FROM provider_observations
+                 WHERE download_requested=1 ORDER BY external_key",
+            )
+            .fetch_all(db)
+            .await
+            .unwrap()
+        }
+        finish_rows(
+            &mut db,
+            device,
+            original,
+            Some("2522476051"),
+            &Err(AudioError::ExternalAudioUnavailable),
+        )
+        .await
+        .unwrap();
+        assert_eq!(pending(&mut db).await.len(), 5);
+        finish_rows(&mut db, device, original, Some("2522476051"), &Ok(()))
+            .await
+            .unwrap();
+        assert_eq!(
+            pending(&mut db).await,
+            vec!["other_device", "other_version"]
+        );
+        let count = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM provider_observations")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(count, 5);
     }
 
     #[tokio::test]

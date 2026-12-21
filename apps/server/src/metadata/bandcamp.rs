@@ -318,6 +318,8 @@ impl Bandcamp {
                     return Ok(result);
                 }
                 30
+            } else if query.id.is_some() && matches!(query.scope, Scope::Artist) {
+                60
             } else {
                 300
             };

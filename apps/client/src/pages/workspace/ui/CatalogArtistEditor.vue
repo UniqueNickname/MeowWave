@@ -6,6 +6,7 @@ import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDisclosure, UiField, UiSkeleton } from '../../../shared/ui'
 import { useArtistEditor } from '../model/useArtistEditor'
+import CatalogArtistLinks from './CatalogArtistLinks.vue'
 import CatalogEditorPage from './CatalogEditorPage.vue'
 
 const props = defineProps<{ artistId?: string; artwork?: boolean }>()
@@ -18,6 +19,10 @@ const {
 
 onMounted(() => { void load(props.artistId) })
 function close() { emit('close') }
+async function linkSaved() {
+  await load(props.artistId)
+  if (original.value) emit('saved', original.value)
+}
 </script>
 
 <template>
@@ -68,6 +73,10 @@ function close() { emit('close') }
           </label>
         </div>
       </template>
+      <CatalogArtistLinks
+        v-if="original?.identity_discovery_ids?.length && !archived && !plan"
+        :id="original.id" :existing="original.identity_discovery_ids" :disabled="disabled || dirty" @linked="linkSaved"
+      />
       <UiDisclosure v-if="original && !plan" compact :label="t('artistEditor.additional')">
         <div :class="$style.fields">
           <div v-if="original.external_ids.length">

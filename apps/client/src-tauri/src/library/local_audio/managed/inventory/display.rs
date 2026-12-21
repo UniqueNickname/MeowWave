@@ -86,6 +86,10 @@ async fn observations(
          ), observations AS (
            SELECT l.requested,p.provider,p.external_key,p.display_metadata
            FROM linked l JOIN provider_observations p ON p.recording_id=l.id WHERE p.device_id=?2
+         ), known_discovery AS (
+           SELECT requested,json_extract(display_metadata,'$.discovery_id') AS discovery_id FROM observations
+           UNION SELECT l.requested,json_extract(a.catalog_payload,'$.metadata.discovery_id')
+           FROM linked l JOIN managed_audio a ON a.recording_id=l.id
          ), hinted AS (
            SELECT o.requested,h.candidate_key,h.observed_at,
              row_number() OVER (PARTITION BY o.requested ORDER BY h.observed_at DESC,h.candidate_key) AS rank
@@ -96,6 +100,8 @@ async fn observations(
          SELECT requested,'key','external:'||provider||':'||external_key FROM observations
          UNION SELECT requested,'key','discovery:'||json_extract(display_metadata,'$.discovery_id')
            FROM observations WHERE json_extract(display_metadata,'$.discovery_id') IS NOT NULL
+         UNION SELECT d.requested,'key','discovery:'||a.alias_id FROM known_discovery d
+           JOIN verified_discovery_recording_aliases a ON a.discovery_id=d.discovery_id
          UNION SELECT requested,'key','discovery:'||json_extract(candidate_key,'$[0]')
            FROM hinted WHERE json_extract(candidate_key,'$[0]') IS NOT NULL
          UNION SELECT requested,'recovery',substr(json_extract(candidate_key,'$[1]')||' '||

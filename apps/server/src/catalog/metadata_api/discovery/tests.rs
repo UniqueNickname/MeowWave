@@ -118,3 +118,90 @@ async fn khinsider_albums_follow_the_configured_metadata_priority() {
     }
     task.abort();
 }
+
+#[tokio::test]
+async fn search_groups_verified_releases_without_rewriting_direct_routes() {
+    use axum::extract::Path;
+    fn dz(id: u64, title: &str, tracks: usize) -> serde_json::Value {
+        let data = (0..tracks)
+            .map(|i| {
+                json!({"id":100+i,"title":format!("Theme {i} (Mix)"),
+            "duration":120+i,"artist":{"id":1,"name":"Composer"}})
+            })
+            .collect::<Vec<_>>();
+        json!({"id":id,"title":title,"artist":{"id":1,"name":"Composer"},"nb_tracks":tracks,
+            "release_date":"2024-04-24","record_type":"album","tracks":{"data":data}})
+    }
+    fn mc(id: u64, count: usize) -> serde_json::Value {
+        let tracks = (0..count)
+            .map(|i| {
+                json!({"trackId":(200+i).to_string(),"releaseId":id.to_string(),
+            "title":format!("Theme {i} - Mix"),"duration":120_000+i*1_000,"discNumber":1,"trackNumber":i+1,
+            "artists":[{"artistId":"2","name":"Composer"}]})
+            })
+            .collect::<Vec<_>>();
+        json!({"releaseId":id.to_string(),"title":"A Game Original Soundtrack","releaseType":"ALBUM",
+            "releaseDate":"2024-04-24","trackCount":count,"artists":[{"artistId":"2","name":"Composer"}],"tracks":tracks})
+    }
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("search-cards.sqlite"))
+        .await
+        .unwrap();
+    let mut catalog = fixture_catalog(db.clone());
+    let server = Router::new()
+        .route(
+            "/search/album",
+            get(|| async { Json(json!({"data":[dz(10,"A Game: Original Soundtrack",5)]})) }),
+        )
+        .route(
+            "/search/releases",
+            get(|| async { Json(json!({"releases":[mc(20,5),mc(21,6)]})) }),
+        )
+        .route(
+            "/album/{id}",
+            get(
+                |Path(id): Path<u64>| async move { Json(dz(id, "A Game: Original Soundtrack", 5)) },
+            ),
+        )
+        .route(
+            "/album/{id}/tracks",
+            get(|Path(id): Path<u64>| async move {
+                Json(dz(id, "A Game: Original Soundtrack", 5)["tracks"].clone())
+            }),
+        )
+        .route(
+            "/releases/{id}",
+            get(|Path(id): Path<u64>| async move { Json(mc(id, if id == 20 { 5 } else { 6 })) }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+    let catalog_mut = Arc::get_mut(&mut catalog).unwrap();
+    catalog_mut.khinsider = None;
+    catalog_mut.discovery = Some(crate::metadata::deezer::Deezer::for_local_test(address));
+    catalog_mut.monochrome = Some(crate::metadata::monochrome::Monochrome::for_local_test(
+        db, address,
+    ));
+    let result = resolve(&catalog, query(Scope::Release, 0)).await.unwrap();
+    assert_eq!(result.albums.len(), 2);
+    assert!(result.albums.iter().any(|album| album.id == "mc-a-21"));
+    let alias = if result.release_card_aliases.contains_key("10") {
+        "10"
+    } else {
+        "mc-a-20"
+    };
+    assert!(result.release_card_aliases.contains_key(alias));
+    let exact = resolve(
+        &catalog,
+        DiscoveryQuery {
+            q: None,
+            id: Some(alias.into()),
+            scope: Scope::Release,
+            offset: 0,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(exact.albums[0].id, alias);
+    task.abort();
+}

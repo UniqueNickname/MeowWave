@@ -17,6 +17,8 @@ use super::{aliases::SearchAlias, backoff::RequestGate, MetadataError};
 mod alias_evidence;
 mod artist_evidence;
 mod mapping;
+mod projection;
+pub use projection::{DiscoveryResult, ManualReleaseMerge};
 mod radio;
 mod requests;
 mod track_radio;
@@ -65,21 +67,6 @@ pub struct DiscoveryTrack {
     pub explicit: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search_aliases: Option<Vec<SearchAlias>>,
-}
-
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
-pub struct DiscoveryResult {
-    pub artists: Vec<DiscoveryArtist>,
-    #[serde(skip)]
-    pub(crate) artist_lookup_aliases: std::collections::BTreeMap<String, Vec<String>>,
-    pub albums: Vec<DiscoveryAlbum>,
-    pub tracks: Vec<DiscoveryTrack>,
-    pub partial: bool,
-    pub next_offset: Option<u32>,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub canonical_artists: std::collections::BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub release_card_aliases: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
@@ -237,7 +224,14 @@ impl Deezer {
             cache.insert(
                 key,
                 Cached {
-                    expires: Instant::now() + Duration::from_secs(if empty { 30 } else { 300 }),
+                    expires: Instant::now()
+                        + Duration::from_secs(if empty {
+                            30
+                        } else if query.id.is_some() && matches!(query.scope, Scope::Artist) {
+                            60
+                        } else {
+                            300
+                        }),
                     result: result.clone(),
                 },
             );

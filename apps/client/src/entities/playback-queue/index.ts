@@ -1,7 +1,7 @@
 export { catalogPlaybackSelection, catalogPlaybackTracks } from './model/catalogPlaybackTracks'
 export { provideDiscoveryCredits, useDiscoveryCredits, useVisibleDiscoveryCredits } from './model/discoveryCredits'
 export { providePlaybackLikes, usePlaybackLikes } from './model/playbackLikes'
-export { discoveryContributors, downloadDiscoveryId, downloadedAlbum, downloadedArtist, provideTrackMenu, type TrackDestination, type TrackMenuMode, type TrackMenuTarget, trackMenuTarget, useTrackMenu } from './model/trackMenu'
+export { discoveryContributors, discoveryCreditDestinations, downloadDiscoveryId, downloadedAlbum, downloadedArtist, provideTrackMenu, resolveCreditDestinations, type TrackDestination, type TrackMenuMode, type TrackMenuTarget, trackMenuTarget, useTrackMenu } from './model/trackMenu'
 export { type ContextItem, type PlaybackTrack, playbackTrackKey, usePlaybackContext } from './model/usePlaybackContext'
 export { type QueueItem, usePlaybackQueue } from './model/usePlaybackQueue'
 export { type RepeatMode, usePlaybackSequence } from './model/usePlaybackSequence'

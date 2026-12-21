@@ -63,6 +63,24 @@ export async function setLessLikeThis(recordingId: string, active = true): Promi
   await invoke('recommendations', { action: { operation: 'feedback', recording_id: recordingId, active } })
 }
 
+export interface RecordingFeedbackTarget {
+  id: string
+  discovery: boolean
+}
+
+export interface RecordingFeedbackState {
+  active: boolean
+  recording_id: string | null
+}
+
+export function readRecordingFeedback(target: RecordingFeedbackTarget): Promise<RecordingFeedbackState> {
+  return invoke('recommendations', { action: { operation: 'recording_feedback', ...target } })
+}
+
+export async function setRecordingFeedback(target: RecordingFeedbackTarget, active: boolean): Promise<void> {
+  await invoke('recommendations', { action: { operation: 'recording_feedback', ...target, active } })
+}
+
 export function readArtistFeedback(artistId: string): Promise<{ active: boolean; cached?: boolean }> {
   return invoke('recommendations', { action: { operation: 'artist_feedback', artist_id: artistId } })
 }

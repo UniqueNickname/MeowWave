@@ -1,5 +1,6 @@
 // Generated from src-tauri/build.rs. Run npm run generate:ipc.
 export type NativeCommand =
+  | 'artist_release_visibility'
   | 'audio_control'
   | 'audio_open'
   | 'audio_open_catalog_source'
@@ -26,6 +27,7 @@ export type NativeCommand =
   | 'catalog_metadata'
   | 'catalog_page'
   | 'catalog_recording_admin'
+  | 'catalog_release_equivalence'
   | 'check_music_source'
   | 'collection_cancel_read'
   | 'collection_file_pick'

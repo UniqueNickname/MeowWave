@@ -177,3 +177,122 @@ async fn artist_dislike_is_independent_and_only_filters_future_generation() {
     assert_eq!(restored["active"], false);
     assert_eq!(all_items(&router, &token, id, 50).await, published);
 }
+
+#[tokio::test]
+async fn track_feedback_state_and_undo_for_regular_users_only_touch_exact_recordings() {
+    use serde_json::json;
+
+    let directory = tempfile::tempdir().unwrap();
+    let (db, router) = setup(directory.path()).await;
+    let owner_device = Uuid::new_v4();
+    let owner_token = login(&router, "Владелец", owner_device).await;
+    let owner = user_id(&db, "Владелец").await;
+    seed_catalog(&db, &owner, &owner_device.to_string()).await;
+    let listener = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO users SELECT ?, 'Listener', 'listener',password_hash,'user',
+         'active',1,created_at,updated_at FROM users WHERE id=?",
+    )
+    .bind(&listener)
+    .bind(&owner)
+    .execute(&db)
+    .await
+    .unwrap();
+    let token = login(&router, "Listener", Uuid::new_v4()).await;
+    let discovery = "/v1/me/taste/less-like-this/discovery/ne-t-650";
+    let canonical = format!("/v1/me/taste/less-like-this/{REC_FRESH_ONE}");
+    async fn read(router: &axum::Router, path: &str, token: Option<&str>) -> (StatusCode, Value) {
+        call(router, Method::GET, path, token, None, None).await
+    }
+    let (status, _) = read(&router, discovery, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, snapshot) = read(&router, discovery, Some(&token)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(snapshot, json!({"recording_id":null,"active":false}));
+    assert_eq!(
+        call(&router, Method::PUT, discovery, Some(&token), None, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let evidence =
+        |id| {
+            sqlx::query(
+            "INSERT INTO metadata_evidence VALUES(?,'recording',?,'metadata',?,'netease',1,1,NULL)",
+        )
+        .bind(id)
+        .bind(if id == "first" { REC_FRESH_ONE } else { REC_EXPLICIT })
+        .bind(r#"{"discovery_id":"ne-t-650"}"#)
+        .execute(&db)
+        };
+    evidence("first").await.unwrap();
+    assert_eq!(
+        read(&router, discovery, Some(&token)).await.1,
+        json!({"recording_id":REC_FRESH_ONE,"active":false})
+    );
+    for _ in 0..2 {
+        assert_eq!(
+            call(&router, Method::PUT, discovery, Some(&token), None, None)
+                .await
+                .0,
+            StatusCode::NO_CONTENT
+        );
+    }
+    assert_eq!(
+        read(&router, &canonical, Some(&token)).await.1,
+        json!({"recording_id":REC_FRESH_ONE,"active":true})
+    );
+    assert_eq!(
+        read(&router, discovery, Some(&owner_token)).await.1,
+        json!({"recording_id":REC_FRESH_ONE,"active":false})
+    );
+
+    evidence("ambiguous").await.unwrap();
+    assert_eq!(
+        read(&router, discovery, Some(&token)).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(&router, Method::DELETE, discovery, Some(&token), None, None)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        read(&router, &canonical, Some(&token)).await.1["active"],
+        true
+    );
+    sqlx::query("DELETE FROM metadata_evidence WHERE id='ambiguous'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        call(&router, Method::DELETE, discovery, Some(&token), None, None)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        read(&router, discovery, Some(&token)).await.1["active"],
+        false
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM taste_recording_feedback WHERE user_id=?"
+        )
+        .bind(&listener)
+        .fetch_one(&db)
+        .await
+        .unwrap(),
+        0,
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM disliked_artists WHERE user_id=?")
+            .bind(&listener)
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        0,
+    );
+}
