@@ -31,8 +31,8 @@ fn decodes_only_a_verified_recording_without_granting_display_or_storage() {
     let meta = decoded.response.metadata.unwrap();
     assert_eq!(meta.external_id.as_deref(), Some("GBUM72000001"));
     assert_eq!(meta.quality_flags, [QualityFlag::WordTiming]);
-    assert!(!policy().can_fetch());
-    assert!(!policy().can_read_offline());
+    assert!(!policy(false).can_fetch());
+    assert!(!policy(false).can_read_offline());
 }
 
 #[test]
