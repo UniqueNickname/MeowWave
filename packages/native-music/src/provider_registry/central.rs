@@ -333,6 +333,14 @@ mod tests {
     }
 
     #[test]
+    fn kugou_is_not_an_admissible_lyrics_source() {
+        // Verified archive/API rights are required before adding this source.
+        // A policy document cannot authorize an unregistered provider.
+        let rule = r#"{"operation":"lyrics","source":"kugou","enabled":true,"priority":1}"#;
+        assert!(serde_json::from_str::<SourceRule>(rule).is_err());
+    }
+
+    #[test]
     fn rejects_duplicate_unknown_pair_and_invalid_priority() {
         let definitions = definitions();
         let deezer = rule(Artwork, SourceId::Deezer, false);

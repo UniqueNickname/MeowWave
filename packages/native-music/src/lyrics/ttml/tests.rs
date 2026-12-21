@@ -90,3 +90,31 @@ fn inline_translation_never_enters_original_line_or_word_timeline() {
         .iter()
         .any(|line| line.text == "夜" && line.kind == TextKind::Translation));
 }
+
+#[test]
+fn repeated_chorus_has_two_positions_and_no_invented_word_coverage() {
+    let document = song(
+        r#"<p begin="1s" end="3s"><span begin="0s" end="1s">光</span></p>
+           <p begin="5s" end="7s"><span begin="0s" end="1s">光</span></p>
+           <p begin="5s" end="7s" m:role="romanization">hikari</p>
+           <p begin="5s" end="7s" m:role="translation">light</p>"#,
+    );
+    let parsed = parse_ttml(&document, Some(8000)).unwrap();
+    assert_eq!(parsed.display.lines.len(), 2);
+    assert_eq!(parsed.display.lines[0].text, "光");
+    assert_eq!(parsed.display.lines[1].text, "光");
+    assert_eq!(parsed.display.lines[0].timestamp_ms, Some(1000));
+    assert_eq!(parsed.display.lines[1].timestamp_ms, Some(5000));
+    let timeline = parsed.timeline.unwrap();
+    assert_eq!(timeline.spans.len(), 2);
+    assert_eq!(timeline.spans[1].start_ms, 5000);
+
+    let truncated = document.replace(
+        r#"<p begin="5s" end="7s"><span begin="0s" end="1s">光</span></p>"#,
+        r#"<p begin="5s" end="7s">光</p>"#,
+    );
+    let parsed = parse_ttml(&truncated, Some(8000)).unwrap();
+    assert!(parsed.timeline.is_none());
+    assert_eq!(parsed.display.format, LyricsFormat::Lrc);
+    assert_eq!(parsed.display.lines.len(), 2);
+}
