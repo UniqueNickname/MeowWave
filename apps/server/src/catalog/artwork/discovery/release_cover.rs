@@ -140,6 +140,21 @@ pub(in crate::catalog) async fn read(
 }
 
 #[cfg(test)]
+pub(in crate::catalog) fn seed_test_cover(url: &str, image: &image::RgbImage) {
+    let original = pixels(image).expect("non-blank fixture");
+    CACHE.get_or_init(Default::default).lock().unwrap().insert(
+        url.into(),
+        (
+            Instant::now(),
+            Sample {
+                original,
+                unpadded: None,
+            },
+        ),
+    );
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -7,6 +7,7 @@ use tokio::time::timeout;
 
 mod artist_groups;
 mod group_page;
+mod release_presentation;
 mod search_albums;
 
 async fn bandcamp_page(

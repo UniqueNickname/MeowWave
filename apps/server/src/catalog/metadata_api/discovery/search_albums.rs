@@ -138,6 +138,7 @@ fn collapse(result: &mut DiscoveryResult, matches: &BTreeSet<(usize, usize)>) {
             result
                 .release_card_aliases
                 .insert(alias.id.clone(), card.id.clone());
+            super::release_presentation::prefer_title(&mut card.title, &alias.title);
             if card.artwork.is_none() {
                 card.artwork.clone_from(&alias.artwork);
             }

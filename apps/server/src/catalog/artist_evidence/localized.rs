@@ -57,6 +57,69 @@ pub(crate) enum Confirmation {
     CoverRequired,
 }
 
+/// A localized original single on an already verified artist page can
+/// straddle midnight. Only full primary-credit releases are admitted by
+/// the caller. Track identity/edition checks still precede any cover check.
+pub(crate) fn assess_adjacent_original_single(a: &Release, b: &Release) -> Option<Confirmation> {
+    let day = |r: &Release| {
+        time::Date::parse(
+            r.date.as_deref()?,
+            &time::format_description::well_known::Iso8601::DATE,
+        )
+        .ok()
+    };
+    let [x] = a.tracks.as_slice() else {
+        return None;
+    };
+    let [y] = b.tracks.as_slice() else {
+        return None;
+    };
+    if (day(a)? - day(b)?).whole_days().abs() != 1
+        || a.kind != "single"
+        || b.kind != "single"
+        || search_cards::japanese_or_chinese(&a.title)
+            == search_cards::japanese_or_chinese(&b.title)
+        || x.position != (1, 1)
+        || y.position != (1, 1)
+        || x.duration_ms == 0
+        || y.duration_ms == 0
+        || x.duration_ms.abs_diff(y.duration_ms) > 500
+        || x.credits.len() != 1
+        || y.credits.len() != 1
+        || !compatible_credits(x, y)
+    {
+        return None;
+    }
+    for (release, track) in [(a, x), (b, y)] {
+        let title = version_label(&release.title);
+        if title.is_empty()
+            || title != version_label(&track.title)
+            || version_markers(&release.title).next().is_some()
+            || version_markers(&track.title).next().is_some()
+        {
+            return None;
+        }
+    }
+    let barcodes = a
+        .standard_id
+        .as_deref()
+        .and_then(gtin)
+        .zip(b.standard_id.as_deref().and_then(gtin));
+    let recordings = x
+        .isrc
+        .as_deref()
+        .filter(|id| valid_isrc(id))
+        .zip(y.isrc.as_deref().filter(|id| valid_isrc(id)));
+    if barcodes.is_some_and(|(l, r)| l != r) || recordings.is_some_and(|(l, r)| l != r) {
+        return None;
+    }
+    Some(if barcodes.is_some() || recordings.is_some() {
+        Confirmation::Barcode
+    } else {
+        Confirmation::CoverRequired
+    })
+}
+
 pub(crate) fn assess(a: &Release, b: &Release) -> Option<Confirmation> {
     let count = a.tracks.len();
     if count != b.tracks.len() || !(1..=100).contains(&count) {
@@ -184,6 +247,45 @@ mod tests {
         b.tracks[0].isrc = None;
         b.tracks[0].duration_ms += 1001;
         assert!(assess(&a, &b).is_none());
+    }
+
+    #[test]
+    fn adjacent_localized_original_single_needs_art_or_exact_code_and_excludes_other_versions() {
+        let a = release("Vivarium", "single", &["Vivarium"]);
+        let mut b = release("ビバリウム", "single", &["ビバリウム"]);
+        b.date = Some("2026-09-10".into());
+        assert!(matches!(
+            assess_adjacent_original_single(&a, &b),
+            Some(Confirmation::CoverRequired)
+        ));
+        b.tracks[0].title = "別の歌".into();
+        assert!(assess_adjacent_original_single(&a, &b).is_none());
+        b.tracks[0].title = b.title.clone();
+        b.tracks[0].duration_ms += 501;
+        assert!(assess_adjacent_original_single(&a, &b).is_none());
+        b.tracks[0].duration_ms = a.tracks[0].duration_ms;
+        b.tracks[0].credits.push("A guest".into());
+        assert!(assess_adjacent_original_single(&a, &b).is_none());
+        b.tracks[0].credits.pop();
+        b.kind = "ep".into();
+        assert!(assess_adjacent_original_single(&a, &b).is_none());
+        b.kind = "single".into();
+        b.title.push_str(" ライブ");
+        b.tracks[0].title.clone_from(&b.title);
+        assert!(assess_adjacent_original_single(&a, &b).is_none());
+        b.title = "ビバリウム".into();
+        b.tracks[0].title.clone_from(&b.title);
+        let mut a = a;
+        a.tracks[0].isrc = Some("JPPO02600259".into());
+        b.tracks[0].isrc = Some("JPPO02600260".into());
+        assert!(assess_adjacent_original_single(&a, &b).is_none());
+        b.tracks[0].isrc.clone_from(&a.tracks[0].isrc);
+        assert!(matches!(
+            assess_adjacent_original_single(&a, &b),
+            Some(Confirmation::Barcode)
+        ));
+        b.tracks.push(b.tracks[0].clone());
+        assert!(assess_adjacent_original_single(&a, &b).is_none());
     }
 
     #[test]

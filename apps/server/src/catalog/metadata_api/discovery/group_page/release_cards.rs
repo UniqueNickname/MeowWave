@@ -126,6 +126,7 @@ pub(super) fn cards(
         if let Some(&row) = positions.get(&identity) {
             let selected = &mut output[row];
             aliases.insert(album.id, selected.id.clone());
+            super::super::release_presentation::prefer_title(&mut selected.title, &album.title);
             if selected.artwork.is_none() {
                 selected.artwork = album.artwork;
             }
