@@ -142,8 +142,14 @@ pub(super) async fn read_durable_candidate(
     policy: &ProviderPolicy,
     query: &LyricsQuery,
 ) -> Option<ResolvedLyrics> {
-    let entry = read_entry(&mut profile.database, recording, policy, Some(query)).await.ok()??;
-    Some(ResolvedLyrics { text: entry.text, original: entry.original, metadata: entry.metadata })
+    let entry = read_entry(&mut profile.database, recording, policy, Some(query))
+        .await
+        .ok()??;
+    Some(ResolvedLyrics {
+        text: entry.text,
+        original: entry.original,
+        metadata: entry.metadata,
+    })
 }
 
 pub(crate) async fn read_profile(

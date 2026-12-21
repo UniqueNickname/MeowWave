@@ -97,7 +97,6 @@ impl Variant {
     pub(in crate::lyrics) fn original_for_edit(self, exact_id: &str) -> Option<LyricsText> {
         (self.source == "lrclib" && self.id == exact_id).then_some(self.text)
     }
-
 }
 
 #[derive(Debug, Clone)]
