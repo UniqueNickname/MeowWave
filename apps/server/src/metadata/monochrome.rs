@@ -61,6 +61,8 @@ pub(crate) struct Monochrome {
     gate: Mutex<RequestGate>,
     slots: Semaphore,
     rename_attempts: Mutex<HashMap<u64, Instant>>,
+    #[cfg(test)]
+    json_fixture: Option<super::JsonProviderFixture>,
 }
 
 impl Monochrome {
@@ -80,6 +82,14 @@ impl Monochrome {
         .unwrap()
     }
 
+    #[cfg(test)]
+    pub(crate) fn for_json_fixture(db: SqlitePool, fixture: super::JsonProviderFixture) -> Self {
+        let mut provider =
+            Self::build(db, Url::parse("https://fixture.invalid/").unwrap(), true).unwrap();
+        provider.json_fixture = Some(fixture);
+        provider
+    }
+
     fn build(db: SqlitePool, base: Url, tls: bool) -> Result<Self, MetadataError> {
         let client = Client::builder()
             .https_only(tls)
@@ -96,6 +106,8 @@ impl Monochrome {
             gate: Mutex::new(RequestGate::for_provider("Monochrome")),
             slots: Semaphore::new(4),
             rename_attempts: Mutex::default(),
+            #[cfg(test)]
+            json_fixture: None,
         })
     }
 
@@ -104,6 +116,13 @@ impl Monochrome {
         route: Route<'_>,
         operation: super::source::NetworkSource,
     ) -> Result<Value, MetadataError> {
+        #[cfg(test)]
+        if let Some(fixture) = &self.json_fixture {
+            if !operation.permitted(&self.db).await {
+                return Err(MetadataError::Unavailable);
+            }
+            return fixture(route.url(&self.base)?.path());
+        }
         let _permit = self.slots.try_acquire().map_err(|_| MetadataError::Busy)?;
         {
             let mut gate = self.gate.lock().await;

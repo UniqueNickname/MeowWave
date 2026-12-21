@@ -4,21 +4,28 @@ const artistId = '321305ac-7f31-4e9a-895b-50b2af271288'
 const recordingId = '00000000-0000-4000-8000-000000000061'
 const playlistId = '00000000-0000-4000-8000-000000000012'
 const discoveryId = 'mc-t-899'
+const localId = '00000000-0000-4000-8000-000000000062'
 const title = 'Fixture Song - Slowed Down'
 
 for (const scenario of [
-  { discovery: true, theme: 'dark', locale: 'en', width: 1360, offline: false },
-  { discovery: false, theme: 'light', locale: 'ru', width: 520, offline: false },
-  { discovery: true, theme: 'light', locale: 'en', width: 520, offline: true },
+  { discovery: true, theme: 'dark', locale: 'en', width: 1360, status: 'ready' },
+  { discovery: false, theme: 'light', locale: 'ru', width: 520, status: 'ready' },
+  { discovery: true, theme: 'light', locale: 'en', width: 520, status: 'offline' },
+  { discovery: false, theme: 'dark', locale: 'ru', width: 1360, status: 'recover-inactive' },
+  { discovery: false, theme: 'light', locale: 'ru', width: 520, status: 'recover-active' },
+  { discovery: false, theme: 'dark', locale: 'en', width: 1360, status: 'downloaded' },
+  { discovery: false, theme: 'light', locale: 'en', width: 650, status: 'downloaded-no-match' },
 ]) {
-  test(`common track menu saves and undoes exact feedback (${scenario.discovery ? 'discovery' : 'catalog'}, ${scenario.offline ? 'offline' : scenario.theme})`, async ({ page }, info) => {
+  test(`common track menu saves and undoes exact feedback (${scenario.discovery ? 'discovery' : 'catalog'}, ${scenario.status === 'ready' ? scenario.theme : scenario.status})`, async ({ page }, info) => {
     const operations: Array<{ id: string; discovery: boolean; active: boolean | null }> = []
     const imported: string[] = []
-    let active = false
-    let linked = !scenario.discovery
+    let active = scenario.status === 'recover-active'
+    const downloaded = scenario.status.startsWith('downloaded')
+    let linked = !scenario.discovery && !downloaded
     await page.exposeFunction('fixtureTrackFeedback', (change: { id: string; discovery: boolean; active: boolean | null }) => {
       operations.push(change)
-      if (scenario.offline) throw new Error('SERVER_UNREACHABLE')
+      if (downloaded && !change.discovery) return { error: 'TRACK_NOT_FOUND' }
+      if (scenario.status === 'offline' || (scenario.status.startsWith('recover-') && operations.length === 1)) throw new Error('SERVER_UNREACHABLE')
       if (change.active !== null) {
         if (!linked) throw new Error('TRACK_NOT_FOUND')
         active = change.active
@@ -31,7 +38,7 @@ for (const scenario of [
     })
     const unwanted: string[] = []
     await page.exposeFunction('fixtureUnwantedAudio', (name: string) => { unwanted.push(name) })
-    await page.addInitScript(({ artistId, recordingId, playlistId, discoveryId, title, scenario }) => {
+    await page.addInitScript(({ artistId, recordingId, playlistId, discoveryId, localId, title, scenario, downloaded }) => {
       localStorage.setItem('meowwave.theme', scenario.theme)
       localStorage.setItem('meowwave.locale', scenario.locale)
       const artist = { id: artistId, name: 'Fixture Artist', artwork: null }
@@ -56,7 +63,12 @@ for (const scenario of [
           if (name === 'catalog_page') return { items: [], next_cursor: null, cached: false }
           if (name === 'artist_release_visibility') return { hidden_releases: [], release_visibility_ids: { [album.id]: album.id } }
           if (name === 'catalog_discovery') return { artists: [artist], albums: [album], tracks: [discovery], partial: false, next_offset: null }
-          if (name === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
+          if (name === 'download_inventory_snapshot') return { revision: 'fixture', preview_total: downloaded ? 1 : 0, items: downloaded ? [{
+            recording_id: localId, asset_id: localId,
+            title, artist: artist.name, size_bytes: 20480, duration_ms: 182000, saved_at: 1730422800000,
+            identity_keys: scenario.status === 'downloaded' ? [`discovery:${discoveryId}`] : [`discovery:${discoveryId}`, 'discovery:mc-t-661'],
+          }] : [] }
+          if (name === 'player_recording' && args?.recordingId === localId) return { ...recording, id: localId }
           if (name === 'download_queue' || name === 'saved_albums') return []
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (name === 'discovery_track_states') return {}
@@ -67,7 +79,10 @@ for (const scenario of [
           if (name === 'recommendations') {
             const action = args?.action as { operation: string; id: string; discovery: boolean; active?: boolean } | undefined
             if (action?.operation === 'recording_feedback') {
-              return Reflect.get(window, 'fixtureTrackFeedback')({ ...action, active: action.active ?? null })
+              const response = await Reflect.get(window, 'fixtureTrackFeedback')({ ...action, active: action.active ?? null })
+              // Tauri rejects with the serialized native error code.
+              if (response.error) throw response.error
+              return response
             }
           }
           if (['search_music', 'check_music_source', 'publish_external_recording', 'set_recording_like'].includes(name)) {
@@ -77,9 +92,9 @@ for (const scenario of [
         },
         transformCallback() { return 0 },
       })
-    }, { artistId, recordingId, playlistId, discoveryId, title, scenario })
+    }, { artistId, recordingId, playlistId, discoveryId, localId, title, scenario, downloaded })
     await page.setViewportSize({ width: scenario.width, height: 900 })
-    await page.goto(scenario.discovery ? `/#/artist/${artistId}` : `/#/playlist/${playlistId}`)
+    await page.goto(downloaded ? '/#/downloads' : scenario.discovery ? `/#/artist/${artistId}` : `/#/playlist/${playlistId}`)
     const login = page.locator('#auth-username')
     if (await login.isVisible()) {
       await login.fill('Listener')
@@ -90,27 +105,30 @@ for (const scenario of [
       ? `Действия для «${title}»` : `More actions for ${title}` })
     await open.click()
     const dialog = page.getByRole('dialog')
-    if (scenario.offline) {
-      const retry = dialog.getByRole('menuitem', { name: 'Couldn’t check track feedback. Try again.' })
-      await expect(retry).toBeVisible()
-      await retry.click()
-      await expect(page.getByText('Couldn’t check track feedback. Nothing changed.')).toBeVisible()
-      expect(operations.every(action => action.active === null)).toBe(true)
-      expect(imported).toEqual([])
-      await page.screenshot({ path: info.outputPath('track-feedback-offline.png') })
-      return
-    }
     const reduce = dialog.getByRole('menuitem', { name: scenario.locale === 'ru'
       ? 'Реже рекомендовать этот трек' : 'Recommend this track less often' })
     const undo = dialog.getByRole('menuitem', { name: scenario.locale === 'ru'
       ? 'Отменить «Реже рекомендовать»' : 'Undo recommending this track less often' })
     await expect(reduce).toBeEnabled()
+    if (scenario.status === 'offline' || scenario.status === 'downloaded-no-match') {
+      await expect(page.getByText('Couldn’t check track feedback. Nothing changed.')).not.toBeVisible()
+      await page.screenshot({ path: info.outputPath('track-feedback-offline.png') })
+      await reduce.click()
+      await expect(page.getByText('Couldn’t check track feedback. Nothing changed.')).toBeVisible()
+      await expect(reduce).toBeEnabled()
+      expect(operations.map(action => action.active)).toEqual([null, null])
+      expect(imported).toEqual([])
+      return
+    }
     expect(imported).toEqual([])
     expect(operations.every(action => action.active === null)).toBe(true)
     await page.screenshot({ path: info.outputPath('track-feedback-ready.png') })
     await reduce.click()
     await expect(undo).toBeEnabled()
-    expect(imported).toEqual(scenario.discovery ? [discoveryId] : [])
+    if (scenario.status === 'recover-active') {
+      expect(operations.map(action => action.active)).toEqual([null, null])
+    }
+    expect(imported).toEqual(scenario.discovery || downloaded ? [discoveryId] : [])
     await page.keyboard.press('Escape')
     await expect(dialog).not.toBeVisible()
     await open.click()
@@ -120,9 +138,12 @@ for (const scenario of [
     await expect(reduce).toBeEnabled()
     expect(operations.filter(action => action.active !== null).map(action => ({
       id: action.id, discovery: action.discovery, active: action.active,
-    }))).toEqual([true, false].map(active => ({
-      id: scenario.discovery ? discoveryId : recordingId, discovery: scenario.discovery, active,
+    }))).toEqual((scenario.status === 'recover-active' ? [false] : [true, false]).map(active => ({
+      id: scenario.discovery || downloaded ? discoveryId : recordingId, discovery: scenario.discovery || downloaded, active,
     })))
+    if (downloaded) {
+      expect(operations.slice(0, 2).map(action => action.id)).toEqual([localId, discoveryId])
+    }
     expect(unwanted).toEqual([])
   })
 }
