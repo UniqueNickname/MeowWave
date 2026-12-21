@@ -35,6 +35,14 @@ mod tests {
     use SourceOperation::*;
 
     #[test]
+    fn kugou_is_not_an_admissible_lyrics_source() {
+        // Verified archive/API rights are required before adding this source.
+        // A policy document cannot authorize an unregistered provider.
+        let rule = r#"{"operation":"lyrics","source":"kugou","enabled":true,"priority":1}"#;
+        assert!(serde_json::from_str::<SourceRule>(rule).is_err());
+    }
+
+    #[test]
     fn fresh_sections_use_the_default_order_without_overwriting_saved_priorities() {
         use SourceId::*;
         let registry = definitions();
