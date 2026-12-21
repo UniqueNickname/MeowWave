@@ -163,6 +163,7 @@ pub(super) async fn confirm(
             Evidence::ParallelEditions => "independent_parallel_editions",
             Evidence::RecordingCredits { isrc: true, .. } => "recording_ids_and_performer_credits",
             Evidence::RecordingCredits { .. } => "independent_performer_credits",
+            Evidence::AiJudged => "ai_judged_identity",
         },
         "recordings": recording_count(evidence),
         "providers": [a, b],
@@ -320,6 +321,7 @@ pub(crate) async fn extend_group(
             Evidence::ParallelEditions => "independent_parallel_editions",
             Evidence::RecordingCredits { isrc: true, .. } => "recording_ids_and_performer_credits",
             Evidence::RecordingCredits { .. } => "independent_performer_credits",
+            Evidence::AiJudged => "ai_judged_identity",
             }
         })).collect::<Vec<_>>(),
     })

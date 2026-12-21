@@ -3469,6 +3469,73 @@
         "403": {"$ref":"#/components/responses/Error403"}
         "409": {"$ref":"#/components/responses/Error409"}
         "503": {"$ref":"#/components/responses/Error503"}
+  "/v1/admin/ai-settings":
+    get:
+      operationId: readAiSettings
+      summary: "Чтение AI-настроек сопоставления метаданных"
+      description: "Только admin. API-ключ возвращается маскированным и никогда не покидает сервер в открытом виде."
+      security: [{"deviceToken":[]}]
+      responses:
+        "200":
+          description: "Текущие AI-настройки с версией."
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/AiSettings"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "503": {"$ref":"#/components/responses/Error503"}
+    put:
+      operationId: saveAiSettings
+      summary: "Сохранение или сброс AI-настроек"
+      description: "Маскированный ключ возвращается как есть и оставляет сохранённый ключ нетронутым."
+      security: [{"deviceToken":[]}]
+      parameters: [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/AiSettingsChange"}
+      responses:
+        "200":
+          description: "Сохранённая версия"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version: {type: integer, minimum: 1}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "409": {"$ref":"#/components/responses/Error409"}
+        "503": {"$ref":"#/components/responses/Error503"}
+  "/v1/admin/ai-settings/connection-check":
+    post:
+      operationId: checkAiConnection
+      summary: "Проверка соединения с моделью"
+      description: "Выполняет реальную генерацию со структурированным ответом и возвращает вердикт с задержкой."
+      security: [{"deviceToken":[]}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"$ref":"#/components/schemas/AiSettingsConfig"}
+      responses:
+        "200":
+          description: "Модель ответила корректной структурой."
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/AiConnectionCheck"}
+        "502":
+          description: "Соединение не установлено или ответ не подошёл по структуре."
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/AiConnectionCheck"}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/admin/schedule":
     "get":
       "operationId": "getSchedule"
@@ -5604,6 +5671,44 @@
             properties:
               next_due: {type: ["string","null"], format: date-time}
               last_success: {type: ["string","null"], format: date-time}
+
+    AiSettingsConfig:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+        base_url: {type: ["string","null"], maxLength: 2048, description: "OpenAI-совместимый базовый адрес; null — адрес по умолчанию"}
+        api_key: {type: ["string","null"], maxLength: 512, description: "Необязательный ключ; в ответах только маскированный хвост"}
+        model: {type: ["string","null"], maxLength: 128}
+    AiSettingsChange:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, version, config]
+          properties:
+            action: {type: string, enum: [save]}
+            version: {type: integer, minimum: 1}
+            config: {"$ref": "#/components/schemas/AiSettingsConfig"}
+        - type: object
+          additionalProperties: false
+          required: [action, version]
+          properties:
+            action: {type: string, enum: [reset]}
+            version: {type: integer, minimum: 1}
+    AiSettings:
+      type: object
+      required: [version, config]
+      properties:
+        version: {type: integer, minimum: 1}
+        config: {"$ref": "#/components/schemas/AiSettingsConfig"}
+    AiConnectionCheck:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean}
+        latency_ms: {type: integer, minimum: 0}
+        reason: {type: string}
 
     "ReleaseProjection": {"type":"object","required":["release","tracks"],"properties":{"release":{"$ref":"#/components/schemas/Release"},"tracks":{"type":"array","maxItems":500,"items":{"type":"object","required":["disc","position","recording_id","title","number"],"properties":{"disc":{"type":"integer","minimum":1},"position":{"type":"integer","minimum":1},"recording_id":{"type":"string","format":"uuid"},"title":{"type":["string","null"]},"number":{"type":["string","null"]}}}}}}
     "DiscoveryArtist": {"type":"object","required":["id","name","artwork"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_count":{"type":"integer","minimum":0}}}

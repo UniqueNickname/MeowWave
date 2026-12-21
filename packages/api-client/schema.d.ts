@@ -2217,6 +2217,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/ai-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Чтение AI-настроек сопоставления метаданных
+         * @description Только admin. API-ключ возвращается маскированным и никогда не покидает сервер в открытом виде.
+         */
+        get: operations["readAiSettings"];
+        /**
+         * Сохранение или сброс AI-настроек
+         * @description Маскированный ключ возвращается как есть и оставляет сохранённый ключ нетронутым.
+         */
+        put: operations["saveAiSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/ai-settings/connection-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Проверка соединения с моделью
+         * @description Выполняет реальную генерацию со структурированным ответом и возвращает вердикт с задержкой.
+         */
+        post: operations["checkAiConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/schedule": {
         parameters: {
             query?: never;
@@ -3528,6 +3572,33 @@ export interface components {
                     last_success: string | null;
                 };
             };
+        };
+        AiSettingsConfig: {
+            enabled: boolean;
+            /** @description OpenAI-совместимый базовый адрес; null — адрес по умолчанию */
+            base_url?: string | null;
+            /** @description Необязательный ключ; в ответах только маскированный хвост */
+            api_key?: string | null;
+            model?: string | null;
+        };
+        AiSettingsChange: {
+            /** @enum {string} */
+            action: "save";
+            version: number;
+            config: components["schemas"]["AiSettingsConfig"];
+        } | {
+            /** @enum {string} */
+            action: "reset";
+            version: number;
+        };
+        AiSettings: {
+            version: number;
+            config: components["schemas"]["AiSettingsConfig"];
+        };
+        AiConnectionCheck: {
+            ok: boolean;
+            latency_ms?: number;
+            reason?: string;
         };
         ReleaseProjection: {
             release: components["schemas"]["Release"];
@@ -9616,6 +9687,99 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Текущие AI-настройки с версией. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    saveAiSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsChange"];
+            };
+        };
+        responses: {
+            /** @description Сохранённая версия */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    checkAiConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsConfig"];
+            };
+        };
+        responses: {
+            /** @description Модель ответила корректной структурой. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiConnectionCheck"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            /** @description Соединение не установлено или ответ не подошёл по структуре. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiConnectionCheck"];
+                };
+            };
             503: components["responses"]["Error503"];
         };
     };

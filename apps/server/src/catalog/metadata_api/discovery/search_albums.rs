@@ -89,9 +89,13 @@ pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult)
     }
     let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
     let cache = RequestCache::for_release_cards();
+    // AI is the priority decision-maker for pairs the programmatic proof
+    // leaves inconclusive; the deadline bounds every call.
+    let settings = crate::ai::Settings::read(&catalog.database).await.ok();
     let albums = &result.albums;
     let matches = collect(pairs.into_iter().map(|(i, j)| {
         let cache = &cache;
+        let settings = &settings;
         let known = remembered.common_root(i, j).is_some();
         async move {
             tokio::time::timeout_at(deadline, async {
@@ -100,30 +104,56 @@ pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult)
                 {
                     return None;
                 }
-                let first = a.artist.as_ref()?;
-                let second = b.artist.as_ref()?;
-                let (x, y) = if known {
-                    tokio::join!(
-                        cache.observed_release(catalog, first, &a.id),
-                        cache.observed_release(catalog, second, &b.id)
-                    )
-                } else {
-                    tokio::join!(
-                        cache.credited_release(catalog, &first.id, &a.id),
-                        cache.credited_release(catalog, &second.id, &b.id)
-                    )
-                };
-                let confirmed = match proof::compare(&x?, &y?)? {
-                    proof::Match::Confirmed => true,
-                    proof::Match::CoverRequired => {
-                        let (left, right) = tokio::join!(
-                            release_cover::read(catalog, source(a)?, a.artwork.as_deref()?),
-                            release_cover::read(catalog, source(b)?, b.artwork.as_deref()?),
-                        );
-                        left.zip(right).is_some_and(|(x, y)| x.matches(&y))
+                let confirmed: Option<bool> = match (a.artist.as_ref(), b.artist.as_ref()) {
+                    (Some(first), Some(second)) => {
+                        let (x, y) = if known {
+                            tokio::join!(
+                                cache.observed_release(catalog, first, &a.id),
+                                cache.observed_release(catalog, second, &b.id)
+                            )
+                        } else {
+                            tokio::join!(
+                                cache.credited_release(catalog, &first.id, &a.id),
+                                cache.credited_release(catalog, &second.id, &b.id)
+                            )
+                        };
+                        match (x, y) {
+                            (Some(x), Some(y)) => match proof::compare(&x, &y) {
+                                Some(proof::Match::Confirmed) => Some(true),
+                                Some(proof::Match::CoverRequired) => {
+                                    let (left, right) = tokio::join!(
+                                        release_cover::read(
+                                            catalog,
+                                            source(a)?,
+                                            a.artwork.as_deref()?
+                                        ),
+                                        release_cover::read(
+                                            catalog,
+                                            source(b)?,
+                                            b.artwork.as_deref()?
+                                        ),
+                                    );
+                                    left.zip(right).map(|(x, y)| x.matches(&y))
+                                }
+                                None => None,
+                            },
+                            _ => None,
+                        }
                     }
+                    _ => None,
                 };
-                confirmed.then_some((i, j))
+                if let Some(confirmed) = confirmed {
+                    return confirmed.then_some((i, j));
+                }
+                match settings.as_ref() {
+                    Some(settings) => {
+                        match crate::ai::decisions::album(&catalog.database, settings, a, b).await {
+                            Some(duplicate) => duplicate.then_some((i, j)),
+                            None => None,
+                        }
+                    }
+                    None => None,
+                }
             })
             .await
             .ok()

@@ -11,6 +11,7 @@ use sqlx::SqlitePool;
 use crate::auth::{OfflineGrant, PasswordChecks};
 
 mod accounts;
+mod ai_settings;
 mod artist_identity;
 mod artwork;
 mod catalog_mutations;
@@ -141,6 +142,14 @@ pub(crate) fn router(
         .route(
             "/v1/admin/recommendation-settings",
             get(recommendation_settings::get).put(recommendation_settings::put),
+        )
+        .route(
+            "/v1/admin/ai-settings",
+            get(ai_settings::get).put(ai_settings::put),
+        )
+        .route(
+            "/v1/admin/ai-settings/connection-check",
+            post(ai_settings::check),
         )
         .route(
             "/v1/admin/recommendation-diagnostics/history",

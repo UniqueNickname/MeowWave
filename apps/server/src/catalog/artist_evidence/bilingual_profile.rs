@@ -1,7 +1,7 @@
 //! A conservative artist-identity signal when one catalog itself supplies
 //! both original-script and Latin display titles. Not an edition merge rule.
 use super::{
-    close_dates, compatible_credits, gtin, localized::version_markers, valid_isrc, Release,
+    compatible_credits, dates::close_dates, gtin, localized::version_markers, valid_isrc, Release,
 };
 use icu_normalizer::DecomposingNormalizer;
 use icu_properties::{

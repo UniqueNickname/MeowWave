@@ -1,0 +1,92 @@
+//! AI-assisted metadata decisions. When enabled, AI is the priority
+//! decision-maker; the program only validates identifiers, bounds every call
+//! and caches decisions. The API key never leaves this module unmasked.
+use std::time::Duration;
+
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use sqlx::SqliteExecutor;
+
+pub(crate) mod cache;
+pub(crate) mod decisions;
+pub(crate) mod openai;
+
+pub(crate) use decisions::RecordingVerdict;
+
+const DAY: i64 = 86_400_000;
+pub(super) const CACHE_TTL_MS: i64 = 7 * DAY;
+
+/// Fallback endpoint for OpenAI-compatible cloud models.
+pub(crate) const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
+/// Record matching runs inside the bounded maintenance worker.
+pub(crate) const RECORD_TIMEOUT: Duration = Duration::from_secs(8);
+/// Album and artist decisions stay inside the caller's discovery deadline.
+pub(crate) const TASK_TIMEOUT: Duration = Duration::from_secs(8);
+/// The connection check gives a slow local model time to load.
+pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[derive(Clone, sqlx::FromRow)]
+pub(crate) struct Settings {
+    pub version: i64,
+    pub enabled: bool,
+    pub base_url: Option<String>,
+    pub api_key: Option<String>,
+    pub model: Option<String>,
+}
+
+impl Settings {
+    pub(crate) async fn read<'e>(db: impl SqliteExecutor<'e>) -> Result<Settings, sqlx::Error> {
+        sqlx::query_as("SELECT version,enabled,base_url,api_key,model FROM ai_settings WHERE id=1")
+            .fetch_one(db)
+            .await
+    }
+
+    /// AI decides only when enabled and a model is selected.
+    pub(crate) fn usable(&self) -> bool {
+        self.enabled
+            && self
+                .model
+                .as_deref()
+                .is_some_and(|model| !model.trim().is_empty())
+    }
+
+    pub(crate) fn endpoint(&self) -> String {
+        format!(
+            "{}/chat/completions",
+            self.base_url
+                .as_deref()
+                .unwrap_or(DEFAULT_BASE_URL)
+                .trim()
+                .trim_end_matches('/')
+        )
+    }
+
+    pub(crate) fn masked_key(&self) -> Option<String> {
+        mask(self.api_key.as_deref())
+    }
+}
+
+/// The key is never logged or returned in full: only its last characters show.
+pub(crate) fn mask(key: Option<&str>) -> Option<String> {
+    let key = key?;
+    let tail: String = key
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    Some(format!("••••{tail}"))
+}
+
+pub(crate) fn cache_key(model: &str, task: &str, request: &Value) -> String {
+    let canonical = json!({ "model": model, "task": task, "request": request });
+    Sha256::digest(canonical.to_string().as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
