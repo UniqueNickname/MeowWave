@@ -10,6 +10,7 @@ use tokio::sync::{Mutex, OnceCell, Semaphore};
 use super::recording_evidence::Recording;
 use super::*;
 use crate::metadata::deezer::DiscoveryTrack;
+mod bilingual;
 mod recordings;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -419,6 +420,12 @@ impl RequestCache {
                     editions,
                 }));
             }
+        }
+        if let Some(proof) = self
+            .bilingual_proof([(left, a, &lx), (right, b, &rx)])
+            .await
+        {
+            return Ok(Some(proof));
         }
         // An album with a confirmed matching GTIN and complete track list
         // can prove identity if the exact recording identifiers corroborate it.

@@ -1,6 +1,6 @@
 use super::*;
 
-fn version_markers(title: &str) -> impl Iterator<Item = &'static str> {
+pub(super) fn version_markers(title: &str) -> impl Iterator<Item = &'static str> {
     let title = version_label(title);
     [
         ("acoustic", &["acoustic", "アコースティック", "原声"][..]),

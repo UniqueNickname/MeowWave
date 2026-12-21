@@ -478,3 +478,5 @@ fn candidate_only_folding_preserves_distinct_non_latin_marks() {
 }
 
 mod sparse_profiles;
+
+mod bilingual_sources;

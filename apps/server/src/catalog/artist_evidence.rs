@@ -1,5 +1,6 @@
 //! Conservative comparison of server-observed, primary-artist release evidence.
 use std::collections::HashSet;
+pub(crate) mod bilingual_profile;
 pub(super) mod localized;
 
 #[derive(Clone)]
