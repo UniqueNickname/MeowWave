@@ -63,8 +63,9 @@ it.each(['album', 'playlist'] as const)('shows verified %s files while the full 
   const sourceSearches = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').length
   const beforeCollection = sourceSearches()
   mount.querySelector<HTMLButtonElement>(selector)!.click()
-  const saved = (title: string) => mount.querySelector(`main [title="Remove downloaded file for ${title}"]`)
+  const saved = (title: string) => mount.querySelector(`main button[data-track-download-row][aria-label="${title} downloaded"]`)
   await vi.waitFor(() => expect(saved(first.title)).not.toBeNull())
+  expect(saved(first.title)?.getAttribute('title')).toBe('')
   expect(saved(second.title)).toBeNull()
   expect(priorityCalls).toEqual([[first.id, second.id]])
   expect(invoke).toHaveBeenCalledWith('download_inventory_snapshot', { knownRevision: 'fixture', reconcile: true })
