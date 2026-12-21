@@ -42,6 +42,25 @@ fn fixture_catalog(db: SqlitePool) -> Arc<Catalog> {
 }
 
 #[tokio::test]
+async fn discovery_request_future_keeps_a_bounded_inline_size() {
+    let database = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect_lazy("sqlite::memory:")
+        .unwrap();
+    let catalog = fixture_catalog(database);
+    let request = query(Scope::All, 0);
+    let dispatch = std::mem::size_of_val(&resolve(&catalog, request.clone()));
+    let cached = std::mem::size_of_val(&artist_page_cache::resolve(catalog, request));
+    assert!(
+        dispatch <= 1024,
+        "catalog dispatch future grew to {dispatch} bytes"
+    );
+    assert!(
+        cached <= 24 * 1024,
+        "artist cache dispatcher grew to {cached} bytes"
+    );
+}
+
+#[tokio::test]
 async fn khinsider_only_text_search_reaches_the_catalog_and_respects_metadata_policy() {
     let root = tempfile::tempdir().unwrap();
     let db = crate::open_database(&root.path().join("khinsider-discovery.sqlite"))
