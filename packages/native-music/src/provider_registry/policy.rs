@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    central::{SourceOperation, SourceSnapshot},
+    central::{definitions, resolve, SourceOperation, SourceSnapshot},
     Capability, Platform,
 };
 use crate::MusicProvider;
@@ -192,6 +192,34 @@ pub struct DeviceSourcePolicies {
 }
 
 impl DeviceSourcePolicies {
+    /// Seed a device with no saved choices from the same built-in audio rules as
+    /// a fresh server. Live server admission is still enforced by `intersect`.
+    pub fn factory_defaults() -> Self {
+        let defaults = resolve(1, &[], &definitions(), |_, _| true);
+        let for_operation = |operation, capability| {
+            let choices = super::REGISTRY
+                .iter()
+                .filter(|provider| provider.supports(Platform::Windows, capability))
+                .filter_map(|provider| {
+                    let source = provider.source?;
+                    let rule = defaults.rule(operation, source.into())?;
+                    Some((
+                        source,
+                        ProviderChoice {
+                            enabled: rule.enabled,
+                            priority: Some(rule.priority),
+                        },
+                    ))
+                })
+                .collect();
+            ProviderPolicy(choices, BTreeMap::new())
+        };
+        Self {
+            playback: for_operation(SourceOperation::Playback, Capability::Stream),
+            download: for_operation(SourceOperation::Download, Capability::Download),
+        }
+    }
+
     pub fn intersect(&self, snapshot: &SourceSnapshot) -> Self {
         Self {
             playback: self.playback.intersect(snapshot, SourceOperation::Playback),
@@ -217,6 +245,42 @@ pub struct StorageSourcePolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn factory_audio_defaults_match_fresh_server_for_device_sources() {
+        let device = DeviceSourcePolicies::factory_defaults();
+        let server = resolve(1, &[], &definitions(), |_, _| true);
+        for (operation, capability, local) in [
+            (
+                SourceOperation::Playback,
+                Capability::Stream,
+                &device.playback,
+            ),
+            (
+                SourceOperation::Download,
+                Capability::Download,
+                &device.download,
+            ),
+        ] {
+            let mut supported: Vec<_> = super::super::REGISTRY
+                .iter()
+                .filter(|provider| provider.supports(Platform::Windows, capability))
+                .filter_map(|provider| provider.source)
+                .collect();
+            assert_eq!(supported.len(), 5); // Manual VK is not a device audio choice.
+            let mut expected = supported.clone();
+            expected
+                .sort_by_key(|source| server.rule(operation, (*source).into()).unwrap().priority);
+            expected.retain(|source| server.allows(operation, (*source).into()));
+            for source in &supported {
+                let rule = server.rule(operation, (*source).into()).unwrap();
+                assert_eq!(local.enabled(*source), rule.enabled);
+                assert_eq!(local.priority(*source), u16::from(rule.priority));
+            }
+            local.order(&mut supported, |source| *source);
+            assert_eq!(supported, expected);
+        }
+    }
 
     #[test]
     fn retired_audio_choice_does_not_discard_active_preferences() {
