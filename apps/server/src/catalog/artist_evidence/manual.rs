@@ -36,3 +36,21 @@ pub(in crate::catalog) fn manually_compatible_editions(a: &Release, b: &Release)
                     .is_none_or(|(x, y)| x == y)
         })
 }
+
+/// A durable decision remains valid across display translations, but not an
+/// explicit current edition/version contradiction on two exact provider cards.
+pub(in crate::catalog) fn compatible_card_editions(
+    a: &crate::metadata::deezer::DiscoveryAlbum,
+    b: &crate::metadata::deezer::DiscoveryAlbum,
+) -> bool {
+    let kinds = a.release_type.as_deref().zip(b.release_type.as_deref());
+    kinds.is_none_or(|(x, y)| {
+        x == y
+            || matches!(
+                (x, y),
+                ("single", "ep") | ("ep", "single") | ("album", "ep") | ("ep", "album")
+            )
+    }) && localized::version_markers(&search_cards::version_input(&a.title)).eq(
+        localized::version_markers(&search_cards::version_input(&b.title)),
+    )
+}

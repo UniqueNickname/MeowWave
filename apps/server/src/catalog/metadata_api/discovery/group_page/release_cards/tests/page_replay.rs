@@ -51,6 +51,17 @@ async fn fixture() -> (
     String,
     tokio::task::JoinHandle<()>,
 ) {
+    fixture_with_tracks(false).await
+}
+
+async fn fixture_with_tracks(
+    two: bool,
+) -> (
+    tempfile::TempDir,
+    Catalog,
+    String,
+    tokio::task::JoinHandle<()>,
+) {
     let folder = tempfile::tempdir().unwrap();
     let database = crate::open_database(&folder.path().join("vivarium.sqlite"))
         .await
@@ -85,7 +96,21 @@ async fn fixture() -> (
         )
         .route(
             "/releases/282168064454320128",
-            get(|| async { Json(monochrome()) }),
+            get(move || async move {
+                let mut album = monochrome();
+                if two {
+                    album["releaseType"] = "ALBUM".into();
+                    album["trackCount"] = 2.into();
+                    let mut second = album["tracks"][0].clone();
+                    second["trackId"] = "282168326804062209".into();
+                    second["title"] = "Second Movement".into();
+                    second["duration"] = 180000.into();
+                    second["trackNumber"] = 2.into();
+                    second["isrc"] = "JPPO02600260".into();
+                    album["tracks"].as_array_mut().unwrap().push(second);
+                }
+                Json(album)
+            }),
         )
         .route(
             "/api/artist/37231059",
@@ -100,10 +125,20 @@ async fn fixture() -> (
         )
         .route(
             "/api/v1/album/362597648",
-            get(|| async {
-                Json(json!({
-            "code":200,"album":netease(),"songs":[{"id":362597649_i64,"name":"ビバリウム",
-                "dt":243317,"ar":[{"id":37231059,"name":"Ado"}],"al":netease()}]}))
+            get(move || async move {
+                let mut album = netease();
+                if two {
+                    album["name"] = "Vivarium".into();
+                    album["type"] = "Album".into();
+                    album["size"] = 2.into();
+                }
+                let mut songs = vec![json!({"id":362597649_i64,"name":album["name"],
+                    "dt":243317,"ar":[{"id":37231059,"name":"Ado"}],"al":album})];
+                if two {
+                    songs.push(json!({"id":362597650_i64,"name":"Second Movement",
+                        "dt":180000,"ar":[{"id":37231059,"name":"Ado"}],"al":album}));
+                }
+                Json(json!({"code":200,"album":album,"songs":songs}))
             }),
         );
     let task = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
@@ -370,3 +405,5 @@ async fn exact_admin_release_preview_choice_restart_and_undo_leave_original_rout
     assert!(reopened.release_card_aliases.is_empty());
     assert!(reopened.manual_release_merges.is_empty());
 }
+
+mod global;

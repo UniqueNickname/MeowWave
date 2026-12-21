@@ -39,6 +39,8 @@ pub(super) fn pair(mut ids: [String; 2]) -> Result<[String; 2], AuthFailure> {
 pub(super) struct Decision {
     pub first_release_id: String,
     pub second_release_id: String,
+    pub first_artist_key: String,
+    pub second_artist_key: String,
     pub active: bool,
     pub revision: i64,
     pub retained_title_release_id: Option<String>,
@@ -65,7 +67,7 @@ pub(super) async fn decisions(
     // A revoked or reparented artist cannot carry release decisions to
     // another artist group. Keep the historical row but ignore it on reads.
     Ok(sqlx::query_as(
-        "SELECT r.first_release_id,r.second_release_id,r.active,r.revision,
+        "SELECT r.first_release_id,r.second_release_id,r.first_artist_key,r.second_artist_key,r.active,r.revision,
                 r.retained_title_release_id,r.retained_title
          FROM artist_release_decisions r
          JOIN canonical_discovery_artist_identities a ON a.discovery_id=r.first_artist_key
@@ -274,6 +276,8 @@ mod tests {
         Decision {
             first_release_id: first.into(),
             second_release_id: second.into(),
+            first_artist_key: String::new(),
+            second_artist_key: String::new(),
             active,
             revision,
             retained_title_release_id: None,

@@ -7,6 +7,8 @@ use crate::{
 };
 use artist_groups::proof::{collect, RequestCache};
 
+mod persisted;
+
 const PAIRS: usize = 12;
 const LOCALIZED_SLOTS: usize = 4;
 
@@ -24,7 +26,10 @@ fn source(album: &DiscoveryAlbum) -> Option<SourceId> {
     (artist_source(&album.artist.as_ref()?.id) == Some(source)).then_some(source)
 }
 
-fn candidates(albums: &[DiscoveryAlbum]) -> Vec<(usize, usize)> {
+fn candidates(
+    albums: &[DiscoveryAlbum],
+    skip: impl Fn(usize, usize) -> bool,
+) -> Vec<(usize, usize)> {
     let mut ranks = BTreeMap::new();
     let rows: Vec<_> = albums
         .iter()
@@ -40,7 +45,7 @@ fn candidates(albums: &[DiscoveryAlbum]) -> Vec<(usize, usize)> {
     let mut localized_candidates = Vec::new();
     for (position, (i, a, left, rank_a, label_a)) in rows.iter().enumerate() {
         for (j, b, right, rank_b, label_b) in &rows[position + 1..] {
-            if left == right || label_a.is_empty() || label_b.is_empty() {
+            if left == right || label_a.is_empty() || label_b.is_empty() || skip(*i, *j) {
                 continue;
             }
             let date = a.release_date.as_deref().zip(b.release_date.as_deref());
@@ -77,22 +82,37 @@ fn candidates(albums: &[DiscoveryAlbum]) -> Vec<(usize, usize)> {
 pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult) {
     let mut ids = HashSet::new();
     result.albums.retain(|album| ids.insert(album.id.clone()));
-    let pairs = candidates(&result.albums);
+    let remembered = persisted::SearchDecisions::load(catalog, &result.albums).await;
+    let pairs = candidates(&result.albums, |i, j| remembered.skip(i, j));
     if pairs.is_empty() {
-        return;
+        return collapse(result, &remembered.pairs, &remembered.titles);
     }
     let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
     let cache = RequestCache::for_release_cards();
     let albums = &result.albums;
     let matches = collect(pairs.into_iter().map(|(i, j)| {
         let cache = &cache;
+        let known = remembered.common_root(i, j).is_some();
         async move {
             tokio::time::timeout_at(deadline, async {
                 let (a, b) = (&albums[i], &albums[j]);
-                let (x, y) = tokio::join!(
-                    cache.credited_release(catalog, &a.artist.as_ref()?.id, &a.id),
-                    cache.credited_release(catalog, &b.artist.as_ref()?.id, &b.id),
-                );
+                if known && !crate::catalog::artist_evidence::manual::compatible_card_editions(a, b)
+                {
+                    return None;
+                }
+                let first = a.artist.as_ref()?;
+                let second = b.artist.as_ref()?;
+                let (x, y) = if known {
+                    tokio::join!(
+                        cache.observed_release(catalog, first, &a.id),
+                        cache.observed_release(catalog, second, &b.id)
+                    )
+                } else {
+                    tokio::join!(
+                        cache.credited_release(catalog, &first.id, &a.id),
+                        cache.credited_release(catalog, &second.id, &b.id)
+                    )
+                };
                 let confirmed = match proof::compare(&x?, &y?)? {
                     proof::Match::Confirmed => true,
                     proof::Match::CoverRequired => {
@@ -113,11 +133,16 @@ pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult)
     .await
     .into_iter()
     .flatten()
-    .collect();
-    collapse(result, &matches);
+    .collect::<Vec<_>>();
+    let final_state = remembered.persist(catalog, &result.albums, matches).await;
+    collapse(result, &final_state.pairs, &final_state.titles);
 }
 
-fn collapse(result: &mut DiscoveryResult, matches: &BTreeSet<(usize, usize)>) {
+fn collapse(
+    result: &mut DiscoveryResult,
+    matches: &BTreeSet<(usize, usize)>,
+    titles: &BTreeMap<usize, (i64, String)>,
+) {
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for i in 0..result.albums.len() {
         // A-B plus B-C must not hide C if A-C lacks proof or conflicts.
@@ -145,6 +170,13 @@ fn collapse(result: &mut DiscoveryResult, matches: &BTreeSet<(usize, usize)>) {
             if card.release_date.is_none() {
                 card.release_date.clone_from(&alias.release_date);
             }
+        }
+        if let Some((_, title)) = group
+            .iter()
+            .filter_map(|index| titles.get(index))
+            .max_by_key(|(revision, _)| revision)
+        {
+            card.title.clone_from(title);
         }
         albums.push(card);
     }
@@ -180,7 +212,7 @@ mod tests {
             album("ne-a-13", "ne-b-6", "スコア 第二幕"),
             album("ne-a-24", "ne-b-6", "Score Act 2 (Deluxe)"),
         ];
-        let pairs = candidates(&rows);
+        let pairs = candidates(&rows, |_, _| false);
         assert_eq!(pairs[0], (0, 1));
         assert!(pairs.contains(&(0, 2)));
         assert!(!pairs.contains(&(0, 3)));
@@ -207,7 +239,7 @@ mod tests {
         b.artist.as_mut().unwrap().name = "作曲家".into();
         rows.push(b);
         rows.push(album("300", "9", "Example Full Soundtrack"));
-        let pairs = candidates(&rows);
+        let pairs = candidates(&rows, |_, _| false);
         assert!(pairs.contains(&(8, 9)));
         assert!(pairs.contains(&(8, 10)));
         assert!(!pairs.contains(&(0, 1)));
@@ -225,10 +257,18 @@ mod tests {
         };
         result.albums[1].artwork = Some("source-cover".into());
         let mut disputed = result.clone();
-        collapse(&mut disputed, &BTreeSet::from([(0, 1), (1, 2)]));
+        collapse(
+            &mut disputed,
+            &BTreeSet::from([(0, 1), (1, 2)]),
+            &BTreeMap::new(),
+        );
         assert_eq!(disputed.albums.len(), 2);
         assert_eq!(disputed.albums[1].id, "ne-a-3");
-        collapse(&mut result, &BTreeSet::from([(0, 1), (0, 2), (1, 2)]));
+        collapse(
+            &mut result,
+            &BTreeSet::from([(0, 1), (0, 2), (1, 2)]),
+            &BTreeMap::new(),
+        );
         assert_eq!(result.albums.len(), 1);
         assert_eq!(result.albums[0].id, "mc-a-1");
         assert_eq!(result.albums[0].artwork.as_deref(), Some("source-cover"));

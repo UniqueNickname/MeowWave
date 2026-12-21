@@ -22,6 +22,21 @@ pub(crate) enum Match {
     CoverRequired,
 }
 
+// A localized OST label is not the acoustic version marker. Strip it
+// only for the version-marker comparison, not for title identity.
+pub(super) fn version_input(value: &str) -> String {
+    [
+        "原声带",
+        "原聲帶",
+        "原声集",
+        "原聲集",
+        "原声音乐",
+        "原聲音樂",
+    ]
+    .into_iter()
+    .fold(value.to_owned(), |text, term| text.replace(term, " "))
+}
+
 pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
     let n = a.tracks.len();
     if !(2..=MAX_TRACKS).contains(&n) || n != b.tracks.len() {
@@ -37,20 +52,6 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
         return None;
     }
     let names = (label(&a.title), label(&b.title));
-    // A localized OST label is not the acoustic version marker. Strip it
-    // only for the version-marker comparison, not for title identity.
-    let version_input = |value: &str| {
-        [
-            "原声带",
-            "原聲帶",
-            "原声集",
-            "原聲集",
-            "原声音乐",
-            "原聲音樂",
-        ]
-        .into_iter()
-        .fold(value.to_owned(), |text, term| text.replace(term, " "))
-    };
     if names.0.is_empty()
         || names.1.is_empty()
         || localized::version_markers(&version_input(&a.title))
