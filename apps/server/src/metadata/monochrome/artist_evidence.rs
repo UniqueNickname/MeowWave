@@ -122,25 +122,16 @@ fn edition(raw: &Value, owner: &DiscoveryArtist, admit_release_credit: bool) -> 
     {
         return None;
     }
-    let mut ordered: Vec<_> = items.iter().collect();
-    ordered.sort_by_key(|row| projection::positions(row));
-    let mut previous = (0, 0);
+    let ordered = observed_order(raw, items, number)?;
     let mut tracks = Vec::with_capacity(ordered.len());
     let mut primary_track = false;
+    let mut ids = HashSet::new();
     for (index, row) in ordered.into_iter().enumerate() {
-        if projection::parent_id(row).is_some_and(|parent| parent != number) {
-            return None;
-        }
-        let position = projection::positions(row);
-        if position <= previous
-            || position.0 == 0
-            || position.1 == 0
-            || position.0 == u64::MAX
-            || position.1 == u64::MAX
+        if !ids.insert(projection::id(row, "trackId")?)
+            || projection::parent_id(row).is_some_and(|parent| parent != number)
         {
             return None;
         }
-        previous = position;
         let track = projection::track(row, false, None)?;
         primary_track |= track.artist.id == owner.id;
         let mut credits = vec![track.artist.name];
@@ -167,3 +158,62 @@ fn edition(raw: &Value, owner: &DiscoveryArtist, admit_release_credit: bool) -> 
         tracks,
     })
 }
+
+// Some complete Monochrome releases publish 1 as the track number of
+// every row while still ordering the array by disk and song. That sentinel
+// is not a real position. Keep the observed array order only for this exact
+// shape after checking the declared count, parent IDs and ordered disks.
+// The peer's full ordered track list is still required to prove anything.
+fn observed_order<'a>(raw: &Value, items: &'a [Value], release: u64) -> Option<Vec<&'a Value>> {
+    let mut ordered: Vec<_> = items.iter().collect();
+    if items.len() > 1
+        && items.iter().all(|row| projection::positions(row).1 == 1)
+        && items
+            .windows(2)
+            .any(|pair| projection::positions(&pair[0]).0 == projection::positions(&pair[1]).0)
+    {
+        if raw["trackCount"].as_u64() != Some(items.len() as u64)
+            || items
+                .iter()
+                .any(|row| projection::parent_id(row) != Some(release))
+        {
+            return None;
+        }
+        let mut previous = 1;
+        for (index, row) in items.iter().enumerate() {
+            let disk = projection::positions(row).0;
+            if disk != previous && disk != previous + 1 {
+                return None;
+            }
+            if index == 0 && disk != 1 {
+                return None;
+            }
+            previous = disk;
+        }
+        if raw["discCount"]
+            .as_u64()
+            .is_some_and(|count| count != previous)
+        {
+            return None;
+        }
+    } else {
+        ordered.sort_by_key(|row| projection::positions(row));
+        let mut previous = (0, 0);
+        for row in &ordered {
+            let position = projection::positions(row);
+            if position <= previous
+                || position.0 == 0
+                || position.1 == 0
+                || position.0 == u64::MAX
+                || position.1 == u64::MAX
+            {
+                return None;
+            }
+            previous = position;
+        }
+    }
+    Some(ordered)
+}
+
+#[cfg(test)]
+mod tests;

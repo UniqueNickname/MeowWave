@@ -19,13 +19,13 @@ fn release_mono(index: usize) -> Value {
             json!({
                 "trackId":format!("9{index}{pos}"),"releaseId":release_id,"title":song(index,pos),
                 "artists":[mono_artist(20,"Fixture Ensemble")],"duration":181_100+pos*1000,
-                "discNumber":1,"trackNumber":pos
+                "discNumber":if pos <= 4 { 1 } else { 2 },"trackNumber":1
             })
         })
         .collect::<Vec<_>>();
     json!({"releaseId":release_id,"title":english(index),
         "artists":[mono_artist(20,"Fixture Ensemble")],"releaseDate":"2025-06-02T00:00:00.000Z",
-        "releaseType":"ALBUM","trackCount":8,"tracks":tracks})
+        "releaseType":"ALBUM","trackCount":8,"discCount":2,"tracks":tracks})
 }
 
 fn release_deezer(index: usize) -> Value {
