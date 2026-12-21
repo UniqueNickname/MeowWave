@@ -26,6 +26,13 @@ pub(crate) mod release_discovery;
 pub mod resolver;
 pub(crate) mod single_flight;
 pub(crate) mod source;
+
+// Script the decoded transport boundary for tests that need deterministic
+// provider payloads. Normal adapter constructors and loopback tests are unchanged.
+#[cfg(test)]
+pub(crate) type JsonProviderFixture =
+    std::sync::Arc<dyn Fn(&str) -> Result<serde_json::Value, MetadataError> + Send + Sync>;
+
 pub use dto::{
     Alias, Artist, ArtistCredit, Medium, Recording, RecordingPage, Release, ReleaseGroup,
     ReleaseSummary, ReleaseTrack,
