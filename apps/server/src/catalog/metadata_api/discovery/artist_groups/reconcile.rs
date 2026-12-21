@@ -228,34 +228,51 @@ fn confirmed_components(nodes: &[Node], graph: &Graph, unknown: &HashSet<Edge>) 
                 })
         })
         .collect();
+    let blocked: Vec<_> = candidates
+        .iter()
+        .map(|part| {
+            (0..nodes.len())
+                .filter(|i| !part.contains(i))
+                .find(|&rival| rival_blocks(part, rival, nodes, graph, unknown))
+        })
+        .collect();
     let size = |part: &[usize]| part.iter().map(|&i| nodes[i].profiles.len()).sum::<usize>();
     let mut reported = 0;
     candidates
         .iter()
-        .filter(|part| {
-            let size_here = size(part);
-            let rival = candidates.iter().find(|other| {
-                *part != *other
-                    && part.iter().any(|i| other.contains(i))
-                    && (size(other) > size_here
-                        || (size(other) == size_here
-                            && !corroborated_core_beats_alternative(part, other, nodes, graph)))
-            });
-            if let Some(other) = rival {
-                debug::selection(&mut reported, nodes, part, other, "competing_component");
+        .enumerate()
+        .filter(|&(index, part)| {
+            if let Some(rival) = blocked[index] {
+                debug::selection(&mut reported, nodes, part, &[rival], "provider_slot_rival");
                 return false;
             }
-            if let Some(other) = (0..nodes.len())
-                .filter(|i| !part.contains(i))
-                .find(|&rival| rival_blocks(part, rival, nodes, graph, unknown))
-            {
-                debug::selection(&mut reported, nodes, part, &[other], "provider_slot_rival");
+            let size_here = size(part);
+            let independent = weakest_proof(graph, part)
+                .is_some_and(|proof| proof >= proof::Support::IndependentFullAlbums);
+            let competitor = candidates.iter().enumerate().find(|&(other_index, other)| {
+                if index == other_index || !part.iter().any(|i| other.contains(i)) {
+                    return false;
+                }
+                let size_other = size(other);
+                if size_other > size_here {
+                    // A superset that cannot be selected must not suppress
+                    // its own independently verified core. Do not ignore
+                    // competing affiliations, or accept an ambiguous source.
+                    return !(blocked[other_index].is_some()
+                        && independent
+                        && part.iter().all(|i| other.contains(i)));
+                }
+                size_other == size_here
+                    && !corroborated_core_beats_alternative(part, other, nodes, graph)
+            });
+            if let Some((_, other)) = competitor {
+                debug::selection(&mut reported, nodes, part, other, "competing_component");
                 return false;
             }
             debug::selection(&mut reported, nodes, part, &[], "selected");
             true
         })
-        .cloned()
+        .map(|(_, part)| part.clone())
         .collect()
 }
 
