@@ -1,6 +1,6 @@
-import type { CatalogTrack, DiscoveryResult, DiscoveryTrack, ScanRow } from '../../../shared/platform'
+import type { CatalogTrack, DiscoveryResult, DiscoveryTrack, ImportMetadataSource, ScanRow } from '../../../shared/platform'
 import type { AudioCandidate } from './localAudioMatching'
-import { discoverCatalog, readCatalogPage, readCatalogSearchPage } from '../../../shared/platform'
+import { discoverCatalog, importMetadataPlan, readCatalogPage, readCatalogSearchPage } from '../../../shared/platform'
 import { readDiscoveryTrackStates } from '../../../shared/platform/catalog'
 import { albumTitleKey, editionAudioSuggestion, soundtrackBase } from './localAudioMatching'
 import { metadataChoiceSource } from './missingLookup'
@@ -10,6 +10,7 @@ export interface AudioAlbum {
   title: string
   artist?: string
   year?: string
+  priority?: number
 }
 interface AlbumLookup { tracks: AudioCandidate[]; incomplete: boolean }
 export type AlbumCache = Map<string, Promise<AlbumLookup>>
@@ -19,6 +20,27 @@ const MAX_PAGES = 5
 const MAX_TRACKS = 250
 const control = /\p{Cc}/gu
 const urlPrefix = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/iu
+
+const deezerReleaseId = /^[1-9]\d*$/
+
+function releaseProvider(id: string): ImportMetadataSource | undefined {
+  if (deezerReleaseId.test(id)) return 'deezer'
+  switch (id.slice(0, 5)) {
+    case 'mc-a-': return 'monochrome'
+    case 'ne-a-': return 'netease'
+    case 'bc-a-': return 'bandcamp'
+    case 'kh-a-': return 'khinsider'
+  }
+}
+
+async function discoveryPlan(): Promise<ImportMetadataSource[]> {
+  try {
+    // MusicBrainz can supply track candidates, not these discovery release IDs.
+    return (await importMetadataPlan() ?? []).filter(provider => provider !== 'musicbrainz')
+  } catch {
+    return []
+  }
+}
 
 function fromCatalog(record: CatalogTrack, album: AudioAlbum): AudioCandidate {
   return {
@@ -89,13 +111,14 @@ async function discoveryTracks(album: AudioAlbum, signal: AbortSignal) {
     // Use canonical identity and duration without losing the exact provider's
     // contributors or aliases when the saved catalog snapshot is incomplete.
     const canonical = fromCatalog(state.recording, album)
-    return [{ ...canonical, artists: [...new Set([...canonical.artists, ...track.artists])], aliases: track.aliases }]
+    return [{ ...canonical, artists: [...new Set([...canonical.artists, ...track.artists])], provider: track.provider, aliases: track.aliases }]
   })
   return { tracks, incomplete: incomplete || offset !== null }
 }
 
 async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal): Promise<AlbumLookup> {
   const key = albumTitleKey(title)
+  const planRequest = localOnly ? Promise.resolve([]) : discoveryPlan()
   const catalog = await readCatalogSearchPage({ kind: 'search', filter: 'release', query: title }, null, localOnly, signal).catch(() => null)
   const canonical = (catalog?.items ?? []).flatMap((entry): AudioAlbum[] =>
     entry.kind === 'release' && albumTitleKey(entry.release.title) === key
@@ -107,6 +130,8 @@ async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal)
   const localIncomplete = !catalog || local.some(result => result.incomplete)
   if (localOnly || signal.aborted) return { tracks: localTracks, incomplete: localIncomplete }
 
+  const plan = await planRequest
+  const bestSource = plan[0]
   const editions = new Map<string, AudioAlbum>()
   let incomplete = localIncomplete
   const read = async (q: string, releaseOnly: boolean) => {
@@ -114,20 +139,22 @@ async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal)
     const result = await discoverCatalog(releaseOnly ? { scope: 'release', q, offset: 0 } : { q }, false, signal).catch(() => null)
     incomplete ||= !result || result.partial
     for (const album of result?.albums ?? []) {
-      if (editions.size >= MAX_EDITIONS) break
-      if (albumTitleKey(album.title) === key)
-        editions.set(album.id, { id: album.id, title: album.title, artist: album.artist?.name, year: album.release_date?.slice(0, 4) })
+      if (editions.has(album.id) || albumTitleKey(album.title) !== key) continue
+      const provider = releaseProvider(album.id)
+      const rank = provider ? plan.indexOf(provider) : -1
+      editions.set(album.id, { id: album.id, title: album.title, artist: album.artist?.name, year: album.release_date?.slice(0, 4),
+        priority: rank < 0 ? undefined : rank })
     }
   }
   await read(title, true)
-  if (!editions.size) {
-    // Reuse the same query shape as the main search. OST tags can also be
-    // shortened to a game title, but returned editions must still agree.
-    await read(title, false)
-    const base = soundtrackBase(title)
-    if (!editions.size && base && base !== title) await read(base, false)
-  }
-  const remote = await Promise.all(Array.from(editions.values(), album => discoveryTracks(album, signal)))
+  if (!editions.size) await read(title, false)
+  // A less-preferred edition must not prevent a normalized soundtrack lookup.
+  // Search by the shorter title, but still compare edition titles and tracklists.
+  const base = soundtrackBase(title)
+  if (base && base !== title && (!editions.size || (bestSource && ![...editions.values()].some(album => album.priority === 0))))
+    await read(base, false)
+  const selected = [...editions.values()].sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity)).slice(0, MAX_EDITIONS)
+  const remote = await Promise.all(selected.map(album => discoveryTracks(album, signal)))
   return { tracks: [...localTracks, ...remote.flatMap(result => result.tracks)], incomplete: incomplete || remote.some(result => result.incomplete) }
 }
 

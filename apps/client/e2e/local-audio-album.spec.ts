@@ -10,6 +10,8 @@ test('matches 36 files through the normal album search and saves only after choo
     Reflect.set(window, 'albumImportRequests', requests)
     const artist = { id: '400', name: 'Knut Avenstroup Haugen' }
     const album = { id: '100', title: 'Lords of the Fallen (Original Soundtrack)', release_date: '2023-01-01', artist }
+    const fallback = { ...album, id: 'ne-a-200' }
+    const sourceTitle = 'Lords of the Fallen: (Original Soundtrack)'
     const duration = 223_400
     const tracks = Array.from({ length: 36 }, (_, index) => ({
       id: String(index + 101), title: index === 0 ? 'Anathema Phase 1' : `Soundtrack cue ${index}`, duration_ms: duration + index * 1000, album, artist,
@@ -22,7 +24,7 @@ test('matches 36 files through the normal album search and saves only after choo
     const rows = tracks.map((track, index) => ({
       name: `${track.title}.mp3`, file: { bytes: 1024, sha256: 'f'.repeat(64) }, modified_ms: 1,
       tags: {
-        title: track.title, album: 'Lords of the Fallen — OST',
+        title: track.title, album: sourceTitle,
         artists: index < 24 ? [`${artist.name}, The Budapest Scoring Orchestra and Choir`] : [],
         album_artists: [artist.name], composers: [], track: 1, disc: 1, duration_ms: track.duration_ms, mbid: null, isrc: null, cover: null,
       },
@@ -39,8 +41,11 @@ test('matches 36 files through the normal album search and saves only after choo
         if (name === 'download_inventory_snapshot') return { revision: 'first', items: [] }
         if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
         if (name === 'catalog_page') return { items: [], next_cursor: null, cached: false }
+        if (name === 'import_metadata_lookup' && !args?.provider) return { providers: ['deezer', 'netease'] }
         if (name === 'catalog_discovery') {
           const request = args?.request as { q?: string; id?: string; offset?: number; scope?: string }
+          if (request?.q === sourceTitle) return { albums: [fallback], partial: false, tracks: [] }
+          if (request?.id === fallback.id) return { albums: [fallback], partial: false, tracks: tracks.slice(0, 5).map((track, index) => ({ ...track, id: `ne-t-${index + 1}`, album: fallback })) }
           if (request?.q === 'Lords of the Fallen' && !request.scope) return { albums: [album], partial: true, tracks: [] }
           if (request?.id === album.id) return request.offset === 24
             ? { albums: [], partial: false, tracks: tracks.slice(24), next_offset: null }
@@ -89,7 +94,9 @@ test('matches 36 files through the normal album search and saves only after choo
   const requests = () => page.evaluate(() => Reflect.get(window, 'albumImportRequests') as { name: string; args?: { request?: { operation?: string } } }[])
   const before = await requests()
   expect(before.filter(call => call.name === 'catalog_discovery')).toHaveLength(5)
-  expect(before.some(call => call.name === 'import_metadata_lookup' || call.name === 'discovery_import_recording')).toBe(false)
+  expect(before.filter(call => call.name === 'import_metadata_lookup')).toHaveLength(1)
+  expect(before.some(call => call.name === 'discovery_import_recording')).toBe(false)
+  await expect(page.getByRole('button', { name: 'Сопоставить файлы: 5', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Сопоставить файлы: 36' }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath('album-preview.png'), fullPage: true })
   await page.getByRole('button', { name: 'Сопоставить файлы: 36' }).click()

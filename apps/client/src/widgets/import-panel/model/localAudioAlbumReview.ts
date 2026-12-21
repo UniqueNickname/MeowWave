@@ -39,7 +39,7 @@ export function albumReviewGroups(matches: ReadonlyMap<number, AudioMatch>, flag
     for (const { candidate } of group.rows) counts.set(candidate.id, (counts.get(candidate.id) ?? 0) + 1)
     const rows = group.rows.filter(({ candidate }) => counts.get(candidate.id) === 1)
     return rows.length ? [{ ...group, rows }] : []
-  }).sort((a, b) => b.rows.length - a.rows.length)
+  }).sort((a, b) => (a.edition.priority ?? Infinity) - (b.edition.priority ?? Infinity) || b.rows.length - a.rows.length)
 }
 
 function pause(ms: number, signal: AbortSignal) {

@@ -4,9 +4,9 @@ import { albumReviewGroups, applyAudioAlbum } from '../src/widgets/import-panel/
 import { albumAudioCandidates } from '../src/widgets/import-panel/model/localAudioAlbums'
 
 const calls = vi.hoisted(() => ({
-  search: vi.fn(), release: vi.fn(), discover: vi.fn(), states: vi.fn(), publish: vi.fn(),
+  search: vi.fn(), release: vi.fn(), discover: vi.fn(), states: vi.fn(), publish: vi.fn(), plan: vi.fn(),
 }))
-vi.mock('../src/shared/platform', () => ({ readCatalogSearchPage: calls.search, readCatalogPage: calls.release, discoverCatalog: calls.discover }))
+vi.mock('../src/shared/platform', () => ({ readCatalogSearchPage: calls.search, readCatalogPage: calls.release, discoverCatalog: calls.discover, importMetadataPlan: calls.plan }))
 vi.mock('../src/shared/platform/catalog', () => ({ readDiscoveryTrackStates: calls.states }))
 vi.mock('../src/shared/platform/discovery', () => ({ importDiscoveryRecording: calls.publish }))
 vi.mock('../src/shared/platform/playbackPriority', () => ({ waitForForegroundPlayback: (current: () => boolean) => Promise.resolve(current()) }))
@@ -131,4 +131,47 @@ it('preserves usable results and flags an incomplete release without borrowing a
   expect((await albumAudioCandidates(row(0), cache, false, signal, report))[0]?.id).toBe(tracks[0]?.id)
   expect(await albumAudioCandidates(row(1), cache, false, signal, report)).toEqual([])
   expect(report).toHaveBeenCalledTimes(2)
+})
+
+
+it('checks the preferred source even when the initial title yields a five-track fallback', async () => {
+  fixture()
+  calls.plan.mockResolvedValue(['monochrome', 'netease'])
+  const exact = { ...album, title: 'Persona 5 Royal: Original Soundtrack' }
+  const fallback = { ...exact, id: 'ne-a-544', title: 'Persona 5 Royal: (Original Soundtrack)' }
+  const local = tracks.slice(0, 30).map((_, i) => ({
+    ...row(i), tags: { ...row(i).tags!, album: fallback.title },
+  }))
+  const exactTracks = tracks.slice(0, 30).map(track => ({ ...track, album: exact }))
+  const fallbackTracks = exactTracks.slice(0, 5).map((track, i) => ({ ...track, album: fallback, id: `ne-t-${i + 1}` }))
+  calls.discover.mockImplementation(({ q, id }) => Promise.resolve({
+    albums: q === fallback.title ? [fallback] : q === 'Persona 5 Royal' ? [exact] : id === exact.id ? [exact] : [fallback],
+    tracks: q ? [] : id === exact.id ? exactTracks : fallbackTracks, partial: false,
+  }))
+  const cache = new Map()
+  const signal = new AbortController().signal
+  const matches = await Promise.all(local.map(async (file, index) => [index, {
+    state: 'ambiguous' as const, candidates: await albumAudioCandidates(file, cache, false, signal),
+  }] as const))
+  const groups = albumReviewGroups(new Map(matches), local.map(() => 'ready'), draft)
+  expect(groups.map(item => [item.provider, item.rows.length])).toEqual([['monochrome', 30], ['netease', 5]])
+  expect(calls.discover.mock.calls.filter(([request]) => request.q === 'Persona 5 Royal')).toHaveLength(1)
+  expect(calls.publish).not.toHaveBeenCalled()
+})
+
+it('orders viable editions by metadata priority without changing any track bindings', async () => {
+  fixture()
+  calls.plan.mockResolvedValue(['monochrome', 'netease'])
+  const fallback = { ...album, id: 'ne-a-544' }
+  calls.discover.mockImplementation(({ q, id }) => Promise.resolve(q
+    ? { albums: [fallback, album], partial: false }
+    : { albums: [id === album.id ? album : fallback], partial: false,
+        tracks: id === album.id ? [{ ...tracks[0]!, album }] : tracks.slice(0, 2).map((track, i) => ({ ...track, album: fallback, id: `ne-t-${i + 1}` })) }))
+  const cache = new Map()
+  const signal = new AbortController().signal
+  const matches = await Promise.all([0, 1].map(async i => [i, {
+    state: 'ambiguous' as const, candidates: await albumAudioCandidates(row(i), cache, false, signal),
+  }] as const))
+  expect(albumReviewGroups(new Map(matches), ['ready', 'ready'], draft).map(group => [group.provider, group.rows.length]))
+    .toEqual([['monochrome', 1], ['netease', 2]])
 })

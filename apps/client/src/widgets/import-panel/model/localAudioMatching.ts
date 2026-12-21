@@ -45,7 +45,7 @@ export function audioNameKey(text: string) {
 
 // Normalize presentation, not editions: never remove "Deluxe", "Live",
 // translations or arbitrary parentheticals from an album's identity.
-const soundtrackSuffix = /[\s([—–-]+(?:original soundtrack|original sound track|original game soundtrack|ost)[\s)\]]*$/iu
+const soundtrackSuffix = /[:\s([—–-]+(?:original soundtrack|original sound track|original game soundtrack|ost)[\s)\]]*$/iu
 
 export function soundtrackBase(title: string) {
   return title.normalize('NFKC').trim().replace(soundtrackSuffix, '').trim()
