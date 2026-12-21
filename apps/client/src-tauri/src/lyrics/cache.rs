@@ -12,6 +12,8 @@ use crate::library::lyrics_profile::LyricsProfile;
 
 #[cfg(windows)]
 mod managed;
+mod variants;
+pub(super) use variants::{read_variants, retain_variant};
 
 const VERSION: &str = "2";
 const LOCALE: &str = "und";
@@ -137,6 +139,17 @@ pub(crate) async fn read_profile(
     policy: &ProviderPolicy,
     query: Option<&LyricsQuery>,
 ) -> Result<Option<LyricsText>, LyricsError> {
+    Ok(read_candidate(profile, recording, policy, query)
+        .await?
+        .map(|entry| entry.text))
+}
+
+pub(super) async fn read_candidate(
+    profile: &mut LyricsProfile<'_>,
+    recording: Uuid,
+    policy: &ProviderPolicy,
+    query: Option<&LyricsQuery>,
+) -> Result<Option<ResolvedLyrics>, LyricsError> {
     let entry = read_entry(&mut profile.database, recording, policy, query).await?;
     #[cfg(windows)]
     if policy.can_read_offline() && policy.cache_policy == CachePolicy::Permanent {
@@ -165,11 +178,15 @@ pub(crate) async fn read_profile(
                     &resolved,
                 )
                 .await;
-                return Ok(Some(resolved.text));
+                return Ok(Some(resolved));
             }
         }
     }
-    Ok(entry.map(|entry| entry.text))
+    Ok(entry.map(|entry| ResolvedLyrics {
+        text: entry.text,
+        original: entry.original,
+        metadata: entry.metadata,
+    }))
 }
 
 pub(crate) async fn write_profile(
@@ -209,6 +226,17 @@ pub(crate) async fn write(
     query: &LyricsQuery,
     resolved: &ResolvedLyrics,
 ) -> Result<(), LyricsError> {
+    write_version(db, recording, policy, query, resolved, VERSION).await
+}
+
+async fn write_version(
+    db: &mut SqliteConnection,
+    recording: Uuid,
+    policy: &ProviderPolicy,
+    query: &LyricsQuery,
+    resolved: &ResolvedLyrics,
+    version: &str,
+) -> Result<(), LyricsError> {
     if !policy.can_read_offline() {
         return Ok(());
     }
@@ -235,7 +263,7 @@ pub(crate) async fn write(
     .bind(recording.to_string())
     .bind(&policy.name)
     .bind(LOCALE)
-    .bind(VERSION)
+    .bind(version)
     .bind(payload)
     .bind(expires_at)
     .bind(resolved.text.offset_ms)

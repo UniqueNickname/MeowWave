@@ -30,7 +30,13 @@ async fn lrc_red_requires_a_current_enabled_rule_and_respects_priority() {
             },
         ],
     };
-    assert!(!service.lrc_red_first(&snapshot));
+    assert_ne!(
+        service
+            .foreground_order(&snapshot, true)
+            .first()
+            .map(|(source, _)| *source),
+        Some(SourceId::LrcRed)
+    );
     assert_eq!(
         service
             .resolve_lrc_red(&query, &snapshot)
@@ -41,11 +47,33 @@ async fn lrc_red_requires_a_current_enabled_rule_and_respects_priority() {
         LyricsError::LyricsProviderDisabled
     );
     snapshot.rules[1].enabled = true;
-    assert!(!service.lrc_red_first(&snapshot));
+    assert_ne!(
+        service
+            .foreground_order(&snapshot, true)
+            .first()
+            .map(|(source, _)| *source),
+        Some(SourceId::LrcRed)
+    );
     snapshot.rules[1].priority = 0;
-    assert!(service.lrc_red_first(&snapshot));
+    assert_eq!(
+        service
+            .foreground_order(&snapshot, true)
+            .first()
+            .map(|(source, _)| *source),
+        Some(SourceId::LrcRed)
+    );
+    assert_eq!(
+        service.foreground_order(&snapshot, false),
+        vec![(SourceId::LrcRed, 0)]
+    );
     snapshot.version = 0;
-    assert!(!service.lrc_red_first(&snapshot));
+    assert_ne!(
+        service
+            .foreground_order(&snapshot, true)
+            .first()
+            .map(|(source, _)| *source),
+        Some(SourceId::LrcRed)
+    );
 }
 
 #[tokio::test]

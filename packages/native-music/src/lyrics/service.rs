@@ -117,6 +117,19 @@ fn lookup_slots(query: &LyricsQuery, limit: usize) -> usize {
     }
 }
 
+fn ordered_sources(snapshot: &SourceSnapshot, lrclib: bool, red: bool) -> Vec<(SourceId, u8)> {
+    let mut sources: Vec<_> = [(SourceId::Lrclib, lrclib), (SourceId::LrcRed, red)]
+        .into_iter()
+        .filter(|(_, installed)| *installed)
+        .filter_map(|(source, _)| {
+            let rule = snapshot.rule(SourceOperation::Lyrics, source)?;
+            rule.enabled.then_some((source, rule.priority))
+        })
+        .collect();
+    sources.sort_by_key(|(_, priority)| *priority);
+    sources
+}
+
 pub struct LyricsService {
     http: Client,
     pub adapter: LrclibAdapter,
@@ -180,16 +193,22 @@ impl LyricsService {
         Ok(())
     }
 
-    pub fn lrc_red_first(&self, snapshot: &SourceSnapshot) -> bool {
+    pub fn lrc_red_available(&self) -> bool {
         self.lrc_red.is_some()
-            && snapshot
-                .rule(SourceOperation::Lyrics, SourceId::LrcRed)
-                .filter(|rule| rule.enabled)
-                .is_some_and(|rule| {
-                    snapshot
-                        .rule(SourceOperation::Lyrics, SourceId::Lrclib)
-                        .is_none_or(|primary| !primary.enabled || rule.priority < primary.priority)
-                })
+    }
+
+    /// Only eligible transports participate; priority controls invocation
+    /// order and equal-quality ties, not the evidence itself.
+    pub fn foreground_order(
+        &self,
+        snapshot: &SourceSnapshot,
+        need_lrclib: bool,
+    ) -> Vec<(SourceId, u8)> {
+        ordered_sources(
+            snapshot,
+            need_lrclib && self.network_check(Some(snapshot)).is_ok(),
+            self.lrc_red_available(),
+        )
     }
 
     // Foreground-only until the provider's offline/Storage rules are known.

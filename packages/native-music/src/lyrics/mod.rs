@@ -7,6 +7,7 @@ pub mod lrc_red;
 pub mod lrclib;
 pub mod provider;
 pub mod service;
+pub mod tournament;
 pub mod ttml;
 
 use serde::{Deserialize, Serialize};
