@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test'
+
+const artistId = '321305ac-7f31-4e9a-895b-50b2af271288'
+const first = '50687c1c-38a1-4158-90db-40840c64a700'
+const second = '50687c1c-38a1-4158-90db-40840c64a701'
+const namesake = '50687c1c-38a1-4158-90db-40840c64a702'
+const unavailable = '50687c1c-38a1-4158-90db-40840c64a703'
+
+for (const withDownloads of [false, true]) {
+  test(`artist downloaded shortcut only exposes verified local tracks (${withDownloads})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: withDownloads ? 1120 : 530, height: 1000 })
+    await page.addInitScript(({ artistId, first, second, namesake, unavailable, withDownloads }) => {
+      localStorage.setItem('meowwave.locale', 'en')
+      localStorage.setItem('meowwave.theme', withDownloads ? 'dark' : 'light')
+      const user = { status: 'active', username: 'Listener', id: 'fixture', role: 'user', version: 1 }
+      const artist = { id: artistId, name: 'Fixture Artist', artwork: null }
+      const album = { id: '3214', title: 'An ordinary album', artist, artwork: null, release_type: 'album' }
+      const publicIds = { 'mc-b-15': artistId }
+      const makeFile = (recording_id: string, title: string, discovery_artist_id: string, saved_at: number) => ({
+        recording_id, title, discovery_artist_id, saved_at, artist: artist.name, album: album.title,
+        size_bytes: 1024, duration_ms: 180000,
+      })
+      const files = [makeFile(namesake, 'Same name, different artist', 'mc-b-22', 3), makeFile(unavailable, 'Missing file', 'mc-b-15', 4)]
+      if (withDownloads) files.push(makeFile(first, 'First downloaded track', 'mc-b-15', 2), makeFile(second, 'Second downloaded track', 'mc-b-15', 1))
+      Reflect.set(window, 'isTauri', true)
+      Reflect.set(window, '__TAURI_INTERNALS__', {
+        async invoke(name: string, args?: Record<string, unknown>) {
+          if (name === 'native_runtime') return { platform: 'windows', version: '0.1' }
+          if (name === 'auth_connect' || name === 'auth_profile') return user
+          if (name === 'catalog_artist_profile') return artist
+          if (name === 'catalog_page' || name === 'playlist_page') return { items: [], next_cursor: null, cached: false }
+          if (name === 'catalog_discovery') return { artists: [artist], albums: [album], tracks: [], partial: false, next_offset: null, canonical_artists: publicIds }
+          if (name === 'artist_release_visibility') return { release_visibility_ids: { '3214': '3214' }, hidden_releases: [] }
+          if (name === 'download_inventory_snapshot') return args?.reconcile
+            ? { revision: 'one', unavailable_ids: [unavailable] } : { revision: 'one', items: files, preview_total: files.length }
+          if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
+          if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
+          return null
+        },
+        transformCallback() { return 0 },
+      })
+    }, { artistId, first, second, namesake, unavailable, withDownloads })
+
+    await page.goto(`/#/artist/${artistId}?title=Fixture%20Artist`)
+    const login = page.locator('#auth-username')
+    if (await login.isVisible()) {
+      await login.fill('Listener')
+      await page.locator('#auth-password').fill('synthetic fixture')
+      await page.locator('#auth-password').press('Enter')
+    }
+    const albums = page.getByRole('region', { name: 'Albums', exact: true })
+    await expect(albums.getByRole('button', { name: /An ordinary album/ })).toBeVisible()
+    const shortcut = albums.getByRole('button', { name: 'Downloaded', exact: true })
+    if (!withDownloads) {
+      await expect(shortcut).toHaveCount(0)
+      return
+    }
+    await expect(albums.getByRole('button').first()).toHaveAccessibleName('Downloaded')
+    await page.screenshot({ path: info.outputPath('artist-downloaded-card.png'), animations: 'disabled' })
+    await shortcut.click()
+    await expect(page).toHaveURL(/artistDownloads=1/)
+    const collection = page.getByRole('region', { name: 'Downloaded', exact: true })
+    await expect(collection.getByText('First downloaded track', { exact: true })).toBeVisible()
+    await expect(collection.getByText('Second downloaded track', { exact: true })).toBeVisible()
+    await expect(collection.getByRole('button', { name: 'More actions for First downloaded track' })).toBeVisible()
+    await expect(collection.getByText('Same name, different artist')).toHaveCount(0)
+    await expect(collection.getByText('Missing file')).toHaveCount(0)
+    await page.screenshot({ path: info.outputPath('artist-downloaded-playlist.png'), animations: 'disabled' })
+    await page.goBack()
+    await expect(shortcut).toBeVisible()
+  })
+}

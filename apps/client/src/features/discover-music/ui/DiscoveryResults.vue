@@ -34,6 +34,7 @@ const props = defineProps<{
   visibilityScope?: ArtistVisibilityScope
   visibility?: ArtistReleaseVisibility
   artistPopular?: DiscoveryTrack[]
+  artistDownloadedCount?: number
   localEntries?: CatalogSearchEntry[]
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
@@ -57,7 +58,7 @@ const props = defineProps<{
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; saved: []; releasesMerged: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
+const emit = defineEmits<{ artistDownloaded: []; open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; saved: []; releasesMerged: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 defineSlots<{
   'artist-actions': () => unknown
   'album-actions': () => unknown
@@ -448,10 +449,10 @@ async function like(track: DiscoveryTrack) {
       </UiButton>
     </template>
     <ArtistDiscography
-      v-if="discography && visibility" ref="releaseActions" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility"
+      v-if="discography && visibility" ref="releaseActions" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :downloaded-count="artistDownloadedCount"
       :guest-root="artistPage ? result.artists[0]?.id : undefined" :loading="loading || Boolean(releasesLoading)"
       :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"
-      @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')"
+      @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')" @downloaded="$emit('artistDownloaded')"
     />
     <UiButton v-if="!artistPage && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}

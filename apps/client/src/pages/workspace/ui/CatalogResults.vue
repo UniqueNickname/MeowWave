@@ -14,9 +14,11 @@ import { CollectionDownloadButton, CollectionTrackDownload, TrackDownloadButton,
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton } from '../../../shared/ui'
+import { useArtistDownloadCollection } from '../model/useArtistDownloadCollection'
 import { useArtistPopular } from '../model/useArtistPopular'
 import { useCanonicalArtistRoute } from '../model/useCanonicalArtistRoute'
 import { useDiscoveryArtistCatalog } from '../model/useDiscoveryArtistCatalog'
+import ArtistDownloadedCollection from './ArtistDownloadedCollection.vue'
 import CatalogPageActionsMenu from './CatalogPageActionsMenu.vue'
 import CatalogTrackRows from './CatalogTrackRows.vue'
 import DeviceCatalogNotice from './DeviceCatalogNotice.vue'
@@ -170,6 +172,7 @@ const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind
 const seedTracks = computed(() => mergedItems.value.flatMap(item => item.kind === 'catalog_only' && item.entry.entity === 'recording' ? [item.entry] : []))
 const seedAlbums = computed(() => mergedItems.value.flatMap(item => item.kind === 'catalog_only' && item.entry.entity === 'release' ? [item.entry] : []))
 const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
+const downloaded = useArtistDownloadCollection(() => props.view, () => discovery.value, () => trackEntries.value, () => props.downloadItems)
 // The catalog and provider reads settle independently. Commit the artist
 // sections together, even when the faster read has no popular tracks.
 const artistPending = computed(() => artistView.value && (discoveryLoading.value || artistReleasesLoading.value
@@ -272,7 +275,12 @@ const filters = [
 </script>
 
 <template>
-  <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
+  <ArtistDownloadedCollection
+    v-if="downloaded.open.value" :class="$style.catalog" :rows="downloaded.rows.value" :playing="playing"
+    :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy"
+    @play="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @open="$emit('openCatalog', $event)"
+  />
+  <section v-else :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
     <DeviceCatalogNotice
       v-if="!initialSearchPending && deviceSnapshot && view.kind !== 'local_entity' && seedTracks.length && online && !onlineActions" @enable="onlineActions = true"
     />
@@ -375,12 +383,12 @@ const filters = [
     </UiButton>
     <DiscoveryResults
       v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" ref="discoveryResults" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
-      :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :artist-popular="view.kind === 'artist' ? popularDiscovery : undefined" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
+      :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :artist-popular="view.kind === 'artist' ? popularDiscovery : undefined" :artist-downloaded-count="downloaded.rows.value.length" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="artistPending || discoveryLoading" :releases-loading="artistPending" :hide-tracks="showExternal || (view.kind === 'artist' && !showGroupPopular)" :active-track-key="activeTrackKey" :playing="playing"
       :audio-resolving="audioResolving"
-      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @releases-merged="discographyEditRevision++" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
+      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @releases-merged="discographyEditRevision++" @artist-downloaded="downloaded.show" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="(subtitle, artists) => $emit('collectionSubtitle', subtitle, artists)"
       @collection-artwork="(destination, artwork) => $emit('collectionArtwork', destination, artwork)"
     >

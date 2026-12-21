@@ -781,6 +781,8 @@
   "catalogArtist": "Исполнитель",
   "catalogRelease": "Релиз",
   "catalogReleases": "Альбомы и релизы",
+  "artistDownloaded": "Скачанное",
+  "artistDownloadedEmpty": "На этом устройстве нет скачанных треков этого исполнителя.",
   "artistPopularTracks": "Популярные треки",
   "artistSingles": "Синглы и EP",
   "artistAlbums": "Альбомы",

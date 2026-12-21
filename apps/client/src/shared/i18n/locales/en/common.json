@@ -781,6 +781,8 @@
   "catalogArtist": "Artist",
   "catalogRelease": "Release",
   "catalogReleases": "Albums and releases",
+  "artistDownloaded": "Downloaded",
+  "artistDownloadedEmpty": "No tracks by this artist are downloaded on this device.",
   "artistPopularTracks": "Popular tracks",
   "artistSingles": "Singles and EPs",
   "artistAlbums": "Albums",

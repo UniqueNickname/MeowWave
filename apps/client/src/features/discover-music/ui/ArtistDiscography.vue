@@ -4,7 +4,7 @@ import type { CatalogEntry, CatalogNavigationDestination, DiscoveryAlbum, Discov
 import type { MetadataRelease } from '../model/unifiedCatalog'
 import type { MergeRelease } from '../model/useArtistReleaseMerge'
 import type { ArtistReleaseVisibility, ArtistVisibilityScope } from '../model/useArtistReleaseVisibility'
-import { Eye, EyeOff } from '@lucide/vue'
+import { Download, Eye, EyeOff } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
@@ -25,12 +25,13 @@ const props = defineProps<{
   artistId?: string
   visibilityScope?: ArtistVisibilityScope
   visibility: ArtistReleaseVisibility
+  downloadedCount?: number
   guestRoot?: string
   loading: boolean
   metadataBusy?: boolean
   artwork: (url?: string | null) => string | undefined
 }>()
-const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; openMetadata: [id: string]; merged: [] }>()
+const emit = defineEmits<{ downloaded: []; open: [destination: CatalogNavigationDestination]; openMetadata: [id: string]; merged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const editMode = ref(false)
 let returnFocus: HTMLElement | undefined
@@ -77,6 +78,7 @@ const editEntries = computed<Release[]>(() => {
   }])
   return [...props.entries, ...orphaned]
 })
+const showDownloaded = computed(() => !editMode.value && Boolean(props.downloadedCount))
 const visibilityWaiting = computed(() => Boolean(props.visibilityScope && !ready.value && !problem.value))
 const readableEntries = computed(() => props.visibilityScope && !ready.value
   ? shownEntries.value.filter(entry => !providerId(entry))
@@ -195,8 +197,13 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
     <UiButton v-if="problem && !ready" variant="ghost" @click="visibility.load">
       {{ t('releaseVisibilityFailed') }}
     </UiButton>
-    <template v-for="group in visibilityWaiting ? [] : groups" :key="group.label">
-      <UiMediaGrid v-if="group.items.length" :title="t(group.label)" :count="group.items.length">
+    <template v-for="group in visibilityWaiting && !showDownloaded ? [] : groups" :key="group.label">
+      <UiMediaGrid v-if="group.items.length || (group.label === 'artistAlbums' && showDownloaded)" :title="t(group.label)" :count="group.items.length">
+        <UiAlbumCard v-if="group.label === 'artistAlbums' && showDownloaded" id="artist-downloaded-card" :title="t('artistDownloaded')" fallback-gradient @open="$emit('downloaded')">
+          <template #fallback>
+            <Download :size="36" aria-hidden="true" />
+          </template>
+        </UiAlbumCard>
         <template v-for="entry in group.items" :key="`${entry.kind}:${entry.id}`">
           <template v-if="editMode">
             <div v-for="action in [visibilityAction(entry)]" :key="action ? 'visibility' : 'card'" :class="$style['edit-slot']">
