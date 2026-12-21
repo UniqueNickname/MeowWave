@@ -145,10 +145,13 @@ pub(super) async fn search_catalog(
              UNION ALL
              SELECT rowid, 0 FROM catalog_search_index WHERE catalog_search_index MATCH ?2
          ), ranked AS (
-             SELECT d.kind, d.entity_id, min(m.priority) AS priority
+             SELECT d.kind, coalesce(i.canonical_id,d.entity_id) AS entity_id, min(m.priority) AS priority
              FROM matches m JOIN catalog_search_documents d ON d.row_id = m.rowid
+             LEFT JOIN artist_identity_members i ON d.kind='artist' AND i.member_id=d.entity_id
              WHERE (?3 IS NULL OR d.kind = ?3)
-             GROUP BY d.row_id
+               AND NOT EXISTS (SELECT 1 FROM admin_catalog_entities e
+                    WHERE e.kind=d.kind AND e.entity_id IN (d.entity_id, i.canonical_id) AND e.archived_at IS NOT NULL)
+             GROUP BY d.kind, coalesce(i.canonical_id,d.entity_id)
          )
          SELECT priority, kind, entity_id FROM ranked
          WHERE (?4 IS NULL OR (priority, kind, entity_id) > (?4, ?5, ?6))
@@ -245,11 +248,12 @@ async fn load_items(
     let mut artists = HashMap::new();
     if !artist_ids.is_empty() {
         let rows: Vec<super::projection::ArtistRow> = sqlx::query_as(
-            "SELECT a.id, a.name, a.country,
+            "SELECT a.id, coalesce(p.display_name,a.name), a.country,
                     (SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
                      FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id),
                     d.discovery_id, d.artwork
-             FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id WHERE a.id IN (SELECT value FROM json_each(?))",
+             FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id
+             LEFT JOIN admin_artist_profiles p ON p.artist_id=a.id WHERE a.id IN (SELECT value FROM json_each(?))",
         )
         .bind(serde_json::json!(artist_ids).to_string())
         .fetch_all(&mut *database)
@@ -263,6 +267,8 @@ async fn load_items(
                     country,
                     discovery_id,
                     artwork,
+                    biography: None,
+                    language: None,
                     alias_names: serde_json::from_str(&aliases)
                         .map_err(|_| AuthFailure::Unavailable)?,
                 },

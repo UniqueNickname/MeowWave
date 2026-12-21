@@ -9,7 +9,7 @@ pub(super) fn valid_id(id: &str) -> bool {
     (1..=20).contains(&id.len()) && !id.starts_with('0') && id.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn id(value: &Value) -> Option<String> {
+pub(super) fn id(value: &Value) -> Option<String> {
     let id = value.get("id")?.as_u64()?.to_string();
     valid_id(&id).then_some(id)
 }

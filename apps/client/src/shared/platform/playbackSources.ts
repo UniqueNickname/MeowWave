@@ -2,11 +2,11 @@ import type { MusicTraceTrack } from './music'
 import { discoverCatalog, matchDiscoveryCandidates, readDiscoverySource, rememberDiscoverySource } from './discovery'
 import { invoke } from './invoke'
 import { reportMusicResolution, searchMusic } from './music'
-import { readMusicSources } from './source-settings'
+import { readAutomaticSources } from './source-settings'
 
 /** Native I/O used by the existing discovery matching policy. */
 export const nativePlaybackSources = {
-  readMusicSources,
+  readMusicSources: readAutomaticSources,
   discoverCatalog,
   matchDiscoveryCandidates,
   readDiscoverySource,

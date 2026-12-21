@@ -69,6 +69,8 @@ beforeEach(async () => {
       const { discoveryIds } = args as { discoveryIds: string[] }
       return Object.fromEntries(discoveryIds.map(id => [id, { kind: 'missing' }]))
     }
+    if (command === 'catalog_discovery') return { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
+    if (command === 'metadata_search') return { data: { recordings: [] }, stale: false }
     if (command === 'catalog_page') return { items: [], next_cursor: null }
     if (command === 'match_discovery_candidates') {
       // The native matcher is covered by Rust tests; mock its response for exact fixture rows.
@@ -157,4 +159,10 @@ export async function openQueueAction(title: string, label: string) {
   const action = `main [role="menuitem"][aria-label="${label}"]`
   await vi.waitFor(() => expect(mount.querySelector(action)).not.toBeNull())
   mount.querySelector<HTMLButtonElement>(action)!.click()
+}
+
+export async function submitAudioSearch() {
+  submit('#catalog-search')
+  await vi.waitFor(() => expect(mount.querySelector('#search-audio-files')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#search-audio-files')!.click()
 }

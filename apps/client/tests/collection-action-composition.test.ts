@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import { DiscoveryResults, provideAlbumDownloadQueue } from '../src/features/discover-music'
-import { CollectionTrackActions } from '../src/features/manage-downloads'
+import { CollectionTrackDownload } from '../src/features/manage-downloads'
 import { RecommendationCollectionPage } from '../src/features/recommendations'
 import RecommendationDownloadActions from '../src/pages/workspace/ui/RecommendationDownloadActions.vue'
 import { createAppI18n } from '../src/shared/i18n'
@@ -15,8 +15,8 @@ const tracks: CatalogTrack[] = [
   { id: 'second', title: 'Second song', artists: [], version_kind: 'original' },
 ]
 
-type RowActions = InstanceType<typeof CollectionTrackActions>['$props']
-interface RowSlot { target: RowActions['target']; state: RowActions['download']; download: () => void }
+type DownloadState = InstanceType<typeof CollectionTrackDownload>['$props']['state']
+interface RowSlot { title: string; state: DownloadState; download: () => void }
 
 it('uses the profile download inventory for Discovery rendering and delegates removal without requeueing', async () => {
   const saved: DownloadItem = { recording_id: 'local', title: 'Discovery song', size_bytes: 100, duration_ms: 5000, identity_keys: ['discovery:123'] }
@@ -34,7 +34,7 @@ it('uses the profile download inventory for Discovery rendering and delegates re
         search: true, revision: 1, likeState: () => undefined, likeSaving: false, localTracks: [],
         audioBusy: false, sourcePlayback: true, loading: false, downloadItems: [saved], onRemoveDownload: remove,
       }, {
-        'track-actions': ({ target, state, download }: RowSlot) => h(CollectionTrackActions, { target, download: state, onDownload: download }),
+        'track-download': ({ title, state, download }: RowSlot) => h(CollectionTrackDownload, { title, state, onDownload: download }),
       })
     },
   }).use(createAppI18n('en'))
@@ -71,8 +71,8 @@ describe('recommendation collection action composition', () => {
           downloaded, likeState: () => undefined,
         }, {
           'collection-download': (slot: { title: string; tracks: CatalogTrack[]; count: number; offline: boolean }) => h(RecommendationDownloadActions, { ...slot, snapshotId: 'mix' }),
-          'track-actions': (slot: { track: CatalogTrack; target: RowActions['target']; state: RowActions['download'] }) =>
-            h(CollectionTrackActions, { target: slot.target, download: slot.state, onDownload: () => download(slot.track.id) }),
+          'track-download': (slot: { track: CatalogTrack; state: DownloadState }) =>
+            h(CollectionTrackDownload, { title: slot.track.title, state: slot.state, onDownload: () => download(slot.track.id) }),
         })
       },
     }).use(i18n)

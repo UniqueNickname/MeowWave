@@ -15,6 +15,7 @@ export const reasons: Record<string, keyof Messages> = {
   DOWNLOAD_CANCELED: 'downloadCanceled',
   EXTERNAL_SOURCE_MISSING: 'downloadNoSource',
   EXTERNAL_PROVIDER_UNAVAILABLE: 'downloadProviderUnavailable',
+  EXTERNAL_YT_DLP_MISSING: 'musicProviderMissing',
   EXTERNAL_AUDIO_UNAVAILABLE: 'musicPlaybackUnavailable',
   AUDIO_FORMAT_UNSUPPORTED: 'audioFormatUnsupported',
   AUDIO_LINK_STORAGE_UNAVAILABLE: 'audioLinkStorageUnavailable',

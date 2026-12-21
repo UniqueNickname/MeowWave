@@ -1,6 +1,33 @@
 //! Exact MusicBrainz identities may fill gaps, not overwrite existing fields.
 use super::*;
 
+pub(super) async fn identity_compatible(
+    db: &mut SqliteConnection,
+    canonical: &super::super::Track,
+    proposed: &Recording,
+    fallback: &[ArtistCredit],
+) -> Result<bool, AuthFailure> {
+    if !crate::metadata::resolver::compatible_refresh(
+        &canonical.title,
+        &canonical.version_kind,
+        canonical.duration_ms,
+        proposed,
+    ) {
+        return Ok(false);
+    }
+    let Some(primary) = proposed.artist_credit.first().or_else(|| fallback.first()) else {
+        return Ok(true);
+    };
+    let known: Option<String> = sqlx::query_scalar(
+        "SELECT x.external_id FROM recording_credits rc
+         JOIN catalog_external_ids x ON x.artist_id=rc.artist_id
+         WHERE rc.recording_id=? AND rc.position=(
+             SELECT min(position) FROM recording_credits WHERE recording_id=rc.recording_id AND role='credited'
+         ) AND rc.role='credited' AND x.provider='musicbrainz' AND x.entity_kind='artist' AND x.verified=1",
+    ).bind(canonical.id.to_string()).fetch_optional(db).await?;
+    Ok(known.is_none_or(|key| key == primary.artist.id.to_string()))
+}
+
 pub(in crate::catalog) async fn recording(
     db: &mut SqliteConnection,
     id: &str,
@@ -14,13 +41,15 @@ pub(in crate::catalog) async fn recording(
          WHERE r.id=? AND r.merged_to IS NULL AND x.provider='musicbrainz'
            AND x.entity_kind='recording' AND x.verified=1 AND x.external_id=?
            AND NOT EXISTS(SELECT 1 FROM metadata_evidence e
-               WHERE e.kind='recording' AND e.entity_id=r.id AND e.locked_by IS NOT NULL))",
-    )
-    .bind(id)
-    .bind(value.id.to_string())
-    .fetch_one(&mut *db)
-    .await?;
+               WHERE e.kind='recording' AND e.entity_id=r.id AND e.locked_by IS NOT NULL AND e.origin<>'manual_override'))",
+    ).bind(id).bind(value.id.to_string()).fetch_one(&mut *db).await?;
     if !eligible {
+        return Ok(false);
+    }
+    let canonical = resolve_track(db, id)
+        .await?
+        .ok_or(AuthFailure::TrackNotFound)?;
+    if !identity_compatible(db, &canonical, value, &[]).await? {
         return Ok(false);
     }
     let length = value
@@ -29,12 +58,15 @@ pub(in crate::catalog) async fn recording(
         .filter(|len| *len > 0);
     let mut changed = false;
     if let Some(length) = length {
-        let update =
-            sqlx::query("UPDATE recordings SET duration_ms=? WHERE id=? AND duration_ms IS NULL")
-                .bind(length)
-                .bind(id)
-                .execute(&mut *db)
-                .await?;
+        let update = sqlx::query(
+            "UPDATE recordings SET duration_ms=? WHERE id=? AND duration_ms IS NULL
+             AND NOT EXISTS(SELECT 1 FROM recording_metadata_locks
+                 WHERE recording_id=recordings.id AND field='duration_ms')",
+        )
+        .bind(length)
+        .bind(id)
+        .execute(&mut *db)
+        .await?;
         if update.rows_affected() != 0 {
             evidence(db, Kind::Recording, id, "duration_ms", json!(length), now).await?;
             changed = true;
@@ -103,12 +135,13 @@ pub(super) async fn group_date(
         let changed = sqlx::query(
             "UPDATE release_groups SET first_date=?, date_precision=? WHERE id=? AND first_date IS NULL
              AND NOT EXISTS(SELECT 1 FROM metadata_evidence WHERE kind='release_group'
-                 AND entity_id=release_groups.id AND locked_by IS NOT NULL)",
+                 AND entity_id=release_groups.id AND locked_by IS NOT NULL)
+             AND NOT EXISTS(SELECT 1 FROM admin_catalog_entities e WHERE e.kind='release_group' AND e.entity_id=release_groups.id)",
         ).bind(first).bind(precision).bind(id).execute(&mut *db).await?.rows_affected();
         if changed > 0 {
             evidence(
                 db,
-                Kind::Group,
+                Kind::ReleaseGroup,
                 id,
                 "first_date",
                 json!({"value":value,"precision":precision}),
@@ -147,7 +180,8 @@ pub(super) async fn release(
         "SELECT r.group_id FROM releases r JOIN catalog_external_ids x ON x.release_group_id=r.group_id
          WHERE r.id=? AND x.provider='musicbrainz' AND x.entity_kind='release_group'
            AND x.external_id=? AND NOT EXISTS(SELECT 1 FROM metadata_evidence e
-             WHERE e.kind='release' AND e.entity_id=r.id AND e.locked_by IS NOT NULL)",
+             WHERE e.kind='release' AND e.entity_id=r.id AND e.locked_by IS NOT NULL)
+           AND NOT EXISTS(SELECT 1 FROM admin_catalog_entities e WHERE e.kind='release' AND e.entity_id=r.id)",
     ).bind(id).bind(group.id.to_string()).fetch_optional(&mut *db).await?;
     let Some(group_id) = group_id else {
         return Ok(());
@@ -189,11 +223,14 @@ pub(super) async fn release(
         .await?;
     }
     // Never splice a guessed layout into any pre-existing track list.
-    let missing_tracks: bool =
-        sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM release_tracks WHERE release_id=?)")
-            .bind(id)
-            .fetch_one(&mut *db)
-            .await?;
+    let missing_tracks: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS(SELECT 1 FROM release_tracks WHERE release_id=?1)
+               AND NOT EXISTS(SELECT 1 FROM metadata_evidence WHERE kind='release' AND entity_id=?1
+                   AND field='tracklist' AND locked_by IS NOT NULL)",
+    )
+    .bind(id)
+    .fetch_one(&mut *db)
+    .await?;
     if missing_tracks {
         write_tracks(db, id, value, now).await?;
         evidence(db, Kind::Release, id, "tracklist", json!({"mbid":value.id,"track_count":value.media.iter().map(|disc|disc.tracks.len()).sum::<usize>()}), now).await?;

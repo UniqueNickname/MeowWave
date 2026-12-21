@@ -10,7 +10,7 @@ import { UiButton } from '../../../shared/ui'
 const props = defineProps<{ workspace: LyricsWorkspace; expanded?: boolean }>()
 const emit = defineEmits<{ seek: [positionMs: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, error, loading, retry, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
+const { text, provider, error, loading, retry, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
 
 const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
   LYRICS_UNAVAILABLE: 'lyricsErrorUnavailable',
@@ -104,6 +104,7 @@ onUnmounted(resume)
           </li>
         </ul>
       </div>
+      <a v-if="provider === 'lrc_red'" href="https://lrc.red/" target="_blank" rel="noopener noreferrer" :class="$style.credit">lrc.red</a>
       <div v-if="format === 'lrc' && lines.length" :class="$style.timing" role="group" :aria-label="t('lyricsOffset')">
         <UiButton id="lyrics-timing-later" variant="ghost" :aria-label="t('lyricsTimingLater', { step: timingStepMs })" :title="t('lyricsTimingLater', { step: timingStepMs })" @click="adjustTiming(-1)">
           −{{ timingStepMs }}
@@ -130,6 +131,11 @@ onUnmounted(resume)
   min-block-size: 0;
   min-inline-size: 0;
   padding: var(--space-sm);
+  color: var(--color-text-secondary);
+}
+
+.credit {
+  align-self: flex-start;
   color: var(--color-text-secondary);
 }
 

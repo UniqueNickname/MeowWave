@@ -51,6 +51,9 @@ pub(super) enum JobKind {
     RadioSeeds,
     RadioSnapshots,
     Thematic,
+    Acoustic,
+    Discovery,
+    Forgotten,
     ListeningAggregate,
     TasteRefresh,
 }
@@ -63,6 +66,9 @@ impl JobKind {
             Self::RadioSeeds => "radio_seeds",
             Self::RadioSnapshots => "radio_snapshots",
             Self::Thematic => "thematic",
+            Self::Acoustic => "acoustic",
+            Self::Discovery => "discovery",
+            Self::Forgotten => "forgotten",
             Self::ListeningAggregate => "listening_aggregate",
             Self::TasteRefresh => "taste_refresh",
         }
@@ -304,6 +310,9 @@ pub(super) async fn create_job(
         JobKind::TasteRefresh => "current".to_owned(),
         JobKind::WeeklyReleases => slots.weekly,
         JobKind::Thematic => slots.thematic,
+        JobKind::Acoustic => slots.acoustic,
+        JobKind::Discovery => slots.discovery,
+        JobKind::Forgotten => slots.forgotten,
         _ => slots.daily,
     };
     let target = format!("{}:{scope}:{slot}", input.kind.as_str());
@@ -325,23 +334,7 @@ pub(super) async fn create_job(
         return Ok(respond(status, value));
     }
 
-    let row: JobRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO jobs (id,kind,scope,slot,status,scheduled_at,next_attempt_at,
-                           generation_revision,manual_priority,enqueued_at)
-         VALUES (?1,?2,?3,?4,'queued',?5,?5,
-            1+coalesce((SELECT max(generation_revision) FROM recommendation_runs
-                        WHERE user_id=?3 AND kind=?2 AND slot=?4),0),1,?5)
-         ON CONFLICT(kind,scope,slot) DO UPDATE SET {update} RETURNING {cols}",
-        update = manual_retry_set("excluded.scheduled_at"),
-        cols = JOB_COLUMNS
-    )))
-    .bind(Uuid::new_v4().to_string())
-    .bind(input.kind.as_str())
-    .bind(&scope)
-    .bind(&slot)
-    .bind(now)
-    .fetch_one(&mut *transaction)
-    .await?;
+    let row = enqueue_manual(&mut transaction, input.kind, &scope, &slot, now).await?;
     audit(
         &mut transaction,
         &actor,
@@ -452,39 +445,9 @@ pub(super) async fn retry_job(
 mod schedule;
 pub(super) use schedule::{get_schedule, update_schedule};
 
-// For recommendation jobs, an accepted manual request leaves live work alone.
-// A pending rerun becomes the next revision in the same fenced commit.
-fn manual_retry_set(now: &str) -> String {
-    let live = format!(
-        "jobs.kind IN ('daily_mix','weekly_releases','thematic','radio_seeds','radio_recording','radio_artist','radio_snapshots')
-         AND jobs.status='running' AND jobs.lease_until>{now}"
-    );
-    let set =
-        |name, next: &str| format!("{name}=CASE WHEN {live} THEN jobs.{name} ELSE {next} END");
-    let revision = "CASE WHEN jobs.kind='radio_snapshots' THEN jobs.generation_revision+1 ELSE
-        max(jobs.generation_revision,1+coalesce((
-        SELECT max(r.generation_revision) FROM recommendation_runs r
-        WHERE r.user_id=jobs.scope AND r.kind=CASE
-           WHEN jobs.kind IN ('radio_recording','radio_artist') THEN 'radio_seeds' ELSE jobs.kind END
-        AND r.slot=CASE jobs.kind WHEN 'radio_recording' THEN jobs.slot||'/recording'
-          WHEN 'radio_artist' THEN jobs.slot||'/artist' ELSE jobs.slot END),0)) END";
-    [
-        format!("pending_rerun=CASE WHEN {live} THEN 1 ELSE 0 END"),
-        set("status", "'queued'"),
-        set("fence", "jobs.fence+1"),
-        set("attempt", "0"),
-        set("generation_revision", revision),
-        set("scheduled_at", now),
-        set("next_attempt_at", now),
-        set("enqueued_at", now),
-        set("manual_priority", "1"),
-        set("lease_until", "NULL"),
-        set("error_code", "NULL"),
-        set("finished_at", "NULL"),
-        set(
-            "details",
-            "CASE WHEN jobs.kind='radio_snapshots' THEN NULL ELSE jobs.details END",
-        ),
-    ]
-    .join(", ")
-}
+mod recommendation;
+pub(super) use recommendation::{
+    cancel_recommendation_job, create_recommendation_jobs, list_recommendation_jobs,
+    retry_recommendation_job,
+};
+use recommendation::{enqueue_manual, manual_retry_set};

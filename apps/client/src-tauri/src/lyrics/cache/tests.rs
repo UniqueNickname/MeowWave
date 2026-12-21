@@ -30,6 +30,7 @@ fn cache_respects_recording_metadata_and_both_license_policies() {
                 offset_ms: 100,
             },
             original: "[offset:100]".into(),
+            metadata: None,
         };
         write(&mut db, recording, &policy, &query, &resolved)
             .await
@@ -78,4 +79,20 @@ fn cache_respects_recording_metadata_and_both_license_policies() {
             .unwrap()
             .is_none());
     });
+}
+
+#[test]
+fn unknown_enrichment_does_not_destroy_legacy_lyrics_or_offset() {
+    let payload = serde_json::json!({
+        "query": {"title":"Fixture","artist":"Artist","album":null,"duration_ms":15000,"external_id":null},
+        "text": {"format":"lrc","lines":[{"timestamp_ms":1000,"text":"original"}],"offset_ms":-500},
+        "original": "legacy payload",
+        "rights":{"allow_display":true,"allow_cache":true,"allow_offline":true,"allow_commercial":false},
+        "metadata":{"schema_revision":999,"kind":"other"}
+    });
+    let entry: Entry = serde_json::from_value(payload).unwrap();
+    assert!(entry.valid(None));
+    assert!(entry.metadata.is_none());
+    assert_eq!(entry.text.offset_ms, -500);
+    assert_eq!(entry.original, "legacy payload");
 }

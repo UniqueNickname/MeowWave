@@ -1,7 +1,7 @@
 //! Profile-bound lyrics commands. Cached text is never sent to the server.
 use std::time::Instant;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{command, State};
 use uuid::Uuid;
 
@@ -12,11 +12,13 @@ use super::{
     LyricsFormat, LyricsQuery, LyricsText,
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct NativeLyricsResponse {
     pub text: Option<LyricsText>,
     pub error: Option<LyricsError>,
     pub cached: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<&'static str>,
 }
 
 #[command]
@@ -27,20 +29,23 @@ pub async fn lyrics_resolve(
     query: LyricsQuery,
 ) -> Result<NativeLyricsResponse, LyricsError> {
     Ok(match resolve(&auth, &service, recording_id, &query).await {
-        Ok((text, cached)) => NativeLyricsResponse {
+        Ok((text, cached, provider)) => NativeLyricsResponse {
             text: Some(text),
             error: None,
             cached,
+            provider,
         },
         Err(LyricsError::LyricsNotFound) => NativeLyricsResponse {
             text: None,
             error: None,
             cached: false,
+            provider: None,
         },
         Err(error) => NativeLyricsResponse {
             text: None,
             error: Some(error),
             cached: false,
+            provider: None,
         },
     })
 }
@@ -50,7 +55,7 @@ async fn resolve(
     service: &LyricsService,
     recording_id: Option<Uuid>,
     query: &LyricsQuery,
-) -> Result<(LyricsText, bool), LyricsError> {
+) -> Result<(LyricsText, bool, Option<&'static str>), LyricsError> {
     let policy = service.adapter.policy();
     let profile = LyricsProfile::open(auth, None)
         .await
@@ -78,12 +83,12 @@ async fn resolve(
             .as_ref()
             .filter(|text| text.format == LyricsFormat::Lrc)
         {
-            return Ok((text.clone(), true));
+            return Ok((text.clone(), true, None));
         }
         check = lookup::read(&mut profile.database, recording, &policy.name, query).await;
         if check.as_ref().is_some_and(lookup::Check::manually_missing) {
             return previous
-                .map(|text| (text, true))
+                .map(|text| (text, true, None))
                 .ok_or(LyricsError::LyricsNotFound);
         }
         if let Some(entry) = check
@@ -91,7 +96,7 @@ async fn resolve(
             .filter(|entry| entry.next_attempt_at > lookup::now())
         {
             if let Some(text) = previous.as_ref() {
-                return Ok((text.clone(), true));
+                return Ok((text.clone(), true, None));
             }
             deferred = Some(entry.error());
         }
@@ -105,7 +110,7 @@ async fn resolve(
                 None,
             )
             .await;
-            return Ok((text.clone(), true));
+            return Ok((text.clone(), true, None));
         }
     }
     drop(profile);
@@ -117,10 +122,61 @@ async fn resolve(
     };
     let result = if let Some(resolved) = shared {
         Ok(resolved)
-    } else if let Some(error) = deferred {
-        return Err(error);
     } else {
-        service.resolve_detailed(query).await
+        let snapshot = crate::music::central_policy::fresh(auth).await;
+        let red_first = service.lrc_red_first(&snapshot);
+        let mut red_error = None;
+        if red_first {
+            match service.resolve_lrc_red(query, &snapshot).await {
+                Ok(candidate) => {
+                    LyricsProfile::open(auth, Some(&scope))
+                        .await
+                        .map_err(|_| LyricsError::LyricsUnavailable)?;
+                    return Ok((candidate.text, false, Some("lrc_red")));
+                }
+                Err(failure) => red_error = Some(failure),
+            }
+        }
+        let primary = if let Some(error) = deferred {
+            Err(error)
+        } else {
+            service.network_check(Some(&snapshot))
+        };
+        let result = if primary.is_ok() {
+            Some(service.resolve_detailed(query, Some(&snapshot)).await)
+        } else {
+            None
+        };
+        if !red_first && result.as_ref().is_none_or(Result::is_err) {
+            match service.resolve_lrc_red(query, &snapshot).await {
+                Ok(candidate) => {
+                    LyricsProfile::open(auth, Some(&scope))
+                        .await
+                        .map_err(|_| LyricsError::LyricsUnavailable)?;
+                    return Ok((candidate.text, false, Some("lrc_red")));
+                }
+                Err(failure) => red_error = Some(failure),
+            }
+        }
+        if let Some(failure) = red_error.filter(|failure| {
+            !matches!(
+                failure.error,
+                LyricsError::LyricsProviderDisabled | LyricsError::LyricsNotFound
+            )
+        }) {
+            eprintln!("Lyrics: lrc.red {}", failure.reason);
+            if result.is_none() && previous.is_none() {
+                return Err(failure.error);
+            }
+        }
+        match result {
+            Some(result) => result,
+            None => {
+                return previous
+                    .map(|text| (text, true, None))
+                    .ok_or_else(|| primary.err().unwrap_or(LyricsError::LyricsNotFound))
+            }
+        }
     };
     // A logout or profile switch while HTTP was in flight must not disclose
     // the old user's result or write it into another account's cache.
@@ -151,7 +207,7 @@ async fn resolve(
                     timing::record(&mut profile.database, device, recording, started).await;
                 }
             }
-            return previous.map(|text| (text, true)).ok_or(failure.error);
+            return previous.map(|text| (text, true, None)).ok_or(failure.error);
         }
     };
     let cached = if let Some(recording) = recording_id.filter(|_| policy.can_read_offline()) {
@@ -200,7 +256,7 @@ async fn resolve(
     } else {
         false
     };
-    Ok((resolved.text, cached))
+    Ok((resolved.text, cached, None))
 }
 
 #[command]

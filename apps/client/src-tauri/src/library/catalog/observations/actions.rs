@@ -125,7 +125,7 @@ async fn retire_failed_sources(
          WHERE device_id=? AND download_requested=1 AND recording_id IS NOT NULL
            AND json_extract(display_metadata,'$.discovery_id')=?
            AND (provider<>? OR external_key<>?)
-           AND download_error IN ('EXTERNAL_SOURCE_MISSING','EXTERNAL_PROVIDER_UNAVAILABLE',
+           AND download_error IN ('EXTERNAL_SOURCE_MISSING','EXTERNAL_PROVIDER_UNAVAILABLE','EXTERNAL_YT_DLP_MISSING',
                'EXTERNAL_AUDIO_UNAVAILABLE','DOWNLOAD_IDENTITY_MISMATCH','DOWNLOAD_SOURCE_REVIEW_REQUIRED',
                 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED','AUDIO_FORMAT_UNSUPPORTED')",
     )

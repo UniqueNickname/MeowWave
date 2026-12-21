@@ -37,7 +37,10 @@ function duration(ms?: number) {
       </div>
       <span :class="[$style.status, { [$style.ready]: entry.state === 'resolved' }]">{{ t(status) }}</span>
     </div>
-    <p v-if="entry.lookup?.partial && entry.state !== 'resolved'">
+    <p v-if="entry.lookup?.disabled && entry.state !== 'resolved'">
+      {{ t('importLookupDisabled') }}
+    </p>
+    <p v-else-if="entry.lookup?.partial && entry.state !== 'resolved'">
       {{ t('importLookupPartial') }}
     </p>
     <p v-if="entry.lookup?.failed && entry.state !== 'skipped'" role="alert">

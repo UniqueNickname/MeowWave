@@ -6,6 +6,7 @@ export function useCollectionHistory(
   profile: () => string,
   view: () => ListeningCollectionView,
   canRefresh: () => boolean,
+  full: () => boolean = () => false,
 ) {
   const items = ref<ListeningCollection[]>([])
   const cursor = ref<string>()
@@ -17,7 +18,7 @@ export function useCollectionHistory(
   async function load(first = false) {
     if (loading.value || (!first && !cursor.value)) return
     const token = generation
-    const next = first ? undefined : cursor.value
+    let next = first ? undefined : cursor.value
     loading.value = true
     failed.value = false
     try {
@@ -30,17 +31,33 @@ export function useCollectionHistory(
           cached.value = true
         }
       }
-      const page = await readListeningCollections(view(), next)
-      if (token !== generation) return
-      const combined = first ? page.items : [...items.value, ...page.items]
       const unique = new Map<string, ListeningCollection>()
-      for (const item of combined) {
-        const key = `${item.kind}:${item.identity_key ?? item.id}`
-        if (!unique.has(key)) unique.set(key, item)
+      function append(entries: readonly ListeningCollection[]) {
+        for (const item of entries) {
+          const key = `${item.kind}:${item.identity_key ?? item.id}`
+          if (!unique.has(key)) unique.set(key, item)
+        }
       }
-      items.value = Array.from(unique.values())
-      cursor.value = page.next_cursor
-      cached.value = Boolean(page.cached)
+      if (!first) append(items.value)
+      const seen = new Set<string>()
+      let cacheOnly = !first && cached.value
+      do {
+        if (next) {
+          if (seen.has(next)) throw new Error('Repeated listening history cursor')
+          seen.add(next)
+        }
+        const page = await readListeningCollections(view(), next, cacheOnly).catch((error: unknown) => {
+          if (!cacheOnly) throw error
+          return undefined
+        })
+        if (token !== generation || !page) return
+        append(page.items)
+        items.value = Array.from(unique.values())
+        cursor.value = page.next_cursor
+        cached.value = cacheOnly || Boolean(page.cached)
+        next = page.next_cursor
+        cacheOnly = cached.value
+      } while (next && full())
     } catch {
       if (token === generation) failed.value = true
     } finally {
@@ -48,7 +65,7 @@ export function useCollectionHistory(
     }
   }
 
-  watch([profile, view], () => {
+  watch([profile, view, full], () => {
     generation++
     items.value = []
     cursor.value = undefined

@@ -1,5 +1,6 @@
 //! Public-page adapters. Only stable song identifiers cross the catalog boundary.
 use std::{
+    future::Future,
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -8,10 +9,12 @@ use reqwest::{header, Client, Response, StatusCode, Url};
 
 use super::{ExternalTrack, MusicError, MusicProvider};
 use crate::provider_registry::{
-    diagnostics, DomainRole, ProviderId, HITMOS_MEDIA_HOSTS, HITMOS_PAGE_HOST,
+    diagnostics, DomainRole, ProviderId, HITMOS_MEDIA_HOSTS, HITMOS_MIRRORS, HITMOS_PAGE_HOST,
 };
 
+mod mirrors;
 mod parse;
+mod throttle;
 
 // Called from a blocking worker, independently of Tauri.
 fn block_on<T>(
@@ -25,15 +28,6 @@ fn block_on<T>(
 }
 
 const PAGE_LIMIT: usize = 2 * 1024 * 1024;
-static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
-
-fn origin(provider: MusicProvider) -> Result<Url, MusicError> {
-    let site = match provider {
-        MusicProvider::HitmosFm => format!("https://{HITMOS_PAGE_HOST}"),
-        _ => return Err(MusicError::ProviderUnavailable),
-    };
-    Url::parse(&site).map_err(|_| MusicError::ProviderFailed)
-}
 
 fn secure(url: &Url) -> bool {
     url.scheme() == "https"
@@ -44,7 +38,10 @@ fn secure(url: &Url) -> bool {
 }
 
 fn page_host(url: &Url) -> bool {
-    secure(url) && url.host_str() == Some(HITMOS_PAGE_HOST)
+    secure(url)
+        && url
+            .host_str()
+            .is_some_and(|host| host == HITMOS_PAGE_HOST || HITMOS_MIRRORS.contains(&host))
 }
 
 fn numbered_host(host: &str, prefix: &str, suffix: &str) -> bool {
@@ -91,18 +88,6 @@ fn client(media: bool) -> Result<Client, MusicError> {
         .map_err(|_| MusicError::ProviderFailed)
 }
 
-// Called exclusively from the native blocking worker, never the webview.
-fn throttle() -> Result<(), MusicError> {
-    let mut last = LAST_REQUEST
-        .lock()
-        .map_err(|_| MusicError::ProviderFailed)?;
-    if let Some(previous) = *last {
-        std::thread::sleep(Duration::from_secs(1).saturating_sub(previous.elapsed()));
-    }
-    *last = Some(Instant::now());
-    Ok(())
-}
-
 async fn get(url: Url, media: bool) -> Result<Response, MusicError> {
     if !(if media {
         media_host(&url)
@@ -111,26 +96,29 @@ async fn get(url: Url, media: bool) -> Result<Response, MusicError> {
     }) {
         return Err(MusicError::ProviderFailed);
     }
-    throttle()?;
-    let response = client(media)?
+    throttle::wait().await?;
+    let request = client(media)?
         .get(url)
-        .header(header::ACCEPT_LANGUAGE, "ru-RU,ru;q=0.9")
-        .send()
-        .await
-        .map_err(|error| {
-            eprintln!(
-                "meowwave: Hitmos request failed (connect={}, timeout={}, redirect={})",
-                error.is_connect(),
-                error.is_timeout(),
-                error.is_redirect()
-            );
-            if error.is_timeout() {
-                MusicError::ProviderTimeout
-            } else {
-                MusicError::ProviderFailed
-            }
-        })?;
+        .header(header::ACCEPT_LANGUAGE, "ru-RU,ru;q=0.9");
+    let response = crate::transport::send(request).await.map_err(|error| {
+        eprintln!(
+            "meowwave: Hitmos request failed (connect={}, timeout={}, redirect={})",
+            error.is_connect(),
+            error.is_timeout(),
+            error.is_redirect()
+        );
+        if error.is_timeout() {
+            MusicError::ProviderTimeout
+        } else {
+            MusicError::ProviderFailed
+        }
+    })?;
     if let Some(host) = response.url().host_str() {
+        crate::search_trace::event("hitmo_response", || {
+            serde_json::json!({
+                "host": host, "media": media, "status": response.status().as_u16()
+            })
+        });
         diagnostics::record(
             ProviderId::HitmosFm,
             if media {
@@ -141,6 +129,7 @@ async fn get(url: Url, media: bool) -> Result<Response, MusicError> {
             host,
         );
     }
+    throttle::check(response.status(), response.headers())?;
     if response.status() != StatusCode::OK {
         eprintln!(
             "meowwave: Hitmos {} HTTP {}",
@@ -198,32 +187,23 @@ fn remember(candidates: &[Candidate]) {
     }
 }
 
-fn search_url(provider: MusicProvider, query: &str) -> Result<Url, MusicError> {
-    let mut url = origin(provider)?
-        .join("/search")
-        .map_err(|_| MusicError::ProviderFailed)?;
-    url.query_pairs_mut().append_pair("q", query);
-    Ok(url)
-}
-
 pub(super) fn search(
     provider: MusicProvider,
     query: &str,
     current: impl Fn() -> bool,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     block_on(async {
-        let url = search_url(provider, query)?;
         let changed = async {
             while current() {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         };
-        let html = tokio::select! {
+        let candidates = tokio::select! {
             biased;
             _ = changed => return Err(MusicError::ProviderFailed),
-            result = page(url) => result?,
+            result = mirrors::lookup(provider, mirrors::Lookup::Search(query), page) => result?,
         };
-        let candidates = parse::candidates(provider, &html)?;
+
         if candidates.is_empty() {
             eprintln!("meowwave: {provider:?}: no usable records in provider page");
         }
@@ -253,18 +233,30 @@ async fn resolve(provider: MusicProvider, id: &str, title_hint: &str) -> Result<
     if let Some(url) = recent {
         return Ok(url);
     }
-    let url = origin(provider)?
-        .join(&format!("/song/{id}"))
-        .map_err(|_| MusicError::ProviderFailed)?;
-    let html = page(url).await?;
-    if let Some(candidate) = parse::candidates(provider, &html)?
-        .into_iter()
-        .find(|candidate| candidate.track.external_id == id)
-    {
-        return Ok(candidate.url);
+    resolve_uncached(provider, id, title_hint, page).await
+}
+
+async fn resolve_uncached<F>(
+    provider: MusicProvider,
+    id: &str,
+    title_hint: &str,
+    mut fetch: impl FnMut(Url) -> F,
+) -> Result<Url, MusicError>
+where
+    F: Future<Output = Result<String, MusicError>>,
+{
+    match mirrors::lookup(provider, mirrors::Lookup::Song(id), &mut fetch).await {
+        Ok(rows) => {
+            if let Some(candidate) = rows.into_iter().next() {
+                return Ok(candidate.url);
+            }
+        }
+        Err(MusicError::DiscoveryBusy) => return Err(MusicError::DiscoveryBusy),
+        Err(error) if title_hint.trim().is_empty() => return Err(error),
+        Err(_) => {}
     }
-    // Some public detail pages omit the audio record. A fresh search may
-    // rediscover the exact ID, but never substitute a different song.
+    // Windows may rediscover the exact ID by title. Storage supplies no hint,
+    // so it always stops after descriptor lookup and never issues a search.
     let hint: String = title_hint
         .trim()
         .chars()
@@ -272,14 +264,14 @@ async fn resolve(provider: MusicProvider, id: &str, title_hint: &str) -> Result<
         .take(200)
         .collect();
     if hint.is_empty() {
-        return Err(MusicError::ProviderFailed);
+        return Err(MusicError::ProviderUnavailable);
     }
-    let html = page(search_url(provider, &hint)?).await?;
-    parse::candidates(provider, &html)?
+    mirrors::lookup(provider, mirrors::Lookup::ExactSearch(&hint, id), fetch)
+        .await?
         .into_iter()
         .find(|candidate| candidate.track.external_id == id)
         .map(|candidate| candidate.url)
-        .ok_or(MusicError::ProviderFailed)
+        .ok_or(MusicError::ProviderUnavailable)
 }
 
 fn mp3_signature(bytes: &[u8]) -> bool {
@@ -299,19 +291,24 @@ fn audio_type(response: &Response) -> bool {
     )
 }
 
-pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError> {
+pub(super) fn probe(
+    provider: MusicProvider,
+    id: &str,
+    current: &impl Fn() -> bool,
+) -> Result<(), MusicError> {
     block_on(async {
-        let url = resolve(provider, id, "").await?;
-        if !media_host(&url) {
-            return Err(MusicError::ProviderFailed);
-        }
-        throttle()?;
-        let mut response = client(true)?
-            .get(url)
-            .header(header::ACCEPT_LANGUAGE, "ru-RU,ru;q=0.9")
-            .header(header::RANGE, "bytes=0-4095")
-            .timeout(Duration::from_secs(10))
-            .send()
+        let probe = async {
+            let url = resolve(provider, id, "").await?;
+            if !media_host(&url) {
+                return Err(MusicError::ProviderFailed);
+            }
+            throttle::wait().await?;
+            let request = client(true)?
+                .get(url)
+                .header(header::ACCEPT_LANGUAGE, "ru-RU,ru;q=0.9")
+                .header(header::RANGE, "bytes=0-4095")
+                .timeout(Duration::from_secs(10));
+            let mut response = crate::transport::send(request)
             .await
             .map_err(|error| {
                 eprintln!(
@@ -324,47 +321,54 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
                     MusicError::ProviderFailed
                 }
             })?;
-        if !audio_type(&response) {
-            eprintln!(
-                "meowwave: {provider:?} probe returned non-audio HTTP {}",
-                response.status()
-            );
-            return Err(MusicError::ProviderFailed);
-        }
-        let length = match response.status() {
-            StatusCode::OK => response.content_length(),
-            StatusCode::PARTIAL_CONTENT => response
-                .headers()
-                .get(header::CONTENT_RANGE)
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| {
-                    let range = value.strip_prefix("bytes 0-")?;
-                    let (_, total) = range.split_once('/')?;
-                    total.parse::<u64>().ok()
-                }),
-            _ => None,
+            throttle::check(response.status(), response.headers())?;
+            if !audio_type(&response) {
+                eprintln!(
+                    "meowwave: {provider:?} probe returned non-audio HTTP {}",
+                    response.status()
+                );
+                return Err(MusicError::ProviderFailed);
+            }
+            let length = match response.status() {
+                StatusCode::OK => response.content_length(),
+                StatusCode::PARTIAL_CONTENT => response
+                    .headers()
+                    .get(header::CONTENT_RANGE)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| {
+                        let range = value.strip_prefix("bytes 0-")?;
+                        let (_, total) = range.split_once('/')?;
+                        total.parse::<u64>().ok()
+                    }),
+                _ => None,
+            };
+            if !length.is_some_and(|size| size >= 3 && i64::try_from(size).is_ok()) {
+                eprintln!(
+                    "meowwave: {provider:?} probe rejected HTTP {} or invalid length",
+                    response.status()
+                );
+                return Err(MusicError::ProviderFailed);
+            }
+            let mut signature = Vec::with_capacity(3);
+            while signature.len() < 3 {
+                let chunk = response
+                    .chunk()
+                    .await
+                    .map_err(|_| MusicError::ProviderFailed)?
+                    .ok_or(MusicError::ProviderFailed)?;
+                signature.extend_from_slice(&chunk[..chunk.len().min(3 - signature.len())]);
+            }
+            if mp3_signature(&signature) {
+                Ok(())
+            } else {
+                eprintln!("meowwave: {provider:?} probe rejected invalid MP3 signature");
+                Err(MusicError::ProviderFailed)
+            }
         };
-        if !length.is_some_and(|size| size >= 3 && i64::try_from(size).is_ok()) {
-            eprintln!(
-                "meowwave: {provider:?} probe rejected HTTP {} or invalid length",
-                response.status()
-            );
-            return Err(MusicError::ProviderFailed);
-        }
-        let mut signature = Vec::with_capacity(3);
-        while signature.len() < 3 {
-            let chunk = response
-                .chunk()
-                .await
-                .map_err(|_| MusicError::ProviderFailed)?
-                .ok_or(MusicError::ProviderFailed)?;
-            signature.extend_from_slice(&chunk[..chunk.len().min(3 - signature.len())]);
-        }
-        if mp3_signature(&signature) {
-            Ok(())
-        } else {
-            eprintln!("meowwave: {provider:?} probe rejected invalid MP3 signature");
-            Err(MusicError::ProviderFailed)
+        tokio::select! {
+            biased;
+            _ = crate::transport::canceled(current) => Err(MusicError::ProviderFailed),
+            result = probe => result,
         }
     })
 }
@@ -433,7 +437,11 @@ pub(super) fn prepare(
         }
         output.flush().map_err(|_| MusicError::ProviderFailed)?;
         drop(output);
-        Ok(super::PreparedAudio { path, directory })
+        Ok(super::PreparedAudio {
+            path,
+            directory,
+            expected_duration_ms: None,
+        })
     })
 }
 
@@ -443,7 +451,9 @@ mod tests {
 
     #[test]
     fn restricts_transport_and_encodes_search() {
-        let url = search_url(MusicProvider::HitmosFm, "A & B # песня").unwrap();
+        let url = mirrors::Lookup::Search("A & B # песня")
+            .url(HITMOS_MIRRORS[0])
+            .unwrap();
         assert_eq!(url.query_pairs().next().unwrap().1, "A & B # песня");
         assert!(page_host(&url));
         for raw in [
