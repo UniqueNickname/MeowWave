@@ -35,6 +35,12 @@ mod tests {
     use SourceOperation::*;
 
     #[test]
+    fn qq_music_cannot_be_enabled_by_an_unknown_policy_rule() {
+        let rule = r#"{"operation":"lyrics","source":"qq_music","enabled":true,"priority":1}"#;
+        assert!(serde_json::from_str::<SourceRule>(rule).is_err());
+    }
+
+    #[test]
     fn kugou_is_not_an_admissible_lyrics_source() {
         // Verified archive/API rights are required before adding this source.
         // A policy document cannot authorize an unregistered provider.
