@@ -16,6 +16,7 @@ import type {
   LyricsLine,
   LyricsPositionSubscription,
   LyricsQuery,
+  LyricsRows,
 } from './types'
 import { computed, ref, shallowRef, toValue, watch } from 'vue'
 import { resolveLyrics } from './api'
@@ -131,8 +132,8 @@ export function useLyricsWorkspace(
     attempt.value++
   }
 
-  const emptyRows = {}
-  const rows = computed(() => currentVariant.value?.presentation?.rows ?? emptyRows)
+  const emptyRows: LyricsRows = {}
+  const rows = computed<LyricsRows>(() => currentVariant.value?.presentation?.rows ?? emptyRows)
   const markers = computed(() => lineMarkers(text.value))
   const activeLineIndex = ref(-1)
   const activeWord = ref(-1)

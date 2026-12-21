@@ -1,4 +1,4 @@
-import type { LyricsLine, LyricsRow, LyricsText } from './types'
+import type { LyricsLine, LyricsRows, LyricsText } from './types'
 
 export interface Marker {
   at: number
@@ -24,7 +24,7 @@ function latest<T>(values: readonly T[], position: number, at: (value: T) => num
 }
 
 /** Real ends are exclusive. Missing ends keep classic LRC line semantics. */
-export function lyricFrame(markers: Marker[], rows: Record<number, LyricsRow>, position: number) {
+export function lyricFrame(markers: Marker[], rows: LyricsRows, position: number) {
   const active = latest(markers, position, marker => marker.at)
   const marker = markers[active]
   const details = marker ? rows[marker.index] : undefined

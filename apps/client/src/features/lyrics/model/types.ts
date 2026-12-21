@@ -34,6 +34,8 @@ export interface LyricsRow {
   sections?: string[]
 }
 
+export type LyricsRows = Partial<Record<number, LyricsRow>>
+
 export interface LyricsVariant {
   id: string
   source: 'lrclib' | 'lrc_red'
@@ -41,7 +43,7 @@ export interface LyricsVariant {
   sync: 'plain' | 'line' | 'word' | 'syllable'
   cached: boolean
   text: LyricsText
-  presentation?: { rows: Record<number, LyricsRow> }
+  presentation?: { rows: LyricsRows }
 }
 
 export type LyricsErrorCode =
