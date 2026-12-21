@@ -147,6 +147,7 @@ pub fn run() {
             library::catalog::saved_albums::set_saved_album,
             library::catalog::artwork::catalog_artwork,
             library::catalog::album_admin::catalog_album_admin,
+            library::catalog::release_equivalences::catalog_release_equivalence,
             library::catalog::recording_admin::catalog_recording_admin,
             library::catalog::artist_admin::catalog_artist_admin,
             library::catalog::artist_admin::catalog_artist_profile,

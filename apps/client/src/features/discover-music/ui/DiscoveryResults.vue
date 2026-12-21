@@ -12,9 +12,8 @@ import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } 
 import { discoverCatalog, localCatalogDestination  } from '../../../shared/platform'
 import { queueDiscoveryLike } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
-import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaGridSkeleton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton, UiTrackRow } from '../../../shared/ui'
+import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
-import { artistReleaseGroups, guestReleaseIds } from '../model/artistReleaseGroups'
 import { artistProvider, artistSources, discoveryArtistDestination } from '../model/discoveryArtist'
 import { discoveryDownloadState, findDiscoveryDownload } from '../model/discoveryDownloadRows'
 import { matchesLocalRecording } from '../model/recordingIdentity'
@@ -23,12 +22,14 @@ import { canonicalLocalArtists, discographyEvidenceAlbums, uniqueLocalReleaseCar
 import { useDiscographyEvidence } from '../model/useDiscographyEvidence'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useMetadataReleaseAction } from '../model/useMetadataReleaseAction'
+import ArtistDiscography from './ArtistDiscography.vue'
 
 const props = defineProps<{
   result: DiscoveryResult
   search?: boolean
   localArtist?: boolean
   groupedArtist?: boolean
+  mergeArtistId?: string
   localEntries?: CatalogSearchEntry[]
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
@@ -52,7 +53,7 @@ const props = defineProps<{
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
+const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; saved: []; releasesMerged: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 defineSlots<{
   'artist-actions': () => unknown
   'album-actions': () => unknown
@@ -164,21 +165,7 @@ const unifiedAlbums = computed(() => [
   ...extraAlbums.value.map(album => ({ kind: 'discovery' as const, id: album.id, title: album.title, type: album.release_type, date: album.release_date, album })),
   ...metadataAlbums.value.map(album => ({ kind: 'metadata' as const, id: album.id, title: album.title, type: album.type, date: album.date, album })),
 ])
-const releaseGroups = computed(() => {
-  const root = artistPage.value ? props.result.artists[0]?.id : undefined
-  return artistReleaseGroups(unifiedAlbums.value, guestReleaseIds(props.result, root), props.result.release_card_aliases,
-    entry => entry.kind === 'local' ? entry.entry.release.discovery_id ?? entry.id : entry.id)
-})
 
-function needsReleaseDate(entry: typeof unifiedAlbums.value[number]) {
-  return Boolean(entry.date && unifiedAlbums.value.some(other => other !== entry && other.title === entry.title
-    && other.type === entry.type && other.date?.slice(0, 4) === entry.date?.slice(0, 4)))
-}
-
-function releaseSubtitle(album: { type?: string | null; date?: string | null }) {
-  const kind = album.type === 'single' ? 'releaseSingle' : album.type === 'ep' ? 'releaseEp' : album.type === 'album' ? 'trackListAlbum' : 'catalogRelease'
-  return [album.date?.slice(0, 4), t(kind)].filter(Boolean).join(' · ')
-}
 
 props.prioritizeDownloads?.((registry) => {
   if (!props.sourcePlayback) return []
@@ -453,21 +440,12 @@ async function like(track: DiscoveryTrack) {
         {{ t(expanded ? 'artistShowLess' : 'artistShowAll') }}
       </UiButton>
     </template>
-    <template v-if="discography">
-      <UiMediaGridSkeleton v-if="(loading || releasesLoading) && !unifiedAlbums.length" :title="t('artistAlbums')" />
-      <template v-for="group in releaseGroups" :key="group.label">
-        <UiMediaGrid v-if="group.items.length" :title="t(group.label)" :count="group.items.length">
-          <template v-for="entry in group.items" :key="`${entry.kind}:${entry.id}`">
-            <CatalogMediaCard v-if="entry.kind === 'local'" :entry="entry.entry" discography :release-date="needsReleaseDate(entry)" @open="$emit('open', $event)" />
-            <UiAlbumCard
-              v-else-if="entry.kind === 'discovery'" :title="entry.album.title" :subtitle="releaseSubtitle(entry)"
-              :artwork="artwork(entry.album.artwork)" @open="$emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: entry.album.title, artwork: artwork(entry.album.artwork) })"
-            />
-            <UiAlbumCard v-else :title="entry.album.title" :subtitle="releaseSubtitle(entry)" :disabled="metadataActionBusy" @open="openRelease(entry.id)" />
-          </template>
-        </UiMediaGrid>
-      </template>
-    </template>
+    <ArtistDiscography
+      v-if="discography" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId"
+      :guest-root="artistPage ? result.artists[0]?.id : undefined" :loading="loading || Boolean(releasesLoading)"
+      :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"
+      @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')"
+    />
     <UiButton v-if="!artistPage && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}
     </UiButton>

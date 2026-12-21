@@ -35,6 +35,7 @@ mod page_read;
 pub(crate) mod prefetched_sources;
 pub(crate) mod projection;
 pub(crate) mod recording_admin;
+pub(crate) mod release_equivalences;
 mod release_pages;
 mod release_projection;
 pub(crate) mod resolve_local;

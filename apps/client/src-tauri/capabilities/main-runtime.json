@@ -52,6 +52,7 @@
     "allow-set-saved-album",
     "allow-catalog-artwork",
     "allow-catalog-album-admin",
+    "allow-catalog-release-equivalence",
     "allow-catalog-recording-admin",
     "allow-catalog-artist-admin",
     "allow-catalog-artist-profile",

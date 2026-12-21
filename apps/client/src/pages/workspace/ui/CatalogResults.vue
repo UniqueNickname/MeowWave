@@ -45,6 +45,7 @@ const props = defineProps<{
   sourcePlayback: boolean
   audioBusy: boolean
   canEditArtwork?: boolean
+  canMergeArtistReleases?: boolean
   audioResolving?: boolean
   activeRecordingId?: string
   activeTrackKey?: string
@@ -90,7 +91,9 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
   ? networkPermitted.value ? { q: props.view.query } : undefined
   : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id }
   : props.view.kind === 'artist' && online.value ? { scope: 'artist', id: props.view.id } : undefined)
-const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision, () => props.discoverySnapshots)
+const discographyEditRevision = ref(0)
+const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision + discographyEditRevision.value, () => props.discoverySnapshots)
+const mergeArtistId = computed(() => props.canMergeArtistReleases && !props.cached && online.value && props.view.kind === 'artist' ? props.view.id : undefined)
 useCanonicalArtistRoute(() => props.view, () => discovery.value)
 const externalArtistSourceId = computed(() => {
   const view = props.view
@@ -360,12 +363,12 @@ const filters = [
     </UiButton>
     <DiscoveryResults
       v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
-      :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
+      :merge-artist-id="mergeArtistId" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="artistPending || discoveryLoading" :releases-loading="artistPending" :hide-tracks="showExternal || (view.kind === 'artist' && !showGroupPopular)" :active-track-key="activeTrackKey" :playing="playing"
       :audio-resolving="audioResolving"
-      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
+      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @releases-merged="discographyEditRevision++" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="(subtitle, artists) => $emit('collectionSubtitle', subtitle, artists)"
       @collection-artwork="(destination, artwork) => $emit('collectionArtwork', destination, artwork)"
     >

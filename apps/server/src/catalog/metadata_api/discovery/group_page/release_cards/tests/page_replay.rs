@@ -45,13 +45,17 @@ fn cover(invert: bool) -> image::RgbImage {
     })
 }
 
-#[tokio::test]
-async fn manual_artist_group_replays_the_vivarium_date_offset_but_not_conflicting_cover() {
+async fn fixture() -> (
+    tempfile::TempDir,
+    Catalog,
+    String,
+    tokio::task::JoinHandle<()>,
+) {
     let folder = tempfile::tempdir().unwrap();
     let database = crate::open_database(&folder.path().join("vivarium.sqlite"))
         .await
         .unwrap();
-    {
+    let root = {
         let mut tx = database.begin().await.unwrap();
         let root = crate::catalog::artist_identity::import(&mut tx, artist(MONO_ARTIST))
             .await
@@ -67,7 +71,8 @@ async fn manual_artist_group_replays_the_vivarium_date_offset_but_not_conflictin
         .await
         .unwrap();
         tx.commit().await.unwrap();
-    }
+        root
+    };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let provider = Router::new()
@@ -125,6 +130,12 @@ async fn manual_artist_group_replays_the_vivarium_date_offset_but_not_conflictin
         artwork: None,
         local_identity: Default::default(),
     };
+    (folder, catalog, root, task)
+}
+
+#[tokio::test]
+async fn manual_artist_group_replays_the_vivarium_date_offset_but_not_conflicting_cover() {
+    let (_folder, catalog, root, task) = fixture().await;
     seed_test_cover(MONO_COVER, &cover(false));
     seed_test_cover(NETEASE_COVER, &cover(true));
     let first = super::super::super::page(&catalog, NETEASE_ARTIST)
@@ -150,11 +161,212 @@ async fn manual_artist_group_replays_the_vivarium_date_offset_but_not_conflictin
         Some(MONO_ID)
     );
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM artist_identity_release_equivalences")
-            .fetch_one(&catalog.database)
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM artist_release_decisions WHERE provenance='verified'"
+        )
+        .fetch_one(&catalog.database)
+        .await
+        .unwrap(),
+        1
+    );
+    task.abort();
+    let _ = task.await;
+    let reopened = super::super::super::page(&catalog, &root)
+        .await
+        .unwrap()
+        .unwrap();
+    // A successful proof was saved; a temporary provider outage does not
+    // split known cards when exact artist snapshots remain available.
+    assert_eq!(reopened.albums.len(), 1);
+    assert_eq!(reopened.release_card_aliases[NETEASE_ID], MONO_ID);
+}
+
+type Reply = (axum::http::StatusCode, Value);
+
+async fn request(
+    app: &Router,
+    endpoint: &str,
+    token: Option<&str>,
+    payload: Value,
+    id: Option<Uuid>,
+) -> Reply {
+    use axum::{
+        body::{to_bytes, Body},
+        http::{header, Request},
+    };
+    use tower::ServiceExt;
+    let mut req = Request::post(endpoint)
+        .extension(axum::extract::ConnectInfo(
+            "127.0.0.1:1234".parse::<std::net::SocketAddr>().unwrap(),
+        ))
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(token) = token {
+        req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    if let Some(id) = id {
+        req = req.header("Idempotency-Key", id.to_string());
+    }
+    let response = app
+        .clone()
+        .oneshot(req.body(Body::from(payload.to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+async fn exact_admin_release_preview_choice_restart_and_undo_leave_original_routes() {
+    use axum::http::StatusCode as Status;
+    let (folder, catalog, root, task) = fixture().await;
+    let db = catalog.database.clone();
+    let password = "test passphrase for local administrators only";
+    crate::auth::bootstrap_admin(&db, "Owner", password)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO users SELECT ?, 'Listener', 'listener',password_hash,'user',
+        'active',1,created_at,updated_at FROM users WHERE role='admin'",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .execute(&db)
+    .await
+    .unwrap();
+    let auth = crate::auth::auth_router(db.clone(), &folder.path().join("key"))
+        .await
+        .unwrap();
+    let login = |username| {
+        request(
+            &auth,
+            "/v1/auth/login",
+            None,
+            json!({
+                "username":username,"password":password,
+                "device":{"id":Uuid::new_v4(),"name":"Release decision fixture","platform":"windows"}
+            }),
+            None,
+        )
+    };
+    let (_, admin) = login("Owner").await;
+    let (_, user) = login("Listener").await;
+    let admin = admin["access_token"].as_str().unwrap();
+    let user = user["access_token"].as_str().unwrap();
+    let catalog = std::sync::Arc::new(catalog);
+    let app = crate::catalog::metadata_api::recording_routes().with_state(catalog.clone());
+    let path = format!("/v1/admin/artist-release-equivalences/{root}");
+    let preview = format!("{path}/preview");
+    let candidate = json!({"release_ids":[NETEASE_ID,MONO_ID]});
+    assert_eq!(
+        request(&app, &preview, Some(user), candidate.clone(), None)
+            .await
+            .0,
+        Status::FORBIDDEN
+    );
+    assert_eq!(
+        request(
+            &app,
+            &preview,
+            Some(admin),
+            json!({"release_ids":[NETEASE_ID,"ne-a-2"]}),
+            None
+        )
+        .await
+        .0,
+        Status::BAD_REQUEST
+    );
+    let (status, checked) = request(&app, &preview, Some(admin), candidate.clone(), None).await;
+    assert_eq!(status, Status::OK, "{checked}");
+    assert_eq!(checked["options"][0]["title"], "Vivarium");
+    assert_eq!(checked["options"][1]["title"], "ビバリウム");
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM artist_release_decisions")
+            .fetch_one(&db)
             .await
             .unwrap(),
         0
     );
+    let mut confirm = json!({
+        "release_ids":candidate["release_ids"],
+        "retained_title_release_id":NETEASE_ID,
+        "expected_revision":checked["revision"],
+        "preview_fingerprint":checked["preview_fingerprint"],
+    });
+    let proof = confirm["preview_fingerprint"].clone();
+    confirm["preview_fingerprint"] = "0".repeat(64).into();
+    assert_eq!(
+        request(
+            &app,
+            &path,
+            Some(admin),
+            confirm.clone(),
+            Some(Uuid::new_v4())
+        )
+        .await
+        .0,
+        Status::CONFLICT
+    );
+    confirm["preview_fingerprint"] = proof;
+    let key = Uuid::new_v4();
+    let (status, result) = request(&app, &path, Some(admin), confirm.clone(), Some(key)).await;
+    assert_eq!(status, Status::OK, "{result}");
+    assert_eq!(
+        request(&app, &path, Some(admin), confirm.clone(), Some(key))
+            .await
+            .0,
+        Status::OK
+    );
+    assert_eq!(
+        request(&app, &path, Some(admin), confirm, Some(Uuid::new_v4()))
+            .await
+            .0,
+        Status::CONFLICT
+    );
+    let saved = super::super::super::page(&catalog, &root)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.albums[0].title, "ビバリウム");
+    assert_eq!(saved.albums[0].id, MONO_ID);
+    assert_eq!(saved.release_card_aliases[NETEASE_ID], MONO_ID);
+    assert_eq!(saved.manual_release_merge_ids[NETEASE_ID], NETEASE_ID);
+    assert_eq!(saved.manual_release_merges.len(), 1);
+    {
+        let mut db = db.acquire().await.unwrap();
+        let row: (String,String,String,i64) = sqlx::query_as(
+            "SELECT first_release_id,second_release_id,retained_title_release_id,active FROM artist_release_decisions"
+        ).fetch_one(&mut *db).await.unwrap();
+        assert_eq!(
+            row,
+            (MONO_ID.into(), NETEASE_ID.into(), NETEASE_ID.into(), 1)
+        );
+    }
+    let revoke_path = format!("{path}/revoke");
+    let revoke =
+        json!({"release_ids":candidate["release_ids"],"expected_revision":result["revision"]});
+    let revoke_key = Uuid::new_v4();
+    let (status, response) = request(
+        &app,
+        &revoke_path,
+        Some(admin),
+        revoke.clone(),
+        Some(revoke_key),
+    )
+    .await;
+    assert_eq!(status, Status::OK, "{response}");
+    assert_eq!(
+        request(&app, &revoke_path, Some(admin), revoke, Some(revoke_key))
+            .await
+            .0,
+        Status::OK
+    );
     task.abort();
+    let _ = task.await;
+    let reopened = super::super::super::page(&catalog, &root)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(reopened.albums.len(), 2);
+    assert!(reopened.release_card_aliases.is_empty());
+    assert!(reopened.manual_release_merges.is_empty());
 }

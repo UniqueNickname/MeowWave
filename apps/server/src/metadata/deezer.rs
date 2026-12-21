@@ -67,6 +67,13 @@ pub struct DiscoveryTrack {
     pub search_aliases: Option<Vec<SearchAlias>>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ManualReleaseMerge {
+    pub release_ids: [String; 2],
+    pub retained_title_release_id: String,
+    pub revision: i64,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct DiscoveryResult {
     pub artists: Vec<DiscoveryArtist>,
@@ -82,6 +89,10 @@ pub struct DiscoveryResult {
     pub release_card_aliases: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub verified_recording_aliases: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub manual_release_merge_ids: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub manual_release_merges: Vec<ManualReleaseMerge>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]

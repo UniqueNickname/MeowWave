@@ -44,9 +44,19 @@ fn display_key(album: &DiscoveryAlbum) -> Option<Key> {
     (!title.is_empty()).then(|| (title, date, kind.to_owned()))
 }
 
+#[cfg(test)]
 pub(super) fn cards(
     albums: Vec<(DiscoveryAlbum, String)>,
     editions: &BTreeMap<String, String>,
+) -> (Vec<DiscoveryAlbum>, BTreeMap<String, String>) {
+    cards_with_choices(albums, editions, &BTreeMap::new(), &[])
+}
+
+pub(super) fn cards_with_choices(
+    albums: Vec<(DiscoveryAlbum, String)>,
+    editions: &BTreeMap<String, String>,
+    titles: &BTreeMap<String, String>,
+    vetoes: &[(String, String)],
 ) -> (Vec<DiscoveryAlbum>, BTreeMap<String, String>) {
     let mut known = HashSet::new();
     let albums: Vec<_> = albums
@@ -75,6 +85,18 @@ pub(super) fn cards(
         if candidates.len() < 2 {
             continue;
         }
+        let covers = |key: &str| {
+            candidates.iter().any(|&index| {
+                let candidate = &albums[index].0.id;
+                candidate == key
+                    || editions
+                        .get(candidate)
+                        .is_some_and(|edition| editions.get(key) == Some(edition))
+            })
+        };
+        if vetoes.iter().any(|(a, b)| covers(a) && covers(b)) {
+            continue;
+        }
         let verified: HashSet<_> = candidates
             .iter()
             .filter_map(|&i| editions.get(&albums[i].0.id))
@@ -83,7 +105,13 @@ pub(super) fn cards(
             continue;
         }
         let verified = verified.into_iter().next();
-        if verified.is_some_and(|edition| used_editions.contains(edition)) {
+        if verified.is_some_and(|edition| {
+            used_editions.contains(edition)
+                || (titles.contains_key(edition)
+                    && candidates
+                        .iter()
+                        .any(|&index| editions.get(&albums[index].0.id) != Some(edition)))
+        }) {
             continue;
         }
         let mut direct_sources = std::collections::BTreeSet::new();
@@ -135,6 +163,11 @@ pub(super) fn cards(
             output.push(album);
         }
     }
+    for (component, title) in titles {
+        if let Some(&row) = positions.get(component) {
+            output[row].title.clone_from(title);
+        }
+    }
     (output, aliases)
 }
 
@@ -176,6 +209,12 @@ pub(super) async fn verify_variants(
             for (b, bk, bd, bt) in &peers[i + 1..] {
                 let kind_diff = at != bt;
                 let delta = (*ad - *bd).whole_days().abs();
+                if known
+                    .get(&a.id)
+                    .is_some_and(|edition| known.get(&b.id) == Some(edition))
+                {
+                    continue;
+                }
                 if groups::artist_source(ak) != groups::artist_source(bk)
                     && ((delta == 1 && !kind_diff)
                         || (delta == 0

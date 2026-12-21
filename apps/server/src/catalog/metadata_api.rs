@@ -1,6 +1,8 @@
 pub(super) mod discovery;
 mod import_lookup;
 mod manual_artist_identity;
+mod manual_release_identity;
+mod release_decisions;
 use meowwave_native_music::discovery_id::Entity as DiscoveryEntity;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -341,6 +343,18 @@ pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
         .route(
             "/v1/admin/exact-artist-links/{id}",
             axum::routing::post(manual_artist_identity::confirm),
+        )
+        .route(
+            "/v1/admin/artist-release-equivalences/{id}/preview",
+            axum::routing::post(manual_release_identity::preview),
+        )
+        .route(
+            "/v1/admin/artist-release-equivalences/{id}",
+            axum::routing::post(manual_release_identity::confirm),
+        )
+        .route(
+            "/v1/admin/artist-release-equivalences/{id}/revoke",
+            axum::routing::post(manual_release_identity::revoke),
         )
         .route(
             "/v1/catalog/import-metadata",

@@ -42,6 +42,9 @@
 | `GET /v1/catalog/recordings/{recording_id}/sources` | user | Разрешённые дескрипторы источников | — → 200 `Source` (страница) |
 | `POST /v1/admin/exact-artist-links/{id}/preview` | admin | Проверить один точный профиль источника без записи | ID → 200 профиль и текущие ключи |
 | `POST /v1/admin/exact-artist-links/{id}` | admin | Подтвердить только проверенный внешний ID при неизменной группе | ID, текущие ключи, `Idempotency-Key` → 200 |
+| `POST /v1/admin/artist-release-equivalences/{id}/preview` | local admin | Сверить два точных издания одного исполнителя | Два ID → исходные названия, ревизия и отпечаток предпросмотра |
+| `POST /v1/admin/artist-release-equivalences/{id}` | local admin | Объединить карточки с сохранением маршрутов, обложек и данных источников | Исходный заголовок, ID, ревизия, отпечаток, `Idempotency-Key` → активное решение |
+| `POST /v1/admin/artist-release-equivalences/{id}/revoke` | local admin | Отменить ручное объединение без изменения исходных изданий | Те же два ID, ревизия решения, `Idempotency-Key` → новая ревизия |
 | `GET /v1/catalog/artists/{artist_id}` | user | Информация об исполнителе | — → 200 `Artist` |
 | `GET /v1/catalog/artists/{artist_id}/releases` | user | Дискография исполнителя | — → 200 `Release` (страница) |
 | `GET /v1/catalog/releases/{release_id}` | user | Метаданные издания релиза | — → 200 `Release` |

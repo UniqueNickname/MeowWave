@@ -1953,6 +1953,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/artist-release-equivalences/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Проверить два точных релиза одного канонического исполнителя и показать исходные названия. Только локальный admin. */
+        post: operations["previewArtistReleaseEquivalence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/artist-release-equivalences/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Сохранить явно подтверждённое объединение карточек и выбранный исходный заголовок. Только локальный admin. */
+        post: operations["confirmArtistReleaseEquivalence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/artist-release-equivalences/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отозвать ручное объединение без удаления изданий и запретить его автоматическое восстановление. Только локальный admin. */
+        post: operations["revokeArtistReleaseEquivalence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/artist-identities/{member_id}": {
         parameters: {
             query?: never;
@@ -3461,7 +3512,44 @@ export interface components {
                 album?: string;
             }[];
         };
+        ArtistReleaseIdentityPair: string[];
+        ArtistReleaseEquivalencePreviewInput: {
+            release_ids: components["schemas"]["ArtistReleaseIdentityPair"];
+        };
+        ArtistReleaseEquivalenceConfirmInput: {
+            release_ids: components["schemas"]["ArtistReleaseIdentityPair"];
+            retained_title_release_id: string;
+            expected_revision: number;
+            preview_fingerprint: string;
+        };
+        ArtistReleaseEquivalenceRevokeInput: {
+            release_ids: components["schemas"]["ArtistReleaseIdentityPair"];
+            expected_revision: number;
+        };
+        ArtistReleaseEquivalencePreview: {
+            release_ids: components["schemas"]["ArtistReleaseIdentityPair"];
+            revision: number;
+            preview_fingerprint: string;
+            options: {
+                release_id: string;
+                title: string;
+                /** @enum {string} */
+                provider: "deezer" | "monochrome" | "netease" | "bandcamp";
+                release_type: string | null;
+                release_date: string | null;
+                artwork: string | null;
+            }[];
+        };
+        ManualReleaseMerge: {
+            release_ids: components["schemas"]["ArtistReleaseIdentityPair"];
+            retained_title_release_id: string;
+            revision: number;
+        };
         DiscoveryResult: {
+            manual_release_merge_ids?: {
+                [key: string]: string;
+            };
+            manual_release_merges?: components["schemas"]["ManualReleaseMerge"][];
             verified_recording_aliases?: {
                 [key: string]: string;
             };
@@ -8846,6 +8934,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminExactArtistLinkResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewArtistReleaseEquivalence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistReleaseEquivalencePreviewInput"];
+            };
+        };
+        responses: {
+            /** @description Решение по точным карточкам */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistReleaseEquivalencePreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    confirmArtistReleaseEquivalence: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistReleaseEquivalenceConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description Решение по точным карточкам */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualReleaseMerge"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    revokeArtistReleaseEquivalence: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistReleaseEquivalenceRevokeInput"];
+            };
+        };
+        responses: {
+            /** @description Решение по точным карточкам */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualReleaseMerge"];
                 };
             };
             400: components["responses"]["Error400"];

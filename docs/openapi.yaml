@@ -3140,6 +3140,62 @@
         "404": {$ref: "#/components/responses/Error404"}
         "409": {$ref: "#/components/responses/Error409"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artist-release-equivalences/{id}/preview":
+    post:
+      operationId: previewArtistReleaseEquivalence
+      summary: "Проверить два точных релиза одного канонического исполнителя и показать исходные названия. Только локальный admin."
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ArtistReleaseEquivalencePreviewInput"}}}
+      responses:
+        "200": {description: "Решение по точным карточкам", content: {application/json: {schema: {$ref: "#/components/schemas/ArtistReleaseEquivalencePreview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artist-release-equivalences/{id}":
+    post:
+      operationId: confirmArtistReleaseEquivalence
+      summary: "Сохранить явно подтверждённое объединение карточек и выбранный исходный заголовок. Только локальный admin."
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ArtistReleaseEquivalenceConfirmInput"}}}
+      responses:
+        "200": {description: "Решение по точным карточкам", content: {application/json: {schema: {$ref: "#/components/schemas/ManualReleaseMerge"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/artist-release-equivalences/{id}/revoke":
+    post:
+      operationId: revokeArtistReleaseEquivalence
+      summary: "Отозвать ручное объединение без удаления изданий и запретить его автоматическое восстановление. Только локальный admin."
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ArtistReleaseEquivalenceRevokeInput"}}}
+      responses:
+        "200": {description: "Решение по точным карточкам", content: {application/json: {schema: {$ref: "#/components/schemas/ManualReleaseMerge"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/admin/artist-identities/{member_id}":
     "delete":
       "operationId": "revokeArtistIdentity"
@@ -5438,7 +5494,62 @@
     "DiscoveryArtist": {"type":"object","required":["id","name","artwork"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_count":{"type":"integer","minimum":0}}}
     "DiscoveryAlbum": {"type":"object","required":["id","title","artist","artwork"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryArtist"},{"type":"null"}]},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_date":{"type":"string"},"release_type":{"type":"string"}}}
     "DiscoveryTrack": {"type":"object","required":["id","title","artist","album","duration_ms","explicit"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"$ref":"#/components/schemas/DiscoveryArtist"},"contributors":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"album":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryAlbum"},{"type":"null"}]},"duration_ms":{"type":"integer","minimum":1000,"maximum":1200000},"explicit":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"search_aliases":{"type":"array","items":{"type":"object","required":["title","artist"],"properties":{"title":{"type":"string"},"artist":{"type":"string"},"album":{"type":"string"}}}}}}
-    "DiscoveryResult": {"type":"object","required":["artists","albums","tracks","partial","next_offset"],"properties":{"verified_recording_aliases":{"type":"object","additionalProperties":{"type":"string"}},"release_card_aliases":{"type":"object","additionalProperties":{"type":"string"}},"canonical_artists":{"type":"object","additionalProperties":{"type":"string","format":"uuid"}},"artists":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"albums":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryAlbum"}},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"partial":{"type":"boolean"},"next_offset":{"anyOf":[{"type":"integer","minimum":0,"maximum":500},{"type":"null"}]}}}
+    ArtistReleaseIdentityPair:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items: {type: string, maxLength: 100}
+    ArtistReleaseEquivalencePreviewInput:
+      type: object
+      additionalProperties: false
+      required: [release_ids]
+      properties:
+        release_ids: {$ref: "#/components/schemas/ArtistReleaseIdentityPair"}
+    ArtistReleaseEquivalenceConfirmInput:
+      type: object
+      additionalProperties: false
+      required: [release_ids, retained_title_release_id, expected_revision, preview_fingerprint]
+      properties:
+        release_ids: {$ref: "#/components/schemas/ArtistReleaseIdentityPair"}
+        retained_title_release_id: {type: string, maxLength: 100}
+        expected_revision: {type: integer, minimum: 0}
+        preview_fingerprint: {type: string, pattern: "^[a-f0-9]{64}$"}
+    ArtistReleaseEquivalenceRevokeInput:
+      type: object
+      additionalProperties: false
+      required: [release_ids, expected_revision]
+      properties:
+        release_ids: {$ref: "#/components/schemas/ArtistReleaseIdentityPair"}
+        expected_revision: {type: integer, minimum: 1}
+    ArtistReleaseEquivalencePreview:
+      type: object
+      required: [release_ids, revision, preview_fingerprint, options]
+      properties:
+        release_ids: {$ref: "#/components/schemas/ArtistReleaseIdentityPair"}
+        revision: {type: integer, minimum: 0}
+        preview_fingerprint: {type: string, pattern: "^[a-f0-9]{64}$"}
+        options:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: object
+            required: [release_id, title, provider, release_type, release_date, artwork]
+            properties:
+              release_id: {type: string}
+              title: {type: string}
+              provider: {type: string, enum: [deezer, monochrome, netease, bandcamp]}
+              release_type: {type: [string, "null"]}
+              release_date: {type: [string, "null"]}
+              artwork: {type: [string, "null"]}
+    ManualReleaseMerge:
+      type: object
+      required: [release_ids, retained_title_release_id, revision]
+      properties:
+        release_ids: {$ref: "#/components/schemas/ArtistReleaseIdentityPair"}
+        retained_title_release_id: {type: string}
+        revision: {type: integer, minimum: 1}
+    "DiscoveryResult": {"type":"object","required":["artists","albums","tracks","partial","next_offset"],"properties":{"manual_release_merge_ids":{"type":"object","additionalProperties":{"type":"string"}},"manual_release_merges":{"type":"array","items":{"$ref":"#/components/schemas/ManualReleaseMerge"}},"verified_recording_aliases":{"type":"object","additionalProperties":{"type":"string"}},"release_card_aliases":{"type":"object","additionalProperties":{"type":"string"}},"canonical_artists":{"type":"object","additionalProperties":{"type":"string","format":"uuid"}},"artists":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"albums":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryAlbum"}},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"partial":{"type":"boolean"},"next_offset":{"anyOf":[{"type":"integer","minimum":0,"maximum":500},{"type":"null"}]}}}
     "MusicBrainzAlias": {"type":"object","required":["name","locale"],"properties":{"name":{"type":"string"},"locale":{"anyOf":[{"type":"string"},{"type":"null"}]}}}
     "MusicBrainzArtist": {"type":"object","required":["id","name","disambiguation","country","aliases"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"disambiguation":{"type":"string"},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"aliases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzAlias"}}}}
     "MusicBrainzCredit": {"type":"object","required":["name","artist","joinphrase"],"properties":{"name":{"type":"string"},"artist":{"$ref":"#/components/schemas/MusicBrainzArtist"},"joinphrase":{"type":"string"}}}

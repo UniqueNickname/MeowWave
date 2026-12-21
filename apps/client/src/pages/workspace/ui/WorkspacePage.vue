@@ -439,7 +439,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
       :downloaded-ids="inventory.downloadedIds.value" :pending-ids="pendingDownloadIds" :download-items="inventory.downloadItems.value"
       :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="inventory.queuedDownloads.value"
-      :audio-resolving="Boolean(player?.phase)" :can-edit-artwork="workspaceHeading?.canEditArtwork"
+      :audio-resolving="Boolean(player?.phase)" :can-edit-artwork="workspaceHeading?.canEditArtwork" :can-merge-artist-releases="account.role === 'admin' && account.status === 'active' && !account.network_reauth_required"
       @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
       @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="updateCollectionSubtitle" @collection-artwork="rememberDiscoveryArtwork"
       @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, view.kind === 'release' ? collectionListeningContext('album', view.id) : view.kind === 'artist' ? collectionListeningContext('artist', view.id) : view.kind === 'liked' ? collectionListeningContext('liked', account.id) : undefined)"

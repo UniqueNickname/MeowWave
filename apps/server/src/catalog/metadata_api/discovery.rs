@@ -377,3 +377,13 @@ pub(in crate::catalog) fn origin(id: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests;
+
+pub(super) async fn exact_edition(
+    catalog: &Catalog,
+    album: &crate::metadata::deezer::DiscoveryAlbum,
+) -> Option<crate::catalog::artist_evidence::Release> {
+    let cache = artist_groups::proof::RequestCache::for_release_cards();
+    cache
+        .observed_release(catalog, album.artist.as_ref()?, &album.id)
+        .await
+}

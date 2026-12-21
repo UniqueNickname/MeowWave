@@ -1,0 +1,117 @@
+import { expect, test } from '@playwright/test'
+
+const artistId = '321305ac-7f31-4e9a-895b-50b2af271288'
+const fixture = {
+  released: ['3214', 'mc-a-55'],
+  cover: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqlsAAAAASUVORK5CYII=',
+}
+
+for (const scenario of [
+  { theme: 'dark', locale: 'en', width: 1120, role: 'admin', input: 'drag' },
+  { theme: 'light', locale: 'ru', width: 530, role: 'admin', input: 'keyboard' },
+  { theme: 'dark', locale: 'en', width: 1120, role: 'user', input: 'none' },
+] as const) {
+  test(`merges only after review of artist releases (${scenario.input})`, async ({ page }, info) => {
+    test.setTimeout(35_000)
+    await page.setViewportSize({ width: scenario.width, height: 1050 })
+    await page.emulateMedia({ reducedMotion: scenario.locale === 'ru' ? 'reduce' : 'no-preference' })
+    const requests: Record<string, unknown>[] = []
+    await page.exposeFunction('recordMergeRequest', (request: Record<string, unknown>) => { requests.push(request) })
+    await page.addInitScript(({ theme, locale, role, artistId, fixture }) => {
+      localStorage.setItem('meowwave.theme', theme)
+      localStorage.setItem('meowwave.locale', locale)
+      const user = { status: 'active', username: 'Listener', id: 'fixture', role, version: 1 }
+      const artist = { id: artistId, name: 'Fixture Artist', artwork: null }
+      const first = { id: fixture.released[0], artist, title: 'First English title', artwork: fixture.cover, release_type: 'album', release_date: '2025-02-01' }
+      const other = { id: fixture.released[1], artist, title: 'Второе название', artwork: fixture.cover, release_type: 'single', release_date: '2025-02-02' }
+      const empty = { artists: [artist], albums: [], tracks: [], partial: false, next_offset: null }
+      let merged: string | undefined
+      Reflect.set(window, 'isTauri', true)
+      Reflect.set(window, '__TAURI_INTERNALS__', {
+        async invoke(name: string, args?: Record<string, unknown>) {
+          if (name === 'native_runtime') return { platform: 'windows', version: '0.1' }
+          if (name === 'auth_connect' || name === 'auth_profile') return user
+          if (name === 'catalog_artist_profile') return artist
+          if (name === 'catalog_page') return { items: [], next_cursor: null, cached: false }
+          if (name === 'catalog_discovery') return {
+            ...empty,
+            albums: merged ? [{ ...first, title: merged }] : [first, other],
+            manual_release_merge_ids: merged ? { [first.id!]: first.id } : { [first.id!]: first.id, [other.id!]: other.id },
+          }
+          if (name === 'catalog_release_equivalence') {
+            const request = args?.request as { operation: string; release_ids: string[]; retained_title_release_id?: string }
+            await Reflect.get(window, 'recordMergeRequest')(request)
+            if (request.operation === 'preview') {
+              return {
+                release_ids: request.release_ids, revision: 0, preview_fingerprint: 'fixture-revision',
+                options: [first, other].map((release, index) => ({
+                  release_id: release.id, title: release.title, release_type: release.release_type,
+                  release_date: release.release_date, artwork: release.artwork, provider: index ? 'monochrome' : 'deezer',
+                })),
+              }
+            }
+            if (request.retained_title_release_id !== first.id && request.retained_title_release_id !== other.id) throw new Error('VALIDATION_FAILED')
+            merged = request.retained_title_release_id === first.id ? first.title : other.title
+            return { release_ids: request.release_ids, retained_title_release_id: request.retained_title_release_id, revision: 1 }
+          }
+          if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
+          if (name === 'download_inventory_snapshot') return { revision: 'first', items: [] }
+          if (name === 'playlist_page') return { items: [], next_cursor: null, cached: false }
+          if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
+          return null
+        },
+        transformCallback() { return 0 },
+      })
+    }, { ...scenario, artistId, fixture })
+
+    await page.goto(`/#/artist/${artistId}`)
+    const login = page.locator('#auth-username')
+    if (await login.isVisible()) {
+      await login.fill('Listener')
+      await page.locator('#auth-password').fill('synthetic fixture')
+      await page.locator('#auth-password').press('Enter')
+    }
+    await expect(page.getByText('First English title', { exact: true })).toBeVisible()
+    const edit = page.locator('#artist-release-edit')
+    if (scenario.role !== 'admin') {
+      await expect(edit).toHaveCount(0)
+      await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
+      expect(requests).toEqual([])
+      return
+    }
+    await expect(edit).toBeVisible()
+    await edit.click()
+    const from = page.locator('[data-release-edit="3214"]')
+    const to = page.locator('[data-release-edit="mc-a-55"]')
+    const dialog = page.getByRole('dialog')
+    const review = async () => {
+      if (scenario.input === 'drag') await from.dragTo(to, { sourcePosition: { x: 40, y: 40 }, targetPosition: { x: 40, y: 40 } })
+      else {
+        await from.focus()
+        await from.press('Enter')
+        await expect(from).toHaveAttribute('aria-pressed', 'true')
+        await to.focus()
+        await to.press('Space')
+      }
+      await expect(dialog).toBeVisible()
+      await expect(dialog.getByRole('radio', { name: /Второе название/ })).toBeChecked()
+      await expect(dialog.getByText(/2025-02-01.*Deezer/)).toBeVisible()
+      await expect(dialog.getByText(/2025-02-02.*Monochrome/)).toBeVisible()
+    }
+    await review()
+    await page.screenshot({ path: info.outputPath('release-merge-review.png'), animations: 'disabled' })
+    await dialog.getByRole('button', { name: scenario.locale === 'ru' ? 'Отмена' : 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(requests.map(request => request.operation)).toEqual(['preview'])
+    await expect(from).toBeVisible()
+    await expect(to).toBeVisible()
+    await review()
+    await dialog.getByRole('radio', { name: /First English title/ }).check()
+    await dialog.getByRole('button', { name: scenario.locale === 'ru' ? 'Объединить релизы' : 'Merge releases' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText('First English title', { exact: true })).toHaveCount(1)
+    await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
+    expect(requests.map(request => request.operation)).toEqual(['preview', 'preview', 'confirm'])
+    expect(requests[2]).toMatchObject({ artist_id: artistId, release_ids: fixture.released, retained_title_release_id: '3214', expected_revision: 0, preview_fingerprint: 'fixture-revision' })
+  })
+}
