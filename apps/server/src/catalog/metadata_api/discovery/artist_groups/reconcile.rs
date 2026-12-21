@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+mod debug;
 
 struct Node {
     root: Option<String>,
@@ -228,23 +229,31 @@ fn confirmed_components(nodes: &[Node], graph: &Graph, unknown: &HashSet<Edge>) 
         })
         .collect();
     let size = |part: &[usize]| part.iter().map(|&i| nodes[i].profiles.len()).sum::<usize>();
+    let mut reported = 0;
     candidates
         .iter()
         .filter(|part| {
             let size_here = size(part);
-            let no_stronger_or_equal_competitor = !candidates.iter().any(|other| {
-                *part != other
+            let rival = candidates.iter().find(|other| {
+                *part != *other
                     && part.iter().any(|i| other.contains(i))
                     && (size(other) > size_here
                         || (size(other) == size_here
                             && !corroborated_core_beats_alternative(part, other, nodes, graph)))
             });
-            if !no_stronger_or_equal_competitor {
+            if let Some(other) = rival {
+                debug::selection(&mut reported, nodes, part, other, "competing_component");
                 return false;
             }
-            !(0..nodes.len())
+            if let Some(other) = (0..nodes.len())
                 .filter(|i| !part.contains(i))
-                .any(|rival| rival_blocks(part, rival, nodes, graph, unknown))
+                .find(|&rival| rival_blocks(part, rival, nodes, graph, unknown))
+            {
+                debug::selection(&mut reported, nodes, part, &[other], "provider_slot_rival");
+                return false;
+            }
+            debug::selection(&mut reported, nodes, part, &[], "selected");
+            true
         })
         .cloned()
         .collect()
@@ -289,20 +298,22 @@ pub(super) async fn compare_cohort(
     let key = format!("artist-name/{}", cohort.key);
     let Ok(Ok(_flight)) = timeout_at(deadline, catalog.artist_evidence_flight.enter(&key)).await
     else {
+        debug::skipped("flight_unavailable_or_deadline");
         return Ok(());
     };
     let nodes = nodes(catalog, &cohort, listed).await?;
     let Some(pairs) = planned_pairs(&nodes, enabled) else {
+        debug::skipped("pair_budget");
         return Ok(());
     };
     let cache = proof::RequestCache::for_cohort(&cohort, aliases, seeds);
     let matches = proof::collect(pairs.iter().map(|&(i, j)| {
         let (a, b, cache) = (&nodes[i], &nodes[j], &cache);
         async move {
-            match timeout_at(deadline, prove_edge(catalog, a, b, cache)).await {
-                Ok(answer) => answer,
-                Err(_) => Ok(Assessment::Unavailable),
-            }
+            let started = Instant::now();
+            let result = timeout_at(deadline, prove_edge(catalog, a, b, cache)).await;
+            debug::edge(a, b, &result, started.elapsed());
+            result.unwrap_or(Ok(Assessment::Unavailable))
         }
     }))
     .await;
@@ -351,13 +362,17 @@ async fn prove_edge(
             {
                 let mut db = catalog.database.acquire().await?;
                 if groups::rejected_pair(&mut db, &left.id, &right.id).await? {
+                    debug::profile(left, right, "explicitly_rejected");
                     return Ok(Assessment::Separate);
                 }
             }
             match cache.compare(catalog, left, right).await {
                 Ok(Some(vote)) => evidence.push((left.id.clone(), right.id.clone(), vote)),
                 Ok(None) => return Ok(Assessment::Separate),
-                Err(_) => return Ok(Assessment::Unavailable),
+                Err(error) => {
+                    debug::profile(left, right, debug::error_code(&error));
+                    return Ok(Assessment::Unavailable);
+                }
             }
         }
     }
