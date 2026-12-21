@@ -173,11 +173,20 @@ describe('fullscreen player', () => {
     await vi.waitFor(() => expect(mount.querySelector('#lyrics-timing-reset')?.textContent).toContain('-100 ms'))
     mount.querySelector<HTMLButtonElement>('#lyrics-timing-reset')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#lyrics-timing-reset')?.textContent).not.toContain('-100 ms'))
+    const lyricsGear = '#lyrics-panel button[aria-label="Lyrics settings"]'
+    const lyricsMenu = '#lyrics-panel [role="menu"][aria-label="Lyrics settings"]'
+    await vi.waitFor(() => expect(mount.querySelector(lyricsGear)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(lyricsGear)!.click()
+    await vi.waitFor(() => {
+      expect(mount.querySelector(`${lyricsMenu} [role="menuitemradio"][aria-label="Automatic"]`)?.getAttribute('aria-checked')).toBe('true')
+      expect(mount.querySelector(`${lyricsMenu} [role="menuitemradio"][aria-label^="lrc.red"]`)).not.toBeNull()
+    })
+    mount.querySelector<HTMLButtonElement>(`${lyricsMenu} [role="menuitemradio"][aria-label^="lrc.red"]`)!.click()
+    await vi.waitFor(() => expect(mount.querySelector(lyricsMenu)).toBeNull())
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel')?.textContent).toContain('Alternate fixture'))
     mount.querySelector<HTMLButtonElement>('#toggle-fullscreen-player')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player[open]')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#fullscreen-player #lyrics-panel [role="combobox"]')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player [role="listbox"]')).not.toBeNull())
-    mount.querySelector<HTMLElement>('#fullscreen-player [data-value^="lrc_red:"]')!.click()
+    expect(mount.querySelector(`#fullscreen-player ${lyricsGear}`)).toBeNull()
     await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player #lyrics-panel')?.textContent).toContain('Alternate fixture'))
     expect(mount.querySelector('#fullscreen-player #lyrics-panel a')?.textContent).toBe('lrc.red')
     mount.querySelector('#fullscreen-player')!.dispatchEvent(new Event('cancel', { cancelable: true }))
