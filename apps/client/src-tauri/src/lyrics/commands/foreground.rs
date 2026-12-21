@@ -5,13 +5,16 @@ use meowwave_native_music::{
     provider_registry::central::{SourceId, SourceOperation},
 };
 
-use super::*;
+use super::{
+    variants::{Selection, Variant},
+    *,
+};
 use crate::{
     library::local_profile::LocalScope,
     lyrics::{timing, LyricsFormat},
 };
 
-pub(super) type Result = std::result::Result<(LyricsText, bool, Option<&'static str>), LyricsError>;
+pub(super) type Result = std::result::Result<Selection, LyricsError>;
 
 struct Choice {
     source: &'static str,
@@ -41,7 +44,7 @@ pub(super) async fn resolve(
         check = lookup::read(&mut profile.database, recording, &policy.name, query).await;
         if check.as_ref().is_some_and(lookup::Check::manually_missing) {
             return previous
-                .map(|entry| (entry.text, true, None))
+                .map(|entry| Selection::new(Variant::new("lrclib", entry, true, false, query), []))
                 .ok_or(LyricsError::LyricsNotFound);
         }
         if check.is_none()
@@ -308,17 +311,28 @@ pub(super) async fn resolve(
         }
     }
     if let Some(index) = decision.index {
-        let selected = choices.swap_remove(index);
-        let text = if decision.invalid_timing.contains(&index) {
-            tournament::without_invalid_timing(selected.value.text)
-        } else {
-            selected.value.text
-        };
-        return Ok((
-            text,
-            selected.persisted || wrote == Some(index),
-            (selected.source == "lrc_red").then_some("lrc_red"),
-        ));
+        let mut selected = None;
+        let mut alternatives = Vec::new();
+        for (i, choice) in choices.into_iter().enumerate() {
+            if decision.rejected.iter().any(|(rejected, _)| *rejected == i) {
+                continue;
+            }
+            let variant = Variant::new(
+                choice.source,
+                choice.value,
+                choice.persisted || wrote == Some(i),
+                decision.invalid_timing.contains(&i),
+                query,
+            );
+            if i == index {
+                selected = Some(variant);
+            } else {
+                alternatives.push(variant);
+            }
+        }
+        return selected
+            .map(|winner| Selection::new(winner, alternatives))
+            .ok_or(LyricsError::LyricsFormatUnsupported);
     }
     Err(error(
         lrclib_failure.as_ref(),

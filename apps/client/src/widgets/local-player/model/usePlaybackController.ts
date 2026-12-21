@@ -112,7 +112,7 @@ export function usePlaybackController(
     user_offset_ms: 0,
     can_seek: !busy.value && snapshot.value?.can_seek === true,
   }))
-  const lyricsWorkspace = useLyricsWorkspace(lyricsQuery, lyricsPosition)
+  const lyricsWorkspace = useLyricsWorkspace(lyricsQuery, lyricsPosition, options.profile)
   let generation = 0
   let timer: ReturnType<typeof setInterval> | undefined
   const stopPlayback = engine.stop

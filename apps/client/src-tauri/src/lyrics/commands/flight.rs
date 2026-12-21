@@ -102,13 +102,8 @@ mod tests {
             Err(LyricsError::LyricsNotFound)
         };
         let (a, b) = tokio::join!(cell.get_or_init(load), cell.get_or_init(load));
-        assert_eq!(
-            (a, b),
-            (
-                &Err(LyricsError::LyricsNotFound),
-                &Err(LyricsError::LyricsNotFound)
-            )
-        );
+        assert!(matches!(a, Err(LyricsError::LyricsNotFound)));
+        assert!(matches!(b, Err(LyricsError::LyricsNotFound)));
         assert_eq!(calls.load(Ordering::Relaxed), 1);
 
         let abandoned = Cell::new();
@@ -118,10 +113,10 @@ mod tests {
         )
         .await
         .is_err());
-        assert_eq!(
+        assert!(matches!(
             abandoned.get_or_init(load).await,
-            &Err(LyricsError::LyricsNotFound)
-        );
+            Err(LyricsError::LyricsNotFound)
+        ));
         assert_eq!(calls.load(Ordering::Relaxed), 2);
     }
 }

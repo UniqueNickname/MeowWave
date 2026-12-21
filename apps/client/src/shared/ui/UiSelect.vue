@@ -7,6 +7,8 @@ const model = defineModel<T>({ required: true })
 const listId = useId()
 const trigger = ref<HTMLButtonElement>()
 const popup = ref<HTMLElement>()
+// A popup outside a native dialog is below its top layer and inert.
+const popupHost = computed(() => trigger.value?.closest('dialog') ?? 'body')
 const open = ref(false)
 const active = ref(-1)
 const style = ref({ top: '0px', left: '0px', width: '0px', maxHeight: '0px' })
@@ -124,7 +126,7 @@ onBeforeUnmount(close)
       <span>{{ selected?.label ?? model }}</span>
       <ChevronDown :size="18" :class="{ [$style.rotated]: open }" aria-hidden="true" />
     </button>
-    <Teleport to="body">
+    <Teleport :to="popupHost">
       <div v-if="open" :id="listId" ref="popup" role="listbox" :aria-label="label" :class="$style.popup" :style="style">
         <div
           v-for="(option, index) in options" :id="`${listId}-${index}`" :key="option.value" role="option"

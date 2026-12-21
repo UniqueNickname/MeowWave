@@ -12,6 +12,7 @@ use super::{
 
 mod flight;
 mod foreground;
+mod variants;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NativeLyricsResponse {
@@ -20,6 +21,10 @@ pub struct NativeLyricsResponse {
     pub cached: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    automatic_id: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    variants: Vec<variants::Variant>,
 }
 
 #[command]
@@ -31,23 +36,22 @@ pub async fn lyrics_resolve(
 ) -> Result<NativeLyricsResponse, LyricsError> {
     Ok(
         match flight::resolve(&auth, &service, recording_id, &query).await {
-            Ok((text, cached, provider)) => NativeLyricsResponse {
-                text: Some(text),
-                error: None,
-                cached,
-                provider,
-            },
+            Ok(selection) => selection.response(),
             Err(LyricsError::LyricsNotFound) => NativeLyricsResponse {
                 text: None,
                 error: None,
                 cached: false,
                 provider: None,
+                automatic_id: None,
+                variants: Vec::new(),
             },
             Err(error) => NativeLyricsResponse {
                 text: None,
                 error: Some(error),
                 cached: false,
                 provider: None,
+                automatic_id: None,
+                variants: Vec::new(),
             },
         },
     )

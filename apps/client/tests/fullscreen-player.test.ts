@@ -12,7 +12,9 @@ describe('fullscreen player', () => {
   it('centers the player without lyrics and shows a spinner only while loading', async () => {
     const host = document.createElement('div')
     document.body.append(host)
-    const workspace = useLyricsWorkspace(undefined, ref({ position_ms: 0, user_offset_ms: 0 }))
+    const query = ref<{ title: string; artist: string }>()
+    const workspace = useLyricsWorkspace(query, ref({ position_ms: 0, user_offset_ms: 0 }))
+    const previousInvoke = vi.mocked(invoke).getMockImplementation()!
     const app = createApp({
       render: () => h(PlayerPresentation, {
         title: 'Fixture track',
@@ -35,12 +37,12 @@ describe('fullscreen player', () => {
       expect(host.querySelector('#lyrics-panel [role="status"]')?.getAttribute('aria-label')).toBeTruthy()
       expect(stage.className).not.toBe(centeredClass)
 
-      workspace.text.value = { format: 'plain', offset_ms: 0, lines: [{ text: 'Fixture verse' }] }
-      workspace.loading.value = false
+      vi.mocked(invoke).mockResolvedValue({ text: { format: 'plain', offset_ms: 0, lines: [{ text: 'Fixture verse' }] }, error: null, cached: false })
+      query.value = { title: 'Fixture track', artist: 'Artist' }
       await vi.waitFor(() => expect(host.querySelector('#lyrics-panel')?.textContent).toContain('Fixture verse'))
       expect(host.querySelector('#lyrics-panel [role="status"]')).toBeNull()
 
-      workspace.text.value = null
+      query.value = undefined
       await vi.waitFor(() => expect(host.querySelector('#lyrics-panel')).toBeNull())
       expect(stage.className).toBe(centeredClass)
 
@@ -51,6 +53,7 @@ describe('fullscreen player', () => {
       await vi.waitFor(() => expect(host.querySelector('#lyrics-panel')).toBeNull())
       expect(stage.className).toBe(centeredClass)
     } finally {
+      vi.mocked(invoke).mockImplementation(previousInvoke)
       app.unmount()
       host.remove()
     }
@@ -77,10 +80,15 @@ describe('fullscreen player', () => {
         return { ...local, position_ms: position, volume: nativeVolume }
       }
       if (command === 'lyrics_resolve') {
-        return { text: { format: 'lrc', offset_ms: 0, lines: [
+        const text = { format: 'lrc', offset_ms: 0, lines: [
           { timestamp_ms: 0, text: 'Fixture verse' },
           { timestamp_ms: 4000, text: 'Fixture chorus' },
-        ] }, error: null, cached: true }
+        ] }
+        const automatic = `lrclib:${'a'.repeat(64)}`
+        return { text, error: null, cached: true, automatic_id: automatic, variants: [
+          { id: automatic, text, cached: true, source: 'lrclib', sync: 'line' },
+          { id: `lrc_red:${'b'.repeat(64)}`, text: { format: 'plain', offset_ms: 0, lines: [{ text: 'Alternate fixture' }] }, cached: false, source: 'lrc_red', language: 'en', sync: 'plain' },
+        ] }
       }
       return defaultInvoke(command, args)
     })
@@ -167,7 +175,14 @@ describe('fullscreen player', () => {
     await vi.waitFor(() => expect(mount.querySelector('#lyrics-timing-reset')?.textContent).not.toContain('-100 ms'))
     mount.querySelector<HTMLButtonElement>('#toggle-fullscreen-player')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player[open]')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#fullscreen-player #lyrics-panel [role="combobox"]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player [role="listbox"]')).not.toBeNull())
+    mount.querySelector<HTMLElement>('#fullscreen-player [data-value^="lrc_red:"]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player #lyrics-panel')?.textContent).toContain('Alternate fixture'))
+    expect(mount.querySelector('#fullscreen-player #lyrics-panel a')?.textContent).toBe('lrc.red')
     mount.querySelector('#fullscreen-player')!.dispatchEvent(new Event('cancel', { cancelable: true }))
     await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player')).toBeNull())
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel')?.textContent).toContain('Alternate fixture'))
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'lyrics_resolve')).toHaveLength(1)
   })
 })

@@ -9,6 +9,7 @@
  */
 
 import type { MaybeRefOrGetter, Ref } from 'vue'
+import type { NativeLyricsResponse } from './api'
 import type {
   LyricsErrorCode,
   LyricsFormat,
@@ -17,8 +18,9 @@ import type {
   LyricsQuery,
   LyricsText,
 } from './types'
-import { computed, ref, toValue, watch } from 'vue'
+import { computed, ref, shallowRef, toValue, watch } from 'vue'
 import { resolveLyrics } from './api'
+import { automaticVariant, preferenceKey, readLyricsPreference, saveLyricsPreference } from './preferences'
 
 /**
  * Select the current line: the last marker ≤ effective position, adjusted by
@@ -60,21 +62,49 @@ export function clampSeek(position_ms: number, duration_ms?: number): number {
 export function useLyricsWorkspace(
   query: MaybeRefOrGetter<LyricsQuery | undefined>,
   position: Ref<LyricsPositionSubscription>,
+  profile: MaybeRefOrGetter<string> = '',
 ) {
-  const text = ref<LyricsText | null>(null)
   const error = ref<LyricsErrorCode | null>(null)
-  const provider = ref<'lrc_red' | undefined>()
   const loading = ref(false)
   const attempt = ref(0)
-  const offlineCached = ref(false)
   const autoScrollPaused = ref(false)
   const manualScrollOffset = ref(0)
   const timingOffset = ref(0)
   const timingStepMs = 100
   const effectiveOffset = computed(() => position.value.user_offset_ms + timingOffset.value)
-  const queryKey = computed(() => JSON.stringify(toValue(query)))
+  const queryKey = computed(() => JSON.stringify([toValue(profile), toValue(query)]))
+  const savedKey = computed(() => preferenceKey(toValue(query)))
+  const owner = computed(() => toValue(profile))
+  const result = shallowRef<{ key: string; response: NativeLyricsResponse }>()
+  const preferred = ref(automaticVariant)
 
-  watch(queryKey, () => { timingOffset.value = 0 }, { flush: 'sync' })
+  watch([owner, savedKey], ([scope, key]) => {
+    preferred.value = readLyricsPreference(scope, key) ?? automaticVariant
+  }, { immediate: true, flush: 'sync' })
+  watch(queryKey, () => {
+    timingOffset.value = 0
+    if (!savedKey.value) preferred.value = automaticVariant
+  }, { flush: 'sync' })
+
+  const response = computed(() => result.value?.key === queryKey.value ? result.value.response : undefined)
+  const variants = computed(() => response.value?.variants ?? [])
+  const chosen = computed(() => variants.value.find(variant => variant.id === preferred.value))
+  const automatic = computed(() => variants.value.find(variant => variant.id === response.value?.automatic_id))
+  const currentVariant = computed(() => chosen.value ?? automatic.value ?? variants.value[0])
+  const text = computed(() => currentVariant.value?.text ?? response.value?.text ?? null)
+  const provider = computed(() => currentVariant.value
+    ? (currentVariant.value.source === 'lrc_red' ? 'lrc_red' : undefined)
+    : response.value?.provider)
+  const offlineCached = computed(() => currentVariant.value?.cached ?? response.value?.cached ?? false)
+  const selectedVariant = computed(() => chosen.value?.id ?? automaticVariant)
+  const preferredUnavailable = computed(() => Boolean(response.value && preferred.value !== automaticVariant && !chosen.value))
+
+  function chooseVariant(id: string) {
+    if (id !== automaticVariant && !variants.value.some(variant => variant.id === id)) return
+    preferred.value = id
+    saveLyricsPreference(owner.value, savedKey.value, id)
+    resetTiming()
+  }
 
   function adjustTiming(direction: -1 | 1) {
     if (text.value?.format !== 'lrc') return
@@ -89,7 +119,7 @@ export function useLyricsWorkspace(
 
   // A new track or retry invalidates any older in-flight response. Compare
   // metadata rather than object identity: playback snapshots arrive often.
-  watch([queryKey, attempt], async (_, __, onCleanup) => {
+  watch([queryKey, attempt], async ([key], __, onCleanup) => {
     let obsolete = false
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     onCleanup(() => {
@@ -100,28 +130,24 @@ export function useLyricsWorkspace(
       retryTimer = setTimeout(() => { if (!obsolete) attempt.value++ }, 60_000)
     }
     const requested = toValue(query)
-    text.value = null
-    provider.value = undefined
+    result.value = undefined
     error.value = null
-    offlineCached.value = false
     resumeAutoScroll()
     loading.value = Boolean(requested)
     if (!requested) return
     try {
       const response = await resolveLyrics(requested)
-      if (obsolete) return
-      text.value = response.text
-      provider.value = response.provider
+      if (obsolete || key !== queryKey.value) return
+      result.value = { key, response }
       error.value = response.error
-      offlineCached.value = response.cached === true
       if (response.error === 'LYRICS_UNAVAILABLE') retryLater()
     } catch {
-      if (!obsolete) {
+      if (!obsolete && key === queryKey.value) {
         error.value = 'LYRICS_UNAVAILABLE'
         retryLater()
       }
     } finally {
-      if (!obsolete) loading.value = false
+      if (!obsolete && key === queryKey.value) loading.value = false
     }
   }, { immediate: true })
 
@@ -193,6 +219,10 @@ export function useLyricsWorkspace(
   return {
     text,
     provider,
+    variants,
+    selectedVariant,
+    preferredUnavailable,
+    chooseVariant,
     error,
     loading,
     retry,

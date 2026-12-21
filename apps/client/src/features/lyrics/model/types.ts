@@ -19,6 +19,15 @@ export interface LyricsText {
   offset_ms: number
 }
 
+export interface LyricsVariant {
+  id: string
+  source: 'lrclib' | 'lrc_red'
+  language?: string | null
+  sync: 'plain' | 'line' | 'word' | 'syllable'
+  cached: boolean
+  text: LyricsText
+}
+
 export type LyricsErrorCode =
   | 'LYRICS_UNAVAILABLE'
   | 'LYRICS_FORMAT_UNSUPPORTED'
@@ -28,6 +37,8 @@ export type LyricsErrorCode =
 
 export interface LyricsQuery {
   recording_id?: string
+  /** Exact provider-scoped identity for an unsaved discovery result. */
+  preference_id?: string
   title: string
   artist: string
   album?: string
