@@ -5,6 +5,20 @@ import { enter, mount, openCatalogLibrary, openTrackMenu, recording, signIn, sub
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
+const removeTrackOption = () => Array.from(mount.querySelectorAll<HTMLButtonElement>('dialog [role="menuitem"]'))
+  .find(button => button.textContent?.trim() === 'Remove from playlist')
+
+async function openRemoveTrack(title: string) {
+  await openTrackMenu(title)
+  await vi.waitFor(() => expect(removeTrackOption()).toBeDefined())
+  return removeTrackOption()!
+}
+
+async function removeFromOpenedPlaylist(title: string) {
+  const button = await openRemoveTrack(title)
+  button.click()
+}
+
 describe('offline playlists', () => {
   it('confirms offline playlist deletion and restores the card if sync reports a conflict', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
@@ -125,8 +139,8 @@ describe('offline playlists', () => {
     expect(mount.querySelector('#library-new-playlist')).toBeNull()
     mount.querySelector<HTMLButtonElement>('#playlist-cached button')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
-    expect(Array.from(mount.querySelectorAll<HTMLButtonElement>('main [aria-label^="Move"]'), button => button.disabled)).toEqual([true, true])
-    mount.querySelector<HTMLButtonElement>('main [aria-label^="Remove"]')!.click()
+    expect(mount.querySelector('main [aria-label^="Move"], main [aria-label^="Remove"]')).toBeNull()
+    await removeFromOpenedPlaylist('Moonlit Signal')
     await vi.waitFor(() => expect(mount.textContent).toContain('Changes are saved on this device'))
     expect(mount.querySelector('main ol')).toBeNull()
     expect(invoke).toHaveBeenCalledWith('playlist_remove', expect.objectContaining({ cached: true, baseVersion: 1 }))
@@ -165,6 +179,7 @@ describe('offline playlists', () => {
     await signIn()
     await openCatalogLibrary()
     await openTrackMenu('Moonlit Signal')
+    expect(removeTrackOption()).toBeUndefined()
     const add = '[aria-label="Add Moonlit Signal to playlist"]'
     await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(add)!.click()
@@ -182,10 +197,9 @@ describe('offline playlists', () => {
     expect(invoke).toHaveBeenCalledWith('playlist_insert', expect.objectContaining({
       playlistId: playlist.id, input: expect.objectContaining({ action: 'insert', base_version: 1, recording_id: recording.recording.id }),
     }))
-    const remove = '[aria-label="Remove Moonlit Signal from playlist"]'
-    mount.querySelector<HTMLButtonElement>(remove)!.click()
+    await removeFromOpenedPlaylist('Moonlit Signal')
     await vi.waitFor(() => expect(mount.querySelector('main [role=alert]')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>(remove)!.click()
+    await removeFromOpenedPlaylist('Moonlit Signal')
     await vi.waitFor(() => expect(mount.querySelector('main ol')).toBeNull())
     const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'playlist_remove')
     expect(calls).toHaveLength(2)
@@ -223,20 +237,16 @@ describe('offline playlists', () => {
     await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
     expect(invoke).toHaveBeenCalledWith('playlist_insert', expect.objectContaining({ playlistId: playlist.id, cached: true }))
     expect(mount.querySelector('main')?.textContent).toContain('Changes are saved on this device and waiting to sync.')
-    expect(mount.querySelector<HTMLButtonElement>('[aria-label="Remove Moonlit Signal from playlist"]')?.disabled).toBe(true)
+    expect((await openRemoveTrack('Moonlit Signal')).disabled).toBe(true)
   })
 
-  it('queues a move in a cached playlist and reloads the local order', async () => {
+  it('shows a previously saved offline order without exposing move controls', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const playlist = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 2 }
-    let order = ['first', 'second']
+    const order = ['second', 'first']
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'playlist_page') return { items: [playlist], next_cursor: null, cached: true }
-      if (command === 'playlist_move') {
-        order = ['second', 'first']
-        return playlist
-      }
-      if (command === 'playlist_items') return { playlist, next_cursor: null, cached: true, pending_moves: order[0] === 'second', items: order.map((id, position) => ({
+      if (command === 'playlist_items') return { playlist, next_cursor: null, cached: true, pending_moves: true, items: order.map((id, position) => ({
         id, position, recording_id: id, recording: { ...recording.recording, id, title: id },
       })) }
       return fallback(command, args)
@@ -244,37 +254,39 @@ describe('offline playlists', () => {
     await signIn()
     await vi.waitFor(() => expect(mount.querySelector('#playlist-existing button')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#playlist-existing button')!.click()
-    const move = '[aria-label="Move second up"]'
-    await vi.waitFor(() => expect(mount.querySelector(move)).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>(move)!.click()
-    await vi.waitFor(() => expect(mount.querySelector('main ol li')?.textContent).toContain('second'))
-    expect(invoke).toHaveBeenCalledWith('playlist_move', expect.objectContaining({ itemId: 'second', afterItemId: null, cached: true }))
+    await vi.waitFor(() => expect(mount.querySelectorAll('main ol li')).toHaveLength(2))
+    expect(mount.querySelector('main ol li')?.textContent).toContain('second')
+    expect(mount.querySelector('main [aria-label^="Move"]')).toBeNull()
+    await openRemoveTrack('second')
+    expect(mount.querySelector('dialog [aria-label^="Move"]')).toBeNull()
+    expect(invoke).not.toHaveBeenCalledWith('playlist_move', expect.anything())
     expect(mount.querySelector('main')?.textContent).toContain('Changes are saved on this device and waiting to sync.')
   })
 
-  it('moves a playlist position after refreshing a conflicting revision', async () => {
+  it('removes a playlist position after refreshing a conflicting revision', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const playlist = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 2 }
-    let order = ['first', 'second']
+    let removed = false
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'playlist_page') return { items: [playlist], next_cursor: null }
       if (command === 'playlist_items') {
         const { cursor } = args as { cursor: string | null }
         const position = cursor ? 1 : 0
-        const id = order[position]
+        const id = removed || cursor ? 'second' : 'first'
         return {
           playlist: { ...playlist },
-          next_cursor: cursor ? null : 'next',
+          next_cursor: removed || cursor ? null : 'next',
           items: [{
             id, position, recording_id: recording.recording.id,
             recording: { ...recording.recording, title: id },
           }],
         }
       }
-      if (command === 'playlist_move') {
+      if (command === 'playlist_remove') {
         // eslint-disable-next-line prefer-promise-reject-errors -- Tauri rejects with the serialized error code.
         if (++playlist.revision === 2) return Promise.reject('SYNC_CONFLICT')
-        order = ['second', 'first']
+        removed = true
+        playlist.item_count = 1
         return { ...playlist }
       }
       return fallback(command, args)
@@ -284,18 +296,16 @@ describe('offline playlists', () => {
     mount.querySelector<HTMLButtonElement>('#playlist-existing button')!.click()
     await vi.waitFor(() => expect(mount.querySelectorAll('main ol li')).toHaveLength(2))
     expect(mount.querySelector('#playlist-items-more')).toBeNull()
-    const moveDown = () => mount.querySelector<HTMLButtonElement>('[aria-label="Move first down"]')
-    await vi.waitFor(() => expect(moveDown()?.disabled).toBe(false))
-    moveDown()!.click()
+    await removeFromOpenedPlaylist('first')
     await vi.waitFor(() => expect(mount.querySelector('main [role=alert]')).not.toBeNull())
-    await vi.waitFor(() => expect(moveDown()?.disabled).toBe(false))
-    moveDown()!.click()
-    await vi.waitFor(() => expect(mount.querySelector('main ol li')?.textContent).toContain('second'))
-    expect(moveDown()?.disabled).toBe(true)
-    const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'playlist_move')
+    await vi.waitFor(() => expect(mount.querySelectorAll('main ol li')).toHaveLength(2))
+    await removeFromOpenedPlaylist('first')
+    await vi.waitFor(() => expect(mount.querySelectorAll('main ol li')).toHaveLength(1))
+    expect(mount.querySelector('main ol li')?.textContent).toContain('second')
+    const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'playlist_remove')
     expect(calls.map(([, args]) => args)).toEqual([
-      { playlistId: playlist.id, itemId: 'first', afterItemId: 'second', baseVersion: 1, operationId: expect.any(String) },
-      { playlistId: playlist.id, itemId: 'first', afterItemId: 'second', baseVersion: 2, operationId: expect.any(String) },
+      { playlistId: playlist.id, itemId: 'first', baseVersion: 1, operationId: expect.any(String) },
+      { playlistId: playlist.id, itemId: 'first', baseVersion: 2, operationId: expect.any(String) },
     ])
     expect(calls[0]?.[1]).not.toMatchObject({ operationId: (calls[1]?.[1] as { operationId: string }).operationId })
   })

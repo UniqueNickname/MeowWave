@@ -1,5 +1,5 @@
 //! Rebuild missing shared copies from durable collection intent.
-use sqlx::{Sqlite, Transaction};
+use sqlx::{Sqlite, SqliteConnection, Transaction};
 
 use crate::auth::AuthFailure;
 
@@ -26,7 +26,19 @@ pub(super) async fn finish_available_audio(
     Ok(())
 }
 
-/// Automatic and manual planning cover every durable collection intent.
+pub(super) async fn fence_unpermitted(db: &mut SqliteConnection) -> Result<(), AuthFailure> {
+    sqlx::query(
+        "UPDATE storage_jobs AS j SET status='cancelled', error_code='DOWNLOAD_INTENT_INACTIVE',
+         node_id=NULL, lease_generation=NULL, lease_until=NULL, next_attempt_at=0
+         WHERE j.kind IN ('resolve','audio') AND j.status IN ('queued','retry','running','failed')
+         AND NOT EXISTS (SELECT 1 FROM storage_authorized_audio a WHERE a.recording_id=j.recording_id)",
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Automatic and manual planning cover durable download permissions.
 /// A temporarily offline, enabled node still owns its known copies.
 pub(super) async fn enqueue_missing(
     tx: &mut Transaction<'_, Sqlite>,
@@ -34,48 +46,8 @@ pub(super) async fn enqueue_missing(
     batch: Option<&str>,
     retry_terminal: bool,
 ) -> Result<(), AuthFailure> {
-    sqlx::query(concat!(
-        "INSERT INTO storage_jobs (id, recording_id, kind, created_at, batch_id, priority)
-         SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve', ?1, ?2,
-                CASE WHEN EXISTS (
-                    SELECT 1 FROM device_availability d WHERE d.recording_id = i.recording_id
-                    AND d.state = 'available'
-                ) THEN 10 ELSE 0 END
-         FROM storage_recording_intents i JOIN recordings r ON r.id = i.recording_id
-         WHERE r.merged_to IS NULL
-           AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
-             AND j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')
-           AND (?3 OR coalesce((
-             SELECT j.status FROM storage_jobs j WHERE j.recording_id = i.recording_id
-             AND j.kind IN ('resolve', 'audio') ORDER BY j.created_at DESC, j.id DESC LIMIT 1
-           ), '') NOT IN ('failed', 'cancelled'))
-           AND (?2 IS NOT NULL OR NOT EXISTS (
-             SELECT 1 FROM storage_deletions d JOIN audio_assets a ON a.sha256 = d.object_key
-             WHERE a.recording_id = i.recording_id AND (d.completed_at IS NULL
-               OR d.requested_at >= coalesce((
-                 SELECT max(j.created_at) FROM storage_jobs j WHERE j.recording_id = i.recording_id
-                 AND j.kind IN ('resolve', 'audio')
-               ), 0))
-           ))
-           AND NOT EXISTS (
-             SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
-             AND j.kind IN ('resolve', 'audio') AND j.status IN ('queued', 'running', 'retry')
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM audio_assets a JOIN storage_audio_objects x ON x.asset_id = a.id
-             JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
-             JOIN storage_nodes n ON n.id = o.node_id
-             WHERE a.recording_id = i.recording_id AND ",
-        include_str!("ready_audio.sql"),
-        "
-           )
-         ON CONFLICT DO NOTHING"
-    ))
-    .bind(now)
-    .bind(batch)
-    .bind(retry_terminal)
-    .execute(&mut **tx)
-    .await?;
+    fence_unpermitted(tx).await?;
+    enqueue_audio(tx, now, batch, retry_terminal, None).await?;
     // A permanent local download also requests its preferred album cover,
     // even if the user did not separately like the whole album. Use the same
     // canonical release ordering as Storage placement, not every edition.
@@ -93,7 +65,7 @@ pub(super) async fn enqueue_missing(
              WHERE t.recording_id=a.id
              ORDER BY CASE g.type WHEN 'album' THEN 0 WHEN 'ep' THEN 1 WHEN 'single' THEN 2 ELSE 3 END,
                rel.release_date IS NULL,rel.release_date,rel.id,t.disc,t.position LIMIT 1)
-           FROM available a JOIN storage_recording_intents i ON i.recording_id=a.id
+           FROM available a JOIN storage_authorized_audio i ON i.recording_id=a.id
            JOIN recordings r ON r.id=a.id AND r.merged_to IS NULL
            WHERE NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id=a.id
              AND j.status='cancelled' AND j.error_code='OWNER_CANCELLED')
@@ -139,6 +111,59 @@ pub(super) async fn enqueue_missing(
     .bind(batch)
     .bind(retry_terminal)
     .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+pub(super) async fn enqueue_audio(
+    db: &mut SqliteConnection,
+    now: i64,
+    batch: Option<&str>,
+    retry_terminal: bool,
+    recording: Option<&str>,
+) -> Result<(), AuthFailure> {
+    sqlx::query(concat!(
+        "INSERT INTO storage_jobs (id, recording_id, kind, created_at, batch_id, priority)
+         SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve', ?1, ?2,
+                CASE WHEN EXISTS (
+                    SELECT 1 FROM device_availability d WHERE d.recording_id = i.recording_id
+                    AND d.state = 'available'
+                ) THEN 10 ELSE 0 END
+         FROM storage_authorized_audio i JOIN recordings r ON r.id = i.recording_id
+         WHERE r.merged_to IS NULL AND (?4 IS NULL OR i.recording_id=?4)
+           AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
+             AND j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')
+           AND (?3 OR coalesce((
+             SELECT CASE WHEN j.error_code IN ('DOWNLOAD_INTENT_INACTIVE','UNCONFIRMED_DOWNLOAD_INTENT') THEN '' ELSE j.status END FROM storage_jobs j WHERE j.recording_id = i.recording_id
+             AND j.kind IN ('resolve', 'audio') ORDER BY j.created_at DESC, j.id DESC LIMIT 1
+           ), '') NOT IN ('failed', 'cancelled'))
+           AND (?2 IS NOT NULL OR NOT EXISTS (
+             SELECT 1 FROM storage_deletions d JOIN audio_assets a ON a.sha256 = d.object_key
+             WHERE a.recording_id = i.recording_id AND (d.completed_at IS NULL
+               OR d.requested_at >= coalesce((
+                 SELECT max(j.created_at) FROM storage_jobs j WHERE j.recording_id = i.recording_id
+                 AND j.kind IN ('resolve', 'audio')
+               ), 0))
+           ))
+           AND NOT EXISTS (
+             SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
+             AND j.kind IN ('resolve', 'audio') AND j.status IN ('queued', 'running', 'retry')
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM audio_assets a JOIN storage_audio_objects x ON x.asset_id = a.id
+             JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
+             JOIN storage_nodes n ON n.id = o.node_id
+             WHERE a.recording_id = i.recording_id AND ",
+        include_str!("ready_audio.sql"),
+        "
+           )
+         ON CONFLICT DO NOTHING"
+    ))
+    .bind(now)
+    .bind(batch)
+    .bind(retry_terminal)
+    .bind(recording)
+    .execute(db)
     .await?;
     Ok(())
 }

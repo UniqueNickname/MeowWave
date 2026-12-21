@@ -3,7 +3,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Capability, Platform};
+use super::{
+    central::{SourceOperation, SourceSnapshot},
+    Capability, Platform,
+};
 use crate::MusicProvider;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -25,7 +28,44 @@ impl Default for ProviderChoice {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(transparent)]
-pub struct ProviderPolicy(BTreeMap<MusicProvider, ProviderChoice>);
+pub struct ProviderPolicy(
+    #[serde(deserialize_with = "read_choices")] BTreeMap<MusicProvider, ProviderChoice>,
+    // Diagnostic context is never persisted to device settings.
+    #[serde(skip)] BTreeMap<MusicProvider, SkipReason>,
+);
+
+// Old experimental settings must not prevent reading choices for active sources.
+fn read_choices<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<BTreeMap<MusicProvider, ProviderChoice>, D::Error> {
+    let mut legacy = BTreeMap::<String, ProviderChoice>::deserialize(input)?;
+    legacy.remove("khinsider");
+    legacy.remove("monochrome");
+    legacy
+        .into_iter()
+        .map(|(name, choice)| {
+            MusicProvider::from_name(&name)
+                .map(|provider| (provider, choice))
+                .ok_or_else(|| serde::de::Error::custom("unknown audio provider"))
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkipReason {
+    LocalDisabled,
+    LocalUnavailable,
+    CentralDisabled,
+    CentralUnavailable,
+    MissingRule,
+    ManualOnly,
+    UnsupportedOperation,
+    InvalidTarget,
+    SourceSelected,
+    Canceled,
+    NotPlanned,
+}
 
 impl ProviderPolicy {
     pub fn unavailable() -> Self {
@@ -43,6 +83,11 @@ impl ProviderPolicy {
                     )
                 })
                 .collect(),
+            super::REGISTRY
+                .iter()
+                .filter_map(|p| p.source)
+                .map(|source| (source, SkipReason::LocalUnavailable))
+                .collect(),
         )
     }
 
@@ -50,11 +95,38 @@ impl ProviderPolicy {
         self.0.get(&provider).is_none_or(|choice| choice.enabled)
     }
 
-    pub(crate) fn search_enabled(&self, provider: MusicProvider) -> bool {
+    pub fn disabled_reason(&self, provider: MusicProvider) -> Option<SkipReason> {
+        (!self.enabled(provider)).then(|| {
+            self.1
+                .get(&provider)
+                .copied()
+                .unwrap_or(SkipReason::LocalDisabled)
+        })
+    }
+
+    pub fn search_skip(
+        &self,
+        provider: MusicProvider,
+        operation: SourceOperation,
+    ) -> Option<SkipReason> {
+        if let Some(reason) = self.disabled_reason(provider) {
+            return Some(reason);
+        }
         let definition = provider.definition();
-        self.enabled(provider)
-            && definition.default_automatic
-            && definition.supports(Platform::Windows, Capability::Search)
+        if !definition.default_automatic {
+            return Some(SkipReason::ManualOnly);
+        }
+        let capability = match operation {
+            SourceOperation::Download => Capability::Download,
+            SourceOperation::Playback => Capability::Stream,
+            _ => return Some(SkipReason::UnsupportedOperation),
+        };
+        if !definition.supports(Platform::Windows, Capability::Search)
+            || !definition.supports(Platform::Windows, capability)
+        {
+            return Some(SkipReason::UnsupportedOperation);
+        }
+        None
     }
 
     pub fn priority(&self, provider: MusicProvider) -> u16 {
@@ -62,6 +134,48 @@ impl ProviderPolicy {
             .get(&provider)
             .and_then(|choice| choice.priority)
             .map_or(256, u16::from)
+    }
+
+    /// Apply live server admission without rewriting the stored local settings.
+    /// Global priority wins; local priority only breaks a global tie. Equal
+    /// ranks still preserve each caller's existing provider order.
+    pub fn intersect(&self, snapshot: &SourceSnapshot, operation: SourceOperation) -> Self {
+        let mut allowed = Vec::new();
+        let mut effective = Self::unavailable();
+        for provider in super::REGISTRY.iter().filter_map(|p| p.source) {
+            let reason = if let Some(reason) = self.disabled_reason(provider) {
+                reason
+            } else if snapshot.version <= 0 {
+                SkipReason::CentralUnavailable
+            } else if let Some(rule) = snapshot.rule(operation, provider.into()) {
+                if rule.enabled {
+                    allowed.push(((rule.priority, self.priority(provider)), provider));
+                    effective.1.remove(&provider);
+                    continue;
+                }
+                SkipReason::CentralDisabled
+            } else {
+                SkipReason::MissingRule
+            };
+            effective.1.insert(provider, reason);
+        }
+        allowed.sort_by_key(|(ranks, _)| *ranks);
+        let mut previous = None;
+        let mut rank = 0_u8;
+        for (ranks, provider) in allowed {
+            if previous.is_some_and(|last| last != ranks) {
+                rank = rank.saturating_add(1);
+            }
+            effective.0.insert(
+                provider,
+                ProviderChoice {
+                    enabled: true,
+                    priority: Some(rank),
+                },
+            );
+            previous = Some(ranks);
+        }
+        effective
     }
 
     pub fn order<T>(&self, items: &mut Vec<T>, provider: impl Fn(&T) -> MusicProvider) {
@@ -78,6 +192,13 @@ pub struct DeviceSourcePolicies {
 }
 
 impl DeviceSourcePolicies {
+    pub fn intersect(&self, snapshot: &SourceSnapshot) -> Self {
+        Self {
+            playback: self.playback.intersect(snapshot, SourceOperation::Playback),
+            download: self.download.intersect(snapshot, SourceOperation::Download),
+        }
+    }
+
     pub fn unavailable() -> Self {
         Self {
             playback: ProviderPolicy::unavailable(),
@@ -98,6 +219,75 @@ mod tests {
     use super::*;
 
     #[test]
+    fn retired_audio_choice_does_not_discard_active_preferences() {
+        let local: ProviderPolicy = serde_json::from_str(
+            r#"{"khinsider":{"enabled":true},"monochrome":{"enabled":true},"youtube":{"enabled":false},"netease":{"priority":4}}"#,
+        ).unwrap();
+        assert!(!local.enabled(MusicProvider::Youtube));
+        assert_eq!(local.priority(MusicProvider::Netease), 4);
+        let saved = serde_json::to_string(&local).unwrap();
+        assert!(!saved.contains("khinsider"));
+        assert!(!saved.contains("monochrome"));
+    }
+
+    #[test]
+    fn server_gate_wins_and_local_disablement_is_preserved() {
+        use crate::provider_registry::central::{SourceId, SourceRule};
+        use SourceOperation::{Download, Playback};
+        let local: ProviderPolicy =
+            serde_json::from_str(r#"{"youtube":{"priority":1},"hitmos_fm":{"enabled":false}}"#)
+                .unwrap();
+        let snapshot = SourceSnapshot {
+            version: 1,
+            rules: vec![
+                SourceRule {
+                    source: SourceId::Youtube,
+                    operation: Download,
+                    enabled: true,
+                    priority: 9,
+                },
+                SourceRule {
+                    source: SourceId::Soundcloud,
+                    operation: Download,
+                    enabled: true,
+                    priority: 1,
+                },
+                SourceRule {
+                    source: SourceId::HitmosFm,
+                    operation: Download,
+                    enabled: true,
+                    priority: 0,
+                },
+                SourceRule {
+                    source: SourceId::Youtube,
+                    operation: Playback,
+                    enabled: false,
+                    priority: 0,
+                },
+            ],
+        };
+        let mut providers = vec![
+            MusicProvider::Youtube,
+            MusicProvider::Soundcloud,
+            MusicProvider::HitmosFm,
+        ];
+        local
+            .intersect(&snapshot, Download)
+            .order(&mut providers, |p| *p);
+        assert_eq!(
+            providers,
+            vec![MusicProvider::Soundcloud, MusicProvider::Youtube]
+        );
+        assert!(!local
+            .intersect(&snapshot, Playback)
+            .enabled(MusicProvider::Youtube));
+        assert!(!local
+            .intersect(&SourceSnapshot::unavailable(), Download)
+            .enabled(MusicProvider::Youtube));
+        assert!(local.enabled(MusicProvider::Youtube));
+    }
+
+    #[test]
     fn policies_are_independent_and_legacy_descriptors_remain_usable() {
         let config: DeviceSourcePolicies = serde_json::from_str(
             r#"{"playback":{"soundcloud":{"enabled":false}},"download":{"youtube":{"priority":1}}}"#,
@@ -107,7 +297,12 @@ mod tests {
         assert!(config.download.enabled(MusicProvider::Soundcloud));
         assert_eq!(config.download.priority(MusicProvider::Youtube), 1);
         assert!(config.playback.enabled(MusicProvider::HitmosFm));
-        assert!(!config.playback.search_enabled(MusicProvider::HitmosFm));
+        assert_eq!(
+            config
+                .playback
+                .search_skip(MusicProvider::HitmosFm, SourceOperation::Playback),
+            None
+        );
         assert!(StorageSourcePolicy::default()
             .descriptors
             .enabled(MusicProvider::Soundcloud));

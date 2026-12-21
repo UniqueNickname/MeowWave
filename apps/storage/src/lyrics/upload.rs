@@ -47,11 +47,22 @@ fn decode_upload(bytes: &[u8], digest: &str, target: &Target) -> Result<StoredLy
         || manifest.provider != "lrclib"
         || manifest.query != query
         || manifest.original_text().is_none()
-        || !LrclibAdapter::decode_original(&query, &manifest.original)
-            .is_ok_and(|resolved| resolved.text.format == manifest.format)
     {
         return Err("invalid lyrics identity or provider response".into());
     }
+    let resolved = LrclibAdapter::decode_original(&query, &manifest.original)
+        .map_err(|_| "invalid lyrics provider response")?;
+    if resolved.text.format != manifest.format {
+        return Err("invalid lyrics format".into());
+    }
+    // Metadata provided by a client is advisory; derive it from the
+    // independently verified response for this storage asset.
+    manifest.metadata = resolved.scoped_metadata(
+        "lrclib",
+        &target.recording_id,
+        Some(&target.asset_id),
+        query.duration_ms,
+    );
     manifest.checked_at = now();
     Ok(manifest)
 }
@@ -172,10 +183,15 @@ mod tests {
             })
             .to_string(),
             checked_at: 0,
+            metadata: None,
         };
         let bytes = serde_json::to_vec(&manifest).unwrap();
         let digest = sha256(&bytes);
-        assert!(decode_upload(&bytes, &digest, &target).is_ok());
+        let stored = decode_upload(&bytes, &digest, &target).unwrap();
+        let metadata = stored.metadata.unwrap();
+        assert_eq!(metadata.external_id.as_deref(), Some("1"));
+        assert_eq!(metadata.recording_id.as_deref(), Some("recording"));
+        assert_eq!(metadata.asset_id.as_deref(), Some("asset"));
         assert!(decode_upload(&bytes, &"b".repeat(64), &target).is_err());
         manifest.asset_id = "another".into();
         let bytes = serde_json::to_vec(&manifest).unwrap();

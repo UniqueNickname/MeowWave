@@ -58,6 +58,24 @@ impl<'a> LocalAudioProfile<'a> {
         })
     }
 
+    pub(crate) async fn request_storage_audio(&mut self, ids: &[Uuid]) -> Result<(), AudioError> {
+        let mut tx = self
+            .database
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        for &id in ids {
+            super::storage_audio_sync::explicit(&mut tx, self.device, id)
+                .await
+                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        }
+        tx.commit()
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        self.wake.notice(crate::profile_work::wake::Lane::Reports);
+        Ok(())
+    }
+
     fn managed_committed(&self) {
         use crate::profile_work::wake::Lane;
         for lane in [Lane::Analysis, Lane::AudioOffer, Lane::LyricsOffer] {

@@ -78,7 +78,7 @@ async fn manual_force_all_persists_cursor_and_bounds_pending_children_after_rest
     let db = crate::open_database(&dir.path().join("radio.sqlite"))
         .await
         .unwrap();
-    for step in 1..=3_i64 {
+    for step in 1..=4_i64 {
         // Model terminal work as completed; the test verifies durable
         // bounded admission separately from candidate selection.
         sqlx::query(
@@ -105,4 +105,29 @@ async fn manual_force_all_persists_cursor_and_bounds_pending_children_after_rest
         .await
         .unwrap();
     assert_eq!(state, "succeeded");
+}
+
+#[tokio::test]
+async fn cancellation_keeps_budget_reserved_until_the_claim_stops() {
+    let (_dir, db) = fixture().await;
+    add_job(&db, radio::KIND, "owner", "single/station").await;
+    add_job(&db, radio::KIND, "owner", "single/other").await;
+    let job = queue::claim(&db, NOW).await.unwrap().unwrap();
+    sqlx::query("UPDATE jobs SET cancellation_requested_at=? WHERE id=?")
+        .bind(NOW)
+        .bind(&job.id)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(queue::claim(&db, NOW).await.unwrap().is_none());
+    radio::process_at(&db, &job, &|| Ok(NOW)).await.unwrap();
+    assert!(queue::finish_cancellation(&db, &job, NOW).await.unwrap());
+    let cancelled: String = sqlx::query_scalar("SELECT error_code FROM jobs WHERE id=?")
+        .bind(&job.id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(cancelled, "JOB_CANCELLED");
+    let next = queue::claim(&db, NOW).await.unwrap().unwrap();
+    assert_ne!(job.id, next.id);
 }

@@ -76,7 +76,8 @@ pub(super) async fn restore(
     let query = query.cloned();
     tauri::async_runtime::spawn_blocking(move || {
         let bytes = files::read(&files::path(&audio, recording, "lyrics.json"))?;
-        let manifest: Manifest = serde_json::from_slice(&bytes).ok()?;
+        let mut manifest: Manifest = serde_json::from_slice(&bytes).ok()?;
+        manifest.entry.retain_metadata(recording, &provider);
         (manifest.recording_id == recording
             && manifest.provider == provider
             && manifest.entry.valid(query.as_ref()))

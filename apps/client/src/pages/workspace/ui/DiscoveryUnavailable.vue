@@ -9,7 +9,7 @@ import { localCatalogDestination, readCatalogSearchPage, readLocalCatalogEntity 
 import { notify, UiArtistCard, UiButton, UiSkeleton } from '../../../shared/ui'
 import { readOfflineArtistLink, writeOfflineArtistLink } from '../model/offlineArtistLinks'
 
-const props = defineProps<{ artist?: DiscoveryDestination }>()
+const props = defineProps<{ artist?: DiscoveryDestination; hasContent?: boolean }>()
 const emit = defineEmits<{ retry: []; open: [destination: LocalCatalogDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const profile = useTrackMetadataStore()
@@ -27,11 +27,11 @@ function attach(entry: LocalCatalogHit) {
 }
 
 // Only a choice confirmed in this profile can initiate an automatic redirect.
-watch([() => props.artist?.id, () => props.artist?.title, () => profile?.scope()], async (_, __, onCleanup) => {
+watch([() => props.artist?.id, () => props.artist?.title, () => profile?.scope(), () => props.hasContent], async (_, __, onCleanup) => {
   matches.value = []
   const artist = props.artist
-  checking.value = Boolean(artist?.title)
-  if (!artist?.title) return
+  checking.value = Boolean(artist?.title && !props.hasContent)
+  if (props.hasContent || !artist?.title) return
   const control = new AbortController()
   onCleanup(() => control.abort())
   const linked = readOfflineArtistLink(profile?.scope() ?? '', artist)
@@ -85,7 +85,7 @@ watch([() => props.artist?.id, () => props.artist?.title, () => profile?.scope()
   </section>
   <template v-else>
     <p role="status">
-      {{ t('catalogContentUnavailable') }}
+      {{ t(hasContent ? 'discoveryPartial' : 'catalogContentUnavailable') }}
     </p>
     <UiButton variant="ghost" @click="emit('retry')">
       {{ t('authRetry') }}

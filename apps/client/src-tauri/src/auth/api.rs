@@ -72,7 +72,7 @@ pub(crate) async fn send_json_bounded<T: DeserializeOwned>(
         .map_err(AuthError::without_retry_after)
 }
 
-async fn send_json_with_retry_after<T: DeserializeOwned>(
+pub(crate) async fn send_json_with_retry_after<T: DeserializeOwned>(
     request: RequestBuilder,
     limit: usize,
 ) -> Result<T, AuthError> {

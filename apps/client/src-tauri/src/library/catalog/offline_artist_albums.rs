@@ -78,7 +78,7 @@ pub(super) async fn page(
     artist: &str,
     cursor: Option<&str>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
-    if artist.is_empty() || artist.len() > 20 || !artist.bytes().all(|byte| byte.is_ascii_digit()) {
+    if !meowwave_native_music::discovery_id::Entity::Artist.valid(artist) {
         return Err(AuthError::ValidationFailed);
     }
     let tag = format!("offline-artist:{artist}:");

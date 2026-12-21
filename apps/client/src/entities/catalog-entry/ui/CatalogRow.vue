@@ -5,6 +5,7 @@ import type { CatalogDestination, CatalogEntry, DiscoveryDestination, DownloadIt
 import { Disc3, UserRound } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { artworkChoiceRevision, readArtworkOverride } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiDisclosure, UiTrackRow } from '../../../shared/ui'
@@ -26,9 +27,11 @@ const artworkId = computed(() => props.entry.kind === 'artist' ? props.entry.art
 const artworkUrl = computed(() => props.entry.kind === 'artist' ? props.entry.artist.artwork
   : props.entry.kind === 'release' ? props.entry.release.discovery_artwork
     : props.discoveryArtwork ?? recording.value?.metadata?.artwork_url)
-watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active, () => props.localArtworkOnly], ([kind, id, url, scope, shown, playing, localOnly], previous, onCleanup) => {
-  const key = JSON.stringify([kind, id, url])
-  if (!previous || previous[0] !== kind || previous[1] !== id || previous[2] !== url || previous[3] !== scope) artwork.value = null
+const overrideTarget = computed(() => ({ kind: artworkKind.value, id: artworkId.value }))
+const overrideRevision = computed(() => artworkChoiceRevision(overrideTarget.value))
+watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active, () => props.localArtworkOnly, overrideRevision], ([kind, id, url, scope, shown, playing, localOnly, changed], previous, onCleanup) => {
+  const key = JSON.stringify([kind, id, url, changed])
+  if (!previous || previous[0] !== kind || previous[1] !== id || previous[2] !== url || previous[3] !== scope || previous[7] !== changed) artwork.value = null
   const cache = rowArtworkCache(owner, scope)
   const saved = cache.get(key)
   if (saved) {
@@ -43,6 +46,10 @@ watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active,
   const relevant = () => active && profile() === scope
   async function load() {
     const value = await queueRowArtwork(async () => {
+      if (kind === 'artist' || ((kind === 'release' || kind === 'recording') && Boolean(props.preferKnownArtwork && url))) {
+        const selected = await readArtworkOverride({ kind, id }, Boolean(localOnly) || (kind !== 'recording' && !changed), false).catch(() => null)
+        if (selected?.artwork || selected?.locked || !relevant()) return selected?.artwork ?? null
+      }
       const local = kind === 'artist' ? null
         : await readCatalogArtwork(kind, id, false, localOnly || Boolean(props.preferKnownArtwork && url)).catch(() => null)
       if (local || !relevant()) return local
@@ -140,6 +147,9 @@ function duration(milliseconds: number) {
     </template>
     <template v-if="$slots.actions" #actions>
       <slot name="actions" />
+    </template>
+    <template v-if="$slots.menu" #menu>
+      <slot name="menu" />
     </template>
     <template v-if="$slots.feedback" #feedback>
       <slot name="feedback" />

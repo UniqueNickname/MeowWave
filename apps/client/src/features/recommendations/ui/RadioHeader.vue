@@ -14,13 +14,13 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 const kind = computed(() => props.station?.seedKind)
 const id = computed(() => props.station?.seedId)
-const subtitle = computed(() => kind.value
+const subtitle = computed(() => kind.value === 'wave' ? t('recommendationWaveDescription') : kind.value
   ? t(kind.value === 'recording' ? 'recommendationTrackStation' : 'recommendationArtistStation')
   : undefined)
 
 watch([kind, id, () => props.offline], ([seedKind, seedId, offline], _, onCleanup) => {
   artwork.value = null
-  if (!seedKind || !seedId) return
+  if (!seedKind || seedKind === 'wave' || !seedId) return
   let active = true
   onCleanup(() => { active = false })
   void readRadioSeedArtwork(seedKind, seedId, offline).then((image) => {
@@ -32,7 +32,7 @@ watch([kind, id, () => props.offline], ([seedKind, seedId, offline], _, onCleanu
 <template>
   <UiCollectionHeader
     featured :collage="Boolean(stations?.length)" :artwork="artwork"
-    :label="station?.title || requestedTitle ? t('radioTitle') : undefined"
+    :label="kind !== 'wave' && (station?.title || requestedTitle) ? t('radioTitle') : undefined"
     :subtitle="subtitle"
   >
     <h1 id="workspace-heading" tabindex="-1">

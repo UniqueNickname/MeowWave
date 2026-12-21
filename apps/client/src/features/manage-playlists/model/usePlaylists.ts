@@ -1,8 +1,8 @@
-import type {Playlist} from '../../../shared/platform';
+import type { Playlist } from '../../../shared/platform'
 import { onScopeDispose, ref, watch } from 'vue'
 import { createPlaylist, deletePlaylist, readPlaylists, requiresProfileRefresh } from '../../../shared/platform'
 
-export function usePlaylists(enabled: () => boolean, onExpired: () => void, updateLibrary: () => Promise<void>) {
+export function usePlaylists(enabled: () => boolean, onExpired: () => void, updateLibrary: () => Promise<void>, profile: () => string) {
   const items = ref<Playlist[]>([])
   const cursor = ref<string | null>(null)
   const cached = ref(false)
@@ -12,6 +12,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
   const createFailed = ref(false)
   let generation = 0
   let listRequest = 0
+  const awaitingList = new Map<string, Playlist>()
   let pending: { id: string; title: string; description?: string; operationId: string } | undefined
 
   onScopeDispose(() => { generation++ })
@@ -25,9 +26,15 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
     try {
       const page = await readPlaylists(reset ? null : cursor.value)
       if (request !== generation || reading !== listRequest) return
-      if (reset) items.value = []
-      const known = new Set(items.value.map(({ id }) => id))
-      items.value.push(...page.items.filter(({ id }) => !known.has(id)))
+      const incoming = page.items.map((playlist) => {
+        const saved = awaitingList.get(playlist.id)
+        if (saved && saved.revision > playlist.revision) return saved
+        awaitingList.delete(playlist.id)
+        return playlist
+      })
+      const refreshed = new Map((reset ? [] : items.value).map(playlist => [playlist.id, playlist]))
+      for (const playlist of incoming) refreshed.set(playlist.id, playlist)
+      items.value = [...awaitingList.values(), ...[...refreshed.values()].filter(playlist => !awaitingList.has(playlist.id))]
       cursor.value = page.next_cursor
       cached.value = page.cached === true
     } catch (reason) {
@@ -79,7 +86,21 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
     }
   }
 
+  function rememberSaved(playlist: Playlist) {
+    if (!enabled()) return
+    // The save response is authoritative even while a cached or paged list
+    // is still missing the newly committed playlist.
+    awaitingList.set(playlist.id, playlist)
+    items.value = [playlist, ...items.value.filter(item => item.id !== playlist.id)]
+    void load(true)
+    void updateLibrary().catch(() => undefined)
+  }
+
   function update(playlist: Playlist) {
+    const saved = awaitingList.get(playlist.id)
+    if (saved && saved.revision <= playlist.revision) {
+      awaitingList.set(playlist.id, playlist)
+    }
     items.value = items.value.map((item) => item.id === playlist.id ? playlist : item)
   }
 
@@ -99,6 +120,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
     listRequest++
     loading.value = false
     cursor.value = null
+    awaitingList.delete(playlist.id)
     items.value = items.value.filter(({ id }) => id !== playlist.id)
     cached.value = true
     void load(true)
@@ -106,8 +128,9 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
     return true
   }
 
-  watch(enabled, (active) => {
+  watch([profile, enabled], ([, active]) => {
     generation++
+    awaitingList.clear()
     items.value = []
     cursor.value = null
     cached.value = false
@@ -117,7 +140,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
     createFailed.value = false
     pending = undefined
     if (active) void load()
-  }, { immediate: true })
+  }, { immediate: true, flush: 'sync' })
 
-  return { items, cursor, cached, load, loading, loadFailed, create, creating, createFailed, update, remove }
+  return { items, cursor, cached, load, loading, loadFailed, create, creating, createFailed, rememberSaved, update, remove }
 }

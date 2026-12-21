@@ -50,6 +50,49 @@ describe('collection history', () => {
     }
   })
 
+  it('stops a repeated cursor while retaining the loaded collections', async () => {
+    const read = vi.mocked(readListeningCollections)
+    read.mockClear()
+    read.mockImplementation(async (_, cursor, cacheOnly) => {
+      if (cacheOnly) return { items: [], has_more: false }
+      return { items: [item(cursor ? 'b' : 'a')], has_more: true, next_cursor: 'repeat' }
+    })
+    const scope = effectScope()
+    const history = scope.run(() => useCollectionHistory(() => 'profile', () => 'collections', () => false, () => true))!
+    try {
+      await vi.waitFor(() => expect(history.failed.value).toBe(true))
+      expect(history.items.value).toEqual([item('a'), item('b')])
+      expect(read.mock.calls.filter(([, cursor]) => cursor === 'repeat')).toHaveLength(1)
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('automatically reads any remaining cached pages without re-contacting the server', async () => {
+    const read = vi.mocked(readListeningCollections)
+    read.mockClear()
+    read.mockImplementation(async (_, cursor, cacheOnly) => {
+      if (cursor && !cacheOnly) throw new Error('Tried to read a cached cursor over the network')
+      if (cursor === 'missing') throw new Error('Uncached page')
+      if (cursor === 'cached') return { items: [item('b')], has_more: true, next_cursor: 'missing', cached: true }
+      return { items: [item('a')], has_more: true, next_cursor: 'cached', cached: true }
+    })
+    const scope = effectScope()
+    const history = scope.run(() => useCollectionHistory(() => 'profile', () => 'frequent', () => false, () => true))!
+    try {
+      await vi.waitFor(() => {
+        expect(history.items.value).toEqual([item('a'), item('b')])
+        expect(history.loading.value).toBe(false)
+      })
+      expect(history.cached.value).toBe(true)
+      expect(history.failed.value).toBe(false)
+      expect(read).toHaveBeenCalledWith('frequent', 'cached', true)
+      expect(read).toHaveBeenCalledWith('frequent', 'missing', true)
+    } finally {
+      scope.stop()
+    }
+  })
+
   it('discards late history from the previous account', async () => {
     let finish!: (value: Awaited<ReturnType<typeof readListeningCollections>>) => void
     let onlineCalls = 0
