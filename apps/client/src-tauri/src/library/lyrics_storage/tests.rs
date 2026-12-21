@@ -64,9 +64,12 @@ fn endpoint(responses: Vec<Vec<u8>>) -> (String, thread::JoinHandle<Vec<String>>
                     Err(error) => panic!("Storage listener: {error}"),
                 }
             };
-            socket
-                .set_read_timeout(Some(Duration::from_secs(2)))
-                .unwrap();
+            // Windows can inherit the listener's nonblocking mode on accept.
+            // Keep accept bounded by the fixture deadline, but wait for HTTP bytes.
+            socket.set_nonblocking(false).unwrap();
+            let io_timeout = Some(Duration::from_secs(2));
+            socket.set_read_timeout(io_timeout).unwrap();
+            socket.set_write_timeout(io_timeout).unwrap();
             let mut request = Vec::new();
             let mut byte = [0];
             while !request.ends_with(b"\r\n\r\n") {
@@ -161,7 +164,12 @@ async fn interrupted_body_retries_from_a_new_ticket_without_retaining_partial_by
     .unwrap();
     assert!(original(stored, recording, &query).is_some());
     assert_eq!(requested, 2);
-    assert_eq!(worker.join().unwrap().len(), 2);
+    let requests = worker.join().unwrap();
+    assert_eq!(requests.len(), 2);
+    for (index, request) in requests.iter().enumerate() {
+        let ticket = format!("authorization: bearer attempt-{}", index + 1);
+        assert!(request.to_ascii_lowercase().contains(&ticket));
+    }
 }
 
 #[tokio::test]
