@@ -33,7 +33,7 @@ watch(backgroundImage, (image) => {
 
 <template>
   <header
-    :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage, [$style.tinted]: Boolean(bannerRgb) }]"
+    :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage }]"
     :style="bannerRgb ? { '--artist-banner-rgb': bannerRgb } : undefined"
   >
     <img
@@ -107,35 +107,26 @@ watch(backgroundImage, (image) => {
 
 .featured.banner {
   min-block-size: clamp(16rem, 28vw, 23rem);
-  background: linear-gradient(115deg, #253b42, #131b21);
+  background: linear-gradient(115deg, rgb(var(--artist-banner-rgb, 37 59 66)), #131b21);
 }
 
 .banner .background {
-  inset: 0 0 0 auto;
-  inline-size: 72%;
-  block-size: 100%;
-  object-position: center 35%;
-  filter: none;
-  mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 12%) 12%, rgb(0 0 0 / 55%) 33%, #000 60%);
+  inset: 50% auto auto 50%;
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: 118%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: brightness(0.66);
+
+  // Hide both square edges over the tinted backdrop rather than stretching the artwork.
+  mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 25%) 9%, #000 24% 76%, rgb(0 0 0 / 25%) 91%, transparent);
+  transform: translate(-50%, -50%);
 }
 
 .featured.banner::after {
-  background: linear-gradient(90deg, rgb(21 37 44 / 75%) 0%, rgb(21 37 44 / 45%) 32%, transparent 76%),
-    linear-gradient(0deg, rgb(12 17 21 / 70%), transparent 75%);
-}
-
-.featured.banner.tinted {
-  background: linear-gradient(115deg, rgb(var(--artist-banner-rgb)), #131b21);
-}
-
-.banner.tinted .background {
-  // Cap even white artwork at sRGB 107 for contrast against the near-white metadata.
-  filter: brightness(0.42);
-}
-
-.featured.banner.tinted::after {
-  background: linear-gradient(90deg, rgb(var(--artist-banner-rgb) / 75%) 0%, rgb(var(--artist-banner-rgb) / 45%) 32%, transparent 76%),
-    linear-gradient(0deg, rgb(12 17 21 / 70%), transparent 75%);
+  // On narrow windows the title can overlap the portrait.
+  background: linear-gradient(0deg, rgb(12 17 21 / 78%), rgb(12 17 21 / 38%) 45%, transparent 84%);
 }
 
 .artwork {
