@@ -1,6 +1,8 @@
 //! Read-only edition evidence for the search cards, not durable catalog identity.
 use super::*;
 
+pub(crate) const MAX_TRACKS: usize = 150;
+
 pub(crate) fn label(value: &str) -> String {
     super::super::search_key(value)
         .split(|c: char| !c.is_alphanumeric())
@@ -22,7 +24,7 @@ pub(crate) enum Match {
 
 pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
     let n = a.tracks.len();
-    if !(2..=100).contains(&n) || n != b.tracks.len() {
+    if !(2..=MAX_TRACKS).contains(&n) || n != b.tracks.len() {
         return None;
     }
     let da = a.date.as_deref()?;
@@ -35,9 +37,24 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
         return None;
     }
     let names = (label(&a.title), label(&b.title));
+    // A localized OST label is not the acoustic version marker. Strip it
+    // only for the version-marker comparison, not for title identity.
+    let version_input = |value: &str| {
+        [
+            "原声带",
+            "原聲帶",
+            "原声集",
+            "原聲集",
+            "原声音乐",
+            "原聲音樂",
+        ]
+        .into_iter()
+        .fold(value.to_owned(), |text, term| text.replace(term, " "))
+    };
     if names.0.is_empty()
         || names.1.is_empty()
-        || localized::version_markers(&a.title).ne(localized::version_markers(&b.title))
+        || localized::version_markers(&version_input(&a.title))
+            .ne(localized::version_markers(&version_input(&b.title)))
     {
         return None;
     }
@@ -54,6 +71,8 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
     let mut titles = HashSet::new();
     let mut credited_tracks = 0;
     let mut all_titles = true;
+    let mut matching_positions = 0;
+    let mut distinct_durations = HashSet::new();
     let mut only_localized_differences = true;
     for (i, (x, y)) in a.tracks.iter().zip(&b.tracks).enumerate() {
         // The adapters validate full lists and order before flattening disc positions.
@@ -74,12 +93,14 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
         }
         if typography_only(x, y) && !label(&x.title).is_empty() {
             titles.insert(label(&x.title));
+            matching_positions += 1;
         } else {
             all_titles = false;
             only_localized_differences &=
                 japanese_or_chinese(&x.title) != japanese_or_chinese(&y.title);
         }
         credited_tracks += usize::from(compatible_credits(x, y));
+        distinct_durations.insert(x.duration_ms / 1_000);
     }
     let same_kind = a.kind == b.kind && matches!(a.kind.as_str(), "album" | "ep" | "single");
     // Store classifications can disagree even for an identical EP. Bandcamp
@@ -108,7 +129,7 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
         && da == db
         && n >= 8
         && titles.len() >= 4
-        && titles.len() * 2 >= n
+        && matching_positions * 3 >= n
         && credited_tracks >= 2.max(n / 5)
         && (same_name || japanese_or_chinese(&a.title) != japanese_or_chinese(&b.title))
         && only_localized_differences
@@ -116,6 +137,20 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
             .iter()
             .zip(&b.tracks)
             .all(|(x, y)| x.duration_ms.abs_diff(y.duration_ms) <= 250)
+    {
+        return Some(Match::CoverRequired);
+    }
+    // Credits on different storefronts can be rendered in another script
+    // or with different attribution order. For a long soundtrack accept
+    // that disagreement only with the same dated title, matching artwork,
+    // a distinctive full timing fingerprint and almost every title aligned.
+    if same_kind
+        && same_name
+        && da == db
+        && n >= 40
+        && titles.len() >= 36
+        && matching_positions * 100 >= n * 97
+        && distinct_durations.len() * 2 >= n
     {
         return Some(Match::CoverRequired);
     }
@@ -182,6 +217,57 @@ mod tests {
         }
         assert!(compare(&a, &b) == Some(Match::CoverRequired));
         b.tracks.swap(0, 1);
+        assert!(compare(&a, &b).is_none());
+    }
+
+    #[test]
+    fn a_translated_soundtrack_with_a_shared_timing_fingerprint_needs_cover() {
+        let mut a = score();
+        a.tracks = (0..21)
+            .map(|i| Track {
+                title: format!("Movement {i}"),
+                position: (1, i + 1),
+                duration_ms: 130_000 + u64::from(i) * 1200,
+                credits: vec!["Composer".into()],
+                isrc: None,
+            })
+            .collect();
+        let mut b = a.clone();
+        b.title = "游戏原声带".into();
+        for (i, track) in b.tracks.iter_mut().enumerate().skip(9) {
+            track.title = format!("乐章 {i}");
+        }
+        assert!(compare(&a, &b) == Some(Match::CoverRequired));
+        b.title.push_str(" 现场");
+        assert!(compare(&a, &b).is_none());
+        b.title = "游戏原声带".into();
+        b.tracks[20].duration_ms += 300;
+        assert!(compare(&a, &b).is_none());
+    }
+
+    #[test]
+    fn long_soundtrack_translated_credits_require_cover_and_complete_order() {
+        let mut a = score();
+        a.tracks = (0..110)
+            .map(|i| Track {
+                title: format!("Movement {i}"),
+                position: (1, i + 1),
+                duration_ms: 130_000 + u64::from(i) * 1200,
+                credits: vec!["Composer".into()],
+                isrc: None,
+            })
+            .collect();
+        let mut b = a.clone();
+        for track in &mut b.tracks {
+            track.credits = vec!["作曲家".into()];
+            track.duration_ms += 900;
+        }
+        b.tracks[10].title = "Aria".into();
+        assert!(compare(&a, &b) == Some(Match::CoverRequired));
+        b.tracks[11].title.push_str(" remix");
+        assert!(compare(&a, &b).is_none());
+        b.tracks[11].title = a.tracks[11].title.clone();
+        b.tracks.truncate(100);
         assert!(compare(&a, &b).is_none());
     }
 }

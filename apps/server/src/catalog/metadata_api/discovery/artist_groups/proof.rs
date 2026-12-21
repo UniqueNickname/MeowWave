@@ -81,21 +81,28 @@ impl<'a> Provider<'a> {
         artist: &DiscoveryArtist,
         comparison_alias: Option<&str>,
         admit_release_credit: bool,
+        max_tracks: usize,
     ) -> Result<Option<artist_evidence::Release>, MetadataError> {
         match self {
             Self::Deezer(client) => {
                 client
-                    .artist_release_evidence(id, artist, admit_release_credit)
+                    .artist_release_evidence(id, artist, admit_release_credit, max_tracks)
                     .await
             }
             Self::Monochrome(client) => {
                 client
-                    .artist_release_evidence(id, artist, admit_release_credit)
+                    .artist_release_evidence(id, artist, admit_release_credit, max_tracks)
                     .await
             }
             Self::Netease(client) => {
                 client
-                    .artist_release_evidence(id, artist, comparison_alias, admit_release_credit)
+                    .artist_release_evidence(
+                        id,
+                        artist,
+                        comparison_alias,
+                        admit_release_credit,
+                        max_tracks,
+                    )
                     .await
             }
             Self::Bandcamp(client) => client.artist_release_evidence(id, artist).await,
@@ -278,6 +285,9 @@ impl RequestCache {
                         artist,
                         self.comparison_aliases.get(&artist.id).map(String::as_str),
                         admit_release_credit,
+                        self.card_provider_slots
+                            .as_ref()
+                            .map_or(100, |_| artist_evidence::search_cards::MAX_TRACKS),
                     )
                     .await
             },

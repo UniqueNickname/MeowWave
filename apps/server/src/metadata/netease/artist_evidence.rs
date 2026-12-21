@@ -52,6 +52,7 @@ impl Netease {
         owner: &DiscoveryArtist,
         comparison_alias: Option<&str>,
         admit_release_credit: bool,
+        max_tracks: usize,
     ) -> Result<Option<Release>, MetadataError> {
         let id = Entity::Album
             .netease_number(id)
@@ -73,13 +74,14 @@ impl Netease {
         };
         let Some(items) = raw["songs"].as_array().filter(|items| {
             !items.is_empty()
-                && items.len() <= 100
+                && items.len() <= max_tracks
                 && raw["album"]["size"].as_u64() == Some(items.len() as u64)
         }) else {
             return Ok(None);
         };
         let mut tracks = Vec::with_capacity(items.len());
         let mut primary_track = false;
+        let mut ids = std::collections::HashSet::new();
         for (index, row) in items.iter().enumerate() {
             let Some(track) = mapping::track(row).filter(|track| {
                 track
@@ -89,6 +91,9 @@ impl Netease {
             }) else {
                 return Ok(None);
             };
+            if !ids.insert(track.id) {
+                return Ok(None);
+            }
             primary_track |= track.artist.id == owner.id;
             let credits = track.contributors.unwrap_or_else(|| vec![track.artist]);
             tracks.push(Track {

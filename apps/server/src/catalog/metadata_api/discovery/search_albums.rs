@@ -8,6 +8,7 @@ use crate::{
 use artist_groups::proof::{collect, RequestCache};
 
 const PAIRS: usize = 12;
+const LOCALIZED_SLOTS: usize = 4;
 
 fn source(album: &DiscoveryAlbum) -> Option<SourceId> {
     use crate::catalog::artist_identity_groups::artist_source;
@@ -35,40 +36,42 @@ fn candidates(albums: &[DiscoveryAlbum]) -> Vec<(usize, usize)> {
             Some((i, row, provider, *rank, proof::label(&row.title)))
         })
         .collect();
-    let mut pairs = Vec::new();
+    let mut exact_candidates = Vec::new();
+    let mut localized_candidates = Vec::new();
     for (position, (i, a, left, rank_a, label_a)) in rows.iter().enumerate() {
         for (j, b, right, rank_b, label_b) in &rows[position + 1..] {
             if left == right || label_a.is_empty() || label_b.is_empty() {
                 continue;
             }
-            let exact = label_a == label_b;
-            let localized = if !exact {
-                let scripts =
-                    proof::japanese_or_chinese(&a.title) != proof::japanese_or_chinese(&b.title);
-                let date = a.release_date.as_deref().zip(b.release_date.as_deref());
-                // Deezer search lacks dates: exact releases themselves still
-                // must provide full dates. Limit that lookup to leading hits.
-                let plausible_day = date.map_or(*rank_a <= 2 && *rank_b <= 2, |(a, b)| a == b);
-                scripts && plausible_day && *rank_a <= 3 && *rank_b <= 3
-            } else {
-                false
-            };
+            let date = a.release_date.as_deref().zip(b.release_date.as_deref());
             let credits_agree = a
                 .artist
                 .as_ref()
                 .zip(b.artist.as_ref())
                 .is_some_and(|(x, y)| proof::label(&x.name) == proof::label(&y.name));
-            if (exact && (credits_agree || (*rank_a <= 2 && *rank_b <= 2))) || localized {
-                pairs.push(((!exact, !credits_agree, rank_a + rank_b), (*i, *j)));
+            let rank = rank_a + rank_b;
+            if label_a == label_b {
+                if credits_agree || *rank_a <= 2 && *rank_b <= 2 || label_a.chars().count() >= 12 {
+                    exact_candidates.push(((!credits_agree, rank), (*i, *j)));
+                }
+            } else if proof::japanese_or_chinese(&a.title) != proof::japanese_or_chinese(&b.title)
+                && date.map_or(*rank_a <= 2 && *rank_b <= 2, |(a, b)| a == b)
+            {
+                localized_candidates.push(((date.is_none(), !credits_agree, rank), (*i, *j)));
             }
         }
     }
-    pairs.sort_by_key(|(priority, _)| *priority);
+    exact_candidates.sort_by_key(|(priority, _)| *priority);
+    localized_candidates.sort_by_key(|(priority, _)| *priority);
+    // Reserve a few checks for translated titles so unrelated exact labels
+    // cannot exhaust the budget in a broad search. Keep the strongest exact
+    // pair first, and borrow unused capacity from either queue.
+    let mut exact = exact_candidates.into_iter().map(|(_, pair)| pair);
+    let mut localized = localized_candidates.into_iter().map(|(_, pair)| pair);
+    let mut pairs: Vec<_> = exact.by_ref().take(1).collect();
+    pairs.extend(localized.by_ref().take(LOCALIZED_SLOTS));
+    pairs.extend(exact.chain(localized).take(PAIRS - pairs.len()));
     pairs
-        .into_iter()
-        .take(PAIRS)
-        .map(|(_, pair)| pair)
-        .collect()
 }
 
 pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult) {
@@ -181,6 +184,32 @@ mod tests {
         assert!(pairs.contains(&(0, 2)));
         assert!(!pairs.contains(&(0, 3)));
         assert!(!pairs.contains(&(2, 3)));
+    }
+
+    #[test]
+    fn exact_and_dated_translated_pairs_are_considered_beyond_the_top_hits() {
+        let mut rows = Vec::new();
+        for i in 0..4 {
+            let mut a = album(
+                &format!("mc-a-{}", i + 10),
+                "mc-b-2",
+                &format!("Unrelated {i}"),
+            );
+            a.release_date = Some("2010-01-01".into());
+            rows.push(a);
+            let mut b = album(&format!("ne-a-{}", i + 30), "ne-b-3", &format!("別作品{i}"));
+            b.release_date = Some("2026-01-01".into());
+            rows.push(b);
+        }
+        rows.push(album("mc-a-100", "mc-b-5", "Example Full Soundtrack"));
+        let mut b = album("ne-a-200", "ne-b-7", "中文原声带");
+        b.artist.as_mut().unwrap().name = "作曲家".into();
+        rows.push(b);
+        rows.push(album("300", "9", "Example Full Soundtrack"));
+        let pairs = candidates(&rows);
+        assert!(pairs.contains(&(8, 9)));
+        assert!(pairs.contains(&(8, 10)));
+        assert!(!pairs.contains(&(0, 1)));
     }
 
     #[test]

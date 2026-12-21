@@ -96,12 +96,18 @@ impl Deezer {
         id: &str,
         owner: &DiscoveryArtist,
         admit_release_credit: bool,
+        max_tracks: usize,
     ) -> Result<Option<Release>, MetadataError> {
         if !mapping::valid_id(id) || !mapping::valid_id(&owner.id) {
             return Err(MetadataError::Invalid);
         }
         let raw = self
-            .get(&format!("/album/{id}"), None, 0, EVIDENCE_TRACK_LIMIT)
+            .get(
+                &format!("/album/{id}"),
+                None,
+                0,
+                u32::try_from(max_tracks).map_err(|_| MetadataError::Invalid)?,
+            )
             .await?;
         let credits: Vec<_> = raw["contributors"]
             .as_array()
@@ -135,13 +141,14 @@ impl Deezer {
         };
         let count = raw["nb_tracks"].as_u64();
         if items.is_empty()
-            || items.len() > EVIDENCE_TRACK_LIMIT as usize
+            || items.len() > max_tracks
             || count != Some(items.len() as u64)
             || data["next"].is_string()
         {
             return Ok(None);
         }
         let mut tracks = Vec::with_capacity(items.len());
+        let mut ids = HashSet::new();
         for (index, row) in items.iter().enumerate() {
             let Some(credit) = artist(&row["artist"]) else {
                 return Ok(None);
@@ -149,6 +156,9 @@ impl Deezer {
             let Some(track) = track(row, None) else {
                 return Ok(None);
             };
+            if !ids.insert(track.id) {
+                return Ok(None);
+            }
             // Track rows are in their canonical edition order; do not infer a
             // disc number from missing Deezer pagination fields.
             let raw_credits = track.contributors.unwrap_or_else(|| vec![credit]);

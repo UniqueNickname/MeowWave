@@ -28,7 +28,7 @@ impl Monochrome {
             // The artist endpoint sometimes embeds the whole ordered album.
             // Incomplete projections still require the exact release endpoint.
             if row["trackCount"].as_u64().is_some() {
-                if let Some(bundle) = edition(row, artist, false) {
+                if let Some(bundle) = edition(row, artist, false, 100) {
                     evidence.insert(album.id.clone(), bundle);
                 }
             }
@@ -95,16 +95,22 @@ impl Monochrome {
         id: &str,
         owner: &DiscoveryArtist,
         admit_release_credit: bool,
+        max_tracks: usize,
     ) -> Result<Option<Release>, MetadataError> {
         let number = Entity::Album
             .monochrome_number(id)
             .ok_or(MetadataError::Invalid)?;
         let raw = self.release_value(number, MONOCHROME).await?;
-        Ok(edition(&raw, owner, admit_release_credit))
+        Ok(edition(&raw, owner, admit_release_credit, max_tracks))
     }
 }
 
-fn edition(raw: &Value, owner: &DiscoveryArtist, admit_release_credit: bool) -> Option<Release> {
+fn edition(
+    raw: &Value,
+    owner: &DiscoveryArtist,
+    admit_release_credit: bool,
+    max_tracks: usize,
+) -> Option<Release> {
     let number = projection::id(raw, "releaseId")?;
     let credits: Vec<_> = projection::items(raw, "artists")
         .iter()
@@ -129,7 +135,7 @@ fn edition(raw: &Value, owner: &DiscoveryArtist, admit_release_credit: bool) -> 
     })?;
     let items = projection::items(raw, "tracks");
     if items.is_empty()
-        || items.len() > 100
+        || items.len() > max_tracks
         || raw["trackCount"]
             .as_u64()
             .is_some_and(|count| count != items.len() as u64)

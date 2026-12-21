@@ -12,33 +12,88 @@ type Cache = std::sync::Mutex<HashMap<String, (Instant, Sample)>>;
 static CACHE: OnceLock<Cache> = OnceLock::new();
 static FETCHES: Semaphore = Semaphore::const_new(8);
 
+type Pixels = [u8; CHANNELS];
+
 #[derive(Clone)]
-pub(in crate::catalog) struct Sample([u8; CHANNELS]);
+pub(in crate::catalog) struct Sample {
+    original: Pixels,
+    unpadded: Option<Pixels>,
+}
 
 impl Sample {
     pub(in crate::catalog) fn matches(&self, other: &Self) -> bool {
-        let distances = self.0.iter().zip(&other.0).map(|(a, b)| a.abs_diff(*b));
-        distances.clone().map(usize::from).sum::<usize>() <= 4 * CHANNELS
-            && distances.filter(|&delta| delta > 18).count() <= CHANNELS / 32
+        let mut shapes = std::iter::once(&self.original).chain(self.unpadded.iter());
+        shapes.any(|left| {
+            std::iter::once(&other.original)
+                .chain(other.unpadded.iter())
+                .any(|right| {
+                    let distances = left.iter().zip(right).map(|(a, b)| a.abs_diff(*b));
+                    distances.clone().map(usize::from).sum::<usize>() <= 4 * CHANNELS
+                        && distances.filter(|&delta| delta > 18).count() <= CHANNELS / 32
+                })
+        })
     }
 }
 
-fn sample(bytes: &[u8]) -> Option<Sample> {
-    // Only the bounded, decoded and re-encoded thumbnail from download_url
-    // enters here. Compare low-resolution color, not the CDN's JPEG bytes.
-    let image = image::load_from_memory_with_format(bytes, ImageFormat::WebP).ok()?;
-    let pixels: [u8; CHANNELS] = image
-        .resize_exact(WIDTH, WIDTH, image::imageops::FilterType::Triangle)
-        .into_rgb8()
-        .into_raw()
-        .try_into()
-        .ok()?;
+fn pixels(image: &image::RgbImage) -> Option<Pixels> {
+    let pixels: Pixels =
+        image::imageops::resize(image, WIDTH, WIDTH, image::imageops::FilterType::Triangle)
+            .into_raw()
+            .try_into()
+            .ok()?;
     let spatial = pixels
         .iter()
         .zip(pixels.iter().skip(3))
         .map(|(a, b)| usize::from(a.abs_diff(*b)))
         .sum::<usize>();
-    (spatial >= 10 * (CHANNELS - 3)).then_some(Sample(pixels))
+    (spatial >= 10 * (CHANNELS - 3)).then_some(pixels)
+}
+
+// Some CDNs add thin symmetrical black bands to fit rectangular artwork
+// into a square. Ignore only verified bands, not arbitrary artwork crops.
+fn dark_bands(length: u32, is_dark: impl Fn(u32) -> bool) -> (u32, u32) {
+    let leading = (0..length).take_while(|&index| is_dark(index)).count() as u32;
+    let trailing = (0..length)
+        .take_while(|&index| is_dark(length - 1 - index))
+        .count() as u32;
+    if leading >= 2
+        && trailing >= 2
+        && leading.abs_diff(trailing) <= 2.max(length / 100)
+        && leading.max(trailing) <= length / 8
+    {
+        (leading, trailing)
+    } else {
+        (0, 0)
+    }
+}
+
+fn unpadded_pixels(image: &image::RgbImage) -> Option<Pixels> {
+    let (w, h) = image.dimensions();
+    let near_black = |x, y| image.get_pixel(x, y).0.iter().all(|&channel| channel <= 24);
+    let (top, bottom) = dark_bands(h, |y| {
+        (0..w).filter(|&x| near_black(x, y)).count() * 100 >= w as usize * 97
+    });
+    let (left, right) = dark_bands(w, |x| {
+        (0..h).filter(|&y| near_black(x, y)).count() * 100 >= h as usize * 97
+    });
+    if top + bottom + left + right == 0 {
+        return None;
+    }
+    pixels(
+        &image::imageops::crop_imm(image, left, top, w - left - right, h - top - bottom).to_image(),
+    )
+}
+
+fn sample(bytes: &[u8]) -> Option<Sample> {
+    // Only the bounded, decoded and re-encoded thumbnail from download_url
+    // enters here. Compare low-resolution color, not the CDN's JPEG bytes.
+    let image = image::load_from_memory_with_format(bytes, ImageFormat::WebP)
+        .ok()?
+        .into_rgb8();
+    Some(Sample {
+        original: pixels(&image)?,
+        unpadded: unpadded_pixels(&image),
+    })
 }
 
 pub(in crate::catalog) async fn read(
@@ -113,5 +168,19 @@ mod tests {
             &encoded(image::RgbImage::from_pixel(32, 32, image::Rgb([135, 0, 0]))).bytes
         )
         .is_none());
+    }
+
+    #[test]
+    fn accepts_symmetrical_letterbox_but_not_arbitrary_crop() {
+        let art = image::RgbImage::from_fn(160, 144, |x, y| {
+            let colors = [[220, 30, 25], [185, 210, 43], [8, 124, 210]];
+            image::Rgb(colors[((x / 24) + (y / 24) * 2) as usize % colors.len()])
+        });
+        let mut framed = image::RgbImage::from_pixel(160, 160, image::Rgb([0, 0, 0]));
+        image::imageops::replace(&mut framed, &art, 0, 8);
+        let original = sample(&encoded(art.clone()).bytes).unwrap();
+        assert!(original.matches(&sample(&encoded(framed).bytes).unwrap()));
+        let crop = image::imageops::crop_imm(&art, 0, 0, 160, 126).to_image();
+        assert!(!original.matches(&sample(&encoded(crop).bytes).unwrap()));
     }
 }

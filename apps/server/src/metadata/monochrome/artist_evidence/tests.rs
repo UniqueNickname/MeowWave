@@ -33,7 +33,7 @@ fn compact() -> Value {
 
 #[test]
 fn complete_placeholder_numbered_discs_keep_the_verified_array_order() {
-    let result = edition(&compact(), &profile(), false).unwrap();
+    let result = edition(&compact(), &profile(), false, 100).unwrap();
     let titles: Vec<_> = result
         .tracks
         .iter()
@@ -83,6 +83,6 @@ fn ambiguous_malformed_positions_never_get_repaired_by_guessing() {
             x
         },
     ] {
-        assert!(edition(&changed, &profile(), false).is_none());
+        assert!(edition(&changed, &profile(), false, 100).is_none());
     }
 }
