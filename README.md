@@ -79,17 +79,13 @@ MeowWave — частный музыкальный сервис с локаль�
 Эта функция нужна, если у скачанной песни есть сохранённый текст LRCLIB, но его метки нужно пересчитать. Исходный текст и аудиофайл не меняются.
 
 1. Установите [Python 3.12 x64](https://www.python.org/downloads/windows/) с командой `py` и [FFmpeg для Windows](https://ffmpeg.org/download.html#build-windows). Добавьте папку с `ffmpeg.exe` в PATH и проверьте в новом PowerShell, что `py -3.12 --version` и `ffmpeg -version` работают. Вместо PATH можно указать абсолютный путь к `ffmpeg.exe` в `MEOWWAVE_FFMPEG_PATH` в `.env`.
-2. Один раз создайте окружение и установите движок. PocketSphinx 5.0.4 содержит английскую модель; отдельно скачивать её не нужно.
+2. Из корня репозитория запустите установку. Команда создаёт отдельное Python-окружение, ставит **PocketSphinx 5.0.4** с английской моделью и добавляет путь к Python в корневой `.env`, если его ещё не задали. Установка скачивает пакет, но не меняет базу, системный Python и существующие настройки.
 
    ```powershell
-   $venv = Join-Path $env:LOCALAPPDATA 'MeowWave\lyrics-venv'
-   py -3.12 -m venv $venv
-   $python = Join-Path $venv 'Scripts\python.exe'
-   & $python -m pip install --only-binary=:all: "pocketsphinx==5.0.4"
-   Write-Output "MEOWWAVE_LYRICS_ALIGNMENT_PYTHON=$python"
+   .\meowwave.cmd lyrics-setup
    ```
 
-3. Скопируйте выведенную строку в корневой `.env`. Укажите фактический абсолютный путь без кавычек и без `%LOCALAPPDATA%`. Закройте старый клиент и запустите из корня репозитория:
+3. Закройте старый клиент и запустите его снова из корня репозитория:
 
    ```powershell
    .\meowwave.cmd client
@@ -149,6 +145,7 @@ Storage запускается отдельно. Параметры `MEOWWAVE_ST
 | --- | --- |
 | Отладочная сборка сервера и клиента | `.\meowwave.cmd build` |
 | Установщики клиента NSIS и MSI | `.\meowwave.cmd package` |
+| Установка английского движка синхронизации текста | `.\meowwave.cmd lyrics-setup` |
 | Release-сборка Storage | `.\meowwave.cmd storage-build` |
 | Нативный клиент с горячей перезагрузкой | `npm.cmd --prefix apps/client ci`, затем `npm.cmd --prefix apps/client run tauri -- dev` |
 | Тесты Rust workspace | `cargo test --locked --workspace` |

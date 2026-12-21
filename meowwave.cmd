@@ -8,6 +8,7 @@ if /i "%~1"=="server" goto server
 if /i "%~1"=="client" goto client
 if /i "%~1"=="bootstrap" goto bootstrap
 if /i "%~1"=="package" goto package
+if /i "%~1"=="lyrics-setup" goto lyrics_setup
 if /i "%~1"=="embeddings-setup" goto embeddings_setup
 if /i "%~1"=="embeddings-devices" goto embeddings_devices
 if /i "%~1"=="storage-build" goto storage_build
@@ -18,6 +19,7 @@ if /i "%~1"=="catalog-setup" goto catalog_setup
 if /i "%~1"=="catalog-status" goto catalog_status
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
+echo        meowwave.cmd lyrics-setup
 echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices
 echo        meowwave.cmd storage-build ^| storage-check ^| storage-pair ^| storage
 echo        meowwave.cmd catalog-setup [--rebuild] ^| catalog-status
@@ -53,6 +55,10 @@ if not exist "apps\client\dist\index.html" (
     goto failed
 )
 cargo run --locked --manifest-path apps/client/src-tauri/Cargo.toml --features custom-protocol
+goto finish
+
+:lyrics_setup
+py -3.12 scripts/lyrics-alignment/setup.py || goto failed
 goto finish
 
 :embeddings_setup
