@@ -93,7 +93,7 @@ mod tests {
         .await
         .unwrap();
         sqlx::raw_sql(include_str!(
-            "../../../migrations/0074_managed_audio_digest_lookup.sql"
+            "../../../migrations/0075_managed_audio_digest_lookup.sql"
         ))
         .execute(&mut db)
         .await

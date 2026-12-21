@@ -31,13 +31,13 @@ fn confirmed_job_is_idempotent_and_keeps_provenance_after_restart() {
             .await
             .unwrap();
         sqlx::raw_sql(include_str!(
-            "../../../../migrations/0075_local_audio_import_jobs.sql"
+            "../../../../migrations/0076_local_audio_import_jobs.sql"
         ))
         .execute(&mut db)
         .await
         .unwrap();
         sqlx::raw_sql(include_str!(
-            "../../../../migrations/0076_bulk_import_storage_offers.sql"
+            "../../../../migrations/0077_bulk_import_storage_offers.sql"
         ))
         .execute(&mut db)
         .await
@@ -95,13 +95,13 @@ fn pause_cancel_and_retry_are_revision_checked_and_keep_finished_files() {
             .await
             .unwrap();
         sqlx::raw_sql(include_str!(
-            "../../../../migrations/0075_local_audio_import_jobs.sql"
+            "../../../../migrations/0076_local_audio_import_jobs.sql"
         ))
         .execute(&mut db)
         .await
         .unwrap();
         sqlx::raw_sql(include_str!(
-            "../../../../migrations/0076_bulk_import_storage_offers.sql"
+            "../../../../migrations/0077_bulk_import_storage_offers.sql"
         ))
         .execute(&mut db)
         .await
