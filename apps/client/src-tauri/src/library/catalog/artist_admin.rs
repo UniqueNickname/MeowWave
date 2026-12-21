@@ -46,6 +46,16 @@ pub(crate) enum ArtistAdminRequest {
     ValidateArchive {
         plan_id: Uuid,
     },
+    PreviewExactLink {
+        id: Uuid,
+        candidate_id: String,
+    },
+    ConfirmExactLink {
+        id: Uuid,
+        candidate_id: String,
+        expected_discovery_ids: Vec<String>,
+        request_id: Uuid,
+    },
     Archive {
         plan_id: Uuid,
         request_id: Uuid,
@@ -99,6 +109,23 @@ pub(crate) async fn catalog_artist_admin(
             format!("v1/admin/catalog-mutations/archive-plans/{plan_id}/validate"),
             Some(Value::Null),
             None,
+        ),
+        ArtistAdminRequest::PreviewExactLink { id, candidate_id } => (
+            format!("v1/admin/exact-artist-links/{id}/preview"),
+            Some(json!({"candidate_id":candidate_id})),
+            None,
+        ),
+        ArtistAdminRequest::ConfirmExactLink {
+            id,
+            candidate_id,
+            expected_discovery_ids,
+            request_id,
+        } => (
+            format!("v1/admin/exact-artist-links/{id}"),
+            Some(
+                json!({"candidate_id":candidate_id,"expected_discovery_ids":expected_discovery_ids}),
+            ),
+            Some(request_id),
         ),
         ArtistAdminRequest::Archive {
             plan_id,

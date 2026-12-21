@@ -10,8 +10,9 @@ export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type C
 export type { AlbumCredit, AlbumDraft, AlbumEdition, AlbumGroup, AlbumState, AlbumTrackPlacement } from './catalog-album-admin'
 export { readAdminAlbum, saveAdminAlbum } from './catalog-album-admin'
 export {
-  archiveAdminArtist, type ArtistArchivePlan, type ArtistCandidate, type ArtistState, previewArtistArchive,
-  previewArtistName, readAdminArtist, readArtistProfile, saveAdminArtist, validateArtistArchive,
+  archiveAdminArtist, type ArtistArchivePlan, type ArtistCandidate, type ArtistState, confirmExactArtistLink,
+  type ExactArtistLinkPreview, previewArtistArchive, previewArtistName, previewExactArtistLink,
+  readAdminArtist, readArtistProfile, saveAdminArtist, validateArtistArchive,
 } from './catalog-artist-admin'
 export * from './catalog-artwork-admin'
 export {

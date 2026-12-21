@@ -11,6 +11,10 @@ export function useCanonicalArtistRoute(view: () => CatalogView, result: () => D
     const canonical = found?.canonical_artists?.[page.id]
     if (!canonical || page.id === canonical || route?.params.id !== page.id) return
     const title = found?.artists.find(artist => artist.id === canonical)?.name ?? page.title
-    void router.replace(catalogLocation({ kind: 'artist', id: canonical, title }))
+    if (route.query.artistDownloads === '1') {
+      void router.replace({ name: 'artist', params: { id: canonical }, query: { title, artistDownloads: '1' } })
+    } else {
+      void router.replace(catalogLocation({ kind: 'artist', id: canonical, title }))
+    }
   })
 }

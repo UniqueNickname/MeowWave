@@ -15,7 +15,7 @@ use reqwest::{Client, StatusCode, Url};
 use serde_json::Value;
 use sqlx::SqlitePool;
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     time::Duration,
 };
 use tokio::{
@@ -60,6 +60,7 @@ pub(crate) struct Monochrome {
     base: Url,
     gate: Mutex<RequestGate>,
     slots: Semaphore,
+    rename_attempts: Mutex<HashMap<u64, Instant>>,
 }
 
 impl Monochrome {
@@ -94,6 +95,7 @@ impl Monochrome {
             base,
             gate: Mutex::new(RequestGate::for_provider("Monochrome")),
             slots: Semaphore::new(4),
+            rename_attempts: Mutex::default(),
         })
     }
 
@@ -189,6 +191,24 @@ impl Monochrome {
                 .fetch_optional(&self.db)
                 .await?;
         Ok(cached.and_then(|number| number.parse().ok()))
+    }
+
+    pub(crate) async fn cached_recording_isrc(
+        &self,
+        id: &str,
+    ) -> Result<Option<String>, MetadataError> {
+        let id = Entity::Track
+            .monochrome_number(id)
+            .ok_or(MetadataError::Invalid)?;
+        let code = sqlx::query_scalar::<_, Option<String>>(
+            "SELECT isrc FROM monochrome_track_releases WHERE track_id=?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.db)
+        .await?
+        .flatten()
+        .filter(|code| crate::catalog::artist_evidence::valid_isrc(code));
+        Ok(code)
     }
 
     async fn remember(&self, id: u64, release: u64, row: &Value) -> Result<(), MetadataError> {

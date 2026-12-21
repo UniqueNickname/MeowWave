@@ -12,6 +12,9 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use sqlx::Connection;
+
+mod download_identity;
 mod import_recovery;
 pub(crate) mod inventory;
 mod placement;

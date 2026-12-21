@@ -439,3 +439,5 @@ async fn netease_is_searchable_through_catalog_discovery_without_deezer() {
     assert_eq!(data["tracks"][0]["artist"]["name"], "Example Artist");
     task.abort();
 }
+
+mod artist_discography_endpoint;

@@ -1,13 +1,13 @@
 use std::collections::{BTreeMap, HashSet};
 
-use super::*;
+use super::{super::release_decisions as saved, *};
 use crate::catalog::{artist_identity, artist_identity_groups as groups};
 use meowwave_native_music::provider_registry::central::SourceOperation;
 
 mod release_cards;
 mod snapshots;
 
-async fn related_ids(
+pub(super) async fn related_ids(
     catalog: &Catalog,
     id: &str,
 ) -> Result<Option<(artist_identity::ArtistIdentity, Vec<String>)>, AuthFailure> {
@@ -42,14 +42,8 @@ pub(super) async fn page(
     let Some(snapshot) = crate::source_policy::server_rules(&catalog.database).await else {
         return Err(MetadataError::Unavailable);
     };
-    let pairs = sqlx::query_as::<_, (String, String)>(
-        "SELECT e.first_provider_id,e.second_provider_id FROM artist_identity_release_equivalences e
-         JOIN artist_identity_members m ON m.member_id=e.member_id WHERE m.canonical_id=?",
-    )
-    .bind(&profile.id)
-    .fetch_all(&catalog.database)
-    .await?;
-    let editions = edition_groups(pairs.clone());
+    let (original, decisions) = load_decisions(catalog, &profile.id).await?;
+    let editions = edition_groups(original.clone());
     let mut sources: Vec<_> = keys
         .iter()
         .filter_map(|key| groups::artist_source(key).map(|source| (source, key)))
@@ -82,8 +76,8 @@ pub(super) async fn page(
             Some((source, key, page, failed))
         }
     };
-    let (a, b, c, d) = tokio::join!(load(0), load(1), load(2), load(3));
-    for (source, key, page, failed) in [a, b, c, d].into_iter().flatten() {
+    let pages = super::artist_groups::proof::collect((0..sources.len().min(6)).map(load)).await;
+    for (source, key, page, failed) in pages.into_iter().flatten() {
         result.partial |= failed;
         let Some(page) = page else {
             continue;
@@ -152,16 +146,101 @@ pub(super) async fn page(
                     }
                 }
             }
+            if let Some(album) = &track.album {
+                let other_album_artist = album
+                    .artist
+                    .as_ref()
+                    .is_some_and(|artist| !keys.contains(&artist.id));
+                let visible_credit = std::iter::once(&track.artist)
+                    .chain(track.contributors.iter().flatten())
+                    .any(|artist| keys.contains(&artist.id));
+                if other_album_artist
+                    && visible_credit
+                    && !releases.iter().any(|(known, _)| known.id == album.id)
+                {
+                    releases.push((album.clone(), key.clone()));
+                }
+            }
             result.tracks.push(track);
         }
     }
     let extra_pairs = release_cards::verify_variants(catalog, &releases, &sources, &editions).await;
-    let card_editions = if extra_pairs.is_empty() {
-        editions
+    let (pairs, decisions) = if extra_pairs.is_empty() {
+        (original, decisions)
     } else {
-        edition_groups(pairs.into_iter().chain(extra_pairs).collect())
+        let keys = releases
+            .iter()
+            .filter(|(album, primary)| {
+                album
+                    .artist
+                    .as_ref()
+                    .is_some_and(|artist| artist.id == *primary)
+            })
+            .map(|(album, primary)| (album.id.as_str(), primary.as_str()))
+            .collect();
+        if let Err(error) = saved::save_verified(catalog, &profile.id, extra_pairs, &keys).await {
+            if crate::metadata::debug_enabled() {
+                eprintln!("Artist release identity: save skipped ({error:?})");
+            }
+        }
+        load_decisions(catalog, &profile.id).await?
     };
-    (result.albums, result.release_card_aliases) = release_cards::cards(releases, &card_editions);
+    let card_editions = edition_groups(pairs);
+    let mut vetoes = Vec::new();
+    let mut titles = BTreeMap::new();
+    for entry in decisions {
+        if !entry.active {
+            vetoes.push(entry.pair());
+        } else if let (Some(component), Some(chosen), Some(title)) = (
+            card_editions.get(&entry.first_release_id),
+            entry.retained_title_release_id,
+            entry.retained_title,
+        ) {
+            if card_editions.get(&entry.second_release_id) != Some(component) {
+                continue;
+            }
+            titles.insert(component.clone(), title);
+            result
+                .manual_release_merges
+                .push(crate::metadata::deezer::ManualReleaseMerge {
+                    release_ids: [entry.first_release_id, entry.second_release_id],
+                    retained_title_release_id: chosen,
+                    revision: entry.revision,
+                });
+        }
+    }
+    for (album, primary) in &releases {
+        let enabled_primary = sources.iter().any(|(disabled, _, source, key)| {
+            !disabled && *key == primary && saved::album_source(&album.id) == Some(*source)
+        });
+        if enabled_primary
+            && album
+                .artist
+                .as_ref()
+                .is_some_and(|artist| artist.id == *primary)
+        {
+            result
+                .manual_release_merge_ids
+                .insert(album.id.clone(), album.id.clone());
+        }
+    }
+    (result.albums, result.release_card_aliases) =
+        release_cards::cards_with_choices(releases, &card_editions, &titles, &vetoes);
+    let public_ids: HashSet<_> = result
+        .albums
+        .iter()
+        .map(|album| album.id.as_str())
+        .chain(result.release_card_aliases.keys().map(String::as_str))
+        .collect();
+    result
+        .manual_release_merge_ids
+        .retain(|id, _| public_ids.contains(id.as_str()));
+    result.manual_release_merges.retain(|entry| {
+        entry
+            .release_ids
+            .iter()
+            .any(|id| public_ids.contains(id.as_str()))
+    });
     let name: Option<String> =
         sqlx::query_scalar("SELECT display_name FROM admin_artist_profiles WHERE artist_id=?")
             .bind(&profile.id)
@@ -177,6 +256,21 @@ pub(super) async fn page(
             release_count: (!result.partial).then_some(result.albums.len() as u64),
         });
     Ok(Some(result))
+}
+
+async fn load_decisions(
+    catalog: &Catalog,
+    artist: &str,
+) -> Result<(Vec<saved::Pair>, Vec<saved::Decision>), MetadataError> {
+    let mut tx = catalog.database.begin().await?;
+    let legacy = saved::legacy(&mut tx, artist)
+        .await
+        .map_err(|_| MetadataError::Unavailable)?;
+    let decisions = saved::decisions(&mut tx, artist)
+        .await
+        .map_err(|_| MetadataError::Unavailable)?;
+    tx.commit().await?;
+    Ok((saved::projection(legacy, &decisions), decisions))
 }
 
 fn edition_groups(pairs: Vec<(String, String)>) -> BTreeMap<String, String> {

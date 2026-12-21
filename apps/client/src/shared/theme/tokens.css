@@ -16,6 +16,8 @@
   --color-on-accent: HighlightText;
   --color-focus: Highlight;
   --color-error: CanvasText;
+  --color-positive: CanvasText;
+  --color-negative: CanvasText;
   --fill-accent: Highlight;
   --fill-atmosphere: none;
   --fill-workspace-header: none;
@@ -60,6 +62,8 @@
   --color-on-accent: #fff;
   --color-focus: #2b7838;
   --color-error: #9e324f;
+  --color-positive: light-dark(#146437, #71e2a1);
+  --color-negative: light-dark(#a52230, #ff9b9b);
   --fill-accent: linear-gradient(160deg, #2c7734, #185624);
   --fill-atmosphere:
     radial-gradient(ellipse at 9% 12%, #c5e0b9, transparent 39%),

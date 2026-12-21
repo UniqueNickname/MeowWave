@@ -6,7 +6,10 @@ use meowwave_native_music::provider_registry::central::SourceId;
 use tokio::time::timeout;
 
 mod artist_groups;
+pub(super) mod artist_page_cache;
 mod group_page;
+mod release_presentation;
+mod search_albums;
 
 async fn bandcamp_page(
     catalog: &Catalog,
@@ -150,7 +153,8 @@ pub(in crate::catalog) async fn resolve(
 ) -> Result<DiscoveryResult, MetadataError> {
     if let Some(id) = query.id.as_deref() {
         if matches!(query.scope, Scope::Artist) && query.q.is_none() && query.offset == 0 {
-            if let Some(result) = group_page::page(catalog, id).await? {
+            if let Some(mut result) = group_page::page(catalog, id).await? {
+                let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
                 return Ok(result);
             }
             if Uuid::parse_str(id).is_ok() {
@@ -165,7 +169,9 @@ pub(in crate::catalog) async fn resolve(
             if query.q.is_some() || query.offset != 0 {
                 return Err(MetadataError::Invalid);
             }
-            return scoped_page(catalog, query.scope, id).await;
+            let mut result = scoped_page(catalog, query.scope, id).await?;
+            let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
+            return Ok(result);
         }
         query.validate()?;
         let provider = catalog
@@ -176,12 +182,16 @@ pub(in crate::catalog) async fn resolve(
             let track =
                 aliases::resolve(&catalog.database, provider, catalog.metadata.as_ref(), id)
                     .await?;
-            return Ok(DiscoveryResult {
+            let mut result = DiscoveryResult {
                 tracks: vec![track],
                 ..Default::default()
-            });
+            };
+            let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
+            return Ok(result);
         }
-        return provider.discover(query).await;
+        let mut result = provider.discover(query).await?;
+        let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
+        return Ok(result);
     }
     query.validate()?;
     let url = query
@@ -327,6 +337,9 @@ pub(in crate::catalog) async fn resolve(
         &[]
     };
     let _ = artist_groups::identify(catalog, &mut result, enabled, query.q.as_deref()).await;
+    if matches!(query.scope, Scope::All | Scope::Release) && !url {
+        Box::pin(search_albums::deduplicate(catalog, &mut result)).await;
+    }
     Ok(result)
 }
 
@@ -365,3 +378,13 @@ pub(in crate::catalog) fn origin(id: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests;
+
+pub(super) async fn exact_edition(
+    catalog: &Catalog,
+    album: &crate::metadata::deezer::DiscoveryAlbum,
+) -> Option<crate::catalog::artist_evidence::Release> {
+    let cache = artist_groups::proof::RequestCache::for_release_cards();
+    cache
+        .observed_release(catalog, album.artist.as_ref()?, &album.id)
+        .await
+}

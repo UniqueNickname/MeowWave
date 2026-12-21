@@ -6,15 +6,16 @@ import { Ban, ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlu
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
-import { downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
+import { discoveryCreditDestinations, downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
 import { DownloadFileDetails } from '../../../features/manage-downloads'
 import { discoverCatalog } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
 import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
+import { useRecordingFeedback } from '../model/useRecordingFeedback'
 
-const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; canEditRecording?: boolean; canManualDownload?: (track: PlaybackTrack) => boolean }>()
-const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack | DiscoveryTrack, savedId?: string]; radio: [seed: string | PlaybackTrack]; lessLike: [recordingId: string]; manualDownload: [track: PlaybackTrack]; editRecording: [id: string] }>()
+const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; feedbackEnabled?: boolean; canEditRecording?: boolean; canManualDownload?: (track: PlaybackTrack) => boolean }>()
+const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack | DiscoveryTrack, savedId?: string]; radio: [seed: string | PlaybackTrack]; manualDownload: [track: PlaybackTrack]; editRecording: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
 const ready = ref(false)
@@ -47,6 +48,16 @@ const track = computed<PlaybackTrack | undefined>(() => {
 const localOnly = computed(() => track.value?.kind === 'catalog' && track.value.localOnly === true)
 const canQueue = computed(() => Boolean(track.value && (!localOnly.value || localDownload.value)))
 const recordingId = computed(() => resolved.value?.id ?? props.target.recordingId ?? (track.value?.kind === 'catalog' ? track.value.recording.id : undefined))
+const feedbackTarget = computed(() => {
+  if (props.mode !== 'actions' || !props.feedbackEnabled || localOnly.value) return undefined
+  const current = track.value
+  if (current?.kind === 'discovery') return { id: current.track.id, discovery: true }
+  return recordingId.value ? { id: recordingId.value, discovery: false } : undefined
+})
+const feedback = useRecordingFeedback(feedbackTarget, (message, success) => {
+  if (success) notify.success(t(message))
+  else notify.error(t(message))
+})
 const artists = computed<TrackDestination[]>(() => {
   if (contributors.value) return contributors.value
   const value = track.value
@@ -169,9 +180,9 @@ onMounted(async () => {
     if (disposed) return
     const exact = details?.tracks.find(item => item.id === id)
     if (exact) {
-      contributors.value = [...new Map([exact.artist, ...(details?.artists ?? [])].map(artist => [artist.id, {
-        kind: 'discovery' as const, scope: 'artist' as const, id: artist.id, title: artist.name, artwork: artist.artwork,
-      }])).values()]
+      contributors.value = discoveryCreditDestinations(
+        [exact.artist, ...(exact.contributors ?? details?.artists ?? [])], details?.canonical_artists,
+      )
       if (exact.album) discoveryAlbum.value = { kind: 'discovery', scope: 'release', id: exact.album.id, title: exact.album.title, artwork: exact.album.artwork }
     }
   }
@@ -215,8 +226,8 @@ onUnmounted(() => {
         <button v-if="!localOnly && radioEnabled && (recordingId || track)" type="button" role="menuitem" :disabled="busy" @click="radio">
           <Radio :size="20" aria-hidden="true" /> {{ t('recommendationOpenRadio') }}
         </button>
-        <button v-if="!localOnly && radioEnabled && recordingId" type="button" role="menuitem" :disabled="busy" @click="$emit('lessLike', recordingId)">
-          <Ban :size="20" aria-hidden="true" /> {{ t('recommendationLessLike') }}
+        <button v-if="feedbackTarget" type="button" role="menuitem" :disabled="busy || feedback.pending.value" @click="feedback.toggle">
+          <Ban :size="20" aria-hidden="true" /> {{ t(feedback.label.value) }}
         </button>
         <button v-if="track && canQueue" type="button" role="menuitem" :aria-label="t('trackPlayNext')" :disabled="busy" @click="$emit('queue', track, true)">
           <ListStart :size="20" aria-hidden="true" /> {{ t('trackPlayNext') }}

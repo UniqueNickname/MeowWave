@@ -7,13 +7,28 @@ use std::{
 
 use tokio::sync::{Mutex, OnceCell, Semaphore};
 
+use super::recording_evidence::Recording;
 use super::*;
+use crate::metadata::deezer::DiscoveryTrack;
+mod bilingual;
+mod recordings;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Support {
+    RecordingCredits,
     ShortReleases,
     FullAlbum,
+    IndependentFullAlbums,
     StandardIdentifiers,
+}
+
+impl Support {
+    pub(super) fn provider_slot_priority(self) -> Self {
+        match self {
+            Self::IndependentFullAlbums => Self::FullAlbum,
+            existing => existing,
+        }
+    }
 }
 
 pub(super) struct Proof {
@@ -66,21 +81,28 @@ impl<'a> Provider<'a> {
         artist: &DiscoveryArtist,
         comparison_alias: Option<&str>,
         admit_release_credit: bool,
+        max_tracks: usize,
     ) -> Result<Option<artist_evidence::Release>, MetadataError> {
         match self {
             Self::Deezer(client) => {
                 client
-                    .artist_release_evidence(id, artist, admit_release_credit)
+                    .artist_release_evidence(id, artist, admit_release_credit, max_tracks)
                     .await
             }
             Self::Monochrome(client) => {
                 client
-                    .artist_release_evidence(id, artist, admit_release_credit)
+                    .artist_release_evidence(id, artist, admit_release_credit, max_tracks)
                     .await
             }
             Self::Netease(client) => {
                 client
-                    .artist_release_evidence(id, artist, comparison_alias, admit_release_credit)
+                    .artist_release_evidence(
+                        id,
+                        artist,
+                        comparison_alias,
+                        admit_release_credit,
+                        max_tracks,
+                    )
                     .await
             }
             Self::Bandcamp(client) => client.artist_release_evidence(id, artist).await,
@@ -97,6 +119,9 @@ type Cached<T> = Arc<OnceCell<Result<T, ()>>>;
 type ReleaseKey = (String, String, bool);
 
 pub(in crate::catalog::metadata_api::discovery) struct RequestCache {
+    seeds: Vec<DiscoveryTrack>,
+    artist_recordings: Mutex<HashMap<String, Cached<Arc<[Recording]>>>>,
+    recording_details: Mutex<HashMap<String, Cached<Option<Recording>>>>,
     discographies: Mutex<HashMap<String, Cached<Arc<Discography>>>>,
     releases: Mutex<HashMap<ReleaseKey, Cached<Option<artist_evidence::Release>>>>,
     network: Semaphore,
@@ -107,6 +132,9 @@ pub(in crate::catalog::metadata_api::discovery) struct RequestCache {
 impl Default for RequestCache {
     fn default() -> Self {
         Self {
+            seeds: Vec::new(),
+            artist_recordings: Mutex::default(),
+            recording_details: Mutex::default(),
             discographies: Mutex::default(),
             releases: Mutex::default(),
             network: Semaphore::new(4),
@@ -171,7 +199,11 @@ impl RequestCache {
         }
     }
 
-    pub(super) fn for_cohort(cohort: &Cohort<'_>, aliases: &Aliases) -> Self {
+    pub(super) fn for_cohort(
+        cohort: &Cohort<'_>,
+        aliases: &Aliases,
+        seeds: &[DiscoveryTrack],
+    ) -> Self {
         let comparison_aliases = cohort
             .profiles
             .iter()
@@ -179,11 +211,13 @@ impl RequestCache {
                 let alias = aliases
                     .get(&artist.id)?
                     .iter()
-                    .find(|alias| search_key(alias) == cohort.key)?;
-                (search_key(&artist.name) != cohort.key).then(|| (artist.id.clone(), alias.clone()))
+                    .find(|alias| candidate_key(alias) == cohort.key)?;
+                (candidate_key(&artist.name) != cohort.key)
+                    .then(|| (artist.id.clone(), alias.clone()))
             })
             .collect();
         Self {
+            seeds: seeds.iter().take(120).cloned().collect(),
             comparison_aliases,
             ..Self::default()
         }
@@ -251,6 +285,9 @@ impl RequestCache {
                         artist,
                         self.comparison_aliases.get(&artist.id).map(String::as_str),
                         admit_release_credit,
+                        self.card_provider_slots
+                            .as_ref()
+                            .map_or(100, |_| artist_evidence::search_cards::MAX_TRACKS),
                     )
                     .await
             },
@@ -311,6 +348,37 @@ impl RequestCache {
         a: &DiscoveryArtist,
         b: &DiscoveryArtist,
     ) -> Result<Option<Proof>, MetadataError> {
+        let release = self.compare_releases(catalog, a, b).await;
+        if matches!(release, Ok(Some(_))) {
+            return release;
+        }
+        if let Ok(Ok(Some(proof))) = tokio::time::timeout(
+            Duration::from_secs(5),
+            self.compare_provider_codes(catalog, a, b),
+        )
+        .await
+        {
+            return Ok(Some(proof));
+        }
+        match tokio::time::timeout(
+            Duration::from_secs(4),
+            self.compare_recordings(catalog, a, b),
+        )
+        .await
+        {
+            Ok(Ok(Some(proof))) => Ok(Some(proof)),
+            // Do not change a completed negative release comparison into
+            // uncertainty because a bounded optional probe timed out.
+            _ => release,
+        }
+    }
+
+    async fn compare_releases(
+        &self,
+        catalog: &Catalog,
+        a: &DiscoveryArtist,
+        b: &DiscoveryArtist,
+    ) -> Result<Option<Proof>, MetadataError> {
         let left = Provider::for_artist(catalog, a).ok_or(MetadataError::Unavailable)?;
         let right = Provider::for_artist(catalog, b).ok_or(MetadataError::Unavailable)?;
         let (lx, rx) = tokio::join!(self.discography(left, a), self.discography(right, b));
@@ -336,8 +404,8 @@ impl RequestCache {
                 let (lx, rx) = (&lx, &rx);
                 async move {
                     tokio::join!(
-                        self.evidence(left, a, lx, x, false),
-                        self.evidence(right, b, rx, y, false)
+                        self.evidence(left, a, lx, x, true),
+                        self.evidence(right, b, rx, y, true)
                     )
                 }
             }))
@@ -361,7 +429,13 @@ impl RequestCache {
             if let Some(method) = artist_evidence::compare(&left_evidence, &right_evidence) {
                 let support = if method == artist_evidence::Evidence::StandardIdentifiers {
                     Support::StandardIdentifiers
-                } else if artist_evidence::has_full_album(&left_evidence, &right_evidence) {
+                } else if artist_evidence::strength::independent_full_albums(
+                    &left_evidence,
+                    &right_evidence,
+                ) {
+                    Support::IndependentFullAlbums
+                } else if artist_evidence::strength::has_full_album(&left_evidence, &right_evidence)
+                {
                     Support::FullAlbum
                 } else {
                     Support::ShortReleases
@@ -372,6 +446,12 @@ impl RequestCache {
                     editions,
                 }));
             }
+        }
+        if let Some(proof) = self
+            .bilingual_proof([(left, a, &lx), (right, b, &rx)])
+            .await
+        {
+            return Ok(Some(proof));
         }
         // An album with a confirmed matching GTIN and complete track list
         // can prove identity if the exact recording identifiers corroborate it.

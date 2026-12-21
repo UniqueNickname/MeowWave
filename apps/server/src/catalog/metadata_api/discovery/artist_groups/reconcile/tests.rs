@@ -134,3 +134,119 @@ fn common_names_check_saved_links_first_without_dropping_other_candidates() {
     );
     assert!(confirmed_components(&nodes, &one_verified, &HashSet::from([(1, 7)])).is_empty());
 }
+
+#[test]
+fn independent_albums_keep_a_verified_pair_when_a_third_provider_is_incomplete() {
+    let mut nodes = [node("10"), node("mc-b-20"), node("ne-b-30")];
+    let proof = |support| proof::Proof {
+        method: artist_evidence::Evidence::MultipleReleases,
+        support,
+        editions: Vec::new(),
+    };
+    let mut graph = Graph::from([
+        (
+            (0, 1),
+            vec![(
+                "10".into(),
+                "mc-b-20".into(),
+                proof(proof::Support::IndependentFullAlbums),
+            )],
+        ),
+        (
+            (0, 2),
+            vec![(
+                "10".into(),
+                "ne-b-30".into(),
+                proof(proof::Support::FullAlbum),
+            )],
+        ),
+    ]);
+    assert_eq!(
+        confirmed_components(&nodes, &graph, &HashSet::from([(1, 2)])),
+        [vec![0, 1]]
+    );
+
+    // There is no tie-break between two competing profiles in one provider.
+    nodes[2] = node("mc-b-21");
+    assert!(confirmed_components(&nodes, &graph, &HashSet::new()).is_empty());
+    nodes[2] = node("ne-b-30");
+
+    graph.get_mut(&(0, 2)).unwrap()[0].2.support = proof::Support::IndependentFullAlbums;
+    assert!(confirmed_components(&nodes, &graph, &HashSet::new()).is_empty());
+
+    // Once the third direct comparison is verified, use all three providers.
+    graph.insert(
+        (1, 2),
+        vec![(
+            "mc-b-20".into(),
+            "ne-b-30".into(),
+            proof(proof::Support::ShortReleases),
+        )],
+    );
+    assert_eq!(
+        confirmed_components(&nodes, &graph, &HashSet::new()),
+        [vec![0, 1, 2]]
+    );
+}
+
+#[test]
+fn unchecked_same_source_rival_cannot_hide_an_independently_verified_subset() {
+    let nodes = [
+        node("10"),
+        node("mc-b-20"),
+        node("ne-b-30"),
+        node("ne-b-31"),
+        node("ne-b-32"),
+        node("ne-b-33"),
+    ];
+    let proof = |support| proof::Proof {
+        method: artist_evidence::Evidence::MultipleReleases,
+        support,
+        editions: Vec::new(),
+    };
+    let mut graph = Graph::from([
+        (
+            (0, 1),
+            vec![(
+                "10".into(),
+                "mc-b-20".into(),
+                proof(proof::Support::IndependentFullAlbums),
+            )],
+        ),
+        (
+            (0, 2),
+            vec![(
+                "10".into(),
+                "ne-b-30".into(),
+                proof(proof::Support::FullAlbum),
+            )],
+        ),
+        (
+            (1, 2),
+            vec![(
+                "mc-b-20".into(),
+                "ne-b-30".into(),
+                proof(proof::Support::FullAlbum),
+            )],
+        ),
+    ]);
+    let unavailable = HashSet::from([(0, 3), (1, 3)]);
+    let multiple_unavailable = HashSet::from([(0, 3), (1, 3), (0, 4), (1, 4)]);
+    assert_eq!(
+        confirmed_components(&nodes, &graph, &unavailable),
+        [vec![0, 1]],
+        "an ambiguous NetEase slot does not invalidate the directly verified Deezer/Monochrome core",
+    );
+    assert_eq!(
+        confirmed_components(&nodes, &graph, &HashSet::new()),
+        [vec![0, 1, 2]],
+        "resolved namesakes do not prevent all three proven profiles joining",
+    );
+    assert_eq!(
+        confirmed_components(&nodes, &graph, &multiple_unavailable),
+        [vec![0, 1]],
+        "a group of four same-name profiles keeps all unresolved slots out",
+    );
+    graph.get_mut(&(0, 1)).unwrap()[0].2.support = proof::Support::FullAlbum;
+    assert!(confirmed_components(&nodes, &graph, &unavailable).is_empty());
+}

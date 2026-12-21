@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+mod debug;
 
 struct Node {
     root: Option<String>,
@@ -72,9 +73,10 @@ async fn nodes(
             let Some(source) = groups::artist_source(key) else {
                 break;
             };
-            if !sources.insert(source) {
-                break;
-            }
+            // Additional keys following a verified provider rename are
+            // stored in the same root. New candidates still compete for
+            // provider slots as usual.
+            sources.insert(source);
             let profile = match cohort.profiles.iter().find(|artist| artist.id == *key) {
                 Some(artist) => (*artist).clone(),
                 None => {
@@ -162,11 +164,46 @@ fn rival_blocks(
                         .flat_map(|&i| &nodes[i].profiles)
                         .filter(|profile| groups::artist_source(&profile.id) == slot)
                         .any(|confirmed| {
-                            between(graph, other, &confirmed.id)
-                                .is_some_and(|preferred| preferred.support > vote.support)
+                            between(graph, other, &confirmed.id).is_some_and(|preferred| {
+                                preferred.support.provider_slot_priority()
+                                    > vote.support.provider_slot_priority()
+                            })
                         })
                 })
         })
+}
+
+fn weakest_proof(graph: &Graph, part: &[usize]) -> Option<proof::Support> {
+    part.iter()
+        .enumerate()
+        .flat_map(|(position, &i)| part[position + 1..].iter().map(move |&j| ordered(i, j)))
+        .filter_map(|key| graph.get(&key))
+        .flatten()
+        .map(|(_, _, proof)| proof.support)
+        .min()
+}
+
+fn corroborated_core_beats_alternative(
+    part: &[usize],
+    other: &[usize],
+    nodes: &[Node],
+    graph: &Graph,
+) -> bool {
+    // Only choose between equally sized subsets of distinct providers.
+    // Two same-source candidates still require the existing ambiguity check.
+    let separate_providers = part.iter().filter(|i| !other.contains(i)).all(|&i| {
+        other
+            .iter()
+            .filter(|j| !part.contains(j))
+            .all(|&j| nodes[i].sources.is_disjoint(&nodes[j].sources))
+    });
+    separate_providers
+        && weakest_proof(graph, part)
+            .zip(weakest_proof(graph, other))
+            .is_some_and(|(verified, weaker)| {
+                verified >= proof::Support::IndependentFullAlbums
+                    && weaker < proof::Support::IndependentFullAlbums
+            })
 }
 
 fn confirmed_components(nodes: &[Node], graph: &Graph, unknown: &HashSet<Edge>) -> Vec<Vec<usize>> {
@@ -191,22 +228,51 @@ fn confirmed_components(nodes: &[Node], graph: &Graph, unknown: &HashSet<Edge>) 
                 })
         })
         .collect();
+    let blocked: Vec<_> = candidates
+        .iter()
+        .map(|part| {
+            (0..nodes.len())
+                .filter(|i| !part.contains(i))
+                .find(|&rival| rival_blocks(part, rival, nodes, graph, unknown))
+        })
+        .collect();
     let size = |part: &[usize]| part.iter().map(|&i| nodes[i].profiles.len()).sum::<usize>();
+    let mut reported = 0;
     candidates
         .iter()
-        .filter(|part| {
-            let size_here = size(part);
-            let no_stronger_or_equal_competitor = !candidates.iter().any(|other| {
-                *part != other && size(other) >= size_here && part.iter().any(|i| other.contains(i))
-            });
-            if !no_stronger_or_equal_competitor {
+        .enumerate()
+        .filter(|&(index, part)| {
+            if let Some(rival) = blocked[index] {
+                debug::selection(&mut reported, nodes, part, &[rival], "provider_slot_rival");
                 return false;
             }
-            !(0..nodes.len())
-                .filter(|i| !part.contains(i))
-                .any(|rival| rival_blocks(part, rival, nodes, graph, unknown))
+            let size_here = size(part);
+            let independent = weakest_proof(graph, part)
+                .is_some_and(|proof| proof >= proof::Support::IndependentFullAlbums);
+            let competitor = candidates.iter().enumerate().find(|&(other_index, other)| {
+                if index == other_index || !part.iter().any(|i| other.contains(i)) {
+                    return false;
+                }
+                let size_other = size(other);
+                if size_other > size_here {
+                    // A superset that cannot be selected must not suppress
+                    // its own independently verified core. Do not ignore
+                    // competing affiliations, or accept an ambiguous source.
+                    return !(blocked[other_index].is_some()
+                        && independent
+                        && part.iter().all(|i| other.contains(i)));
+                }
+                size_other == size_here
+                    && !corroborated_core_beats_alternative(part, other, nodes, graph)
+            });
+            if let Some((_, other)) = competitor {
+                debug::selection(&mut reported, nodes, part, other, "competing_component");
+                return false;
+            }
+            debug::selection(&mut reported, nodes, part, &[], "selected");
+            true
         })
-        .cloned()
+        .map(|(_, part)| part.clone())
         .collect()
 }
 
@@ -244,24 +310,27 @@ pub(super) async fn compare_cohort(
     enabled: &[SourceId],
     deadline: Instant,
     aliases: &Aliases,
+    seeds: &[crate::metadata::deezer::DiscoveryTrack],
 ) -> Result<(), AuthFailure> {
     let key = format!("artist-name/{}", cohort.key);
     let Ok(Ok(_flight)) = timeout_at(deadline, catalog.artist_evidence_flight.enter(&key)).await
     else {
+        debug::skipped("flight_unavailable_or_deadline");
         return Ok(());
     };
     let nodes = nodes(catalog, &cohort, listed).await?;
     let Some(pairs) = planned_pairs(&nodes, enabled) else {
+        debug::skipped("pair_budget");
         return Ok(());
     };
-    let cache = proof::RequestCache::for_cohort(&cohort, aliases);
+    let cache = proof::RequestCache::for_cohort(&cohort, aliases, seeds);
     let matches = proof::collect(pairs.iter().map(|&(i, j)| {
         let (a, b, cache) = (&nodes[i], &nodes[j], &cache);
         async move {
-            match timeout_at(deadline, prove_edge(catalog, a, b, cache)).await {
-                Ok(answer) => answer,
-                Err(_) => Ok(Assessment::Unavailable),
-            }
+            let started = Instant::now();
+            let result = timeout_at(deadline, prove_edge(catalog, a, b, cache)).await;
+            debug::edge(a, b, &result, started.elapsed());
+            result.unwrap_or(Ok(Assessment::Unavailable))
         }
     }))
     .await;
@@ -310,13 +379,17 @@ async fn prove_edge(
             {
                 let mut db = catalog.database.acquire().await?;
                 if groups::rejected_pair(&mut db, &left.id, &right.id).await? {
+                    debug::profile(left, right, "explicitly_rejected");
                     return Ok(Assessment::Separate);
                 }
             }
             match cache.compare(catalog, left, right).await {
                 Ok(Some(vote)) => evidence.push((left.id.clone(), right.id.clone(), vote)),
                 Ok(None) => return Ok(Assessment::Separate),
-                Err(_) => return Ok(Assessment::Unavailable),
+                Err(error) => {
+                    debug::profile(left, right, debug::error_code(&error));
+                    return Ok(Assessment::Unavailable);
+                }
             }
         }
     }

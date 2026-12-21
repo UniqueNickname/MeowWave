@@ -97,7 +97,7 @@ impl DownloadService {
                 .start_scoped(
                     auth,
                     candidate.recording,
-                    Some(&candidate.scope),
+                    Some(&candidate),
                     false,
                     candidate.youtube_id.as_deref(),
                     candidate.ignore_duration,
@@ -116,7 +116,7 @@ impl DownloadService {
             .start_scoped(
                 auth,
                 candidate.recording,
-                Some(&candidate.scope),
+                Some(&candidate),
                 true,
                 None,
                 false,
@@ -130,7 +130,7 @@ impl DownloadService {
         &self,
         auth: &AuthClient,
         recording: Uuid,
-        expected: Option<&ProfileScope>,
+        expected: Option<&crate::library::local_audio::auto_download::Candidate>,
         automatic: bool,
         youtube_id: Option<&str>,
         ignore_duration: bool,
@@ -143,10 +143,11 @@ impl DownloadService {
             .try_lock()
             .map_err(|_| AudioError::DownloadBusy)?;
         let scope = scope(auth).await?;
-        if expected.is_some_and(|expected| expected != &scope) {
+        if expected.is_some_and(|candidate| candidate.scope != scope) {
             return Err(AudioError::AudioProfileUnavailable);
         }
-        let byte_budget = {
+        let discovery_id = expected.and_then(|candidate| candidate.discovery_id.as_deref());
+        let (ready_size, byte_budget) = {
             let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
             if profile.device != scope.device {
                 return Err(AudioError::AudioProfileUnavailable);
@@ -154,14 +155,23 @@ impl DownloadService {
             if profile.has_pending_file().await? {
                 return Err(AudioError::DownloadBusy);
             }
-            if automatic {
-                profile.auto_download_capacity(recording, 2).await?
+            if let Some((asset, _)) = profile
+                .verified_managed_for_download(recording, discovery_id)
+                .await?
+            {
+                let size = asset.size_bytes as u64;
+                (Some(size), size)
+            } else if automatic {
+                (None, profile.auto_download_capacity(recording, 2).await?)
             } else {
                 profile.request_storage_audio(&[recording]).await?;
                 let directory = profile.managed_directory()?;
                 std::fs::create_dir_all(&directory)
                     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-                crate::library::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2
+                let budget = crate::library::local_audio::auto_download::free_bytes(&directory)
+                    .unwrap_or(0)
+                    / 2;
+                (None, budget)
             }
         };
         if byte_budget == 0 {
@@ -175,12 +185,21 @@ impl DownloadService {
             automatic,
             youtube_id.is_some() && ignore_duration,
         )?;
-        let result = run(auth, &job, recording, youtube_id).await;
+        let result = if let Some(size) = ready_size {
+            if job.progress(size) {
+                job.advance(Phase::Committing)
+            } else {
+                Err(AudioError::DownloadCanceled)
+            }
+        } else {
+            run(auth, &job, recording, youtube_id).await
+        };
         if result.is_ok() && youtube_id.is_some() && expected.is_none() {
             // A direct manual retry also fulfills any earlier provider intent.
             let candidate = crate::library::local_audio::auto_download::Candidate {
                 scope: job.scope.clone(),
                 recording,
+                discovery_id: None,
                 youtube_id: None,
                 ignore_duration: false,
             };
@@ -235,19 +254,6 @@ async fn run(
     recording: Uuid,
     youtube_id: Option<&str>,
 ) -> Result<(), AudioError> {
-    {
-        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
-        if profile.device != job.scope.device {
-            return Err(AudioError::AudioProfileUnavailable);
-        }
-        if let Some((asset, _)) = profile.verified_managed(recording).await? {
-            if !job.progress(asset.size_bytes as u64) {
-                return Err(AudioError::DownloadCanceled);
-            }
-            job.advance(Phase::Committing)?;
-            return Ok(());
-        }
-    }
     job.attempt(Phase::Resolving, Some(DownloadAttempt::Storage))?;
     if let Some(shared) =
         crate::library::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
