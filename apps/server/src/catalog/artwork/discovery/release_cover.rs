@@ -41,12 +41,26 @@ fn pixels(image: &image::RgbImage) -> Option<Pixels> {
             .into_raw()
             .try_into()
             .ok()?;
-    let spatial = pixels
-        .iter()
-        .zip(pixels.iter().skip(3))
-        .map(|(a, b)| usize::from(a.abs_diff(*b)))
-        .sum::<usize>();
-    (spatial >= 10 * (CHANNELS - 3)).then_some(pixels)
+    let width = WIDTH as usize;
+    let mut variation = 0;
+    let mut edges = 0;
+    let (by_position, _) = pixels.as_chunks::<3>();
+    for (index, pixel) in by_position.iter().enumerate() {
+        let right = (index % width + 1 < width).then_some(index + 1);
+        let down = (index + width < width * width).then_some(index + width);
+        for neighbor in [right, down].into_iter().flatten() {
+            let delta: usize = pixel
+                .iter()
+                .zip(&by_position[neighbor])
+                .map(|(left, right)| usize::from(left.abs_diff(*right)))
+                .sum();
+            variation += delta;
+            edges += usize::from(delta >= 54);
+        }
+    }
+    // Require both overall texture and localized edges. Flat covers and smooth
+    // gradients are not identity evidence, irrespective of their color.
+    (variation >= 5 * 3 * 2 * width * (width - 1) && edges >= 8).then_some(pixels)
 }
 
 // Some CDNs add thin symmetrical black bands to fit rectangular artwork
@@ -183,6 +197,24 @@ mod tests {
             &encoded(image::RgbImage::from_pixel(32, 32, image::Rgb([135, 0, 0]))).bytes
         )
         .is_none());
+    }
+
+    #[test]
+    fn accepts_low_contrast_grayscale_art_but_not_flat_or_smooth_placeholders() {
+        let art = |size, invert| {
+            image::RgbImage::from_fn(size, size, |x, y| {
+                let bright = ((x * 3 / size + y * 4 / size) % 2 == 0) != invert;
+                let shade = if bright { 95 } else { 40 };
+                image::Rgb([shade, shade, shade])
+            })
+        };
+        let first = sample(&encoded(art(128, false)).bytes).unwrap();
+        assert!(first.matches(&sample(&encoded(art(256, false)).bytes).unwrap()));
+        assert!(!first.matches(&sample(&encoded(art(256, true)).bytes).unwrap()));
+        let smooth = image::RgbImage::from_fn(64, 64, |x, y| {
+            image::Rgb([(x * 4) as u8, (y * 4) as u8, 100])
+        });
+        assert!(sample(&encoded(smooth).bytes).is_none());
     }
 
     #[test]
