@@ -75,7 +75,13 @@ pub(in crate::catalog) fn deezer_duration_outliers(
     let mut titles = HashSet::new();
     for (index, (a, b)) in deezer.tracks.iter().zip(&peer.tracks).enumerate() {
         let label = search_cards::label(&a.title);
-        if label.is_empty() || label != search_cards::label(&b.title) {
+        if label.is_empty()
+            || label != search_cards::label(&b.title)
+            || a.credits
+                .iter()
+                .map(|credit| key(credit))
+                .ne(b.credits.iter().map(|credit| key(credit)))
+        {
             return None;
         }
         titles.insert(label);
