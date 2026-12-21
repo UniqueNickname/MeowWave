@@ -65,6 +65,7 @@ for (const { locale, theme, single } of [
           if (command === 'lyrics_alignment') {
             const action = args?.request?.action
             await Reflect.get(window, 'alignmentFixture')(action)
+            if (single) return { available: true, configured: true, error: 'AUDIO_UNAVAILABLE' }
             if (locale === 'ru') return { available: true, configured: false, error: 'MODEL_UNAVAILABLE' }
             if (action === 'enqueue') {
               alignmentStarted = true
@@ -122,7 +123,9 @@ for (const { locale, theme, single } of [
     await expect(sidebar.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
     const gear = sidebar.getByRole('combobox', { name: picker })
     if (single) {
+      await expect.poll(() => alignmentActions).toContain('status')
       await expect(gear).toHaveCount(0)
+      await expect(sidebar.getByText(alignment, { exact: true })).toHaveCount(0)
       return
     }
     await expect(gear.locator('svg.lucide-settings')).toBeVisible()
@@ -185,13 +188,14 @@ for (const { locale, theme, single } of [
     expect(editActions.filter(([action]) => action !== 'status').map(([action]) => action)).toEqual(['shift', 'reset', 'save', 'rollback'])
     expect(editActions.every(([, variant]) => variant.startsWith('lrclib:'))).toBe(true)
     await sidebar.getByText(edits, { exact: true }).click()
-    await sidebar.getByText(alignment, { exact: true }).click()
     if (locale === 'ru') {
-      await expect(sidebar.getByText(/Инструкция в README/)).toBeVisible()
-      await expect(sidebar.getByText('MEOWWAVE_LYRICS_ALIGNMENT_PYTHON')).toHaveCount(0)
+      await expect.poll(() => alignmentActions).toContain('status')
+      await expect(sidebar.getByText(alignment, { exact: true })).toHaveCount(0)
       await expect(sidebar.getByRole('button', { name: 'Начать синхронизацию' })).toHaveCount(0)
       expect(alignmentActions).not.toContain('enqueue')
     } else {
+      await sidebar.getByText(alignment, { exact: true }).click()
+      await expect(sidebar.getByText(/The original lyrics stay unchanged/)).toHaveCount(0)
       await sidebar.getByRole('button', { name: 'Start alignment' }).click()
       await expect(sidebar.getByText('Waiting to align lyrics.')).toBeVisible()
       await expect(sidebar.getByText('Word coverage: 92%. Match estimate: 89%.')).toBeVisible()

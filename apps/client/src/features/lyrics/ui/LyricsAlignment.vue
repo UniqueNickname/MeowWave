@@ -18,7 +18,6 @@ const stateLabels: Record<AlignmentState, keyof Messages> = {
 }
 const errorLabels: Partial<Record<string, keyof Messages>> = {
   MODEL_UNAVAILABLE: 'lyricsAlignmentModelUnavailable',
-  AUDIO_UNAVAILABLE: 'lyricsAlignmentAudioUnavailable',
   SOURCE_UNAVAILABLE: 'lyricsAlignmentSourceUnavailable',
   INVALID_INPUT: 'lyricsAlignmentUnsupported',
   AUDIO_CHANGED: 'lyricsAlignmentAudioChanged',
@@ -33,11 +32,13 @@ const errorLabels: Partial<Record<string, keyof Messages>> = {
 }
 const errorLabel = computed(() => {
   const error = status.value?.error
-  return error && error !== 'CANCELLED' ? (errorLabels[error] ?? 'lyricsAlignmentFailed') : undefined
+  return error && error !== 'CANCELLED' && error !== 'AUDIO_UNAVAILABLE'
+    ? (errorLabels[error] ?? 'lyricsAlignmentFailed')
+    : undefined
 })
 const state = computed(() => status.value?.state)
 const active = computed(() => state.value === 'queued' || state.value === 'running')
-const modelHelp = computed(() => !status.value?.configured || status.value.error === 'MODEL_UNAVAILABLE')
+const canStart = computed(() => Boolean(status.value?.available && status.value.configured && !status.value.error && !state.value))
 const quality = computed(() => {
   const coverage = status.value?.coverage
   const confidence = status.value?.confidence
@@ -51,15 +52,9 @@ const quality = computed(() => {
 </script>
 
 <template>
-  <details v-if="status?.available || failed" :class="$style.alignment">
+  <details v-if="canStart || (status?.available && state) || failed" :class="$style.alignment">
     <summary>{{ t('lyricsAlignmentTitle') }}</summary>
     <div :class="$style.body" tabindex="0">
-      <p v-if="!modelHelp && state !== 'completed'">
-        {{ t('lyricsAlignmentDescription') }}
-      </p>
-      <p v-if="status?.available && modelHelp">
-        {{ t('lyricsAlignmentInstall') }}
-      </p>
       <p v-if="failed" role="alert">
         {{ t('lyricsAlignmentRequestFailed') }}
       </p>
@@ -73,7 +68,7 @@ const quality = computed(() => {
         <UiButton v-if="failed" variant="ghost" @click="refresh">
           {{ t('lyricsAlignmentCheckAgain') }}
         </UiButton>
-        <UiButton v-else-if="status?.configured && !state && !errorLabel" variant="ghost" :disabled="pending" @click="act('enqueue')">
+        <UiButton v-else-if="canStart" variant="ghost" :disabled="pending" @click="act('enqueue')">
           {{ t('lyricsAlignmentStart') }}
         </UiButton>
         <UiButton v-if="active" variant="ghost" :disabled="pending" @click="act('pause')">
