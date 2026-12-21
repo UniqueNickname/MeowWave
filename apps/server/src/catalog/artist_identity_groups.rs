@@ -9,6 +9,9 @@ use meowwave_native_music::{
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 use std::collections::BTreeMap;
 
+mod renamed;
+pub(crate) use renamed::{confirm_deezer_rename, retain_renamed_legacy_profile};
+
 pub(super) async fn resolve_keys(
     database: &mut SqliteConnection,
     keys: &[&str],

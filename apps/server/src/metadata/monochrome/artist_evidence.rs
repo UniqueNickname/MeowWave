@@ -37,6 +37,20 @@ impl Monochrome {
         Ok((albums, evidence))
     }
 
+    pub(crate) async fn reserve_rename_probe(&self, artist: &str) -> bool {
+        let Some(id) = Entity::Artist.monochrome_number(artist) else {
+            return false;
+        };
+        let now = Instant::now();
+        let mut attempts = self.rename_attempts.lock().await;
+        attempts.retain(|_, next| *next > now);
+        if attempts.contains_key(&id) || attempts.len() >= 128 {
+            return false;
+        }
+        attempts.insert(id, now + std::time::Duration::from_secs(180));
+        true
+    }
+
     pub(crate) async fn credited_codes(
         &self,
         owner: &DiscoveryArtist,

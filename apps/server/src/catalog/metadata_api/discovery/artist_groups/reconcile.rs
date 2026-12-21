@@ -72,9 +72,10 @@ async fn nodes(
             let Some(source) = groups::artist_source(key) else {
                 break;
             };
-            if !sources.insert(source) {
-                break;
-            }
+            // Additional keys following a verified provider rename are
+            // stored in the same root. New candidates still compete for
+            // provider slots as usual.
+            sources.insert(source);
             let profile = match cohort.profiles.iter().find(|artist| artist.id == *key) {
                 Some(artist) => (*artist).clone(),
                 None => {

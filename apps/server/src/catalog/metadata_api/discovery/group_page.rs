@@ -82,8 +82,8 @@ pub(super) async fn page(
             Some((source, key, page, failed))
         }
     };
-    let (a, b, c, d) = tokio::join!(load(0), load(1), load(2), load(3));
-    for (source, key, page, failed) in [a, b, c, d].into_iter().flatten() {
+    let pages = super::artist_groups::proof::collect((0..sources.len().min(6)).map(load)).await;
+    for (source, key, page, failed) in pages.into_iter().flatten() {
         result.partial |= failed;
         let Some(page) = page else {
             continue;

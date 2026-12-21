@@ -12,6 +12,7 @@ use crate::{
 pub(super) mod proof;
 mod reconcile;
 mod recording_evidence;
+mod renamed;
 
 const PROOF_BUDGET: Duration = Duration::from_secs(18);
 const RELEASE_LIMIT: usize = 6;
@@ -317,6 +318,11 @@ pub(super) async fn identify(
         }
     }
 
+    if let Err(error) = Box::pin(renamed::reconcile(catalog, result, enabled, query)).await {
+        if crate::metadata::debug_enabled() {
+            eprintln!("Artist identity: provider rename check failed ({error:?})");
+        }
+    }
     attach_credit_routes(catalog, result).await?;
     let mut seen = HashSet::new();
     result.artists.retain(|artist| {

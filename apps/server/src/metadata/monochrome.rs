@@ -15,7 +15,7 @@ use reqwest::{Client, StatusCode, Url};
 use serde_json::Value;
 use sqlx::SqlitePool;
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     time::Duration,
 };
 use tokio::{
@@ -60,6 +60,7 @@ pub(crate) struct Monochrome {
     base: Url,
     gate: Mutex<RequestGate>,
     slots: Semaphore,
+    rename_attempts: Mutex<HashMap<u64, Instant>>,
 }
 
 impl Monochrome {
@@ -94,6 +95,7 @@ impl Monochrome {
             base,
             gate: Mutex::new(RequestGate::for_provider("Monochrome")),
             slots: Semaphore::new(4),
+            rename_attempts: Mutex::default(),
         })
     }
 
