@@ -88,12 +88,25 @@ for (const scenario of [
       await page.locator('#auth-password').press('Enter')
     }
     await expect(page.getByText('First English title', { exact: true })).toBeVisible()
-    const edit = page.locator('#artist-release-edit')
+    const trigger = page.getByRole('button', { name: scenario.locale === 'ru'
+      ? `Действия для «${artistId}»`
+      : `More actions for ${artistId}` })
+    const edit = scenario.locale === 'ru' ? 'Редактировать релизы' : 'Edit releases'
+    const visibility = scenario.locale === 'ru' ? 'Видимость релизов' : 'Release visibility'
+    const menu = page.getByRole('menu')
+    await expect(page.getByRole('button', { name: edit, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: visibility, exact: true })).toHaveCount(0)
+    const chooseVisibility = async () => {
+      await trigger.click()
+      await menu.getByRole('menuitem', { name: visibility, exact: true }).click()
+    }
     if (scenario.role !== 'admin') {
-      await expect(edit).toHaveCount(0)
+      await trigger.click()
+      await expect(menu.getByRole('menuitem', { name: edit, exact: true })).toHaveCount(0)
+      await page.keyboard.press('Escape')
       await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
       expect(requests).toEqual([])
-      await page.getByRole('button', { name: 'Release visibility' }).click()
+      await chooseVisibility()
       await page.getByRole('button', { name: 'Hide Второе название' }).click()
       await expect(page.getByRole('status').getByText('Hidden: Второе название')).toBeVisible()
       await page.getByRole('button', { name: 'Done' }).click()
@@ -102,7 +115,7 @@ for (const scenario of [
       await page.reload()
       await expect(page.getByText('Hidden releases (1)')).toBeVisible()
       await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
-      await page.getByRole('button', { name: 'Release visibility' }).click()
+      await chooseVisibility()
       await page.getByText('Hidden releases (1)', { exact: true }).click()
       await page.getByRole('button', { name: 'Restore Второе название' }).click()
       await expect(page.getByRole('status').getByText('Restored: Второе название')).toBeVisible()
@@ -111,8 +124,23 @@ for (const scenario of [
       expect(visibilityWrites).toEqual([{ release_id: 'mc-a-55', hidden: true }, { release_id: 'ne-a-7', hidden: false }])
       return
     }
-    await expect(edit).toBeVisible()
-    await edit.click()
+    if (scenario.input === 'keyboard') await trigger.press('ArrowDown')
+    else await trigger.click()
+    await expect(menu.getByRole('menuitem', { name: visibility, exact: true })).toBeVisible()
+    const editItem = menu.getByRole('menuitem', { name: edit, exact: true })
+    await expect(editItem).toBeVisible()
+    await page.screenshot({ path: info.outputPath('artist-release-actions.png'), animations: 'disabled' })
+    if (scenario.input === 'keyboard') {
+      for (let step = 0; step < await menu.getByRole('menuitem').count() && !await editItem.evaluate(el => el === document.activeElement); step++) {
+        await page.keyboard.press('ArrowDown')
+      }
+      await expect(editItem).toBeFocused()
+      await page.keyboard.press('Enter')
+    } else {
+      await editItem.click()
+    }
+    await expect(menu).toHaveCount(0)
+    await expect(page.getByRole('button', { name: scenario.locale === 'ru' ? 'Готово' : 'Done editing', exact: true })).toBeFocused()
     const from = page.locator('[data-release-edit="3214"]')
     const to = page.locator('[data-release-edit="mc-a-55"]')
     const dialog = page.getByRole('dialog')

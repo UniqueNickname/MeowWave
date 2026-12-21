@@ -71,6 +71,9 @@ defineSlots<{
     download: () => void
   }) => unknown
 }>()
+const releaseActions = ref<InstanceType<typeof ArtistDiscography>>()
+defineExpose({ releaseActions })
+
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artistHero = computed(() => {
   const destination = props.destination
@@ -442,7 +445,7 @@ async function like(track: DiscoveryTrack) {
       </UiButton>
     </template>
     <ArtistDiscography
-      v-if="discography" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :visibility-scope="visibilityScope"
+      v-if="discography" ref="releaseActions" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :visibility-scope="visibilityScope"
       :guest-root="artistPage ? result.artists[0]?.id : undefined" :loading="loading || Boolean(releasesLoading)"
       :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"
       @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')"

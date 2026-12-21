@@ -111,6 +111,23 @@ function candidate(entry: Release): MergeRelease | undefined {
   if (id) return { id, title: titleFor(entry), subtitle: subtitle(entry), artwork: cover(entry) }
 }
 const available = computed(() => !!props.artistId && new Set(shownEntries.value.flatMap(entry => candidate(entry)?.id ?? [])).size >= 2)
+const canEditReleases = computed(() => !visibilityWaiting.value && available.value && !editing.value && !pending.value)
+const canManageVisibility = computed(() => ready.value && editions.value.length > 0 && !managing.value && !merge.pair.value)
+const exitEdit = ref<InstanceType<typeof UiButton>>()
+const exitVisibility = ref<InstanceType<typeof UiButton>>()
+function openReleaseEdit() {
+  if (!canEditReleases.value) return
+  managing.value = false
+  toggle()
+  void nextTick(() => exitEdit.value?.$el.focus())
+}
+function openReleaseVisibility() {
+  if (!canManageVisibility.value) return
+  if (editing.value) toggle()
+  managing.value = true
+  void nextTick(() => exitVisibility.value?.$el.focus())
+}
+defineExpose({ canEditReleases, canManageVisibility, openReleaseEdit, openReleaseVisibility })
 function needsDate(entry: Release) {
   return Boolean(entry.date && props.entries.some(other => other !== entry && other.title === entry.title
     && other.type === entry.type && other.date?.slice(0, 4) === entry.date?.slice(0, 4)))
@@ -135,17 +152,17 @@ function editKey(event: KeyboardEvent) {
 <template>
   <div @keydown="editKey">
     <UiMediaGridSkeleton v-if="(visibilityWaiting && !problem) || (loading && !entries.length)" :title="t('artistAlbums')" />
-    <div v-if="!visibilityWaiting && (available || editing)" :class="$style.controls">
-      <UiButton id="artist-release-edit" variant="ghost" :aria-pressed="editing" @click="managing = false; toggle()">
-        {{ t(editing ? 'releaseMergeExitMode' : 'releaseMergeEditMode') }}
+    <div v-if="editing" :class="$style.controls">
+      <UiButton ref="exitEdit" variant="ghost" @click="toggle">
+        {{ t('releaseMergeExitMode') }}
       </UiButton>
-      <p v-if="editing" role="status">
+      <p role="status">
         {{ source ? t('releaseMergePickTarget', { title: source.title }) : t('releaseMergeInstructions') }}
       </p>
     </div>
-    <div v-if="!editing && ready && editions.length" :class="$style.controls">
-      <UiButton variant="ghost" :aria-expanded="managing" :disabled="Boolean(pending)" @click="managing = !managing">
-        {{ t(managing ? 'releaseVisibilityDone' : 'releaseVisibilityManage') }}
+    <div v-if="!editing && ready && (managing || hiddenGroups.size)" :class="$style.controls">
+      <UiButton v-if="managing" ref="exitVisibility" variant="ghost" :disabled="Boolean(pending)" @click="managing = false">
+        {{ t('releaseVisibilityDone') }}
       </UiButton>
       <span v-if="!managing && hiddenGroups.size">{{ t('releaseVisibilityHidden', { count: hiddenGroups.size }) }}</span>
     </div>

@@ -92,6 +92,8 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
   ? networkPermitted.value ? { q: props.view.query } : undefined
   : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id }
   : props.view.kind === 'artist' && online.value ? { scope: 'artist', id: props.view.id } : undefined)
+const discoveryResults = ref<InstanceType<typeof DiscoveryResults>>()
+const releaseActions = computed(() => discoveryResults.value?.releaseActions)
 const discographyEditRevision = ref(0)
 const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision + discographyEditRevision.value, () => props.discoverySnapshots)
 const visibilityScope = computed(() => props.releaseVisibilityProfile && !props.cached && online.value && props.view.kind === 'artist'
@@ -297,7 +299,9 @@ const filters = [
       <CatalogPageActionsMenu
         :key="view.id" :title="view.title" :artist-id="view.id" :offline="cached"
         :radio="sourcePlayback && !cached" :busy="audioBusy" :artwork="canEditArtwork"
-        :edit-artist="canEditArtwork" @artist="$emit('editArtist')" @radio="$emit('radio', view.id)" @artwork="$emit('editArtwork')"
+        :edit-artist="canEditArtwork" :edit-releases="releaseActions?.canEditReleases" :release-visibility="releaseActions?.canManageVisibility" @artist="$emit('editArtist')"
+        @radio="$emit('radio', view.id)" @artwork="$emit('editArtwork')"
+        @release-edit="releaseActions?.openReleaseEdit()" @release-visibility="releaseActions?.openReleaseVisibility()"
       />
     </UiCollectionActions>
     <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
@@ -366,7 +370,7 @@ const filters = [
       {{ t(expanded ? 'artistShowLess' : 'artistShowAll') }}
     </UiButton>
     <DiscoveryResults
-      v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
+      v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" ref="discoveryResults" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
       :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
