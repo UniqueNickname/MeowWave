@@ -25,6 +25,7 @@ export interface DownloadFileDetails {
     codec: string
     bitrate: number | null
     sample_rate: number | null
+    bit_depth?: number | null
   } | null
 }
 

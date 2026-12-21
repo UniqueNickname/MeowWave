@@ -33,5 +33,15 @@ fn detects_flac_and_does_not_guess_quality_from_non_audio() {
         (audio.container.as_str(), audio.codec.as_str()),
         ("flac", "flac")
     );
+    assert_eq!(audio.bit_depth, Some(16));
+    assert_eq!(audio.sample_rate, Some(44_100));
     assert!(measure(Cursor::new(b"not an audio file")).is_none());
+}
+
+#[test]
+fn reads_high_resolution_flac_without_guessing_from_bitrate() {
+    let bytes = include_str!("../../tests/fixtures/audio-quality/silence-24bit-96khz.flac.b64");
+    let audio = measure(Cursor::new(STANDARD.decode(bytes.trim()).unwrap())).unwrap();
+    assert_eq!(audio.bit_depth, Some(24));
+    assert_eq!(audio.sample_rate, Some(96_000));
 }

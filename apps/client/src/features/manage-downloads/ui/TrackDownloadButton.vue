@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { UiIconButton } from '../../../shared/ui'
 
 import { downloadAudioQuality } from '../model/downloadAudioQuality'
+import { downloadQualityRating } from '../model/downloadQualityRating'
 import { useDownloadAudioForRow } from '../model/useDownloadInventory'
 
 const props = defineProps<{
@@ -23,9 +24,11 @@ const props = defineProps<{
 defineEmits<{ download: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const audioForRow = useDownloadAudioForRow()
-const quality = computed(() => props.row && props.downloaded
-  ? downloadAudioQuality(props.audio ?? audioForRow(props.recordingId))
+const rowAudio = computed(() => props.row && props.downloaded
+  ? props.audio ?? audioForRow(props.recordingId)
   : undefined)
+const quality = computed(() => downloadAudioQuality(rowAudio.value))
+const rating = computed(() => quality.value && downloadQualityRating(quality.value, rowAudio.value))
 const badge = computed(() => quality.value?.kbps
   ? `${quality.value.format} ${quality.value.kbps}`
   : quality.value?.format)
@@ -34,19 +37,19 @@ const spokenQuality = computed(() => quality.value?.kbps
   : quality.value?.format)
 const downloadedLabel = computed(() => t('trackDownloaded', { title: props.title })
   + (spokenQuality.value ? `: ${spokenQuality.value}` : ''))
-const removeTooltip = computed(() => (spokenQuality.value
-  ? `${t('trackDownloadedQuality', { quality: spokenQuality.value })} · `
-  : '') + t('trackRemoveDownload', { title: props.title }))
+const downloadedTooltip = computed(() => props.row
+  ? rating.value ? t(`downloadQuality.${rating.value.rating}`) : ''
+  : t('trackRemoveDownload', { title: props.title }))
 </script>
 
 <template>
   <UiIconButton
     v-if="downloaded"
-    :compact="compact" :label="downloadedLabel" :title="removeTooltip"
+    :compact="compact" :label="downloadedLabel" :title="downloadedTooltip"
     :data-track-download-row="row || undefined" :disabled="disabled"
     :class="[$style.downloaded, { [$style.row]: row }]" @click="$emit('download')"
   >
-    <span v-if="badge" data-track-download-quality :class="$style.quality" aria-hidden="true">{{ badge }}</span>
+    <span v-if="badge" data-track-download-quality :data-quality-tone="rating?.tone" :class="$style.quality" aria-hidden="true">{{ badge }}</span>
     <Check v-else :size="19" aria-hidden="true" />
   </UiIconButton>
   <UiIconButton
@@ -74,6 +77,46 @@ const removeTooltip = computed(() => (spokenQuality.value
   @include type.text-style(compact);
   @include type.text-weight(semibold);
   @include type.text-tabular;
+}
+
+// Center pixels from the reference swatches, intentionally independent of theme.
+.quality[data-quality-tone='purple'] {
+  --download-quality-color: #8465c0;
+}
+
+.quality[data-quality-tone='green'] {
+  --download-quality-color: #59d893;
+}
+
+.quality[data-quality-tone='yellow'] {
+  --download-quality-color: #edbd4b;
+}
+
+.quality[data-quality-tone='orange'] {
+  --download-quality-color: #fc8349;
+}
+
+.quality[data-quality-tone='red'] {
+  --download-quality-color: #e64156;
+}
+
+@mixin rated-badge {
+  color: var(--download-quality-color);
+
+  // A fixed backing ensures the same light colors remain readable on Light.
+  background-color: #08080a;
+  border-radius: var(--radius-control);
+  padding-inline: 0.125rem;
+}
+
+.row:focus-visible .quality[data-quality-tone] {
+  @include rated-badge;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global([data-track-row]:hover) .quality[data-quality-tone] {
+    @include rated-badge;
+  }
 }
 
 .downloaded {
