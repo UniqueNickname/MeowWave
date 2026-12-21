@@ -151,48 +151,70 @@ pub(in crate::catalog) async fn resolve(
     catalog: &Catalog,
     query: DiscoveryQuery,
 ) -> Result<DiscoveryResult, MetadataError> {
-    if let Some(id) = query.id.as_deref() {
-        if matches!(query.scope, Scope::Artist) && query.q.is_none() && query.offset == 0 {
-            if let Some(mut result) = group_page::page(catalog, id).await? {
-                let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
-                return Ok(result);
-            }
-            if Uuid::parse_str(id).is_ok() {
-                return Ok(DiscoveryResult::default());
-            }
-        }
-        if id.starts_with("bc-")
-            || id.starts_with("ne-")
-            || id.starts_with("mc-")
-            || id.starts_with("kh-")
-        {
-            if query.q.is_some() || query.offset != 0 {
-                return Err(MetadataError::Invalid);
-            }
-            let mut result = scoped_page(catalog, query.scope, id).await?;
+    // The alias and exact-page paths must not carry the whole multi-provider
+    // search future on their stack, and vice versa.
+    if query.id.is_some() {
+        Box::pin(resolve_exact(catalog, query)).await
+    } else {
+        Box::pin(resolve_search(catalog, query)).await
+    }
+}
+
+async fn resolve_exact(
+    catalog: &Catalog,
+    query: DiscoveryQuery,
+) -> Result<DiscoveryResult, MetadataError> {
+    let id = query.id.as_deref().ok_or(MetadataError::Invalid)?;
+    if matches!(query.scope, Scope::Artist) && query.q.is_none() && query.offset == 0 {
+        if let Some(mut result) = Box::pin(group_page::page(catalog, id)).await? {
             let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
             return Ok(result);
         }
-        query.validate()?;
-        let provider = catalog
-            .discovery
-            .as_ref()
-            .ok_or(MetadataError::Unavailable)?;
-        if matches!(query.scope, Scope::RecordingAliases) {
-            let track =
-                aliases::resolve(&catalog.database, provider, catalog.metadata.as_ref(), id)
-                    .await?;
-            let mut result = DiscoveryResult {
-                tracks: vec![track],
-                ..Default::default()
-            };
-            let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
-            return Ok(result);
+        if Uuid::parse_str(id).is_ok() {
+            return Ok(DiscoveryResult::default());
         }
-        let mut result = provider.discover(query).await?;
+    }
+    if id.starts_with("bc-")
+        || id.starts_with("ne-")
+        || id.starts_with("mc-")
+        || id.starts_with("kh-")
+    {
+        if query.q.is_some() || query.offset != 0 {
+            return Err(MetadataError::Invalid);
+        }
+        let mut result = Box::pin(scoped_page(catalog, query.scope, id)).await?;
         let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
         return Ok(result);
     }
+    query.validate()?;
+    let provider = catalog
+        .discovery
+        .as_ref()
+        .ok_or(MetadataError::Unavailable)?;
+    if matches!(query.scope, Scope::RecordingAliases) {
+        let track = Box::pin(aliases::resolve(
+            &catalog.database,
+            provider,
+            catalog.metadata.as_ref(),
+            id,
+        ))
+        .await?;
+        let mut result = DiscoveryResult {
+            tracks: vec![track],
+            ..Default::default()
+        };
+        let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
+        return Ok(result);
+    }
+    let mut result = Box::pin(provider.discover(query)).await?;
+    let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
+    Ok(result)
+}
+
+async fn resolve_search(
+    catalog: &Catalog,
+    query: DiscoveryQuery,
+) -> Result<DiscoveryResult, MetadataError> {
     query.validate()?;
     let url = query
         .q
@@ -232,7 +254,7 @@ pub(in crate::catalog) async fn resolve(
         return Err(MetadataError::Unavailable);
     }
     let first = order[0];
-    let netease = async {
+    let netease = Box::pin(async {
         if !order.contains(&SourceId::Netease) {
             return None;
         }
@@ -243,8 +265,8 @@ pub(in crate::catalog) async fn resolve(
                 .await
                 .unwrap_or(Err(MetadataError::Unavailable)),
         )
-    };
-    let bandcamp = async {
+    });
+    let bandcamp = Box::pin(async {
         if !order.contains(&SourceId::Bandcamp)
             || (query.offset != 0
                 && (order.contains(&SourceId::Deezer) || order.contains(&SourceId::Netease)))
@@ -258,8 +280,8 @@ pub(in crate::catalog) async fn resolve(
                 .discover_with_budget(&query, Duration::from_secs(seconds))
                 .await,
         )
-    };
-    let deezer = async {
+    });
+    let deezer = Box::pin(async {
         if !order.contains(&SourceId::Deezer) {
             return None;
         }
@@ -273,8 +295,8 @@ pub(in crate::catalog) async fn resolve(
             .await
             .unwrap_or(Err(MetadataError::Unavailable)),
         )
-    };
-    let monochrome = async {
+    });
+    let monochrome = Box::pin(async {
         if !order.contains(&SourceId::Monochrome) {
             return None;
         }
@@ -287,8 +309,8 @@ pub(in crate::catalog) async fn resolve(
             .await
             .unwrap_or(Err(MetadataError::Unavailable)),
         )
-    };
-    let khinsider = async {
+    });
+    let khinsider = Box::pin(async {
         if !order.contains(&SourceId::Khinsider) {
             return None;
         }
@@ -301,7 +323,7 @@ pub(in crate::catalog) async fn resolve(
             .await
             .unwrap_or(Err(MetadataError::Unavailable)),
         )
-    };
+    });
     let (bc, nc, dz, mc, kh) = tokio::join!(bandcamp, netease, deezer, monochrome, khinsider);
     if crate::metadata::debug_enabled() {
         for (name, outcome) in [
@@ -336,7 +358,13 @@ pub(in crate::catalog) async fn resolve(
     } else {
         &[]
     };
-    let _ = artist_groups::identify(catalog, &mut result, enabled, query.q.as_deref()).await;
+    let _ = Box::pin(artist_groups::identify(
+        catalog,
+        &mut result,
+        enabled,
+        query.q.as_deref(),
+    ))
+    .await;
     if matches!(query.scope, Scope::All | Scope::Release) && !url {
         Box::pin(search_albums::deduplicate(catalog, &mut result)).await;
     }
