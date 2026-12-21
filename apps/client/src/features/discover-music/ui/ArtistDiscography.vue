@@ -3,6 +3,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogEntry, CatalogNavigationDestination, DiscoveryAlbum, DiscoveryResult } from '../../../shared/platform'
 import type { MetadataRelease } from '../model/unifiedCatalog'
 import type { MergeRelease } from '../model/useArtistReleaseMerge'
+import type { ArtistReleaseVisibility, ArtistVisibilityScope } from '../model/useArtistReleaseVisibility'
 import { Eye, EyeOff } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -11,7 +12,6 @@ import { UiAlbumCard, UiButton, UiIconButton, UiMediaGrid, UiMediaGridSkeleton }
 import { artistReleaseGroups, guestReleaseIds } from '../model/artistReleaseGroups'
 import { releaseSource } from '../model/releaseSource'
 import { useArtistReleaseMerge } from '../model/useArtistReleaseMerge'
-import { useArtistReleaseVisibility } from '../model/useArtistReleaseVisibility'
 import ArtistReleaseMergeDialog from './ArtistReleaseMergeDialog.vue'
 
 type Release = { id: string; title: string; type?: string | null; date?: string | null }
@@ -23,7 +23,8 @@ const props = defineProps<{
   entries: Release[]
   result: DiscoveryResult
   artistId?: string
-  visibilityScope?: { artistId: string; profile: string }
+  visibilityScope?: ArtistVisibilityScope
+  visibility: ArtistReleaseVisibility
   guestRoot?: string
   loading: boolean
   metadataBusy?: boolean
@@ -33,19 +34,18 @@ const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; op
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const editMode = ref(false)
 let returnFocus: HTMLElement | undefined
-const visibility = useArtistReleaseVisibility(computed(() => props.visibilityScope))
+const exitEdit = ref<InstanceType<typeof UiButton>>()
+const { visibility } = props
 const merge = useArtistReleaseMerge(computed(() => props.artistId), () => {
-  editMode.value = false
   emit('merged')
-  void nextTick(() => returnFocus?.focus())
+  void nextTick(() => exitEdit.value?.$el.focus())
 }, {
   choose: (selected, other) => visibility.prefer(
     { id: selected.release_id },
     { id: other.release_id },
   ),
   saved: () => {
-    editMode.value = false
-    void nextTick(() => returnFocus?.focus())
+    void nextTick(() => exitEdit.value?.$el.focus())
   },
 })
 const { editing, source, dragging, toggle, pick, startDrag, dragOver, drop } = merge
@@ -54,11 +54,10 @@ const personalAvailable = computed(() => {
   return Boolean(a && b && visibility.canPrefer(a.release_id, b.release_id))
 })
 const { aliases: visibilityIds, hidden, problem, ready, pending } = visibility
-watch(() => [props.artistId, props.visibilityScope], () => {
+watch([() => props.artistId, () => props.visibilityScope?.artistId, () => props.visibilityScope?.profile], () => {
   editMode.value = false
   if (editing.value) toggle()
 })
-watch(() => props.result, () => { void visibility.load() })
 const concealed = computed(() => new Map(hidden.value.map(item => [visibilityIds.value[item.release_id] ?? item.release_id, item])))
 function visibilityId(entry: Release) {
   if (entry.kind === 'hidden') return visibilityIds.value[entry.id] ?? entry.id
@@ -137,7 +136,6 @@ const canManageVisibility = computed(() => ready.value
   && (concealed.value.size > 0 || props.entries.some(entry => visibilityId(entry))))
 const canEditReleases = computed(() => !visibilityWaiting.value && !editMode.value
   && Boolean(available.value || canManageVisibility.value))
-const exitEdit = ref<InstanceType<typeof UiButton>>()
 function openReleaseEdit() {
   if (!canEditReleases.value) return
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
@@ -178,16 +176,10 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
   event.preventDefault()
   pick(option)
 }
-function editKey(event: KeyboardEvent) {
-  if (event.key === 'Escape' && editMode.value && !merge.pair.value) {
-    event.preventDefault()
-    closeReleaseEdit()
-  }
-}
 </script>
 
 <template>
-  <div @keydown="editKey">
+  <div>
     <UiMediaGridSkeleton v-if="(visibilityWaiting && !problem) || (loading && !entries.length)" :title="t('artistAlbums')" />
     <div v-if="editMode" :class="$style.controls">
       <UiButton ref="exitEdit" variant="ghost" :disabled="Boolean(pending)" @click="closeReleaseEdit">

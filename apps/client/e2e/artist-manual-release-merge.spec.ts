@@ -44,7 +44,14 @@ for (const scenario of [
       const artist = { id: artistId, name: 'Fixture Artist', artwork: null }
       const first = { id: fixture.released[0], artist, title: 'First English title', artwork: fixture.cover, release_type: 'album', release_date: '2025-02-01' }
       const other = { id: fixture.released[1], artist, title: 'Второе название', artwork: fixture.cover, release_type: 'single', release_date: '2025-02-02' }
-      const empty = { artists: [artist], albums: [], tracks: [], partial: false, next_offset: null }
+      const empty = { artists: [artist], albums: [], partial: false, next_offset: null }
+      const track = (id: string, title: string, album: typeof first | null) => ({ id, title, album, artist, duration_ms: 180_000 })
+      const tracks = [
+        track('1001', 'Visible fixture track', first),
+        track('1002', 'Hideable fixture track', { ...other, id: 'ne-a-7' }),
+        track('1003', 'Loose fixture track', null),
+        track('1004', 'Off-discography fixture track', { ...other, id: '9999' }),
+      ]
       let merged: string | undefined
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
@@ -55,6 +62,7 @@ for (const scenario of [
           if (name === 'catalog_page') return { items: [], next_cursor: null, cached: false }
           if (name === 'catalog_discovery') return {
             ...empty,
+            tracks: role === 'user' ? tracks : [],
             albums: merged ? [{ ...first, title: merged }] : input === 'orphan' && sessionStorage.getItem('fixture.offline') ? [first] : [first, other],
             manual_release_merge_ids: merged ? { [first.id!]: first.id } : { [first.id!]: first.id, [other.id!]: other.id },
           }
@@ -105,7 +113,8 @@ for (const scenario of [
       await page.locator('#auth-password').fill('synthetic fixture')
       await page.locator('#auth-password').press('Enter')
     }
-    await expect(page.getByText('First English title', { exact: true })).toBeVisible()
+    const releaseTitle = (title: string) => page.locator('strong[title]').and(page.getByText(title, { exact: true }))
+    await expect(releaseTitle('First English title')).toBeVisible()
     await expect(page.getByText('Deezer', { exact: true })).toHaveCount(0)
     const trigger = page.getByRole('button', { name: scenario.locale === 'ru'
       ? `Действия для «${artistId}»`
@@ -123,7 +132,12 @@ for (const scenario of [
       await editItem.click()
     }
     if (scenario.role !== 'admin') {
-      await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
+      const popular = (id: number) => page.locator(`[data-discovery-track="${id}"]`)
+      await expect(popular(1001)).toBeVisible()
+      await expect(popular(1002)).toBeVisible()
+      await expect(popular(1003)).toHaveCount(0)
+      await expect(popular(1004)).toHaveCount(0)
+      await expect(releaseTitle('Второе название')).toBeVisible()
       await chooseEdit()
       await expect(page.locator('[data-release-edit]')).toHaveCount(0)
       await expect(page.getByText('Deezer', { exact: true })).toBeVisible()
@@ -132,27 +146,33 @@ for (const scenario of [
       const show = page.getByRole('button', { name: 'Show Второе название' })
       await expect(hide).toHaveCSS('color', 'rgb(113, 226, 161)')
       await hide.click()
-      await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
+      await expect(popular(1002)).toHaveCount(0)
+      await expect(popular(1001)).toBeVisible()
+      await expect(releaseTitle('Второе название')).toBeVisible()
       await expect(show).toHaveCSS('color', 'rgb(255, 155, 155)')
       await expect(show).toBeFocused()
       await page.screenshot({ path: info.outputPath('release-eye-actions.png'), animations: 'disabled' })
       await done.click()
       await expect(trigger).toBeFocused()
-      await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
-      await expect(page.getByText('First English title', { exact: true })).toBeVisible()
+      await expect(releaseTitle('Второе название')).toHaveCount(0)
+      await expect(releaseTitle('First English title')).toBeVisible()
       if (scenario.input === 'orphan') await page.evaluate(() => sessionStorage.setItem('fixture.offline', '1'))
       await page.reload()
-      await expect(page.getByText('First English title', { exact: true })).toBeVisible()
+      await expect(releaseTitle('First English title')).toBeVisible()
       await expect(page.getByText('Hidden releases (1)', { exact: true })).toHaveCount(0)
-      await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
+      await expect(releaseTitle('Второе название')).toHaveCount(0)
       await chooseEdit()
       await show.click()
       await expect(show).toHaveCount(0)
+      if (scenario.input === 'orphan') await expect(popular(1002)).toHaveCount(0)
+      else await expect(popular(1002)).toBeVisible()
       if (scenario.input !== 'orphan') await expect(hide).toBeFocused()
       await page.keyboard.press('Escape')
+      await expect(done).toBeVisible()
+      await done.click()
       await expect(trigger).toBeFocused()
-      if (scenario.input === 'orphan') await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
-      else await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
+      if (scenario.input === 'orphan') await expect(releaseTitle('Второе название')).toHaveCount(0)
+      else await expect(releaseTitle('Второе название')).toBeVisible()
       expect(requests).toEqual([])
       expect(visibilityWrites).toEqual([{ release_id: 'mc-a-55', hidden: true }, { release_id: 'ne-a-7', hidden: false }])
       return
@@ -229,15 +249,17 @@ for (const scenario of [
         await keep.click()
       }
       await expect(dialog).toHaveCount(0)
-      await expect(page.getByText(selected, { exact: true })).toBeVisible()
-      await expect(page.getByText(rejected, { exact: true })).toHaveCount(0)
+      await expect(done).toBeVisible()
+      await done.click()
+      await expect(releaseTitle(selected)).toBeVisible()
+      await expect(releaseTitle(rejected)).toHaveCount(0)
       expect(requests.map(request => request.operation)).toEqual(['preview'])
       expect(visibilityWrites).toEqual(!edition ? [{ release_id: 'mc-a-55', hidden: true }] : [
         { release_id: 'ne-a-7', hidden: false }, { release_id: '3214', hidden: true }, { release_id: '3214', hidden: true },
       ])
       await page.reload()
-      await expect(page.getByText(selected, { exact: true })).toBeVisible()
-      await expect(page.getByText(rejected, { exact: true })).toHaveCount(0)
+      await expect(releaseTitle(selected)).toBeVisible()
+      await expect(releaseTitle(rejected)).toHaveCount(0)
       return
     }
     await dialog.getByRole('button', { name: scenario.locale === 'ru' ? 'Отмена' : 'Cancel' }).click()
@@ -249,8 +271,13 @@ for (const scenario of [
     await dialog.getByRole('radio', { name: /First English title/ }).check()
     await dialog.getByRole('button', { name: scenario.locale === 'ru' ? 'Объединить релизы' : 'Merge releases' }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByText('First English title', { exact: true })).toHaveCount(1)
-    await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
+    await expect(done).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(done).toBeVisible()
+    await done.click()
+    await expect(done).toHaveCount(0)
+    await expect(releaseTitle('First English title')).toHaveCount(1)
+    await expect(releaseTitle('Второе название')).toHaveCount(0)
     await expect(page.getByText(scenario.locale === 'ru' ? 'Релизы объединены.' : 'Releases merged.', { exact: true })).toHaveCount(0)
     expect(requests.map(request => request.operation)).toEqual(['preview', 'preview', 'confirm'])
     expect(requests[2]).toMatchObject({ artist_id: artistId, release_ids: fixture.released, retained_title_release_id: '3214', expected_revision: 0, preview_fingerprint: 'fixture-revision' })

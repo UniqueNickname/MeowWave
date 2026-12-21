@@ -9,7 +9,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackSelection, catalogPlaybackTracks } from '../../../entities/playback-queue'
-import { DiscoveryResults, ExternalSearchPanel, releaseCardKey, useAlbumDownloadQueue, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
+import { DiscoveryResults, ExternalSearchPanel, releaseCardKey, useAlbumDownloadQueue, useArtistReleaseVisibility, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
 import { CollectionDownloadButton, CollectionTrackDownload, TrackDownloadButton, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { readCatalogPage } from '../../../shared/platform'
@@ -99,6 +99,8 @@ const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, l
 const visibilityScope = computed(() => props.releaseVisibilityProfile && !props.cached && online.value && props.view.kind === 'artist'
   ? { artistId: props.view.id, profile: props.releaseVisibilityProfile }
   : undefined)
+const visibility = useArtistReleaseVisibility(visibilityScope)
+watch(discovery, () => { void visibility.load() })
 const mergeArtistId = computed(() => props.canMergeArtistReleases && !props.cached && online.value && props.view.kind === 'artist' ? props.view.id : undefined)
 useCanonicalArtistRoute(() => props.view, () => discovery.value)
 const externalArtistSourceId = computed(() => {
@@ -171,13 +173,15 @@ const trackEntries = computed(() => mergedItems.value.filter(item => item.kind =
 // The catalog and provider reads settle independently. Commit the artist
 // sections together, even when the faster read has no popular tracks.
 const artistPending = computed(() => artistView.value && (discoveryLoading.value || artistReleasesLoading.value
-  || (props.view.kind === 'artist' && (props.loading || props.refreshing))))
+  || (props.view.kind === 'artist' && (props.loading || props.refreshing))
+  || (!!visibilityScope.value && !visibility.ready.value && !visibility.problem.value)))
 const artistTracksLoading = computed(() => props.view.kind === 'artist' && artistPending.value)
 const expanded = ref(false)
 watch(() => props.view, () => { expanded.value = false })
-const { artistTracks, showGroupPopular, artistQueue } = useArtistPopular({
+const { artistTracks, popularDiscovery, showGroupPopular, artistQueue } = useArtistPopular({
   canonical: () => props.view.kind === 'artist', settling: () => artistPending.value,
   local: () => trackEntries.value, discovery: () => discovery.value,
+  releases: () => releaseEntries.value, visibility: () => visibilityScope.value ? visibility : undefined,
   localOnly: () => Boolean(props.deviceSnapshot), downloaded: () => props.downloadedIds,
 })
 function playArtistPopular(shuffled: boolean) {
@@ -343,7 +347,7 @@ const filters = [
         <UiSkeleton :class="$style['toggle-line']" />
       </UiButton>
     </template>
-    <h2 v-else-if="!linkedArtist && ['artist', 'release', 'local_entity'].includes(view.kind) && (trackEntries.length || seedTracks.length)">
+    <h2 v-else-if="!linkedArtist && ['artist', 'release', 'local_entity'].includes(view.kind) && (visibleTracks.length || seedTracks.length)">
       {{ t(view.kind === 'artist' ? 'artistPopularTracks' : 'catalogRecordings') }}
     </h2>
     <UiTrackList v-if="!artistPending && !linkedArtist && view.kind !== 'search' && (visibleTracks.length || (view.kind === 'local_entity' && seedTracks.length))" :hide-header="view.kind === 'artist'" :hide-album="releaseView">
@@ -371,7 +375,7 @@ const filters = [
     </UiButton>
     <DiscoveryResults
       v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" ref="discoveryResults" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
-      :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
+      :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :artist-popular="view.kind === 'artist' ? popularDiscovery : undefined" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="artistPending || discoveryLoading" :releases-loading="artistPending" :hide-tracks="showExternal || (view.kind === 'artist' && !showGroupPopular)" :active-track-key="activeTrackKey" :playing="playing"

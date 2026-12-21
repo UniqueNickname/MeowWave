@@ -3,6 +3,7 @@ import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogFilter, CatalogNavigationDestination, CatalogSearchEntry, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem, MetadataCandidate } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
+import type { ArtistReleaseVisibility, ArtistVisibilityScope } from '../model/useArtistReleaseVisibility'
 import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -30,7 +31,9 @@ const props = defineProps<{
   localArtist?: boolean
   groupedArtist?: boolean
   mergeArtistId?: string
-  visibilityScope?: { artistId: string; profile: string }
+  visibilityScope?: ArtistVisibilityScope
+  visibility?: ArtistReleaseVisibility
+  artistPopular?: DiscoveryTrack[]
   localEntries?: CatalogSearchEntry[]
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
@@ -138,7 +141,7 @@ watch([() => props.destination?.id, () => props.destination?.scope, () => props.
 const tracks = computed(() => {
   if (props.hideTracks || (props.filter && props.filter !== 'recording')) return []
   if (props.destination?.scope === 'release') return props.result.tracks
-  if (artistPage.value) return props.result.tracks.slice(0, 10)
+  if (artistPage.value) return props.artistPopular ?? props.result.tracks.slice(0, 10)
   return props.result.tracks.filter(track => !props.localTracks.some(local => matchesLocalRecording(track, local)))
 })
 
@@ -445,7 +448,7 @@ async function like(track: DiscoveryTrack) {
       </UiButton>
     </template>
     <ArtistDiscography
-      v-if="discography" ref="releaseActions" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :visibility-scope="visibilityScope"
+      v-if="discography && visibility" ref="releaseActions" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility"
       :guest-root="artistPage ? result.artists[0]?.id : undefined" :loading="loading || Boolean(releasesLoading)"
       :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"
       @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')"

@@ -13,7 +13,9 @@ interface Visibility {
   release_visibility_ids: Record<string, string>
 }
 
-export function useArtistReleaseVisibility(scope: Ref<{ artistId: string; profile: string } | undefined>) {
+export interface ArtistVisibilityScope { artistId: string; profile: string }
+
+export function useArtistReleaseVisibility(scope: Ref<ArtistVisibilityScope | undefined>) {
   const hidden = ref<HiddenRelease[]>([])
   const aliases = ref<Record<string, string>>({})
   const ready = ref(false)
@@ -43,7 +45,7 @@ export function useArtistReleaseVisibility(scope: Ref<{ artistId: string; profil
     }
   }
 
-  watch(scope, () => {
+  watch([() => scope.value?.artistId, () => scope.value?.profile], () => {
     ++version
     pending.value = undefined
     ready.value = false
@@ -89,9 +91,12 @@ export function useArtistReleaseVisibility(scope: Ref<{ artistId: string; profil
     const restore = hiddenId(selected.id)
     // Restore first so a partial network failure never hides both versions.
     if (restore && !await change({ ...selected, id: restore }, false)) return false
-    if (scope.value !== started || !canPrefer(selected.id, other.id) || hiddenId(selected.id)) return false
+    if (scope.value?.artistId !== started?.artistId || scope.value?.profile !== started?.profile
+      || !canPrefer(selected.id, other.id) || hiddenId(selected.id)) return false
     return Boolean(hiddenId(other.id)) || await change(other, true)
   }
 
   return { hidden, aliases, ready, pending, problem, load, change, prefer, canPrefer }
 }
+
+export type ArtistReleaseVisibility = ReturnType<typeof useArtistReleaseVisibility>

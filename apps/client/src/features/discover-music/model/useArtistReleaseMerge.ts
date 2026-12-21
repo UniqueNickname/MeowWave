@@ -107,10 +107,13 @@ export function useArtistReleaseMerge(
     pair.value = preview.value = retained.value = error.value = confirmKey.value = undefined
     loading.value = saving.value = previewFailed.value = false
   }
-  function stop() {
+  function clearSelection() {
     resetDialog()
-    editing.value = false
     source.value = dragging.value = undefined
+  }
+  function stop() {
+    clearSelection()
+    editing.value = false
   }
   watch(artist, stop, { flush: 'sync' })
   onScopeDispose(stop)
@@ -216,7 +219,7 @@ export function useArtistReleaseMerge(
           error.value = 'personal'
           return
         }
-        stop()
+        clearSelection()
         personal.saved()
         return
       }
@@ -234,7 +237,7 @@ export function useArtistReleaseMerge(
         || result.revision <= reviewed.revision) {
         throw new Error('INVALID_MERGE_CONFIRMATION')
       }
-      stop()
+      clearSelection()
       saved()
     } catch (failure) {
       if (token !== version) return
