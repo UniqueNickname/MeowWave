@@ -299,9 +299,9 @@ const filters = [
       <CatalogPageActionsMenu
         :key="view.id" :title="view.title" :artist-id="view.id" :offline="cached"
         :radio="sourcePlayback && !cached" :busy="audioBusy" :artwork="canEditArtwork"
-        :edit-artist="canEditArtwork" :edit-releases="releaseActions?.canEditReleases" :release-visibility="releaseActions?.canManageVisibility" @artist="$emit('editArtist')"
+        :edit-artist="canEditArtwork" :edit-releases="releaseActions?.canEditReleases" @artist="$emit('editArtist')"
         @radio="$emit('radio', view.id)" @artwork="$emit('editArtwork')"
-        @release-edit="releaseActions?.openReleaseEdit()" @release-visibility="releaseActions?.openReleaseVisibility()"
+        @release-edit="releaseActions?.openReleaseEdit()"
       />
     </UiCollectionActions>
     <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { Ban, Copy, Disc3, Eye, ImagePlus, Music2, Pencil, Radio, UserRoundPen } from '@lucide/vue'
+import { Ban, Copy, Disc3, ImagePlus, Music2, Pencil, Radio, UserRoundPen } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readArtistFeedback, setArtistFeedback } from '../../../shared/platform/recommendations'
@@ -19,9 +19,8 @@ const props = defineProps<{
   editAlbum?: boolean
   editArtist?: boolean
   editReleases?: boolean
-  releaseVisibility?: boolean
 }>()
-const emit = defineEmits<{ radio: []; artwork: []; artist: []; album: []; recording: []; releaseEdit: []; releaseVisibility: [] }>()
+const emit = defineEmits<{ radio: []; artwork: []; artist: []; album: []; recording: []; releaseEdit: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const state = ref<{ active: boolean; cached?: boolean }>()
 const updating = ref(false)
@@ -86,12 +85,11 @@ const actions = computed(() => [
   ...(sourceId.value ? [{ id: 'copy-source-id', label: t('artistSourceId.copy') }] : []),
   ...(props.editArtist ? [{ id: 'artist', label: t('artistEditor.edit') }] : []),
   ...(props.editReleases ? [{ id: 'release-edit', label: t('releaseMergeEditMode') }] : []),
-  ...(props.releaseVisibility ? [{ id: 'release-visibility', label: t('releaseVisibilityManage') }] : []),
   ...(props.createRecording ? [{ id: 'recording', label: t('recordingEditor.create') }] : []),
   ...(props.editAlbum ? [{ id: 'album', label: t('albumEditor.edit') }] : []),
   ...(props.artwork ? [{ id: 'artwork', label: t('catalogArtworkAdmin.edit') }] : []),
 ])
-const icons = { 'release-edit': Pencil, 'release-visibility': Eye, 'copy-source-id': Copy, 'radio': Radio, recommendations: Ban, artwork: ImagePlus, artist: UserRoundPen, album: Disc3, recording: Music2 }
+const icons = { 'release-edit': Pencil, 'copy-source-id': Copy, 'radio': Radio, recommendations: Ban, artwork: ImagePlus, artist: UserRoundPen, album: Disc3, recording: Music2 }
 
 function select(id: string) {
   if (id === 'radio') emit('radio')
@@ -100,7 +98,6 @@ function select(id: string) {
   else if (id === 'artwork') emit('artwork')
   else if (id === 'artist') emit('artist')
   else if (id === 'release-edit') emit('releaseEdit')
-  else if (id === 'release-visibility') emit('releaseVisibility')
   else if (id === 'album') emit('album')
   else if (id === 'recording') emit('recording')
 }

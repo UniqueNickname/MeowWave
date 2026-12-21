@@ -10,6 +10,7 @@ for (const scenario of [
   { theme: 'dark', locale: 'en', width: 1120, role: 'admin', input: 'drag' },
   { theme: 'light', locale: 'ru', width: 530, role: 'admin', input: 'keyboard' },
   { theme: 'dark', locale: 'en', width: 1120, role: 'user', input: 'none' },
+  { theme: 'dark', locale: 'en', width: 730, role: 'user', input: 'orphan' },
 ] as const) {
   test(`merges only after review of artist releases (${scenario.input})`, async ({ page }, info) => {
     test.setTimeout(35_000)
@@ -26,7 +27,7 @@ for (const scenario of [
       return personalHidden
     })
     await page.exposeFunction('recordMergeRequest', (request: Record<string, unknown>) => { requests.push(request) })
-    await page.addInitScript(({ theme, locale, role, artistId, fixture }) => {
+    await page.addInitScript(({ theme, locale, role, input, artistId, fixture }) => {
       localStorage.setItem('meowwave.theme', theme)
       localStorage.setItem('meowwave.locale', locale)
       const user = { status: 'active', username: 'Listener', id: 'fixture', role, version: 1 }
@@ -44,7 +45,7 @@ for (const scenario of [
           if (name === 'catalog_page') return { items: [], next_cursor: null, cached: false }
           if (name === 'catalog_discovery') return {
             ...empty,
-            albums: merged ? [{ ...first, title: merged }] : [first, other],
+            albums: merged ? [{ ...first, title: merged }] : input === 'orphan' && sessionStorage.getItem('fixture.offline') ? [first] : [first, other],
             manual_release_merge_ids: merged ? { [first.id!]: first.id } : { [first.id!]: first.id, [other.id!]: other.id },
           }
           if (name === 'artist_release_visibility') {
@@ -96,38 +97,48 @@ for (const scenario of [
     const menu = page.getByRole('menu')
     await expect(page.getByRole('button', { name: edit, exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: visibility, exact: true })).toHaveCount(0)
-    const chooseVisibility = async () => {
+    const editItem = menu.getByRole('menuitem', { name: edit, exact: true })
+    const done = page.getByRole('button', { name: scenario.locale === 'ru' ? 'Готово' : 'Done editing', exact: true })
+    const chooseEdit = async () => {
       await trigger.click()
-      await menu.getByRole('menuitem', { name: visibility, exact: true }).click()
+      await expect(menu.getByRole('menuitem', { name: visibility, exact: true })).toHaveCount(0)
+      await editItem.click()
     }
     if (scenario.role !== 'admin') {
-      await trigger.click()
-      await expect(menu.getByRole('menuitem', { name: edit, exact: true })).toHaveCount(0)
-      await page.keyboard.press('Escape')
       await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
-      expect(requests).toEqual([])
-      await chooseVisibility()
-      await page.getByRole('button', { name: 'Hide Второе название' }).click()
+      await chooseEdit()
+      await expect(page.locator('[data-release-edit]')).toHaveCount(0)
+      const hide = page.getByRole('button', { name: 'Hide Второе название' })
+      const show = page.getByRole('button', { name: 'Show Второе название' })
+      await expect(hide).toHaveCSS('color', 'rgb(113, 226, 161)')
+      await hide.click()
       await expect(page.getByRole('status').getByText('Hidden: Второе название')).toBeVisible()
-      await page.getByRole('button', { name: 'Done' }).click()
+      await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
+      await expect(show).toHaveCSS('color', 'rgb(255, 155, 155)')
+      await expect(show).toBeFocused()
+      await page.screenshot({ path: info.outputPath('release-eye-actions.png'), animations: 'disabled' })
+      await done.click()
+      await expect(trigger).toBeFocused()
       await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
       await expect(page.getByText('First English title', { exact: true })).toBeVisible()
+      if (scenario.input === 'orphan') await page.evaluate(() => sessionStorage.setItem('fixture.offline', '1'))
       await page.reload()
       await expect(page.getByText('Hidden releases (1)')).toBeVisible()
       await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
-      await chooseVisibility()
-      await page.getByText('Hidden releases (1)', { exact: true }).click()
-      await page.getByRole('button', { name: 'Restore Второе название' }).click()
+      await chooseEdit()
+      await show.click()
       await expect(page.getByRole('status').getByText('Restored: Второе название')).toBeVisible()
-      await page.getByRole('button', { name: 'Done' }).click()
-      await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(trigger).toBeFocused()
+      if (scenario.input === 'orphan') await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
+      else await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
+      expect(requests).toEqual([])
       expect(visibilityWrites).toEqual([{ release_id: 'mc-a-55', hidden: true }, { release_id: 'ne-a-7', hidden: false }])
       return
     }
     if (scenario.input === 'keyboard') await trigger.press('ArrowDown')
     else await trigger.click()
-    await expect(menu.getByRole('menuitem', { name: visibility, exact: true })).toBeVisible()
-    const editItem = menu.getByRole('menuitem', { name: edit, exact: true })
+    await expect(menu.getByRole('menuitem', { name: visibility, exact: true })).toHaveCount(0)
     await expect(editItem).toBeVisible()
     await page.screenshot({ path: info.outputPath('artist-release-actions.png'), animations: 'disabled' })
     if (scenario.input === 'keyboard') {
@@ -140,9 +151,14 @@ for (const scenario of [
       await editItem.click()
     }
     await expect(menu).toHaveCount(0)
-    await expect(page.getByRole('button', { name: scenario.locale === 'ru' ? 'Готово' : 'Done editing', exact: true })).toBeFocused()
+    await expect(done).toBeFocused()
     const from = page.locator('[data-release-edit="3214"]')
     const to = page.locator('[data-release-edit="mc-a-55"]')
+    await expect(from).toHaveAttribute('draggable', 'true')
+    if (scenario.input === 'keyboard') await expect(from).toHaveCSS('animation-name', 'none')
+    else await expect(from).toHaveCSS('animation-duration', '0.43s')
+    await expect(page.getByRole('button', { name: scenario.locale === 'ru' ? 'Скрыть First English title' : 'Hide First English title' })).toBeVisible()
+    await page.screenshot({ path: info.outputPath('release-edit-grid.png'), animations: 'disabled' })
     const dialog = page.getByRole('dialog')
     const review = async () => {
       if (scenario.input === 'drag') await from.dragTo(to, { sourcePosition: { x: 40, y: 40 }, targetPosition: { x: 40, y: 40 } })
