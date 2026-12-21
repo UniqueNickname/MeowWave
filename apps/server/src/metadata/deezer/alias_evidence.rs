@@ -14,6 +14,42 @@ impl Deezer {
         &self.http
     }
 
+    pub(crate) async fn credited_recording_evidence(
+        &self,
+        id: &str,
+    ) -> Result<(DiscoveryTrack, Option<String>), MetadataError> {
+        if !mapping::valid_id(id) {
+            return Err(MetadataError::Invalid);
+        }
+        let value = self.get(&format!("/track/{id}"), None, 0, 1).await?;
+        let track = track(&value, None)
+            .filter(|track| track.id == id)
+            .ok_or(MetadataError::InvalidResponse)?;
+        let isrc = value["isrc"]
+            .as_str()
+            .filter(|code| crate::catalog::artist_evidence::valid_isrc(code))
+            .map(str::to_owned);
+        Ok((track, isrc))
+    }
+
+    /// Look up a provider-issued recording code, and verify the response
+    /// before using the exact artist IDs and complete credit list as evidence.
+    pub(crate) async fn recording_by_isrc(
+        &self,
+        code: &str,
+    ) -> Result<DiscoveryTrack, MetadataError> {
+        if !crate::catalog::artist_evidence::valid_isrc(code) {
+            return Err(MetadataError::Invalid);
+        }
+        let row = self.get(&format!("/track/isrc:{code}"), None, 0, 1).await?;
+        if row["isrc"].as_str() != Some(code) {
+            return Err(MetadataError::InvalidResponse);
+        }
+        track(&row, None)
+            .filter(|recording| recording.contributors.is_some())
+            .ok_or(MetadataError::InvalidResponse)
+    }
+
     pub(crate) async fn alias_evidence(&self, id: &str) -> Result<AliasEvidence, MetadataError> {
         if !mapping::valid_id(id) {
             return Err(MetadataError::Invalid);

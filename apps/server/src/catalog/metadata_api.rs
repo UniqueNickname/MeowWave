@@ -1,5 +1,9 @@
+mod artist_release_visibility;
 pub(super) mod discovery;
 mod import_lookup;
+mod manual_artist_identity;
+mod manual_release_identity;
+mod release_decisions;
 use meowwave_native_music::discovery_id::Entity as DiscoveryEntity;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -212,7 +216,9 @@ pub(super) async fn discover(
         );
         return Err(error);
     }
-    let result = discovery::resolve(&catalog, query).await.map_err(failure)?;
+    let result = discovery::artist_page_cache::resolve(catalog, query)
+        .await
+        .map_err(failure)?;
     if crate::metadata::debug_enabled() {
         eprintln!(
             "Metadata discovery: scope={scope:?} stage=complete elapsed_ms={} partial={}",
@@ -333,6 +339,34 @@ pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
             axum::routing::get(search),
         )
         .route("/v1/catalog/discovery", axum::routing::get(discover))
+        .route(
+            "/v1/me/artist-discographies/{id}/release-visibility",
+            axum::routing::get(artist_release_visibility::read),
+        )
+        .route(
+            "/v1/me/artist-discographies/{id}/release-visibility/{release_id}",
+            axum::routing::put(artist_release_visibility::write),
+        )
+        .route(
+            "/v1/admin/exact-artist-links/{id}/preview",
+            axum::routing::post(manual_artist_identity::preview),
+        )
+        .route(
+            "/v1/admin/exact-artist-links/{id}",
+            axum::routing::post(manual_artist_identity::confirm),
+        )
+        .route(
+            "/v1/admin/artist-release-equivalences/{id}/preview",
+            axum::routing::post(manual_release_identity::preview),
+        )
+        .route(
+            "/v1/admin/artist-release-equivalences/{id}",
+            axum::routing::post(manual_release_identity::confirm),
+        )
+        .route(
+            "/v1/admin/artist-release-equivalences/{id}/revoke",
+            axum::routing::post(manual_release_identity::revoke),
+        )
         .route(
             "/v1/catalog/import-metadata",
             axum::routing::get(import_lookup::providers),

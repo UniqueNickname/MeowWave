@@ -70,3 +70,27 @@ fn distinct_versions_and_ambiguous_same_source_rows_stay_visible() {
     ];
     assert_eq!(cards(ambiguous, &BTreeMap::new()).0.len(), 3);
 }
+
+#[test]
+fn display_title_does_not_choose_another_route_or_replace_current_artwork() {
+    let mut first = release("ne-a-1", "ne-b-12", "患者A", "single", "2026-10-24");
+    first.0.artwork = Some("https://fixture.test/first.png".into());
+    let mut next = release("mc-a-2", "mc-b-20", "Patient A", "single", "2026-10-23");
+    next.0.artwork = Some("https://fixture.test/second.png".into());
+    let identities = BTreeMap::from([
+        ("ne-a-1".into(), "mc-a-2".into()),
+        ("mc-a-2".into(), "mc-a-2".into()),
+    ]);
+    for (x, y) in [(first.clone(), next.clone()), (next, first)] {
+        let (result, aliases) = cards(vec![x.clone(), y.clone()], &identities);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].title, "Patient A");
+        assert_eq!(result[0].artwork, x.0.artwork);
+        assert_eq!(result[0].id, x.0.id);
+        assert_eq!(result[0].release_date, x.0.release_date);
+        assert_eq!(aliases.get(&y.0.id), Some(&x.0.id));
+        assert_eq!(cards(vec![x, y], &BTreeMap::new()).0.len(), 2);
+    }
+}
+
+mod page_replay;

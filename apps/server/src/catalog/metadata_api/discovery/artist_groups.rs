@@ -11,6 +11,8 @@ use crate::{
 
 pub(super) mod proof;
 mod reconcile;
+mod recording_evidence;
+mod renamed;
 
 const PROOF_BUDGET: Duration = Duration::from_secs(18);
 const RELEASE_LIMIT: usize = 6;
@@ -41,6 +43,30 @@ fn lookup_labels<'a>(
     )
 }
 
+// A secondary lookup key, never identity evidence. Preserve non-Latin
+// combining marks (e.g. Japanese voiced kana) and only fold Latin accents.
+fn candidate_key(name: &str) -> String {
+    use icu_normalizer::DecomposingNormalizer;
+    use icu_properties::{
+        props::{GeneralCategory, GeneralCategoryGroup},
+        CodePointMapData,
+    };
+    let key = search_key(name).replace(['‐', '‑', '–', '—'], "-");
+    let normalized = DecomposingNormalizer::new_nfd().normalize(&key);
+    let categories = CodePointMapData::<GeneralCategory>::new();
+    let mut ascii_letter = false;
+    normalized
+        .chars()
+        .filter(|ch| {
+            if GeneralCategoryGroup::Mark.contains(categories.get(*ch)) {
+                return !ascii_letter;
+            }
+            ascii_letter = ch.is_ascii_alphabetic();
+            true
+        })
+        .collect()
+}
+
 fn cohorts<'a>(
     artists: &'a [DiscoveryArtist],
     enabled: &[SourceId],
@@ -53,7 +79,7 @@ fn cohorts<'a>(
             continue;
         }
         for key in lookup_labels(artist, aliases)
-            .map(search_key)
+            .map(candidate_key)
             .filter(|key| !key.is_empty())
         {
             let entry = names.entry(key.clone()).or_insert_with(|| {
@@ -87,7 +113,7 @@ fn planned_cohorts<'a>(
 ) -> Vec<Cohort<'a>> {
     let mut planned = cohorts(artists, enabled, aliases);
     // Reserve the budget for the exact term before fuzzy result groups.
-    if let Some(term) = query.map(search_key) {
+    if let Some(term) = query.map(candidate_key) {
         if planned.iter().any(|cohort| cohort.key == term) {
             planned.retain(|cohort| cohort.key == term);
         } else {
@@ -98,7 +124,7 @@ fn planned_cohorts<'a>(
                 !cohort
                     .profiles
                     .iter()
-                    .any(|artist| search_key(&artist.name) == term)
+                    .any(|artist| candidate_key(&artist.name) == term)
             });
         }
     }
@@ -148,8 +174,29 @@ fn candidates<'a>(
     }));
     matches.sort_by_key(|(left, right)| {
         let title = artist_evidence::release_label(&left.title);
+        let date_delta = album_day_distance(left, right);
+        let full = left.release_type == right.release_type
+            && matches!(left.release_type.as_deref(), Some("album" | "ep"));
         (
-            !album_days_match(left, right),
+            // Give two independent full albums a chance even when one
+            // provider publishes the previous/next day. This only plans
+            // requests; the detailed edition proof still checks date,
+            // positions, recording versions, lengths and credits.
+            if date_delta.is_some_and(|days| days <= 1) {
+                if full {
+                    0
+                } else if artist_evidence::strength::album_format_disagrees(
+                    left.release_type.as_deref(),
+                    right.release_type.as_deref(),
+                ) {
+                    1
+                } else {
+                    2
+                }
+            } else {
+                2
+            },
+            date_delta != Some(0),
             label(left) == label(right)
                 && ["deluxe", "remix", "instrumental", "anniversary"]
                     .iter()
@@ -164,10 +211,7 @@ fn candidates<'a>(
         .collect()
 }
 
-// Storefronts may list an EP and an earlier single under the same title.
-// Use only a unique full-day match and never resolve same-day ambiguity
-// by list position. The detailed release/recording proof is still mandatory.
-fn album_days_match(left: &DiscoveryAlbum, right: &DiscoveryAlbum) -> bool {
+fn album_day_distance(left: &DiscoveryAlbum, right: &DiscoveryAlbum) -> Option<i64> {
     let day = |album: &DiscoveryAlbum| {
         time::Date::parse(
             album.release_date.as_deref()?,
@@ -175,7 +219,14 @@ fn album_days_match(left: &DiscoveryAlbum, right: &DiscoveryAlbum) -> bool {
         )
         .ok()
     };
-    day(left).zip(day(right)).is_some_and(|(a, b)| a == b)
+    Some((day(left)? - day(right)?).whole_days().abs())
+}
+
+// Storefronts may list an EP and an earlier single under the same title.
+// Use only a unique full-day match and never resolve same-day ambiguity
+// by list position. The detailed release/recording proof is still mandatory.
+fn album_days_match(left: &DiscoveryAlbum, right: &DiscoveryAlbum) -> bool {
+    album_day_distance(left, right) == Some(0)
 }
 
 fn dated_candidate<'a>(
@@ -214,7 +265,9 @@ async fn local_candidates(
         .iter()
         .take(60)
         .filter(|item| groups::artist_source(&item.id).is_some())
-        .flat_map(|item| lookup_labels(item, aliases).map(search_key))
+        .flat_map(|item| {
+            lookup_labels(item, aliases).flat_map(|label| [search_key(label), candidate_key(label)])
+        })
         .collect();
     if names.is_empty() {
         return Ok(Vec::new());
@@ -257,7 +310,7 @@ pub(super) async fn identify(
     query: Option<&str>,
 ) -> Result<(), AuthFailure> {
     if result.artists.is_empty() {
-        return Ok(());
+        return attach_credit_routes(catalog, result).await;
     }
     let local = if enabled.len() >= 2 && result.artists.len() <= SEARCH_PROFILES {
         local_candidates(catalog, &result.artists, &result.artist_lookup_aliases)
@@ -279,6 +332,7 @@ pub(super) async fn identify(
                 enabled,
                 deadline,
                 &result.artist_lookup_aliases,
+                &result.tracks,
             )
             .await
             {
@@ -289,14 +343,12 @@ pub(super) async fn identify(
         }
     }
 
-    let keys: Vec<_> = result
-        .artists
-        .iter()
-        .take(120)
-        .map(|artist| artist.id.as_str())
-        .collect();
-    let mut db = catalog.database.acquire().await?;
-    result.canonical_artists = groups::resolve_keys(&mut db, &keys).await?;
+    if let Err(error) = Box::pin(renamed::reconcile(catalog, result, enabled, query)).await {
+        if crate::metadata::debug_enabled() {
+            eprintln!("Artist identity: provider rename check failed ({error:?})");
+        }
+    }
+    attach_credit_routes(catalog, result).await?;
     let mut seen = HashSet::new();
     result.artists.retain(|artist| {
         seen.insert(
@@ -307,6 +359,53 @@ pub(super) async fn identify(
                 .unwrap_or_else(|| artist.id.clone()),
         )
     });
+    Ok(())
+}
+
+pub(super) async fn attach_credit_routes(
+    catalog: &Catalog,
+    result: &mut DiscoveryResult,
+) -> Result<(), AuthFailure> {
+    let credits = result
+        .artists
+        .iter()
+        .chain(result.tracks.iter().flat_map(|track| {
+            std::iter::once(&track.artist).chain(track.contributors.iter().flatten())
+        }))
+        .chain(
+            result
+                .albums
+                .iter()
+                .filter_map(|album| album.artist.as_ref()),
+        );
+    let mut seen = HashSet::new();
+    let keys: Vec<_> = credits
+        .map(|artist| artist.id.as_str())
+        .filter(|id| groups::artist_source(id).is_some() && seen.insert(*id))
+        .take(120)
+        .collect();
+    if !keys.is_empty() {
+        let mut db = catalog.database.acquire().await?;
+        result
+            .canonical_artists
+            .extend(groups::resolve_keys(&mut db, &keys).await?);
+    }
+    let track_ids: Vec<_> = result
+        .tracks
+        .iter()
+        .take(120)
+        .map(|track| track.id.as_str())
+        .collect();
+    if !track_ids.is_empty() {
+        if let [artist] = result.artists.as_slice() {
+            if Uuid::parse_str(&artist.id).is_ok() {
+                let _ = Box::pin(renamed::backfill(catalog, &artist.id)).await;
+            }
+        }
+        let mut db = catalog.database.acquire().await?;
+        result.verified_recording_aliases =
+            groups::recording_pairs::read(&mut db, &track_ids).await?;
+    }
     Ok(())
 }
 

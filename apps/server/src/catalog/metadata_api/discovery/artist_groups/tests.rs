@@ -471,3 +471,16 @@ fn picks_the_dated_ep_over_its_namesake_single_without_resolving_same_day_ties()
     let right = [right[1].clone(), album("b-rival", "2025-09-10", "ep")];
     assert!(candidates(&left, &right, 6).is_empty());
 }
+
+#[test]
+fn candidate_only_folding_preserves_distinct_non_latin_marks() {
+    assert_eq!(candidate_key("Sān‑Z"), candidate_key("san-z"));
+    assert_ne!(candidate_key("が"), candidate_key("か"));
+    assert_ne!(candidate_key("Hoyo"), candidate_key("Hoyo-Mix"));
+}
+
+mod sparse_profiles;
+
+mod bilingual_sources;
+
+mod candidate_budget;

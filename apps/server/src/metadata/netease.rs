@@ -224,7 +224,14 @@ impl Netease {
             cache.insert(
                 key,
                 (
-                    Instant::now() + Duration::from_secs(if empty { 30 } else { 300 }),
+                    Instant::now()
+                        + Duration::from_secs(if empty {
+                            30
+                        } else if query.id.is_some() && matches!(query.scope, Scope::Artist) {
+                            60
+                        } else {
+                            300
+                        }),
                     data.clone(),
                 ),
             );

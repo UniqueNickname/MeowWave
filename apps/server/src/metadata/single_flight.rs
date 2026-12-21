@@ -25,11 +25,19 @@ impl Default for SingleFlight {
 }
 
 impl SingleFlight {
-    pub(crate) async fn enter(&self, key: &str) -> Result<MutexGuard<'_, ()>, MetadataError> {
+    fn stripe(&self, key: &str) -> &Mutex<()> {
         let mut hash = DefaultHasher::new();
         key.hash(&mut hash);
         let slot = hash.finish() as usize % STRIPES;
-        tokio::time::timeout(Duration::from_secs(12), self.locks[slot].lock())
+        &self.locks[slot]
+    }
+
+    pub(crate) fn try_enter(&self, key: &str) -> Option<MutexGuard<'_, ()>> {
+        self.stripe(key).try_lock().ok()
+    }
+
+    pub(crate) async fn enter(&self, key: &str) -> Result<MutexGuard<'_, ()>, MetadataError> {
+        tokio::time::timeout(Duration::from_secs(12), self.stripe(key).lock())
             .await
             .map_err(|_| MetadataError::Busy)
     }

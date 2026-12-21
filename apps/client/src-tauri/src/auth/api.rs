@@ -294,6 +294,7 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         (StatusCode::FORBIDDEN, _) => AuthError::AuthForbidden,
         (StatusCode::NOT_FOUND, Some("DEVICE_NOT_FOUND")) => AuthError::DeviceNotFound,
         (StatusCode::NOT_FOUND, Some("PLAYLIST_NOT_FOUND")) => AuthError::PlaylistNotFound,
+        (StatusCode::NOT_FOUND, Some("ARTIST_NOT_FOUND")) => AuthError::ArtistNotFound,
         (StatusCode::GONE, Some("CURSOR_EXPIRED")) => AuthError::CursorExpired,
         (StatusCode::CONFLICT, Some("AUTH_USERNAME_TAKEN")) => AuthError::AuthUsernameTaken,
         (StatusCode::CONFLICT, Some("SYNC_CONFLICT")) => AuthError::SyncConflict,

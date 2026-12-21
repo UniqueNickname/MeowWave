@@ -11,6 +11,8 @@ use crate::{
 
 use crate::library::local_profile::{hold_profile_scope, profile_scope, ProfileScope};
 
+mod recording_pairs;
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DisplayMetadata {
@@ -154,6 +156,9 @@ pub(crate) async fn recover_search(
 ) -> Result<(), AuthError> {
     let _lease = hold_profile_scope(state, scope).await?;
     let mut db = open_database(&scope.path).await?;
+    // The authenticated response, never presentation text or an external
+    // audio provider, supplies these exact recording pairs.
+    let _ = recording_pairs::remember(&mut db, result).await;
     let Some(tracks) = result.get("tracks").and_then(serde_json::Value::as_array) else {
         return Ok(());
     };

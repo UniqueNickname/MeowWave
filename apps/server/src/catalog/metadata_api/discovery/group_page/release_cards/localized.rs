@@ -1,7 +1,10 @@
 use super::super::super::artist_groups::proof::{collect, RequestCache};
 use super::*;
 use crate::catalog::{
-    artist_evidence::localized::{assess, Confirmation},
+    artist_evidence::{
+        localized::{assess, assess_adjacent_original_single, Confirmation},
+        search_cards::japanese_or_chinese,
+    },
     artwork::discovery::release_cover,
 };
 
@@ -23,6 +26,7 @@ impl Candidate<'_> {
 type Pair<'a> = (Candidate<'a>, Candidate<'a>);
 const LOCALIZED_LIMIT: usize = 32;
 const REGIONAL_LIMIT: usize = 8;
+const ADJACENT_SLOTS: usize = 8;
 
 fn confirmed(a: &DiscoveryAlbum, b: &DiscoveryAlbum, known: &BTreeMap<String, String>) -> bool {
     known
@@ -136,6 +140,84 @@ fn plan<'a>(
     pairs
 }
 
+fn adjacent_primary<'a>(
+    albums: &'a [(DiscoveryAlbum, String)],
+    enabled: &HashSet<&str>,
+    known: &BTreeMap<String, String>,
+) -> Vec<Pair<'a>> {
+    let mut days = BTreeMap::<_, BTreeMap<SourceId, Vec<Candidate<'a>>>>::new();
+    let mut seen = HashSet::new();
+    for (album, profile) in albums {
+        let Some(source) = groups::artist_source(profile) else {
+            continue;
+        };
+        let Some((_, date, kind)) = key(album, profile) else {
+            continue;
+        };
+        if kind == "single" && enabled.contains(profile.as_str()) && seen.insert(album.id.as_str())
+        {
+            days.entry(date)
+                .or_default()
+                .entry(source)
+                .or_default()
+                .push(Candidate {
+                    album,
+                    source,
+                    profile,
+                });
+        }
+    }
+    let only_nearby = |center: time::Date, source: SourceId| {
+        [center.previous_day(), Some(center), center.next_day()]
+            .into_iter()
+            .flatten()
+            .filter_map(|day| days.get(&day)?.get(&source))
+            .map(Vec::len)
+            .sum::<usize>()
+            == 1
+    };
+    let mut pairs = Vec::new();
+    for (&date, later) in days.iter().rev() {
+        let Some(prior) = date.previous_day() else {
+            continue;
+        };
+        let Some(older) = days.get(&prior) else {
+            continue;
+        };
+        for a in later.values().filter_map(|bucket| {
+            let [item] = bucket.as_slice() else {
+                return None;
+            };
+            Some(*item)
+        }) {
+            for b in older.values().filter_map(|bucket| {
+                let [item] = bucket.as_slice() else {
+                    return None;
+                };
+                Some(*item)
+            }) {
+                if a.source != b.source
+                    && japanese_or_chinese(&a.album.title) != japanese_or_chinese(&b.album.title)
+                    && only_nearby(prior, a.source)
+                    && only_nearby(date, b.source)
+                    && !confirmed(a.album, b.album, known)
+                    && !(known.contains_key(&a.album.id) && known.contains_key(&b.album.id))
+                {
+                    pairs.push((a, b));
+                }
+            }
+        }
+    }
+    pairs
+}
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Regional,
+    Localized,
+    Adjacent,
+}
+
 pub(super) async fn verify(
     catalog: &Catalog,
     albums: &[(DiscoveryAlbum, String)],
@@ -146,19 +228,23 @@ pub(super) async fn verify(
 ) -> Vec<(String, String)> {
     // A separate quota prevents an active artist's new translated singles
     // from starving dated regional matches in the older discography.
+    let adjacent: Vec<_> = adjacent_primary(albums, enabled, known)
+        .into_iter()
+        .take(ADJACENT_SLOTS)
+        .collect();
+    let same_day: Vec<_> = plan(albums, enabled, known)
+        .into_iter()
+        .take(LOCALIZED_LIMIT - adjacent.len())
+        .collect();
     let candidates = regional(albums, enabled, known)
         .into_iter()
-        .map(|p| (p, false))
-        .chain(
-            plan(albums, enabled, known)
-                .into_iter()
-                .take(LOCALIZED_LIMIT)
-                .map(|p| (p, true)),
-        );
-    collect(candidates.map(|((a, b), need_art)| async move {
+        .map(|p| (p, Mode::Regional))
+        .chain(adjacent.into_iter().map(|p| (p, Mode::Adjacent)))
+        .chain(same_day.into_iter().map(|p| (p, Mode::Localized)));
+    let verified = collect(candidates.map(|((a, b), mode)| async move {
         tokio::time::timeout_at(deadline, async {
             let covers = async {
-                if !need_art {
+                if matches!(mode, Mode::Regional) {
                     return (None, None);
                 }
                 tokio::join!(
@@ -171,26 +257,62 @@ pub(super) async fn verify(
                 )
             };
             let tracks = async {
+                if matches!(mode, Mode::Adjacent) {
+                    if let (Some(x), Some(y)) = (a.album.artist.as_ref(), b.album.artist.as_ref()) {
+                        return tokio::join!(
+                            cache.observed_release(catalog, x, &a.album.id),
+                            cache.observed_release(catalog, y, &b.album.id),
+                        );
+                    }
+                    return (None, None);
+                }
                 tokio::join!(
                     cache.credited_release(catalog, a.profile, &a.album.id),
                     cache.credited_release(catalog, b.profile, &b.album.id),
                 )
             };
             let ((left, right), (x, y)) = tokio::join!(covers, tracks);
-            let matches = match assess(&x?, &y?)? {
+            let (x, y) = (x?, y?);
+            let confirmation = if matches!(mode, Mode::Adjacent) {
+                assess_adjacent_original_single(&x, &y)
+            } else {
+                assess(&x, &y)
+            }?;
+            let matches = match confirmation {
                 Confirmation::Barcode => true,
                 Confirmation::CoverRequired => left.zip(right).is_some_and(|(x, y)| x.matches(&y)),
             };
-            matches.then(|| (a.album.id.clone(), b.album.id.clone()))
+            matches.then(|| (mode, a.album.id.clone(), b.album.id.clone()))
         })
         .await
         .ok()
         .flatten()
     }))
-    .await
-    .into_iter()
-    .flatten()
-    .collect()
+    .await;
+    let mut settled = HashSet::new();
+    let verified: Vec<_> = verified.into_iter().flatten().collect();
+    // Adjacent visual matches may not bridge a competing edition or form
+    // a chain across three days. Prefer an existing independently proved edge.
+    for (_, a, b) in verified
+        .iter()
+        .filter(|(mode, _, _)| !matches!(mode, Mode::Adjacent))
+    {
+        settled.insert(a.clone());
+        settled.insert(b.clone());
+    }
+    verified
+        .into_iter()
+        .filter_map(|(mode, a, b)| {
+            if matches!(mode, Mode::Adjacent) {
+                if settled.contains(&a) || settled.contains(&b) {
+                    return None;
+                }
+                settled.insert(a.clone());
+                settled.insert(b.clone());
+            }
+            Some((a, b))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -246,6 +368,28 @@ mod tests {
             "2026-02-04",
         ));
         assert!(plan(&ambiguous, &enabled, &BTreeMap::new()).is_empty());
+    }
+
+    #[test]
+    fn adjacent_localized_single_requires_exact_primary_and_no_nearby_source_rival() {
+        let enabled = HashSet::from(["11", "ne-b-22", "mc-b-33"]);
+        let mut rows = vec![
+            r("101", "11", "Vivarium", "single", "2026-02-17"),
+            r("ne-a-21", "ne-b-22", "ビバリウム", "single", "2026-02-18"),
+        ];
+        assert_eq!(adjacent_primary(&rows, &enabled, &BTreeMap::new()).len(), 1);
+        assert!(plan(&rows, &enabled, &BTreeMap::new()).is_empty());
+        rows.push(r(
+            "ne-a-22",
+            "ne-b-22",
+            "Different single",
+            "single",
+            "2026-02-16",
+        ));
+        assert!(adjacent_primary(&rows, &enabled, &BTreeMap::new()).is_empty());
+        rows.pop();
+        rows[1].0.artist.as_mut().unwrap().id = "ne-b-25".into();
+        assert!(adjacent_primary(&rows, &enabled, &BTreeMap::new()).is_empty());
     }
 
     #[test]

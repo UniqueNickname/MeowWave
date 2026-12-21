@@ -15,6 +15,33 @@ impl Deezer {
         album: &mut Release,
         peer: &Release,
     ) -> Result<(), MetadataError> {
+        self.corroborate_release_tracks(id, owner, album, peer, None)
+            .await
+    }
+
+    pub(crate) async fn corroborate_release_duration(
+        &self,
+        id: &str,
+        owner: &DiscoveryArtist,
+        album: &mut Release,
+        peer: &Release,
+        outliers: &[usize],
+    ) -> Result<(), MetadataError> {
+        if outliers.is_empty() || outliers.len() > 2 {
+            return Ok(());
+        }
+        self.corroborate_release_tracks(id, owner, album, peer, Some(outliers))
+            .await
+    }
+
+    async fn corroborate_release_tracks(
+        &self,
+        id: &str,
+        owner: &DiscoveryArtist,
+        album: &mut Release,
+        peer: &Release,
+        only: Option<&[usize]>,
+    ) -> Result<(), MetadataError> {
         if !mapping::valid_id(id) || !mapping::valid_id(&owner.id) {
             return Err(MetadataError::Invalid);
         }
@@ -37,6 +64,7 @@ impl Deezer {
                 let expected = album.tracks.get(index)?;
                 let other = peer.tracks.get(index)?;
                 if expected.isrc.is_some()
+                    || only.is_some_and(|indices| !indices.contains(&index))
                     || !other
                         .isrc
                         .as_deref()
@@ -66,11 +94,15 @@ impl Deezer {
             if mapping::id(&detail).as_deref() != Some(&track_id)
                 || mapping::id(&detail["album"]).as_deref() != Some(id)
                 || detail["title"].as_str() != Some(existing.title.as_str())
+                || (only.is_some()
+                    && (artist(&items.get(index)?["artist"])
+                        .is_none_or(|artist| artist.id != owner.id)
+                        || artist(&detail["artist"]).is_none_or(|artist| artist.id != owner.id)))
                 || detail["duration"]
                     .as_u64()?
                     .saturating_mul(1_000)
                     .abs_diff(existing.duration_ms)
-                    > 2_500
+                    > if only.is_some() { 0 } else { 2_500 }
             {
                 return None;
             }
@@ -96,20 +128,35 @@ impl Deezer {
         id: &str,
         owner: &DiscoveryArtist,
         admit_release_credit: bool,
+        max_tracks: usize,
     ) -> Result<Option<Release>, MetadataError> {
         if !mapping::valid_id(id) || !mapping::valid_id(&owner.id) {
             return Err(MetadataError::Invalid);
         }
         let raw = self
-            .get(&format!("/album/{id}"), None, 0, EVIDENCE_TRACK_LIMIT)
+            .get(
+                &format!("/album/{id}"),
+                None,
+                0,
+                u32::try_from(max_tracks).map_err(|_| MetadataError::Invalid)?,
+            )
             .await?;
-        let credited = admit_release_credit
-            && raw["contributors"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(artist)
-                .any(|credit| credit.id == owner.id);
+        let credits: Vec<_> = raw["contributors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(artist)
+            .collect();
+        if !owner.name.is_empty()
+            && credits.iter().any(|credit| {
+                credit.id != owner.id
+                    && crate::catalog::search_key(&credit.name)
+                        == crate::catalog::search_key(&owner.name)
+            })
+        {
+            return Ok(None);
+        }
+        let credited = admit_release_credit && credits.iter().any(|credit| credit.id == owner.id);
         let Some(primary) = album(&raw, None).filter(|album| {
             album.id == id
                 && (credited
@@ -126,13 +173,14 @@ impl Deezer {
         };
         let count = raw["nb_tracks"].as_u64();
         if items.is_empty()
-            || items.len() > EVIDENCE_TRACK_LIMIT as usize
+            || items.len() > max_tracks
             || count != Some(items.len() as u64)
             || data["next"].is_string()
         {
             return Ok(None);
         }
         let mut tracks = Vec::with_capacity(items.len());
+        let mut ids = HashSet::new();
         for (index, row) in items.iter().enumerate() {
             let Some(credit) = artist(&row["artist"]) else {
                 return Ok(None);
@@ -140,6 +188,9 @@ impl Deezer {
             let Some(track) = track(row, None) else {
                 return Ok(None);
             };
+            if !ids.insert(track.id) {
+                return Ok(None);
+            }
             // Track rows are in their canonical edition order; do not infer a
             // disc number from missing Deezer pagination fields.
             let raw_credits = track.contributors.unwrap_or_else(|| vec![credit]);

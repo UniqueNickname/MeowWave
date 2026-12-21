@@ -1,8 +1,13 @@
 //! Conservative comparison of server-observed, primary-artist release evidence.
 use std::collections::HashSet;
+pub(crate) mod bilingual_profile;
 pub(super) mod localized;
-
-#[derive(Clone)]
+pub(super) mod manual;
+pub(crate) mod search_cards;
+pub(super) mod strength;
+#[cfg(test)]
+mod tests;
+#[derive(Clone, serde::Serialize)]
 pub(crate) struct Track {
     pub title: String,
     pub position: (u16, u16),
@@ -11,7 +16,7 @@ pub(crate) struct Track {
     pub isrc: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub(crate) struct Release {
     pub title: String,
     pub kind: String,
@@ -25,6 +30,7 @@ pub(crate) enum Evidence {
     MultipleReleases,
     StandardIdentifiers,
     ParallelEditions,
+    RecordingCredits { recordings: u8, isrc: bool },
 }
 
 fn key(text: &str) -> String {
@@ -317,7 +323,7 @@ pub(crate) fn version_label(raw: &str) -> String {
 
 // A one-day offset or a storefront's Single/EP classification can
 // differ for the same card. Require the full strict track signature and
-// keep this result out of durable release identity.
+// this proof can support presentation aliases, not recording or catalog entity identity.
 pub(crate) fn same_release_card_content(a: &Release, b: &Release) -> bool {
     if a.kind == b.kind {
         return signature_with_dates(a, b, close_dates).is_some();
@@ -414,23 +420,12 @@ pub(crate) fn same_edition(a: &Release, b: &Release) -> bool {
     signature(a, b).is_some() || comparable_editions(a, b) == Some(true)
 }
 
-/// The shape of already verified evidence, not a score based on names.
-pub(crate) fn has_full_album(a: &[Release], b: &[Release]) -> bool {
-    a.iter().any(|left| {
-        left.tracks.len() >= 5
-            && b.iter().any(|right| {
-                signature(left, right).is_some()
-                    || comparable_editions(left, right).is_some()
-                    || deluxe_overlap(left, right)
-            })
-    })
-}
-
 /// Caller selects only releases with a verified primary artist. This function
 /// carries no artist/profile identity across the provider boundary on its own.
 pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
     let mut independent = Vec::<HashSet<String>>::new();
     let mut strong = false;
+    let mut formats = Vec::new();
     let mut parallel_editions = false;
     for left in a {
         let label = title(left);
@@ -464,13 +459,18 @@ pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
                 || (left.kind == "single"
                     && left.tracks.len() == 1
                     && signature_with_dates(left, right, close_dates).is_some()));
-        if exact.is_some() || parallel {
+        let format = strength::storefront_album_format(left, right);
+        if exact.is_some() || parallel || format {
             let recordings: HashSet<_> = left
                 .tracks
                 .iter()
                 .take(right.tracks.len())
                 .map(|track| version_label(&track.title))
                 .collect();
+            if format {
+                formats.push(recordings);
+                continue;
+            }
             if independent
                 .iter()
                 .all(|votes| votes.is_disjoint(&recordings))
@@ -489,10 +489,12 @@ pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
         } else {
             Evidence::MultipleReleases
         })
+    } else if independent
+        .iter()
+        .any(|vote| formats.iter().any(|format| vote.is_disjoint(format)))
+    {
+        Some(Evidence::ParallelEditions)
     } else {
         None
     }
 }
-
-#[cfg(test)]
-mod tests;
