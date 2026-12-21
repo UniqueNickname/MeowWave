@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { UiAlbumCard, UiButton, UiIconButton, UiMediaGrid, UiMediaGridSkeleton } from '../../../shared/ui'
 import { artistReleaseGroups, guestReleaseIds } from '../model/artistReleaseGroups'
+import { releaseSource } from '../model/releaseSource'
 import { useArtistReleaseMerge } from '../model/useArtistReleaseMerge'
 import { useArtistReleaseVisibility } from '../model/useArtistReleaseVisibility'
 import ArtistReleaseMergeDialog from './ArtistReleaseMergeDialog.vue'
@@ -30,22 +31,29 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; openMetadata: [id: string]; merged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const notice = ref<HTMLElement>()
-const merged = ref(false)
 const editMode = ref(false)
-watch(() => props.artistId, () => { merged.value = false })
+let returnFocus: HTMLElement | undefined
+const visibility = useArtistReleaseVisibility(computed(() => props.visibilityScope))
 const merge = useArtistReleaseMerge(computed(() => props.artistId), () => {
   editMode.value = false
-  merged.value = true
   emit('merged')
-  void nextTick(() => notice.value?.focus())
+  void nextTick(() => returnFocus?.focus())
+}, {
+  choose: (selected, other) => visibility.prefer(
+    { id: selected.release_id },
+    { id: other.release_id },
+  ),
+  saved: () => {
+    editMode.value = false
+    void nextTick(() => returnFocus?.focus())
+  },
 })
 const { editing, source, dragging, toggle, pick, startDrag, dragOver, drop } = merge
-const visibility = useArtistReleaseVisibility(computed(() => props.visibilityScope))
-const { aliases: visibilityIds, hidden, status: visibilityStatus, problem, ready, pending } = visibility
-const visibilityLabel = computed(() => visibilityStatus.value
-  ? t(visibilityStatus.value.hidden ? 'releaseVisibilityHiddenStatus' : 'releaseVisibilityRestoredStatus', { title: visibilityStatus.value.title })
-  : undefined)
+const personalAvailable = computed(() => {
+  const [a, b] = merge.choices.value
+  return Boolean(a && b && visibility.canPrefer(a.release_id, b.release_id))
+})
+const { aliases: visibilityIds, hidden, problem, ready, pending } = visibility
 watch(() => [props.artistId, props.visibilityScope], () => {
   editMode.value = false
   if (editing.value) toggle()
@@ -94,6 +102,12 @@ const manualTitles = computed(() => {
 function providerId(entry: Release) {
   return entry.kind === 'local' ? entry.entry.release.discovery_id : entry.kind === 'discovery' ? entry.id : undefined
 }
+function sourceFor(entry: Release) {
+  if (entry.kind === 'metadata') return t('sources.names.musicbrainz')
+  const source = releaseSource(entry.kind === 'hidden' ? entry.id : providerId(entry))
+  if (source) return t(`sources.names.${source}`)
+  return t(entry.kind === 'local' && !providerId(entry) ? 'releaseEditLocalCatalog' : 'releaseEditUnknownSource')
+}
 function titleFor(entry: Release) {
   const raw = providerId(entry)
   return (raw && manualTitles.value.get(aliases.value[raw] ?? raw)) || entry.title
@@ -124,7 +138,6 @@ const canManageVisibility = computed(() => ready.value
 const canEditReleases = computed(() => !visibilityWaiting.value && !editMode.value
   && Boolean(available.value || canManageVisibility.value))
 const exitEdit = ref<InstanceType<typeof UiButton>>()
-let returnFocus: HTMLElement | undefined
 function openReleaseEdit() {
   if (!canEditReleases.value) return
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
@@ -183,25 +196,13 @@ function editKey(event: KeyboardEvent) {
       <p v-if="editing" role="status">
         {{ source ? t('releaseMergePickTarget', { title: source.title }) : t('releaseMergeInstructions') }}
       </p>
-      <p v-if="canManageVisibility">
-        {{ t('releaseVisibilityPersonal') }}
-      </p>
-      <p v-if="visibilityLabel" role="status">
-        {{ visibilityLabel }}
-      </p>
       <p v-if="problem && ready" role="alert">
         {{ t('releaseVisibilityFailed') }}
       </p>
     </div>
-    <span v-else-if="ready && concealed.size" :class="$style.notice">
-      {{ t('releaseVisibilityHidden', { count: concealed.size }) }}
-    </span>
     <UiButton v-if="problem && !ready" variant="ghost" @click="visibility.load">
       {{ t('releaseVisibilityFailed') }}
     </UiButton>
-    <p v-if="merged" ref="notice" tabindex="-1" role="status" :class="$style.notice">
-      {{ t('releaseMergeSaved') }}
-    </p>
     <template v-for="group in visibilityWaiting ? [] : groups" :key="group.label">
       <UiMediaGrid v-if="group.items.length" :title="t(group.label)" :count="group.items.length">
         <template v-for="entry in group.items" :key="`${entry.kind}:${entry.id}`">
@@ -219,6 +220,9 @@ function editKey(event: KeyboardEvent) {
                 @dragover="option && dragOver($event, option)" @drop="option && drop($event, option)"
               >
                 <UiAlbumCard :title="titleFor(entry)" :subtitle="subtitle(entry)" :artwork="cover(entry)" :interactive="false" />
+                <p :class="$style.source" :title="sourceFor(entry)">
+                  {{ sourceFor(entry) }}
+                </p>
               </div>
               <UiIconButton
                 v-if="action" compact
@@ -238,7 +242,7 @@ function editKey(event: KeyboardEvent) {
         </template>
       </UiMediaGrid>
     </template>
-    <ArtistReleaseMergeDialog :merge="merge" :artwork="artwork" />
+    <ArtistReleaseMergeDialog :merge="merge" :artwork="artwork" :personal-available="personalAvailable" />
   </div>
 </template>
 
@@ -252,7 +256,7 @@ function editKey(event: KeyboardEvent) {
   align-items: center;
 }
 
-.controls p, .notice {
+.controls p {
   margin: 0;
   color: var(--color-text-secondary);
 
@@ -263,6 +267,17 @@ function editKey(event: KeyboardEvent) {
 .edit-card {
   min-inline-size: 0;
   border-radius: var(--radius-control);
+}
+
+.source {
+  padding-inline: var(--space-xs);
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @include type.text-style(secondary);
 }
 
 .edit-slot {

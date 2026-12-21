@@ -5,27 +5,30 @@ import { Disc3 } from '@lucide/vue'
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiModal } from '../../../shared/ui'
+import { releaseSource } from '../model/releaseSource'
 
-const props = defineProps<{ merge: ArtistReleaseMerge; artwork: (url?: string | null) => string | undefined }>()
+const props = defineProps<{
+  merge: ArtistReleaseMerge
+  artwork: (url?: string | null) => string | undefined
+  personalAvailable: boolean
+}>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { pair, choices, retained, loading, saving, error, close, retryPreview, confirm } = props.merge
+const { pair, choices, blocker, personalMode, previewFailed, retained, loading, saving, error, close, retryPreview, confirm } = props.merge
 const label = useId()
 
 function kind(type?: string | null) {
   return t(type === 'single' ? 'releaseSingle' : type === 'ep' ? 'releaseEp' : type === 'album' ? 'trackListAlbum' : 'catalogRelease')
 }
 
-const numericId = /^\d+$/u
-
 function provider(option: PreviewRelease) {
-  const id = option.release_id
-  const names: Record<string, string> = { deezer: 'Deezer', monochrome: 'Monochrome', netease: 'NetEase Cloud Music', bandcamp: 'Bandcamp' }
-  if (option.provider && names[option.provider]) return names[option.provider]
-  if (id.startsWith('mc-a-')) return 'Monochrome'
-  if (id.startsWith('ne-a-')) return 'NetEase Cloud Music'
-  if (id.startsWith('bc-a-')) return 'Bandcamp'
-  return numericId.test(id) ? 'Deezer' : undefined
+  const source = releaseSource(option.release_id, option.provider)
+  return source ? t(`sources.names.${source}`) : undefined
 }
+function duration(ms: number) {
+  const seconds = Math.round(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
 function cover(option: PreviewRelease) {
   const previous = pair.value?.source.id === option.release_id ? pair.value?.source.artwork : pair.value?.target.artwork
   return previous ?? props.artwork(option.artwork)
@@ -36,16 +39,30 @@ function cover(option: PreviewRelease) {
   <UiModal v-if="pair" :open="true" :dismissible="!saving" :aria-labelledby="label" @close="close">
     <div :class="$style.dialog">
       <h2 :id="label">
-        {{ t('releaseMergeTitle') }}
+        {{ t(personalMode ? 'releaseMergeVersionTitle' : 'releaseMergeTitle') }}
       </h2>
       <p v-if="loading" role="status">
         {{ t('releaseMergeChecking') }}
       </p>
-      <p v-if="error" role="alert">
-        {{ t(error === 'preview' ? 'releaseMergePreviewFailed' : error === 'stale' ? 'releaseMergeStale' : 'releaseMergeConfirmFailed') }}
+      <p v-if="blocker" role="status">
+        {{ t(blocker.kind === 'duration' ? 'releaseMergeDurationConflict' : 'releaseMergeEditionConflict') }}
       </p>
-      <fieldset v-if="choices.length" :class="$style.choices" :disabled="saving || error === 'confirm' || error === 'stale'">
-        <legend>{{ t('releaseMergeKeepTitle') }}</legend>
+      <details v-if="blocker?.duration_differences.length" :open="blocker.duration_differences.length <= 4">
+        <summary>{{ t('releaseMergeDurationDetails') }}</summary>
+        <ul :class="$style.differences">
+          <li v-for="row in blocker.duration_differences" :key="`${row.disc}:${row.position}`">
+            <strong>{{ row.title }}</strong>
+            <span v-for="(option, index) in choices" :key="option.release_id">
+              {{ provider(option) ?? option.title }}: {{ duration(row.durations_ms[index]!) }}
+            </span>
+          </li>
+        </ul>
+      </details>
+      <p v-if="error" role="alert">
+        {{ t(error === 'preview' ? 'releaseMergePreviewFailed' : error === 'stale' ? 'releaseMergeStale' : error === 'personal' ? 'releaseMergePersonalFailed' : 'releaseMergeConfirmFailed') }}
+      </p>
+      <fieldset v-if="choices.length && (!previewFailed || personalAvailable)" :class="$style.choices" :disabled="saving || error === 'confirm' || error === 'stale'">
+        <legend>{{ t(personalMode ? 'releaseMergeKeepVersion' : 'releaseMergeKeepTitle') }}</legend>
         <label v-for="option in choices" :key="option.release_id" :class="$style.choice">
           <input v-model="retained" type="radio" :name="label" :value="option.release_id">
           <span :class="$style.artwork">
@@ -58,6 +75,9 @@ function cover(option: PreviewRelease) {
           </span>
         </label>
       </fieldset>
+      <p v-if="personalMode && (!previewFailed || personalAvailable)" :class="$style.hint">
+        {{ t(personalAvailable ? 'releaseMergePersonalHint' : 'releaseMergePersonalUnavailable') }}
+      </p>
       <div :class="$style.actions">
         <UiButton variant="ghost" :disabled="saving" @click="close">
           {{ t('releaseMergeCancel') }}
@@ -65,10 +85,16 @@ function cover(option: PreviewRelease) {
         <UiButton v-if="error === 'stale'" variant="primary" :disabled="loading" @click="retryPreview">
           {{ t('releaseMergeRefresh') }}
         </UiButton>
-        <UiButton v-else-if="error === 'preview'" variant="primary" @click="retryPreview">
+        <UiButton v-else-if="previewFailed" :variant="personalAvailable ? 'ghost' : 'primary'" :disabled="saving" @click="retryPreview">
           {{ t('releaseMergeRefresh') }}
         </UiButton>
-        <UiButton v-else variant="primary" :disabled="loading || saving || !retained" @click="confirm">
+        <UiButton
+          v-if="personalMode && (!previewFailed || personalAvailable)" variant="primary"
+          :disabled="saving || !retained || !personalAvailable" @click="confirm"
+        >
+          {{ t(saving ? 'releaseMergePersonalSaving' : 'releaseMergePersonalConfirm') }}
+        </UiButton>
+        <UiButton v-else-if="!personalMode && error !== 'stale'" variant="primary" :disabled="loading || saving || !retained" @click="confirm">
           {{ t(saving ? 'releaseMergeSaving' : error === 'confirm' ? 'releaseMergeRetry' : 'releaseMergeConfirm') }}
         </UiButton>
       </div>
@@ -130,6 +156,22 @@ function cover(option: PreviewRelease) {
 }
 
 .metadata > span {
+  color: var(--color-text-secondary);
+}
+
+.differences {
+  display: grid;
+  gap: var(--space-xs);
+  padding-inline-start: var(--space-md);
+  margin-block: var(--space-xs) 0;
+  overflow-wrap: anywhere;
+}
+
+.differences li > span {
+  display: block;
+}
+
+.hint, .differences li > span {
   color: var(--color-text-secondary);
 }
 

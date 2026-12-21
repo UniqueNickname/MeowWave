@@ -7,27 +7,37 @@ const fixture = {
 }
 
 for (const scenario of [
-  { theme: 'dark', locale: 'en', width: 1120, role: 'admin', input: 'drag' },
-  { theme: 'light', locale: 'ru', width: 530, role: 'admin', input: 'keyboard' },
-  { theme: 'dark', locale: 'en', width: 1120, role: 'user', input: 'none' },
-  { theme: 'dark', locale: 'en', width: 730, role: 'user', input: 'orphan' },
+  { theme: 'dark', locale: 'en', width: 1120, role: 'admin', input: 'drag', blocked: null },
+  { theme: 'light', locale: 'ru', width: 530, role: 'admin', input: 'keyboard', blocked: null },
+  { theme: 'dark', locale: 'en', width: 1120, role: 'admin', input: 'drag', blocked: 'duration' },
+  { theme: 'light', locale: 'ru', width: 530, role: 'admin', input: 'keyboard', blocked: 'edition' },
+  { theme: 'dark', locale: 'en', width: 920, role: 'admin', input: 'drag', blocked: 'unavailable' },
+  { theme: 'dark', locale: 'en', width: 1120, role: 'user', input: 'none', blocked: null },
+  { theme: 'dark', locale: 'en', width: 730, role: 'user', input: 'orphan', blocked: null },
 ] as const) {
-  test(`merges only after review of artist releases (${scenario.input})`, async ({ page }, info) => {
+  test(`merges only after review of artist releases (${scenario.blocked ?? scenario.input})`, async ({ page }, info) => {
     test.setTimeout(35_000)
     await page.setViewportSize({ width: scenario.width, height: 1050 })
     await page.emulateMedia({ reducedMotion: scenario.locale === 'ru' ? 'reduce' : 'no-preference' })
     const requests: Record<string, unknown>[] = []
-    let personalHidden = false
+    const personalHidden = new Set(scenario.blocked === 'edition' ? ['ne-a-7'] : [])
+    let rejectHideOnce = scenario.blocked === 'edition'
     const visibilityWrites: { release_id: string; hidden: boolean }[] = []
     await page.exposeFunction('personalVisibility', (change?: { release_id: string; hidden: boolean }) => {
       if (change) {
         visibilityWrites.push(change)
-        personalHidden = change.hidden
+        if (change.hidden && rejectHideOnce) {
+          rejectHideOnce = false
+          throw new Error('fixture visibility write failed')
+        }
+        const id = change.release_id === 'mc-a-55' ? 'ne-a-7' : change.release_id
+        if (change.hidden) personalHidden.add(id)
+        else personalHidden.delete(id)
       }
-      return personalHidden
+      return [...personalHidden]
     })
     await page.exposeFunction('recordMergeRequest', (request: Record<string, unknown>) => { requests.push(request) })
-    await page.addInitScript(({ theme, locale, role, input, artistId, fixture }) => {
+    await page.addInitScript(({ theme, locale, role, input, blocked, artistId, fixture }) => {
       localStorage.setItem('meowwave.theme', theme)
       localStorage.setItem('meowwave.locale', locale)
       const user = { status: 'active', username: 'Listener', id: 'fixture', role, version: 1 }
@@ -52,19 +62,26 @@ for (const scenario of [
             const hidden = await Reflect.get(window, 'personalVisibility')(args?.change)
             return {
               release_visibility_ids: { [first.id!]: first.id, [other.id!]: other.id, 'ne-a-7': other.id },
-              hidden_releases: hidden ? [{ release_id: 'ne-a-7', title: other.title, release_type: other.release_type, release_date: other.release_date }] : [],
+              hidden_releases: (hidden as string[]).map((id) => {
+                const release = id === first.id ? first : other
+                return { release_id: id, title: release.title, release_type: release.release_type, release_date: release.release_date }
+              }),
             }
           }
           if (name === 'catalog_release_equivalence') {
             const request = args?.request as { operation: string; release_ids: string[]; retained_title_release_id?: string }
             await Reflect.get(window, 'recordMergeRequest')(request)
             if (request.operation === 'preview') {
+              if (blocked === 'unavailable') throw new Error('METADATA_UNAVAILABLE')
               return {
                 release_ids: request.release_ids, revision: 0, preview_fingerprint: 'fixture-revision',
-                options: [first, other].map((release, index) => ({
+                options: (blocked ? [other, first] : [first, other]).map(release => ({
                   release_id: release.id, title: release.title, release_type: release.release_type,
-                  release_date: release.release_date, artwork: release.artwork, provider: index ? 'monochrome' : 'deezer',
+                  release_date: release.release_date, artwork: release.artwork, provider: release === other ? 'monochrome' : 'deezer',
                 })),
+                ...(blocked ? { merge_blocker: { kind: blocked, duration_differences: [
+                  { disc: 1, position: 4, title: 'Fleeting Lullaby', durations_ms: [193_051, 173_373] },
+                ] } } : {}),
               }
             }
             if (request.retained_title_release_id !== first.id && request.retained_title_release_id !== other.id) throw new Error('VALIDATION_FAILED')
@@ -89,6 +106,7 @@ for (const scenario of [
       await page.locator('#auth-password').press('Enter')
     }
     await expect(page.getByText('First English title', { exact: true })).toBeVisible()
+    await expect(page.getByText('Deezer', { exact: true })).toHaveCount(0)
     const trigger = page.getByRole('button', { name: scenario.locale === 'ru'
       ? `Действия для «${artistId}»`
       : `More actions for ${artistId}` })
@@ -108,11 +126,12 @@ for (const scenario of [
       await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
       await chooseEdit()
       await expect(page.locator('[data-release-edit]')).toHaveCount(0)
+      await expect(page.getByText('Deezer', { exact: true })).toBeVisible()
+      await expect(page.getByText('Monochrome', { exact: true })).toBeVisible()
       const hide = page.getByRole('button', { name: 'Hide Второе название' })
       const show = page.getByRole('button', { name: 'Show Второе название' })
       await expect(hide).toHaveCSS('color', 'rgb(113, 226, 161)')
       await hide.click()
-      await expect(page.getByRole('status').getByText('Hidden: Второе название')).toBeVisible()
       await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
       await expect(show).toHaveCSS('color', 'rgb(255, 155, 155)')
       await expect(show).toBeFocused()
@@ -123,11 +142,13 @@ for (const scenario of [
       await expect(page.getByText('First English title', { exact: true })).toBeVisible()
       if (scenario.input === 'orphan') await page.evaluate(() => sessionStorage.setItem('fixture.offline', '1'))
       await page.reload()
-      await expect(page.getByText('Hidden releases (1)')).toBeVisible()
+      await expect(page.getByText('First English title', { exact: true })).toBeVisible()
+      await expect(page.getByText('Hidden releases (1)', { exact: true })).toHaveCount(0)
       await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
       await chooseEdit()
       await show.click()
-      await expect(page.getByRole('status').getByText('Restored: Второе название')).toBeVisible()
+      await expect(show).toHaveCount(0)
+      if (scenario.input !== 'orphan') await expect(hide).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(trigger).toBeFocused()
       if (scenario.input === 'orphan') await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
@@ -155,6 +176,8 @@ for (const scenario of [
     const from = page.locator('[data-release-edit="3214"]')
     const to = page.locator('[data-release-edit="mc-a-55"]')
     await expect(from).toHaveAttribute('draggable', 'true')
+    await expect(from.getByText('Deezer', { exact: true })).toBeVisible()
+    await expect(to.getByText('Monochrome', { exact: true })).toBeVisible()
     if (scenario.input === 'keyboard') await expect(from).toHaveCSS('animation-name', 'none')
     else await expect(from).toHaveCSS('animation-duration', '0.43s')
     await expect(page.getByRole('button', { name: scenario.locale === 'ru' ? 'Скрыть First English title' : 'Hide First English title' })).toBeVisible()
@@ -170,12 +193,53 @@ for (const scenario of [
         await to.press('Space')
       }
       await expect(dialog).toBeVisible()
-      await expect(dialog.getByRole('radio', { name: /Второе название/ })).toBeChecked()
-      await expect(dialog.getByText(/2025-02-01.*Deezer/)).toBeVisible()
-      await expect(dialog.getByText(/2025-02-02.*Monochrome/)).toBeVisible()
+      const target = dialog.getByRole('radio', { name: /Второе название/ })
+      if (scenario.blocked) await expect(target).not.toBeChecked()
+      else await expect(target).toBeChecked()
+      if (scenario.blocked !== 'unavailable') {
+        await expect(dialog.getByText(/2025-02-01.*Deezer/)).toBeVisible()
+        await expect(dialog.getByText(/2025-02-02.*Monochrome/)).toBeVisible()
+      }
     }
     await review()
     await page.screenshot({ path: info.outputPath('release-merge-review.png'), animations: 'disabled' })
+    if (scenario.blocked) {
+      const edition = scenario.blocked === 'edition'
+      const selected = edition ? 'Второе название' : 'First English title'
+      const rejected = edition ? 'First English title' : 'Второе название'
+      if (scenario.blocked === 'unavailable') {
+        await expect(dialog.getByRole('alert')).toContainText('These releases could not be verified.')
+        await expect(dialog.getByText('Fleeting Lullaby')).toHaveCount(0)
+        await expect(dialog.getByRole('button', { name: 'Check again' })).toBeVisible()
+      } else {
+        await expect(dialog.getByRole('status')).toContainText(edition
+          ? 'Не удалось подтвердить, что это одно и то же издание.' : 'Track durations differ.')
+        await expect(dialog.getByText('Fleeting Lullaby')).toBeVisible()
+        await expect(dialog.getByText('Deezer: 2:53')).toBeVisible()
+        await expect(dialog.getByText('Monochrome: 3:13')).toBeVisible()
+      }
+      expect(visibilityWrites).toEqual([])
+      const keep = dialog.getByRole('button', { name: edition ? 'Оставить выбранную версию' : 'Keep selected version' })
+      await expect(keep).toBeDisabled()
+      await dialog.getByRole('radio', { name: new RegExp(selected) }).check()
+      await page.screenshot({ path: info.outputPath('release-personal-choice.png'), animations: 'disabled' })
+      await keep.click()
+      if (edition) {
+        await expect(dialog.getByRole('alert')).toContainText('Не удалось полностью сохранить выбор.')
+        await keep.click()
+      }
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByText(selected, { exact: true })).toBeVisible()
+      await expect(page.getByText(rejected, { exact: true })).toHaveCount(0)
+      expect(requests.map(request => request.operation)).toEqual(['preview'])
+      expect(visibilityWrites).toEqual(!edition ? [{ release_id: 'mc-a-55', hidden: true }] : [
+        { release_id: 'ne-a-7', hidden: false }, { release_id: '3214', hidden: true }, { release_id: '3214', hidden: true },
+      ])
+      await page.reload()
+      await expect(page.getByText(selected, { exact: true })).toBeVisible()
+      await expect(page.getByText(rejected, { exact: true })).toHaveCount(0)
+      return
+    }
     await dialog.getByRole('button', { name: scenario.locale === 'ru' ? 'Отмена' : 'Cancel' }).click()
     await expect(dialog).toHaveCount(0)
     expect(requests.map(request => request.operation)).toEqual(['preview'])
@@ -187,6 +251,7 @@ for (const scenario of [
     await expect(dialog).toHaveCount(0)
     await expect(page.getByText('First English title', { exact: true })).toHaveCount(1)
     await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
+    await expect(page.getByText(scenario.locale === 'ru' ? 'Релизы объединены.' : 'Releases merged.', { exact: true })).toHaveCount(0)
     expect(requests.map(request => request.operation)).toEqual(['preview', 'preview', 'confirm'])
     expect(requests[2]).toMatchObject({ artist_id: artistId, release_ids: fixture.released, retained_title_release_id: '3214', expected_revision: 0, preview_fingerprint: 'fixture-revision' })
   })

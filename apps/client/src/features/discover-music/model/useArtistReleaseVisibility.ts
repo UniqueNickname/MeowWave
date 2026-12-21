@@ -19,7 +19,6 @@ export function useArtistReleaseVisibility(scope: Ref<{ artistId: string; profil
   const ready = ref(false)
   const pending = ref<string>()
   const problem = ref(false)
-  const status = ref<{ title: string; hidden: boolean }>()
   let version = 0
   function accept(result: Visibility) {
     if (!Array.isArray(result?.hidden_releases)
@@ -49,32 +48,50 @@ export function useArtistReleaseVisibility(scope: Ref<{ artistId: string; profil
     pending.value = undefined
     ready.value = false
     problem.value = false
-    status.value = undefined
     hidden.value = []
     aliases.value = {}
     void load()
   }, { immediate: true })
 
-  async function change(release: { id: string; title: string }, nextHidden: boolean) {
+  interface ExactRelease { id: string; title: string }
+  async function change(release: ExactRelease, nextHidden: boolean) {
     const id = scope.value?.artistId
-    if (!id || !ready.value || pending.value) return
+    if (!id || !ready.value || pending.value) return false
     const stamp = version
     pending.value = release.id
     problem.value = false
-    status.value = undefined
     try {
       const result = await invoke<Visibility>('artist_release_visibility', {
         artistId: id, change: { release_id: release.id, hidden: nextHidden },
       })
-      if (stamp !== version) return
+      if (stamp !== version) return false
       accept(result)
-      status.value = { title: release.title, hidden: nextHidden }
+      return true
     } catch {
       if (stamp === version) problem.value = true
+      return false
     } finally {
       if (stamp === version) pending.value = undefined
     }
   }
 
-  return { hidden, aliases, ready, pending, problem, status, load, change }
+  function canPrefer(a: string, b: string) {
+    return Boolean(scope.value && ready.value && aliases.value[a] && aliases.value[b] && aliases.value[a] !== aliases.value[b])
+  }
+
+  function hiddenId(id: string) {
+    return hidden.value.find(item => (aliases.value[item.release_id] ?? item.release_id) === aliases.value[id])?.release_id
+  }
+
+  async function prefer(selected: ExactRelease, other: ExactRelease) {
+    const started = scope.value
+    if (!canPrefer(selected.id, other.id) || pending.value) return false
+    const restore = hiddenId(selected.id)
+    // Restore first so a partial network failure never hides both versions.
+    if (restore && !await change({ ...selected, id: restore }, false)) return false
+    if (scope.value !== started || !canPrefer(selected.id, other.id) || hiddenId(selected.id)) return false
+    return Boolean(hiddenId(other.id)) || await change(other, true)
+  }
+
+  return { hidden, aliases, ready, pending, problem, load, change, prefer, canPrefer }
 }
