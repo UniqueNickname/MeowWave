@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack } from '../../../shared/platform'
-import { ChevronDown, ChevronUp, Heart, X } from '@lucide/vue'
+import { Heart } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
-import { trackMenuTarget } from '../../../entities/playback-queue'
-import { CollectionTrackActions } from '../../../features/manage-downloads'
+import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiIconButton } from '../../../shared/ui'
 
 defineProps<{
-  recording?: CatalogTrack | null
+  recording: CatalogTrack
   title: string
   sourcePlayback: boolean
   audioBusy: boolean
@@ -17,36 +16,32 @@ defineProps<{
   downloading?: boolean
   like?: CatalogTrack['like']
   likeSaving: boolean
-  moveUpDisabled: boolean
-  moveDownDisabled: boolean
-  removeDisabled: boolean
 }>()
-defineEmits<{ download: [track: CatalogTrack]; toggleLike: [track: CatalogTrack]; enqueue: [track: CatalogTrack]; move: [direction: -1 | 1]; remove: [] }>()
+defineEmits<{ download: [track: CatalogTrack]; toggleLike: [track: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
-  <UiIconButton v-if="recording && like" compact :label="t('trackLike', { title })" :pressed="like.active" :disabled="likeSaving || like.conflict" :class="$style.like" @click="$emit('toggleLike', recording)">
-    <Heart :size="18" aria-hidden="true" />
-  </UiIconButton>
-  <CollectionTrackActions
-    v-if="recording"
-    :target="trackMenuTarget({ kind: 'catalog', recording })"
-    :download="sourcePlayback ? { downloaded, pending: downloading, disabled: downloaded && (audioBusy || downloadBusy) } : undefined"
-    @download="$emit('download', recording)"
-  />
-  <UiIconButton compact :disabled="moveUpDisabled" :label="t('playlistMoveUp', { title })" @click="$emit('move', -1)">
-    <ChevronUp :size="18" aria-hidden="true" />
-  </UiIconButton>
-  <UiIconButton compact :disabled="moveDownDisabled" :label="t('playlistMoveDown', { title })" @click="$emit('move', 1)">
-    <ChevronDown :size="18" aria-hidden="true" />
-  </UiIconButton>
-  <UiIconButton compact :disabled="removeDisabled" :label="t('playlistRemoveTrack', { title })" @click="$emit('remove')">
-    <X :size="18" aria-hidden="true" />
-  </UiIconButton>
+  <div v-if="like || sourcePlayback" :class="$style['track-controls']">
+    <TrackDownloadButton
+      v-if="sourcePlayback" :title="title" :recording-id="recording.id" row compact
+      :downloaded="downloaded" :downloading="downloading" :disabled="downloaded && (audioBusy || downloadBusy)"
+      @download="$emit('download', recording)"
+    />
+    <UiIconButton v-if="like" compact data-track-row-action="like" :label="t('trackLike', { title })" :pressed="like.active" :disabled="likeSaving || like.conflict" :class="$style.like" @click="$emit('toggleLike', recording)">
+      <Heart :size="18" aria-hidden="true" />
+    </UiIconButton>
+  </div>
 </template>
 
 <style module lang="scss">
+.track-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
 .like[aria-pressed='true'] svg {
   fill: currentcolor;
 }

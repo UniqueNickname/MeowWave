@@ -246,3 +246,23 @@ it('builds a lyrics query for an external track without a catalogue record', asy
   await resolveLyrics(query!)
   expect(invoke).toHaveBeenCalledWith('lyrics_resolve', { recordingId: null, query })
 })
+
+it('retains attribution only while the lrc.red text is displayed', async () => {
+  vi.mocked(isTauri).mockReturnValue(true)
+  const text = { format: 'lrc', lines: [{ timestamp_ms: 0, text: 'fixture' }], offset_ms: 0 }
+  vi.mocked(invoke)
+    .mockResolvedValueOnce({ text, error: null, cached: false, provider: 'lrc_red' })
+    .mockResolvedValueOnce({ text, error: null, cached: true })
+  const scope = effectScope()
+  const query = ref({ title: 'First', artist: 'Artist' })
+  try {
+    const workspace = scope.run(() => useLyricsWorkspace(query, ref({ position_ms: 0, user_offset_ms: 0 })))!
+    await vi.waitFor(() => expect(workspace.provider.value).toBe('lrc_red'))
+    expect(workspace.offlineCached.value).toBe(false)
+    query.value = { title: 'Second', artist: 'Artist' }
+    await vi.waitFor(() => expect(workspace.offlineCached.value).toBe(true))
+    expect(workspace.provider.value).toBeUndefined()
+  } finally {
+    scope.stop()
+  }
+})

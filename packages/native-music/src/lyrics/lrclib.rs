@@ -15,6 +15,8 @@ pub fn lrclib_provider(enabled: bool) -> ProviderPolicy {
         capabilities: ProviderCapabilities {
             supports_plain: true,
             supports_lrc: true,
+            supports_timed_words: false,
+            supports_timed_syllables: false,
             search_by_metadata: true,
             search_by_external_id: true,
         },
@@ -312,7 +314,12 @@ fn select_track(
         LyricsError::LyricsNotFound
     })?;
     let original = serde_json::to_string(&track).map_err(|_| LyricsError::LyricsUnavailable)?;
-    Ok(ResolvedLyrics { text, original })
+    let metadata = super::candidate::CandidateMetadata::lrclib(track.id, query, &text)?;
+    Ok(ResolvedLyrics {
+        text,
+        original,
+        metadata: Some(metadata),
+    })
 }
 
 fn match_distance(query: &LyricsQuery, track: &Track) -> Option<u64> {
@@ -342,7 +349,10 @@ fn track_text(track: &Track) -> Option<LyricsText> {
         return Some(text);
     }
     let plain = track.plain_lyrics.as_deref()?;
-    if plain.trim().is_empty() {
+    if plain.len() > super::candidate::MAX_TEXT_BYTES
+        || plain.lines().count() > super::candidate::MAX_LINES
+        || plain.trim().is_empty()
+    {
         return None;
     }
     Some(LyricsText {

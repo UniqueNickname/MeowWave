@@ -12,8 +12,8 @@ pub(crate) const RETRY_MS: i64 = 60 * 60 * 1000;
 struct Rule {
     freshness_days: i32,
     activity_days: i32,
-    timezone: String,
-    local_time: String,
+    timezone: Option<String>,
+    local_time: Option<String>,
     enabled: bool,
 }
 
@@ -35,17 +35,25 @@ impl Policy {
         kind: SeedKind,
     ) -> Result<Self, sqlx::Error> {
         let rule: Rule = sqlx::query_as(
-            "SELECT p.freshness_days,p.activity_days,coalesce(r.timezone,s.timezone) timezone,
-                    coalesce(r.local_time,s.daily_local_time) local_time,r.enabled
+            "SELECT p.freshness_days,p.activity_days,r.timezone,r.local_time,r.enabled
              FROM radio_snapshot_policy p JOIN recommendation_schedules r ON r.kind='radio_'||p.seed_kind
-             CROSS JOIN schedule_config s WHERE p.seed_kind=? AND s.id=1",
+             WHERE p.seed_kind=?",
         )
         .bind(kind.as_str())
-        .fetch_one(db)
+        .fetch_one(&mut *db)
         .await?;
+        let (server_zone, server_time) = crate::scheduler::calendar::server_clock(db).await?;
+        let zone = match rule.timezone {
+            Some(zone) => TimeZone::get(&zone).map_err(bad_calendar)?,
+            None => server_zone,
+        };
         Ok(Self {
-            zone: TimeZone::get(&rule.timezone).unwrap_or(TimeZone::UTC),
-            clock: rule.local_time.parse().map_err(bad_calendar)?,
+            zone,
+            clock: rule
+                .local_time
+                .unwrap_or(server_time)
+                .parse()
+                .map_err(bad_calendar)?,
             days: rule.freshness_days,
             activity_days: rule.activity_days,
             enabled: rule.enabled,

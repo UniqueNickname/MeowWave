@@ -1,10 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { enter, mount, signIn, submit } from './support/authHarness'
+import { enter, mount, signIn, submitAudioSearch } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
-describe('automatic provider search', () => {
+describe('explicit audio search', () => {
   it('displays the first batch immediately and ignores a superseded request', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const oldTrack = { provider: 'soundcloud', external_id: '123', title: 'First batch', channel: 'Artist', duration_ms: 180000 }
@@ -25,14 +25,14 @@ describe('automatic provider search', () => {
     try {
       await signIn()
       enter('#catalog-query', 'old')
-      submit('#catalog-search')
+      await submitAudioSearch()
       await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(oldTrack.title))
       await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'old' }))
       expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('true')
       expect(mount.querySelector('#search-all-music')).toBeNull()
       expect(mount.querySelector('#external-search')?.textContent).not.toContain('No matches found.')
       enter('#catalog-query', 'new')
-      submit('#catalog-search')
+      await submitAudioSearch()
       await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).not.toContain(oldTrack.title))
       expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: 'new' })
       finish?.([staleTrack])
@@ -65,7 +65,7 @@ describe('automatic provider search', () => {
     const buttons = mount.querySelectorAll<HTMLButtonElement>('#catalog-search button[type="submit"]')
     expect(buttons).toHaveLength(1)
     expect(buttons[0]?.parentElement?.contains(mount.querySelector('#catalog-query'))).toBe(true)
-    buttons[0]!.click()
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
     const statuses = [...mount.querySelectorAll('main [role="status"]')].filter(node => node.textContent?.includes('No matches found.'))
     expect(statuses).toHaveLength(1)
@@ -87,7 +87,7 @@ describe('automatic provider search', () => {
     })
     await signIn()
     enter('#catalog-query', 'Artist')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
     expect(mount.querySelectorAll('#external-search li')).toHaveLength(10)
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => args)).toEqual([

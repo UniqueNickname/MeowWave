@@ -26,7 +26,7 @@ pub(super) const SELECT_RELEASE: &str = "
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
-                   'name', a.name,
+                   'name', coalesce((SELECT p.display_name FROM admin_artist_profiles p WHERE p.artist_id=a.id),a.name),
                    'country', a.country,
                    'discovery_id', (SELECT d.discovery_id FROM discovery_artist_identities d WHERE d.artist_id=a.id),
                    'artwork', (SELECT d.artwork FROM discovery_artist_identities d WHERE d.artist_id=a.id),
@@ -37,7 +37,9 @@ pub(super) const SELECT_RELEASE: &str = "
                ) ORDER BY a.first_position)
                FROM (
                    SELECT artist.id, artist.name, artist.country, min(c.position) AS first_position
-                   FROM release_credits c JOIN artists artist ON artist.id = c.artist_id
+                   FROM release_credits c
+                   LEFT JOIN artist_identity_members identity ON identity.member_id=c.artist_id
+                   JOIN artists artist ON artist.id=coalesce(identity.canonical_id,c.artist_id)
                    WHERE c.release_id = r.id
                    GROUP BY artist.id, artist.name, artist.country
                    UNION ALL
@@ -45,7 +47,8 @@ pub(super) const SELECT_RELEASE: &str = "
                           min(rt.disc * 1000000 + rt.position * 1000 + c.position) AS first_position
                    FROM release_tracks rt
                    JOIN recording_credits c ON c.recording_id = rt.recording_id
-                   JOIN artists artist ON artist.id = c.artist_id
+                   LEFT JOIN artist_identity_members identity ON identity.member_id=c.artist_id
+                   JOIN artists artist ON artist.id=coalesce(identity.canonical_id,c.artist_id)
                    WHERE rt.release_id = r.id
                    AND NOT EXISTS (SELECT 1 FROM release_credits rc WHERE rc.release_id = r.id)
                    GROUP BY artist.id, artist.name, artist.country
@@ -176,31 +179,51 @@ pub(super) async fn get_artist(
 
     let mut transaction = catalog.database.begin().await?;
     require_active(&mut *transaction, &headers).await?;
-    let row: Option<super::projection::ArtistRow> = sqlx::query_as(
-        "SELECT a.id, a.name, a.country,
+    let requested_id = artist_id.to_string();
+    let artist_id =
+        super::artist_identity_groups::canonical(&mut transaction, &requested_id).await?;
+    #[derive(sqlx::FromRow)]
+    struct Profile {
+        id: String,
+        name: String,
+        country: Option<String>,
+        aliases: String,
+        discovery_id: Option<String>,
+        artwork: Option<String>,
+        biography: Option<String>,
+        language: Option<String>,
+    }
+    let row: Option<Profile> = sqlx::query_as(
+        "SELECT a.id, coalesce(p.display_name,a.name) AS name, a.country,
                 (SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
-                 FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id),
-                d.discovery_id, d.artwork
-         FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id WHERE a.id = ?",
+                 FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id) AS aliases,
+                d.discovery_id, d.artwork,p.biography,p.language
+         FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id
+          LEFT JOIN admin_artist_profiles p ON p.artist_id=coalesce(
+            (SELECT manual.artist_id FROM admin_artist_profiles manual
+             WHERE manual.artist_id=a.id OR manual.artist_id IN
+               (SELECT member_id FROM artist_identity_members WHERE canonical_id=a.id)
+             ORDER BY (manual.artist_id=a.id) DESC, manual.artist_id LIMIT 1),a.id)
+         WHERE a.id = ?",
     )
-    .bind(artist_id.to_string())
+    .bind(artist_id.as_deref().unwrap_or(&requested_id))
     .fetch_optional(&mut *transaction)
     .await?;
     transaction.commit().await?;
     let artist = row
-        .map(
-            |(id, name, country, alias_names, discovery_id, artwork)| -> Result<Artist, AuthFailure> {
-                Ok(Artist {
-                    id: Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable)?,
-                    name,
-                    country,
-                    discovery_id,
-                    artwork,
-                    alias_names: serde_json::from_str(&alias_names)
-                        .map_err(|_| AuthFailure::Unavailable)?,
-                })
-            },
-        )
+        .map(|p| -> Result<Artist, AuthFailure> {
+            Ok(Artist {
+                id: Uuid::parse_str(&p.id).map_err(|_| AuthFailure::Unavailable)?,
+                name: p.name,
+                country: p.country,
+                discovery_id: p.discovery_id,
+                artwork: p.artwork,
+                biography: p.biography,
+                language: p.language,
+                alias_names: serde_json::from_str(&p.aliases)
+                    .map_err(|_| AuthFailure::Unavailable)?,
+            })
+        })
         .transpose()?
         .ok_or(AuthFailure::ArtistNotFound)?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(artist)).into_response())
@@ -227,17 +250,23 @@ pub(super) async fn list_artist_releases(
     if known == 0 {
         return Err(AuthFailure::ArtistNotFound);
     }
+    let requested_id = artist_id.to_string();
+    let artist_id = super::artist_identity_groups::canonical(&mut transaction, &requested_id)
+        .await?
+        .unwrap_or(requested_id);
     let context = format!("artist-releases/{artist_id}/{}", account.user_id);
     let mut select = QueryBuilder::new(SELECT_RELEASE);
     select.push(
         " WHERE (EXISTS (
              SELECT 1 FROM release_credits rc
-             WHERE rc.release_id = r.id AND rc.artist_id = ",
+             WHERE rc.release_id = r.id
+               AND coalesce((SELECT canonical_id FROM artist_identity_members WHERE member_id=rc.artist_id),rc.artist_id) = ",
     );
     select.push_bind(artist_id.to_string()).push(
         ") OR EXISTS (SELECT 1 FROM release_tracks rt
              JOIN recording_credits c ON c.recording_id = rt.recording_id
-             WHERE rt.release_id = r.id AND c.artist_id = ",
+             WHERE rt.release_id = r.id
+               AND coalesce((SELECT canonical_id FROM artist_identity_members WHERE member_id=c.artist_id),c.artist_id) = ",
     );
     select.push_bind(artist_id.to_string()).push("))");
     if let Some(decoded) = decode_cursor(&catalog, query.cursor, &context)? {

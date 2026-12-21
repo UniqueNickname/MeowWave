@@ -11,17 +11,16 @@ const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
 pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
-    let Some(provider) = catalog
-        .metadata
-        .as_ref()
-        .filter(|p| p.ready_for_background())
-    else {
+    let Some(provider) = catalog.metadata.as_ref() else {
         return Ok(false);
     };
+    if !provider.available_for_background().await {
+        return Ok(false);
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String)> = sqlx::query_as(
         "WITH raw_interest(user_id, artist_id) AS (
-            SELECT f.user_id, f.entity_id FROM followed_artists f JOIN users u ON u.id = f.user_id
+            SELECT f.user_id, f.entity_id FROM canonical_followed_artists f JOIN users u ON u.id = f.user_id
             WHERE f.active = 1 AND u.status = 'active'
             UNION
             SELECT l.user_id, c.artist_id FROM likes l JOIN users u ON u.id = l.user_id

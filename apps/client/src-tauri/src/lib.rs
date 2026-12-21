@@ -93,6 +93,7 @@ pub fn run() {
             app.manage(music::DiscoveryService::default());
             app.manage(library::catalog::artwork::discovery::DiscoveryArtwork::new()?);
             app.manage(downloads::DownloadService::default());
+            app.manage(library::local_audio_scan::Service::default());
             #[cfg(windows)]
             {
                 app.manage(audio::AudioService::new()?);
@@ -102,11 +103,17 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             native_runtime,
+            library::local_audio_scan::local_audio_scan,
             auth::auth_connect,
             auth::auth_profile,
             auth::auth_logout,
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
+            library::recommendation_admin::recommendation_admin_read,
+            library::recommendation_admin::recommendation_admin_save,
+            library::source_policy_admin::source_policy_admin_read,
+            library::source_policy_admin::source_policy_admin_write,
+            library::recommendation_admin::recommendation_admin_jobs,
             library::storage_admin::storage_admin_overview,
             library::storage_admin::storage_admin_source_statistics,
             library::storage_admin::storage_admin_policy,
@@ -128,6 +135,7 @@ pub fn run() {
             library::catalog::metadata::catalog_discovery,
             auth::collection_reads::collection_cancel_read,
             library::catalog::metadata::metadata_search,
+            library::catalog::metadata::import_metadata_lookup,
             library::catalog::metadata::metadata_import_release,
             library::catalog::metadata::discovery_import_recording,
             library::catalog::followed_artists::followed_artists,
@@ -138,6 +146,16 @@ pub fn run() {
             library::catalog::saved_albums::saved_album_state,
             library::catalog::saved_albums::set_saved_album,
             library::catalog::artwork::catalog_artwork,
+            library::catalog::album_admin::catalog_album_admin,
+            library::catalog::recording_admin::catalog_recording_admin,
+            library::catalog::artist_admin::catalog_artist_admin,
+            library::catalog::artist_admin::catalog_artist_profile,
+            library::catalog::artwork::manual::catalog_artwork_admin_read,
+            library::catalog::artwork::manual::catalog_artwork_admin_write,
+            library::catalog::artwork::manual::catalog_artwork_admin_preview,
+            library::catalog::artwork::manual::catalog_artwork_admin_upload,
+            library::catalog::artwork::manual::catalog_artwork_override,
+            library::catalog::artwork::manual::catalog_artwork_target,
             library::catalog::artwork::discovery::discovery_artwork,
             library::collection_files::collection_file_pick,
             library::catalog::device_snapshot::device_catalog_status,
@@ -182,6 +200,7 @@ pub fn run() {
             music::source_hints::match_discovery_candidates,
             music::source_hints::remember_discovery_source,
             downloads::download_start,
+            downloads::storage_request::request_storage_downloads,
             downloads::local_file::download_import_file,
             downloads::local_file::review::download_review_candidates,
             downloads::local_file::review::download_review_open,

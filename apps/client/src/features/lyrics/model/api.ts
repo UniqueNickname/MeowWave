@@ -27,6 +27,7 @@ export interface NativeLyricsResponse {
   text: LyricsText | null
   error: LyricsErrorCode | null
   cached: boolean
+  provider?: 'lrc_red'
 }
 
 /**

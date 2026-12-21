@@ -30,7 +30,7 @@ pub(crate) async fn assets(
     limit: i64,
 ) -> Result<Vec<ManagedAudio>, AudioError> {
     sqlx::query_as(
-        "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance, legacy_source_provider
+        "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance, legacy_source_provider, audio_quality
          FROM managed_audio ORDER BY saved_at DESC, recording_id LIMIT ?",
     )
     .bind(limit)
@@ -49,7 +49,7 @@ async fn priority_assets(
         return Ok(Vec::new());
     }
     let mut query = QueryBuilder::<Sqlite>::new(
-        "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance, legacy_source_provider
+        "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance, legacy_source_provider, audio_quality
          FROM managed_audio WHERE recording_id IN (",
     );
     let mut binds = query.separated(", ");

@@ -17,6 +17,8 @@ fn provider(
         capabilities: ProviderCapabilities {
             supports_plain,
             supports_lrc,
+            supports_timed_words: false,
+            supports_timed_syllables: false,
             search_by_metadata: search_metadata,
             search_by_external_id: search_external,
         },

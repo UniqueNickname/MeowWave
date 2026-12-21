@@ -11,6 +11,7 @@ use super::{
 };
 
 const MAX_BATCH: usize = 40;
+const POLICY_RETRY_MS: u64 = 30_000;
 
 #[derive(Deserialize)]
 pub struct Candidate {
@@ -53,6 +54,7 @@ pub async fn lyrics_backfill_plan(
         .map_err(|_| LyricsError::LyricsUnavailable)?;
     let scope = profile.scope.clone();
     drop(profile);
+    let snapshot = crate::music::central_policy::fresh(&auth).await;
     let _resolution = service.resolution.lock().await;
     let mut profile = LyricsProfile::open(&auth, Some(&scope))
         .await
@@ -98,6 +100,12 @@ pub async fn lyrics_backfill_plan(
                 plan.deferred_until.push(check.next_attempt_at);
                 continue;
             }
+        }
+        if service.network_check(Some(&snapshot)).is_err() {
+            // A policy change may make this candidate eligible again. Do not
+            // turn a disabled provider into missing lyrics or a durable error.
+            plan.wait_ms = POLICY_RETRY_MS;
+            break;
         }
         if invalid_metadata {
             lookup::save_with_reason(

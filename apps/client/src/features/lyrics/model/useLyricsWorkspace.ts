@@ -63,6 +63,7 @@ export function useLyricsWorkspace(
 ) {
   const text = ref<LyricsText | null>(null)
   const error = ref<LyricsErrorCode | null>(null)
+  const provider = ref<'lrc_red' | undefined>()
   const loading = ref(false)
   const attempt = ref(0)
   const offlineCached = ref(false)
@@ -100,6 +101,7 @@ export function useLyricsWorkspace(
     }
     const requested = toValue(query)
     text.value = null
+    provider.value = undefined
     error.value = null
     offlineCached.value = false
     resumeAutoScroll()
@@ -109,6 +111,7 @@ export function useLyricsWorkspace(
       const response = await resolveLyrics(requested)
       if (obsolete) return
       text.value = response.text
+      provider.value = response.provider
       error.value = response.error
       offlineCached.value = response.cached === true
       if (response.error === 'LYRICS_UNAVAILABLE') retryLater()
@@ -189,6 +192,7 @@ export function useLyricsWorkspace(
 
   return {
     text,
+    provider,
     error,
     loading,
     retry,
