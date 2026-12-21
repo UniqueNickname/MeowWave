@@ -45,6 +45,16 @@ pub(super) async fn read(
         if !members.is_empty() {
             result["identity_members"] = serde_json::json!(members);
         }
+        let discovery_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT discovery_id FROM canonical_discovery_artist_identities
+             WHERE artist_id=? ORDER BY (member_id=artist_id) DESC, discovery_id LIMIT 12",
+        )
+        .bind(id.to_string())
+        .fetch_all(&mut *tx)
+        .await?;
+        if !discovery_ids.is_empty() {
+            result["identity_discovery_ids"] = serde_json::json!(discovery_ids);
+        }
     }
     tx.commit().await?;
     Ok(respond(StatusCode::OK, Some(result)))

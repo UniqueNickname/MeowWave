@@ -98,6 +98,11 @@ pub(crate) enum Action {
         recording_id: Uuid,
         active: bool,
     },
+    RecordingFeedback {
+        id: String,
+        discovery: bool,
+        active: Option<bool>,
+    },
 }
 
 struct Request {
@@ -105,6 +110,7 @@ struct Request {
     method: Method,
     body: Option<Value>,
     operation_id: Option<Uuid>,
+    private_feedback: bool,
 }
 
 impl Request {
@@ -114,6 +120,7 @@ impl Request {
         let mut operation_id = None;
         let mut query = Vec::new();
         let prepare_radio = matches!(&action, Action::PrepareDiscoveryArtist { .. });
+        let private_feedback = matches!(&action, Action::RecordingFeedback { .. });
         let path = match action {
             Action::Collections { kind } => {
                 let (kind, limit) = match kind {
@@ -240,6 +247,28 @@ impl Request {
                 method = if active { Method::PUT } else { Method::DELETE };
                 format!("v1/me/taste/less-like-this/{recording_id}")
             }
+            Action::RecordingFeedback {
+                id,
+                discovery,
+                active,
+            } => {
+                method = match active {
+                    Some(true) => Method::PUT,
+                    Some(false) => Method::DELETE,
+                    None => Method::GET,
+                };
+                if discovery {
+                    if !meowwave_native_music::discovery_id::Entity::Track.valid(&id) {
+                        return Err(AuthError::ValidationFailed);
+                    }
+                    let segment: String =
+                        url::form_urlencoded::byte_serialize(id.as_bytes()).collect();
+                    format!("v1/me/taste/less-like-this/discovery/{segment}")
+                } else {
+                    let id = Uuid::parse_str(&id).map_err(|_| AuthError::ValidationFailed)?;
+                    format!("v1/me/taste/less-like-this/{id}")
+                }
+            }
         };
         let mut url = endpoint(origin, &path)?;
         if !query.is_empty() {
@@ -250,6 +279,7 @@ impl Request {
             method,
             body,
             operation_id,
+            private_feedback,
         })
     }
 
@@ -390,6 +420,9 @@ pub(crate) async fn recommendations(
     } else {
         session.handle_auth_result(&state.data_root, result)
     };
+    if request.private_feedback {
+        return result;
+    }
     let radio = request.fixed_radio_cache_key();
     let key = match radio.as_deref() {
         Some(key) => key,

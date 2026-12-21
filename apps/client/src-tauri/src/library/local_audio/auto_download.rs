@@ -18,6 +18,7 @@ pub(crate) use policy::{cleanup_enabled, read, write};
 pub(crate) struct Candidate {
     pub(crate) scope: ProfileScope,
     pub(crate) recording: Uuid,
+    pub(crate) discovery_id: Option<String>,
     pub(crate) youtube_id: Option<String>,
     pub(crate) ignore_duration: bool,
 }
@@ -161,6 +162,7 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
             device: profile.device,
         },
         recording,
+        discovery_id: None,
         youtube_id: None,
         ignore_duration: false,
     }))

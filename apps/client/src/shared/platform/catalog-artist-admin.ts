@@ -38,3 +38,18 @@ export function validateArtistArchive(planId: string) {
 export function readArtistProfile(id: string, localOnly: boolean) {
   return invoke<Pick<Schema['Artist'], 'id' | 'name' | 'biography' | 'language' | 'artwork'>>('catalog_artist_profile', { id, localOnly })
 }
+
+export type ExactArtistLinkPreview = Schema['AdminExactArtistLinkPreview']
+
+export function previewExactArtistLink(id: string, candidateId: string) {
+  return invoke<ExactArtistLinkPreview>('catalog_artist_admin', { request: { operation: 'preview_exact_link', id, candidate_id: candidateId } })
+}
+
+export function confirmExactArtistLink(id: string, candidate: ExactArtistLinkPreview, requestId: string) {
+  return invoke<Schema['AdminExactArtistLinkResult']>('catalog_artist_admin', {
+    request: {
+      operation: 'confirm_exact_link', id, candidate_id: candidate.candidate_id,
+      expected_discovery_ids: candidate.discovery_ids, request_id: requestId,
+    },
+  })
+}

@@ -374,3 +374,53 @@ async fn disabling_deezer_preserves_projected_cache_but_stops_new_http() {
     assert!(!provider.available_for_background().await);
     worker.abort();
 }
+
+#[tokio::test]
+async fn bounded_album_evidence_requires_all_tracks_and_unique_ids() {
+    use axum::{
+        extract::{Path, Query},
+        routing::get,
+        Json, Router,
+    };
+    use serde_json::json;
+    use std::collections::HashMap;
+    let router = Router::new().route("/album/{id}", get(
+        |Path(id): Path<u64>, Query(params): Query<HashMap<String, usize>>| async move {
+            let limit = *params.get("limit").unwrap();
+            let tracks: Vec<_> = (0..110.min(limit)).map(|i| {
+                let track = if id == 3 && i == 109 { 0 } else { i };
+                json!({"id":100+track,"title":format!("Movement {i}"),"duration":100+i,"artist":{"id":22,"name":"Composer"}})
+            }).collect();
+            Json(json!({"id":id,"title":"A Long Soundtrack","artist":{"id":22,"name":"Composer"},
+                "release_date":"2024-04-24","record_type":"album","nb_tracks":110,"tracks":{"data":tracks}}))
+        },
+    ));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let serving = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = Deezer::for_local_test(address);
+    let owner = DiscoveryArtist {
+        id: "22".into(),
+        name: "Composer".into(),
+        artwork: None,
+        release_count: None,
+    };
+    assert!(client
+        .artist_release_evidence("2", &owner, false, 100)
+        .await
+        .unwrap()
+        .is_none());
+    let evidence = client
+        .artist_release_evidence("2", &owner, false, 150)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(evidence.tracks.len(), 110);
+    assert_eq!(evidence.tracks[109].position, (1, 110));
+    assert!(client
+        .artist_release_evidence("3", &owner, false, 150)
+        .await
+        .unwrap()
+        .is_none());
+    serving.abort();
+}
