@@ -407,3 +407,5 @@ async fn exact_admin_release_preview_choice_restart_and_undo_leave_original_rout
 }
 
 mod global;
+
+mod deezer_duration;

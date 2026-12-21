@@ -143,11 +143,22 @@ async fn observe_pair(
         discovery::exact_edition(catalog, &a),
         discovery::exact_edition(catalog, &b)
     );
-    let (Some(x), Some(y)) = (x, y) else {
+    let (Some(mut x), Some(mut y)) = (x, y) else {
+        manual_debug("complete-tracklist-unavailable");
         return Err(AuthFailure::Unavailable);
     };
     if !artist_evidence::manual::manually_compatible_editions(&x, &y) {
-        return Err(AuthFailure::Conflict);
+        let corroborated = if store::album_source(&a.id) == Some(SourceId::Deezer) {
+            corroborate_deezer(catalog, &a, &mut x, &y).await
+        } else if store::album_source(&b.id) == Some(SourceId::Deezer) {
+            corroborate_deezer(catalog, &b, &mut y, &x).await
+        } else {
+            false
+        };
+        if !corroborated {
+            manual_debug("incompatible-or-uncorroborated-edition");
+            return Err(AuthFailure::Conflict);
+        }
     }
     let facts = serde_json::to_vec(&(root, &input.releases, &input.keys, &a.title, &b.title, x, y))
         .map_err(|_| AuthFailure::Unavailable)?;
@@ -158,6 +169,37 @@ async fn observe_pair(
         albums: [a, b],
         fingerprint,
     })
+}
+
+fn manual_debug(result: &str) {
+    if crate::metadata::debug_enabled() {
+        eprintln!("Artist release decision: {result}");
+    }
+}
+
+async fn corroborate_deezer(
+    catalog: &Catalog,
+    card: &DiscoveryAlbum,
+    edition: &mut artist_evidence::Release,
+    peer: &artist_evidence::Release,
+) -> bool {
+    use artist_evidence::manual::{corroborated_deezer_durations, deezer_duration_outliers};
+    if let (Some(api), Some(artist), Some(indices)) = (
+        catalog.discovery.as_ref(),
+        card.artist.as_ref(),
+        deezer_duration_outliers(edition, peer),
+    ) {
+        if api
+            .corroborate_release_duration(&card.id, artist, edition, peer, &indices)
+            .await
+            .is_ok()
+            && corroborated_deezer_durations(edition, peer)
+        {
+            manual_debug("exact-recording-code-corroborated-duration");
+            return true;
+        }
+    }
+    false
 }
 
 async fn preflight(

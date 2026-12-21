@@ -15,6 +15,33 @@ impl Deezer {
         album: &mut Release,
         peer: &Release,
     ) -> Result<(), MetadataError> {
+        self.corroborate_release_tracks(id, owner, album, peer, None)
+            .await
+    }
+
+    pub(crate) async fn corroborate_release_duration(
+        &self,
+        id: &str,
+        owner: &DiscoveryArtist,
+        album: &mut Release,
+        peer: &Release,
+        outliers: &[usize],
+    ) -> Result<(), MetadataError> {
+        if outliers.is_empty() || outliers.len() > 2 {
+            return Ok(());
+        }
+        self.corroborate_release_tracks(id, owner, album, peer, Some(outliers))
+            .await
+    }
+
+    async fn corroborate_release_tracks(
+        &self,
+        id: &str,
+        owner: &DiscoveryArtist,
+        album: &mut Release,
+        peer: &Release,
+        only: Option<&[usize]>,
+    ) -> Result<(), MetadataError> {
         if !mapping::valid_id(id) || !mapping::valid_id(&owner.id) {
             return Err(MetadataError::Invalid);
         }
@@ -37,6 +64,7 @@ impl Deezer {
                 let expected = album.tracks.get(index)?;
                 let other = peer.tracks.get(index)?;
                 if expected.isrc.is_some()
+                    || only.is_some_and(|indices| !indices.contains(&index))
                     || !other
                         .isrc
                         .as_deref()
@@ -66,11 +94,15 @@ impl Deezer {
             if mapping::id(&detail).as_deref() != Some(&track_id)
                 || mapping::id(&detail["album"]).as_deref() != Some(id)
                 || detail["title"].as_str() != Some(existing.title.as_str())
+                || (only.is_some()
+                    && (artist(&items.get(index)?["artist"])
+                        .is_none_or(|artist| artist.id != owner.id)
+                        || artist(&detail["artist"]).is_none_or(|artist| artist.id != owner.id)))
                 || detail["duration"]
                     .as_u64()?
                     .saturating_mul(1_000)
                     .abs_diff(existing.duration_ms)
-                    > 2_500
+                    > if only.is_some() { 0 } else { 2_500 }
             {
                 return None;
             }
