@@ -22,9 +22,9 @@ it('checkpoints completed rows and resumes only unfinished work after reopening 
   let interrupted = false
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'import_preview') return preview
-    if (command === 'metadata_search') return { stale: false, data: { recordings: [] } }
-    if (command === 'catalog_discovery') {
-      const query = (args as { request: { q: string } }).request.q
+    if (command === 'import_metadata_lookup') {
+      if (!args) return { providers: ['monochrome'] }
+      const query = String('title' in args ? args.title : '')
       if (query.includes('Song B') && !interrupted) await pending
       return { tracks: [], partial: false }
     }
@@ -46,7 +46,7 @@ it('checkpoints completed rows and resumes only unfinished work after reopening 
   expect(restored.jobs.value[0]?.rows.a).toBeDefined()
   expect(restored.jobs.value[0]?.rows.b).toBeDefined()
   expect(invoke).not.toHaveBeenCalledWith('import_preview', expect.anything())
-  expect(invoke).not.toHaveBeenCalledWith('metadata_search', expect.objectContaining({ query: 'Song A' }))
+  expect(invoke).not.toHaveBeenCalledWith('import_metadata_lookup', expect.objectContaining({ title: 'Song A' }))
 })
 
 it('does not start provider work when the initial checkpoint cannot be saved', async () => {
@@ -118,8 +118,9 @@ it('automatically prepares the original edition of a saved review job without re
   let saved: unknown[] = [savedJob]
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'import_metadata_lookup') return { providers: ['deezer'] }
     if (command === 'discovery_import_recording') {
-      expect(args).toEqual({ providerId: '101' })
+      expect(args).toEqual({ providerId: '101', collectionImport: true })
       expect((saved[0] as ImportJob).rows.a?.pending?.operationId).toBeTruthy()
       return { id: 'canonical' }
     }
@@ -132,5 +133,33 @@ it('automatically prepares the original edition of a saved review job without re
   await manager.setProfile('account')
   await vi.waitFor(() => expect((saved[0] as ImportJob).rows.a?.recordingId).toBe('canonical'))
   expect((saved[0] as ImportJob).rows.a?.automatic).toBe(true)
-  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(['discovery_import_recording'])
+  expect(vi.mocked(invoke).mock.calls.filter(([command, args]) => command !== 'import_metadata_lookup' || args).map(([command]) => command)).toEqual(['discovery_import_recording'])
+})
+
+it('keeps already confirmed Yandex matches but discards disabled unresolved candidates after reopening', async () => {
+  const pendingChoice = {
+    kind: 'discovery' as const, id: 'mc-t-100', title: 'Song B', artists: ['Artist'], length: 120000,
+  }
+  const saved = [{
+    id: 'job', source: 'yandex', title: 'Yandex likes', initialTitle: 'Yandex likes',
+    items, alsoLike: false, phase: 'review', result: null, report: preview,
+    rows: {
+      a: { choices: [], partial: false, recordingId: 'canonical-a' },
+      b: { choices: [pendingChoice], partial: false, pending: { choice: pendingChoice, operationId: 'old' } },
+    },
+    selected: {}, playlistId: 'playlist',
+  }]
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    expect(command).toBe('import_metadata_lookup')
+    expect(args).toBeUndefined()
+    return { providers: [] }
+  })
+  const manager = createImportJobs({ load: async () => ({ scope: 'profile', jobs: saved }), save: async () => {} })
+  await manager.setProfile('account')
+  const rows = manager.jobs.value[0]?.rows
+  expect(rows?.a?.recordingId).toBe('canonical-a')
+  expect(rows?.b).toMatchObject({ choices: [], disabled: true })
+  expect(rows?.b?.pending).toBeUndefined()
+  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(['import_metadata_lookup'])
 })

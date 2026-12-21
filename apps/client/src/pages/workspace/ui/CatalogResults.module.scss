@@ -1,0 +1,58 @@
+@use '../../../shared/styles/typography' as type;
+
+.catalog {
+  padding: var(--space-md);
+  min-inline-size: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-block-end: var(--space-md);
+}
+
+.filter[aria-pressed='true'] {
+  background: var(--color-selected);
+}
+
+:where(.catalog) h2 {
+  @include type.text-style(section);
+
+  margin-block: 0 var(--space-sm);
+}
+
+:where(.catalog) ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toggle-line {
+  inline-size: 5rem;
+  block-size: 0.65em;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl);
+
+  @include type.text-align-center;
+
+  color: var(--color-text-secondary);
+}
+
+.empty svg {
+  color: var(--color-accent);
+}
+
+.feedback {
+  margin: var(--space-sm);
+  color: var(--color-text-secondary);
+}
+
+.error {
+  color: var(--color-error);
+}

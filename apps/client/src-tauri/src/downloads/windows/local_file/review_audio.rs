@@ -31,6 +31,16 @@ pub(super) async fn run(
             return Ok(());
         }
     }
+    if !crate::music::provider_policy::effective(
+        auth,
+        &job.scope,
+        meowwave_native_music::provider_registry::central::SourceOperation::Download,
+    )
+    .await
+    .enabled(MusicProvider::Youtube)
+    {
+        return Err(AudioError::ExternalProviderUnavailable);
+    }
     let expected = expected_duration(target.duration_ms, None);
     if mode != "keep" && expected.is_none() {
         return Err(AudioError::DownloadIdentityMismatch);

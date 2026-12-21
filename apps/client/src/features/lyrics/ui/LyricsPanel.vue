@@ -3,14 +3,55 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { LyricsErrorCode, LyricsLine } from '../model/types'
 import type { LyricsWorkspace } from '../model/useLyricsWorkspace'
 import { LoaderCircle } from '@lucide/vue'
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiSelect } from '../../../shared/ui'
+import { automaticVariant } from '../model/preferences'
+import LyricsWords from './LyricsWords.vue'
 
 const props = defineProps<{ workspace: LyricsWorkspace; expanded?: boolean }>()
 const emit = defineEmits<{ seek: [positionMs: number] }>()
-const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, error, loading, retry, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
+const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { text, provider, variants, selectedVariant, preferredUnavailable, chooseVariant, error, loading, retry, autoScrollPaused, activeLineIndex, rows, observeTiming, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
+
+const pickerId = `lyrics-variant-${useId()}`
+const syncKeys = {
+  plain: 'lyricsVariantPlain',
+  line: 'lyricsVariantLine',
+  word: 'lyricsVariantWord',
+  syllable: 'lyricsVariantSyllable',
+} as const
+
+function languageLabel(language?: string | null) {
+  if (!language) return t('lyricsVariantUnknownLanguage')
+  try {
+    return new Intl.DisplayNames([locale.value], { type: 'language' }).of(language) ?? language
+  } catch {
+    return language
+  }
+}
+
+const variantOptions = computed(() => {
+  const choices = variants.value.map(variant => ({
+    value: variant.id,
+    label: t('lyricsVariantLabel', {
+      source: variant.source === 'lrc_red' ? 'lrc.red' : 'LRCLIB',
+      language: languageLabel(variant.language),
+      sync: t(syncKeys[variant.sync]),
+    }),
+  }))
+  const seen = new Map<string, number>()
+  return [
+    { value: automaticVariant, label: t('lyricsVariantAutomatic') },
+    ...choices.map((choice) => {
+      const index = (seen.get(choice.label) ?? 0) + 1
+      seen.set(choice.label, index)
+      return choices.filter(option => option.label === choice.label).length > 1
+        ? { ...choice, label: t('lyricsVariantNumbered', { label: choice.label, index }) }
+        : choice
+    }),
+  ]
+})
 
 const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
   LYRICS_UNAVAILABLE: 'lyricsErrorUnavailable',
@@ -26,7 +67,7 @@ const scrollRef = ref<HTMLDivElement>()
 const timingValue = computed(() => t('lyricsTimingValue', { value: timingOffset.value > 0 ? `+${timingOffset.value}` : timingOffset.value }))
 let resumeTimer: ReturnType<typeof setTimeout> | undefined
 
-watch([scrollRef, currentLine, format, autoScrollPaused], async () => {
+watch([scrollRef, activeLineIndex, format, autoScrollPaused], async () => {
   if (autoScrollPaused.value || format.value !== 'lrc') return
   await nextTick()
   if (autoScrollPaused.value) return
@@ -58,13 +99,18 @@ function onScrollKey(event: KeyboardEvent) {
   if (event.target === scrollRef.value && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) onManualScroll()
 }
 
-function seekLine(line: LyricsLine) {
+function seekLine(line: LyricsLine, event: MouseEvent) {
   if (!seekSupported.value || line.timestamp_ms == null) return
   resume()
-  emit('seek', seekByLine(line))
+  const marker = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-lyric-start]')?.dataset.lyricStart : undefined
+  emit('seek', seekByLine(line, marker === undefined ? undefined : Number(marker)))
 }
 
-onUnmounted(resume)
+const stopTiming = observeTiming()
+onUnmounted(() => {
+  resume()
+  stopTiming()
+})
 </script>
 
 <template>
@@ -91,19 +137,38 @@ onUnmounted(resume)
       </p>
     </template>
     <template v-else>
+      <div v-if="variants.length" :class="$style['variant-picker']">
+        <UiSelect :id="pickerId" :model-value="selectedVariant" :label="t('lyricsVariantPicker')" :options="variantOptions" @update:model-value="chooseVariant" />
+        <div v-if="preferredUnavailable" :class="$style['variant-fallback']">
+          <span role="status">{{ t('lyricsVariantUnavailable') }}</span>
+          <UiButton variant="ghost" @click="chooseVariant(automaticVariant)">
+            {{ t('lyricsVariantReset') }}
+          </UiButton>
+        </div>
+      </div>
       <UiButton v-if="format === 'lrc' && autoScrollPaused" variant="ghost" @click="resume">
         {{ t('lyricsResumeScroll') }}
       </UiButton>
-      <div ref="scrollRef" :class="[$style.scroll, { [$style.synced]: format === 'lrc' }]" tabindex="0" @wheel.passive="onManualScroll" @touchmove.passive="onManualScroll" @pointerdown="onManualScroll" @keydown="onScrollKey">
+      <div ref="scrollRef" :class="[$style.scroll, { [$style.synced]: format === 'lrc' }]" tabindex="0" @wheel.passive="onManualScroll" @touchmove.passive="onManualScroll" @pointerdown.self="onManualScroll" @keydown="onScrollKey">
         <ul :class="$style.lines">
-          <li v-for="(line, index) in lines" :key="index" :class="[$style.line, { [$style.current]: format === 'lrc' && line === currentLine }]" :aria-current="format === 'lrc' && line === currentLine ? 'true' : undefined">
-            <UiButton v-if="seekSupported && line.timestamp_ms != null" variant="ghost" :class="$style['seek-button']" @click="seekLine(line)">
-              {{ line.text }}
-            </UiButton>
-            <span v-else :class="$style['line-text']">{{ line.text }}</span>
+          <li v-for="(line, index) in lines" :key="index" v-memo="[line, seekSupported, rows[index], index === activeLineIndex, format, locale]" :class="[$style.line, { [$style.current]: format === 'lrc' && index === activeLineIndex }]" :aria-current="format === 'lrc' && index === activeLineIndex ? 'true' : undefined">
+            <div v-for="(section, sectionIndex) in rows[index]?.sections" :key="sectionIndex" :class="$style.section" role="heading" aria-level="3">
+              {{ section }}
+            </div>
+            <component :is="seekSupported && line.timestamp_ms != null ? UiButton : 'span'" variant="ghost" :class="seekSupported && line.timestamp_ms != null ? $style['seek-button'] : $style['line-text']" @click="seekLine(line, $event)">
+              <LyricsWords v-if="rows[index]?.words" :text="line.text" :words="rows[index]?.words" :workspace="workspace" :index="index" />
+              <template v-else>
+                {{ line.text }}
+              </template>
+            </component>
+            <div v-for="(annotation, annotationIndex) in rows[index]?.annotations" :key="annotationIndex" :class="$style.annotation" :lang="annotation.language ?? undefined">
+              <span :class="$style['annotation-label']" :lang="locale">{{ t(annotation.kind === 'translation' ? 'lyricsTranslation' : 'lyricsRomanization') }}</span>
+              {{ annotation.text }}
+            </div>
           </li>
         </ul>
       </div>
+      <a v-if="provider === 'lrc_red'" href="https://lrc.red/" target="_blank" rel="noopener noreferrer" :class="$style.credit">lrc.red</a>
       <div v-if="format === 'lrc' && lines.length" :class="$style.timing" role="group" :aria-label="t('lyricsOffset')">
         <UiButton id="lyrics-timing-later" variant="ghost" :aria-label="t('lyricsTimingLater', { step: timingStepMs })" :title="t('lyricsTimingLater', { step: timingStepMs })" @click="adjustTiming(-1)">
           −{{ timingStepMs }}
@@ -130,6 +195,27 @@ onUnmounted(resume)
   min-block-size: 0;
   min-inline-size: 0;
   padding: var(--space-sm);
+  color: var(--color-text-secondary);
+}
+
+.variant-picker {
+  align-self: center;
+  flex: none;
+  min-inline-size: 0;
+  inline-size: min(100%, 25rem);
+}
+
+.variant-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+
+  @include type.text-style(secondary);
+}
+
+.credit {
+  align-self: flex-start;
   color: var(--color-text-secondary);
 }
 
@@ -242,6 +328,28 @@ onUnmounted(resume)
 
 .synced .current .line-text, .synced .current .seek-button {
   transform: scale(1.1);
+}
+
+.annotation, .section {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.annotation-label {
+  margin-inline-end: var(--space-xs);
+
+  @include type.text-weight(semibold);
+}
+
+.section {
+  margin-block-end: var(--space-xs);
+
+  @include type.text-weight(semibold);
+}
+
+.expanded .annotation, .expanded .section {
+  @include type.text-align-center;
 }
 
 .expanded .line {

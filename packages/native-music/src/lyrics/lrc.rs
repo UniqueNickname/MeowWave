@@ -4,13 +4,20 @@
 //! shifts every marker. Equal timestamps keep the original line order (stable).
 //! Garbage lines are skipped. An empty or absent LRC falls back to plain text.
 
-use super::{LyricsFormat, LyricsLine, LyricsText};
+use super::{
+    candidate::{MAX_LINES, MAX_TEXT_BYTES},
+    LyricsFormat, LyricsLine, LyricsText,
+};
 
 /// Parse an LRC string into synchronized lines plus a global offset.
 ///
 /// Returns `None` when the source has no usable markers — the caller then
 /// falls back to plain text (docs/LYRICS.md: empty LRC → plain).
 pub fn parse_lrc(source: &str) -> Option<LyricsText> {
+    if source.len() > MAX_TEXT_BYTES {
+        return None;
+    }
+    let mut output_bytes = 0_usize;
     let mut offset_ms = 0i64;
     let mut lines = Vec::new();
 
@@ -25,8 +32,13 @@ pub fn parse_lrc(source: &str) -> Option<LyricsText> {
             continue;
         }
         // Timestamped line: one or more [mm:ss.cc] markers followed by text.
-        let (timestamps, text) = parse_timestamped(trimmed);
+        let (timestamps, raw) = parse_timestamped(trimmed);
+        let text = strip_word_markers(&raw);
         if !timestamps.is_empty() && !text.is_empty() {
+            output_bytes = output_bytes.checked_add(timestamps.len().checked_mul(text.len())?)?;
+            if lines.len() + timestamps.len() > MAX_LINES || output_bytes > MAX_TEXT_BYTES {
+                return None;
+            }
             for timestamp in timestamps {
                 lines.push(LyricsLine {
                     timestamp_ms: Some(timestamp),
@@ -47,6 +59,74 @@ pub fn parse_lrc(source: &str) -> Option<LyricsText> {
         lines,
         offset_ms,
     })
+}
+
+fn strip_word_markers(line: &str) -> String {
+    let mut result = String::new();
+    let mut pieces = line.split('<');
+    result.push_str(pieces.next().unwrap_or_default());
+    for piece in pieces {
+        if let Some((time, rest)) = piece.split_once('>') {
+            if parse_timestamp_ms(time).is_some() {
+                result.push_str(rest);
+                continue;
+            }
+        }
+        result.push('<');
+        result.push_str(piece);
+    }
+    result.trim().to_owned()
+}
+
+/// Use only explicit, bounded enhanced-LRC intervals. The final marker is
+/// required: a line boundary or the track duration is not a word end.
+pub fn enhanced_timeline(
+    source: &str,
+    duration_ms: Option<u64>,
+) -> Option<super::candidate::Timeline> {
+    use super::candidate::{Granularity, TimedSpan, Timeline};
+    if source.len() > MAX_TEXT_BYTES {
+        return None;
+    }
+    let mut spans = Vec::new();
+    for row in source.lines() {
+        let (line_markers, raw) = parse_timestamped(row.trim());
+        if line_markers.len() != 1 || !raw.starts_with('<') {
+            continue;
+        }
+        let mut line_spans = Vec::new();
+        let mut tail = raw.as_str();
+        let mut previous = None;
+        while let Some((before, marker)) = tail.split_once('<') {
+            let Some((time, rest)) = marker.split_once('>') else {
+                break;
+            };
+            let Some(time) = parse_timestamp_ms(time) else {
+                break;
+            };
+            if let Some(start_ms) = previous {
+                if !before.trim().is_empty() {
+                    line_spans.push(TimedSpan {
+                        start_ms,
+                        end_ms: time,
+                        text: before.trim().to_owned(),
+                        reading: None,
+                    });
+                }
+            }
+            previous = Some(time);
+            tail = rest;
+        }
+        if tail.trim().is_empty() && spans.len() + line_spans.len() <= 8192 {
+            spans.extend(line_spans);
+        }
+    }
+    spans.sort_by_key(|span| span.start_ms);
+    let timeline = Timeline {
+        granularity: Granularity::Word,
+        spans,
+    };
+    timeline.valid(duration_ms).then_some(timeline)
 }
 
 /// Current line selection: the last marker ≤ playback position, adjusted by

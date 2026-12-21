@@ -43,6 +43,7 @@ fn a_new_selection_invalidates_an_older_external_open() {
                 audio: Arc::new(crate::music::PreparedAudio {
                     path: directory.path().join("not-opened.mp3"),
                     directory,
+                    expected_duration_ms: None,
                 }),
                 title: "Superseded".into(),
                 generation: first.generation,

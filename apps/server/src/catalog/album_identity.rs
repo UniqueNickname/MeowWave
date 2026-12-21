@@ -46,8 +46,16 @@ pub(super) async fn import(
         .as_deref()
         .filter(|kind| matches!(*kind, "album" | "ep" | "single"))
         .ok_or(AuthFailure::Validation)?;
-    let artist = album.artist.ok_or(AuthFailure::Validation)?;
-    let artist = artist_identity::import(database, artist).await?;
+    let artist = match album.artist {
+        Some(artist) => Some(artist_identity::import(database, artist).await?),
+        None if meowwave_native_music::discovery_id::Entity::Album
+            .khinsider_key(&album.id)
+            .is_some() =>
+        {
+            None
+        }
+        None => return Err(AuthFailure::Validation),
+    };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let group_id = Uuid::new_v4().to_string();
     let release_id = Uuid::new_v4().to_string();
@@ -79,12 +87,14 @@ pub(super) async fn import(
     .bind(precision)
     .execute(&mut *database)
     .await?;
-    sqlx::query("INSERT INTO release_credits VALUES (?,1,?,?,'')")
-        .bind(&release_id)
-        .bind(&artist.id)
-        .bind(&artist.name)
-        .execute(&mut *database)
-        .await?;
+    if let Some(artist) = artist {
+        sqlx::query("INSERT INTO release_credits VALUES (?,1,?,?,'')")
+            .bind(&release_id)
+            .bind(&artist.id)
+            .bind(&artist.name)
+            .execute(&mut *database)
+            .await?;
+    }
     sqlx::query(
         "INSERT INTO discovery_album_identities (discovery_id,release_id,artwork) VALUES (?,?,?)",
     )

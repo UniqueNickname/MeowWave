@@ -19,6 +19,33 @@ export interface LyricsText {
   offset_ms: number
 }
 
+export interface LyricsWord {
+  start_ms: number
+  end_ms: number
+  from: number
+  to: number
+  reading?: string
+}
+
+export interface LyricsRow {
+  end_ms?: number
+  words?: LyricsWord[]
+  annotations?: { kind: 'translation' | 'romanization'; language?: string | null; text: string }[]
+  sections?: string[]
+}
+
+export type LyricsRows = Partial<Record<number, LyricsRow>>
+
+export interface LyricsVariant {
+  id: string
+  source: 'lrclib' | 'lrc_red'
+  language?: string | null
+  sync: 'plain' | 'line' | 'word' | 'syllable'
+  cached: boolean
+  text: LyricsText
+  presentation?: { rows: LyricsRows }
+}
+
 export type LyricsErrorCode =
   | 'LYRICS_UNAVAILABLE'
   | 'LYRICS_FORMAT_UNSUPPORTED'
@@ -28,6 +55,8 @@ export type LyricsErrorCode =
 
 export interface LyricsQuery {
   recording_id?: string
+  /** Exact provider-scoped identity for an unsaved discovery result. */
+  preference_id?: string
   title: string
   artist: string
   album?: string
@@ -77,6 +106,7 @@ export interface LyricsPositionSubscription {
   duration_ms?: number
   user_offset_ms: number
   can_seek?: boolean
+  playing?: boolean
 }
 
 /**

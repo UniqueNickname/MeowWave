@@ -39,3 +39,66 @@ fn detects_changed_and_empty_files() {
     fs::write(&path, b"").unwrap();
     assert!(digest(&path).is_err());
 }
+
+#[tokio::test]
+async fn publishes_new_download_quality_from_real_file_without_preseeded_metadata() {
+    use crate::auth::{
+        offline::tests::signed_grant, AuthClient, OfflineAccess, Role, Session, Status, User,
+    };
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use meowwave_native_music::audio_provenance::MeasuredAudio;
+    use zeroize::Zeroizing;
+
+    let directory = tempfile::tempdir().unwrap();
+    let auth = AuthClient::new(directory.path().join("client")).unwrap();
+    let user = User {
+        id: Uuid::new_v4(),
+        username: "quality-fixture".into(),
+        role: Role::User,
+        status: Status::Active,
+        version: 1,
+    };
+    let device = Uuid::new_v4();
+    let now = UNIX_EPOCH.elapsed().unwrap().as_secs();
+    let grant = signed_grant(user.id, device, now, now + 600, 1);
+    let offline = OfflineAccess::from_reply(None, Some(grant), user.id, device);
+    *auth.lock_session().await = Some(Session::fixture(
+        "http://127.0.0.1:8787/".parse().unwrap(),
+        device,
+        Zeroizing::new(String::new()),
+        Zeroizing::new(String::new()),
+        user,
+        offline,
+    ));
+    let source = directory.path().join("fixture.mp3");
+    let fixture = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../packages/native-music/tests/fixtures/audio-quality/320.mp3.b64"
+    ));
+    fs::write(&source, STANDARD.decode(fixture.trim()).unwrap()).unwrap();
+
+    let mut profile = LocalAudioProfile::open(&auth, None).await.unwrap();
+    let recording = Uuid::new_v4();
+    let saved = profile
+        .commit_managed(
+            recording,
+            "Fixture".into(),
+            &source,
+            280,
+            &layout::Metadata::default(),
+            CommitOrigin::default(),
+        )
+        .await
+        .unwrap();
+    let measured = saved.audio_quality.as_deref().unwrap();
+    let audio: MeasuredAudio = serde_json::from_str(measured).unwrap();
+    assert_eq!(audio.bitrate, Some(320_000));
+    assert_eq!(audio.codec, "mp3");
+
+    drop(profile);
+    let inventory = inventory::read_priority(&auth, &[recording]).await.unwrap();
+    let available = &inventory.registry.unwrap()[0].0;
+    assert_eq!(available.asset_id, saved.asset_id);
+    assert_eq!(available.audio_quality, saved.audio_quality);
+    assert_eq!(available.provenance, saved.provenance);
+}

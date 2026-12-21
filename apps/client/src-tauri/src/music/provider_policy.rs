@@ -5,7 +5,11 @@ use std::{
     path::Path,
 };
 
-use meowwave_native_music::provider_registry::policy::DeviceSourcePolicies;
+use crate::auth::AuthClient;
+use meowwave_native_music::provider_registry::{
+    central::SourceOperation,
+    policy::{DeviceSourcePolicies, ProviderPolicy},
+};
 
 use crate::library::local_profile::ProfileScope;
 
@@ -16,6 +20,34 @@ pub(crate) async fn load(scope: &ProfileScope) -> DeviceSourcePolicies {
     tauri::async_runtime::spawn_blocking(move || read(&path).0)
         .await
         .unwrap_or_else(|_| DeviceSourcePolicies::unavailable())
+}
+
+pub(crate) async fn effective(
+    auth: &AuthClient,
+    scope: &ProfileScope,
+    operation: SourceOperation,
+) -> ProviderPolicy {
+    let policies = effective_all(auth, scope).await;
+    match operation {
+        SourceOperation::Playback => policies.playback,
+        SourceOperation::Download => policies.download,
+        _ => ProviderPolicy::unavailable(),
+    }
+}
+
+pub(crate) async fn effective_all(auth: &AuthClient, scope: &ProfileScope) -> DeviceSourcePolicies {
+    let snapshot = super::central_policy::fresh(auth).await;
+    // A device setting may change while the server request is in flight.
+    let device = load(scope).await;
+    if crate::library::local_profile::profile_scope(auth)
+        .await
+        .ok()
+        .as_ref()
+        != Some(scope)
+    {
+        return DeviceSourcePolicies::unavailable();
+    }
+    device.intersect(&snapshot)
 }
 
 fn settings_path(scope: &ProfileScope) -> std::path::PathBuf {

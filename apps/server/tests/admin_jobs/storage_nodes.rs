@@ -44,19 +44,24 @@ async fn storage_pairing_is_single_use_and_revocation_preserves_inventory() {
         "disk_free_bytes": 75
     });
     let beat = "/v1/storage/heartbeat";
-    assert_eq!(
-        call_key(
-            &router,
-            Method::POST,
-            beat,
-            Some(credential),
-            None,
-            Some(&heartbeat)
-        )
-        .await
-        .0,
-        StatusCode::OK
-    );
+    let (status, checked_policy) = call_key(
+        &router,
+        Method::POST,
+        beat,
+        Some(credential),
+        None,
+        Some(&heartbeat),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let visible = &checked_policy["source_policy"];
+    assert_eq!(visible["version"], 1);
+    let rules = visible["rules"].as_array().unwrap();
+    assert!(rules
+        .iter()
+        .any(|rule| rule["source"] == "youtube" && rule["operation"] == "download"));
+    assert!(rules.iter().all(|rule| rule["operation"] != "playback"));
+    assert!(visible.get("credential").is_none());
     assert_eq!(
         call_key(
             &router,
@@ -214,6 +219,7 @@ async fn connecting_storage_recovers_local_library_without_repeating_every_heart
                 ('healthy', 'Healthy', 'healthy', 'studio', 0, 1),
                 ('offline', 'Offline', 'offline', 'studio', 0, 1);
          INSERT INTO storage_recording_intents VALUES ('offline', 0);
+         INSERT INTO storage_manual_requests VALUES ('track',0), ('healthy',0);
          INSERT INTO device_availability (user_id, device_id, recording_id, state, version, checked_at)
          SELECT user_id, id, 'track', 'available', 1, 0 FROM devices LIMIT 1;
          INSERT INTO device_availability (user_id, device_id, recording_id, state, version, checked_at)

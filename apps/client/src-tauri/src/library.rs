@@ -15,14 +15,19 @@ pub(crate) mod import_collections;
 pub(crate) mod likes;
 #[cfg(windows)]
 pub(crate) mod local_audio;
+pub(crate) mod local_audio_scan;
 pub(crate) mod local_profile;
 pub(crate) mod lyrics_profile;
 pub(crate) mod lyrics_storage;
 pub(crate) mod playlists;
 pub(crate) mod profile_db;
 pub(crate) mod projection_keys;
+pub(crate) mod recommendation_admin;
 pub(crate) mod recommendations;
+pub(crate) mod source_policy_admin;
 pub(crate) mod storage_admin;
+#[cfg(windows)]
+pub(crate) mod storage_audio_sync;
 #[cfg(windows)]
 pub(crate) mod storage_fallback;
 pub(crate) mod sync_snapshot;

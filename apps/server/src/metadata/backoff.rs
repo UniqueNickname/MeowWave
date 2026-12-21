@@ -27,6 +27,11 @@ impl RequestGate {
         self.retry_until.is_some_and(|until| until > Instant::now())
     }
 
+    pub(super) fn retry_after(&self) -> Option<u64> {
+        let remaining = self.retry_until?.checked_duration_since(Instant::now())?;
+        Some(remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0))
+    }
+
     pub(super) fn failure(&mut self, reason: &str, retry_after: Option<u64>) {
         self.failures = self.failures.saturating_add(1);
         let backoff = (30_u64 << self.failures.saturating_sub(1).min(4)).min(300);
