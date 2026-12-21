@@ -20,7 +20,7 @@ pub(super) async fn ready(
 ) -> Result<Readiness, sqlx::Error> {
     let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
     let calendar = mechanism(&mut tx, "prepare", now).await?;
-    if !calendar.enabled {
+    if !calendar.enabled || calendar.slot.starts < calendar.automatic_after {
         tx.commit().await?;
         return Ok(Readiness::Ready);
     }

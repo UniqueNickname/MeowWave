@@ -12,17 +12,16 @@ const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
 pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
-    let Some(provider) = catalog
-        .discovery
-        .as_ref()
-        .filter(|p| p.ready_for_background())
-    else {
+    let Some(provider) = catalog.discovery.as_ref() else {
         return Ok(false);
     };
+    if !provider.available_for_background().await {
+        return Ok(false);
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String, String, Option<String>)> = sqlx::query_as(
         "WITH raw_interest(user_id, artist_id) AS (
-            SELECT f.user_id, f.entity_id FROM followed_artists f JOIN users u ON u.id=f.user_id
+            SELECT f.user_id, f.entity_id FROM canonical_followed_artists f JOIN users u ON u.id=f.user_id
             WHERE f.active=1 AND u.status='active'
             UNION
             SELECT l.user_id, c.artist_id FROM likes l JOIN users u ON u.id=l.user_id
@@ -64,7 +63,8 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<bool, AuthF
          )
          SELECT a.id,d.discovery_id,a.name,d.artwork FROM seeds s
          JOIN artists a ON a.id=s.artist_id
-         JOIN discovery_artist_identities d ON d.artist_id=a.id
+         JOIN canonical_discovery_artist_identities d ON d.artist_id=a.id
+            AND d.discovery_id NOT GLOB '*[^0-9]*'
          LEFT JOIN recommendation_deezer_release_refresh f ON f.artist_id=a.id
          WHERE coalesce(f.refresh_after, 0) <= ?1
            AND NOT EXISTS (SELECT 1 FROM disliked_artists d
@@ -218,6 +218,17 @@ async fn store(
     let date = date.to_owned();
     let release = album_identity::import(db, album).await?;
     let id = release["id"].as_str().ok_or(AuthFailure::Unavailable)?;
+    let protected: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM admin_catalog_entities e JOIN releases r ON r.id=?1
+         WHERE (e.kind='release' AND e.entity_id=r.id)
+            OR (e.kind='release_group' AND e.entity_id=r.group_id))",
+    )
+    .bind(id)
+    .fetch_one(&mut *db)
+    .await?;
+    if protected {
+        return Ok(false);
+    }
     let updated = sqlx::query(
         "UPDATE release_groups SET first_date=?1,date_precision='day'
          WHERE id=(SELECT group_id FROM releases WHERE id=?2)

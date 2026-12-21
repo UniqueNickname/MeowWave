@@ -27,6 +27,7 @@ pub(super) fn stderr_category(bytes: &[u8]) -> &'static str {
         "unsupported extractor URL"
     } else if message.contains("not available in your country")
         || message.contains("geo restricted")
+        || message.contains("geo restriction")
     {
         "geographically unavailable"
     } else if message.contains("preview") && message.contains("only") {
@@ -55,9 +56,15 @@ pub(super) fn report_stderr(stderr: &mut std::fs::File) -> MusicError {
             "extractor_error",
             || serde_json::json!({"category": category}),
         );
-        if category == "authentication required" {
-            return MusicError::ProviderAuthenticationRequired;
-        }
+        return match category {
+            "authentication required" => MusicError::ProviderAuthenticationRequired,
+            "HTTP 429 (rate limited)" | "network timeout" => MusicError::ProviderTimeout,
+            "HTTP 403 (access forbidden)"
+            | "geographically unavailable"
+            | "preview only"
+            | "DRM protected" => MusicError::ProviderUnavailable,
+            _ => MusicError::ProviderFailed,
+        };
     }
     MusicError::ProviderFailed
 }

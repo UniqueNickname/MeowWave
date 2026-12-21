@@ -1,11 +1,11 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { enter, mount, signIn, submit } from './support/authHarness'
+import { enter, mount, signIn, submitAudioSearch } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 describe('active audio providers', () => {
-  it('opens SoundCloud through the common player without searching retired Hitmos', async () => {
+  it('keeps manual external search separate from automatic Hitmo selection', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const base = { external_id: '123', channel: 'Artist', duration_ms: 90000 }
     const soundcloud = { ...base, provider: 'soundcloud', title: 'SoundCloud track' }
@@ -23,7 +23,7 @@ describe('active audio providers', () => {
     })
     await signIn()
     enter('#catalog-query', 'fixture')
-    submit('#catalog-search')
+    await submitAudioSearch()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(soundcloud.title))
     expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'fixture' })
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'soundcloud', externalKeys: ['123'] })

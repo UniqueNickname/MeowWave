@@ -224,6 +224,45 @@ mod tests {
     }
 
     #[test]
+    fn creative_commons_label_is_not_a_recording_version() {
+        let mut track = ExternalTrack {
+            provider: MusicProvider::Netease,
+            external_id: "3398330215".into(),
+            title: "Born Of The Sky".into(),
+            channel: None,
+            artists: vec!["Scott Buckley".into()],
+            duration_ms: Some(187_533),
+        };
+        let expected = "Born Of The Sky (CC-BY)";
+        use crate::source_resolution::{SearchPlan, SearchPolicy};
+        let plan = SearchPlan::new(
+            "Scott Buckley",
+            expected,
+            187_000,
+            [],
+            None,
+            SearchPolicy::Playback,
+        );
+        assert!(plan.matches(&track));
+        assert!(matches_track("Scott Buckley", expected, 187_000, &track));
+        assert!(!matches_track(
+            "Different artist",
+            expected,
+            187_000,
+            &track
+        ));
+        assert!(!matches_track("Scott Buckley", expected, 197_000, &track));
+        track.title = "Born Of The Sky (Live) [CC BY 4.0]".into();
+        assert!(!matches_track("Scott Buckley", expected, 187_000, &track));
+        assert!(matches_track(
+            "Scott Buckley",
+            "Born Of The Sky (Live)",
+            187_000,
+            &track,
+        ));
+    }
+
+    #[test]
     fn primary_artist_matches_explicit_collaboration_not_unrelated_versions() {
         for track in [
             video("Demon Mode", "Stileto, AViVA", 130_000),

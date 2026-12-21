@@ -8,10 +8,7 @@ fn storage_error(_: sqlx::Error) -> AuthError {
 }
 
 fn validate(id: &str) -> Result<(), AuthError> {
-    if !(1..=20).contains(&id.len())
-        || id.starts_with('0')
-        || !id.bytes().all(|byte| byte.is_ascii_digit())
-    {
+    if !meowwave_native_music::discovery_id::Entity::Album.valid(id) {
         return Err(AuthError::ValidationFailed);
     }
     Ok(())

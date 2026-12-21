@@ -9,43 +9,22 @@
  */
 
 import type { MaybeRefOrGetter, Ref } from 'vue'
+import type { NativeLyricsResponse } from './api'
 import type {
   LyricsErrorCode,
   LyricsFormat,
   LyricsLine,
   LyricsPositionSubscription,
   LyricsQuery,
-  LyricsText,
+  LyricsRows,
 } from './types'
-import { computed, ref, toValue, watch } from 'vue'
+import { computed, ref, shallowRef, toValue, watch } from 'vue'
+import { useLyricsAlignment } from './alignment'
 import { resolveLyrics } from './api'
+import { automaticVariant, preferenceKey, readLyricsPreference, saveLyricsPreference } from './preferences'
+import { lineMarkers, lyricFrame } from './timing'
 
-/**
- * Select the current line: the last marker ≤ effective position, adjusted by
- * the signed user offset (docs/LYRICS.md). A positive offset pushes the
- * effective position forward; a negative offset pulls it back. For plain
- * text there are no timestamps, so the current line is the first line.
- */
-export function selectCurrentLine(
-  text: LyricsText | null,
-  position_ms: number,
-  user_offset_ms: number,
-): LyricsLine | null {
-  if (!text) return null
-  const effective = position_ms + user_offset_ms - text.offset_ms
-  if (text.format === 'plain') {
-    // Plain text has no timestamps; the current line is the first line.
-    return text.lines[0] ?? null
-  }
-  // Last marker ≤ effective position; equal timestamps keep original order.
-  let candidate: LyricsLine | null = null
-  for (const line of text.lines) {
-    if (line.timestamp_ms != null && line.timestamp_ms <= effective) {
-      candidate = line
-    }
-  }
-  return candidate
-}
+export { selectCurrentLine } from './timing'
 
 /**
  * Clamp a seek position to the known duration (docs/LYRICS.md: seek by line
@@ -60,20 +39,66 @@ export function clampSeek(position_ms: number, duration_ms?: number): number {
 export function useLyricsWorkspace(
   query: MaybeRefOrGetter<LyricsQuery | undefined>,
   position: Ref<LyricsPositionSubscription>,
+  profile: MaybeRefOrGetter<string> = '',
 ) {
-  const text = ref<LyricsText | null>(null)
   const error = ref<LyricsErrorCode | null>(null)
   const loading = ref(false)
   const attempt = ref(0)
-  const offlineCached = ref(false)
   const autoScrollPaused = ref(false)
   const manualScrollOffset = ref(0)
   const timingOffset = ref(0)
   const timingStepMs = 100
+  const observing = ref(0)
   const effectiveOffset = computed(() => position.value.user_offset_ms + timingOffset.value)
-  const queryKey = computed(() => JSON.stringify(toValue(query)))
+  const queryKey = computed(() => JSON.stringify([toValue(profile), toValue(query)]))
+  const savedKey = computed(() => preferenceKey(toValue(query)))
+  const owner = computed(() => toValue(profile))
+  const result = shallowRef<{ key: string; response: NativeLyricsResponse }>()
+  const preferred = ref(automaticVariant)
 
-  watch(queryKey, () => { timingOffset.value = 0 }, { flush: 'sync' })
+  watch([owner, savedKey], ([scope, key]) => {
+    preferred.value = readLyricsPreference(scope, key) ?? automaticVariant
+  }, { immediate: true, flush: 'sync' })
+  watch(queryKey, () => {
+    timingOffset.value = 0
+    if (!savedKey.value) preferred.value = automaticVariant
+  }, { flush: 'sync' })
+
+  const response = computed(() => result.value?.key === queryKey.value ? result.value.response : undefined)
+  const providerVariants = computed(() => response.value?.variants ?? [])
+  const alignmentQuery = computed(() => {
+    const track = toValue(query)
+    const loaded = response.value
+    if (!track?.recording_id || !loaded || loaded.error) return undefined
+    if (providerVariants.value.some(variant => variant.source === 'lrclib' && variant.cached && variant.text.lines.length))
+      return track
+    if (!providerVariants.value.length && loaded.cached && loaded.provider !== 'lrc_red' && loaded.text?.lines.length)
+      return track
+    return undefined
+  })
+  const alignment = useLyricsAlignment(queryKey, alignmentQuery, observing)
+  const variants = computed(() => {
+    const candidate = alignment.status.value?.candidate
+    return candidate?.source === 'local_alignment' ? [...providerVariants.value, candidate] : providerVariants.value
+  })
+  const chosen = computed(() => variants.value.find(variant => variant.id === preferred.value))
+  const automatic = computed(() => providerVariants.value.find(variant => variant.id === response.value?.automatic_id))
+  const currentVariant = computed(() => chosen.value ?? automatic.value ?? providerVariants.value[0])
+  const text = computed(() => currentVariant.value?.text ?? response.value?.text ?? null)
+  const provider = computed(() => currentVariant.value
+    ? (currentVariant.value.source === 'lrc_red' ? 'lrc_red' : undefined)
+    : response.value?.provider)
+  const offlineCached = computed(() => currentVariant.value?.cached ?? response.value?.cached ?? false)
+  const localVariantPending = computed(() => preferred.value.startsWith('local_alignment:') && !!alignmentQuery.value && !alignment.settled.value)
+  const selectedVariant = computed(() => chosen.value?.id ?? automaticVariant)
+  const preferredUnavailable = computed(() => Boolean(response.value && preferred.value !== automaticVariant && !chosen.value && !localVariantPending.value))
+
+  function chooseVariant(id: string) {
+    if (id !== automaticVariant && !variants.value.some(variant => variant.id === id)) return
+    preferred.value = id
+    saveLyricsPreference(owner.value, savedKey.value, id)
+    resetTiming()
+  }
 
   function adjustTiming(direction: -1 | 1) {
     if (text.value?.format !== 'lrc') return
@@ -88,7 +113,7 @@ export function useLyricsWorkspace(
 
   // A new track or retry invalidates any older in-flight response. Compare
   // metadata rather than object identity: playback snapshots arrive often.
-  watch([queryKey, attempt], async (_, __, onCleanup) => {
+  watch([queryKey, attempt], async ([key], __, onCleanup) => {
     let obsolete = false
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     onCleanup(() => {
@@ -99,26 +124,24 @@ export function useLyricsWorkspace(
       retryTimer = setTimeout(() => { if (!obsolete) attempt.value++ }, 60_000)
     }
     const requested = toValue(query)
-    text.value = null
+    result.value = undefined
     error.value = null
-    offlineCached.value = false
     resumeAutoScroll()
     loading.value = Boolean(requested)
     if (!requested) return
     try {
       const response = await resolveLyrics(requested)
-      if (obsolete) return
-      text.value = response.text
+      if (obsolete || key !== queryKey.value) return
+      result.value = { key, response }
       error.value = response.error
-      offlineCached.value = response.cached === true
       if (response.error === 'LYRICS_UNAVAILABLE') retryLater()
     } catch {
-      if (!obsolete) {
+      if (!obsolete && key === queryKey.value) {
         error.value = 'LYRICS_UNAVAILABLE'
         retryLater()
       }
     } finally {
-      if (!obsolete) loading.value = false
+      if (!obsolete && key === queryKey.value) loading.value = false
     }
   }, { immediate: true })
 
@@ -126,16 +149,37 @@ export function useLyricsWorkspace(
     attempt.value++
   }
 
-  const currentLine = computed<LyricsLine | null>(() => {
-    // The current line follows the playback position with the user offset.
-    // Manual scrolling pauses auto-scroll but does not change the selected
-    // line; the line is still computed from the playback position.
-    return selectCurrentLine(
-      text.value,
-      position.value.position_ms,
-      effectiveOffset.value,
-    )
-  })
+  const emptyRows: LyricsRows = {}
+  const rows = computed<LyricsRows>(() => currentVariant.value?.presentation?.rows ?? emptyRows)
+  const markers = computed(() => lineMarkers(text.value))
+  const activeLineIndex = ref(-1)
+  const activeWord = ref(-1)
+  const currentLine = computed(() => text.value?.format === 'plain' ? text.value.lines[0] ?? null
+    : text.value?.lines[activeLineIndex.value] ?? null)
+  // Native snapshots arrive every 400 ms. Between them only queue the
+  // next real boundary, never a frame loop or a traversal of the whole text.
+  // Pause/seek/track changes invalidate the scheduled boundary immediately.
+  watch([() => ({ ...position.value }), markers, rows, effectiveOffset, observing], ([sample, markers, rows, offset, observers], _, onCleanup) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const start = performance.now()
+    const base = sample.position_ms + offset - (text.value?.offset_ms ?? 0)
+    const limit = Math.min(450, (sample.duration_ms ?? Infinity) - sample.position_ms)
+    function update() {
+      const elapsed = sample.playing ? Math.min(Math.max(0, limit), performance.now() - start) : 0
+      const frame = lyricFrame(markers, rows, base + elapsed)
+      activeLineIndex.value = frame.line
+      activeWord.value = frame.word
+      if (observers && sample.playing && frame.next <= base + limit)
+        timer = setTimeout(update, Math.max(1, Math.ceil(frame.next - base - elapsed)))
+    }
+    update()
+    onCleanup(() => clearTimeout(timer))
+  }, { immediate: true, flush: 'sync' })
+
+  function observeTiming() {
+    observing.value++
+    return () => { observing.value-- }
+  }
 
   const format = computed<LyricsFormat | null>(() => text.value?.format ?? null)
 
@@ -150,8 +194,8 @@ export function useLyricsWorkspace(
    * clamped to the known duration (docs/LYRICS.md). Returns the clamped
    * position. Plain text has no timestamps, so seek is not supported.
    */
-  function seekByLine(line: LyricsLine): number {
-    const timestamp = line.timestamp_ms
+  function seekByLine(line: LyricsLine, wordStart?: number): number {
+    const timestamp = wordStart ?? line.timestamp_ms
     if (timestamp == null) return position.value.position_ms
     return clampSeek(timestamp + (text.value?.offset_ms ?? 0) - effectiveOffset.value, position.value.duration_ms)
   }
@@ -189,12 +233,22 @@ export function useLyricsWorkspace(
 
   return {
     text,
+    alignment,
+    provider,
+    variants,
+    selectedVariant,
+    preferredUnavailable,
+    chooseVariant,
     error,
     loading,
     retry,
     offlineCached,
     autoScrollPaused,
     currentLine,
+    activeLineIndex,
+    activeWord,
+    rows,
+    observeTiming,
     format,
     seekSupported,
     autoScrollTarget,

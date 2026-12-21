@@ -2,7 +2,7 @@
 mod artwork;
 pub(crate) mod failure;
 mod fallback;
-mod media;
+pub(super) mod media;
 mod source_statistics;
 mod sources;
 
@@ -226,15 +226,32 @@ impl Storage {
                 return Ok(());
             }
             let mut samples = source_statistics::Samples::default();
+            let source_policy = policy.source_policy.as_ref();
+            let unavailable =
+                meowwave_native_music::provider_registry::central::SourceSnapshot::unavailable();
+            let source_policy = source_policy.unwrap_or(&unavailable);
+            let lease_ref = &lease;
             let acquisition = async {
-                let acquired =
-                    sources::acquire(self, &target, acquisition_budget, writer, &mut samples)
-                        .await?;
+                let acquired = sources::acquire(
+                    self,
+                    &target,
+                    acquisition_budget,
+                    writer,
+                    &mut samples,
+                    source_policy,
+                    || async move {
+                        post::<Value>(client, credentials, "renew", lease_ref)
+                            .await
+                            .map(|_| ())
+                            .map_err(|_| Failure::Network)
+                    },
+                )
+                .await?;
                 let mut placement = target.placement.clone();
                 let images = if artwork {
                     Vec::new()
                 } else {
-                    artwork::discover(&target, &mut placement).await
+                    artwork::discover(&target, &mut placement, source_policy).await
                 };
                 Ok::<_, Failure>((acquired, placement, images))
             };

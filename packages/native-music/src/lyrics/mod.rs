@@ -1,10 +1,15 @@
 //! Shared, portable LRCLIB matching, LRC parsing and bounded transport.
 #![allow(clippy::enum_variant_names)]
 
+pub mod candidate;
 pub mod lrc;
+pub mod lrc_red;
 pub mod lrclib;
+pub mod presentation;
 pub mod provider;
 pub mod service;
+pub mod tournament;
+pub mod ttml;
 
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +66,12 @@ pub struct StoredLyrics {
     pub format: LyricsFormat,
     pub original: String,
     pub checked_at: i64,
+    #[serde(
+        default,
+        deserialize_with = "candidate::deserialize_optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub metadata: Option<candidate::CandidateMetadata>,
 }
 
 impl StoredLyrics {

@@ -195,7 +195,7 @@ async fn process(
         // A prior server may have recorded the operation before it supported its kind.
         let now_supported = matches!(
             op.kind.as_str(),
-            "listening_event" | "preferences" | "save_album" | "follow_artist"
+            "listening_event" | "preferences" | "save_album" | "follow_artist" | "storage_audio"
         ) && receipt.status == Status::Rejected
             && receipt.code.as_deref() == Some("SYNC_OPERATION_UNSUPPORTED");
         if receipt.status != Status::Blocked && !now_supported {
@@ -259,6 +259,9 @@ async fn apply(
     }
     if op.kind == "availability" {
         return apply_availability_operation(database, account, op).await;
+    }
+    if op.kind == "storage_audio" {
+        return storage_audio::apply(database, account, op).await;
     }
     if op.kind == "listening_event" {
         return apply_listening_operation(database, account, op).await;
@@ -327,6 +330,7 @@ async fn apply(
 }
 
 mod operations;
+mod storage_audio;
 use operations::{
     apply_availability_operation, apply_create_operation, apply_delete_operation,
     apply_like_operation, apply_listening_operation, apply_preferences_operation,

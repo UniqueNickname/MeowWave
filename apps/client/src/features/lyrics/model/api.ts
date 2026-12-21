@@ -8,7 +8,7 @@
  * cached text (ADR-13, docs/LYRICS.md).
  */
 
-import type { LyricsErrorCode, LyricsQuery, LyricsText } from './types'
+import type { LyricsErrorCode, LyricsQuery, LyricsText, LyricsVariant } from './types'
 import { isTauri } from '@tauri-apps/api/core'
 import { invoke } from '../../../shared/platform'
 
@@ -19,7 +19,7 @@ export interface LyricsBackfillPlan {
 
 /** Inspect durable native outcomes before displaying a background search. */
 export async function planLyricsBackfill(queries: LyricsQuery[]): Promise<LyricsBackfillPlan> {
-  const candidates = queries.map(({ recording_id, ...query }) => ({ recording_id, query }))
+  const candidates = queries.map(({ recording_id, preference_id: _, ...query }) => ({ recording_id, query }))
   return invoke<LyricsBackfillPlan>('lyrics_backfill_plan', { candidates })
 }
 
@@ -27,6 +27,9 @@ export interface NativeLyricsResponse {
   text: LyricsText | null
   error: LyricsErrorCode | null
   cached: boolean
+  provider?: 'lrc_red'
+  automatic_id?: string
+  variants?: LyricsVariant[]
 }
 
 /**
@@ -42,7 +45,7 @@ export async function resolveLyrics(query: LyricsQuery): Promise<NativeLyricsRes
   }
 
   try {
-    const { recording_id: recordingId, ...metadata } = query
+    const { recording_id: recordingId, preference_id: _, ...metadata } = query
     return await invoke<NativeLyricsResponse>('lyrics_resolve', { query: metadata, recordingId: recordingId ?? null })
   } catch {
     throw new Error('LYRICS_NATIVE_UNAVAILABLE')

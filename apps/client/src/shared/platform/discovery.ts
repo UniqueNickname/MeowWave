@@ -48,8 +48,8 @@ export function rememberDiscoverySource(track: DiscoveryTrack, source: ExternalT
   })
 }
 
-export function importDiscoveryRecording(providerId: string): Promise<CatalogTrack> {
-  return invoke('discovery_import_recording', { providerId })
+export function importDiscoveryRecording(providerId: string, collectionImport = false): Promise<CatalogTrack> {
+  return invoke('discovery_import_recording', { providerId, ...(collectionImport ? { collectionImport } : {}) })
 }
 
 export function readDiscoveryArtwork(url: string, localOnly = false): Promise<string | null> {

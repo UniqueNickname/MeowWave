@@ -110,9 +110,10 @@ export function usePlaybackController(
     position_ms: snapshot.value?.position_ms ?? 0,
     duration_ms: snapshot.value?.duration_ms ?? undefined,
     user_offset_ms: 0,
-    can_seek: !busy.value && snapshot.value?.can_seek === true,
+    playing: !busy.value && !phase.value && snapshot.value?.state === 'playing',
+    can_seek: snapshot.value?.can_seek === true,
   }))
-  const lyricsWorkspace = useLyricsWorkspace(lyricsQuery, lyricsPosition)
+  const lyricsWorkspace = useLyricsWorkspace(lyricsQuery, lyricsPosition, options.profile)
   let generation = 0
   let timer: ReturnType<typeof setInterval> | undefined
   const stopPlayback = engine.stop
@@ -382,7 +383,7 @@ export function usePlaybackController(
     apply, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext,
     playContextItem: (item: ContextItem) => playContextItem(item), playQueueItem,
     toggleContextItem, nextTrack, previousTrack: () => previousTrack(), toggleShuffle: sequence.toggleShuffle, cycleRepeat: sequence.cycleRepeat,
-    startRadio: radio.start, startPreparedRadio: radio.startPrepared, retryRadio: radio.retry, replayRadio: radio.replay, start, endSession,
+    startRadio: radio.start, startWave: radio.startWave, startPreparedRadio: radio.startPrepared, retryRadio: radio.retry, replayRadio: radio.replay, start, endSession,
   }
 }
 

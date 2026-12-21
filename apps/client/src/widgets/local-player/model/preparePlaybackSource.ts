@@ -19,7 +19,7 @@ export async function preparePlaybackSource(transport: PlaybackTransport, track:
     let source: ExternalTrack | undefined
     const order = await readDiscoverySourceOrder('playback', transport.sources)
     const resolved = await resolveOrderedDiscoveryTrack(order, track.track, async (candidate, traceTrack) => {
-      if (!current() || !await transport.checkSource(candidate, false, traceTrack)) return false
+      if (!current() || !await transport.checkSource(candidate, false, traceTrack, 'playback')) return false
       source = candidate
       return current()
     }, current, generation, undefined, undefined, undefined, transport.sources)
