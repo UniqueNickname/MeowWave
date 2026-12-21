@@ -92,6 +92,11 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
   : props.view.kind === 'artist' && online.value ? { scope: 'artist', id: props.view.id } : undefined)
 const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision, () => props.discoverySnapshots)
 useCanonicalArtistRoute(() => props.view, () => discovery.value)
+const externalArtistSourceId = computed(() => {
+  const view = props.view
+  if (view.kind !== 'discovery' || view.scope !== 'artist') return
+  return discovery.value?.artists.some(artist => artist.id === view.id) ? view.id : undefined
+})
 const { entries: discoveryArtistEntries, loading: artistReleasesLoading } = useDiscoveryArtistCatalog(() => props.view, () => props.libraryRevision)
 const discoveryAlbum = computed(() => {
   const view = props.view
@@ -389,7 +394,7 @@ const filters = [
         />
         <CatalogPageActionsMenu
           v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="view.id"
-          :title="view.title" :artist-id="view.id" discovery :offline="cached"
+          :title="view.title" :artist-id="view.id" discovery :offline="cached" :source-artist-id="externalArtistSourceId"
           :radio="sourcePlayback && !cached" :busy="audioBusy" :artwork="canEditArtwork"
           :edit-artist="canEditArtwork" @artist="$emit('editArtist')" @radio="$emit('discoveryRadio', view.id)" @artwork="$emit('editArtwork')"
         />

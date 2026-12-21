@@ -138,6 +138,14 @@
     "saveFailed": "Couldn’t save the album. Try again.",
     "conflict": "The album or a selected record changed. Reload the data before saving."
   },
+  "artistSourceId": {
+    "copy": "Copy source ID",
+    "copied": "Copied: {provider} · {id}",
+    "title": "Source ID",
+    "unavailable": "Automatic copying failed. Copy the number from the field.",
+    "label": "Artist ID: {provider}",
+    "close": "Close"
+  },
   "artistLinks": {
     "title": "Source profiles",
     "help": "Enter the numeric ID from the correct artist page. The app will not link profiles by name.",
