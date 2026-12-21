@@ -9,17 +9,16 @@ const DAY_MS: i64 = 86_400_000;
 const RETRY_MS: i64 = 900_000;
 
 pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailure> {
-    if !catalog
-        .discovery
-        .as_ref()
-        .is_some_and(|provider| provider.ready_for_background())
-    {
+    let Some(provider) = catalog.discovery.as_ref() else {
+        return Ok(());
+    };
+    if !provider.available_for_background().await {
         return Ok(());
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String, Option<String>)> = sqlx::query_as(
         "WITH interest(artist_id) AS (
-            SELECT entity_id FROM followed_artists WHERE active = 1
+            SELECT entity_id FROM canonical_followed_artists WHERE active = 1
             UNION
             SELECT c.artist_id FROM likes l
             JOIN recommendation_credits c ON c.recording_id = l.entity_id
@@ -53,7 +52,8 @@ pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailu
          )
          SELECT a.id, a.name, d.discovery_id FROM interest i
          JOIN artists a ON a.id = i.artist_id
-         LEFT JOIN discovery_artist_identities d ON d.artist_id = i.artist_id
+         LEFT JOIN canonical_discovery_artist_identities d ON d.artist_id = i.artist_id
+           AND d.discovery_id NOT GLOB '*[^0-9]*'
          LEFT JOIN recommendation_artist_relation_refresh f ON f.artist_id = i.artist_id
          WHERE coalesce(f.refresh_after, 0) <= ?1
          ORDER BY f.refresh_after, a.id LIMIT 1",
@@ -68,17 +68,16 @@ pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailu
 }
 
 pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
-    let Some(provider) = catalog
-        .metadata
-        .as_ref()
-        .filter(|p| p.ready_for_background())
-    else {
+    let Some(provider) = catalog.metadata.as_ref() else {
         return Ok(());
     };
+    if !provider.available_for_background().await {
+        return Ok(());
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String)> = sqlx::query_as(
         "WITH interest(artist_id) AS (
-             SELECT entity_id FROM followed_artists WHERE active = 1
+             SELECT entity_id FROM canonical_followed_artists WHERE active = 1
              UNION
              SELECT c.artist_id FROM likes l
              JOIN recommendation_credits c ON c.recording_id = l.entity_id
@@ -250,8 +249,13 @@ mod tests {
             MusicBrainz::for_local_test(database.clone(), listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let catalog = Catalog {
+            artist_evidence_flight: Default::default(),
             database: database.clone(),
             cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
+            bandcamp: None,
+            netease: None,
+            monochrome: None,
+            khinsider: None,
             embedding_attempts: Default::default(),
             embedding_claim_attempts: Default::default(),
             metadata_import_attempts: Default::default(),

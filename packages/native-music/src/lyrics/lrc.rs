@@ -4,13 +4,20 @@
 //! shifts every marker. Equal timestamps keep the original line order (stable).
 //! Garbage lines are skipped. An empty or absent LRC falls back to plain text.
 
-use super::{LyricsFormat, LyricsLine, LyricsText};
+use super::{
+    candidate::{MAX_LINES, MAX_TEXT_BYTES},
+    LyricsFormat, LyricsLine, LyricsText,
+};
 
 /// Parse an LRC string into synchronized lines plus a global offset.
 ///
 /// Returns `None` when the source has no usable markers — the caller then
 /// falls back to plain text (docs/LYRICS.md: empty LRC → plain).
 pub fn parse_lrc(source: &str) -> Option<LyricsText> {
+    if source.len() > MAX_TEXT_BYTES {
+        return None;
+    }
+    let mut output_bytes = 0_usize;
     let mut offset_ms = 0i64;
     let mut lines = Vec::new();
 
@@ -27,6 +34,10 @@ pub fn parse_lrc(source: &str) -> Option<LyricsText> {
         // Timestamped line: one or more [mm:ss.cc] markers followed by text.
         let (timestamps, text) = parse_timestamped(trimmed);
         if !timestamps.is_empty() && !text.is_empty() {
+            output_bytes = output_bytes.checked_add(timestamps.len().checked_mul(text.len())?)?;
+            if lines.len() + timestamps.len() > MAX_LINES || output_bytes > MAX_TEXT_BYTES {
+                return None;
+            }
             for timestamp in timestamps {
                 lines.push(LyricsLine {
                     timestamp_ms: Some(timestamp),

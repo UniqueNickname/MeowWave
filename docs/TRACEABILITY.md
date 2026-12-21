@@ -73,6 +73,8 @@
 | Catalog 06 | [Очередь и backoff](../apps/server/src/catalog/enrichment/tests.rs), [конфликты, точность и сохранение](../apps/server/src/catalog/release_import/tests.rs), [новые релизы](../apps/server/src/catalog/recommendation_releases/tests.rs) | Работа внешнего провайдера в эксплуатации. |
 | Catalog 07 | [Офлайн-поиск, изоляция и смена снимка](../apps/client/src-tauri/src/library/catalog/device_snapshot/tests.rs), [проверка WebView](TESTING.md#подключаемый-офлайн-каталог-catalog-07). | Ручной Windows WebView с выключенной сетью и восстановлением соединения. |
 | Sources 09, статистика | [Клиентская миграция](../apps/client/src-tauri/src/music/source_settings/statistics/migration_tests.rs), [Storage и миграция](../apps/server/src/storage_coordination/statistics.rs), [таблицы в двух темах](../apps/client/e2e/source-statistics.spec.ts) | Нативный профиль и фактическая доля распознанных старых файлов. |
+| Library Import 03 | [Транзакция, ревизии, отдельные издания и 403](../apps/server/tests/admin_catalog_mutations/album.rs), [редактор альбома в RU Light / EN Dark](../apps/client/e2e/catalog-album-editor.spec.ts) | Windows WebView; сохранение пользовательской обложки на реальный Storage. |
+| Library Import 04 | [Предпросмотр, права, защита позиций и личных ссылок](../apps/server/tests/admin_catalog_mutations/recording.rs), [редактор песни в RU Light / EN Dark](../apps/client/e2e/catalog-recording-editor.spec.ts) | Ручная проверка Windows WebView с рабочей библиотекой. |
 | AC-24…26 | [Pairing и очередь](../apps/server/tests/shared_storage.rs), [прямая раздача](../apps/server/tests/admin_jobs/storage_read.rs), [файловые операции](../apps/storage/tests/staging.rs) | Два реальных клиента, reboot, прерванная раздача, fallback и сверка. |
 | AC-27/28 | [Публикация векторов](../apps/server/tests/catalog_embeddings.rs), [настройки автозагрузок](../apps/client/tests/auto-download-settings.test.ts) | Новый протокол claim, Windows worker, Android runtime и синхронизация двух устройств. |
 | AC-29 | [Runbook](DEPLOYMENT.md), [сценарии восстановления базы](../apps/server/tests/restore_apply.rs) | Фактический перенос Server и Storage с M51 на Windows с очередью, файлами, ключами и профилями. |
@@ -119,7 +121,7 @@ TEST-LYRICS-MANUAL-MISSING-001: [SQLite](../apps/client/src-tauri/src/lyrics/loo
 
 - Локальный импорт Spotify JSON: [регрессии парсера](../apps/client/tests/import-collection.test.ts) проверяют объект tracks, японские названия, альбом, сохранение URI в нормализованной команде и отказ от произвольного URL в качестве provider_ref. Приёмка на пользовательском JSON и реальном каталоге требуется отдельно.
 
-- File Upload: [тест выбора и drop](../apps/client/tests/file-upload.test.ts), [регрессии парсера и лимита](../apps/client/tests/import-collection.test.ts). Ручная приёмка WebView2 drag-and-drop, тем и клавиатуры не выполнена.
+- File Upload: [тест выбора и drop](../apps/client/tests/file-upload.test.ts), [регрессии парсера и лимита](../apps/client/tests/import-collection.test.ts). Локальное аудио: [проверки нативного сканера](../packages/native-music/src/local_audio_scan/tests.rs), [постраничная выдача](../apps/client/src-tauri/src/library/local_audio_scan/inventory.rs) и [браузерные сценарии](../apps/client/e2e/local-audio-scan.spec.ts). Ручная приёмка WebView2 drag-and-drop, тем и клавиатуры не выполнена.
 
 - Проверка совпадений: [карточки и запрет создания](../apps/client/tests/import-match-review.test.ts), [контракт IPC](../apps/client/tests/import-remote.test.ts), [нативное подтверждение](../apps/client/src-tauri/src/library/import_collections.rs). Реальная проверка обложек и метаданных в пользовательском каталоге требуется отдельно.
 
@@ -136,3 +138,9 @@ AC-06/20: ручная загрузка VK через Crawlora в общей м�
 TEST-PLAYER-FULLSCREEN-001: [тест интерфейса](../apps/client/tests/fullscreen-player.test.ts) проверяет открытие полнооконного плеера кнопкой и обложкой с сохранённой позицией, порядок громкости и скачивания в обоих режимах, восстановление фокуса, перенос общего текста, закрытие/открытие текста, seek и возвращение в обычный интерфейс без остановки аудио. [Спецификация](UI_DESKTOP.md). Плавность, размеры и контраст требуют ручной проверки в WebView2.
 
 TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) проверяет оба направления пользовательского смещения, LRC offset, обратный seek, сброс при смене трека и отсутствие регулировки plain; [интерфейс](../apps/client/tests/fullscreen-player.test.ts) проверяет кнопки, сохранение при переключении режима и отсутствие seek при регулировке.
+
+Администрирование рекомендаций: [ADMIN](ADMIN.md#настройки-рекомендаций), [SCHEDULER](SCHEDULER.md), [OpenAPI](openapi.yaml), [RBAC/сходимость/аудит](../apps/server/tests/admin_jobs.rs), [доступность и форма](../apps/client/e2e/recommendation-settings.spec.ts).
+
+### Межпровайдерная идентичность исполнителя
+
+- [Серверные фикстуры](../apps/server/src/catalog/metadata_api/discovery/artist_groups/tests.rs): доказательства, единый UUID, дискография после перезапуска и смены доступных источников. [Миграции и восстановление](../apps/server/src/catalog/artist_identity_groups/tests.rs): старые UUID, изоляция подписок, третий источник и отзыв связи. [Chromium](../apps/client/e2e/cross-source-artist.spec.ts): единая карточка, переход со старой ссылки и объединённые релизы.

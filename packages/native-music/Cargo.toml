@@ -8,10 +8,22 @@ publish = false
 catalog-snapshot = ["dep:sqlx", "tokio/fs", "tokio/io-util"]
 
 [dependencies]
+httpdate = "1"
+lofty = "0.25.5"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros"], optional = true }
+quick-xml = { version = "0.42", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
+scraper = { version = "0.29", default-features = false }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "net", "sync", "time"] }
 unicode-normalization = "0.1"
+
+[dev-dependencies]
+base64 = "0.22"
+http = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }

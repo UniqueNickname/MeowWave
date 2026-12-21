@@ -186,7 +186,7 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
     // Following an artist is also an explicit taste signal before listening
     // history has accumulated.
     let followed: Vec<String> = sqlx::query_scalar(
-        "SELECT entity_id FROM followed_artists WHERE user_id = ? AND active = 1",
+        "SELECT entity_id FROM canonical_followed_artists WHERE user_id = ? AND active = 1",
     )
     .bind(user)
     .fetch_all(&mut *transaction)
@@ -284,6 +284,7 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
         Vec::new()
     } else {
         vec![PreparedRun {
+            series_id: None,
             kind: "radio_seeds",
             slot: archive_slot,
             template_id: None,
@@ -294,6 +295,7 @@ pub(crate) async fn refresh_scheduled_radio_seeds(
                 user,
             )
             .await?,
+            policy: None,
             items,
         }]
     };

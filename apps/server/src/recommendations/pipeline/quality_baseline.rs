@@ -212,7 +212,11 @@ fn report(
         "cosine_min": cosine.iter().copied().min_by(f64::total_cmp),
         "cosine_max": cosine.iter().copied().max_by(f64::total_cmp),
         "elapsed_ms": {"first":elapsed[0],"p50":at(50),"p95":at(95)},
-        "scope":"in-memory retrieval, feature read and ranking; no HTTP, inference or external services"
+        "scope": if channel.starts_with("current_") {
+            "in-memory ranking only; no retrieval, HTTP, inference or external services"
+        } else {
+            "historical measurement scope; retrieval included only for trusted"
+        }
     })
 }
 
@@ -225,6 +229,8 @@ async fn quality_baseline_uses_compatible_vectors_and_measures_fallback() {
         let exclude = HashSet::from([SEED]);
         let mut times = Vec::new();
         let mut fallback_times = Vec::new();
+        let mut current_rank_times = Vec::new();
+        let mut current_fallback_rank_times = Vec::new();
         for iteration in 0..REPEATS {
             let start = Instant::now();
             let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -243,6 +249,15 @@ async fn quality_baseline_uses_compatible_vectors_and_measures_fallback() {
             let fallback = ids.iter().cloned().map(candidate).collect::<Vec<_>>();
             let issued_fallback = rank(fallback.clone(), false);
             fallback_times.push(start.elapsed().as_secs_f64() * 1000.0);
+            // These two timings cover rank only. Keep the legacy measurements
+            // above comparable with the original baseline, including retrieval
+            // for the trusted channel.
+            let start = Instant::now();
+            let current = rank(pool.clone(), true);
+            current_rank_times.push(start.elapsed().as_secs_f64() * 1000.0);
+            let start = Instant::now();
+            let current_fallback = rank(fallback.clone(), true);
+            current_fallback_rank_times.push(start.elapsed().as_secs_f64() * 1000.0);
             if iteration + 1 == REPEATS {
                 assert!(!ids.is_empty());
                 assert_eq!(ids.iter().collect::<HashSet<_>>().len(), ids.len());
@@ -263,7 +278,6 @@ async fn quality_baseline_uses_compatible_vectors_and_measures_fallback() {
                 assert!(fallback.iter().all(|c| c.embedding_cosine.is_none()));
                 assert_eq!(issued.len(), TARGET);
                 assert_eq!(issued_fallback.len(), TARGET);
-                let current = rank(pool.clone(), true);
                 let hits = |items: &[Candidate]| {
                     items
                         .iter()
@@ -272,10 +286,12 @@ async fn quality_baseline_uses_compatible_vectors_and_measures_fallback() {
                 };
                 let old_hits = hits(&issued);
                 let current_hits = hits(&current);
-                assert!(
-                    current_hits >= old_hits,
-                    "ranker regression: {old_hits} -> {current_hits}"
-                );
+                assert_eq!(current.len(), TARGET);
+                assert_eq!(current_hits, EARLY.len() + LATE.len());
+                assert!(current_hits >= old_hits);
+                assert!(current_fallback
+                    .iter()
+                    .all(|item| !matches!(item.scoring_source, ScoringSource::Embedding { .. })));
                 println!("ranking comparison: seed={direction}, legacy={old_hits}/{TARGET}, current={current_hits}/{TARGET}, selected={}",current.len());
                 println!(
                     "{}",
@@ -290,6 +306,28 @@ async fn quality_baseline_uses_compatible_vectors_and_measures_fallback() {
                         &fallback,
                         &issued_fallback,
                         &fallback_times
+                    )
+                );
+                println!(
+                    "{}",
+                    report(
+                        direction,
+                        "current_trusted",
+                        &ids,
+                        &pool,
+                        &current,
+                        &current_rank_times
+                    )
+                );
+                println!(
+                    "{}",
+                    report(
+                        direction,
+                        "current_metadata_same_pool",
+                        &ids,
+                        &fallback,
+                        &current_fallback,
+                        &current_fallback_rank_times
                     )
                 );
             }

@@ -7,7 +7,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 
 const LOCAL_CATALOG_ID = /^[A-Z0-9]{22}$/i
 
-const sectionPaths: Record<WorkspaceSection, string> = {
+const sectionPaths: Record<Exclude<WorkspaceSection, 'catalog-editor'>, string> = {
   'catalog': '/',
   'library': '/library',
   'library-playlists': '/library/playlists',
@@ -17,6 +17,7 @@ const sectionPaths: Record<WorkspaceSection, string> = {
   'general-settings': '/settings/general',
   'source-settings': '/settings/sources',
   'storage-settings': '/settings/storage',
+  'recommendation-settings': '/settings/recommendations',
   'account': '/settings/account',
   'import': '/settings/transfer',
   'downloads': '/downloads',
@@ -41,6 +42,7 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       record('search', '/search', 'catalog'),
       record('thematic-list', '/recommendations/thematic', 'catalog'),
       record('radio-list', '/recommendations/radio', 'radio'),
+      record('wave', '/wave', 'radio'),
       record('radio-preparing', '/radio/preparing', 'radio'),
       record('radio-seed', '/radio/:kind(artist|recording|discovery_artist)/:id', 'radio'),
       record('daily-current', '/recommendations/daily', 'catalog'),
@@ -48,11 +50,19 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       record('recommendation', '/recommendations/:kind(daily_mix|weekly_releases|thematic)/:id', 'catalog'),
       record('liked', '/library/liked', 'catalog'),
       record('playlist', '/playlist/:id', 'catalog'),
+      record('artist-create', '/library/artists/new', 'catalog-editor'),
+      record('artist-edit', '/artist/:id/edit', 'catalog-editor'),
+      record('album-create', '/library/albums/new', 'catalog-editor'),
+      record('album-edit', '/album/:id/edit', 'catalog-editor'),
+      record('album-edition', '/album/:id/editions/new', 'catalog-editor'),
+      record('recording-create', '/album/:albumId/song/new', 'catalog-editor'),
+      record('recording-edit', '/song/:id/edit', 'catalog-editor'),
       record('artist', '/artist/:id', 'catalog'),
       record('release', '/album/:id', 'catalog'),
       record('local-entity', '/catalog/local/:scope(artist|release|recording)/:id', 'catalog'),
       record('discovery-artist', '/discovery/artist/:id', 'catalog'),
       record('discovery-release', '/discovery/album/:id', 'catalog'),
+      { path: '/settings/data-sources', redirect: { name: 'source-settings', query: { scope: 'global' } } },
       { path: '/account', redirect: { name: 'account' } },
       { path: '/import', redirect: { name: 'import' } },
       { path: '/:pathMatch(.*)*', redirect: { name: 'catalog' } },
@@ -132,9 +142,9 @@ export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogV
   return { kind: 'recent' }
 }
 
-export function readRecommendationRoute(route: RouteLocationNormalizedLoaded): { kind: 'daily_mix' | 'weekly_releases' | 'thematic'; id: string } | undefined {
+export function readRecommendationRoute(route: RouteLocationNormalizedLoaded): { kind: 'daily_mix' | 'weekly_releases' | 'thematic' | 'acoustic' | 'discovery' | 'forgotten'; id: string } | undefined {
   const { kind, id } = route.params
-  if (route.name !== 'recommendation' || typeof id !== 'string' || (kind !== 'daily_mix' && kind !== 'weekly_releases' && kind !== 'thematic')) return undefined
+  if (route.name !== 'recommendation' || typeof id !== 'string' || (kind !== 'daily_mix' && kind !== 'weekly_releases' && kind !== 'thematic' && kind !== 'acoustic' && kind !== 'discovery' && kind !== 'forgotten')) return undefined
   return { kind, id }
 }
 
