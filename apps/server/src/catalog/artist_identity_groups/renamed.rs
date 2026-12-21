@@ -255,6 +255,18 @@ mod tests {
         )
         .await
         .unwrap();
+        let pairs = [
+            ("mc-t-1001".into(), "501".into()),
+            ("mc-t-1002".into(), "502".into()),
+        ];
+        // Presence of a candidate pair cannot stand in for a confirmed group.
+        super::recording_pairs::observe(&mut db, &mono.id, &new.id, &pairs)
+            .await
+            .unwrap();
+        assert!(super::recording_pairs::read(&mut db, &["501"])
+            .await
+            .unwrap()
+            .is_empty());
         let repeated = vec!["GBUM72000001".into(), "GBUM72000001".into()];
         assert!(
             !confirm_deezer_rename(&mut db, mono.clone(), new.clone(), &repeated)
@@ -267,6 +279,12 @@ mod tests {
                 .await
                 .unwrap()
         );
+        let aliases = super::recording_pairs::read(&mut db, &["501", "mc-t-1002", "599"])
+            .await
+            .unwrap();
+        assert_eq!(aliases.get("mc-t-1001").map(String::as_str), Some("501"));
+        assert_eq!(aliases.get("mc-t-1002").map(String::as_str), Some("502"));
+        assert_eq!(aliases.len(), 2);
         let roots = resolve_keys(&mut db, &[&old.id, &mono.id, &new.id, &netease.id])
             .await
             .unwrap();

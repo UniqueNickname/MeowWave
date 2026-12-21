@@ -9,6 +9,7 @@ use meowwave_native_music::{
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 use std::collections::BTreeMap;
 
+pub(crate) mod recording_pairs;
 mod renamed;
 pub(crate) use renamed::{confirm_deezer_rename, retain_renamed_legacy_profile};
 

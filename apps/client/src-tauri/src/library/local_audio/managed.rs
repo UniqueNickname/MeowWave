@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use sqlx::Connection;
 
+mod download_identity;
 pub(crate) mod inventory;
 mod placement;
 mod recovery;

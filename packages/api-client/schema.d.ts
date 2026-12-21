@@ -3419,6 +3419,9 @@ export interface components {
             }[];
         };
         DiscoveryResult: {
+            verified_recording_aliases?: {
+                [key: string]: string;
+            };
             release_card_aliases?: {
                 [key: string]: string;
             };

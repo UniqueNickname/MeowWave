@@ -365,6 +365,22 @@ pub(super) async fn attach_credit_routes(
             .canonical_artists
             .extend(groups::resolve_keys(&mut db, &keys).await?);
     }
+    let track_ids: Vec<_> = result
+        .tracks
+        .iter()
+        .take(120)
+        .map(|track| track.id.as_str())
+        .collect();
+    if !track_ids.is_empty() {
+        if let [artist] = result.artists.as_slice() {
+            if Uuid::parse_str(&artist.id).is_ok() {
+                let _ = Box::pin(renamed::backfill(catalog, &artist.id)).await;
+            }
+        }
+        let mut db = catalog.database.acquire().await?;
+        result.verified_recording_aliases =
+            groups::recording_pairs::read(&mut db, &track_ids).await?;
+    }
     Ok(())
 }
 

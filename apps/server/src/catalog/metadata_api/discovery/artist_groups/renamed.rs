@@ -5,7 +5,7 @@ use recording_evidence::{exact_pair, Recording};
 
 #[derive(Default)]
 struct Votes {
-    records: BTreeMap<String, String>,
+    records: BTreeMap<String, (String, String, String)>,
     credited_primary: bool,
 }
 
@@ -15,6 +15,13 @@ fn relocated_credit(
     peer: DiscoveryTrack,
     code: &str,
 ) -> Option<(DiscoveryArtist, String, bool)> {
+    if observed
+        .explicit
+        .zip(peer.explicit)
+        .is_some_and(|(a, b)| a != b)
+    {
+        return None;
+    }
     let mono = Recording {
         track: observed,
         isrc: Some(code.into()),
@@ -44,6 +51,117 @@ fn relocated_credit(
     ))
 }
 
+struct RenameRecordings {
+    alias: DiscoveryArtist,
+    codes: Vec<String>,
+    pairs: Vec<(String, String)>,
+}
+
+async fn evidence_for(catalog: &Catalog, anchor: &DiscoveryArtist) -> Option<RenameRecordings> {
+    let (mono, deezer) = catalog
+        .monochrome
+        .as_ref()
+        .zip(catalog.discovery.as_ref())?;
+    // Avoid repeating the additional public lookups on nearby searches.
+    if !mono.reserve_rename_probe(&anchor.id).await {
+        return None;
+    }
+    let Ok(Ok(records)) = tokio::time::timeout(
+        Duration::from_secs(3),
+        mono.credited_codes(anchor, None, false),
+    )
+    .await
+    else {
+        return None;
+    };
+    let scan = async {
+        let mut evidence = BTreeMap::<String, (DiscoveryArtist, Votes)>::new();
+        let mut seen_codes = HashSet::new();
+        for (record, code) in records {
+            if seen_codes.len() >= 4 {
+                break;
+            }
+            if !seen_codes.insert(code.clone()) {
+                continue;
+            }
+            let Ok(peer) = deezer.recording_by_isrc(&code).await else {
+                continue;
+            };
+            let pair = (code.clone(), record.id.clone(), peer.id.clone());
+            let Some((artist, title, primary)) = relocated_credit(anchor, record, peer, &code)
+            else {
+                continue;
+            };
+            let (_, votes) = evidence
+                .entry(artist.id.clone())
+                .or_insert((artist, Votes::default()));
+            votes.records.entry(title).or_insert(pair);
+            votes.credited_primary |= primary;
+        }
+        evidence
+    };
+    let Ok(mut evidence) = tokio::time::timeout(Duration::from_secs(4), scan).await else {
+        return None;
+    };
+    if evidence.len() != 1 {
+        return None;
+    }
+    let (_, (alias, votes)) = evidence.pop_first()?;
+    if !votes.credited_primary || votes.records.len() < 2 {
+        return None;
+    }
+    let evidence: Vec<_> = votes.records.into_values().take(2).collect();
+    let codes: Vec<_> = evidence.iter().map(|(code, _, _)| code.clone()).collect();
+    let pairs: Vec<_> = evidence
+        .into_iter()
+        .map(|(_, mono, deezer)| (mono, deezer))
+        .collect();
+    Some(RenameRecordings {
+        alias,
+        codes,
+        pairs,
+    })
+}
+
+// Older software stored the artist confirmation but not its exact recording
+// IDs. Repair that observation on a normal grouped artist read without
+// changing either artist group or overwriting independent recordings.
+pub(super) async fn backfill(catalog: &Catalog, root: &str) -> Result<(), AuthFailure> {
+    let candidate = {
+        let mut db = catalog.database.acquire().await?;
+        groups::recording_pairs::unobserved_rename(&mut db, root).await?
+    };
+    let Some((anchor, expected)) = candidate else {
+        return Ok(());
+    };
+    let Some(policy) = crate::source_policy::server_rules(&catalog.database).await else {
+        return Ok(());
+    };
+    if !policy.allows(SourceOperation::Metadata, SourceId::Monochrome)
+        || !policy.allows(SourceOperation::Metadata, SourceId::Deezer)
+    {
+        return Ok(());
+    }
+    let Some(proof) = evidence_for(catalog, &anchor)
+        .await
+        .filter(|proof| proof.alias.id == expected)
+    else {
+        return Ok(());
+    };
+    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    let policy = crate::source_policy::in_transaction(&mut tx).await?;
+    if policy.allows(SourceOperation::Metadata, SourceId::Monochrome)
+        && policy.allows(SourceOperation::Metadata, SourceId::Deezer)
+        && groups::recording_pairs::unobserved_rename(&mut tx, root)
+            .await?
+            .is_some_and(|(current, deezer)| current.id == anchor.id && deezer == expected)
+    {
+        groups::recording_pairs::observe(&mut tx, &anchor.id, &expected, &proof.pairs).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub(super) async fn reconcile(
     catalog: &Catalog,
     result: &DiscoveryResult,
@@ -68,59 +186,14 @@ pub(super) async fn reconcile(
     if matches.next().is_some() {
         return Ok(());
     }
-    let Some((mono, deezer)) = catalog.monochrome.as_ref().zip(catalog.discovery.as_ref()) else {
-        return Ok(());
-    };
-    // Avoid repeating the additional public lookups on nearby searches.
-    if !mono.reserve_rename_probe(&anchor.id).await {
-        return Ok(());
-    }
-    let Ok(Ok(records)) = tokio::time::timeout(
-        Duration::from_secs(3),
-        mono.credited_codes(anchor, None, false),
-    )
-    .await
+    let Some(RenameRecordings {
+        alias,
+        codes,
+        pairs,
+    }) = evidence_for(catalog, anchor).await
     else {
         return Ok(());
     };
-    let scan = async {
-        let mut evidence = BTreeMap::<String, (DiscoveryArtist, Votes)>::new();
-        let mut seen_codes = HashSet::new();
-        for (record, code) in records {
-            if seen_codes.len() >= 4 {
-                break;
-            }
-            if !seen_codes.insert(code.clone()) {
-                continue;
-            }
-            let Ok(peer) = deezer.recording_by_isrc(&code).await else {
-                continue;
-            };
-            let Some((artist, title, primary)) = relocated_credit(anchor, record, peer, &code)
-            else {
-                continue;
-            };
-            let (_, votes) = evidence
-                .entry(artist.id.clone())
-                .or_insert((artist, Votes::default()));
-            votes.records.entry(title).or_insert(code);
-            votes.credited_primary |= primary;
-        }
-        evidence
-    };
-    let Ok(mut evidence) = tokio::time::timeout(Duration::from_secs(4), scan).await else {
-        return Ok(());
-    };
-    if evidence.len() != 1 {
-        return Ok(());
-    }
-    let Some((_, (alias, votes))) = evidence.pop_first() else {
-        return Ok(());
-    };
-    if !votes.credited_primary || votes.records.len() < 2 {
-        return Ok(());
-    }
-    let codes: Vec<_> = votes.records.into_values().take(2).collect();
     let alias_id = alias.id.clone();
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     let policy = crate::source_policy::in_transaction(&mut tx).await?;
@@ -130,6 +203,7 @@ pub(super) async fn reconcile(
     {
         return Ok(());
     }
+    groups::recording_pairs::observe(&mut tx, &anchor.id, &alias_id, &pairs).await?;
     tx.commit().await?;
     let already = {
         let mut db = catalog.database.acquire().await?;
@@ -269,5 +343,102 @@ mod tests {
             "GBUM72000001"
         )
         .is_none());
+    }
+
+    #[tokio::test]
+    async fn grouped_read_backfills_recording_pairs_for_an_existing_rename() {
+        use axum::{extract::Path, routing::get, Json, Router};
+        use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
+        use serde_json::json;
+
+        let fixture = Router::new()
+            .route(
+                "/artists/11",
+                get(|| async {
+                    let tracks = [
+                        ("1001", "First Song", "GBUM72000001"),
+                        ("1002", "Second Song", "GBUM72000002"),
+                    ]
+                    .map(|(id, title, code)| {
+                        json!({"trackId":id,"title":title,"duration":172_001,
+                        "isrc":code,"artists":[{"artistId":"11","name":"Old Name"}]})
+                    });
+                    Json(json!({"artistId":"11","name":"Old Name","topTracks":tracks}))
+                }),
+            )
+            .route(
+                "/track/{id}",
+                get(|Path(id): Path<String>| async move {
+                    let (track, title, code) = if id == "isrc:GBUM72000001" {
+                        (501, "First Song", "GBUM72000001")
+                    } else {
+                        (502, "Second Song", "GBUM72000002")
+                    };
+                    let primary = json!({"id":22,"name":"New Name"});
+                    Json(json!({"id":track,"title":title,"duration":172,
+                    "isrc":code,"artist":primary,"contributors":[primary]}))
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move { axum::serve(listener, fixture).await.unwrap() });
+        let tmp = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&tmp.path().join("existing-rename.sqlite"))
+            .await
+            .unwrap();
+        let (router, mut catalog) =
+            crate::catalog::router(database.clone(), XChaCha20Poly1305::new(&[8; 32].into()));
+        drop(router);
+        let mutable = std::sync::Arc::get_mut(&mut catalog).unwrap();
+        mutable.monochrome = Some(crate::metadata::monochrome::Monochrome::for_local_test(
+            database.clone(),
+            address,
+        ));
+        mutable.discovery = Some(crate::metadata::deezer::Deezer::for_local_test(address));
+
+        let old = artist("mc-b-11", "Old Name");
+        let new = artist("22", "New Name");
+        let mut db = database.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        assert!(groups::confirm_deezer_rename(
+            &mut db,
+            old.clone(),
+            new.clone(),
+            &["GBUM72000001".into(), "GBUM72000002".into()]
+        )
+        .await
+        .unwrap());
+        let roots = groups::resolve_keys(&mut db, &[&old.id, &new.id])
+            .await
+            .unwrap();
+        assert!(groups::recording_pairs::read(&mut db, &["501"])
+            .await
+            .unwrap()
+            .is_empty());
+        db.commit().await.unwrap();
+
+        let mut track = track(new, artist("32", "Guest"));
+        track.id = "501".into();
+        let mut result = DiscoveryResult {
+            artists: vec![artist(&roots[&old.id], "Canonical Artist")],
+            tracks: vec![track],
+            ..Default::default()
+        };
+        super::super::attach_credit_routes(&catalog, &mut result)
+            .await
+            .unwrap();
+        assert_eq!(
+            result
+                .verified_recording_aliases
+                .get("mc-t-1001")
+                .map(String::as_str),
+            Some("501")
+        );
+        assert_eq!(result.verified_recording_aliases.len(), 1);
+        // A further read need not fetch the providers again.
+        task.abort();
+        super::super::attach_credit_routes(&catalog, &mut result)
+            .await
+            .unwrap();
+        assert_eq!(result.verified_recording_aliases.len(), 1);
     }
 }
