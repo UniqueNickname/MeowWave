@@ -191,7 +191,7 @@ describe('track transition', () => {
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', expect.objectContaining({
       query: 'Second Artist Second Song', playbackGeneration: 1,
     })))
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'soundcloud', externalId: '11' }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'soundcloud', externalId: '11', operation: 'playback' }))
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('remember_discovery_source', expect.objectContaining({
       candidate: expect.objectContaining({ id: '11' }),
     })))

@@ -4,6 +4,23 @@ use sqlx::SqliteConnection;
 
 use crate::auth::AuthFailure;
 
+#[derive(Deserialize, Serialize)]
+pub(super) struct Artist {
+    pub(super) id: uuid::Uuid,
+    pub(super) name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) country: Option<String>,
+    pub(super) alias_names: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) biography: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) discovery_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) artwork: Option<String>,
+}
+
 pub(super) type ArtistRow = (
     String,
     String,

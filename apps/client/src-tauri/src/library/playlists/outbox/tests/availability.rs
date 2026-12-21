@@ -180,3 +180,147 @@ fn availability_conflict_requeues_only_the_fresh_observation_after_restart() {
         assert_eq!(withheld, "conflict");
     });
 }
+
+fn recovery_payload() -> Value {
+    json!({
+        "state":"available",
+        "download":{"provider":"netease","external_key":"42","duration_ms":1000,
+        "placement":{"artist_artwork_url":"https://p1.music.126.net/a/123.jpg"}}
+    })
+}
+
+#[test]
+fn rejected_optional_observation_retries_bare_availability_once_with_a_fresh_op_id() {
+    tauri::async_runtime::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = open_database(&dir.path().join("sync.sqlite"))
+            .await
+            .unwrap();
+        let (device, recording, op_id) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let asset = Uuid::new_v4().to_string();
+        sqlx::query("INSERT INTO managed_audio (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,relative_path) VALUES (?,?,'track',1,zeroblob(32),1000,1000,'track.m4a')")
+            .bind(recording.to_string()).bind(&asset).execute(&mut db).await.unwrap();
+        sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload) VALUES (?,'availability',?,5,?)")
+            .bind(op_id.to_string()).bind(format!("{device}/{recording}"))
+            .bind(recovery_payload().to_string()).execute(&mut db).await.unwrap();
+        let next = |op_id| Receipt {
+            op_id,
+            status: ReceiptStatus::Rejected,
+            code: Some("VALIDATION_FAILED".into()),
+            version: None,
+            current: None,
+        };
+        let load = "SELECT local_seq, op_id, entity_id, kind, payload, base_version FROM outbox";
+        let op = sqlx::query_as::<_, PendingEdit>(load)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        apply_receipts(&mut db, std::slice::from_ref(&op), vec![next(op_id)])
+            .await
+            .unwrap();
+        super::super::availability_recovery::recover_legacy(&mut db, device, |id| {
+            std::future::ready((id == recording).then(|| asset.clone()))
+        })
+        .await
+        .unwrap();
+        let fresh = sqlx::query_as::<_, PendingEdit>(load)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_ne!(fresh.op_id, op.op_id);
+        assert_eq!(fresh.local_seq, op.local_seq);
+        assert_eq!(fresh.base_version, 5);
+        assert_eq!(fresh.payload, r#"{"state":"available"}"#);
+        let state = "SELECT state FROM outbox";
+        assert_eq!(
+            sqlx::query_scalar::<_, String>(state)
+                .fetch_one(&mut db)
+                .await
+                .unwrap(),
+            "pending"
+        );
+        apply_receipts(
+            &mut db,
+            std::slice::from_ref(&fresh),
+            vec![next(fresh.op_id.parse().unwrap())],
+        )
+        .await
+        .unwrap();
+        super::super::availability_recovery::recover_legacy(&mut db, device, |_| {
+            std::future::ready(Some(asset.clone()))
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            sqlx::query_scalar::<_, String>(state)
+                .fetch_one(&mut db)
+                .await
+                .unwrap(),
+            "conflict"
+        );
+    });
+}
+
+#[test]
+fn legacy_recovery_leaves_removed_assets_and_other_devices_untouched() {
+    tauri::async_runtime::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = open_database(&dir.path().join("sync.sqlite"))
+            .await
+            .unwrap();
+        let (device, other) = (Uuid::new_v4(), Uuid::new_v4());
+        let ids = std::array::from_fn::<_, 7, _>(|_| Uuid::new_v4());
+        let mut assets = std::collections::BTreeMap::new();
+        for (i, recording) in ids.into_iter().enumerate() {
+            if i != 1 {
+                let asset = Uuid::new_v4().to_string();
+                sqlx::query("INSERT INTO managed_audio (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,relative_path) VALUES (?,?, 'track',1,zeroblob(32),1000,1000,?)")
+                    .bind(recording.to_string()).bind(&asset).bind(format!("{i}.m4a"))
+                    .execute(&mut db).await.unwrap();
+                if i != 5 {
+                    assets.insert(recording, asset);
+                }
+            }
+            let device = if i == 2 { other } else { device };
+            let key = format!("{device}/{recording}");
+            sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload,state,conflict_revision) VALUES (?,'availability',?,0,?,'conflict',?)")
+                .bind(Uuid::new_v4().to_string()).bind(&key).bind(recovery_payload().to_string()).bind((i == 3).then_some(3_i64))
+                .execute(&mut db).await.unwrap();
+            if i == 4 {
+                sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload,state) VALUES (?,'availability',?,0,'{\"state\":\"removed\"}','pending')")
+                    .bind(Uuid::new_v4().to_string()).bind(&key).execute(&mut db).await.unwrap();
+            }
+            if i == 6 {
+                sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload,state) VALUES (?,'availability',?,0,?,'conflict')")
+                    .bind(Uuid::new_v4().to_string()).bind(&key).bind(recovery_payload().to_string())
+                    .execute(&mut db).await.unwrap();
+            }
+        }
+        for _ in 0..2 {
+            super::super::availability_recovery::recover_legacy(&mut db, device, |recording| {
+                std::future::ready(assets.get(&recording).cloned())
+            })
+            .await
+            .unwrap();
+        }
+        assert_eq!(
+            sqlx::query_scalar::<_, String>("SELECT entity_id FROM outbox WHERE state='pending' AND json_extract(payload,'$.state')='available'")
+                .fetch_all(&mut db).await.unwrap(),
+            vec![format!("{device}/{}", ids[0])]
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox WHERE state='conflict'")
+                .fetch_one(&mut db)
+                .await
+                .unwrap(),
+            7
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM managed_audio")
+                .fetch_one(&mut db)
+                .await
+                .unwrap(),
+            6
+        );
+    });
+}

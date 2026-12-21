@@ -25,7 +25,8 @@ pub(crate) use listening::{backfill_listening_daily, backfill_playback_attempts}
 pub(crate) use taste::poll_taste_refresh;
 pub use taste::run_taste_refresh;
 pub(crate) use taste::{
-    current_models as taste_cluster_models, CONFIG_VERSION as TASTE_CONFIG_VERSION,
+    collection_models as taste_collection_models, current_models as taste_cluster_models,
+    CONFIG_VERSION as TASTE_CONFIG_VERSION,
 };
 
 struct SyncState {

@@ -314,7 +314,7 @@ async fn availability_reports_are_private_device_scoped_and_retry_safe() {
 }
 
 #[tokio::test]
-async fn successful_download_records_exact_source_and_requeues_failed_storage_intent() {
+async fn download_observation_records_exact_source_without_authorizing_storage() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let (_, login) = login(
@@ -364,19 +364,15 @@ async fn successful_download_records_exact_source_and_requeues_failed_storage_in
     .await
     .unwrap();
     assert_eq!(artist, "Example artist");
-    sqlx::query("UPDATE storage_jobs SET status='failed', error_code='SOURCE_UNAVAILABLE'")
-        .execute(&database)
-        .await
-        .unwrap();
     let (_, duplicate) = sync_push(&router, token, &report(3, "abcdefghijk")).await;
     assert_eq!(duplicate["receipts"][0]["status"], "duplicate");
-    let active: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM storage_jobs WHERE status='queued' AND priority=10",
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM storage_jobs), (SELECT count(*) FROM storage_authorized_audio)",
     )
     .fetch_one(&database)
     .await
     .unwrap();
-    assert_eq!(active, 1);
+    assert_eq!(counts, (0, 0));
     let canonical: Option<i64> =
         sqlx::query_scalar("SELECT duration_ms FROM recordings WHERE id=?")
             .bind(track.to_string())
@@ -384,4 +380,75 @@ async fn successful_download_records_exact_source_and_requeues_failed_storage_in
             .await
             .unwrap();
     assert_eq!(canonical, None);
+}
+
+#[path = "availability/storage_audio.rs"]
+mod storage_audio;
+
+#[tokio::test]
+async fn denied_download_artwork_does_not_prevent_a_later_plain_availability_report() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, login) = login(&router, "127.0.0.1:1234", "Владелец", PASSWORD, device).await;
+    let token = login["access_token"].as_str().unwrap();
+    let track = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(track.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO recording_sources VALUES ('fixture-source', ?, 'netease', '42')")
+        .bind(track.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let report = |payload| {
+        json!({"operations":[{
+            "op_id":Uuid::new_v4(),"local_seq":1,"kind":"availability",
+            "entity_id":track,"base_version":0,"payload":payload
+        }]})
+    };
+    let (_, response) = sync_push(
+        &router,
+        token,
+        &report(json!({
+            "state":"available",
+            "download":{
+                "provider":"netease", "external_key":"42", "duration_ms":1000,
+                "placement":{"artist_artwork_url":"https://p1.music.126.net/a/123.jpg"}
+            }
+        })),
+    )
+    .await;
+    assert_eq!(response["receipts"][0]["status"], "rejected");
+    assert_eq!(response["receipts"][0]["code"], "VALIDATION_FAILED");
+
+    // Retry models the client's fresh operation ID after an optional observation
+    // was rejected. It must not publish an unverified source observation.
+    let (_, response) = sync_push(&router, token, &report(json!({"state":"available"}))).await;
+    assert_eq!(response["receipts"][0]["status"], "applied");
+    assert_eq!(
+        response["receipts"][0]["current"]["device_id"],
+        json!(device)
+    );
+    assert_eq!(
+        response["receipts"][0]["current"]["recording_id"],
+        json!(track)
+    );
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM device_availability WHERE recording_id=? AND device_id=? AND state='available'),
+                (SELECT count(*) FROM storage_source_observations),
+                (SELECT count(*) FROM storage_jobs)",
+    )
+    .bind(track.to_string())
+    .bind(device.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(counts, (1, 0, 0));
 }

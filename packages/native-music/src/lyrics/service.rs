@@ -8,7 +8,10 @@ use reqwest::Url;
 use reqwest::{redirect::Policy, Client, StatusCode};
 use tokio::sync::Mutex;
 
+use crate::provider_registry::central::{SourceId, SourceOperation, SourceSnapshot};
+
 use super::{
+    lrc_red::network::LrcRedClient,
     lrclib::{lookup_title, LrclibAdapter},
     provider::{LyricsProvider, ResolvedLyrics},
     LyricsError, LyricsQuery,
@@ -114,9 +117,23 @@ fn lookup_slots(query: &LyricsQuery, limit: usize) -> usize {
     }
 }
 
+fn ordered_sources(snapshot: &SourceSnapshot, lrclib: bool, red: bool) -> Vec<(SourceId, u8)> {
+    let mut sources: Vec<_> = [(SourceId::Lrclib, lrclib), (SourceId::LrcRed, red)]
+        .into_iter()
+        .filter(|(_, installed)| *installed)
+        .filter_map(|(source, _)| {
+            let rule = snapshot.rule(SourceOperation::Lyrics, source)?;
+            rule.enabled.then_some((source, rule.priority))
+        })
+        .collect();
+    sources.sort_by_key(|(_, priority)| *priority);
+    sources
+}
+
 pub struct LyricsService {
     http: Client,
     pub adapter: LrclibAdapter,
+    lrc_red: Option<LrcRedClient>,
     budget: Mutex<Budget>,
     pub resolution: Mutex<()>,
 }
@@ -139,6 +156,9 @@ impl LyricsService {
                 .timeout(Duration::from_secs(10))
                 .build()?,
             adapter: LrclibAdapter::new(enabled),
+            lrc_red: std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT")
+                .ok()
+                .and_then(|contact| LrcRedClient::from_contact(contact.trim())),
             resolution: Mutex::new(()),
             budget: Mutex::new(Budget {
                 requests: VecDeque::new(),
@@ -154,8 +174,68 @@ impl LyricsService {
         budget.delay(Instant::now(), lookup_slots(query, budget.limit))
     }
 
-    pub async fn resolve(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, LyricsError> {
-        self.resolve_detailed(query)
+    // An admin allow never overrides the installation hard gate. Missing
+    // policy fails closed for the provider, not for already authorized text.
+    pub fn network_check(&self, snapshot: Option<&SourceSnapshot>) -> Result<(), LyricsError> {
+        let policy = self.adapter.policy();
+        if !policy.enabled {
+            return Err(LyricsError::LyricsProviderDisabled);
+        }
+        if !policy.license.allow_display {
+            return Err(LyricsError::LyricsLicenseDenied);
+        }
+        let rule = snapshot
+            .and_then(|s| s.rule(SourceOperation::Lyrics, SourceId::Lrclib))
+            .ok_or(LyricsError::LyricsUnavailable)?;
+        if !rule.enabled {
+            return Err(LyricsError::LyricsProviderDisabled);
+        }
+        Ok(())
+    }
+
+    pub fn lrc_red_available(&self) -> bool {
+        self.lrc_red.is_some()
+    }
+
+    /// Only eligible transports participate; priority controls invocation
+    /// order and equal-quality ties, not the evidence itself.
+    pub fn foreground_order(
+        &self,
+        snapshot: &SourceSnapshot,
+        need_lrclib: bool,
+    ) -> Vec<(SourceId, u8)> {
+        ordered_sources(
+            snapshot,
+            need_lrclib && self.network_check(Some(snapshot)).is_ok(),
+            self.lrc_red_available(),
+        )
+    }
+
+    // Foreground-only until the provider's offline/Storage rules are known.
+    pub async fn resolve_lrc_red(
+        &self,
+        query: &LyricsQuery,
+        snapshot: &SourceSnapshot,
+    ) -> Result<ResolvedLyrics, ResolveFailure> {
+        if !snapshot.allows(SourceOperation::Lyrics, SourceId::LrcRed) {
+            return Err(ResolveFailure::request(LyricsError::LyricsProviderDisabled));
+        }
+        let client = self.lrc_red.as_ref().ok_or_else(|| {
+            ResolveFailure::new(LyricsError::LyricsProviderDisabled, "missing_contact")
+        })?;
+        client
+            .resolve(query)
+            .await
+            .map(|candidate| candidate.response)
+            .map_err(|failure| ResolveFailure::new(failure.lyrics_error(), failure.reason()))
+    }
+
+    pub async fn resolve(
+        &self,
+        query: &LyricsQuery,
+        snapshot: Option<&SourceSnapshot>,
+    ) -> Result<ResolvedLyrics, LyricsError> {
+        self.resolve_detailed(query, snapshot)
             .await
             .map_err(|failure| failure.error)
     }
@@ -163,7 +243,15 @@ impl LyricsService {
     pub async fn resolve_detailed(
         &self,
         query: &LyricsQuery,
+        snapshot: Option<&SourceSnapshot>,
     ) -> Result<ResolvedLyrics, ResolveFailure> {
+        self.network_check(snapshot).map_err(|error| {
+            if error == LyricsError::LyricsUnavailable {
+                ResolveFailure::unavailable("policy")
+            } else {
+                ResolveFailure::request(error)
+            }
+        })?;
         let mut url = self
             .adapter
             .request_url(query)
@@ -311,63 +399,4 @@ impl LyricsService {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fallback_slots_are_bounded_by_configured_budget() {
-        let mut query = LyricsQuery {
-            title: "Song".into(),
-            artist: "Artist".into(),
-            album: Some("Album".into()),
-            duration_ms: Some(180_000),
-            external_id: None,
-            version_kind: None,
-        };
-        assert_eq!(lookup_slots(&query, 30), 3);
-        assert_eq!(lookup_slots(&query, 2), 2);
-        assert_eq!(lookup_slots(&query, 1), 1);
-        query.album = None;
-        assert_eq!(lookup_slots(&query, 30), 2);
-        query.external_id = Some("1".into());
-        assert_eq!(lookup_slots(&query, 30), 1);
-    }
-
-    #[test]
-    fn background_delay_tracks_window_and_retry_after() {
-        let start = Instant::now();
-        let mut budget = Budget {
-            requests: VecDeque::new(),
-            retry_until: None,
-            limit: 2,
-        };
-        assert_eq!(budget.delay(start, 1), Duration::ZERO);
-        assert!(budget.reserve(start));
-        assert_eq!(budget.delay(start, 1), INTERVAL);
-        // A two-request search must not start with only one slot left.
-        assert_eq!(budget.delay(start + INTERVAL, 2), WINDOW - INTERVAL);
-        assert!(budget.reserve(start + INTERVAL));
-        assert_eq!(budget.delay(start + INTERVAL, 1), WINDOW - INTERVAL);
-        assert_eq!(budget.delay(start + WINDOW, 1), Duration::ZERO);
-        budget.retry_until = Some(start + Duration::from_secs(120));
-        assert_eq!(budget.delay(start + WINDOW, 1), WINDOW);
-    }
-
-    #[test]
-    fn interval_window_and_retry_after_are_enforced() {
-        let start = Instant::now();
-        let mut budget = Budget {
-            requests: VecDeque::new(),
-            retry_until: None,
-            limit: 2,
-        };
-        assert!(budget.reserve(start));
-        assert!(!budget.reserve(start + Duration::from_millis(499)));
-        assert!(budget.reserve(start + INTERVAL));
-        assert!(!budget.reserve(start + Duration::from_secs(1)));
-        assert!(budget.reserve(start + WINDOW));
-        budget.retry_until = Some(start + Duration::from_secs(120));
-        assert!(!budget.reserve(start + Duration::from_secs(90)));
-        assert!(budget.reserve(start + Duration::from_secs(120)));
-    }
-}
+mod tests;

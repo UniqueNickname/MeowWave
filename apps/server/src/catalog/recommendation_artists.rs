@@ -126,7 +126,8 @@ pub(super) async fn refresh_for_radio(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let artist: Option<(String, String, Option<String>)> = sqlx::query_as(
         "SELECT a.id, a.name, d.discovery_id FROM artists a
-         LEFT JOIN discovery_artist_identities d ON d.artist_id = a.id
+         LEFT JOIN canonical_discovery_artist_identities d ON d.artist_id = a.id
+           AND d.discovery_id NOT GLOB '*[^0-9]*'
          LEFT JOIN recommendation_artist_relation_refresh f ON f.artist_id = a.id
          WHERE coalesce(f.refresh_after, 0) <= ?1 AND (
              (NOT ?2 AND a.id = ?3) OR
@@ -218,7 +219,7 @@ async fn store(
 }
 
 pub(super) fn discovery_recording_id(provider_id: &str) -> String {
-    let key = format!("meowwave/discovery/deezer/recording/{provider_id}");
+    let key = meowwave_native_music::discovery_id::recording_key(provider_id);
     Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes()).to_string()
 }
 
@@ -228,7 +229,15 @@ pub(super) async fn import_recording(
     now: i64,
 ) -> Result<(), AuthFailure> {
     let id = discovery_recording_id(&track.id);
-    let artist = artist_identity::import(db, track.artist).await?;
+    let artist = if meowwave_native_music::discovery_id::Entity::Track
+        .khinsider_key(&track.id)
+        .is_some()
+        && track.artist.id.is_empty()
+    {
+        None
+    } else {
+        Some(artist_identity::import(db, track.artist).await?)
+    };
     let contributors = track.contributors.unwrap_or_default();
     let inserted = sqlx::query(
         "INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision)
@@ -250,7 +259,7 @@ pub(super) async fn import_recording(
                      CASE WHEN json_extract(value, '$.album_id') = ? THEN value
                           ELSE json_remove(value, '$.artwork_url') END, ?),
                      observed_at = ?
-                 WHERE kind = 'recording' AND entity_id = ? AND field = 'metadata' AND origin = 'deezer'
+                 WHERE kind = 'recording' AND entity_id = ? AND field = 'metadata' AND origin = ?
                     AND value <> json_patch(
                         CASE WHEN json_extract(value, '$.album_id') = ? THEN value
                              ELSE json_remove(value, '$.artwork_url') END, ?)",
@@ -259,6 +268,7 @@ pub(super) async fn import_recording(
             .bind(album_metadata(album).to_string())
             .bind(now)
             .bind(&id)
+            .bind(super::metadata_api::discovery::origin(&track.id))
             .bind(&album.id)
             .bind(album_metadata(album).to_string())
             .execute(&mut *db)
@@ -269,12 +279,15 @@ pub(super) async fn import_recording(
         }
         return Ok(());
     }
-    sqlx::query("INSERT INTO recording_credits VALUES (?, 1, ?, 'credited')")
-        .bind(&id)
-        .bind(&artist.id)
-        .execute(&mut *db)
-        .await?;
-    let mut seen = std::collections::HashSet::from([artist.id]);
+    let mut seen = std::collections::HashSet::new();
+    if let Some(artist) = artist {
+        sqlx::query("INSERT INTO recording_credits VALUES (?, 1, ?, 'credited')")
+            .bind(&id)
+            .bind(&artist.id)
+            .execute(&mut *db)
+            .await?;
+        seen.insert(artist.id);
+    }
     for contributor in contributors.into_iter().take(19) {
         let contributor = artist_identity::import(db, contributor).await?;
         if seen.insert(contributor.id.clone()) {
@@ -293,11 +306,11 @@ pub(super) async fn import_recording(
     metadata["discovery_id"] = json!(track.id);
     sqlx::query(
         "INSERT INTO metadata_evidence (id, kind, entity_id, field, value, origin, confidence, observed_at)
-         VALUES (?, 'recording', ?, 'metadata', ?, 'deezer', 1, ?)",
+         VALUES (?, 'recording', ?, 'metadata', ?, ?, 1, ?)",
     )
     .bind(Uuid::new_v4().to_string())
     .bind(&id)
-    .bind(metadata.to_string())
+    .bind(metadata.to_string()).bind(super::metadata_api::discovery::origin(&track.id))
     .bind(now)
     .execute(&mut *db)
     .await?;

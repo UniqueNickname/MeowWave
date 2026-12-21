@@ -1,10 +1,10 @@
 import type { CatalogTrack, ImportItemInput } from '../../../shared/platform'
 import type { ImportLookupRow } from './importJobTypes'
-import type { BlockedProviders, MissingChoice } from './missingLookup'
-import { checkMusicSource, importMetadataRelease, publishExternalRecording, readCatalogPage } from '../../../shared/platform'
+import type { MissingChoice } from './missingLookup'
+import { importMetadataPlan, importMetadataRelease, readCatalogPage  } from '../../../shared/platform'
 import { importDiscoveryRecording } from '../../../shared/platform/discovery'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
-import { groupMissingChoices, lookupMissingTrack, sameRecording } from './missingLookup'
+import { allowedChoices, groupMissingChoices, metadataChoiceSource, sameRecording } from './missingLookup'
 
 const alternateVersion = /(?:^|[^\p{L}\p{N}])(?:live|remix|cover|karaoke|acoustic|instrumental|demo|edit|remaster(?:ed)?|extended|nightcore|slowed|sped)(?:$|[^\p{L}\p{N}])/iu
 
@@ -40,7 +40,7 @@ export function suggestedLocalChoice(item: ImportItemInput, candidates: CatalogT
 
 async function releaseRecording(choice: MissingChoice, item: ImportItemInput, current: () => boolean) {
   if (!await waitForForegroundPlayback(current)) return undefined
-  const release = await importMetadataRelease(choice.id)
+  const release = await importMetadataRelease(choice.id, true)
   if (!current()) return undefined
   const destination = { kind: 'release' as const, id: release.id, title: release.title }
   const matches = new Map<string, CatalogTrack>()
@@ -63,49 +63,26 @@ async function releaseRecording(choice: MissingChoice, item: ImportItemInput, cu
 }
 
 export async function publishChoice(
-  row: ImportLookupRow, item: ImportItemInput, album: string | undefined,
-  blocked: BlockedProviders, current: () => boolean,
+  row: ImportLookupRow, item: ImportItemInput, current: () => boolean,
 ): Promise<ImportLookupRow> {
   const pending = row.pending
   if (!pending) return row
-  const { choice, operationId } = pending
+  const { choice } = pending
   const next = { ...row, pending: undefined, failed: false }
-  const failed = () => ({
-    ...next, failed: true, automatic: false,
-    choices: [...row.choices.filter(candidate => candidate.kind !== choice.kind || candidate.id !== choice.id), choice],
-  })
   try {
     if (!await waitForForegroundPlayback(current)) return row
-    let recordingId: string | undefined
-    if (choice.kind === 'release') {
-      recordingId = await releaseRecording(choice, item, current)
-    } else if (choice.kind === 'discovery') {
-      recordingId = (await importDiscoveryRecording(choice.id)).id
-    } else if (choice.source) {
-      const available = await checkMusicSource(choice.source).catch(() => false)
-      if (!current()) return row
-      if (!available) {
-        const rejectedAudioIds = new Set([...row.rejectedAudioIds, choice.id])
-        const searchedAudioProviders = new Set(row.searchedAudioProviders)
-        const choices = row.choices.filter(candidate => candidate.id !== choice.id || candidate.kind !== choice.kind)
-        const fallback = choices.length ? { choices, partial: false } : await lookupMissingTrack(item, album, blocked, current, {
-          audioOnly: true, searchedAudioProviders, rejectedAudioIds,
-        })
-        return { ...next, choices: fallback.choices, partial: row.partial || fallback.partial,
-          rejectedAudioIds: [...rejectedAudioIds], searchedAudioProviders: [...searchedAudioProviders], failed: true, automatic: false }
-      }
-      if (!await waitForForegroundPlayback(current)) return row
-      recordingId = (await publishExternalRecording({
-        title: choice.title,
-        artists: choice.artists,
-        duration_ms: choice.length ?? undefined,
-        version_kind: 'unknown',
-        source: { provider: choice.source.provider, external_key: choice.source.external_id },
-      }, operationId)).id
-    }
+    const plan = await importMetadataPlan()
     if (!current()) return row
-    return recordingId ? { ...next, recordingId } : failed()
+    next.choices = allowedChoices(row.choices, plan)
+    const provider = metadataChoiceSource(choice)
+    if (!provider || !plan.includes(provider))
+      return { ...next, disabled: true, failed: true, automatic: false }
+    const recordingId = choice.kind === 'release'
+      ? await releaseRecording(choice, item, current)
+      : (await importDiscoveryRecording(choice.id, true)).id
+    if (!current()) return row
+    return recordingId ? { ...next, recordingId } : { ...next, failed: true, automatic: false }
   } catch {
-    return failed()
+    return { ...next, partial: true, failed: true, automatic: false }
   }
 }

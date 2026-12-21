@@ -26,7 +26,7 @@ export function buildLyricsQuery(
   const id = catalog?.id ?? saved?.recording_id
   const version = catalog?.version_kind ?? saved?.version_kind
   return {
-    ...(id ? { recording_id: id } : {}),
+    ...(id ? { recording_id: id } : discovery?.id ? { preference_id: discovery.id } : {}),
     title,
     artist,
     ...(album ? { album } : {}),

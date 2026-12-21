@@ -1,133 +1,87 @@
-import type { MusicSearchProvider } from '../src/shared/platform'
-import type { BlockedProviders, MissingChoice } from '../src/widgets/import-panel/model/missingLookup'
 import { invoke } from '@tauri-apps/api/core'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { groupMissingChoices, lookupMissingTrack } from '../src/widgets/import-panel/model/missingLookup'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => true) }))
 
 const input = { line_id: 'one', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 }
 const artist = { id: '123', name: 'Creepy Nuts', artwork: null }
-const track = { id: '456', title: 'Mirage', artist, duration_ms: 140000, explicit: false }
+const track = { id: 'mc-t-456', title: 'Mirage', artist, duration_ms: 140000, explicit: false, album: { id: 'mc-a-111', title: 'Album' } }
 
-it('stops at a sufficient Deezer match without querying MusicBrainz or audio providers', async () => {
-  vi.mocked(invoke).mockReset()
-  vi.mocked(invoke).mockImplementation(async (command) => {
-    if (command === 'metadata_search') return { stale: false, data: { recordings: [] } }
-    if (command === 'catalog_discovery') return { tracks: [track, { ...track, id: '789', artist: { ...artist, name: 'Other' } }], partial: false }
-    throw new Error('Unexpected command')
-  })
-  const result = await lookupMissingTrack(input, undefined, new Set(), () => true)
-  expect(result.choices.map(choice => choice.id)).toEqual(['456'])
-  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(['catalog_discovery'])
-})
+beforeEach(() => { vi.mocked(invoke).mockReset() })
 
-it('skips unavailable providers across rows and uses exact credited audio as fallback', async () => {
-  vi.mocked(invoke).mockReset()
+it('uses only Monochrome for a match and no-match even though other cached and audio data exist', async () => {
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === 'metadata_search') throw new Error('Unavailable')
-    if (command === 'catalog_discovery') return { tracks: [], partial: false }
-    if (command === 'search_music' && args && 'provider' in args) {
-      if (args.provider === 'soundcloud') return []
-      return [
-        { provider: 'youtube', external_id: 'abcdefghijk', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 },
-        { provider: 'youtube', external_id: 'ABCDEFGHIJK', title: 'Mirage (Cover)', artists: ['Creepy Nuts'], duration_ms: 140000 },
-      ]
-    }
-    throw new Error('Unexpected command')
+    expect(command).toBe('import_metadata_lookup')
+    if (!args) return { providers: ['monochrome'] }
+    expect(('provider' in args && args.provider)).toBe('monochrome')
+    return { tracks: 'title' in args && args.title === input.title ? [track] : [], partial: false }
   })
-  const blocked: BlockedProviders = new Set()
-  const first = await lookupMissingTrack(input, undefined, blocked, () => true)
-  expect(first.partial).toBe(true)
-  expect(first.choices.map(choice => choice.id)).toEqual(['youtube:abcdefghijk'])
-  await lookupMissingTrack(input, undefined, blocked, () => true)
-  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'metadata_search')).toHaveLength(1)
-  expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'publish_external_recording')).toBe(false)
+  expect((await lookupMissingTrack(input, undefined, new Map(), () => true)).choices.map(choice => choice.id)).toEqual(['mc-t-456'])
+  expect(await lookupMissingTrack({ ...input, title: 'Unknown' }, undefined, new Map(), () => true)).toEqual({ choices: [], partial: false, disabled: false })
 })
 
-it('continues with the next audio provider after an unavailable candidate without repeating metadata search', async () => {
-  vi.mocked(invoke).mockReset()
+it('does not query adapters when the configured policy is empty', async () => {
+  vi.mocked(invoke).mockResolvedValue({ providers: [] })
+  expect(await lookupMissingTrack(input, undefined, new Map(), () => true)).toEqual({ choices: [], partial: false, disabled: true })
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('import_metadata_lookup')
+})
+
+it('uses live priorities, keeps partial results, and does not block the other provider during Retry-After', async () => {
+  let order = ['monochrome', 'deezer']
+  vi.mocked(invoke).mockImplementation(async (_command, args) => {
+    if (!args) return { providers: order }
+    return { tracks: [{ ...track, id: ('provider' in args && args.provider) === 'monochrome' ? 'mc-t-456' : '123' }], partial: true }
+  })
+  const lookup = () => lookupMissingTrack(input, 'Album', new Map(), () => true)
+  let state = await lookup()
+  expect(state.partial).toBe(true)
+  expect(state.choices.map(c => c.id)).toEqual(['mc-t-456', '123'])
+  expect(groupMissingChoices(state.choices)[0]?.choice.id).toBe('mc-t-456')
+  order = ['deezer', 'monochrome']
+  state = await lookup()
+  expect(state.choices.map(c => c.id)).toEqual(['123', 'mc-t-456'])
+  vi.mocked(invoke).mockImplementation(async (_command, args) => {
+    if (!args) return { providers: order }
+    if (('provider' in args && args.provider) === 'deezer') throw Object.assign(new Error('Rate limited'), { retry_after_seconds: 90 })
+    return { tracks: [track] }
+  })
+  const cooldowns = new Map()
+  vi.mocked(invoke).mockClear()
+  for (let row = 0; row < 2; row++)
+    expect((await lookupMissingTrack(input, undefined, cooldowns, () => true)).choices[0]?.id).toBe('mc-t-456')
+  expect(vi.mocked(invoke).mock.calls.filter(([, args]) => (args && 'provider' in args && args.provider) === 'deezer')).toHaveLength(1)
+  expect(vi.mocked(invoke).mock.calls.filter(([, args]) => (args && 'provider' in args && args.provider) === 'monochrome')).toHaveLength(2)
+})
+
+it('does not expose an in-flight result after its provider was disabled', async () => {
+  let active = true
+  vi.mocked(invoke).mockImplementation(async (_command, args) => {
+    if (!args) return { providers: active ? ['monochrome'] : [] }
+    active = false
+    return { tracks: [track] }
+  })
+  expect(await lookupMissingTrack(input, undefined, new Map(), () => true)).toEqual({ choices: [], partial: false, disabled: true })
+})
+
+it('recovers after one timeout and one plan failure in 850 rows with Monochrome as the only source', async () => {
+  let called = 0
+  let planCalls = 0
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === 'metadata_search') return { stale: false, data: { recordings: [] } }
-    if (command === 'catalog_discovery') return { tracks: [], partial: false }
-    if (command === 'search_music' && args && 'provider' in args) {
-      if (args.provider === 'soundcloud') return [
-        { provider: 'soundcloud', external_id: '123', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 },
-      ]
-      if (args.provider === 'youtube_music') return []
-      return [{ provider: 'youtube', external_id: 'abcdefghijk', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 }]
+    expect(command).toBe('import_metadata_lookup')
+    if (!args) {
+      if (++planCalls === 1) throw new Error('Plan temporarily unavailable')
+      return { providers: ['monochrome'] }
     }
-    throw new Error('Unexpected command')
+    expect(('provider' in args && args.provider)).toBe('monochrome')
+    if (++called === 1) throw new Error('Timed out')
+    return { tracks: [track] }
   })
-  const blocked: BlockedProviders = new Set()
-  const searchedAudioProviders = new Set<MusicSearchProvider>()
-  const first = await lookupMissingTrack(input, undefined, blocked, () => true, { searchedAudioProviders })
-  expect(first.choices.map(choice => choice.id)).toEqual(['soundcloud:123'])
-  const next = await lookupMissingTrack(input, undefined, blocked, () => true, { audioOnly: true, searchedAudioProviders })
-  expect(next.choices.map(choice => choice.id)).toEqual(['youtube:abcdefghijk'])
-  const exhausted = await lookupMissingTrack(input, undefined, blocked, () => true, { audioOnly: true, searchedAudioProviders })
-  expect(exhausted.choices).toEqual([])
-  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
-    'catalog_discovery', 'metadata_search', 'search_music', 'search_music', 'search_music',
-  ])
-})
-
-it('does not offer the same rejected YouTube ID from a different search adapter', async () => {
-  vi.mocked(invoke).mockReset()
-  vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === 'search_music' && args && 'provider' in args) {
-      if (args.provider === 'soundcloud') return []
-      return [
-        { provider: 'youtube', external_id: 'abcdefghijk', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 },
-        { provider: 'youtube', external_id: 'ABCDEFGHIJK', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 },
-      ]
-    }
-    throw new Error('Unexpected command')
-  })
-  const result = await lookupMissingTrack(input, undefined, new Set(), () => true, {
-    audioOnly: true,
-    searchedAudioProviders: new Set(['soundcloud', 'youtube_music']),
-    rejectedAudioIds: new Set(['youtube:abcdefghijk']),
-  })
-  expect(result.choices.map(choice => choice.id)).toEqual(['youtube:ABCDEFGHIJK'])
-})
-
-it('keeps alternate editions but hides the same album from a second catalog', async () => {
-  vi.mocked(invoke).mockReset()
-  vi.mocked(invoke).mockImplementation(async (command) => {
-    if (command === 'catalog_discovery') return {
-      tracks: [{ ...track, album: { id: 'album', title: 'Single' } }, { ...track, id: '457', album: { id: 'other', title: 'Collection' } }],
-      partial: false,
-    }
-    if (command === 'metadata_search') return {
-      stale: false, data: { recordings: [{
-        id: 'mb', title: 'Mirage', length: 140000, disambiguation: '',
-        'artist-credit': [{ name: 'Creepy Nuts' }],
-        releases: [{ id: 'same', title: 'Single', status: 'Official' }, { id: 'different', title: 'Deluxe', status: 'Official' }],
-      }] },
-    }
-    throw new Error('Unexpected command')
-  })
-  const result = await lookupMissingTrack(input, undefined, new Set(), () => true)
-  expect(result.choices.map(choice => choice.id)).toEqual(['456', '457', 'different'])
-})
-
-
-it('groups saved visually equivalent choices without merging different albums or versions', () => {
-  const single: MissingChoice = {
-    kind: 'discovery', id: '1', title: 'more than words', artists: ['Hitsujibungaku'],
-    album: 'more than words', length: 289000,
+  const cooldowns = new Map()
+  for (let row = 0; row < 850; row++) {
+    const result = await lookupMissingTrack({ ...input, line_id: String(row) }, undefined, cooldowns, () => true)
+    expect(result.partial).toBe(row < 2)
+    expect(result.choices.length).toBe(Number(row >= 2))
   }
-  const choices: MissingChoice[] = [
-    single, { ...single, id: '2', length: 289900 },
-    { ...single, id: '3', album: '12 hugs (like butterflies)' },
-    { ...single, id: '4', versionHint: 'live' },
-    { ...single, id: '5', length: 290000 },
-  ]
-  const groups = groupMissingChoices(choices, single.album ?? undefined)
-  expect(groups.map(group => group.choice.id)).toEqual(['1', '4', '5', '3'])
-  expect(groups[0]?.count).toBe(2)
-  expect(groups[0]?.matchesAlbum).toBe(true)
-  expect(groups[3]?.matchesAlbum).toBe(false)
-  expect(choices).toHaveLength(5)
+  expect(called).toBe(849)
 })

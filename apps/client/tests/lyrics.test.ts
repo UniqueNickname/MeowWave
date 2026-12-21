@@ -116,18 +116,17 @@ describe('lyrics workspace', () => {
     expect(cached).toBeNull()
   })
 
-  it('computes current line from playback position', () => {
+  it('computes current line from playback position', async () => {
     const query = { title: 'song', artist: 'artist', external_id: 'lrclib123' }
     const position = { position_ms: 45_000, duration_ms: 60_000, user_offset_ms: 0 }
-    const workspace = useLyricsWorkspace(query, ref(position))
-    workspace.text.value = { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 30_000, text: 'verse' }, { timestamp_ms: 60_000, text: 'chorus' }] }
-    expect(workspace.currentLine.value?.text).toBe('verse')
-    expect(workspace.format.value).toBe('lrc')
     const playback = ref(position)
-    const reactiveWorkspace = useLyricsWorkspace(query, playback)
-    reactiveWorkspace.text.value = workspace.text.value
+    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(invoke).mockResolvedValue({ text: { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 30_000, text: 'verse' }, { timestamp_ms: 60_000, text: 'chorus' }] }, error: null, cached: false })
+    const workspace = useLyricsWorkspace(query, playback)
+    await vi.waitFor(() => expect(workspace.currentLine.value?.text).toBe('verse'))
+    expect(workspace.format.value).toBe('lrc')
     playback.value = { ...position, position_ms: 60_000 }
-    expect(reactiveWorkspace.currentLine.value?.text).toBe('chorus')
+    expect(workspace.currentLine.value?.text).toBe('chorus')
   })
 
   it('adjusts LRC timing in both directions without changing playback and resets for another track', async () => {
@@ -135,9 +134,11 @@ describe('lyrics workspace', () => {
     const position = ref({ position_ms: 950, duration_ms: 5000, user_offset_ms: 0 })
     const scope = effectScope()
     try {
+      vi.mocked(isTauri).mockReturnValue(true)
+      vi.mocked(invoke).mockResolvedValue({ text: { format: 'lrc', offset_ms: 50, lines: [{ timestamp_ms: 0, text: 'verse' }, { timestamp_ms: 1000, text: 'chorus' }] }, error: null, cached: false })
       const workspace = scope.run(() => useLyricsWorkspace(query, position))!
-      workspace.text.value = { format: 'lrc', offset_ms: 50, lines: [{ timestamp_ms: 0, text: 'verse' }, { timestamp_ms: 1000, text: 'chorus' }] }
-      const chorus = workspace.text.value.lines[1]!
+      await vi.waitFor(() => expect(workspace.text.value).not.toBeNull())
+      const chorus = workspace.text.value!.lines[1]!
       expect(workspace.currentLine.value?.text).toBe('verse')
       workspace.adjustTiming(1)
       expect(workspace.timingOffset.value).toBe(100)
@@ -160,9 +161,11 @@ describe('lyrics workspace', () => {
     }
   })
 
-  it('does not adjust timing for plain lyrics', () => {
-    const workspace = useLyricsWorkspace(undefined, ref({ position_ms: 0, user_offset_ms: 0 }))
-    workspace.text.value = { format: 'plain', offset_ms: 0, lines: [{ text: 'verse' }] }
+  it('does not adjust timing for plain lyrics', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(invoke).mockResolvedValue({ text: { format: 'plain', offset_ms: 0, lines: [{ text: 'verse' }] }, error: null, cached: false })
+    const workspace = useLyricsWorkspace({ title: 'song', artist: 'artist' }, ref({ position_ms: 0, user_offset_ms: 0 }))
+    await vi.waitFor(() => expect(workspace.format.value).toBe('plain'))
     workspace.adjustTiming(1)
     expect(workspace.timingOffset.value).toBe(0)
   })
@@ -177,12 +180,13 @@ describe('lyrics workspace', () => {
     expect(target).toBe(50_000)
   })
 
-  it('auto-scroll tracks the current line', () => {
+  it('auto-scroll tracks the current line', async () => {
     const query = { title: 'song', artist: 'artist' }
     const position = { position_ms: 30_000, duration_ms: 60_000, user_offset_ms: 0 }
+    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(invoke).mockResolvedValue({ text: { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 30_000, text: 'verse' }] }, error: null, cached: false })
     const workspace = useLyricsWorkspace(query, ref(position))
-    workspace.text.value = { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 30_000, text: 'verse' }] }
-    expect(workspace.autoScrollTarget.value).toBe(30_000)
+    await vi.waitFor(() => expect(workspace.autoScrollTarget.value).toBe(30_000))
   })
 
   it('pauses auto-scroll during manual scrolling', () => {
@@ -245,4 +249,24 @@ it('builds a lyrics query for an external track without a catalogue record', asy
   vi.mocked(invoke).mockResolvedValue({ text: null, error: null, cached: false })
   await resolveLyrics(query!)
   expect(invoke).toHaveBeenCalledWith('lyrics_resolve', { recordingId: null, query })
+})
+
+it('retains attribution only while the lrc.red text is displayed', async () => {
+  vi.mocked(isTauri).mockReturnValue(true)
+  const text = { format: 'lrc', lines: [{ timestamp_ms: 0, text: 'fixture' }], offset_ms: 0 }
+  vi.mocked(invoke)
+    .mockResolvedValueOnce({ text, error: null, cached: false, provider: 'lrc_red' })
+    .mockResolvedValueOnce({ text, error: null, cached: true })
+  const scope = effectScope()
+  const query = ref({ title: 'First', artist: 'Artist' })
+  try {
+    const workspace = scope.run(() => useLyricsWorkspace(query, ref({ position_ms: 0, user_offset_ms: 0 })))!
+    await vi.waitFor(() => expect(workspace.provider.value).toBe('lrc_red'))
+    expect(workspace.offlineCached.value).toBe(false)
+    query.value = { title: 'Second', artist: 'Artist' }
+    await vi.waitFor(() => expect(workspace.offlineCached.value).toBe(true))
+    expect(workspace.provider.value).toBeUndefined()
+  } finally {
+    scope.stop()
+  }
 })

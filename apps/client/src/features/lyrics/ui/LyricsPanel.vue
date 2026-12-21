@@ -3,14 +3,54 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { LyricsErrorCode, LyricsLine } from '../model/types'
 import type { LyricsWorkspace } from '../model/useLyricsWorkspace'
 import { LoaderCircle } from '@lucide/vue'
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiSelect } from '../../../shared/ui'
+import { automaticVariant } from '../model/preferences'
 
 const props = defineProps<{ workspace: LyricsWorkspace; expanded?: boolean }>()
 const emit = defineEmits<{ seek: [positionMs: number] }>()
-const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, error, loading, retry, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
+const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { text, provider, variants, selectedVariant, preferredUnavailable, chooseVariant, error, loading, retry, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
+
+const pickerId = `lyrics-variant-${useId()}`
+const syncKeys = {
+  plain: 'lyricsVariantPlain',
+  line: 'lyricsVariantLine',
+  word: 'lyricsVariantWord',
+  syllable: 'lyricsVariantSyllable',
+} as const
+
+function languageLabel(language?: string | null) {
+  if (!language) return t('lyricsVariantUnknownLanguage')
+  try {
+    return new Intl.DisplayNames([locale.value], { type: 'language' }).of(language) ?? language
+  } catch {
+    return language
+  }
+}
+
+const variantOptions = computed(() => {
+  const choices = variants.value.map(variant => ({
+    value: variant.id,
+    label: t('lyricsVariantLabel', {
+      source: variant.source === 'lrc_red' ? 'lrc.red' : 'LRCLIB',
+      language: languageLabel(variant.language),
+      sync: t(syncKeys[variant.sync]),
+    }),
+  }))
+  const seen = new Map<string, number>()
+  return [
+    { value: automaticVariant, label: t('lyricsVariantAutomatic') },
+    ...choices.map((choice) => {
+      const index = (seen.get(choice.label) ?? 0) + 1
+      seen.set(choice.label, index)
+      return choices.filter(option => option.label === choice.label).length > 1
+        ? { ...choice, label: t('lyricsVariantNumbered', { label: choice.label, index }) }
+        : choice
+    }),
+  ]
+})
 
 const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
   LYRICS_UNAVAILABLE: 'lyricsErrorUnavailable',
@@ -91,6 +131,15 @@ onUnmounted(resume)
       </p>
     </template>
     <template v-else>
+      <div v-if="variants.length" :class="$style['variant-picker']">
+        <UiSelect :id="pickerId" :model-value="selectedVariant" :label="t('lyricsVariantPicker')" :options="variantOptions" @update:model-value="chooseVariant" />
+        <div v-if="preferredUnavailable" :class="$style['variant-fallback']">
+          <span role="status">{{ t('lyricsVariantUnavailable') }}</span>
+          <UiButton variant="ghost" @click="chooseVariant(automaticVariant)">
+            {{ t('lyricsVariantReset') }}
+          </UiButton>
+        </div>
+      </div>
       <UiButton v-if="format === 'lrc' && autoScrollPaused" variant="ghost" @click="resume">
         {{ t('lyricsResumeScroll') }}
       </UiButton>
@@ -104,6 +153,7 @@ onUnmounted(resume)
           </li>
         </ul>
       </div>
+      <a v-if="provider === 'lrc_red'" href="https://lrc.red/" target="_blank" rel="noopener noreferrer" :class="$style.credit">lrc.red</a>
       <div v-if="format === 'lrc' && lines.length" :class="$style.timing" role="group" :aria-label="t('lyricsOffset')">
         <UiButton id="lyrics-timing-later" variant="ghost" :aria-label="t('lyricsTimingLater', { step: timingStepMs })" :title="t('lyricsTimingLater', { step: timingStepMs })" @click="adjustTiming(-1)">
           −{{ timingStepMs }}
@@ -130,6 +180,27 @@ onUnmounted(resume)
   min-block-size: 0;
   min-inline-size: 0;
   padding: var(--space-sm);
+  color: var(--color-text-secondary);
+}
+
+.variant-picker {
+  align-self: center;
+  flex: none;
+  min-inline-size: 0;
+  inline-size: min(100%, 25rem);
+}
+
+.variant-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+
+  @include type.text-style(secondary);
+}
+
+.credit {
+  align-self: flex-start;
   color: var(--color-text-secondary);
 }
 
