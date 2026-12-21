@@ -325,7 +325,6 @@
   "recommendationLessLike": "Реже рекомендовать этот трек",
   "recommendationLessUndo": "Отменить «Реже рекомендовать»",
   "recommendationLessUndone": "Оценка для рекомендаций отменена.",
-  "recommendationFeedbackRetry": "Не удалось проверить оценку трека. Повторите попытку.",
   "recommendationFeedbackReadError": "Не удалось проверить оценку трека. Ничего не изменилось.",
   "recommendationFeedbackError": "Не удалось сохранить оценку для рекомендаций.",
   "recommendationLessSaved": "Учтём в следующих рекомендациях.",

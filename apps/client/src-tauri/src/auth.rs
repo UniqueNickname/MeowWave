@@ -64,6 +64,7 @@ pub(crate) enum AuthError {
     CursorExpired,
     PlaylistNotFound,
     ArtistNotFound,
+    TrackNotFound,
     RateLimitExceeded,
     ServiceUnavailable,
     ServerUnreachable,
