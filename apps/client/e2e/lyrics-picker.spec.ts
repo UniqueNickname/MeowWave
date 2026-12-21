@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test'
 
-for (const { locale, theme, single } of [
-  { locale: 'en', theme: 'dark', single: false },
-  { locale: 'ru', theme: 'light', single: false },
-  { locale: 'en', theme: 'light', single: true },
+for (const { locale, theme, single, editable } of [
+  { locale: 'en', theme: 'dark', single: false, editable: true },
+  { locale: 'ru', theme: 'light', single: false, editable: true },
+  { locale: 'en', theme: 'light', single: true, editable: false },
+  { locale: 'en', theme: 'light', single: true, editable: true },
 ] as const) {
-  test(`selects lyrics only via the sidebar gear (${locale}, ${theme}, single=${single})`, async ({ page }, info) => {
+  test(`lyrics sidebar gear and editor (${locale}, ${theme}, single=${single}, editable=${editable})`, async ({ page }, info) => {
     test.setTimeout(30_000)
     const title = 'Fixture Signal'
     const recording = {
@@ -24,7 +25,7 @@ for (const { locale, theme, single } of [
     await page.exposeFunction('alignmentFixture', (action: string) => alignmentActions.push(action))
     await page.exposeFunction('seekFixture', (position: number) => { seekPositions.push(position) })
     await page.exposeFunction('lyricsRequest', () => { requests++ })
-    await page.addInitScript(({ locale, theme, recording, user, single }) => {
+    await page.addInitScript(({ locale, theme, recording, user, single, editable }) => {
       localStorage.setItem('meowwave.locale', locale)
       localStorage.setItem('meowwave.theme', theme)
       Reflect.set(window, 'isTauri', true)
@@ -50,7 +51,7 @@ for (const { locale, theme, single } of [
           if (command === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
           if (command === 'lyrics_edit') {
             const request = args?.request
-            if (!request?.variant_id?.startsWith('lrclib:')) return { eligible: false, revision: 0, offset_ms: 0, locked: false }
+            if (!editable || !request?.variant_id?.startsWith('lrclib:')) return { eligible: false, revision: 0, offset_ms: 0, locked: false }
             await Reflect.get(window, 'editFixture')(request.action, request.variant_id)
             if (request.action !== 'status') {
               if (request.expected_revision !== revision) throw new Error('REVISION_CONFLICT')
@@ -95,15 +96,14 @@ for (const { locale, theme, single } of [
           return null
         },
       })
-    }, { locale, theme, recording, user, single })
+    }, { locale, theme, recording, user, single, editable })
 
     const more = locale === 'ru' ? `Действия для «${title}»` : `More actions for ${title}`
     const enqueue = locale === 'ru' ? `Добавить «${title}» в очередь` : `Add ${title} to queue`
     const openAudio = locale === 'ru' ? `Открыть локальный файл для «${title}»` : `Open local file for ${title}`
-    const picker = locale === 'ru' ? 'Версия текста' : 'Lyrics version'
+    const settings = locale === 'ru' ? 'Настройки текста' : 'Lyrics settings'
     const auto = locale === 'ru' ? 'Автоматически' : 'Automatic'
     const alignment = locale === 'ru' ? 'Синхронизировать текст' : 'Create synced lyrics'
-    const edits = locale === 'ru' ? 'Правки текста на этом ПК' : 'Lyrics edits on this PC'
     const openEditor = locale === 'ru' ? 'Редактировать текст' : 'Edit text'
     const saveEditor = locale === 'ru' ? 'Сохранить правки' : 'Save edits'
     const restore = locale === 'ru' ? 'Восстановить оригинал' : 'Restore original'
@@ -121,11 +121,23 @@ for (const { locale, theme, single } of [
     await page.locator('#toggle-lyrics').click()
     const sidebar = page.locator('#lyrics-panel')
     await expect(sidebar.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
-    const gear = sidebar.getByRole('combobox', { name: picker })
+    const gear = sidebar.getByRole('button', { name: settings, exact: true })
+    const choices = page.getByRole('menu', { name: settings, exact: true })
+    const editor = page.getByRole('dialog', { name: openEditor, exact: true })
     if (single) {
       await expect.poll(() => alignmentActions).toContain('status')
-      await expect(gear).toHaveCount(0)
       await expect(sidebar.getByText(alignment, { exact: true })).toHaveCount(0)
+      if (!editable) {
+        await expect(gear).toHaveCount(0)
+        return
+      }
+      await gear.click()
+      await expect(choices.getByRole('menuitemradio')).toHaveCount(0)
+      await choices.getByRole('menuitem', { name: openEditor, exact: true }).click()
+      await expect(editor.getByRole('textbox')).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(editor).toHaveCount(0)
+      await expect(gear).toBeFocused()
       return
     }
     await expect(gear.locator('svg.lucide-settings')).toBeVisible()
@@ -133,16 +145,15 @@ for (const { locale, theme, single } of [
     await expect(sidebar.getByText('Synthetic translation')).toBeVisible()
     await expect(sidebar.getByRole('heading', { name: 'Synthetic section' })).toBeVisible()
     expect(await sidebar.locator('[data-lyric-start="1800"] ruby rt').textContent()).toBe('reading')
-    await expect(sidebar.getByText(edits, { exact: true })).toBeVisible()
+    await expect(sidebar.getByText(/Правки текста на этом ПК|Lyrics edits on this PC/)).toHaveCount(0)
     await sidebar.locator('#lyrics-timing-earlier').click()
     await sidebar.locator('[data-lyric-start="1800"]').click()
     await expect.poll(() => seekPositions.at(-1)).toBe(1900)
     await expect(sidebar.locator('[data-lyric-word="active"]')).toContainText('first')
     await page.screenshot({ path: info.outputPath('lyrics-sidebar-words.png'), animations: 'disabled' })
     await gear.click()
-    const choices = page.getByRole('listbox', { name: picker })
-    await expect(choices.getByRole('option', { name: auto, exact: true })).toHaveAttribute('aria-selected', 'true')
-    const alternate = choices.getByRole('option', { name: /^lrc\.red/ })
+    await expect(choices.getByRole('menuitemradio', { name: auto, exact: true })).toHaveAttribute('aria-checked', 'true')
+    const alternate = choices.getByRole('menuitemradio', { name: /^lrc\.red/ })
     await expect(alternate).toHaveText(locale === 'ru' ? 'lrc.red · японский · Без синхронизации' : 'lrc.red · Japanese · Plain text')
     await alternate.click()
     await expect(sidebar.getByText('Fixture alternate line')).toBeVisible()
@@ -151,13 +162,14 @@ for (const { locale, theme, single } of [
     await page.locator('#player-artwork').click()
     const fullscreen = page.locator('#fullscreen-player[open]')
     await expect(fullscreen.getByText('Fixture alternate line')).toBeVisible()
-    await expect(fullscreen.getByRole('combobox', { name: picker })).toHaveCount(0)
+    await expect(fullscreen.getByRole('button', { name: settings, exact: true })).toHaveCount(0)
     await expect(fullscreen.getByText(alignment, { exact: true })).toHaveCount(0)
     await expect(fullscreen.getByRole('link', { name: 'lrc.red' })).toBeVisible()
     await fullscreen.locator('#close-fullscreen-player').click()
     await gear.press('ArrowDown')
-    await gear.press('Home')
-    await gear.press('Enter')
+    await expect(choices).toBeVisible()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Enter')
     await expect(gear).toBeFocused()
     await page.locator('#player-artwork').click()
     await expect(fullscreen.locator('[data-lyric-start="1000"]')).toBeVisible()
@@ -175,19 +187,22 @@ for (const { locale, theme, single } of [
     await expect(sidebar.getByRole('button', { name: locale === 'ru' ? 'Возобновить автопрокрутку' : 'Resume following lyrics' })).toHaveCount(0)
     await expect(sidebar.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
     expect(requests).toBe(1)
-    await sidebar.getByText(edits, { exact: true }).click()
-    await sidebar.getByRole('button', { name: openEditor }).click()
-    await sidebar.getByRole('textbox').fill('Synthetic edited line')
+    await gear.click()
+    await choices.getByRole('menuitem', { name: openEditor, exact: true }).click()
+    await editor.getByRole('textbox').fill('Synthetic edited line')
     await page.screenshot({ path: info.outputPath('lyrics-editor.png'), animations: 'disabled' })
-    await sidebar.getByRole('button', { name: saveEditor }).click()
+    await editor.getByRole('button', { name: saveEditor }).click()
+    await expect(editor).toHaveCount(0)
     await expect(sidebar.getByText('Synthetic edited line', { exact: true })).toBeVisible()
     await expect(sidebar.locator('[data-lyric-start]')).toHaveCount(0)
-    await sidebar.getByRole('button', { name: restore, exact: true }).click()
-    await sidebar.getByRole('button', { name: restoreConfirm }).click()
+    await gear.click()
+    await choices.getByRole('menuitem', { name: restore, exact: true }).click()
+    const restoreDialog = page.getByRole('dialog', { name: restore, exact: true })
+    await restoreDialog.getByRole('button', { name: restoreConfirm }).click()
+    await expect(restoreDialog).toHaveCount(0)
     await expect(sidebar.locator('[data-lyric-start="1000"]')).toBeVisible()
     expect(editActions.filter(([action]) => action !== 'status').map(([action]) => action)).toEqual(['shift', 'reset', 'save', 'rollback'])
     expect(editActions.every(([, variant]) => variant.startsWith('lrclib:'))).toBe(true)
-    await sidebar.getByText(edits, { exact: true }).click()
     if (locale === 'ru') {
       await expect.poll(() => alignmentActions).toContain('status')
       await expect(sidebar.getByText(alignment, { exact: true })).toHaveCount(0)
@@ -201,8 +216,8 @@ for (const { locale, theme, single } of [
       await expect(sidebar.getByText('Word coverage: 92%. Match estimate: 89%.')).toBeVisible()
       expect(alignmentActions.filter(action => action === 'enqueue')).toHaveLength(1)
       await gear.click()
-      await expect(choices.getByRole('option', { name: auto, exact: true })).toHaveAttribute('aria-selected', 'true')
-      await page.getByRole('option', { name: /^Local alignment/ }).click()
+      await expect(choices.getByRole('menuitemradio', { name: auto, exact: true })).toHaveAttribute('aria-checked', 'true')
+      await choices.getByRole('menuitemradio', { name: /^Local alignment/ }).click()
       await expect(sidebar.getByText('Locally aligned fixture')).toBeVisible()
       await page.locator('#player-artwork').click()
       await expect(fullscreen.getByText('Locally aligned fixture')).toBeVisible()

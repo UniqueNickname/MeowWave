@@ -3,9 +3,9 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { LyricsErrorCode, LyricsLine } from '../model/types'
 import type { LyricsWorkspace } from '../model/useLyricsWorkspace'
 import { LoaderCircle, Settings } from '@lucide/vue'
-import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiSelect } from '../../../shared/ui'
+import { UiButton, UiDropdownMenu } from '../../../shared/ui'
 import { automaticVariant } from '../model/preferences'
 import LyricsAlignment from './LyricsAlignment.vue'
 import LyricsEditor from './LyricsEditor.vue'
@@ -16,9 +16,9 @@ const emit = defineEmits<{ seek: [positionMs: number] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { text, alignment, edit, provider, variants, selectedVariant, preferredUnavailable, chooseVariant, error, loading, retry, autoScrollPaused, activeLineIndex, rows, observeTiming, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
 
-const { scope: editScope, eligible: editEligible, error: editError } = edit
-
-const pickerId = `lyrics-variant-${useId()}`
+const { scope: editScope, eligible: editEligible, error: editError, status: editStatus, saving: editSaving } = edit
+const editorMode = ref<'edit' | 'restore'>()
+watch(editScope, () => { editorMode.value = undefined }, { flush: 'sync' })
 const syncKeys = {
   plain: 'lyricsVariantPlain',
   line: 'lyricsVariantLine',
@@ -56,6 +56,26 @@ const variantOptions = computed(() => {
     }),
   ]
 })
+
+const settingsActions = computed(() => [
+  ...((variants.value.length > 1 || selectedVariant.value !== automaticVariant)
+    ? variantOptions.value.map(option => ({
+        id: option.value,
+        label: option.label,
+        checked: option.value === selectedVariant.value,
+      }))
+    : []),
+  ...(preferredUnavailable.value ? [{ id: 'reset-variant', label: t('lyricsVariantReset') }] : []),
+  ...(editEligible.value ? [{ id: 'edit', label: t('lyricsEditOpen'), disabled: editSaving.value }] : []),
+  ...(editEligible.value && editStatus.value?.locked
+    ? [{ id: 'restore', label: t('lyricsEditRollback'), disabled: editSaving.value }]
+    : []),
+])
+
+function chooseSetting(id: string) {
+  if (id === 'edit' || id === 'restore') editorMode.value = id
+  else chooseVariant(id === 'reset-variant' ? automaticVariant : id)
+}
 
 const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
   LYRICS_UNAVAILABLE: 'lyricsErrorUnavailable',
@@ -141,22 +161,16 @@ onUnmounted(() => {
       </p>
     </template>
     <template v-else>
-      <div v-if="!expanded && (variants.length > 1 || preferredUnavailable || selectedVariant !== automaticVariant)" :class="$style['variant-picker']">
-        <UiSelect :id="pickerId" :model-value="selectedVariant" :label="t('lyricsVariantPicker')" :options="variantOptions" @update:model-value="chooseVariant">
+      <div v-if="!expanded && settingsActions.length" :class="$style.settings">
+        <UiDropdownMenu :label="t('lyricsSettings')" :actions="settingsActions" @select="chooseSetting">
           <template #trigger>
             <Settings :size="17" aria-hidden="true" />
           </template>
-        </UiSelect>
-        <div v-if="preferredUnavailable" :class="$style['variant-fallback']">
-          <span role="status">{{ t('lyricsVariantUnavailable') }}</span>
-          <UiButton variant="ghost" @click="chooseVariant(automaticVariant)">
-            {{ t('lyricsVariantReset') }}
-          </UiButton>
-        </div>
+        </UiDropdownMenu>
       </div>
       <LyricsAlignment v-if="!expanded" :alignment="alignment" />
-      <LyricsEditor v-if="editEligible" :key="editScope" :edit="edit" :text="text" />
-      <p v-if="editError" :class="$style['edit-error']" role="status">
+      <LyricsEditor v-if="!expanded && editorMode && editEligible" :key="editScope" :edit="edit" :text="text" :mode="editorMode" @close="editorMode = undefined" />
+      <p v-if="editError && !editorMode" :class="$style['edit-error']" role="status">
         {{ t(editError === 'conflict' ? 'lyricsEditConflict' : 'lyricsEditUnavailable') }}
       </p>
       <UiButton v-if="format === 'lrc' && autoScrollPaused" variant="ghost" @click="resume">
@@ -211,22 +225,9 @@ onUnmounted(() => {
   color: var(--color-text-secondary);
 }
 
-.variant-picker {
-  display: grid;
+.settings {
   align-self: flex-end;
-  justify-items: end;
   flex: none;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
-.variant-fallback {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  align-items: center;
-
-  @include type.text-style(secondary);
 }
 
 .credit {

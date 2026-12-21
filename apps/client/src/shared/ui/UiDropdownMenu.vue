@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Ellipsis } from '@lucide/vue'
+import { Check, Ellipsis } from '@lucide/vue'
 import { nextTick, onBeforeUnmount, ref, useId } from 'vue'
 
 interface Action {
   id: string
   label: string
   disabled?: boolean
+  checked?: boolean
 }
 
 const props = defineProps<{ alignStart?: boolean; label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean; current?: boolean }>()
@@ -115,11 +116,13 @@ onBeforeUnmount(detach)
         {{ header }}
       </div>
       <button
-        v-for="action in actions" :key="action.id" type="button" role="menuitem"
+        v-for="action in actions" :key="action.id" type="button" :role="action.checked === undefined ? 'menuitem' : 'menuitemradio'"
+        :aria-checked="action.checked"
         :disabled="action.disabled" :aria-label="action.label" @click="select(action)"
       >
         <slot name="action" :action="action">
-          {{ action.label }}
+          <span>{{ action.label }}</span>
+          <Check v-if="action.checked" :size="16" aria-hidden="true" />
         </slot>
       </button>
     </div>
@@ -206,6 +209,14 @@ onBeforeUnmount(detach)
 .menu button:disabled {
   color: var(--color-text-muted);
   cursor: default;
+}
+
+.menu button[role='menuitemradio'] {
+  justify-content: space-between;
+}
+
+.menu button[role='menuitemradio'] svg {
+  flex: none;
 }
 
 @media (pointer: coarse) {

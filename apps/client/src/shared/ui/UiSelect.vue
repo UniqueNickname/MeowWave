@@ -118,15 +118,13 @@ onBeforeUnmount(close)
 <template>
   <div :class="$style.select">
     <button
-      :id="id" ref="trigger" type="button" role="combobox" :class="[$style.trigger, { [$style.icon]: $slots.trigger }]"
+      :id="id" ref="trigger" type="button" role="combobox" :class="$style.trigger"
       :aria-label="label" aria-haspopup="listbox" :aria-expanded="open" :aria-controls="open ? listId : undefined"
       :aria-activedescendant="open && active >= 0 ? `${listId}-${active}` : undefined"
-      :title="$slots.trigger ? label : undefined" :disabled="disabled" @click="show" @keydown="keyboard" @blur="close"
+      :disabled="disabled" @click="show" @keydown="keyboard" @blur="close"
     >
-      <slot name="trigger">
-        <span>{{ selected?.label ?? model }}</span>
-        <ChevronDown :size="18" :class="{ [$style.rotated]: open }" aria-hidden="true" />
-      </slot>
+      <span>{{ selected?.label ?? model }}</span>
+      <ChevronDown :size="18" :class="{ [$style.rotated]: open }" aria-hidden="true" />
     </button>
     <Teleport :to="popupHost">
       <div v-if="open" :id="listId" ref="popup" role="listbox" :aria-label="label" :class="$style.popup" :style="style">
@@ -183,31 +181,6 @@ onBeforeUnmount(close)
 .trigger:disabled {
   opacity: 0.6;
   cursor: default;
-}
-
-.trigger.icon {
-  display: grid;
-  place-items: center;
-  inline-size: var(--control-size-compact, 2.25rem);
-  min-block-size: var(--control-size-compact, 2.25rem);
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-}
-
-.trigger.icon:hover:enabled, .trigger.icon[aria-expanded='true'] {
-  background: var(--color-hover);
-}
-
-.trigger.icon:focus-visible {
-  outline: var(--border-width) solid var(--color-focus);
-}
-
-@media (pointer: coarse) {
-  .trigger.icon {
-    inline-size: var(--control-size);
-    min-block-size: var(--control-size);
-  }
 }
 
 .trigger span, .option span {

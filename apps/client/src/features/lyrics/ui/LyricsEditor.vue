@@ -4,68 +4,68 @@ import type { LyricsEdit } from '../model/edit'
 import type { LyricsText } from '../model/types'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiField } from '../../../shared/ui'
+import { UiButton, UiField, UiModal } from '../../../shared/ui'
 
-const props = defineProps<{ edit: LyricsEdit; text: LyricsText }>()
+const props = defineProps<{ edit: LyricsEdit; text: LyricsText; mode: 'edit' | 'restore' }>()
+const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { status, error, saving } = props.edit
 const fieldId = `lyrics-editor-${useId()}`
-const draft = ref<string | null>(null)
-const draftRevision = ref(0)
+const headingId = `${fieldId}-heading`
+const draft = ref(original())
+const draftRevision = ref(status.value?.revision ?? 0)
 const submitting = ref<string | null>(null)
-const body = computed({
-  get: () => draft.value ?? '',
-  set: (value: string) => { draft.value = value },
-})
 const lineBreak = /\r?\n/u
-const lines = computed(() => body.value.split(lineBreak))
+const lines = computed(() => draft.value.split(lineBreak))
 const sameCount = computed(() => lines.value.length === props.text.lines.length)
 const changed = computed(() => sameCount.value && lines.value.some((line, index) => line !== props.text.lines[index]?.text))
-const outdated = computed(() => draft.value !== null && draftRevision.value !== status.value?.revision)
-const restore = ref(false)
+const outdated = computed(() => draftRevision.value !== status.value?.revision)
 
-function closeDraft(event: Event) {
-  if (!(event.target as HTMLDetailsElement).open) {
-    draft.value = null
-    restore.value = false
-  }
+function original() {
+  return props.text.lines.map(line => line.text).join('\n')
 }
 
-function begin() {
+function reloadDraft() {
   if (!status.value?.eligible || saving.value) return
-  restore.value = false
-  submitting.value = null
   draftRevision.value = status.value.revision
-  draft.value = props.text.lines.map(line => line.text).join('\n')
+  draft.value = original()
 }
 
 function save() {
   if (!changed.value || outdated.value || saving.value) return
-  submitting.value = body.value
+  submitting.value = draft.value
   props.edit.act({ action: 'save', revision: draftRevision.value, lines: lines.value })
-  // Keep the form on failures. A committed revision is shown rather than a
-  // speculative local text change; the action will reload on a CAS conflict.
 }
+
+function restoreOriginal() {
+  if (!status.value?.locked || saving.value) return
+  draftRevision.value = status.value.revision
+  submitting.value = ''
+  props.edit.act({ action: 'rollback' })
+}
+
 watch(saving, (busy) => {
   if (busy || submitting.value === null) return
-  if (!error.value && status.value?.revision !== draftRevision.value && status.value?.lines?.join('\n') === submitting.value)
-    draft.value = null
+  const committed = !error.value && status.value?.revision !== draftRevision.value
+    && (props.mode === 'restore'
+      ? status.value?.locked === false && status.value.offset_ms === 0
+      : status.value?.lines?.join('\n') === submitting.value)
   submitting.value = null
+  if (committed) emit('close')
 })
 </script>
 
 <template>
-  <details :class="$style.editor" @toggle="closeDraft">
-    <summary>{{ t('lyricsEditTitle') }}</summary>
+  <UiModal :aria-labelledby="headingId" :dismissible="!saving" @close="emit('close')">
     <div :class="$style.body">
-      <p v-if="status?.locked" role="status">
-        {{ t('lyricsEditLocked', { revision: status.revision }) }}
+      <h2 :id="headingId">
+        {{ t(mode === 'edit' ? 'lyricsEditOpen' : 'lyricsEditRollback') }}
+      </h2>
+      <p v-if="error" role="alert">
+        {{ t(error === 'conflict' ? 'lyricsEditConflict' : 'lyricsEditUnavailable') }}
       </p>
-      <p v-else>
-        {{ t('lyricsEditLocal') }}
-      </p>
-      <form v-if="draft !== null" :class="$style.form" @submit.prevent="save">
-        <UiField :id="fieldId" v-model="body" :label="t('lyricsEditField')" :rows="3" :disabled="saving" />
+      <form v-if="mode === 'edit'" :class="$style.body" @submit.prevent="save">
+        <UiField :id="fieldId" v-model="draft" :label="t('lyricsEditField')" :rows="7" :disabled="saving" />
         <p v-if="!sameCount" role="status">
           {{ t('lyricsEditSameCount', { count: text.lines.length }) }}
         </p>
@@ -73,66 +73,40 @@ watch(saving, (busy) => {
           {{ t('lyricsEditReload') }}
         </p>
         <div :class="$style.actions">
-          <UiButton v-if="outdated" variant="ghost" :disabled="saving" @click="begin">
+          <UiButton v-if="outdated" variant="ghost" :disabled="saving" @click="reloadDraft">
             {{ t('lyricsEditLoadRevision') }}
           </UiButton>
           <UiButton v-else type="submit" variant="primary" :disabled="!changed || saving">
             {{ t('lyricsEditSave') }}
           </UiButton>
-          <UiButton variant="ghost" :disabled="saving" @click="draft = null">
+          <UiButton variant="ghost" :disabled="saving" @click="emit('close')">
             {{ t('lyricsEditClose') }}
           </UiButton>
         </div>
       </form>
-      <div v-else :class="$style.actions">
-        <UiButton variant="ghost" :disabled="saving" @click="begin">
-          {{ t('lyricsEditOpen') }}
-        </UiButton>
-        <UiButton v-if="status?.locked && !restore" variant="ghost" :disabled="saving" @click="restore = true">
-          {{ t('lyricsEditRollback') }}
-        </UiButton>
-        <template v-if="restore">
-          <p>{{ t('lyricsEditRollbackWarning') }}</p>
-          <UiButton variant="ghost" :disabled="saving" @click="edit.act({ action: 'rollback' }); restore = false">
-            {{ t('lyricsEditRollbackConfirm') }}
-          </UiButton>
-          <UiButton variant="ghost" @click="restore = false">
+      <template v-else>
+        <p>{{ t('lyricsEditRollbackWarning') }}</p>
+        <div :class="$style.actions">
+          <UiButton variant="ghost" :disabled="saving" @click="emit('close')">
             {{ t('lyricsEditClose') }}
           </UiButton>
-        </template>
-      </div>
+          <UiButton variant="primary" :disabled="saving" @click="restoreOriginal">
+            {{ t('lyricsEditRollbackConfirm') }}
+          </UiButton>
+        </div>
+      </template>
     </div>
-  </details>
+  </UiModal>
 </template>
 
 <style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
-.editor {
-  flex: none;
-
-  @include type.text-style(secondary);
-}
-
-.editor summary {
-  cursor: pointer;
-}
-
 .body {
   display: grid;
-  gap: var(--space-xs);
-  max-block-size: min(34dvh, 17rem);
-  overflow-y: auto;
-  padding: var(--space-xs);
+  gap: var(--space-sm);
 }
 
-.body p {
+.body h2, .body p {
   margin: 0;
-}
-
-.form {
-  display: grid;
-  gap: var(--space-xs);
 }
 
 .actions {
