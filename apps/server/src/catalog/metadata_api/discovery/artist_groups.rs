@@ -174,8 +174,16 @@ fn candidates<'a>(
     }));
     matches.sort_by_key(|(left, right)| {
         let title = artist_evidence::release_label(&left.title);
+        let date_delta = album_day_distance(left, right);
+        let full = left.release_type == right.release_type
+            && matches!(left.release_type.as_deref(), Some("album" | "ep"));
         (
-            !album_days_match(left, right),
+            // Give two independent full albums a chance even when one
+            // provider publishes the previous/next day. This only plans
+            // requests; the detailed edition proof still checks date,
+            // positions, recording versions, lengths and credits.
+            !(full && date_delta.is_some_and(|days| days <= 1)),
+            date_delta != Some(0),
             label(left) == label(right)
                 && ["deluxe", "remix", "instrumental", "anniversary"]
                     .iter()
@@ -190,10 +198,7 @@ fn candidates<'a>(
         .collect()
 }
 
-// Storefronts may list an EP and an earlier single under the same title.
-// Use only a unique full-day match and never resolve same-day ambiguity
-// by list position. The detailed release/recording proof is still mandatory.
-fn album_days_match(left: &DiscoveryAlbum, right: &DiscoveryAlbum) -> bool {
+fn album_day_distance(left: &DiscoveryAlbum, right: &DiscoveryAlbum) -> Option<i64> {
     let day = |album: &DiscoveryAlbum| {
         time::Date::parse(
             album.release_date.as_deref()?,
@@ -201,7 +206,14 @@ fn album_days_match(left: &DiscoveryAlbum, right: &DiscoveryAlbum) -> bool {
         )
         .ok()
     };
-    day(left).zip(day(right)).is_some_and(|(a, b)| a == b)
+    Some((day(left)? - day(right)?).whole_days().abs())
+}
+
+// Storefronts may list an EP and an earlier single under the same title.
+// Use only a unique full-day match and never resolve same-day ambiguity
+// by list position. The detailed release/recording proof is still mandatory.
+fn album_days_match(left: &DiscoveryAlbum, right: &DiscoveryAlbum) -> bool {
+    album_day_distance(left, right) == Some(0)
 }
 
 fn dated_candidate<'a>(
