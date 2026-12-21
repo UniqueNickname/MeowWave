@@ -59,12 +59,37 @@ async fn enqueue_repair(
     key: &str,
     now: i64,
 ) -> Result<(), AuthFailure> {
+    // This is independent repair of an already verified shared object.
+    sqlx::query(
+        "INSERT INTO storage_recording_intents
+         SELECT a.recording_id, ?3 FROM storage_audio_objects x
+         JOIN audio_assets a ON a.id=x.asset_id
+         JOIN recordings r ON r.id=a.recording_id
+         WHERE x.node_id=?1 AND x.object_key=?2 AND r.merged_to IS NULL
+           AND a.verification_state='verified'
+           AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id=a.recording_id
+             AND j.status='cancelled' AND j.error_code='OWNER_CANCELLED')
+           AND NOT EXISTS (
+             SELECT 1 FROM audio_assets b JOIN storage_audio_objects z ON z.asset_id=b.id
+             JOIN storage_objects o ON o.node_id=z.node_id AND o.object_key=z.object_key
+             JOIN storage_nodes n ON n.id=o.node_id
+             WHERE n.enabled=1 AND n.revoked_at IS NULL AND b.recording_id=a.recording_id
+             AND o.status='ready' AND b.verification_state='verified'
+           )
+         ON CONFLICT(recording_id) DO NOTHING",
+    )
+    .bind(node)
+    .bind(key)
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
     sqlx::query(
         "INSERT INTO storage_jobs (id, recording_id, kind, created_at)
          SELECT lower(hex(randomblob(16))), a.recording_id, 'resolve', ?3
          FROM storage_audio_objects x JOIN audio_assets a ON a.id = x.asset_id
          JOIN recordings r ON r.id = a.recording_id
          WHERE x.node_id = ?1 AND x.object_key = ?2 AND r.merged_to IS NULL
+         AND a.verification_state = 'verified'
          AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id = a.recording_id
              AND j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')
          AND NOT EXISTS (

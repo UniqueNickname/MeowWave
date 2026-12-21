@@ -11,8 +11,11 @@ mod jobs;
 pub(super) use artist_feedback::{
     get_artist_feedback, remove_artist_feedback, set_artist_feedback,
 };
-pub(crate) use clusters::current_models;
-pub(super) use feedback::{record_less_like_this, undo_less_like_this};
+pub(crate) use clusters::{collection_models, current_models};
+pub(super) use feedback::{
+    get_discovery_feedback, get_less_like_this, record_discovery_feedback, record_less_like_this,
+    undo_discovery_feedback, undo_less_like_this,
+};
 use inputs::read_inputs;
 pub(crate) use jobs::poll as poll_taste_refresh;
 pub use jobs::run_taste_refresh;

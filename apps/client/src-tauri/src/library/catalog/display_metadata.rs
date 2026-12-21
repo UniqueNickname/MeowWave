@@ -11,6 +11,8 @@ use crate::{
 
 use crate::library::local_profile::{hold_profile_scope, profile_scope, ProfileScope};
 
+mod recording_pairs;
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DisplayMetadata {
@@ -32,15 +34,19 @@ fn valid_text(value: &str, max: usize) -> bool {
 
 impl DisplayMetadata {
     pub(super) fn validated(mut self) -> Option<Self> {
-        if !valid_text(&self.title, 300) || !valid_text(&self.artist, 128) {
+        let without_artist = self.artist.is_empty()
+            && self
+                .discovery_id
+                .as_deref()
+                .and_then(|id| meowwave_native_music::discovery_id::Entity::Track.khinsider_key(id))
+                .is_some();
+        if !valid_text(&self.title, 300) || (!without_artist && !valid_text(&self.artist, 128)) {
             return None;
         }
-        let valid_id = |id: &String| {
-            (1..=20).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_digit())
-        };
-        self.discovery_id = self.discovery_id.filter(valid_id);
-        self.artist_id = self.artist_id.filter(valid_id);
-        self.album_id = self.album_id.filter(valid_id);
+        use meowwave_native_music::discovery_id::Entity;
+        self.discovery_id = self.discovery_id.filter(|id| Entity::Track.valid(id));
+        self.artist_id = self.artist_id.filter(|id| Entity::Artist.valid(id));
+        self.album_id = self.album_id.filter(|id| Entity::Album.valid(id));
         self.album = self.album.filter(|album| valid_text(album, 300));
         self.artwork_url = self
             .artwork_url
@@ -150,6 +156,9 @@ pub(crate) async fn recover_search(
 ) -> Result<(), AuthError> {
     let _lease = hold_profile_scope(state, scope).await?;
     let mut db = open_database(&scope.path).await?;
+    // The authenticated response, never presentation text or an external
+    // audio provider, supplies these exact recording pairs.
+    let _ = recording_pairs::remember(&mut db, result).await;
     let Some(tracks) = result.get("tracks").and_then(serde_json::Value::as_array) else {
         return Ok(());
     };

@@ -72,6 +72,7 @@ pub(crate) async fn write(
     let _suspension = (!policy.auto_cleanup_enabled).then(|| auth.wake.suspend_cleanup());
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     write_row(&mut profile.database, profile.device, &policy).await?;
+    auth.wake.notice(crate::profile_work::wake::Lane::Reports);
     auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
     auth.wake
         .notice(crate::profile_work::wake::Lane::Maintenance);
@@ -101,6 +102,9 @@ async fn write_row(
     .execute(&mut *tx)
     .await
     .map_err(storage_error)?;
+    crate::library::storage_audio_sync::policy(&mut tx, device, policy.enabled)
+        .await
+        .map_err(storage_error)?;
     if !policy.auto_cleanup_enabled {
         // Disabled time must not count as continuous evidence for deletion.
         sqlx::query("DELETE FROM managed_retention")

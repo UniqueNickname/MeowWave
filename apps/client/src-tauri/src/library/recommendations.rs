@@ -22,6 +22,9 @@ pub(crate) enum CollectionKind {
     DailyMix,
     WeeklyReleases,
     Thematic,
+    Acoustic,
+    Discovery,
+    Forgotten,
 }
 
 #[derive(Deserialize)]
@@ -83,6 +86,9 @@ pub(crate) enum Action {
         operation_id: Uuid,
         refresh_radio: Option<bool>,
     },
+    StartWave {
+        operation_id: Uuid,
+    },
     Next {
         stream_id: Uuid,
         revision: i64,
@@ -92,6 +98,11 @@ pub(crate) enum Action {
         recording_id: Uuid,
         active: bool,
     },
+    RecordingFeedback {
+        id: String,
+        discovery: bool,
+        active: Option<bool>,
+    },
 }
 
 struct Request {
@@ -99,6 +110,7 @@ struct Request {
     method: Method,
     body: Option<Value>,
     operation_id: Option<Uuid>,
+    private_feedback: bool,
 }
 
 impl Request {
@@ -108,12 +120,16 @@ impl Request {
         let mut operation_id = None;
         let mut query = Vec::new();
         let prepare_radio = matches!(&action, Action::PrepareDiscoveryArtist { .. });
+        let private_feedback = matches!(&action, Action::RecordingFeedback { .. });
         let path = match action {
             Action::Collections { kind } => {
                 let (kind, limit) = match kind {
                     CollectionKind::DailyMix => ("daily_mix", "3"),
                     CollectionKind::WeeklyReleases => ("weekly_releases", "3"),
                     CollectionKind::Thematic => ("thematic", "6"),
+                    CollectionKind::Acoustic => ("acoustic", "5"),
+                    CollectionKind::Discovery => ("discovery", "3"),
+                    CollectionKind::Forgotten => ("forgotten", "3"),
                 };
                 query.push(("kind", kind.to_owned()));
                 query.push(("limit", limit.to_owned()));
@@ -167,10 +183,7 @@ impl Request {
             }
             Action::PrepareDiscoveryArtist { provider_id }
             | Action::ImportDiscoveryArtist { provider_id } => {
-                if !(1..=20).contains(&provider_id.len())
-                    || provider_id.starts_with('0')
-                    || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
-                {
+                if !meowwave_native_music::discovery_id::Entity::Artist.valid(&provider_id) {
                     return Err(AuthError::ValidationFailed);
                 }
                 method = Method::POST;
@@ -195,6 +208,12 @@ impl Request {
                 body = Some(data);
                 format!("{BASE}/streams")
             }
+            Action::StartWave { operation_id: id } => {
+                method = Method::POST;
+                operation_id = Some(id);
+                body = Some(json!({"kind": "wave"}));
+                format!("{BASE}/streams")
+            }
             Action::Next {
                 stream_id,
                 revision,
@@ -210,9 +229,7 @@ impl Request {
             }
             Action::ArtistFeedback { artist_id, active } => {
                 if Uuid::parse_str(&artist_id).is_err()
-                    && (!(1..=20).contains(&artist_id.len())
-                        || artist_id.starts_with('0')
-                        || !artist_id.bytes().all(|byte| byte.is_ascii_digit()))
+                    && !meowwave_native_music::discovery_id::Entity::Artist.valid(&artist_id)
                 {
                     return Err(AuthError::ValidationFailed);
                 }
@@ -230,6 +247,28 @@ impl Request {
                 method = if active { Method::PUT } else { Method::DELETE };
                 format!("v1/me/taste/less-like-this/{recording_id}")
             }
+            Action::RecordingFeedback {
+                id,
+                discovery,
+                active,
+            } => {
+                method = match active {
+                    Some(true) => Method::PUT,
+                    Some(false) => Method::DELETE,
+                    None => Method::GET,
+                };
+                if discovery {
+                    if !meowwave_native_music::discovery_id::Entity::Track.valid(&id) {
+                        return Err(AuthError::ValidationFailed);
+                    }
+                    let segment: String =
+                        url::form_urlencoded::byte_serialize(id.as_bytes()).collect();
+                    format!("v1/me/taste/less-like-this/discovery/{segment}")
+                } else {
+                    let id = Uuid::parse_str(&id).map_err(|_| AuthError::ValidationFailed)?;
+                    format!("v1/me/taste/less-like-this/{id}")
+                }
+            }
         };
         let mut url = endpoint(origin, &path)?;
         if !query.is_empty() {
@@ -240,6 +279,7 @@ impl Request {
             method,
             body,
             operation_id,
+            private_feedback,
         })
     }
 
@@ -380,6 +420,9 @@ pub(crate) async fn recommendations(
     } else {
         session.handle_auth_result(&state.data_root, result)
     };
+    if request.private_feedback {
+        return result;
+    }
     let radio = request.fixed_radio_cache_key();
     let key = match radio.as_deref() {
         Some(key) => key,

@@ -25,7 +25,8 @@ pub(crate) use listening::{backfill_listening_daily, backfill_playback_attempts}
 pub(crate) use taste::poll_taste_refresh;
 pub use taste::run_taste_refresh;
 pub(crate) use taste::{
-    current_models as taste_cluster_models, CONFIG_VERSION as TASTE_CONFIG_VERSION,
+    collection_models as taste_collection_models, current_models as taste_cluster_models,
+    CONFIG_VERSION as TASTE_CONFIG_VERSION,
 };
 
 struct SyncState {
@@ -47,7 +48,15 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
         .route("/v1/me/taste/profile", get(taste::get_profile))
         .route(
             "/v1/me/taste/less-like-this/{recording_id}",
-            axum::routing::put(taste::record_less_like_this).delete(taste::undo_less_like_this),
+            get(taste::get_less_like_this)
+                .put(taste::record_less_like_this)
+                .delete(taste::undo_less_like_this),
+        )
+        .route(
+            "/v1/me/taste/less-like-this/discovery/{provider_id}",
+            get(taste::get_discovery_feedback)
+                .put(taste::record_discovery_feedback)
+                .delete(taste::undo_discovery_feedback),
         )
         .route(
             "/v1/me/taste/disliked-artists/{artist_id}",

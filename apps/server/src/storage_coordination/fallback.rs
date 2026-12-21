@@ -74,7 +74,7 @@ const CANDIDATES: &str = "
     , eligible(job_id,recording_id) AS (
         SELECT j.id,j.recording_id FROM storage_jobs j JOIN available a ON a.id=j.recording_id
         JOIN recordings r ON r.id=j.recording_id AND r.merged_to IS NULL
-        JOIN storage_recording_intents i ON i.recording_id=j.recording_id
+        JOIN storage_authorized_audio i ON i.recording_id=j.recording_id
         WHERE j.kind IN ('resolve','audio')
         UNION ALL
         SELECT j.id,min(t.recording_id) FROM storage_jobs j

@@ -14,8 +14,11 @@ use uuid::Uuid;
 
 use sqlx::Connection;
 
+mod download_identity;
 pub(crate) mod inventory;
 mod placement;
+mod recovery;
+pub(crate) use recovery::verified_recovery_asset;
 
 use placement::display_name;
 
@@ -77,6 +80,8 @@ pub(crate) struct ManagedAudio {
     pub(crate) provenance: Option<String>,
     #[serde(skip)]
     pub(crate) legacy_source_provider: Option<String>,
+    #[serde(skip)]
+    pub(crate) audio_quality: Option<String>,
 }
 
 impl ManagedAudio {
@@ -170,7 +175,7 @@ impl LocalAudioProfile<'_> {
         recording: Uuid,
     ) -> Result<Option<ManagedAudio>, AudioError> {
         sqlx::query_as(
-            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance, legacy_source_provider
+            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance, legacy_source_provider, audio_quality
              FROM managed_audio WHERE recording_id = ?",
         )
         .bind(recording.to_string())
@@ -284,38 +289,46 @@ impl LocalAudioProfile<'_> {
         let destination = asset_path(&directory, &extension, &relative)?;
         let input_path = source.to_owned();
         let output_path = destination.clone();
-        let (size_bytes, sha256, part) = tauri::async_runtime::spawn_blocking(move || {
-            let (size, hash) = digest(&input_path)?;
-            let parent = output_path
-                .parent()
-                .ok_or(AudioError::AudioLinkStorageUnavailable)?;
-            layout::ensure_directory(parent)?;
-            if !super::auto_download::free_bytes(parent).is_some_and(|free| free >= size as u64) {
-                return Err(AudioError::AudioLinkStorageUnavailable);
-            }
-            let mut part = tempfile::Builder::new()
-                .suffix(".part")
-                .tempfile_in(parent)
+        let measure = acquisition.provenance.measured_audio.is_none();
+        let (size_bytes, sha256, part, measured_audio) =
+            tauri::async_runtime::spawn_blocking(move || {
+                let (size, hash) = digest(&input_path)?;
+                let parent = output_path
+                    .parent()
+                    .ok_or(AudioError::AudioLinkStorageUnavailable)?;
+                layout::ensure_directory(parent)?;
+                if !super::auto_download::free_bytes(parent).is_some_and(|free| free >= size as u64)
+                {
+                    return Err(AudioError::AudioLinkStorageUnavailable);
+                }
+                let mut part = tempfile::Builder::new()
+                    .suffix(".part")
+                    .tempfile_in(parent)
+                    .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+                let mut input = File::open(&input_path).map_err(|_| AudioError::FileMissing)?;
+                let copied = std::io::copy(
+                    &mut Read::by_ref(&mut input).take(size as u64 + 1),
+                    &mut part,
+                )
                 .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-            let mut input = File::open(&input_path).map_err(|_| AudioError::FileMissing)?;
-            let copied = std::io::copy(
-                &mut Read::by_ref(&mut input).take(size as u64 + 1),
-                &mut part,
-            )
-            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-            if copied != size as u64 {
-                return Err(AudioError::AudioFormatUnsupported);
-            }
-            part.flush()
-                .and_then(|_| part.as_file().sync_all())
-                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-            if digest(part.path())? != (size, hash.clone()) {
-                return Err(AudioError::AudioFormatUnsupported);
-            }
-            Ok::<_, AudioError>((size, hash, part))
-        })
-        .await
-        .map_err(|_| AudioError::AudioLinkStorageUnavailable)??;
+                if copied != size as u64 {
+                    return Err(AudioError::AudioFormatUnsupported);
+                }
+                part.flush()
+                    .and_then(|_| part.as_file().sync_all())
+                    .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+                if digest(part.path())? != (size, hash.clone()) {
+                    return Err(AudioError::AudioFormatUnsupported);
+                }
+                let measured = if measure {
+                    meowwave_native_music::audio_quality::measure(part.as_file_mut())
+                } else {
+                    None
+                };
+                Ok::<_, AudioError>((size, hash, part, measured))
+            })
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)??;
         let saved_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?
@@ -336,6 +349,12 @@ impl LocalAudioProfile<'_> {
                     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
             )
         };
+        let audio_quality = measured_audio
+            .or(acquisition.provenance.measured_audio)
+            .map(|audio| serde_json::to_string(&audio))
+            .transpose()
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?
+            .or_else(|| same_file.and_then(|old| old.audio_quality.clone()));
         let asset = ManagedAudio {
             recording_id: recording.to_string(),
             asset_id: asset_id.to_string(),
@@ -348,6 +367,7 @@ impl LocalAudioProfile<'_> {
             relative_path: relative,
             provenance,
             legacy_source_provider: same_file.and_then(|old| old.legacy_source_provider.clone()),
+            audio_quality,
         };
         part.persist_noclobber(&destination)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
@@ -396,14 +416,15 @@ impl LocalAudioProfile<'_> {
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         sqlx::query(
-            "INSERT INTO managed_audio (recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, catalog_payload, provenance)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO managed_audio (recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, catalog_payload, provenance, audio_quality)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(recording_id) DO UPDATE SET asset_id=excluded.asset_id,
              title=excluded.title, size_bytes=excluded.size_bytes, sha256=excluded.sha256,
              duration_ms=excluded.duration_ms, saved_at=excluded.saved_at, extension=excluded.extension,
              relative_path=excluded.relative_path, catalog_payload=excluded.catalog_payload,
              provenance=CASE WHEN managed_audio.sha256=excluded.sha256
                 THEN coalesce(managed_audio.provenance,excluded.provenance) ELSE excluded.provenance END,
+             audio_quality=excluded.audio_quality,
              legacy_source_provider=CASE WHEN managed_audio.sha256=excluded.sha256 THEN managed_audio.legacy_source_provider END",
         )
         .bind(&asset.recording_id)
@@ -417,6 +438,7 @@ impl LocalAudioProfile<'_> {
         .bind(&asset.relative_path)
         .bind(&metadata.catalog_payload)
         .bind(&asset.provenance)
+        .bind(&asset.audio_quality)
         .execute(&mut *transaction)
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
@@ -437,8 +459,16 @@ impl LocalAudioProfile<'_> {
                         release_date: metadata.year.map(|year| format!("{year:04}")),
                         disc: metadata.disc.filter(|n| (1..=99999).contains(n)),
                         track: metadata.track.filter(|n| (1..=99999).contains(n)),
-                        artwork_url: metadata.artwork_url.clone(),
-                        artist_artwork_url: metadata.artist_artwork_url.clone(),
+                        artwork_url: metadata
+                            .artwork_url
+                            .as_deref()
+                            .filter(|raw| meowwave_native_music::download_artwork::admissible(raw))
+                            .map(str::to_owned),
+                        artist_artwork_url: metadata
+                            .artist_artwork_url
+                            .as_deref()
+                            .filter(|raw| meowwave_native_music::download_artwork::admissible(raw))
+                            .map(str::to_owned),
                     }),
                 }),
             },

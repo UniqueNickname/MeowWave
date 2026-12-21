@@ -15,7 +15,10 @@ use tokio::{
 use super::{aliases::SearchAlias, backoff::RequestGate, MetadataError};
 
 mod alias_evidence;
+mod artist_evidence;
 mod mapping;
+mod projection;
+pub use projection::{DiscoveryResult, ManualReleaseMerge};
 mod radio;
 mod requests;
 mod track_radio;
@@ -66,15 +69,6 @@ pub struct DiscoveryTrack {
     pub search_aliases: Option<Vec<SearchAlias>>,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
-pub struct DiscoveryResult {
-    pub artists: Vec<DiscoveryArtist>,
-    pub albums: Vec<DiscoveryAlbum>,
-    pub tracks: Vec<DiscoveryTrack>,
-    pub partial: bool,
-    pub next_offset: Option<u32>,
-}
-
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Scope {
@@ -86,7 +80,7 @@ pub enum Scope {
     RecordingAliases,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct DiscoveryQuery {
     pub q: Option<String>,
@@ -124,18 +118,30 @@ struct Cached {
 }
 
 pub struct Deezer {
+    database: Option<sqlx::SqlitePool>,
     http: Client,
     base: String,
     ytm_base: String,
     ytm_gate: Mutex<RequestGate>,
     deezer_gate: Mutex<RequestGate>,
     cache: Mutex<HashMap<String, Cached>>,
+    discovery_flight: super::single_flight::SingleFlight,
+    pub(super) alias_flight: super::single_flight::SingleFlight,
     admission: Semaphore,
     next_request: Mutex<Instant>,
 }
 
 impl Deezer {
-    pub fn new() -> Result<Self, MetadataError> {
+    #[cfg(test)]
+    fn new() -> Result<Self, MetadataError> {
+        Self::build(None)
+    }
+
+    pub(crate) fn with_source_policy(database: sqlx::SqlitePool) -> Result<Self, MetadataError> {
+        Self::build(Some(database))
+    }
+
+    fn build(database: Option<sqlx::SqlitePool>) -> Result<Self, MetadataError> {
         let http = Client::builder()
             .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
             .redirect(Policy::none())
@@ -145,26 +151,51 @@ impl Deezer {
             .build()
             .map_err(|_| MetadataError::Unavailable)?;
         Ok(Self {
+            database,
             http,
             base: BASE.into(),
             ytm_base: "https://music.youtube.com".into(),
             ytm_gate: Mutex::new(RequestGate::for_provider("YouTube Music radio")),
             deezer_gate: Mutex::new(RequestGate::for_provider("Deezer")),
             cache: Mutex::default(),
+            discovery_flight: Default::default(),
+            alias_flight: Default::default(),
             admission: Semaphore::new(6),
             next_request: Mutex::new(Instant::now()),
         })
     }
 
+    pub(crate) async fn admit_network(
+        &self,
+        source: super::source::NetworkSource,
+    ) -> Result<(), MetadataError> {
+        match &self.database {
+            Some(database) if source.permitted(database).await => Ok(()),
+            #[cfg(test)]
+            None => Ok(()),
+            _ => Err(MetadataError::Unavailable),
+        }
+    }
+
+    pub(crate) async fn available_for_background(&self) -> bool {
+        self.ready_for_background() && self.admit_network(super::source::DEEZER).await.is_ok()
+    }
+
+    async fn cached_discovery(&self, key: &str) -> Option<DiscoveryResult> {
+        let mut cache = self.cache.lock().await;
+        cache.retain(|_, entry| entry.expires > Instant::now());
+        cache.get(key).map(|entry| entry.result.clone())
+    }
+
     pub async fn discover(&self, query: DiscoveryQuery) -> Result<DiscoveryResult, MetadataError> {
         query.validate()?;
         let key = serde_json::to_string(&query).map_err(|_| MetadataError::Invalid)?;
-        {
-            let mut cache = self.cache.lock().await;
-            cache.retain(|_, entry| entry.expires > Instant::now());
-            if let Some(entry) = cache.get(&key) {
-                return Ok(entry.result.clone());
-            }
+        if let Some(cached) = self.cached_discovery(&key).await {
+            return Ok(cached);
+        }
+        let _refresh = self.discovery_flight.enter(&key).await?;
+        if let Some(cached) = self.cached_discovery(&key).await {
+            return Ok(cached);
         }
         let result = if let Some(id) = query.id.as_deref() {
             match query.scope {
@@ -193,7 +224,14 @@ impl Deezer {
             cache.insert(
                 key,
                 Cached {
-                    expires: Instant::now() + Duration::from_secs(if empty { 30 } else { 300 }),
+                    expires: Instant::now()
+                        + Duration::from_secs(if empty {
+                            30
+                        } else if query.id.is_some() && matches!(query.scope, Scope::Artist) {
+                            60
+                        } else {
+                            300
+                        }),
                     result: result.clone(),
                 },
             );

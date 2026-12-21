@@ -213,3 +213,65 @@ fn combined_search_can_match_words_across_artist_and_recording_fields() {
         "(recording:\"Creepy\" OR artist:\"Creepy\" OR release:\"Creepy\") AND (recording:\"Nuts\" OR artist:\"Nuts\" OR release:\"Nuts\") AND (recording:\"Mirage\" OR artist:\"Mirage\" OR release:\"Mirage\")"
     );
 }
+
+#[tokio::test]
+async fn central_metadata_rule_blocks_upstream_without_removing_saved_cache() {
+    use axum::{extract::State, routing::get, Json, Router};
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&directory.path().join("metadata.sqlite"))
+        .await
+        .unwrap();
+    let mut provider = MusicBrainz::new(db.clone(), "fixture@example.invalid").unwrap();
+    let requests = Arc::new(AtomicUsize::new(0));
+    let fixture = Router::new()
+        .route(
+            "/recording",
+            get(|State(hits): State<Arc<AtomicUsize>>| async move {
+                hits.fetch_add(1, Ordering::SeqCst);
+                Json("fixture response")
+            }),
+        )
+        .with_state(requests.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    provider.base = format!("http://{}", listener.local_addr().unwrap());
+    provider.http = Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .unwrap();
+    let worker = tokio::spawn(async move {
+        axum::serve(listener, fixture).await.unwrap();
+    });
+
+    let cached_query = [("query", "before".to_owned())];
+    let saved = provider
+        .get::<String>("recording", &cached_query)
+        .await
+        .unwrap();
+    assert_eq!(saved.data.as_deref(), Some("fixture response"));
+    let overrides = serde_json::json!([{
+        "operation": "metadata", "source": "musicbrainz", "enabled": false, "priority": 0
+    }])
+    .to_string();
+    sqlx::query("UPDATE central_source_policy SET version = 2, overrides = ? WHERE id = 1")
+        .bind(overrides)
+        .execute(&db)
+        .await
+        .unwrap();
+    let miss = provider
+        .get::<String>("recording", &[("query", "after".into())])
+        .await;
+    assert!(matches!(miss, Err(MetadataError::Unavailable)));
+    let still_cached = provider
+        .get::<String>("recording", &cached_query)
+        .await
+        .unwrap();
+    assert_eq!(still_cached.data.as_deref(), Some("fixture response"));
+    assert_eq!(requests.load(Ordering::SeqCst), 1);
+    worker.abort();
+}

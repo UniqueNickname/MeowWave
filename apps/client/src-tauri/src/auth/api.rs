@@ -72,7 +72,7 @@ pub(crate) async fn send_json_bounded<T: DeserializeOwned>(
         .map_err(AuthError::without_retry_after)
 }
 
-async fn send_json_with_retry_after<T: DeserializeOwned>(
+pub(crate) async fn send_json_with_retry_after<T: DeserializeOwned>(
     request: RequestBuilder,
     limit: usize,
 ) -> Result<T, AuthError> {
@@ -294,6 +294,7 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         (StatusCode::FORBIDDEN, _) => AuthError::AuthForbidden,
         (StatusCode::NOT_FOUND, Some("DEVICE_NOT_FOUND")) => AuthError::DeviceNotFound,
         (StatusCode::NOT_FOUND, Some("PLAYLIST_NOT_FOUND")) => AuthError::PlaylistNotFound,
+        (StatusCode::NOT_FOUND, Some("ARTIST_NOT_FOUND")) => AuthError::ArtistNotFound,
         (StatusCode::GONE, Some("CURSOR_EXPIRED")) => AuthError::CursorExpired,
         (StatusCode::CONFLICT, Some("AUTH_USERNAME_TAKEN")) => AuthError::AuthUsernameTaken,
         (StatusCode::CONFLICT, Some("SYNC_CONFLICT")) => AuthError::SyncConflict,

@@ -127,7 +127,9 @@ async fn parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_suc
         id: None,
         offset: 0,
     };
-    assert!(!provider.discover(query()).await.unwrap().partial);
+    let (left, right) = tokio::join!(provider.discover(query()), provider.discover(query()));
+    assert!(!left.unwrap().partial);
+    assert!(!right.unwrap().partial);
     assert!(!provider.discover(query()).await.unwrap().partial);
     assert_eq!(calls.load(Ordering::SeqCst), 3);
     task.abort();
@@ -318,4 +320,107 @@ async fn deezer_endpoint_error_does_not_open_provider_circuit() {
         .await
         .is_ok());
     task.abort();
+}
+
+#[tokio::test]
+async fn disabling_deezer_preserves_projected_cache_but_stops_new_http() {
+    use axum::{extract::State, routing::get, Json, Router};
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("metadata.sqlite"))
+        .await
+        .unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .route("/search/track", get(|State(calls): State<Arc<AtomicUsize>>| async move {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Json(serde_json::json!({"data":[{"id":123,"title":"Song","artist":{"id":1,"name":"Artist"},"duration":100}]}))
+        }))
+        .with_state(calls.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut provider = Deezer::for_local_test(listener.local_addr().unwrap());
+    provider.database = Some(db.clone());
+    let worker = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let query = || DiscoveryQuery {
+        q: Some("First".into()),
+        scope: Scope::Recording,
+        id: None,
+        offset: 0,
+    };
+    let warm = provider.discover(query()).await.unwrap();
+    assert_eq!(warm.tracks[0].id, "123");
+    sqlx::query("UPDATE central_source_policy SET overrides=?")
+        .bind(r#"[{"source":"deezer","operation":"metadata","enabled":false,"priority":100}]"#)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        provider.discover(query()).await.unwrap().tracks[0].id,
+        "123"
+    );
+    let miss = provider
+        .discover(DiscoveryQuery {
+            q: Some("Second".into()),
+            scope: Scope::Recording,
+            id: None,
+            offset: 0,
+        })
+        .await;
+    assert!(matches!(miss, Err(MetadataError::Unavailable)));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(!provider.available_for_background().await);
+    worker.abort();
+}
+
+#[tokio::test]
+async fn bounded_album_evidence_requires_all_tracks_and_unique_ids() {
+    use axum::{
+        extract::{Path, Query},
+        routing::get,
+        Json, Router,
+    };
+    use serde_json::json;
+    use std::collections::HashMap;
+    let router = Router::new().route("/album/{id}", get(
+        |Path(id): Path<u64>, Query(params): Query<HashMap<String, usize>>| async move {
+            let limit = *params.get("limit").unwrap();
+            let tracks: Vec<_> = (0..110.min(limit)).map(|i| {
+                let track = if id == 3 && i == 109 { 0 } else { i };
+                json!({"id":100+track,"title":format!("Movement {i}"),"duration":100+i,"artist":{"id":22,"name":"Composer"}})
+            }).collect();
+            Json(json!({"id":id,"title":"A Long Soundtrack","artist":{"id":22,"name":"Composer"},
+                "release_date":"2024-04-24","record_type":"album","nb_tracks":110,"tracks":{"data":tracks}}))
+        },
+    ));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let serving = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = Deezer::for_local_test(address);
+    let owner = DiscoveryArtist {
+        id: "22".into(),
+        name: "Composer".into(),
+        artwork: None,
+        release_count: None,
+    };
+    assert!(client
+        .artist_release_evidence("2", &owner, false, 100)
+        .await
+        .unwrap()
+        .is_none());
+    let evidence = client
+        .artist_release_evidence("2", &owner, false, 150)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(evidence.tracks.len(), 110);
+    assert_eq!(evidence.tracks[109].position, (1, 110));
+    assert!(client
+        .artist_release_evidence("3", &owner, false, 150)
+        .await
+        .unwrap()
+        .is_none());
+    serving.abort();
 }

@@ -1,14 +1,10 @@
 import type { InjectionKey } from 'vue'
-import type { DiscoveryArtist, DiscoveryTrack } from '../../../shared/platform'
+import type { DiscoveryTrack } from '../../../shared/platform'
 import type { TrackDestination } from './trackMenu'
 import { inject, nextTick, onScopeDispose, provide, shallowReactive, watch } from 'vue'
 import { discoverCatalog } from '../../../shared/platform'
 
-function destinations(artists: DiscoveryArtist[]): TrackDestination[] {
-  return Array.from(new Map(artists.map(artist => [artist.id, artist])).values(), artist => ({
-    kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artist.artwork,
-  }))
-}
+import { discoveryCreditDestinations as destinations, resolveCreditDestinations } from './trackMenu'
 
 function createCredits() {
   const cache = shallowReactive(new Map<string, TrackDestination[]>())
@@ -18,8 +14,8 @@ function createCredits() {
     return cache.get(track.id) ?? (track.contributors ? destinations([track.artist, ...track.contributors]) : undefined)
   }
 
-  function label(track: DiscoveryTrack) {
-    return (known(track) ?? destinations([track.artist])).map(artist => artist.title).join(', ')
+  function label(track: DiscoveryTrack, canonical?: Record<string, string>) {
+    return resolveCreditDestinations(known(track) ?? destinations([track.artist]), canonical).map(artist => artist.title).join(', ')
   }
 
   async function load(track: DiscoveryTrack): Promise<TrackDestination[]> {
@@ -31,7 +27,7 @@ function createCredits() {
     const request = discoverCatalog({ scope: 'recording', id: track.id, offset: 0 }).then((result) => {
       const exact = result?.tracks?.find(item => item.id === track.id)
       if (!exact || !Array.isArray(result.artists)) return primary
-      const artists = destinations([exact.artist, ...(exact.contributors ?? result.artists)])
+      const artists = destinations([exact.artist, ...(exact.contributors ?? result.artists)], result.canonical_artists)
       if (cache.size >= 500) {
         const oldest = cache.keys().next().value
         if (oldest !== undefined) cache.delete(oldest)

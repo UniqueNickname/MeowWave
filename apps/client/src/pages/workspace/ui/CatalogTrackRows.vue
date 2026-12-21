@@ -4,8 +4,8 @@ import type { CatalogDestination, CatalogEntry, CatalogTrack, DiscoveryDestinati
 import { Heart } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { trackMenuTarget } from '../../../entities/playback-queue'
-import { CollectionTrackActions, usePriorityDownloadRows } from '../../../features/manage-downloads'
+import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
+import { TrackDownloadButton, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { UiIconButton } from '../../../shared/ui'
 
 const props = defineProps<{
@@ -41,18 +41,22 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
       @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)"
     >
       <template #actions>
+        <TrackDownloadButton
+          v-if="sourcePlayback && !deviceSnapshot" :title="item.recording.title" :recording-id="item.recording.id" row compact
+          :downloaded="downloadedIds?.has(item.recording.id)" :downloading="pendingIds?.has(item.recording.id)"
+          :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
+          @download="$emit('download', item.recording)"
+        />
         <UiIconButton
           v-if="likeState(item.recording)" :disabled="likeSaving || likeState(item.recording)?.conflict" compact
-          :label="t('trackLike', { title: item.recording.title })" :pressed="likeState(item.recording)?.active" :class="$style.like"
+          data-track-row-action="like" :label="t('trackLike', { title: item.recording.title })" :pressed="likeState(item.recording)?.active" :class="$style.like"
           @click="$emit('toggleLike', item.recording)"
         >
           <Heart :size="19" aria-hidden="true" />
         </UiIconButton>
-        <CollectionTrackActions
-          :target="trackMenuTarget({ kind: 'catalog', recording: item.recording, localOnly: deviceSnapshot }, destination)"
-          :download="sourcePlayback && !deviceSnapshot ? { downloaded: downloadedIds?.has(item.recording.id), pending: pendingIds?.has(item.recording.id), disabled: downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy) } : undefined"
-          @download="$emit('download', item.recording)"
-        />
+      </template>
+      <template #menu>
+        <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording, localOnly: deviceSnapshot }, destination)" />
       </template>
       <template v-if="matchedIds.has(item.recording.id) || likeState(item.recording)?.conflict || (likeState(item.recording)?.pending && !likesPending)" #feedback>
         <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>

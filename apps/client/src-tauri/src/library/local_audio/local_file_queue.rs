@@ -46,11 +46,10 @@ pub(crate) async fn enqueue(
 
 fn validate_target(request: &FileImportRequest) -> Result<(), AudioError> {
     if request.recording_id.is_none()
-        && !request.discovery_id.as_deref().is_some_and(|id| {
-            (1..=20).contains(&id.len())
-                && !id.starts_with('0')
-                && id.bytes().all(|byte| byte.is_ascii_digit())
-        })
+        && !request
+            .discovery_id
+            .as_deref()
+            .is_some_and(|id| meowwave_native_music::discovery_id::Entity::Track.valid(id))
     {
         return Err(AudioError::ExternalSourceMissing);
     }
@@ -216,6 +215,13 @@ pub(crate) async fn finish(
         .await
         .map_err(storage_error)?;
     if result.is_ok() {
+        if let Some(id) = recording {
+            crate::library::storage_audio_sync::explicit(&mut tx, scope.device, id)
+                .await
+                .map_err(storage_error)?;
+            auth.wake.notice(crate::profile_work::wake::Lane::Reports);
+        }
+
         sqlx::query(
             "UPDATE provider_observations SET download_requested=0,download_error=NULL
              WHERE device_id=?1 AND download_requested=1 AND

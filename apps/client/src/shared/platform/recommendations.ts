@@ -16,7 +16,7 @@ export interface RecommendationPage<Item> {
   cached?: boolean
 }
 
-export function readRecommendationCollections(kind: 'daily_mix' | 'weekly_releases' | 'thematic', cacheOnly = false): Promise<RecommendationPage<RecommendationCollection>> {
+export function readRecommendationCollections(kind: RecommendationCollection['kind'], cacheOnly = false): Promise<RecommendationPage<RecommendationCollection>> {
   return invoke(cacheOnly ? 'recommendation_cached' : 'recommendations', { action: { operation: 'collections', kind } })
 }
 
@@ -49,6 +49,10 @@ export function startRecommendationRadio(seedKind: RecommendationSeed, seedId: s
   })
 }
 
+export function startRecommendationWave(operationId: string): Promise<RecommendationStream> {
+  return invoke('recommendations', { action: { operation: 'start_wave', operation_id: operationId } })
+}
+
 export function nextRecommendationRadio(streamId: string, revision: number, operationId: string): Promise<RecommendationStream> {
   return invoke('recommendations', {
     action: { operation: 'next', stream_id: streamId, revision, operation_id: operationId },
@@ -57,6 +61,24 @@ export function nextRecommendationRadio(streamId: string, revision: number, oper
 
 export async function setLessLikeThis(recordingId: string, active = true): Promise<void> {
   await invoke('recommendations', { action: { operation: 'feedback', recording_id: recordingId, active } })
+}
+
+export interface RecordingFeedbackTarget {
+  id: string
+  discovery: boolean
+}
+
+export interface RecordingFeedbackState {
+  active: boolean
+  recording_id: string | null
+}
+
+export function readRecordingFeedback(target: RecordingFeedbackTarget): Promise<RecordingFeedbackState> {
+  return invoke('recommendations', { action: { operation: 'recording_feedback', ...target } })
+}
+
+export async function setRecordingFeedback(target: RecordingFeedbackTarget, active: boolean): Promise<void> {
+  await invoke('recommendations', { action: { operation: 'recording_feedback', ...target, active } })
 }
 
 export function readArtistFeedback(artistId: string): Promise<{ active: boolean; cached?: boolean }> {

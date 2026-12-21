@@ -38,6 +38,7 @@ fn checks_real_files_but_never_trusts_wrong_size_or_modified_contents() {
         relative_path: "Artist/Album/track.wav".into(),
         provenance: None,
         legacy_source_provider: None,
+        audio_quality: None,
     };
     assert!(present(directory.path(), &asset));
     fs::write(&path, b"tampered").unwrap();

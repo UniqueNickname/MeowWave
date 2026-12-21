@@ -7,7 +7,10 @@ import { invoke } from './invoke'
 export type DiscoveryArtist = components['schemas']['DiscoveryArtist']
 export type DiscoveryAlbum = components['schemas']['DiscoveryAlbum']
 export type DiscoveryTrack = components['schemas']['DiscoveryTrack']
-export type DiscoveryResult = components['schemas']['DiscoveryResult']
+export type DiscoveryResult = components['schemas']['DiscoveryResult'] & {
+  manual_release_merge_ids?: Record<string, string>
+  manual_release_merges?: { release_ids: [string, string] | string[]; retained_title_release_id: string; revision: number }[]
+}
 export type DiscoveryRequest = NonNullable<operations['discoverExternalCatalog']['parameters']['query']>
 
 export function discoverCatalog(request: DiscoveryRequest, localOnly = false, signal?: AbortSignal): Promise<DiscoveryResult> {
@@ -48,8 +51,8 @@ export function rememberDiscoverySource(track: DiscoveryTrack, source: ExternalT
   })
 }
 
-export function importDiscoveryRecording(providerId: string): Promise<CatalogTrack> {
-  return invoke('discovery_import_recording', { providerId })
+export function importDiscoveryRecording(providerId: string, collectionImport = false): Promise<CatalogTrack> {
+  return invoke('discovery_import_recording', { providerId, ...(collectionImport ? { collectionImport } : {}) })
 }
 
 export function readDiscoveryArtwork(url: string, localOnly = false): Promise<string | null> {

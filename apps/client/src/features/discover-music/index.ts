@@ -1,6 +1,8 @@
 export { provideAlbumDownloadQueue, useAlbumDownloadQueue } from './model/albumDownloadQueue'
 export { readDiscoverySourceOrder, resolveOrderedDiscoveryTrack } from './model/discoverySourceOrder'
 export { resolveDiscoveryTrack } from './model/resolveDiscoveryTrack'
+export { releaseCardKey } from './model/unifiedCatalog'
+export { type ArtistReleaseVisibility, type ArtistVisibilityScope, useArtistReleaseVisibility } from './model/useArtistReleaseVisibility'
 export { useCatalogDiscovery } from './model/useCatalogDiscovery'
 export { useUnifiedMetadata } from './model/useUnifiedMetadata'
 export { default as DiscoveryResults } from './ui/DiscoveryResults.vue'

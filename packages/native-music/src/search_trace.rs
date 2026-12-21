@@ -138,7 +138,19 @@ pub fn event(stage: &str, fields: impl FnOnce() -> Value) {
 
 pub fn label(value: &str, max: usize) -> String {
     // Metadata labels can contain arbitrary user-provided text. Do not copy
-    // URL-shaped tokens (including signed URLs) into a shareable diagnostic.
+    // URLs, including signed media links, or absolute paths into diagnostics.
+    let is_path = |part: &str| {
+        let token = part.trim_start_matches(['(', '[', '"', '\'']);
+        let drive_path = matches!(token.as_bytes(), [letter, b':', b'/' | b'\\', ..] if letter.is_ascii_alphabetic());
+        token.strip_prefix('/').is_some_and(|path| !path.is_empty())
+            || token
+                .strip_prefix(r"\\")
+                .is_some_and(|path| !path.is_empty())
+            || drive_path
+    };
+    if value.split_whitespace().any(is_path) {
+        return "[path omitted]".chars().take(max).collect();
+    }
     value
         .split_inclusive(char::is_whitespace)
         .map(|part| {
@@ -248,6 +260,19 @@ pub fn match_fields(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trace_labels_omit_ephemeral_urls_and_absolute_paths() {
+        let url = "Title https://media.invalid/stream?token=sensitive";
+        assert_eq!(label(url, 300), "Title [url omitted] ");
+        for raw in [
+            r"Title C:\Users\private file.mp3",
+            "Title /home/profile/private file.mp3",
+            r"Title \\share\private file.mp3",
+        ] {
+            assert_eq!(label(raw, 300), "[path omitted]");
+        }
+    }
 
     #[test]
     fn track_names_are_windows_safe_and_unicode_is_preserved() {

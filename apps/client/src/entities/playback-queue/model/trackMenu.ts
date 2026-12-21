@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue'
-import type { CatalogDestination, DiscoveryDestination, DownloadItem } from '../../../shared/platform'
+import type { CatalogDestination, DiscoveryArtist, DiscoveryDestination, DownloadItem } from '../../../shared/platform'
 import type { PlaybackTrack } from './usePlaybackContext'
 import { inject, provide } from 'vue'
 import { discoverCatalog } from '../../../shared/platform'
@@ -12,6 +12,7 @@ export interface TrackMenuTarget {
   artistText?: string
   album?: TrackDestination
   artists?: TrackDestination[]
+  playlistRemove?: { disabled: () => boolean; run: () => void }
   queueActions?: { kind: 'open' | 'up' | 'down' | 'remove'; label: string; disabled?: boolean; run: () => void }[]
 }
 export type TrackMenuMode = 'actions' | 'artists'
@@ -37,16 +38,32 @@ export function trackMenuTarget(track: PlaybackTrack, album?: TrackDestination):
   return { title: track.track.title, track, artistText: track.kind === 'discovery' ? track.track.artist.name : track.track.channel ?? undefined, album }
 }
 
-export async function discoveryContributors(track: Extract<PlaybackTrack, { kind: 'discovery' }>['track']): Promise<TrackDestination[]> {
-  const primary: TrackDestination = { kind: 'discovery', scope: 'artist', id: track.artist.id, title: track.artist.name, artwork: track.artist.artwork }
-  const result = await discoverCatalog({ scope: 'recording', id: track.id, offset: 0 }).catch(() => undefined)
-  if (!result?.tracks.some(item => item.id === track.id)) return [primary]
-  const artists: TrackDestination[] = result.artists.map(artist => ({ kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artist.artwork }))
-  return [...new Map([primary, ...artists].map(artist => [artist.id, artist])).values()]
+export function resolveCreditDestinations(artists: TrackDestination[], canonical: Record<string, string> = {}): TrackDestination[] {
+  const byId = new Map<string, TrackDestination>()
+  for (const artist of artists) {
+    const id = artist.kind === 'discovery' && artist.scope === 'artist' ? canonical[artist.id] : undefined
+    const destination: TrackDestination = id ? { kind: 'artist', id, title: artist.title } : artist
+    if (!byId.has(destination.id)) byId.set(destination.id, destination)
+  }
+  return [...byId.values()]
 }
 
-const discoveryIdPattern = /^[1-9]\d{0,19}$/
-const discoveryKeyPattern = /^discovery:[1-9]\d{0,19}$/
+export function discoveryCreditDestinations(artists: DiscoveryArtist[], canonical?: Record<string, string>): TrackDestination[] {
+  return resolveCreditDestinations(artists.map(artist => ({
+    kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artist.artwork,
+  })), canonical)
+}
+
+export async function discoveryContributors(track: Extract<PlaybackTrack, { kind: 'discovery' }>['track']): Promise<TrackDestination[]> {
+  const result = await discoverCatalog({ scope: 'recording', id: track.id, offset: 0 }).catch(() => undefined)
+  const exact = result?.tracks.find(item => item.id === track.id)
+  return exact
+    ? discoveryCreditDestinations([exact.artist, ...(exact.contributors ?? result?.artists ?? [])], result?.canonical_artists)
+    : discoveryCreditDestinations([track.artist, ...(track.contributors ?? [])])
+}
+
+const discoveryIdPattern = /^(?:(?:(?:bc|ne|mc)-t-)?[1-9]\d{0,19}|kh-t-[\w/%.,!~+()-]{6,213})$/
+const discoveryKeyPattern = /^discovery:(?:(?:(?:bc|ne|mc)-t-)?[1-9]\d{0,19}|kh-t-[\w/%.,!~+()-]{6,213})$/
 
 export function downloadDiscoveryId(item?: DownloadItem): string | undefined {
   if (item?.discovery_track_id && discoveryIdPattern.test(item.discovery_track_id)) return item.discovery_track_id
