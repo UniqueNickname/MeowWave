@@ -14,6 +14,7 @@ pub enum SourceId {
     YandexMusic,
     CoverArtArchive,
     Lrclib,
+    LrcRed,
     Youtube,
     Soundcloud,
     HitmosFm,
@@ -117,6 +118,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             &[(Lyrics, Windows), (Lyrics, Storage)],
             &["lrclib.net"],
         ),
+        entry(SourceId::LrcRed, &[(Lyrics, Windows)], &["lrc.red"]),
     ];
     for provider in REGISTRY {
         let id = match provider.id {
@@ -297,7 +299,7 @@ pub fn resolve(
                 .unwrap_or(SourceRule {
                     operation,
                     source: definition.id,
-                    enabled: true,
+                    enabled: definition.id != SourceId::LrcRed,
                     // A partially saved section keeps its previous fallback
                     // order. Only a section without saved rules gets the new ranks.
                     priority: if configured.contains(&operation) {

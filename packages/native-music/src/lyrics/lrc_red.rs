@@ -1,6 +1,4 @@
-//! Fixture-testable LRC.RED candidate boundary. No network transport is
-//! registered: public endpoint access is not permission for offline or
-//! shared storage. See docs/LYRICS.md for the admission requirements.
+//! LRC.RED catalog identity checks and bounded TTML decoding.
 use super::{
     candidate::{
         text_hash, CandidateMetadata, IdentityEvidence, QualityFlag, TextKind, CANDIDATE_SCHEMA,
@@ -9,6 +7,8 @@ use super::{
     ttml::{parse_ttml, TtmlLine},
     LyricsError, LyricsFormat, LyricsQuery,
 };
+
+pub mod network;
 
 const SOURCE: &str = "lrc_red";
 
@@ -26,10 +26,10 @@ pub struct LrcRedCandidate {
     pub annotations: Vec<TtmlLine>,
 }
 
-pub fn policy() -> ProviderPolicy {
+pub fn policy(enabled: bool) -> ProviderPolicy {
     ProviderPolicy {
         name: SOURCE.into(),
-        enabled: false,
+        enabled,
         capabilities: ProviderCapabilities {
             supports_plain: true,
             supports_lrc: true,
@@ -40,7 +40,7 @@ pub fn policy() -> ProviderPolicy {
         },
         cache_policy: CachePolicy::Ttl(0),
         license: LicensePolicy {
-            allow_display: false,
+            allow_display: enabled,
             allow_cache: false,
             allow_offline: false,
             allow_commercial: false,
@@ -67,6 +67,29 @@ fn isrc(value: &str) -> bool {
         && b[5..].iter().all(u8::is_ascii_digit)
 }
 
+fn matches_recording(query: &LyricsQuery, recording: &LrcRedRecording) -> bool {
+    let bounded = |value: &str| {
+        !value.trim().is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
+    };
+    bounded(&query.title)
+        && bounded(&query.artist)
+        && bounded(&recording.title)
+        && bounded(&recording.artist)
+        && isrc(&recording.isrc)
+        && query
+            .external_id
+            .as_ref()
+            .is_none_or(|id| isrc(id) && id.eq_ignore_ascii_case(&recording.isrc))
+        && normal(&query.title) == normal(&recording.title)
+        && normal(&query.artist) == normal(&recording.artist)
+        && query
+            .duration_ms
+            .is_some_and(|d| d != 0 && d.abs_diff(recording.duration_ms) <= 2000)
+        && (1..=86_400_000).contains(&recording.duration_ms)
+        && recording.version_kind.as_deref().unwrap_or("original")
+            == query.version_kind.as_deref().unwrap_or("original")
+}
+
 /// Decode an independently observed catalog row and its matching TTML. A
 /// requested identifier is explicit: LRCLIB numeric IDs do not become ISRCs.
 pub fn decode_candidate(
@@ -74,28 +97,7 @@ pub fn decode_candidate(
     recording: &LrcRedRecording,
     payload: &str,
 ) -> Result<LrcRedCandidate, LyricsError> {
-    let bounded = |value: &str| {
-        !value.trim().is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
-    };
-    if !bounded(&query.title)
-        || !bounded(&query.artist)
-        || !bounded(&recording.title)
-        || !bounded(&recording.artist)
-        || !isrc(&recording.isrc)
-        || query
-            .external_id
-            .as_ref()
-            .is_some_and(|id| !isrc(id) || !id.eq_ignore_ascii_case(&recording.isrc))
-        || normal(&query.title) != normal(&recording.title)
-        || normal(&query.artist) != normal(&recording.artist)
-        || query
-            .duration_ms
-            .is_none_or(|d| d == 0 || d.abs_diff(recording.duration_ms) > 2000)
-        || recording.duration_ms == 0
-        || recording.duration_ms > 86_400_000
-        || recording.version_kind.as_deref().unwrap_or("original")
-            != query.version_kind.as_deref().unwrap_or("original")
-    {
+    if !matches_recording(query, recording) {
         return Err(LyricsError::LyricsNotFound);
     }
     let parsed = parse_ttml(payload, Some(recording.duration_ms))?;

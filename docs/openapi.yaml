@@ -4939,7 +4939,7 @@
       enum: [metadata, artwork, playback, download, lyrics]
     CentralSourceId:
       type: string
-      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, youtube, soundcloud, hitmos_fm, vk_music, bandcamp, netease, khinsider, monochrome]
+      enum: [musicbrainz, deezer, itunes, yandex_music, cover_art_archive, lrclib, lrc_red, youtube, soundcloud, hitmos_fm, vk_music, bandcamp, netease, khinsider, monochrome]
     CentralSourceRule:
       type: object
       additionalProperties: false
