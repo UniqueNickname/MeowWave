@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test'
 
-for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru', theme: 'light' }] as const) {
-  test(`switches the same lyrics selection in sidebar and fullscreen (${locale}, ${theme})`, async ({ page }, info) => {
+for (const { locale, theme, single } of [
+  { locale: 'en', theme: 'dark', single: false },
+  { locale: 'ru', theme: 'light', single: false },
+  { locale: 'en', theme: 'light', single: true },
+] as const) {
+  test(`selects lyrics only via the sidebar gear (${locale}, ${theme}, single=${single})`, async ({ page }, info) => {
     test.setTimeout(30_000)
     const title = 'Fixture Signal'
     const recording = {
@@ -20,7 +24,7 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await page.exposeFunction('alignmentFixture', (action: string) => alignmentActions.push(action))
     await page.exposeFunction('seekFixture', (position: number) => { seekPositions.push(position) })
     await page.exposeFunction('lyricsRequest', () => { requests++ })
-    await page.addInitScript(({ locale, theme, recording, user }) => {
+    await page.addInitScript(({ locale, theme, recording, user, single }) => {
       localStorage.setItem('meowwave.locale', locale)
       localStorage.setItem('meowwave.theme', theme)
       Reflect.set(window, 'isTauri', true)
@@ -84,19 +88,20 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
             const automatic = `lrclib:${'a'.repeat(64)}`
             return { text: line, error: null, cached: true, automatic_id: automatic, variants: [
               { text: line, presentation, id: automatic, source: 'lrclib', language: 'en', sync: 'word', cached: true },
-              { text: plain, id: `lrc_red:${'b'.repeat(64)}`, source: 'lrc_red', language: 'ja', sync: 'plain', cached: false },
+              ...(single ? [] : [{ text: plain, id: `lrc_red:${'b'.repeat(64)}`, source: 'lrc_red', language: 'ja', sync: 'plain', cached: false }]),
             ] }
           }
           return null
         },
       })
-    }, { locale, theme, recording, user })
+    }, { locale, theme, recording, user, single })
 
     const more = locale === 'ru' ? `Действия для «${title}»` : `More actions for ${title}`
     const enqueue = locale === 'ru' ? `Добавить «${title}» в очередь` : `Add ${title} to queue`
     const openAudio = locale === 'ru' ? `Открыть локальный файл для «${title}»` : `Open local file for ${title}`
     const picker = locale === 'ru' ? 'Версия текста' : 'Lyrics version'
     const auto = locale === 'ru' ? 'Автоматически' : 'Automatic'
+    const alignment = locale === 'ru' ? 'Синхронизировать текст' : 'Create synced lyrics'
     const edits = locale === 'ru' ? 'Правки текста на этом ПК' : 'Lyrics edits on this PC'
     const openEditor = locale === 'ru' ? 'Редактировать текст' : 'Edit text'
     const saveEditor = locale === 'ru' ? 'Сохранить правки' : 'Save edits'
@@ -115,6 +120,13 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await page.locator('#toggle-lyrics').click()
     const sidebar = page.locator('#lyrics-panel')
     await expect(sidebar.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
+    const gear = sidebar.getByRole('combobox', { name: picker })
+    if (single) {
+      await expect(gear).toHaveCount(0)
+      return
+    }
+    await expect(gear.locator('svg.lucide-settings')).toBeVisible()
+    await expect(gear).toHaveText('')
     await expect(sidebar.getByText('Synthetic translation')).toBeVisible()
     await expect(sidebar.getByRole('heading', { name: 'Synthetic section' })).toBeVisible()
     expect(await sidebar.locator('[data-lyric-start="1800"] ruby rt').textContent()).toBe('reading')
@@ -124,24 +136,27 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await expect.poll(() => seekPositions.at(-1)).toBe(1900)
     await expect(sidebar.locator('[data-lyric-word="active"]')).toContainText('first')
     await page.screenshot({ path: info.outputPath('lyrics-sidebar-words.png'), animations: 'disabled' })
-    await sidebar.getByRole('combobox', { name: picker }).click()
-    await page.getByRole('option', { name: /^lrc\.red/ }).click()
+    await gear.click()
+    const choices = page.getByRole('listbox', { name: picker })
+    await expect(choices.getByRole('option', { name: auto, exact: true })).toHaveAttribute('aria-selected', 'true')
+    const alternate = choices.getByRole('option', { name: /^lrc\.red/ })
+    await expect(alternate).toHaveText(locale === 'ru' ? 'lrc.red · японский · Без синхронизации' : 'lrc.red · Japanese · Plain text')
+    await alternate.click()
     await expect(sidebar.getByText('Fixture alternate line')).toBeVisible()
     await page.screenshot({ path: info.outputPath('lyrics-sidebar.png'), animations: 'disabled' })
 
     await page.locator('#player-artwork').click()
     const fullscreen = page.locator('#fullscreen-player[open]')
     await expect(fullscreen.getByText('Fixture alternate line')).toBeVisible()
-    await fullscreen.getByRole('combobox', { name: picker }).click()
-    const choices = fullscreen.getByRole('listbox', { name: picker })
-    await expect(choices).toBeVisible()
-    await expect(choices.getByRole('option', { name: auto, exact: true })).toBeVisible()
-    await expect(choices.getByRole('option', { name: /^lrc\.red/ })).toHaveText(
-      locale === 'ru' ? 'lrc.red · японский · Без синхронизации' : 'lrc.red · Japanese · Plain text',
-    )
-    await page.screenshot({ path: info.outputPath('lyrics-fullscreen-picker.png'), animations: 'disabled' })
-    await fullscreen.getByRole('combobox', { name: picker }).press('Home')
-    await fullscreen.getByRole('combobox', { name: picker }).press('Enter')
+    await expect(fullscreen.getByRole('combobox', { name: picker })).toHaveCount(0)
+    await expect(fullscreen.getByText(alignment, { exact: true })).toHaveCount(0)
+    await expect(fullscreen.getByRole('link', { name: 'lrc.red' })).toBeVisible()
+    await fullscreen.locator('#close-fullscreen-player').click()
+    await gear.press('ArrowDown')
+    await gear.press('Home')
+    await gear.press('Enter')
+    await expect(gear).toBeFocused()
+    await page.locator('#player-artwork').click()
     await expect(fullscreen.locator('[data-lyric-start="1000"]')).toBeVisible()
     await expect(fullscreen.locator('#lyrics-timing-reset')).toContainText('+100')
     await fullscreen.locator('#lyrics-timing-reset').click()
@@ -170,9 +185,10 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     expect(editActions.filter(([action]) => action !== 'status').map(([action]) => action)).toEqual(['shift', 'reset', 'save', 'rollback'])
     expect(editActions.every(([, variant]) => variant.startsWith('lrclib:'))).toBe(true)
     await sidebar.getByText(edits, { exact: true }).click()
-    await sidebar.getByText(locale === 'ru' ? 'Синхронизировать текст' : 'Create synced lyrics', { exact: true }).click()
+    await sidebar.getByText(alignment, { exact: true }).click()
     if (locale === 'ru') {
-      await expect(sidebar.getByText('MEOWWAVE_LYRICS_ALIGNMENT_PYTHON')).toBeVisible()
+      await expect(sidebar.getByText(/Инструкция в README/)).toBeVisible()
+      await expect(sidebar.getByText('MEOWWAVE_LYRICS_ALIGNMENT_PYTHON')).toHaveCount(0)
       await expect(sidebar.getByRole('button', { name: 'Начать синхронизацию' })).toHaveCount(0)
       expect(alignmentActions).not.toContain('enqueue')
     } else {
@@ -180,8 +196,8 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
       await expect(sidebar.getByText('Waiting to align lyrics.')).toBeVisible()
       await expect(sidebar.getByText('Word coverage: 92%. Match estimate: 89%.')).toBeVisible()
       expect(alignmentActions.filter(action => action === 'enqueue')).toHaveLength(1)
-      await expect(sidebar.getByRole('combobox', { name: picker })).toContainText(auto)
-      await sidebar.getByRole('combobox', { name: picker }).click()
+      await gear.click()
+      await expect(choices.getByRole('option', { name: auto, exact: true })).toHaveAttribute('aria-selected', 'true')
       await page.getByRole('option', { name: /^Local alignment/ }).click()
       await expect(sidebar.getByText('Locally aligned fixture')).toBeVisible()
       await page.locator('#player-artwork').click()

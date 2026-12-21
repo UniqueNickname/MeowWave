@@ -2,7 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { LyricsErrorCode, LyricsLine } from '../model/types'
 import type { LyricsWorkspace } from '../model/useLyricsWorkspace'
-import { LoaderCircle } from '@lucide/vue'
+import { LoaderCircle, Settings } from '@lucide/vue'
 import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiSelect } from '../../../shared/ui'
@@ -141,8 +141,12 @@ onUnmounted(() => {
       </p>
     </template>
     <template v-else>
-      <div v-if="variants.length" :class="$style['variant-picker']">
-        <UiSelect :id="pickerId" :model-value="selectedVariant" :label="t('lyricsVariantPicker')" :options="variantOptions" @update:model-value="chooseVariant" />
+      <div v-if="!expanded && (variants.length > 1 || preferredUnavailable || selectedVariant !== automaticVariant)" :class="$style['variant-picker']">
+        <UiSelect :id="pickerId" :model-value="selectedVariant" :label="t('lyricsVariantPicker')" :options="variantOptions" @update:model-value="chooseVariant">
+          <template #trigger>
+            <Settings :size="17" aria-hidden="true" />
+          </template>
+        </UiSelect>
         <div v-if="preferredUnavailable" :class="$style['variant-fallback']">
           <span role="status">{{ t('lyricsVariantUnavailable') }}</span>
           <UiButton variant="ghost" @click="chooseVariant(automaticVariant)">
@@ -150,7 +154,7 @@ onUnmounted(() => {
           </UiButton>
         </div>
       </div>
-      <LyricsAlignment :alignment="alignment" />
+      <LyricsAlignment v-if="!expanded" :alignment="alignment" />
       <LyricsEditor v-if="editEligible" :key="editScope" :edit="edit" :text="text" />
       <p v-if="editError" :class="$style['edit-error']" role="status">
         {{ t(editError === 'conflict' ? 'lyricsEditConflict' : 'lyricsEditUnavailable') }}
@@ -208,10 +212,12 @@ onUnmounted(() => {
 }
 
 .variant-picker {
-  align-self: center;
+  display: grid;
+  align-self: flex-end;
+  justify-items: end;
   flex: none;
   min-inline-size: 0;
-  inline-size: min(100%, 25rem);
+  max-inline-size: 100%;
 }
 
 .variant-fallback {

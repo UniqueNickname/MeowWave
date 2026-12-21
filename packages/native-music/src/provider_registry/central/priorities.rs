@@ -35,6 +35,26 @@ mod tests {
     use SourceOperation::*;
 
     #[test]
+    fn lrc_red_defaults_to_enabled_and_respects_a_saved_disablement() {
+        let registry = definitions();
+        let defaults = resolve(1, &[], &registry, |_, _| true);
+        assert!(defaults.allows(Lyrics, SourceId::LrcRed));
+        assert!(
+            defaults.rule(Lyrics, SourceId::Lrclib).unwrap().priority
+                < defaults.rule(Lyrics, SourceId::LrcRed).unwrap().priority
+        );
+        let disabled = SourceRule {
+            operation: Lyrics,
+            source: SourceId::LrcRed,
+            enabled: false,
+            priority: 1,
+        };
+        let saved = resolve(2, &[disabled], &registry, |_, _| true);
+        assert_eq!(saved.rule(Lyrics, SourceId::LrcRed), Some(disabled));
+        assert!(saved.allows(Lyrics, SourceId::Lrclib));
+    }
+
+    #[test]
     fn qq_music_cannot_be_enabled_by_an_unknown_policy_rule() {
         let rule = r#"{"operation":"lyrics","source":"qq_music","enabled":true,"priority":1}"#;
         assert!(serde_json::from_str::<SourceRule>(rule).is_err());

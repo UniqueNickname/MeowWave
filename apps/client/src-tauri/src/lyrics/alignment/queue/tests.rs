@@ -3,7 +3,7 @@ use sqlx::{Connection, SqliteConnection};
 
 async fn init(db: &mut SqliteConnection) {
     sqlx::raw_sql(include_str!(
-        "../../../../migrations/0074_local_lyrics_alignment.sql"
+        "../../../../migrations/0078_local_lyrics_alignment.sql"
     ))
     .execute(db)
     .await

@@ -299,7 +299,7 @@ pub fn resolve(
                 .unwrap_or(SourceRule {
                     operation,
                     source: definition.id,
-                    enabled: definition.id != SourceId::LrcRed,
+                    enabled: true,
                     // A partially saved section keeps its previous fallback
                     // order. Only a section without saved rules gets the new ranks.
                     priority: if configured.contains(&operation) {

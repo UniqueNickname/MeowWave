@@ -4,7 +4,7 @@ use sqlx::sqlite::SqliteConnectOptions;
 
 use super::*;
 
-const MIGRATION: &str = include_str!("../../../../migrations/0075_local_lyrics_edit_revisions.sql");
+const MIGRATION: &str = include_str!("../../../../migrations/0079_local_lyrics_edit_revisions.sql");
 
 fn scope(letter: char) -> Scope {
     Scope {

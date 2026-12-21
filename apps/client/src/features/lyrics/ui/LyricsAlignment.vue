@@ -57,10 +57,9 @@ const quality = computed(() => {
       <p v-if="!modelHelp && state !== 'completed'">
         {{ t('lyricsAlignmentDescription') }}
       </p>
-      <template v-if="status?.available && modelHelp">
-        <p>{{ t('lyricsAlignmentInstall') }}</p>
-        <code :class="$style.variable">MEOWWAVE_LYRICS_ALIGNMENT_PYTHON</code>
-      </template>
+      <p v-if="status?.available && modelHelp">
+        {{ t('lyricsAlignmentInstall') }}
+      </p>
       <p v-if="failed" role="alert">
         {{ t('lyricsAlignmentRequestFailed') }}
       </p>
@@ -124,11 +123,6 @@ const quality = computed(() => {
 
 .body p {
   margin: 0;
-}
-
-.variable {
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 
 .actions {
