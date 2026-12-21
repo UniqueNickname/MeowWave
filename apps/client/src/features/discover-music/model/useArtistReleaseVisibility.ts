@@ -53,7 +53,7 @@ export function useArtistReleaseVisibility(scope: Ref<{ artistId: string; profil
     void load()
   }, { immediate: true })
 
-  interface ExactRelease { id: string; title: string }
+  interface ExactRelease { id: string }
   async function change(release: ExactRelease, nextHidden: boolean) {
     const id = scope.value?.artistId
     if (!id || !ready.value || pending.value) return false
