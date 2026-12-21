@@ -1919,6 +1919,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/exact-artist-links/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Проверить точный внешний профиль, не изменяя каталог. Только admin. */
+        post: operations["previewAdminExactArtistLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/exact-artist-links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Присоединить один явно подтверждённый ID к существующему каноническому исполнителю. Только admin. */
+        post: operations["confirmAdminExactArtistLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/artist-identities/{member_id}": {
         parameters: {
             query?: never;
@@ -3270,6 +3304,14 @@ export interface components {
             /** Format: uuid */
             plan_id: string;
         } | components["schemas"]["AdminCatalogAlbumMutation"] | components["schemas"]["AdminCatalogRecordingMutation"];
+        AdminExactArtistLinkPreview: {
+            candidate_id: string;
+            candidate_name: string;
+            discovery_ids: string[];
+        };
+        AdminExactArtistLinkResult: {
+            candidate_id: string;
+        };
         AdminCatalogState: {
             /** Format: uuid */
             id: string;
@@ -3280,6 +3322,7 @@ export interface components {
             archived: boolean;
             external_ids: components["schemas"]["AdminArtistExternalId"][];
             identity_members?: string[];
+            identity_discovery_ids?: string[];
             /** @description Только для административного редактора записи. */
             placements?: components["schemas"]["AdminRecordingMembership"][];
             credit_names?: {
@@ -8738,6 +8781,77 @@ export interface operations {
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewAdminExactArtistLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    candidate_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Точный профиль и текущие связи */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminExactArtistLinkPreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    confirmAdminExactArtistLink: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    candidate_id: string;
+                    expected_discovery_ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Точный ID присоединён, исходные строки сохранены */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminExactArtistLinkResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
         };

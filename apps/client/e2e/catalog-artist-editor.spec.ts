@@ -18,7 +18,9 @@ for (const { role, lang, theme, width } of [
       const artist = { id: currentId, name: 'Twin Artist' }
       const entity = { kind: 'artist', name: artist.name, display_name: '', aliases: [], language: null as string | null, biography: '' }
       const candidates = [{ id: otherId, name: artist.name, display_name: null, country: 'JP', external_ids: [{ provider: 'deezer', external_id: '42' }] }]
-      let saved = { id: artist.id, revision: 'r1', entity, archived: false, external_ids: [{ provider: 'musicbrainz', external_id: '00000000-0000-4000-8000-000000000074' }] }
+      let saved = { id: artist.id, revision: 'r1', entity, identity_discovery_ids: ['80', 'mc-b-81'], archived: false, external_ids: [{ provider: 'musicbrainz', external_id: '00000000-0000-4000-8000-000000000074' }] }
+      let exactLinkCount = 0
+      Reflect.set(window, 'meowTestLinkCount', () => exactLinkCount)
       let validated = false
       let firstUpdate = true
       const plan = { plan_id: 'preview-id', target: saved, preserves_references: true, expires_at_ms: 9999999999999 }
@@ -36,12 +38,20 @@ for (const { role, lang, theme, width } of [
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (name !== 'catalog_artist_admin') return null
           if (role !== 'admin') throw Object.assign(new Error('AUTH_FORBIDDEN'), { code: 'AUTH_FORBIDDEN' })
-          const request = args?.request as { id?: string; operation: string; artist?: typeof entity; expected_revision?: string; plan_id?: string }
+          const request = args?.request as { id?: string; operation: string; artist?: typeof entity; expected_revision?: string; plan_id?: string; candidate_id?: string; expected_discovery_ids?: string[] }
           switch (request.operation) {
             case 'read': return saved.id === request.id ? saved : null
+            case 'preview_exact_link':
+              if (request.candidate_id !== 'ne-b-91') throw Object.assign(new Error('ARTIST_NOT_FOUND'), { code: 'ARTIST_NOT_FOUND' })
+              return { candidate_id: request.candidate_id, candidate_name: 'Twin Artist from NetEase', discovery_ids: saved.identity_discovery_ids }
+            case 'confirm_exact_link':
+              if (request.candidate_id !== 'ne-b-91' || request.expected_discovery_ids?.join('/') !== '80/mc-b-81') throw Object.assign(new Error('SYNC_CONFLICT'), { code: 'SYNC_CONFLICT' })
+              exactLinkCount++
+              saved.identity_discovery_ids = [...saved.identity_discovery_ids, request.candidate_id]
+              return { candidate_id: request.candidate_id }
             case 'duplicates': return { items: candidates, truncated: false }
             case 'create':
-              saved = { ...saved, id: newId, entity: { ...entity, ...request.artist }, revision: 'r1', external_ids: [] }
+              saved = { ...saved, id: newId, entity: { ...entity, ...request.artist }, revision: 'r1', external_ids: [], identity_discovery_ids: [] }
               return saved
             case 'update':
               if (firstUpdate) {
@@ -103,6 +113,32 @@ for (const { role, lang, theme, width } of [
     await expect(cover).toBeVisible()
     await cover.getByRole('button', { name: ru ? 'Готово' : 'Done' }).click()
     await expect(cover).toHaveCount(0)
+    const links = ru ? 'Профили источников' : 'Source profiles'
+    const previewLink = ru ? 'Проверить профиль' : 'Check profile'
+    await dialog.getByText(links, { exact: true }).click()
+    await expect(dialog.getByText('Deezer: 80')).toBeVisible()
+    const exact = dialog.locator('#artist-link-id')
+    await exact.fill('123')
+    await dialog.getByRole('button', { name: previewLink }).click()
+    await expect(dialog.getByRole('alert')).toContainText(ru ? 'не найден' : 'No profile')
+    await exact.fill('91')
+    await dialog.getByRole('button', { name: previewLink }).click()
+    await expect(dialog.getByText('Twin Artist from NetEase')).toBeVisible()
+    const previewPath = info.outputPath('exact-profile-preview.png')
+    await dialog.screenshot({ path: previewPath })
+    await info.attach('exact-profile-preview', { path: previewPath, contentType: 'image/png' })
+    await dialog.getByRole('button', { name: ru ? 'Отмена' : 'Cancel', exact: true }).first().click()
+    await expect(dialog.getByText('Twin Artist from NetEase')).toHaveCount(0)
+    expect(await page.evaluate(() => Reflect.get(window, 'meowTestLinkCount')())).toBe(0)
+    await dialog.getByRole('button', { name: previewLink }).click()
+    await dialog.getByRole('button', { name: ru ? 'Присоединить профиль' : 'Link profile' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await page.evaluate(() => Reflect.get(window, 'meowTestLinkCount')())).toBe(1)
+    await expect(page.locator('#workspace-heading')).toHaveText('Twin Artist')
+    await page.getByRole('button', { name: ru ? 'Действия для «Twin Artist»' : 'More actions for Twin Artist' }).click()
+    await page.getByRole('menuitem', { name: edit }).click()
+    await dialog.getByText(links, { exact: true }).click()
+    await expect(dialog.getByText('NetEase Cloud Music: 91')).toBeVisible()
     await display.fill('Stage Name')
     await dialog.getByRole('button', { name: save, exact: true }).click()
     await expect(dialog.getByRole('alert')).toContainText(ru ? 'изменилась' : 'changed')

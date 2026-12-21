@@ -40,6 +40,8 @@
 | `POST /v1/catalog/recordings` | user | Добавление или сопоставление метаданных записи | `MetadataProposal` → 201 `Track` |
 | `GET /v1/catalog/recordings/{recording_id}` | user | Метаданные записи и разрешение canonical ID | — → 200 `Track` |
 | `GET /v1/catalog/recordings/{recording_id}/sources` | user | Разрешённые дескрипторы источников | — → 200 `Source` (страница) |
+| `POST /v1/admin/exact-artist-links/{id}/preview` | admin | Проверить один точный профиль источника без записи | ID → 200 профиль и текущие ключи |
+| `POST /v1/admin/exact-artist-links/{id}` | admin | Подтвердить только проверенный внешний ID при неизменной группе | ID, текущие ключи, `Idempotency-Key` → 200 |
 | `GET /v1/catalog/artists/{artist_id}` | user | Информация об исполнителе | — → 200 `Artist` |
 | `GET /v1/catalog/artists/{artist_id}/releases` | user | Дискография исполнителя | — → 200 `Release` (страница) |
 | `GET /v1/catalog/releases/{release_id}` | user | Метаданные издания релиза | — → 200 `Release` |

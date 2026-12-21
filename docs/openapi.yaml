@@ -3097,6 +3097,49 @@
         "403": {$ref: "#/components/responses/Error403"}
         "409": {$ref: "#/components/responses/Error409"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/exact-artist-links/{id}/preview":
+    post:
+      operationId: previewAdminExactArtistLink
+      summary: "Проверить точный внешний профиль, не изменяя каталог. Только admin."
+      security: [{deviceToken: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [candidate_id], properties: {candidate_id: {type: string, maxLength: 100}}}}}
+      responses:
+        "200": {description: "Точный профиль и текущие связи", content: {application/json: {schema: {$ref: "#/components/schemas/AdminExactArtistLinkPreview"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/admin/exact-artist-links/{id}":
+    post:
+      operationId: confirmAdminExactArtistLink
+      summary: "Присоединить один явно подтверждённый ID к существующему каноническому исполнителю. Только admin."
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [candidate_id, expected_discovery_ids]
+              properties:
+                candidate_id: {type: string, maxLength: 100}
+                expected_discovery_ids: {type: array, minItems: 1, maxItems: 12, items: {type: string, maxLength: 100}}
+      responses:
+        "200": {description: "Точный ID присоединён, исходные строки сохранены", content: {application/json: {schema: {$ref: "#/components/schemas/AdminExactArtistLinkResult"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/admin/artist-identities/{member_id}":
     "delete":
       "operationId": "revokeArtistIdentity"
@@ -5227,6 +5270,18 @@
             plan_id: {type: string, format: uuid}
         - {$ref: "#/components/schemas/AdminCatalogAlbumMutation"}
         - {$ref: "#/components/schemas/AdminCatalogRecordingMutation"}
+    AdminExactArtistLinkPreview:
+      type: object
+      required: [candidate_id, candidate_name, discovery_ids]
+      properties:
+        candidate_id: {type: string}
+        candidate_name: {type: string}
+        discovery_ids: {type: array, items: {type: string}}
+    AdminExactArtistLinkResult:
+      type: object
+      required: [candidate_id]
+      properties:
+        candidate_id: {type: string}
     AdminCatalogState:
       type: object
       required: [id, revision, entity, manually_created, manually_edited, archived, external_ids]
@@ -5239,6 +5294,7 @@
         archived: {type: boolean}
         external_ids: {type: array, items: {$ref: "#/components/schemas/AdminArtistExternalId"}}
         identity_members: {type: array, items: {type: string, format: uuid}}
+        identity_discovery_ids: {type: array, items: {type: string}}
         placements: {type: array, description: "Только для административного редактора записи.", maxItems: 50, items: {$ref: "#/components/schemas/AdminRecordingMembership"}}
         credit_names: {type: object, maxProperties: 50, additionalProperties: {type: string}}
         recording_titles:

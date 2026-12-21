@@ -138,6 +138,20 @@
     "saveFailed": "Couldn’t save the album. Try again.",
     "conflict": "The album or a selected record changed. Reload the data before saving."
   },
+  "artistLinks": {
+    "title": "Source profiles",
+    "help": "Enter the numeric ID from the correct artist page. The app will not link profiles by name.",
+    "source": "Source",
+    "id": "Artist ID",
+    "preview": "Check profile",
+    "confirmHelp": "Only this profile will be linked. Other artists and their releases will not change.",
+    "confirm": "Link profile",
+    "working": "Checking profile…",
+    "notFound": "No profile was found for that ID.",
+    "conflict": "This source is already linked or there is a conflict. Reopen the editor to check the current links.",
+    "unavailable": "Couldn't check or link the profile. Please try again.",
+    "forbidden": "The source is disabled or this action requires an administrator."
+  },
   "artistEditor": {
     "pageDescription": "Manage the artist’s name, aliases and biography.",
       "create": "Create artist",
