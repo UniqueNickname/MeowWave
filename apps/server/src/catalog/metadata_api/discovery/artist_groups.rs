@@ -182,7 +182,20 @@ fn candidates<'a>(
             // provider publishes the previous/next day. This only plans
             // requests; the detailed edition proof still checks date,
             // positions, recording versions, lengths and credits.
-            !(full && date_delta.is_some_and(|days| days <= 1)),
+            if date_delta.is_some_and(|days| days <= 1) {
+                if full {
+                    0
+                } else if artist_evidence::strength::album_format_disagrees(
+                    left.release_type.as_deref(),
+                    right.release_type.as_deref(),
+                ) {
+                    1
+                } else {
+                    2
+                }
+            } else {
+                2
+            },
             date_delta != Some(0),
             label(left) == label(right)
                 && ["deluxe", "remix", "instrumental", "anniversary"]

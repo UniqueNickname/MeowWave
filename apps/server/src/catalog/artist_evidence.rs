@@ -425,6 +425,7 @@ pub(crate) fn same_edition(a: &Release, b: &Release) -> bool {
 pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
     let mut independent = Vec::<HashSet<String>>::new();
     let mut strong = false;
+    let mut formats = Vec::new();
     let mut parallel_editions = false;
     for left in a {
         let label = title(left);
@@ -458,13 +459,18 @@ pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
                 || (left.kind == "single"
                     && left.tracks.len() == 1
                     && signature_with_dates(left, right, close_dates).is_some()));
-        if exact.is_some() || parallel {
+        let format = strength::storefront_album_format(left, right);
+        if exact.is_some() || parallel || format {
             let recordings: HashSet<_> = left
                 .tracks
                 .iter()
                 .take(right.tracks.len())
                 .map(|track| version_label(&track.title))
                 .collect();
+            if format {
+                formats.push(recordings);
+                continue;
+            }
             if independent
                 .iter()
                 .all(|votes| votes.is_disjoint(&recordings))
@@ -483,6 +489,11 @@ pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
         } else {
             Evidence::MultipleReleases
         })
+    } else if independent
+        .iter()
+        .any(|vote| formats.iter().any(|format| vote.is_disjoint(format)))
+    {
+        Some(Evidence::ParallelEditions)
     } else {
         None
     }
