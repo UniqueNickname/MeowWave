@@ -110,7 +110,8 @@ export function usePlaybackController(
     position_ms: snapshot.value?.position_ms ?? 0,
     duration_ms: snapshot.value?.duration_ms ?? undefined,
     user_offset_ms: 0,
-    can_seek: !busy.value && snapshot.value?.can_seek === true,
+    playing: !busy.value && !phase.value && snapshot.value?.state === 'playing',
+    can_seek: snapshot.value?.can_seek === true,
   }))
   const lyricsWorkspace = useLyricsWorkspace(lyricsQuery, lyricsPosition, options.profile)
   let generation = 0

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru', theme: 'light' }] as const) {
   test(`switches the same lyrics selection in sidebar and fullscreen (${locale}, ${theme})`, async ({ page }, info) => {
+    test.setTimeout(30_000)
     const title = 'Fixture Signal'
     const recording = {
       id: '98aa7563-af80-46c9-b3c1-8c72dd31bb30', title,
@@ -9,8 +10,11 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
       duration_ms: 12_000, version_kind: 'original',
     }
     const user = { id: 'b6f128db-af80-46c9-b3c1-8c72dd31bb30', username: 'Listener', role: 'user', status: 'active', version: 1 }
-    await page.setViewportSize({ width: 1000, height: 720 })
+    await page.setViewportSize({ width: locale === 'ru' ? 780 : 1000, height: 720 })
+    await page.emulateMedia({ reducedMotion: locale === 'ru' ? 'reduce' : 'no-preference' })
     let requests = 0
+    const seekPositions: number[] = []
+    await page.exposeFunction('seekFixture', (position: number) => { seekPositions.push(position) })
     await page.exposeFunction('lyricsRequest', () => { requests++ })
     await page.addInitScript(({ locale, theme, recording, user }) => {
       localStorage.setItem('meowwave.locale', locale)
@@ -18,11 +22,15 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
       Reflect.set(window, 'isTauri', true)
       const snapshot = { title: recording.title, state: 'paused', duration_ms: 12_000, position_ms: 1500, volume: 0.6, can_seek: true }
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        async invoke(command: string) {
+        async invoke(command: string, args?: { action?: { kind: string; position_ms?: number } }) {
           if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
           if (command === 'auth_connect') return user
           if (command === 'catalog_page') return { items: [{ kind: 'recording', recording }], next_cursor: null }
           if (command === 'player_recording') return recording
+          if (command === 'audio_control' && args?.action?.kind === 'seek' && args.action.position_ms !== undefined) {
+            snapshot.position_ms = args.action.position_ms
+            await Reflect.get(window, 'seekFixture')(snapshot.position_ms)
+          }
           if (command === 'audio_open' || command === 'audio_control') return snapshot
           if (command === 'playlist_page') return { items: [], next_cursor: null }
           if (command === 'followed_artists') return []
@@ -30,11 +38,16 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
           if (command === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
           if (command === 'lyrics_resolve') {
             await Reflect.get(window, 'lyricsRequest')()
-            const line = { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 0, text: 'Fixture first line' }] }
+            const line = { format: 'lrc', offset_ms: 200, lines: [{ timestamp_ms: 1000, text: 'Fixture first line' }] }
+            const presentation = { rows: { 0: { end_ms: 3000, words: [
+              { start_ms: 1000, end_ms: 1550, from: 0, to: 7 },
+              { start_ms: 1800, end_ms: 2200, from: 8, to: 13, reading: 'reading' },
+              { start_ms: 2200, end_ms: 2900, from: 14, to: 18 },
+            ], annotations: [{ kind: 'translation', language: 'ja', text: 'Synthetic translation' }], sections: ['Synthetic section'] } } }
             const plain = { format: 'plain', offset_ms: 0, lines: [{ text: 'Fixture alternate line' }] }
             const automatic = `lrclib:${'a'.repeat(64)}`
             return { text: line, error: null, cached: true, automatic_id: automatic, variants: [
-              { text: line, id: automatic, source: 'lrclib', language: 'en', sync: 'line', cached: true },
+              { text: line, presentation, id: automatic, source: 'lrclib', language: 'en', sync: 'word', cached: true },
               { text: plain, id: `lrc_red:${'b'.repeat(64)}`, source: 'lrc_red', language: 'ja', sync: 'plain', cached: false },
             ] }
           }
@@ -60,7 +73,15 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await page.getByRole('menuitem', { name: openAudio, exact: true }).click()
     await page.locator('#toggle-lyrics').click()
     const sidebar = page.locator('#lyrics-panel')
-    await expect(sidebar.getByText('Fixture first line')).toBeVisible()
+    await expect(sidebar.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
+    await expect(sidebar.getByText('Synthetic translation')).toBeVisible()
+    await expect(sidebar.getByRole('heading', { name: 'Synthetic section' })).toBeVisible()
+    expect(await sidebar.locator('[data-lyric-start="1800"] ruby rt').textContent()).toBe('reading')
+    await sidebar.locator('#lyrics-timing-earlier').click()
+    await sidebar.locator('[data-lyric-start="1800"]').click()
+    await expect.poll(() => seekPositions.at(-1)).toBe(1900)
+    await expect(sidebar.locator('[data-lyric-word="active"]')).toContainText('first')
+    await page.screenshot({ path: info.outputPath('lyrics-sidebar-words.png'), animations: 'disabled' })
     await sidebar.getByRole('combobox', { name: picker }).click()
     await page.getByRole('option', { name: /^lrc\.red/ }).click()
     await expect(sidebar.getByText('Fixture alternate line')).toBeVisible()
@@ -79,9 +100,18 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await page.screenshot({ path: info.outputPath('lyrics-fullscreen-picker.png'), animations: 'disabled' })
     await fullscreen.getByRole('combobox', { name: picker }).press('Home')
     await fullscreen.getByRole('combobox', { name: picker }).press('Enter')
-    await expect(fullscreen.getByText('Fixture first line')).toBeVisible()
+    await expect(fullscreen.locator('[data-lyric-start="1000"]')).toBeVisible()
+    await expect(fullscreen.locator('[data-lyric-word="active"]')).toHaveCount(0)
+    await fullscreen.locator('li[aria-current="true"] button').press('Enter')
+    await expect.poll(() => seekPositions.at(-1)).toBe(1200)
+    await expect(fullscreen.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
+    await fullscreen.locator('#lyrics-panel div[class*="_scroll_"][tabindex="0"]').first().focus()
+    await fullscreen.locator('#lyrics-panel div[class*="_scroll_"][tabindex="0"]').first().press('PageDown')
+    await expect(fullscreen.getByRole('button', { name: locale === 'ru' ? 'Возобновить автопрокрутку' : 'Resume following lyrics' })).toBeVisible()
+    await page.screenshot({ path: info.outputPath('lyrics-fullscreen-words.png'), animations: 'disabled' })
     await fullscreen.locator('#close-fullscreen-player').click()
-    await expect(sidebar.getByText('Fixture first line')).toBeVisible()
+    await expect(sidebar.getByRole('button', { name: locale === 'ru' ? 'Возобновить автопрокрутку' : 'Resume following lyrics' })).toHaveCount(0)
+    await expect(sidebar.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
     expect(requests).toBe(1)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
   })

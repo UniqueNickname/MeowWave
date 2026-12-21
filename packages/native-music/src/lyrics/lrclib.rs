@@ -314,7 +314,11 @@ fn select_track(
         LyricsError::LyricsNotFound
     })?;
     let original = serde_json::to_string(&track).map_err(|_| LyricsError::LyricsUnavailable)?;
-    let metadata = super::candidate::CandidateMetadata::lrclib(track.id, query, &text)?;
+    let mut metadata = super::candidate::CandidateMetadata::lrclib(track.id, query, &text)?;
+    metadata.timeline = track
+        .synced_lyrics
+        .as_deref()
+        .and_then(|lrc| super::lrc::enhanced_timeline(lrc, query.duration_ms));
     Ok(ResolvedLyrics {
         text,
         original,

@@ -19,6 +19,21 @@ export interface LyricsText {
   offset_ms: number
 }
 
+export interface LyricsWord {
+  start_ms: number
+  end_ms: number
+  from: number
+  to: number
+  reading?: string
+}
+
+export interface LyricsRow {
+  end_ms?: number
+  words?: LyricsWord[]
+  annotations?: { kind: 'translation' | 'romanization'; language?: string | null; text: string }[]
+  sections?: string[]
+}
+
 export interface LyricsVariant {
   id: string
   source: 'lrclib' | 'lrc_red'
@@ -26,6 +41,7 @@ export interface LyricsVariant {
   sync: 'plain' | 'line' | 'word' | 'syllable'
   cached: boolean
   text: LyricsText
+  presentation?: { rows: Record<number, LyricsRow> }
 }
 
 export type LyricsErrorCode =
@@ -88,6 +104,7 @@ export interface LyricsPositionSubscription {
   duration_ms?: number
   user_offset_ms: number
   can_seek?: boolean
+  playing?: boolean
 }
 
 /**

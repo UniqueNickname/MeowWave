@@ -5,6 +5,7 @@ pub mod candidate;
 pub mod lrc;
 pub mod lrc_red;
 pub mod lrclib;
+pub mod presentation;
 pub mod provider;
 pub mod service;
 pub mod tournament;

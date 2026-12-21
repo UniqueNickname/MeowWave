@@ -167,3 +167,17 @@ fn source_offset_delays_markers_and_user_offset_advances_position() {
     assert_eq!(current_line(&text, 1000, 500).unwrap().text, "A");
     assert!(current_line(&text, 0, i64::MIN).is_none());
 }
+
+#[test]
+fn enhanced_lrc_retains_exact_intervals_and_requires_terminal_marker() {
+    let lrc =
+        "[offset:-120]\n[00:01.00]<00:01.20>Hello <00:01.60>光<00:02.10>\n[00:03]<00:03>Line only";
+    let text = parse_lrc(lrc).unwrap();
+    assert_eq!(text.offset_ms, -120);
+    assert_eq!(text.lines[0].text, "Hello 光");
+    assert_eq!(text.lines[1].text, "Line only");
+    let timing = enhanced_timeline(lrc, Some(4500)).unwrap();
+    assert_eq!(timing.spans.len(), 2);
+    assert_eq!(timing.spans[1].end_ms, 2100);
+    assert!(enhanced_timeline("[00:01]<00:01>No terminal marker", None).is_none());
+}

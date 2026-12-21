@@ -16,38 +16,13 @@ import type {
   LyricsLine,
   LyricsPositionSubscription,
   LyricsQuery,
-  LyricsText,
 } from './types'
 import { computed, ref, shallowRef, toValue, watch } from 'vue'
 import { resolveLyrics } from './api'
 import { automaticVariant, preferenceKey, readLyricsPreference, saveLyricsPreference } from './preferences'
+import { lineMarkers, lyricFrame } from './timing'
 
-/**
- * Select the current line: the last marker ≤ effective position, adjusted by
- * the signed user offset (docs/LYRICS.md). A positive offset pushes the
- * effective position forward; a negative offset pulls it back. For plain
- * text there are no timestamps, so the current line is the first line.
- */
-export function selectCurrentLine(
-  text: LyricsText | null,
-  position_ms: number,
-  user_offset_ms: number,
-): LyricsLine | null {
-  if (!text) return null
-  const effective = position_ms + user_offset_ms - text.offset_ms
-  if (text.format === 'plain') {
-    // Plain text has no timestamps; the current line is the first line.
-    return text.lines[0] ?? null
-  }
-  // Last marker ≤ effective position; equal timestamps keep original order.
-  let candidate: LyricsLine | null = null
-  for (const line of text.lines) {
-    if (line.timestamp_ms != null && line.timestamp_ms <= effective) {
-      candidate = line
-    }
-  }
-  return candidate
-}
+export { selectCurrentLine } from './timing'
 
 /**
  * Clamp a seek position to the known duration (docs/LYRICS.md: seek by line
@@ -71,6 +46,7 @@ export function useLyricsWorkspace(
   const manualScrollOffset = ref(0)
   const timingOffset = ref(0)
   const timingStepMs = 100
+  const observing = ref(0)
   const effectiveOffset = computed(() => position.value.user_offset_ms + timingOffset.value)
   const queryKey = computed(() => JSON.stringify([toValue(profile), toValue(query)]))
   const savedKey = computed(() => preferenceKey(toValue(query)))
@@ -155,16 +131,37 @@ export function useLyricsWorkspace(
     attempt.value++
   }
 
-  const currentLine = computed<LyricsLine | null>(() => {
-    // The current line follows the playback position with the user offset.
-    // Manual scrolling pauses auto-scroll but does not change the selected
-    // line; the line is still computed from the playback position.
-    return selectCurrentLine(
-      text.value,
-      position.value.position_ms,
-      effectiveOffset.value,
-    )
-  })
+  const emptyRows = {}
+  const rows = computed(() => currentVariant.value?.presentation?.rows ?? emptyRows)
+  const markers = computed(() => lineMarkers(text.value))
+  const activeLineIndex = ref(-1)
+  const activeWord = ref(-1)
+  const currentLine = computed(() => text.value?.format === 'plain' ? text.value.lines[0] ?? null
+    : text.value?.lines[activeLineIndex.value] ?? null)
+  // Native snapshots arrive every 400 ms. Between them only queue the
+  // next real boundary, never a frame loop or a traversal of the whole text.
+  // Pause/seek/track changes invalidate the scheduled boundary immediately.
+  watch([() => ({ ...position.value }), markers, rows, effectiveOffset, observing], ([sample, markers, rows, offset, observers], _, onCleanup) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const start = performance.now()
+    const base = sample.position_ms + offset - (text.value?.offset_ms ?? 0)
+    const limit = Math.min(450, (sample.duration_ms ?? Infinity) - sample.position_ms)
+    function update() {
+      const elapsed = sample.playing ? Math.min(Math.max(0, limit), performance.now() - start) : 0
+      const frame = lyricFrame(markers, rows, base + elapsed)
+      activeLineIndex.value = frame.line
+      activeWord.value = frame.word
+      if (observers && sample.playing && frame.next <= base + limit)
+        timer = setTimeout(update, Math.max(1, Math.ceil(frame.next - base - elapsed)))
+    }
+    update()
+    onCleanup(() => clearTimeout(timer))
+  }, { immediate: true, flush: 'sync' })
+
+  function observeTiming() {
+    observing.value++
+    return () => { observing.value-- }
+  }
 
   const format = computed<LyricsFormat | null>(() => text.value?.format ?? null)
 
@@ -179,8 +176,8 @@ export function useLyricsWorkspace(
    * clamped to the known duration (docs/LYRICS.md). Returns the clamped
    * position. Plain text has no timestamps, so seek is not supported.
    */
-  function seekByLine(line: LyricsLine): number {
-    const timestamp = line.timestamp_ms
+  function seekByLine(line: LyricsLine, wordStart?: number): number {
+    const timestamp = wordStart ?? line.timestamp_ms
     if (timestamp == null) return position.value.position_ms
     return clampSeek(timestamp + (text.value?.offset_ms ?? 0) - effectiveOffset.value, position.value.duration_ms)
   }
@@ -229,6 +226,10 @@ export function useLyricsWorkspace(
     offlineCached,
     autoScrollPaused,
     currentLine,
+    activeLineIndex,
+    activeWord,
+    rows,
+    observeTiming,
     format,
     seekSupported,
     autoScrollTarget,

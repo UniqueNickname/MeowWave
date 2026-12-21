@@ -118,3 +118,35 @@ fn repeated_chorus_has_two_positions_and_no_invented_word_coverage() {
     assert_eq!(parsed.display.format, LyricsFormat::Lrc);
     assert_eq!(parsed.display.lines.len(), 2);
 }
+
+#[test]
+fn projection_preserves_only_explicit_unicode_words_and_auxiliary_layers() {
+    use super::super::presentation::Presentation;
+    let src = song(
+        r#"
+ <p m:role="x-section">Synthetic refrain</p>
+ <p begin="1s" end="3s">
+   <span begin="0s" end="0.5s">🎵</span>
+   <span begin="1s" end="1.5s" xmlns:s="http://www.w3.org/ns/ttml#styling">星<span s:ruby="text">ほし</span></span>
+   <span m:role="romanization" xml:lang="ja-Latn">hoshi</span>
+ </p>
+ <p begin="1s" end="3s" m:role="translation" xml:lang="en">star</p>
+ "#,
+    );
+    let ttml = parse_ttml(&src, Some(5000)).unwrap();
+    let view = Presentation::new(&ttml.display, ttml.timeline.as_ref(), Some(&ttml));
+    let json = serde_json::to_value(view).unwrap();
+    let row = &json["rows"]["0"];
+    assert_eq!(row["sections"][0], "Synthetic refrain");
+    assert_eq!(ttml.display.lines[0].text, "🎵 星");
+    assert_eq!(row["words"][1]["from"], 3);
+    assert_eq!(row["words"][1]["reading"], "ほし");
+    assert_eq!(row["annotations"][0]["kind"], "romanization");
+    assert_eq!(row["annotations"][1]["text"], "star");
+    let incomplete =
+        song(r#"<p begin="1s" end="3s"><span begin="0s">No authored word end</span></p>"#);
+    assert!(parse_ttml(&incomplete, Some(5000))
+        .unwrap()
+        .timeline
+        .is_none());
+}

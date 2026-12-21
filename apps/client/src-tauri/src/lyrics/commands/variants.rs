@@ -2,7 +2,8 @@
 use std::fmt::Write as _;
 
 use meowwave_native_music::lyrics::{
-    candidate::Granularity, provider::ResolvedLyrics, tournament, LyricsFormat,
+    candidate::Granularity, presentation::Presentation, provider::ResolvedLyrics, tournament, ttml,
+    LyricsFormat,
 };
 use sha2::{Digest, Sha256};
 
@@ -16,6 +17,8 @@ pub(super) struct Variant {
     sync: Sync,
     cached: bool,
     text: LyricsText,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    presentation: Option<Presentation>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -40,10 +43,22 @@ impl Variant {
             .as_ref()
             .filter(|candidate| candidate.valid(source, &resolved.text, query.duration_ms));
         let timeline = metadata.and_then(|candidate| candidate.timeline.as_ref());
+        let advanced = if invalid_timing {
+            None
+        } else {
+            let ttml = (source == "lrc_red")
+                .then(|| ttml::parse_ttml(&resolved.original, query.duration_ms).ok())
+                .flatten();
+            let value = Presentation::new(&resolved.text, timeline, ttml.as_ref());
+            (!value.rows.is_empty()).then_some(value)
+        };
         let sync = if invalid_timing || resolved.text.format == LyricsFormat::Plain {
             Sync::Plain
         } else {
-            match timeline.map(|value| value.granularity) {
+            match timeline
+                .filter(|_| advanced.as_ref().is_some_and(|value| value.has_words()))
+                .map(|value| value.granularity)
+            {
                 Some(Granularity::Word) => Sync::Word,
                 Some(Granularity::Syllable) => Sync::Syllable,
                 _ => Sync::Line,
@@ -60,6 +75,10 @@ impl Variant {
         digest.update(source.as_bytes());
         digest.update([0]);
         digest.update(serde_json::to_vec(&(&language, &sync, &text)).unwrap_or_default());
+        // Old plain/line variant IDs stay stable when they carry no enrichment.
+        if let Some(value) = &advanced {
+            digest.update(serde_json::to_vec(value).unwrap_or_default());
+        }
         let mut id = format!("{source}:");
         for byte in digest.finalize() {
             let _ = write!(id, "{byte:02x}");
@@ -71,6 +90,7 @@ impl Variant {
             sync,
             cached,
             text,
+            presentation: advanced,
         }
     }
 }

@@ -7,11 +7,12 @@ import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiSelect } from '../../../shared/ui'
 import { automaticVariant } from '../model/preferences'
+import LyricsWords from './LyricsWords.vue'
 
 const props = defineProps<{ workspace: LyricsWorkspace; expanded?: boolean }>()
 const emit = defineEmits<{ seek: [positionMs: number] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, provider, variants, selectedVariant, preferredUnavailable, chooseVariant, error, loading, retry, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
+const { text, provider, variants, selectedVariant, preferredUnavailable, chooseVariant, error, loading, retry, autoScrollPaused, activeLineIndex, rows, observeTiming, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
 
 const pickerId = `lyrics-variant-${useId()}`
 const syncKeys = {
@@ -66,7 +67,7 @@ const scrollRef = ref<HTMLDivElement>()
 const timingValue = computed(() => t('lyricsTimingValue', { value: timingOffset.value > 0 ? `+${timingOffset.value}` : timingOffset.value }))
 let resumeTimer: ReturnType<typeof setTimeout> | undefined
 
-watch([scrollRef, currentLine, format, autoScrollPaused], async () => {
+watch([scrollRef, activeLineIndex, format, autoScrollPaused], async () => {
   if (autoScrollPaused.value || format.value !== 'lrc') return
   await nextTick()
   if (autoScrollPaused.value) return
@@ -98,13 +99,18 @@ function onScrollKey(event: KeyboardEvent) {
   if (event.target === scrollRef.value && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) onManualScroll()
 }
 
-function seekLine(line: LyricsLine) {
+function seekLine(line: LyricsLine, event: MouseEvent) {
   if (!seekSupported.value || line.timestamp_ms == null) return
   resume()
-  emit('seek', seekByLine(line))
+  const marker = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-lyric-start]')?.dataset.lyricStart : undefined
+  emit('seek', seekByLine(line, marker === undefined ? undefined : Number(marker)))
 }
 
-onUnmounted(resume)
+const stopTiming = observeTiming()
+onUnmounted(() => {
+  resume()
+  stopTiming()
+})
 </script>
 
 <template>
@@ -143,13 +149,22 @@ onUnmounted(resume)
       <UiButton v-if="format === 'lrc' && autoScrollPaused" variant="ghost" @click="resume">
         {{ t('lyricsResumeScroll') }}
       </UiButton>
-      <div ref="scrollRef" :class="[$style.scroll, { [$style.synced]: format === 'lrc' }]" tabindex="0" @wheel.passive="onManualScroll" @touchmove.passive="onManualScroll" @pointerdown="onManualScroll" @keydown="onScrollKey">
+      <div ref="scrollRef" :class="[$style.scroll, { [$style.synced]: format === 'lrc' }]" tabindex="0" @wheel.passive="onManualScroll" @touchmove.passive="onManualScroll" @pointerdown.self="onManualScroll" @keydown="onScrollKey">
         <ul :class="$style.lines">
-          <li v-for="(line, index) in lines" :key="index" :class="[$style.line, { [$style.current]: format === 'lrc' && line === currentLine }]" :aria-current="format === 'lrc' && line === currentLine ? 'true' : undefined">
-            <UiButton v-if="seekSupported && line.timestamp_ms != null" variant="ghost" :class="$style['seek-button']" @click="seekLine(line)">
-              {{ line.text }}
-            </UiButton>
-            <span v-else :class="$style['line-text']">{{ line.text }}</span>
+          <li v-for="(line, index) in lines" :key="index" v-memo="[line, seekSupported, rows[index], index === activeLineIndex, format, locale]" :class="[$style.line, { [$style.current]: format === 'lrc' && index === activeLineIndex }]" :aria-current="format === 'lrc' && index === activeLineIndex ? 'true' : undefined">
+            <div v-for="(section, sectionIndex) in rows[index]?.sections" :key="sectionIndex" :class="$style.section" role="heading" aria-level="3">
+              {{ section }}
+            </div>
+            <component :is="seekSupported && line.timestamp_ms != null ? UiButton : 'span'" variant="ghost" :class="seekSupported && line.timestamp_ms != null ? $style['seek-button'] : $style['line-text']" @click="seekLine(line, $event)">
+              <LyricsWords v-if="rows[index]?.words" :text="line.text" :words="rows[index]?.words" :workspace="workspace" :index="index" />
+              <template v-else>
+                {{ line.text }}
+              </template>
+            </component>
+            <div v-for="(annotation, annotationIndex) in rows[index]?.annotations" :key="annotationIndex" :class="$style.annotation" :lang="annotation.language ?? undefined">
+              <span :class="$style['annotation-label']" :lang="locale">{{ t(annotation.kind === 'translation' ? 'lyricsTranslation' : 'lyricsRomanization') }}</span>
+              {{ annotation.text }}
+            </div>
           </li>
         </ul>
       </div>
@@ -313,6 +328,28 @@ onUnmounted(resume)
 
 .synced .current .line-text, .synced .current .seek-button {
   transform: scale(1.1);
+}
+
+.annotation, .section {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.annotation-label {
+  margin-inline-end: var(--space-xs);
+
+  @include type.text-weight(semibold);
+}
+
+.section {
+  margin-block-end: var(--space-xs);
+
+  @include type.text-weight(semibold);
+}
+
+.expanded .annotation, .expanded .section {
+  @include type.text-align-center;
 }
 
 .expanded .line {

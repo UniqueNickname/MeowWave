@@ -14,6 +14,7 @@ use super::{
 mod time;
 const TTML: &str = "http://www.w3.org/ns/ttml";
 const TTM: &str = "http://www.w3.org/ns/ttml#metadata";
+const TTS: &str = "http://www.w3.org/ns/ttml#styling";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 const MAX_BYTES: usize = 512 * 1024;
 const MAX_DEPTH: usize = 24;
@@ -30,6 +31,7 @@ pub struct TtmlLine {
     pub agent: Option<String>,
     pub language: Option<String>,
     pub kind: TextKind,
+    pub original_index: Option<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -37,6 +39,7 @@ pub struct ParsedTtml {
     pub display: LyricsText,
     pub lines: Vec<TtmlLine>,
     pub timeline: Option<Timeline>,
+    pub sections: Vec<(usize, String)>,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -59,6 +62,8 @@ struct Frame {
     agent: Option<String>,
     kind: TextKind,
     timed: bool,
+    section: bool,
+    ruby_text: bool,
 }
 
 impl Frame {
@@ -71,6 +76,8 @@ impl Frame {
             agent: None,
             kind: TextKind::Original,
             timed: false,
+            section: false,
+            ruby_text: false,
         }
     }
     fn line(self, text: &str) -> TtmlLine {
@@ -81,6 +88,7 @@ impl Frame {
             agent: self.agent,
             language: self.language,
             kind: self.kind,
+            original_index: None,
         }
     }
 }
@@ -90,6 +98,7 @@ struct Word {
     offset: usize,
     begin: Option<u64>,
     end: Option<u64>,
+    reading: String,
 }
 
 struct InlineVariant {
@@ -111,13 +120,16 @@ struct Parser {
     word_invalid: bool,
     incomplete_word_coverage: bool,
     lines: Vec<TtmlLine>,
+    sections: Vec<(usize, String)>,
+    original_index: usize,
+    paragraph_variants: usize,
 }
 
 fn text_attributes(
     reader: &NsReader<&[u8]>,
     event: &BytesStart<'_>,
     mut frame: Frame,
-) -> Result<(Frame, bool), LyricsError> {
+) -> Result<(Frame, bool, bool), LyricsError> {
     let origin = frame.begin.unwrap_or(0);
     let parent_end = frame.end;
     let mut supplied_begin = false;
@@ -150,15 +162,21 @@ fn text_attributes(
             }
             (ResolveResult::Bound(Namespace(TTM)), "role") => {
                 frame.kind = match value.as_ref() {
+                    "x-section" | "x-instrumental" => {
+                        frame.section = true;
+                        frame.kind
+                    }
                     "translation" => TextKind::Translation,
                     "transliteration" | "romanization" => TextKind::Romanization,
                     _ => frame.kind,
                 };
             }
+            (ResolveResult::Bound(Namespace(TTS)), "ruby") => frame.ruby_text = value == "text",
             (ResolveResult::Unknown(_), _) => return Err(BAD),
             _ => {}
         }
     }
+    let explicit_end = end.is_some() || duration.is_some();
     let mut invalid = unsupported || (supplied_begin && frame.begin.is_none());
     frame.end = match (end, duration, frame.begin) {
         (Some(v), None, _) => {
@@ -195,7 +213,7 @@ fn text_attributes(
         frame.end = None;
     }
     frame.timed = (frame.timed || supplied_begin) && !invalid;
-    Ok((frame, supplied_begin))
+    Ok((frame, supplied_begin, explicit_end))
 }
 
 impl Parser {
@@ -229,13 +247,15 @@ impl Parser {
         let mut frame = self.stack.last().cloned().unwrap_or_else(Frame::root);
         let inherited_begin = frame.begin;
         frame.tag = tag;
-        let (mut frame, explicit) = text_attributes(reader, event, frame)?;
+        frame.section = false;
+        let (mut frame, explicit, explicit_end) = text_attributes(reader, event, frame)?;
         if inherited_begin.is_none() {
             frame.begin = None;
             frame.end = None;
         }
         if tag == Tag::Paragraph {
             self.paragraph.clear();
+            self.paragraph_variants = self.lines.len();
             self.orphan_text.clear();
             self.word = None;
             self.word_invalid = false;
@@ -255,12 +275,18 @@ impl Parser {
                 text: String::new(),
             });
         }
-        if tag == Tag::Span && explicit && self.word.is_none() && self.variant.is_none() {
+        if tag == Tag::Span
+            && explicit
+            && !frame.ruby_text
+            && self.word.is_none()
+            && self.variant.is_none()
+        {
             self.word = Some(Word {
                 depth: self.stack.len(),
                 offset: self.paragraph.len(),
                 begin: frame.begin,
-                end: frame.end,
+                end: frame.end.filter(|_| explicit_end),
+                reading: String::new(),
             });
         }
         if tag == Tag::Break {
@@ -276,6 +302,12 @@ impl Parser {
             .last()
             .is_some_and(|f| matches!(f.tag, Tag::Paragraph | Tag::Span))
         {
+            if self.stack.last().is_some_and(|frame| frame.ruby_text) {
+                if let Some(word) = &mut self.word {
+                    word.reading.push_str(text);
+                }
+                return Ok(());
+            }
             if let Some(variant) = &mut self.variant {
                 if text.len().saturating_add(variant.text.len()) > MAX_BYTES {
                     return Err(BAD);
@@ -308,7 +340,17 @@ impl Parser {
                 if self.lines.len() >= MAX_LINES {
                     return Err(BAD);
                 }
-                self.lines.push(variant.frame.line(&variant.text));
+                let mut line = variant.frame.line(&variant.text);
+                if self
+                    .stack
+                    .iter()
+                    .rev()
+                    .find(|frame| frame.tag == Tag::Paragraph)
+                    .is_some_and(|frame| frame.kind == TextKind::Original && !frame.section)
+                {
+                    line.original_index = Some(self.original_index);
+                }
+                self.lines.push(line);
             }
         }
         if self
@@ -322,19 +364,35 @@ impl Parser {
                 (Some(start_ms), Some(end_ms))
                     if !text.is_empty() && self.spans.len() < MAX_SPANS =>
                 {
-                    if frame.kind == TextKind::Original {
+                    if frame.kind == TextKind::Original
+                        && !self.stack.iter().any(|frame| frame.section)
+                    {
                         self.spans.push(TimedSpan {
                             start_ms,
                             end_ms,
                             text,
-                            reading: None,
+                            reading: (!word.reading.trim().is_empty())
+                                .then(|| word.reading.trim().to_owned()),
                         });
                     }
                 }
                 _ => self.word_invalid = true,
             }
         }
+        if frame.tag == Tag::Paragraph && self.paragraph.trim().is_empty() {
+            self.lines.truncate(self.paragraph_variants);
+        }
         if frame.tag == Tag::Paragraph && !self.paragraph.trim().is_empty() {
+            if frame.section {
+                if self.sections.len() < 128 && self.paragraph.trim().len() <= 256 {
+                    self.sections
+                        .push((self.original_index, self.paragraph.trim().to_owned()));
+                }
+                return Ok(());
+            }
+            if frame.kind == TextKind::Original {
+                self.original_index += 1;
+            }
             if self.lines.len() >= MAX_LINES {
                 return Err(BAD);
             }
@@ -419,6 +477,7 @@ pub fn parse_ttml(payload: &str, duration_ms: Option<u64>) -> Result<ParsedTtml,
                         offset_ms: 0,
                     },
                     lines: parser.lines,
+                    sections: parser.sections,
                     timeline: (synced
                         && !parser.incomplete_word_coverage
                         && timeline.valid(duration_ms))

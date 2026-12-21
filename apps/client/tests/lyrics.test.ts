@@ -270,3 +270,41 @@ it('retains attribution only while the lrc.red text is displayed', async () => {
     scope.stop()
   }
 })
+
+it('schedules authored word boundaries between snapshots and cancels them on pause or seeking', async () => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+  vi.mocked(isTauri).mockReturnValue(true)
+  const text = { format: 'lrc', lines: [{ timestamp_ms: 1000, text: 'A B' }], offset_ms: 100 }
+  vi.mocked(invoke).mockResolvedValue({ text, error: null, cached: false, variants: [{
+    id: 'fixture', text, source: 'lrclib', sync: 'word', cached: false, presentation: { rows: {
+      0: { end_ms: 1500, words: [
+        { start_ms: 1000, end_ms: 1100, from: 0, to: 1 },
+        { start_ms: 1200, end_ms: 1400, from: 2, to: 3 },
+      ] },
+    } },
+  }] })
+  const state = ref({ position_ms: 1100, user_offset_ms: 0, duration_ms: 4000, playing: false })
+  const scope = effectScope()
+  try {
+    const lyrics = scope.run(() => useLyricsWorkspace({ title: 'Synthetic', artist: 'Fixture' }, state))!
+    const stop = lyrics.observeTiming()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(lyrics.activeWord.value).toBe(0)
+    state.value.playing = true
+    await vi.advanceTimersByTimeAsync(100)
+    expect(lyrics.activeWord.value).toBe(-1)
+    state.value = { ...state.value, position_ms: 1210, playing: false }
+    await vi.advanceTimersByTimeAsync(600)
+    expect(lyrics.activeWord.value).toBe(-1)
+    state.value.position_ms = 1300
+    expect(lyrics.activeWord.value).toBe(1)
+    lyrics.adjustTiming(1)
+    expect(lyrics.seekByLine(lyrics.text.value!.lines[0]!, 1200)).toBe(1200)
+    state.value.position_ms = 1500
+    expect(lyrics.currentLine.value).toBeNull()
+    stop()
+  } finally {
+    scope.stop()
+    vi.useRealTimers()
+  }
+})

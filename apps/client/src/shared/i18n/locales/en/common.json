@@ -856,6 +856,8 @@
   "lyricsVariantLabel": "{source} · {language} · {sync}",
   "lyricsVariantNumbered": "{label} ({index})",
   "lyricsVariantUnknownLanguage": "Language unknown",
+  "lyricsTranslation": "Translation",
+  "lyricsRomanization": "Romanization",
   "lyricsVariantPlain": "Plain text",
   "lyricsVariantLine": "Line timing",
   "lyricsVariantWord": "Word timing",

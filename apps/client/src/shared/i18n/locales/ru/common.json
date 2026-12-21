@@ -856,6 +856,8 @@
   "lyricsVariantLabel": "{source} · {language} · {sync}",
   "lyricsVariantNumbered": "{label} ({index})",
   "lyricsVariantUnknownLanguage": "Язык не указан",
+  "lyricsTranslation": "Перевод",
+  "lyricsRomanization": "Романизация",
   "lyricsVariantPlain": "Без синхронизации",
   "lyricsVariantLine": "По строкам",
   "lyricsVariantWord": "По словам",
