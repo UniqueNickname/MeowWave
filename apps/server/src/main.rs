@@ -18,13 +18,21 @@ mod embedding_setup;
 mod local_env;
 
 const USAGE: &str = "Usage: meowwave-server [bootstrap-admin <username> | embedding-devices | embedding-setup <model.json> <device-id>]";
+const WINDOWS_DEBUG_WORKER_STACK: usize = 8 * 1024 * 1024;
 
 fn main() -> Result<(), Box<dyn Error>> {
     local_env::load()?;
-    run()
+    let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    runtime.enable_all();
+    // Debug builds can materialize extra temporaries while polling requests.
+    // Reserve more stack on the affected platform without overriding an
+    // explicit operator setting or changing release/other-platform defaults.
+    if cfg!(all(windows, debug_assertions)) && env::var_os("RUST_MIN_STACK").is_none() {
+        runtime.thread_stack_size(WINDOWS_DEBUG_WORKER_STACK);
+    }
+    runtime.build()?.block_on(run())
 }
 
-#[tokio::main]
 async fn run() -> Result<(), Box<dyn Error>> {
     let database_path = env::var_os("MEOWWAVE_DB_PATH")
         .filter(|path| !path.is_empty())
