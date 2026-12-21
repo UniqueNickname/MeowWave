@@ -224,7 +224,14 @@ impl Deezer {
             cache.insert(
                 key,
                 Cached {
-                    expires: Instant::now() + Duration::from_secs(if empty { 30 } else { 300 }),
+                    expires: Instant::now()
+                        + Duration::from_secs(if empty {
+                            30
+                        } else if query.id.is_some() && matches!(query.scope, Scope::Artist) {
+                            60
+                        } else {
+                            300
+                        }),
                     result: result.clone(),
                 },
             );

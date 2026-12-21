@@ -7,7 +7,7 @@ use meowwave_native_music::provider_registry::central::SourceOperation;
 mod release_cards;
 mod snapshots;
 
-async fn related_ids(
+pub(super) async fn related_ids(
     catalog: &Catalog,
     id: &str,
 ) -> Result<Option<(artist_identity::ArtistIdentity, Vec<String>)>, AuthFailure> {

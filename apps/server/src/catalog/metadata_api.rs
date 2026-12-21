@@ -216,7 +216,9 @@ pub(super) async fn discover(
         );
         return Err(error);
     }
-    let result = discovery::resolve(&catalog, query).await.map_err(failure)?;
+    let result = discovery::artist_page_cache::resolve(catalog, query)
+        .await
+        .map_err(failure)?;
     if crate::metadata::debug_enabled() {
         eprintln!(
             "Metadata discovery: scope={scope:?} stage=complete elapsed_ms={} partial={}",
