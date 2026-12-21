@@ -60,6 +60,7 @@ export type NativeCommand =
   | 'like_conflicts'
   | 'local_audio_scan'
   | 'lookup_music_sources'
+  | 'lyrics_alignment'
   | 'lyrics_backfill_plan'
   | 'lyrics_library_status'
   | 'lyrics_mark_missing'

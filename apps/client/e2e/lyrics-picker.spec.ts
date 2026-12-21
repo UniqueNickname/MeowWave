@@ -14,6 +14,8 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await page.emulateMedia({ reducedMotion: locale === 'ru' ? 'reduce' : 'no-preference' })
     let requests = 0
     const seekPositions: number[] = []
+    const alignmentActions: string[] = []
+    await page.exposeFunction('alignmentFixture', (action: string) => alignmentActions.push(action))
     await page.exposeFunction('seekFixture', (position: number) => { seekPositions.push(position) })
     await page.exposeFunction('lyricsRequest', () => { requests++ })
     await page.addInitScript(({ locale, theme, recording, user }) => {
@@ -21,8 +23,9 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
       localStorage.setItem('meowwave.theme', theme)
       Reflect.set(window, 'isTauri', true)
       const snapshot = { title: recording.title, state: 'paused', duration_ms: 12_000, position_ms: 1500, volume: 0.6, can_seek: true }
+      let alignmentStarted = false
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        async invoke(command: string, args?: { action?: { kind: string; position_ms?: number } }) {
+        async invoke(command: string, args?: { action?: { kind: string; position_ms?: number }; request?: { action: string } }) {
           if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
           if (command === 'auth_connect') return user
           if (command === 'catalog_page') return { items: [{ kind: 'recording', recording }], next_cursor: null }
@@ -36,6 +39,20 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
           if (command === 'followed_artists') return []
           if (command === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (command === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
+          if (command === 'lyrics_alignment') {
+            const action = args?.request?.action
+            await Reflect.get(window, 'alignmentFixture')(action)
+            if (locale === 'ru') return { available: true, configured: false, error: 'MODEL_UNAVAILABLE' }
+            if (action === 'enqueue') {
+              alignmentStarted = true
+              return { available: true, configured: true, state: 'queued' }
+            }
+            if (!alignmentStarted) return { available: true, configured: true }
+            return { available: true, configured: true, state: 'completed', coverage: 0.92, confidence: 0.89, candidate: {
+              id: `local_alignment:${'c'.repeat(64)}`, source: 'local_alignment', cached: true, sync: 'line', language: 'en',
+              text: { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 1100, text: 'Locally aligned fixture' }] },
+            } }
+          }
           if (command === 'lyrics_resolve') {
             await Reflect.get(window, 'lyricsRequest')()
             const line = { format: 'lrc', offset_ms: 200, lines: [{ timestamp_ms: 1000, text: 'Fixture first line' }] }
@@ -113,6 +130,26 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await expect(sidebar.getByRole('button', { name: locale === 'ru' ? 'Возобновить автопрокрутку' : 'Resume following lyrics' })).toHaveCount(0)
     await expect(sidebar.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
     expect(requests).toBe(1)
+    await sidebar.getByText(locale === 'ru' ? 'Синхронизировать текст' : 'Create synced lyrics', { exact: true }).click()
+    if (locale === 'ru') {
+      await expect(sidebar.getByText('MEOWWAVE_LYRICS_ALIGNMENT_PYTHON')).toBeVisible()
+      await expect(sidebar.getByRole('button', { name: 'Начать синхронизацию' })).toHaveCount(0)
+      expect(alignmentActions).not.toContain('enqueue')
+    } else {
+      await sidebar.getByRole('button', { name: 'Start alignment' }).click()
+      await expect(sidebar.getByText('Waiting to align lyrics.')).toBeVisible()
+      await expect(sidebar.getByText('Word coverage: 92%. Match estimate: 89%.')).toBeVisible()
+      expect(alignmentActions.filter(action => action === 'enqueue')).toHaveLength(1)
+      await expect(sidebar.getByRole('combobox', { name: picker })).toContainText(auto)
+      await sidebar.getByRole('combobox', { name: picker }).click()
+      await page.getByRole('option', { name: /^Local alignment/ }).click()
+      await expect(sidebar.getByText('Locally aligned fixture')).toBeVisible()
+      await page.locator('#player-artwork').click()
+      await expect(fullscreen.getByText('Locally aligned fixture')).toBeVisible()
+      await fullscreen.locator('#close-fullscreen-player').click()
+      await sidebar.getByText('Create synced lyrics', { exact: true }).click()
+    }
+    await page.screenshot({ path: info.outputPath('lyrics-local-alignment.png'), animations: 'disabled' })
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
   })
 }

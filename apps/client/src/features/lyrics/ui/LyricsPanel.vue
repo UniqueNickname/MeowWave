@@ -7,12 +7,13 @@ import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiSelect } from '../../../shared/ui'
 import { automaticVariant } from '../model/preferences'
+import LyricsAlignment from './LyricsAlignment.vue'
 import LyricsWords from './LyricsWords.vue'
 
 const props = defineProps<{ workspace: LyricsWorkspace; expanded?: boolean }>()
 const emit = defineEmits<{ seek: [positionMs: number] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, provider, variants, selectedVariant, preferredUnavailable, chooseVariant, error, loading, retry, autoScrollPaused, activeLineIndex, rows, observeTiming, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
+const { text, alignment, provider, variants, selectedVariant, preferredUnavailable, chooseVariant, error, loading, retry, autoScrollPaused, activeLineIndex, rows, observeTiming, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
 
 const pickerId = `lyrics-variant-${useId()}`
 const syncKeys = {
@@ -35,7 +36,7 @@ const variantOptions = computed(() => {
   const choices = variants.value.map(variant => ({
     value: variant.id,
     label: t('lyricsVariantLabel', {
-      source: variant.source === 'lrc_red' ? 'lrc.red' : 'LRCLIB',
+      source: variant.source === 'local_alignment' ? t('lyricsAlignmentSource') : variant.source === 'lrc_red' ? 'lrc.red' : 'LRCLIB',
       language: languageLabel(variant.language),
       sync: t(syncKeys[variant.sync]),
     }),
@@ -146,6 +147,7 @@ onUnmounted(() => {
           </UiButton>
         </div>
       </div>
+      <LyricsAlignment :alignment="alignment" />
       <UiButton v-if="format === 'lrc' && autoScrollPaused" variant="ghost" @click="resume">
         {{ t('lyricsResumeScroll') }}
       </UiButton>

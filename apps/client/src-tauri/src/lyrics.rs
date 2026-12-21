@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod alignment;
 pub mod backfill;
 mod cache;
 #[cfg(windows)]

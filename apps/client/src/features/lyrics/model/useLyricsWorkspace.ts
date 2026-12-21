@@ -19,6 +19,7 @@ import type {
   LyricsRows,
 } from './types'
 import { computed, ref, shallowRef, toValue, watch } from 'vue'
+import { useLyricsAlignment } from './alignment'
 import { resolveLyrics } from './api'
 import { automaticVariant, preferenceKey, readLyricsPreference, saveLyricsPreference } from './preferences'
 import { lineMarkers, lyricFrame } from './timing'
@@ -64,17 +65,33 @@ export function useLyricsWorkspace(
   }, { flush: 'sync' })
 
   const response = computed(() => result.value?.key === queryKey.value ? result.value.response : undefined)
-  const variants = computed(() => response.value?.variants ?? [])
+  const providerVariants = computed(() => response.value?.variants ?? [])
+  const alignmentQuery = computed(() => {
+    const track = toValue(query)
+    const loaded = response.value
+    if (!track?.recording_id || !loaded || loaded.error) return undefined
+    if (providerVariants.value.some(variant => variant.source === 'lrclib' && variant.cached && variant.text.lines.length))
+      return track
+    if (!providerVariants.value.length && loaded.cached && loaded.provider !== 'lrc_red' && loaded.text?.lines.length)
+      return track
+    return undefined
+  })
+  const alignment = useLyricsAlignment(queryKey, alignmentQuery, observing)
+  const variants = computed(() => {
+    const candidate = alignment.status.value?.candidate
+    return candidate?.source === 'local_alignment' ? [...providerVariants.value, candidate] : providerVariants.value
+  })
   const chosen = computed(() => variants.value.find(variant => variant.id === preferred.value))
-  const automatic = computed(() => variants.value.find(variant => variant.id === response.value?.automatic_id))
-  const currentVariant = computed(() => chosen.value ?? automatic.value ?? variants.value[0])
+  const automatic = computed(() => providerVariants.value.find(variant => variant.id === response.value?.automatic_id))
+  const currentVariant = computed(() => chosen.value ?? automatic.value ?? providerVariants.value[0])
   const text = computed(() => currentVariant.value?.text ?? response.value?.text ?? null)
   const provider = computed(() => currentVariant.value
     ? (currentVariant.value.source === 'lrc_red' ? 'lrc_red' : undefined)
     : response.value?.provider)
   const offlineCached = computed(() => currentVariant.value?.cached ?? response.value?.cached ?? false)
+  const localVariantPending = computed(() => preferred.value.startsWith('local_alignment:') && !!alignmentQuery.value && !alignment.settled.value)
   const selectedVariant = computed(() => chosen.value?.id ?? automaticVariant)
-  const preferredUnavailable = computed(() => Boolean(response.value && preferred.value !== automaticVariant && !chosen.value))
+  const preferredUnavailable = computed(() => Boolean(response.value && preferred.value !== automaticVariant && !chosen.value && !localVariantPending.value))
 
   function chooseVariant(id: string) {
     if (id !== automaticVariant && !variants.value.some(variant => variant.id === id)) return
@@ -216,6 +233,7 @@ export function useLyricsWorkspace(
 
   return {
     text,
+    alignment,
     provider,
     variants,
     selectedVariant,

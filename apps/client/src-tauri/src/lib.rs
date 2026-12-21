@@ -97,6 +97,7 @@ pub fn run() {
             #[cfg(windows)]
             {
                 app.manage(audio::AudioService::new()?);
+                lyrics::alignment::start(app.handle().clone());
             }
             app.manage(background::Background::start(app.handle(), data_root));
             Ok(())
@@ -228,6 +229,7 @@ pub fn run() {
             audio::audio_open_external,
             audio::audio_open,
             audio::audio_control,
+            lyrics::alignment::lyrics_alignment,
             lyrics::backfill::lyrics_backfill_plan,
             lyrics::commands::lyrics_resolve,
             lyrics::commands::lyrics_offline_cache,

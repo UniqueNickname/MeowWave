@@ -38,7 +38,7 @@ export type LyricsRows = Partial<Record<number, LyricsRow>>
 
 export interface LyricsVariant {
   id: string
-  source: 'lrclib' | 'lrc_red'
+  source: 'lrclib' | 'lrc_red' | 'local_alignment'
   language?: string | null
   sync: 'plain' | 'line' | 'word' | 'syllable'
   cached: boolean

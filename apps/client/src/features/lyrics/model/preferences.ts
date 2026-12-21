@@ -3,7 +3,7 @@ import type { LyricsQuery } from './types'
 export const automaticVariant = 'automatic'
 const prefix = 'meowwave.lyrics.preference.'
 const maxEntries = 256
-const validId = /^(?:lrclib|lrc_red):[\da-f]{64}$/
+const validId = /^(?:lrclib|lrc_red|local_alignment):[\da-f]{64}$/
 
 export function preferenceKey(query?: LyricsQuery) {
   if (!query?.recording_id && !query?.preference_id) return undefined
