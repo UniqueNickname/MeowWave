@@ -108,4 +108,21 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn accepts_quoted_windows_paths_generated_by_lyrics_setup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".env");
+        std::fs::write(
+            &path,
+            "MEOWWAVE_LYRICS_ALIGNMENT_PYTHON=\"C:/Users/Test User/AppData/Local/MeowWave/lyrics-venv/Scripts/python.exe\"\r\n\
+             MEOWWAVE_FFMPEG_PATH=\"C:/Program Files/FFmpeg/bin/ffmpeg.exe\"\r\n\
+             MEOWWAVE_BIND=127.0.0.1:8787\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            entries(&path).unwrap(),
+            vec![("MEOWWAVE_BIND".into(), "127.0.0.1:8787".into())]
+        );
+    }
 }
