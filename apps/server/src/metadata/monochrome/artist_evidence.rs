@@ -1,6 +1,6 @@
 use super::*;
 use crate::catalog::artist_evidence::{Release, Track};
-use crate::metadata::deezer::DiscoveryArtist;
+use crate::metadata::deezer::{DiscoveryArtist, DiscoveryTrack};
 
 impl Monochrome {
     pub(crate) async fn artist_release_bundle(
@@ -37,6 +37,45 @@ impl Monochrome {
         Ok((albums, evidence))
     }
 
+    pub(crate) async fn credited_codes(
+        &self,
+        owner: &DiscoveryArtist,
+        query: Option<&str>,
+        exact_title: bool,
+    ) -> Result<Vec<(DiscoveryTrack, String)>, MetadataError> {
+        let (raw, collection) = if let Some(query) = query {
+            super::super::phrase(query)?;
+            (
+                self.request(Route::Tracks(query), MONOCHROME).await?,
+                "tracks",
+            )
+        } else {
+            let id = Entity::Artist
+                .monochrome_number(&owner.id)
+                .ok_or(MetadataError::Invalid)?;
+            (self.artist_value(id).await?, "topTracks")
+        };
+        Ok(projection::items(&raw, collection)
+            .iter()
+            .take(12)
+            .filter_map(|row| {
+                let track = projection::track(row, false, None)?;
+                if !std::iter::once(&track.artist)
+                    .chain(track.contributors.iter().flatten())
+                    .any(|artist| artist.id == owner.id)
+                    || exact_title
+                        && query.is_some_and(|expected| {
+                            crate::catalog::artist_evidence::version_label(expected)
+                                != crate::catalog::artist_evidence::version_label(&track.title)
+                        })
+                {
+                    return None;
+                }
+                Some((track, projection::isrc(row)?))
+            })
+            .collect())
+    }
+
     pub(crate) async fn artist_release_evidence(
         &self,
         id: &str,
@@ -53,11 +92,20 @@ impl Monochrome {
 
 fn edition(raw: &Value, owner: &DiscoveryArtist, admit_release_credit: bool) -> Option<Release> {
     let number = projection::id(raw, "releaseId")?;
-    let credited = admit_release_credit
-        && projection::items(raw, "artists")
-            .iter()
-            .filter_map(|row| projection::artist(row, false))
-            .any(|credit| credit.id == owner.id);
+    let credits: Vec<_> = projection::items(raw, "artists")
+        .iter()
+        .filter_map(|row| projection::artist(row, false))
+        .collect();
+    if !owner.name.is_empty()
+        && credits.iter().any(|credit| {
+            credit.id != owner.id
+                && crate::catalog::search_key(&credit.name)
+                    == crate::catalog::search_key(&owner.name)
+        })
+    {
+        return None;
+    }
+    let credited = admit_release_credit && credits.iter().any(|credit| credit.id == owner.id);
     let album = projection::release(raw, false).filter(|album| {
         credited
             || album

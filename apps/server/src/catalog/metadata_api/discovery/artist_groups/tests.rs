@@ -476,3 +476,5 @@ fn candidate_only_folding_preserves_distinct_non_latin_marks() {
     assert_ne!(candidate_key("が"), candidate_key("か"));
     assert_ne!(candidate_key("Hoyo"), candidate_key("Hoyo-Mix"));
 }
+
+mod sparse_profiles;

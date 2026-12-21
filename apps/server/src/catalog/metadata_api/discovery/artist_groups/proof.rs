@@ -327,20 +327,28 @@ impl RequestCache {
         a: &DiscoveryArtist,
         b: &DiscoveryArtist,
     ) -> Result<Option<Proof>, MetadataError> {
-        match self.compare_releases(catalog, a, b).await {
-            Ok(Some(proof)) => Ok(Some(proof)),
-            release => match tokio::time::timeout(
-                Duration::from_secs(4),
-                self.compare_recordings(catalog, a, b),
-            )
-            .await
-            {
-                Ok(Ok(Some(proof))) => Ok(Some(proof)),
-                // An unavailable optional probe is not new uncertainty about
-                // a release comparison that already completed. Preserve the
-                // primary comparison's own unavailable/no-proof distinction.
-                _ => release,
-            },
+        let release = self.compare_releases(catalog, a, b).await;
+        if matches!(release, Ok(Some(_))) {
+            return release;
+        }
+        if let Ok(Ok(Some(proof))) = tokio::time::timeout(
+            Duration::from_secs(5),
+            self.compare_provider_codes(catalog, a, b),
+        )
+        .await
+        {
+            return Ok(Some(proof));
+        }
+        match tokio::time::timeout(
+            Duration::from_secs(4),
+            self.compare_recordings(catalog, a, b),
+        )
+        .await
+        {
+            Ok(Ok(Some(proof))) => Ok(Some(proof)),
+            // Do not change a completed negative release comparison into
+            // uncertainty because a bounded optional probe timed out.
+            _ => release,
         }
     }
 
@@ -375,8 +383,8 @@ impl RequestCache {
                 let (lx, rx) = (&lx, &rx);
                 async move {
                     tokio::join!(
-                        self.evidence(left, a, lx, x, false),
-                        self.evidence(right, b, rx, y, false)
+                        self.evidence(left, a, lx, x, true),
+                        self.evidence(right, b, rx, y, true)
                     )
                 }
             }))

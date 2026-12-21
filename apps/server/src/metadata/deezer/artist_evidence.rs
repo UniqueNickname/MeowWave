@@ -103,13 +103,22 @@ impl Deezer {
         let raw = self
             .get(&format!("/album/{id}"), None, 0, EVIDENCE_TRACK_LIMIT)
             .await?;
-        let credited = admit_release_credit
-            && raw["contributors"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(artist)
-                .any(|credit| credit.id == owner.id);
+        let credits: Vec<_> = raw["contributors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(artist)
+            .collect();
+        if !owner.name.is_empty()
+            && credits.iter().any(|credit| {
+                credit.id != owner.id
+                    && crate::catalog::search_key(&credit.name)
+                        == crate::catalog::search_key(&owner.name)
+            })
+        {
+            return Ok(None);
+        }
+        let credited = admit_release_credit && credits.iter().any(|credit| credit.id == owner.id);
         let Some(primary) = album(&raw, None).filter(|album| {
             album.id == id
                 && (credited

@@ -81,6 +81,29 @@ fn isrc(recording: &Recording) -> Option<&str> {
         .filter(|id| artist_evidence::valid_isrc(id))
 }
 
+pub(super) fn exact_pair(
+    left: &DiscoveryArtist,
+    right: &DiscoveryArtist,
+    a: &Recording,
+    b: &Recording,
+) -> bool {
+    let label = artist_evidence::version_label(&a.track.title);
+    !label.is_empty()
+        && label == artist_evidence::version_label(&b.track.title)
+        && a.track.duration_ms > 0
+        && b.track.duration_ms > 0
+        && a.track.duration_ms.abs_diff(b.track.duration_ms) <= 2500
+        && a.track.contributors.is_some()
+        && b.track.contributors.is_some()
+        && isrc(a).zip(isrc(b)).is_some_and(|(a, b)| a == b)
+        && credit(&a.track, left)
+            .zip(credit(&b.track, right))
+            .is_some_and(|((role_a, co_a), (role_b, co_b))| {
+                role_a == role_b
+                    && co_credit_names(&a.track, &co_a) == co_credit_names(&b.track, &co_b)
+            })
+}
+
 pub(super) fn compare(
     left: &DiscoveryArtist,
     right: &DiscoveryArtist,

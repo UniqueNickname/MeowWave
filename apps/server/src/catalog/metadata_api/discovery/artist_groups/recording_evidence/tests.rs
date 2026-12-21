@@ -127,3 +127,14 @@ fn two_independent_codes_are_evidence_but_conflicting_codes_veto() {
     b[1].isrc = Some("GBUM72000003".into());
     assert_eq!(compare(&l, &r, &a, &b), Match::Conflict);
 }
+
+#[test]
+fn a_shared_code_does_not_identify_the_wrong_same_name_credit() {
+    let left = artist("10", "Fixture Artist");
+    let right = artist("mc-b-20", "Fixture Artist");
+    let other = artist("mc-b-21", "Fixture Artist");
+    let a = recording("1", "One", &left, None, Some("GBUM72000001"));
+    let b = recording("mc-t-1", "One", &right, None, Some("GBUM72000001"));
+    assert!(exact_pair(&left, &right, &a, &b));
+    assert!(!exact_pair(&left, &other, &a, &b));
+}

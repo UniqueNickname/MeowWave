@@ -130,6 +130,140 @@ impl RequestCache {
         Ok(())
     }
 
+    pub(super) async fn compare_provider_codes(
+        &self,
+        catalog: &Catalog,
+        a: &DiscoveryArtist,
+        b: &DiscoveryArtist,
+    ) -> Result<Option<Proof>, MetadataError> {
+        let (deezer, monochrome, left, right) = match (
+            Provider::for_artist(catalog, a),
+            Provider::for_artist(catalog, b),
+        ) {
+            (Some(Provider::Deezer(d)), Some(Provider::Monochrome(m))) => (d, m, a, b),
+            (Some(Provider::Monochrome(m)), Some(Provider::Deezer(d))) => (d, m, b, a),
+            _ => return Ok(None),
+        };
+        let discography = self.discography(Provider::Deezer(deezer), left).await?;
+        let mut titles = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        // Sparse Deezer profiles can have no top tracks at all. A catalog
+        // search for a few observed release names can find matching singles;
+        // artist ID, exact codes and credits still have to agree on both sides.
+        let mono_seeds = || {
+            self.seeds.iter().filter(|track| {
+                groups::artist_source(&track.artist.id) == Some(SourceId::Monochrome)
+                    && recording_evidence::credited(track, right)
+            })
+        };
+        let overlapping = mono_seeds().filter(|track| {
+            self.seeds.iter().any(|peer| {
+                source(&peer.id) == Some(SourceId::Deezer) && same_recording_label(peer, track)
+            })
+        });
+        for title in overlapping
+            .map(|track| &track.title)
+            .chain(discography.albums.iter().take(2).map(|album| &album.title))
+            .chain(mono_seeds().map(|track| &track.title))
+        {
+            let key = artist_evidence::version_label(title);
+            if !key.is_empty() && seen.insert(key) {
+                titles.push(title.as_str());
+            }
+            if titles.len() == 4 {
+                break;
+            }
+        }
+        // Some release endpoints omit every ISRC even for the same
+        // barcode. Probe a small number of already observed album tracks;
+        // their codes are validated again through Deezer and never deduced.
+        let mut release_tracks = Vec::new();
+        if let Ok(peer_discography) = self
+            .discography(Provider::Monochrome(monochrome), right)
+            .await
+        {
+            let edition_matches = candidates(&discography.albums, &peer_discography.albums, 2);
+            for (_, peer_id) in edition_matches {
+                if let Some(edition) = peer_discography.evidence.get(peer_id) {
+                    for track in edition.tracks.iter().take(3) {
+                        if seen.insert(artist_evidence::version_label(&track.title)) {
+                            release_tracks.push(track.title.clone());
+                        }
+                    }
+                }
+                if release_tracks.len() >= 3 {
+                    break;
+                }
+            }
+        }
+        let mut pairs = 0;
+        let mut searched = std::collections::HashSet::new();
+        // Prefer observed rendered search rows and explicit credit titles.
+        // The artist's top tracks can be limited to two or unrelated reissues.
+        for (query, exact_title) in titles
+            .into_iter()
+            .map(|title| (Some(title), true))
+            .chain([(None, false)])
+            .chain(
+                release_tracks
+                    .iter()
+                    .take(3)
+                    .map(|title| (Some(title.as_str()), true)),
+            )
+            .chain([(Some(right.name.as_str()), false)])
+        {
+            let _slot = self
+                .network
+                .acquire()
+                .await
+                .map_err(|_| MetadataError::Busy)?;
+            let Ok(codes) = monochrome.credited_codes(right, query, exact_title).await else {
+                continue;
+            };
+            for (candidate, code) in codes {
+                if searched.len() >= 6 {
+                    break;
+                }
+                if !searched.insert(code.clone()) {
+                    continue;
+                }
+                let looked_up = cached(
+                    &self.recording_details,
+                    format!("deezer:isrc:{code}"),
+                    async {
+                        let track = deezer.recording_by_isrc(&code).await?;
+                        Ok(Some(Recording {
+                            track,
+                            isrc: Some(code.clone()),
+                        }))
+                    },
+                )
+                .await;
+                let Ok(Some(x)) = looked_up else {
+                    continue;
+                };
+                let y = Recording {
+                    track: candidate,
+                    isrc: Some(code),
+                };
+                if recording_evidence::exact_pair(left, right, &x, &y) {
+                    pairs += 1;
+                }
+                if pairs >= 2 {
+                    return Ok(Some(Proof {
+                        method: artist_evidence::Evidence::RecordingCredits {
+                            recordings: 2,
+                            isrc: true,
+                        },
+                        support: Support::StandardIdentifiers,
+                        editions: Vec::new(),
+                    }));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     pub(super) async fn compare_recordings(
         &self,
         catalog: &Catalog,
