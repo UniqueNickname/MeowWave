@@ -1,14 +1,23 @@
 import { expect, test } from '@playwright/test'
 
 const root = '321305ac-7f31-4e9a-895b-50b2af271288'
+const cover = `data:image/svg+xml,${encodeURIComponent(`
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+    <rect width="400" height="400" fill="#0b8196" />
+    <circle cx="200" cy="179" r="119" fill="#10212e" />
+    <path d="M103 400c0-110 194-110 194 0" fill="#d5684e" />
+    <ellipse cx="200" cy="188" rx="65" ry="80" fill="#f2ccb2" />
+    <path d="M133 186c-12-72 32-107 67-107 59 0 86 45 65 109l-31-52-101 50" fill="#10212e" />
+    <circle cx="178" cy="191" r="7" fill="#10212e" /><circle cx="223" cy="191" r="7" fill="#10212e" />
+    <path d="M184 227q16 12 32 0" fill="none" stroke="#10212e" stroke-width="5" />
+  </svg>`)}`
 
 for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: 'light', locale: 'ru', width: 520 }]) {
   test(`confirmed artist opens one page and old external links redirect (${scenario.theme})`, async ({ page }, info) => {
     await page.setViewportSize({ width: scenario.width, height: 1000 })
-    await page.addInitScript(({ theme, locale, root }) => {
+    await page.addInitScript(({ theme, locale, root, cover }) => {
       localStorage.setItem('meowwave.theme', theme)
       localStorage.setItem('meowwave.locale', locale)
-      const cover = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqlsAAAAASUVORK5CYII='
       const artist = { id: '18', name: 'Aikko', artwork: null }
       const hits = [artist, { id: 'mc-b-40', name: 'aikko', artwork: null }, { id: 'mc-b-41', name: 'Aiko', artwork: null }]
       const canonical = { 18: root, 'mc-b-40': root }
@@ -55,7 +64,7 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
         },
         transformCallback() { return 0 },
       })
-    }, { ...scenario, root })
+    }, { ...scenario, root, cover })
     await page.goto('/#/search?q=aikko')
     const login = page.locator('#auth-username')
     if (await login.isVisible()) {
@@ -90,8 +99,18 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
     await expect(singleSection).toContainText('Fixture release Y')
     await expect(singleSection).toContainText('Fixture release W')
     expect((await albumSection.boundingBox())!.y).toBeLessThan((await singleSection.boundingBox())!.y)
-    const hero = page.locator('header').filter({ has: page.locator('#workspace-heading') }).locator('img')
+    const header = page.locator('header').filter({ has: page.locator('#workspace-heading') })
+    const hero = header.locator('img')
     await expect(hero).toBeVisible()
+    await expect.poll(() => header.evaluate(el => el.style.getPropertyValue('--artist-banner-rgb'))).not.toBe('')
+    const frame = (await header.boundingBox())!
+    const portrait = (await hero.boundingBox())!
+    expect(Math.abs((portrait.x + portrait.width / 2) - (frame.x + frame.width / 2))).toBeLessThan(2)
+    expect(Math.abs((portrait.y + portrait.height / 2) - (frame.y + frame.height / 2))).toBeLessThan(2)
+    expect(portrait.height / frame.height).toBeGreaterThan(1)
+    expect(portrait.height / frame.height).toBeLessThan(1.2)
+    expect(portrait.width).toBeLessThanOrEqual(Math.min(frame.width, portrait.height) + 1)
+    await header.screenshot({ path: info.outputPath('artist-banner.png') })
     await guestSection.scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath('grouped-artist.png') })
     await page.getByText('Fixture release X', { exact: true }).click()
