@@ -3560,10 +3560,22 @@ export interface components {
             release_ids: components["schemas"]["ArtistReleaseIdentityPair"];
             expected_revision: number;
         };
+        ArtistReleaseMergeBlocker: {
+            /** @enum {string} */
+            kind: "duration" | "edition";
+            duration_differences: {
+                disc: number;
+                position: number;
+                title: string;
+                durations_ms: number[];
+            }[];
+        };
         ArtistReleaseEquivalencePreview: {
             release_ids: components["schemas"]["ArtistReleaseIdentityPair"];
             revision: number;
             preview_fingerprint: string;
+            /** @description Диагностический предпросмотр: объединение запрещено. Длительности приведены в порядке options. */
+            merge_blocker?: components["schemas"]["ArtistReleaseMergeBlocker"];
             options: {
                 release_id: string;
                 title: string;

@@ -83,18 +83,26 @@ async fn manual_preview_hydrates_only_the_exact_deezer_duration_outlier_and_stor
     tx.commit().await.unwrap();
     let valid = Arc::new(AtomicU8::new(0));
     let flag = valid.clone();
+    let album_mode = valid.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let provider = Router::new()
         .route(
             "/album/288645872",
-            get(|| async {
-                Json(
-                    json!({"id":288645872,"title":"Kyougen","record_type":"album",
-                "release_date":"2022-01-26","nb_tracks":14,"upc":"602445359967",
-                "artist":{"id":121146382,"name":"Ado"},
-                "tracks":{"data":(1..=14).map(deezer_track).collect::<Vec<_>>()}}),
-                )
+            get(move || {
+                let count = if album_mode.load(Ordering::SeqCst) == 3 {
+                    15
+                } else {
+                    14
+                };
+                async move {
+                    Json(
+                        json!({"id":288645872,"title":"Kyougen","record_type":"album",
+                        "release_date":"2022-01-26","nb_tracks":count,"upc":"602445359967",
+                        "artist":{"id":121146382,"name":"Ado"},
+                        "tracks":{"data":(1..=14).map(deezer_track).collect::<Vec<_>>()}}),
+                    )
+                }
             }),
         )
         .route(
@@ -143,27 +151,81 @@ async fn manual_preview_hydrates_only_the_exact_deezer_duration_outlier_and_stor
     let app = crate::catalog::metadata_api::recording_routes().with_state(Arc::new(catalog));
     let route = format!("/v1/admin/artist-release-equivalences/{root}");
     let preview_route = format!("{route}/preview");
-    let payload = json!({"release_ids":[ALBUM,MONO_ID]});
+    let payload = json!({"release_ids":[MONO_ID,ALBUM]});
+    let rejected_confirm = |preview: &Value| {
+        json!({
+            "release_ids":[MONO_ID,ALBUM],"retained_title_release_id":ALBUM,
+            "expected_revision":preview["revision"],"preview_fingerprint":preview["preview_fingerprint"],
+        })
+    };
+    let (status, different_code) =
+        request(&app, &preview_route, Some(token), payload.clone(), None).await;
+    assert_eq!(status, StatusCode::OK, "{different_code}");
+    assert_eq!(different_code["merge_blocker"]["kind"], "edition");
     assert_eq!(
-        request(&app, &preview_route, Some(token), payload.clone(), None)
-            .await
-            .0,
+        different_code["merge_blocker"]["duration_differences"],
+        json!([{"disc":1,"position":11,"title":"Usseewa","durations_ms":[204000,206893]}])
+    );
+    assert_eq!(different_code["options"][0]["release_id"], ALBUM);
+    assert_eq!(different_code["options"][1]["release_id"], MONO_ID);
+    assert_eq!(
+        request(
+            &app,
+            &route,
+            Some(token),
+            rejected_confirm(&different_code),
+            Some(Uuid::new_v4())
+        )
+        .await
+        .0,
         StatusCode::CONFLICT
     );
     valid.store(1, Ordering::SeqCst);
+    let (status, missing_proof) =
+        request(&app, &preview_route, Some(token), payload.clone(), None).await;
+    assert_eq!(status, StatusCode::OK, "{missing_proof}");
+    assert_eq!(
+        missing_proof["merge_blocker"],
+        json!({
+            "kind":"duration", "duration_differences":[
+                {"disc":1,"position":11,"title":"Usseewa","durations_ms":[204000,206893]},
+            ]
+        })
+    );
+    valid.store(3, Ordering::SeqCst);
     assert_eq!(
         request(&app, &preview_route, Some(token), payload.clone(), None)
             .await
             .0,
-        StatusCode::CONFLICT
+        StatusCode::SERVICE_UNAVAILABLE
     );
+
     valid.store(2, Ordering::SeqCst);
     let (status, preview) = request(&app, &preview_route, Some(token), payload, None).await;
     assert_eq!(status, StatusCode::OK, "{preview}");
-    let (status,confirmed) = request(&app,&route,Some(token),json!({
-        "release_ids":[ALBUM,MONO_ID],"retained_title_release_id":ALBUM,
-        "expected_revision":preview["revision"],"preview_fingerprint":preview["preview_fingerprint"],
-    }),Some(Uuid::new_v4())).await;
+    assert!(!preview.as_object().unwrap().contains_key("merge_blocker"));
+    // A blocked preview cannot be replayed as a valid confirmation even if
+    // the exact provider evidence later becomes available.
+    assert_eq!(
+        request(
+            &app,
+            &route,
+            Some(token),
+            rejected_confirm(&missing_proof),
+            Some(Uuid::new_v4())
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let (status, confirmed) = request(
+        &app,
+        &route,
+        Some(token),
+        rejected_confirm(&preview),
+        Some(Uuid::new_v4()),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{confirmed}");
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM artist_release_decisions")

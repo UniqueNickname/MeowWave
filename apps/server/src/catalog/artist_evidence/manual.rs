@@ -1,10 +1,13 @@
 use super::*;
 
+pub(in crate::catalog) mod diagnostics;
+const DURATION_TOLERANCE_MS: u64 = 2_500;
+
 /// Explicit administrator decisions may reconcile translated labels, but they
 /// cannot override a known version, track layout or standard-code conflict.
 pub(in crate::catalog) fn manually_compatible_editions(a: &Release, b: &Release) -> bool {
     compatible_editions(a, b, |_, x, y| {
-        x.duration_ms.abs_diff(y.duration_ms) <= 2_500
+        x.duration_ms.abs_diff(y.duration_ms) <= DURATION_TOLERANCE_MS
     })
 }
 
@@ -85,7 +88,7 @@ pub(in crate::catalog) fn deezer_duration_outliers(
             return None;
         }
         titles.insert(label);
-        if a.duration_ms.abs_diff(b.duration_ms) > 2_500 {
+        if a.duration_ms.abs_diff(b.duration_ms) > DURATION_TOLERANCE_MS {
             let expected = b.isrc.as_deref().filter(|code| valid_isrc(code))?;
             if a.duration_ms.abs_diff(b.duration_ms) > 3_500
                 || peer
@@ -106,7 +109,8 @@ pub(in crate::catalog) fn deezer_duration_outliers(
     (!outliers.is_empty()
         && titles.len() >= 6
         && compatible_editions(deezer, peer, |index, x, y| {
-            outliers.contains(&index) || x.duration_ms.abs_diff(y.duration_ms) <= 2_500
+            outliers.contains(&index)
+                || x.duration_ms.abs_diff(y.duration_ms) <= DURATION_TOLERANCE_MS
         }))
     .then_some(outliers)
 }

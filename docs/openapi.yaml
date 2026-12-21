@@ -5579,6 +5579,26 @@
       properties:
         release_ids: {$ref: "#/components/schemas/ArtistReleaseIdentityPair"}
         expected_revision: {type: integer, minimum: 1}
+    ArtistReleaseMergeBlocker:
+      type: object
+      required: [kind, duration_differences]
+      properties:
+        kind: {type: string, enum: [duration, edition]}
+        duration_differences:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [disc, position, title, durations_ms]
+            properties:
+              disc: {type: integer, minimum: 1}
+              position: {type: integer, minimum: 1}
+              title: {type: string, maxLength: 300}
+              durations_ms:
+                type: array
+                minItems: 2
+                maxItems: 2
+                items: {type: integer, minimum: 1}
     ArtistReleaseEquivalencePreview:
       type: object
       required: [release_ids, revision, preview_fingerprint, options]
@@ -5586,6 +5606,10 @@
         release_ids: {$ref: "#/components/schemas/ArtistReleaseIdentityPair"}
         revision: {type: integer, minimum: 0}
         preview_fingerprint: {type: string, pattern: "^[a-f0-9]{64}$"}
+        merge_blocker:
+          allOf:
+            - {$ref: "#/components/schemas/ArtistReleaseMergeBlocker"}
+          description: "Диагностический предпросмотр: объединение запрещено. Длительности приведены в порядке options."
         options:
           type: array
           minItems: 2

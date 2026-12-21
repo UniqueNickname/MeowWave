@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use super::{release_decisions as store, *};
 use crate::{
     auth::{idempotency_key, now_ms, require_admin},
-    catalog::artist_evidence,
+    catalog::artist_evidence::{self, manual::diagnostics::MergeBlocker},
     metadata::deezer::DiscoveryAlbum,
     operations::{audit, respond},
 };
@@ -69,6 +69,7 @@ struct ExactPair {
     input: store::PairInput,
     albums: [DiscoveryAlbum; 2],
     fingerprint: String,
+    blocker: Option<MergeBlocker>,
 }
 
 async fn observed(catalog: &Catalog, id: &str) -> Result<DiscoveryAlbum, AuthFailure> {
@@ -147,6 +148,11 @@ async fn observe_pair(
         manual_debug("complete-tracklist-unavailable");
         return Err(AuthFailure::Unavailable);
     };
+    if x.tracks.is_empty() || y.tracks.is_empty() {
+        manual_debug("complete-tracklist-unavailable");
+        return Err(AuthFailure::Unavailable);
+    }
+    let mut blocker = None;
     if !artist_evidence::manual::manually_compatible_editions(&x, &y) {
         let corroborated = if store::album_source(&a.id) == Some(SourceId::Deezer) {
             corroborate_deezer(catalog, &a, &mut x, &y).await
@@ -157,17 +163,28 @@ async fn observe_pair(
         };
         if !corroborated {
             manual_debug("incompatible-or-uncorroborated-edition");
-            return Err(AuthFailure::Conflict);
+            blocker = Some(MergeBlocker::compared_editions(&x, &y));
         }
     }
     let facts = serde_json::to_vec(&(root, &input.releases, &input.keys, &a.title, &b.title, x, y))
         .map_err(|_| AuthFailure::Unavailable)?;
-    let digest = Sha256::digest(facts);
-    let fingerprint = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    let mut digest = Sha256::new();
+    if blocker.is_some() {
+        // A diagnostic-only preview can never provide a confirmation token
+        // even if a later provider response succeeds with the same facts.
+        digest.update(b"release-merge-blocked\0");
+    }
+    digest.update(facts);
+    let fingerprint = digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     Ok(ExactPair {
         input,
         albums: [a, b],
         fingerprint,
+        blocker,
     })
 }
 
@@ -236,15 +253,17 @@ pub(super) async fn preview(
     let revision = store::revision(&mut tx, &root).await?;
     tx.commit().await?;
     let pair = observe_pair(&catalog, &root, ids).await?;
-    Ok(respond(
-        axum::http::StatusCode::OK,
-        Some(json!({
-            "release_ids": pair.input.releases,
-            "revision": revision,
-            "preview_fingerprint": pair.fingerprint,
-            "options": [option(&pair.albums[0]), option(&pair.albums[1])]
-        })),
-    ))
+    let mut payload = json!({
+        "release_ids": pair.input.releases,
+        "revision": revision,
+        "preview_fingerprint": pair.fingerprint,
+        "options": [option(&pair.albums[0]), option(&pair.albums[1])]
+    });
+    if let Some(blocker) = pair.blocker {
+        payload["merge_blocker"] =
+            serde_json::to_value(blocker).map_err(|_| AuthFailure::Unavailable)?;
+    }
+    Ok(respond(axum::http::StatusCode::OK, Some(payload)))
 }
 
 fn decision(ids: &[String; 2], chosen: &str, revision: i64) -> Response {
@@ -325,6 +344,9 @@ pub(super) async fn confirm(
     preflight(&mut tx, &root, &ids).await?;
     tx.commit().await?;
     let pair = observe_pair(&catalog, &root, ids).await?;
+    if pair.blocker.is_some() {
+        return Err(AuthFailure::Conflict);
+    }
     if pair.fingerprint != input.preview_fingerprint {
         return Err(AuthFailure::SyncConflict);
     }
