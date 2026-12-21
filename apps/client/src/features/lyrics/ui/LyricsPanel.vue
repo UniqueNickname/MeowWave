@@ -8,12 +8,15 @@ import { useI18n } from 'vue-i18n'
 import { UiButton, UiSelect } from '../../../shared/ui'
 import { automaticVariant } from '../model/preferences'
 import LyricsAlignment from './LyricsAlignment.vue'
+import LyricsEditor from './LyricsEditor.vue'
 import LyricsWords from './LyricsWords.vue'
 
 const props = defineProps<{ workspace: LyricsWorkspace; expanded?: boolean }>()
 const emit = defineEmits<{ seek: [positionMs: number] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, alignment, provider, variants, selectedVariant, preferredUnavailable, chooseVariant, error, loading, retry, autoScrollPaused, activeLineIndex, rows, observeTiming, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
+const { text, alignment, edit, provider, variants, selectedVariant, preferredUnavailable, chooseVariant, error, loading, retry, autoScrollPaused, activeLineIndex, rows, observeTiming, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
+
+const { scope: editScope, eligible: editEligible, error: editError } = edit
 
 const pickerId = `lyrics-variant-${useId()}`
 const syncKeys = {
@@ -148,6 +151,10 @@ onUnmounted(() => {
         </div>
       </div>
       <LyricsAlignment :alignment="alignment" />
+      <LyricsEditor v-if="editEligible" :key="editScope" :edit="edit" :text="text" />
+      <p v-if="editError" :class="$style['edit-error']" role="status">
+        {{ t(editError === 'conflict' ? 'lyricsEditConflict' : 'lyricsEditUnavailable') }}
+      </p>
       <UiButton v-if="format === 'lrc' && autoScrollPaused" variant="ghost" @click="resume">
         {{ t('lyricsResumeScroll') }}
       </UiButton>
@@ -241,6 +248,12 @@ onUnmounted(() => {
 
 .error {
   color: var(--color-error);
+}
+
+.edit-error {
+  margin: 0;
+
+  @include type.text-style(secondary);
 }
 
 .timing {

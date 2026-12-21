@@ -15,6 +15,8 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     let requests = 0
     const seekPositions: number[] = []
     const alignmentActions: string[] = []
+    const editActions: [string, string][] = []
+    await page.exposeFunction('editFixture', (action: string, variant: string) => editActions.push([action, variant]))
     await page.exposeFunction('alignmentFixture', (action: string) => alignmentActions.push(action))
     await page.exposeFunction('seekFixture', (position: number) => { seekPositions.push(position) })
     await page.exposeFunction('lyricsRequest', () => { requests++ })
@@ -24,8 +26,11 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
       Reflect.set(window, 'isTauri', true)
       const snapshot = { title: recording.title, state: 'paused', duration_ms: 12_000, position_ms: 1500, volume: 0.6, can_seek: true }
       let alignmentStarted = false
+      let revision = 0
+      let offset = 0
+      let edited: string[] | undefined
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        async invoke(command: string, args?: { action?: { kind: string; position_ms?: number }; request?: { action: string } }) {
+        async invoke(command: string, args?: { action?: { kind: string; position_ms?: number }; request?: { action: string; variant_id?: string; expected_revision?: number; delta_ms?: number; lines?: string[] } }) {
           if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
           if (command === 'auth_connect') return user
           if (command === 'catalog_page') return { items: [{ kind: 'recording', recording }], next_cursor: null }
@@ -39,6 +44,20 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
           if (command === 'followed_artists') return []
           if (command === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (command === 'download_inventory_snapshot') return { revision: 'fixture', items: [] }
+          if (command === 'lyrics_edit') {
+            const request = args?.request
+            if (!request?.variant_id?.startsWith('lrclib:')) return { eligible: false, revision: 0, offset_ms: 0, locked: false }
+            await Reflect.get(window, 'editFixture')(request.action, request.variant_id)
+            if (request.action !== 'status') {
+              if (request.expected_revision !== revision) throw new Error('REVISION_CONFLICT')
+              revision++
+              if (request.action === 'shift') offset += request.delta_ms!
+              if (request.action === 'reset' || request.action === 'rollback') offset = 0
+              if (request.action === 'save') edited = request.lines
+              if (request.action === 'rollback') edited = undefined
+            }
+            return { eligible: true, revision, offset_ms: offset, locked: !!edited, lines: edited, sync: 'local' }
+          }
           if (command === 'lyrics_alignment') {
             const action = args?.request?.action
             await Reflect.get(window, 'alignmentFixture')(action)
@@ -78,6 +97,11 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     const openAudio = locale === 'ru' ? `Открыть локальный файл для «${title}»` : `Open local file for ${title}`
     const picker = locale === 'ru' ? 'Версия текста' : 'Lyrics version'
     const auto = locale === 'ru' ? 'Автоматически' : 'Automatic'
+    const edits = locale === 'ru' ? 'Правки текста на этом ПК' : 'Lyrics edits on this PC'
+    const openEditor = locale === 'ru' ? 'Редактировать текст' : 'Edit text'
+    const saveEditor = locale === 'ru' ? 'Сохранить правки' : 'Save edits'
+    const restore = locale === 'ru' ? 'Восстановить оригинал' : 'Restore original'
+    const restoreConfirm = locale === 'ru' ? 'Восстановить текст и сбросить смещение' : 'Restore original and reset timing'
 
     await page.goto('/')
     await page.locator('#auth-username').fill('Listener')
@@ -94,6 +118,7 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await expect(sidebar.getByText('Synthetic translation')).toBeVisible()
     await expect(sidebar.getByRole('heading', { name: 'Synthetic section' })).toBeVisible()
     expect(await sidebar.locator('[data-lyric-start="1800"] ruby rt').textContent()).toBe('reading')
+    await expect(sidebar.getByText(edits, { exact: true })).toBeVisible()
     await sidebar.locator('#lyrics-timing-earlier').click()
     await sidebar.locator('[data-lyric-start="1800"]').click()
     await expect.poll(() => seekPositions.at(-1)).toBe(1900)
@@ -118,6 +143,8 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await fullscreen.getByRole('combobox', { name: picker }).press('Home')
     await fullscreen.getByRole('combobox', { name: picker }).press('Enter')
     await expect(fullscreen.locator('[data-lyric-start="1000"]')).toBeVisible()
+    await expect(fullscreen.locator('#lyrics-timing-reset')).toContainText('+100')
+    await fullscreen.locator('#lyrics-timing-reset').click()
     await expect(fullscreen.locator('[data-lyric-word="active"]')).toHaveCount(0)
     await fullscreen.locator('li[aria-current="true"] button').press('Enter')
     await expect.poll(() => seekPositions.at(-1)).toBe(1200)
@@ -130,6 +157,19 @@ for (const { locale, theme } of [{ locale: 'en', theme: 'dark' }, { locale: 'ru'
     await expect(sidebar.getByRole('button', { name: locale === 'ru' ? 'Возобновить автопрокрутку' : 'Resume following lyrics' })).toHaveCount(0)
     await expect(sidebar.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
     expect(requests).toBe(1)
+    await sidebar.getByText(edits, { exact: true }).click()
+    await sidebar.getByRole('button', { name: openEditor }).click()
+    await sidebar.getByRole('textbox').fill('Synthetic edited line')
+    await page.screenshot({ path: info.outputPath('lyrics-editor.png'), animations: 'disabled' })
+    await sidebar.getByRole('button', { name: saveEditor }).click()
+    await expect(sidebar.getByText('Synthetic edited line', { exact: true })).toBeVisible()
+    await expect(sidebar.locator('[data-lyric-start]')).toHaveCount(0)
+    await sidebar.getByRole('button', { name: restore, exact: true }).click()
+    await sidebar.getByRole('button', { name: restoreConfirm }).click()
+    await expect(sidebar.locator('[data-lyric-start="1000"]')).toBeVisible()
+    expect(editActions.filter(([action]) => action !== 'status').map(([action]) => action)).toEqual(['shift', 'reset', 'save', 'rollback'])
+    expect(editActions.every(([, variant]) => variant.startsWith('lrclib:'))).toBe(true)
+    await sidebar.getByText(edits, { exact: true }).click()
     await sidebar.getByText(locale === 'ru' ? 'Синхронизировать текст' : 'Create synced lyrics', { exact: true }).click()
     if (locale === 'ru') {
       await expect(sidebar.getByText('MEOWWAVE_LYRICS_ALIGNMENT_PYTHON')).toBeVisible()

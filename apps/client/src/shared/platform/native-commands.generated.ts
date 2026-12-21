@@ -62,6 +62,7 @@ export type NativeCommand =
   | 'lookup_music_sources'
   | 'lyrics_alignment'
   | 'lyrics_backfill_plan'
+  | 'lyrics_edit'
   | 'lyrics_library_status'
   | 'lyrics_mark_missing'
   | 'lyrics_offline_cache'

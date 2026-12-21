@@ -150,3 +150,23 @@ async fn respond(
     }
     Ok(status)
 }
+
+
+/// Only an already accepted, exact locally derived candidate may be edited.
+/// This probe neither launches alignment nor requires an installed model.
+#[cfg(windows)]
+pub(super) async fn editable_original(
+    profile: &mut crate::library::local_profile::LocalProfile<'_>,
+    service: &LyricsService,
+    recording: Uuid,
+    query: &LyricsQuery,
+    exact_id: &str,
+) -> Option<super::LyricsText> {
+    let input = input::load(profile, service, recording, query).await.ok()?;
+    let result = queue::candidate(&mut profile.database, &input.job).await.ok()??;
+    let mut candidate = view::candidate(&input, &result)?;
+    if candidate.get("id").and_then(serde_json::Value::as_str) != Some(exact_id) {
+        return None;
+    }
+    serde_json::from_value(candidate.get_mut("text")?.take()).ok()
+}

@@ -12,7 +12,7 @@ use super::{
 
 mod flight;
 mod foreground;
-mod variants;
+pub(super) mod variants;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NativeLyricsResponse {

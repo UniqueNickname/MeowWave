@@ -233,6 +233,7 @@ pub fn run() {
             lyrics::backfill::lyrics_backfill_plan,
             lyrics::commands::lyrics_resolve,
             lyrics::commands::lyrics_offline_cache,
+            lyrics::edit::lyrics_edit,
             lyrics::library::lyrics_library_status,
             lyrics::library::lyrics_retry_missing,
             lyrics::library::lyrics_mark_missing,

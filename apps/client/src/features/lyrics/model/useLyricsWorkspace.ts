@@ -21,6 +21,7 @@ import type {
 import { computed, ref, shallowRef, toValue, watch } from 'vue'
 import { useLyricsAlignment } from './alignment'
 import { resolveLyrics } from './api'
+import { useLyricsEdit } from './edit'
 import { automaticVariant, preferenceKey, readLyricsPreference, saveLyricsPreference } from './preferences'
 import { lineMarkers, lyricFrame } from './timing'
 
@@ -46,10 +47,8 @@ export function useLyricsWorkspace(
   const attempt = ref(0)
   const autoScrollPaused = ref(false)
   const manualScrollOffset = ref(0)
-  const timingOffset = ref(0)
   const timingStepMs = 100
   const observing = ref(0)
-  const effectiveOffset = computed(() => position.value.user_offset_ms + timingOffset.value)
   const queryKey = computed(() => JSON.stringify([toValue(profile), toValue(query)]))
   const savedKey = computed(() => preferenceKey(toValue(query)))
   const owner = computed(() => toValue(profile))
@@ -60,7 +59,6 @@ export function useLyricsWorkspace(
     preferred.value = readLyricsPreference(scope, key) ?? automaticVariant
   }, { immediate: true, flush: 'sync' })
   watch(queryKey, () => {
-    timingOffset.value = 0
     if (!savedKey.value) preferred.value = automaticVariant
   }, { flush: 'sync' })
 
@@ -84,7 +82,28 @@ export function useLyricsWorkspace(
   const chosen = computed(() => variants.value.find(variant => variant.id === preferred.value))
   const automatic = computed(() => providerVariants.value.find(variant => variant.id === response.value?.automatic_id))
   const currentVariant = computed(() => chosen.value ?? automatic.value ?? providerVariants.value[0])
-  const text = computed(() => currentVariant.value?.text ?? response.value?.text ?? null)
+  const original = computed(() => currentVariant.value?.text ?? response.value?.text ?? null)
+  const editScope = computed(() => JSON.stringify([queryKey.value, currentVariant.value?.id ?? null]))
+  const editTarget = computed(() => {
+    const track = toValue(query)
+    const variant = currentVariant.value
+    if (!track?.recording_id || !variant || !variant.cached
+      || !['lrclib', 'local_alignment'].includes(variant.source) || !variant.id.startsWith(`${variant.source}:`)) return undefined
+    return {
+      query: { ...track, recording_id: track.recording_id },
+      variantId: variant.id,
+      original: variant.text,
+    }
+  })
+  const edit = useLyricsEdit(editScope, editTarget, observing)
+  const timingOffset = edit.offset
+  const effectiveOffset = computed(() => position.value.user_offset_ms + timingOffset.value)
+  const text = computed(() => {
+    const base = original.value
+    const changed = edit.status.value?.eligible && edit.status.value.lines
+    if (!base || !changed || changed.length !== base.lines.length) return base
+    return { ...base, lines: base.lines.map((line, index) => changed[index] === line.text ? line : { ...line, text: changed[index]! }) }
+  })
   const provider = computed(() => currentVariant.value
     ? (currentVariant.value.source === 'lrc_red' ? 'lrc_red' : undefined)
     : response.value?.provider)
@@ -97,17 +116,17 @@ export function useLyricsWorkspace(
     if (id !== automaticVariant && !variants.value.some(variant => variant.id === id)) return
     preferred.value = id
     saveLyricsPreference(owner.value, savedKey.value, id)
-    resetTiming()
+    resumeAutoScroll()
   }
 
   function adjustTiming(direction: -1 | 1) {
     if (text.value?.format !== 'lrc') return
-    timingOffset.value += direction * timingStepMs
+    edit.act({ action: 'shift', delta_ms: direction === 1 ? 100 : -100 })
     resumeAutoScroll()
   }
 
   function resetTiming() {
-    timingOffset.value = 0
+    edit.act({ action: 'reset' })
     resumeAutoScroll()
   }
 
@@ -150,7 +169,17 @@ export function useLyricsWorkspace(
   }
 
   const emptyRows: LyricsRows = {}
-  const rows = computed<LyricsRows>(() => currentVariant.value?.presentation?.rows ?? emptyRows)
+  const rows = computed<LyricsRows>(() => {
+    const source = currentVariant.value?.presentation?.rows ?? emptyRows
+    const base = original.value?.lines
+    if (!base || !text.value || original.value === text.value) return source
+    return Object.fromEntries(Object.entries(source).map(([index, row]) => [
+      index,
+      text.value?.lines[Number(index)] === base[Number(index)] || !row
+        ? row
+        : { ...row, words: undefined, annotations: undefined },
+    ]))
+  })
   const markers = computed(() => lineMarkers(text.value))
   const activeLineIndex = ref(-1)
   const activeWord = ref(-1)
@@ -234,6 +263,7 @@ export function useLyricsWorkspace(
   return {
     text,
     alignment,
+    edit,
     provider,
     variants,
     selectedVariant,

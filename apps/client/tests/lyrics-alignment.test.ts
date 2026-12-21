@@ -96,6 +96,7 @@ it('sends one user mutation, drops a late poll, and stops polling with the last 
   let statusCalls = 0
   vi.mocked(invoke).mockImplementation((command, args) => {
     if (command === 'lyrics_resolve') return Promise.resolve(response)
+    if (command !== 'lyrics_alignment') return Promise.resolve(null)
     switch ((args as { request?: { action: string } })?.request?.action) {
       case 'status':
         if (statusCalls++ === 0) return Promise.resolve({ available: true, configured: true })

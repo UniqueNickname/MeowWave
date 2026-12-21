@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use super::*;
 
 #[derive(Debug, Clone, Serialize)]
-pub(super) struct Variant {
+pub(in crate::lyrics) struct Variant {
     id: String,
     source: &'static str,
     language: Option<String>,
@@ -31,7 +31,7 @@ enum Sync {
 }
 
 impl Variant {
-    pub(super) fn new(
+    pub(in crate::lyrics) fn new(
         source: &'static str,
         resolved: ResolvedLyrics,
         cached: bool,
@@ -93,6 +93,11 @@ impl Variant {
             presentation: advanced,
         }
     }
+    #[cfg(windows)]
+    pub(in crate::lyrics) fn original_for_edit(self, exact_id: &str) -> Option<LyricsText> {
+        (self.source == "lrclib" && self.id == exact_id).then_some(self.text)
+    }
+
 }
 
 #[derive(Debug, Clone)]

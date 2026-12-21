@@ -137,6 +137,7 @@
     "allow-lyrics-backfill-plan",
     "allow-lyrics-resolve",
     "allow-lyrics-offline-cache",
+    "allow-lyrics-edit",
     "allow-lyrics-library-status",
     "allow-lyrics-retry-missing",
     "allow-lyrics-mark-missing"

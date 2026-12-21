@@ -132,6 +132,7 @@ fn main() {
             "lyrics_backfill_plan",
             "lyrics_resolve",
             "lyrics_offline_cache",
+            "lyrics_edit",
             "lyrics_library_status",
             "lyrics_retry_missing",
             "lyrics_mark_missing",

@@ -9,6 +9,7 @@ mod cache;
 #[cfg(windows)]
 pub(crate) use cache::upload_original;
 pub mod commands;
+pub mod edit;
 pub mod library;
 mod lookup;
 mod timing;

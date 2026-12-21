@@ -133,6 +133,19 @@ pub(crate) async fn read(
         .map(|entry| entry.text))
 }
 
+/// Resolve only an existing profile cache record. The edit path never heals
+/// or overwrites an original sidecar and never contacts a lyrics provider.
+#[cfg(windows)]
+pub(super) async fn read_durable_candidate(
+    profile: &mut LyricsProfile<'_>,
+    recording: Uuid,
+    policy: &ProviderPolicy,
+    query: &LyricsQuery,
+) -> Option<ResolvedLyrics> {
+    let entry = read_entry(&mut profile.database, recording, policy, Some(query)).await.ok()??;
+    Some(ResolvedLyrics { text: entry.text, original: entry.original, metadata: entry.metadata })
+}
+
 pub(crate) async fn read_profile(
     profile: &mut LyricsProfile<'_>,
     recording: Uuid,
