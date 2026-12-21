@@ -2,6 +2,10 @@
 use std::collections::HashSet;
 pub(crate) mod bilingual_profile;
 pub(super) mod localized;
+pub(crate) mod search_cards;
+pub(super) mod strength;
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone)]
 pub(crate) struct Track {
@@ -416,18 +420,6 @@ pub(crate) fn same_edition(a: &Release, b: &Release) -> bool {
     signature(a, b).is_some() || comparable_editions(a, b) == Some(true)
 }
 
-/// The shape of already verified evidence, not a score based on names.
-pub(crate) fn has_full_album(a: &[Release], b: &[Release]) -> bool {
-    a.iter().any(|left| {
-        left.tracks.len() >= 5
-            && b.iter().any(|right| {
-                signature(left, right).is_some()
-                    || comparable_editions(left, right).is_some()
-                    || deluxe_overlap(left, right)
-            })
-    })
-}
-
 /// Caller selects only releases with a verified primary artist. This function
 /// carries no artist/profile identity across the provider boundary on its own.
 pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
@@ -495,6 +487,3 @@ pub(crate) fn compare(a: &[Release], b: &[Release]) -> Option<Evidence> {
         None
     }
 }
-
-#[cfg(test)]
-mod tests;

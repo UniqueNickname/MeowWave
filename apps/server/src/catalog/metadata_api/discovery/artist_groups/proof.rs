@@ -18,7 +18,17 @@ pub(super) enum Support {
     RecordingCredits,
     ShortReleases,
     FullAlbum,
+    IndependentFullAlbums,
     StandardIdentifiers,
+}
+
+impl Support {
+    pub(super) fn provider_slot_priority(self) -> Self {
+        match self {
+            Self::IndependentFullAlbums => Self::FullAlbum,
+            existing => existing,
+        }
+    }
 }
 
 pub(super) struct Proof {
@@ -409,7 +419,13 @@ impl RequestCache {
             if let Some(method) = artist_evidence::compare(&left_evidence, &right_evidence) {
                 let support = if method == artist_evidence::Evidence::StandardIdentifiers {
                     Support::StandardIdentifiers
-                } else if artist_evidence::has_full_album(&left_evidence, &right_evidence) {
+                } else if artist_evidence::strength::independent_full_albums(
+                    &left_evidence,
+                    &right_evidence,
+                ) {
+                    Support::IndependentFullAlbums
+                } else if artist_evidence::strength::has_full_album(&left_evidence, &right_evidence)
+                {
                     Support::FullAlbum
                 } else {
                     Support::ShortReleases

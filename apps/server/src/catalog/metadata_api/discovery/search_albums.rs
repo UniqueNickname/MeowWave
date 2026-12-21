@@ -1,0 +1,208 @@
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use super::*;
+use crate::{
+    catalog::{artist_evidence::search_cards as proof, artwork::discovery::release_cover},
+    metadata::deezer::DiscoveryAlbum,
+};
+use artist_groups::proof::{collect, RequestCache};
+
+const PAIRS: usize = 12;
+
+fn source(album: &DiscoveryAlbum) -> Option<SourceId> {
+    use crate::catalog::artist_identity_groups::artist_source;
+    use ScopedProvider::*;
+    let source = match DiscoveryEntity::Album.scoped(&album.id) {
+        Some(Monochrome) => SourceId::Monochrome,
+        Some(Netease) => SourceId::Netease,
+        Some(Bandcamp) => SourceId::Bandcamp,
+        Some(Khinsider) => return None,
+        None if DiscoveryEntity::Album.valid(&album.id) => SourceId::Deezer,
+        None => return None,
+    };
+    (artist_source(&album.artist.as_ref()?.id) == Some(source)).then_some(source)
+}
+
+fn candidates(albums: &[DiscoveryAlbum]) -> Vec<(usize, usize)> {
+    let mut ranks = BTreeMap::new();
+    let rows: Vec<_> = albums
+        .iter()
+        .enumerate()
+        .filter_map(|(i, row)| {
+            let provider = source(row)?;
+            let rank: &mut usize = ranks.entry(provider).or_default();
+            *rank += 1;
+            Some((i, row, provider, *rank, proof::label(&row.title)))
+        })
+        .collect();
+    let mut pairs = Vec::new();
+    for (position, (i, a, left, rank_a, label_a)) in rows.iter().enumerate() {
+        for (j, b, right, rank_b, label_b) in &rows[position + 1..] {
+            if left == right || label_a.is_empty() || label_b.is_empty() {
+                continue;
+            }
+            let exact = label_a == label_b;
+            let localized = if !exact {
+                let scripts =
+                    proof::japanese_or_chinese(&a.title) != proof::japanese_or_chinese(&b.title);
+                let date = a.release_date.as_deref().zip(b.release_date.as_deref());
+                // Deezer search lacks dates: exact releases themselves still
+                // must provide full dates. Limit that lookup to leading hits.
+                let plausible_day = date.map_or(*rank_a <= 2 && *rank_b <= 2, |(a, b)| a == b);
+                scripts && plausible_day && *rank_a <= 3 && *rank_b <= 3
+            } else {
+                false
+            };
+            let credits_agree = a
+                .artist
+                .as_ref()
+                .zip(b.artist.as_ref())
+                .is_some_and(|(x, y)| proof::label(&x.name) == proof::label(&y.name));
+            if (exact && (credits_agree || (*rank_a <= 2 && *rank_b <= 2))) || localized {
+                pairs.push(((!exact, !credits_agree, rank_a + rank_b), (*i, *j)));
+            }
+        }
+    }
+    pairs.sort_by_key(|(priority, _)| *priority);
+    pairs
+        .into_iter()
+        .take(PAIRS)
+        .map(|(_, pair)| pair)
+        .collect()
+}
+
+pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult) {
+    let mut ids = HashSet::new();
+    result.albums.retain(|album| ids.insert(album.id.clone()));
+    let pairs = candidates(&result.albums);
+    if pairs.is_empty() {
+        return;
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+    let cache = RequestCache::for_release_cards();
+    let albums = &result.albums;
+    let matches = collect(pairs.into_iter().map(|(i, j)| {
+        let cache = &cache;
+        async move {
+            tokio::time::timeout_at(deadline, async {
+                let (a, b) = (&albums[i], &albums[j]);
+                let (x, y) = tokio::join!(
+                    cache.credited_release(catalog, &a.artist.as_ref()?.id, &a.id),
+                    cache.credited_release(catalog, &b.artist.as_ref()?.id, &b.id),
+                );
+                let confirmed = match proof::compare(&x?, &y?)? {
+                    proof::Match::Confirmed => true,
+                    proof::Match::CoverRequired => {
+                        let (left, right) = tokio::join!(
+                            release_cover::read(catalog, source(a)?, a.artwork.as_deref()?),
+                            release_cover::read(catalog, source(b)?, b.artwork.as_deref()?),
+                        );
+                        left.zip(right).is_some_and(|(x, y)| x.matches(&y))
+                    }
+                };
+                confirmed.then_some((i, j))
+            })
+            .await
+            .ok()
+            .flatten()
+        }
+    }))
+    .await
+    .into_iter()
+    .flatten()
+    .collect();
+    collapse(result, &matches);
+}
+
+fn collapse(result: &mut DiscoveryResult, matches: &BTreeSet<(usize, usize)>) {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for i in 0..result.albums.len() {
+        // A-B plus B-C must not hide C if A-C lacks proof or conflicts.
+        let mut compatible = groups
+            .iter_mut()
+            .filter(|group| group.iter().all(|&j| matches.contains(&(j, i))));
+        if let Some(group) = compatible.next().filter(|_| compatible.next().is_none()) {
+            group.push(i);
+        } else {
+            groups.push(vec![i]);
+        }
+    }
+    let mut albums = Vec::with_capacity(groups.len());
+    for group in groups {
+        let mut card = result.albums[group[0]].clone();
+        for &i in &group[1..] {
+            let alias = &result.albums[i];
+            result
+                .release_card_aliases
+                .insert(alias.id.clone(), card.id.clone());
+            if card.artwork.is_none() {
+                card.artwork.clone_from(&alias.artwork);
+            }
+            if card.release_date.is_none() {
+                card.release_date.clone_from(&alias.release_date);
+            }
+        }
+        albums.push(card);
+    }
+    result.albums = albums;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metadata::deezer::DiscoveryArtist;
+
+    fn album(id: &str, artist: &str, title: &str) -> DiscoveryAlbum {
+        DiscoveryAlbum {
+            id: id.into(),
+            title: title.into(),
+            artist: Some(DiscoveryArtist {
+                id: artist.into(),
+                name: "Composer".into(),
+                artwork: None,
+                release_count: None,
+            }),
+            artwork: None,
+            release_date: Some("2024-02-07".into()),
+            release_type: Some("album".into()),
+        }
+    }
+
+    #[test]
+    fn plans_exact_and_localized_candidates_without_using_name_as_proof() {
+        let rows = [
+            album("mc-a-11", "mc-b-4", "Score: Act 2"),
+            album("12", "5", "Score Act 2"),
+            album("ne-a-13", "ne-b-6", "スコア 第二幕"),
+            album("ne-a-24", "ne-b-6", "Score Act 2 (Deluxe)"),
+        ];
+        let pairs = candidates(&rows);
+        assert_eq!(pairs[0], (0, 1));
+        assert!(pairs.contains(&(0, 2)));
+        assert!(!pairs.contains(&(0, 3)));
+        assert!(!pairs.contains(&(2, 3)));
+    }
+
+    #[test]
+    fn collapses_only_mutually_verified_members_preserving_routes_and_artwork() {
+        let mut result = DiscoveryResult {
+            albums: vec![
+                album("mc-a-1", "mc-b-4", "Score"),
+                album("2", "5", "Score"),
+                album("ne-a-3", "ne-b-6", "Score"),
+            ],
+            ..Default::default()
+        };
+        result.albums[1].artwork = Some("source-cover".into());
+        let mut disputed = result.clone();
+        collapse(&mut disputed, &BTreeSet::from([(0, 1), (1, 2)]));
+        assert_eq!(disputed.albums.len(), 2);
+        assert_eq!(disputed.albums[1].id, "ne-a-3");
+        collapse(&mut result, &BTreeSet::from([(0, 1), (0, 2), (1, 2)]));
+        assert_eq!(result.albums.len(), 1);
+        assert_eq!(result.albums[0].id, "mc-a-1");
+        assert_eq!(result.albums[0].artwork.as_deref(), Some("source-cover"));
+        assert_eq!(result.release_card_aliases["2"], "mc-a-1");
+        assert_eq!(result.release_card_aliases["ne-a-3"], "mc-a-1");
+    }
+}

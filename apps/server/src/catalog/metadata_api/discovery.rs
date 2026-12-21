@@ -7,6 +7,7 @@ use tokio::time::timeout;
 
 mod artist_groups;
 mod group_page;
+mod search_albums;
 
 async fn bandcamp_page(
     catalog: &Catalog,
@@ -334,6 +335,9 @@ pub(in crate::catalog) async fn resolve(
         &[]
     };
     let _ = artist_groups::identify(catalog, &mut result, enabled, query.q.as_deref()).await;
+    if matches!(query.scope, Scope::All | Scope::Release) && !url {
+        Box::pin(search_albums::deduplicate(catalog, &mut result)).await;
+    }
     Ok(result)
 }
 

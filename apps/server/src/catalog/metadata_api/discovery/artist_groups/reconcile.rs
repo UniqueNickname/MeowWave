@@ -163,11 +163,46 @@ fn rival_blocks(
                         .flat_map(|&i| &nodes[i].profiles)
                         .filter(|profile| groups::artist_source(&profile.id) == slot)
                         .any(|confirmed| {
-                            between(graph, other, &confirmed.id)
-                                .is_some_and(|preferred| preferred.support > vote.support)
+                            between(graph, other, &confirmed.id).is_some_and(|preferred| {
+                                preferred.support.provider_slot_priority()
+                                    > vote.support.provider_slot_priority()
+                            })
                         })
                 })
         })
+}
+
+fn weakest_proof(graph: &Graph, part: &[usize]) -> Option<proof::Support> {
+    part.iter()
+        .enumerate()
+        .flat_map(|(position, &i)| part[position + 1..].iter().map(move |&j| ordered(i, j)))
+        .filter_map(|key| graph.get(&key))
+        .flatten()
+        .map(|(_, _, proof)| proof.support)
+        .min()
+}
+
+fn corroborated_core_beats_alternative(
+    part: &[usize],
+    other: &[usize],
+    nodes: &[Node],
+    graph: &Graph,
+) -> bool {
+    // Only choose between equally sized subsets of distinct providers.
+    // Two same-source candidates still require the existing ambiguity check.
+    let separate_providers = part.iter().filter(|i| !other.contains(i)).all(|&i| {
+        other
+            .iter()
+            .filter(|j| !part.contains(j))
+            .all(|&j| nodes[i].sources.is_disjoint(&nodes[j].sources))
+    });
+    separate_providers
+        && weakest_proof(graph, part)
+            .zip(weakest_proof(graph, other))
+            .is_some_and(|(verified, weaker)| {
+                verified >= proof::Support::IndependentFullAlbums
+                    && weaker < proof::Support::IndependentFullAlbums
+            })
 }
 
 fn confirmed_components(nodes: &[Node], graph: &Graph, unknown: &HashSet<Edge>) -> Vec<Vec<usize>> {
@@ -198,7 +233,11 @@ fn confirmed_components(nodes: &[Node], graph: &Graph, unknown: &HashSet<Edge>) 
         .filter(|part| {
             let size_here = size(part);
             let no_stronger_or_equal_competitor = !candidates.iter().any(|other| {
-                *part != other && size(other) >= size_here && part.iter().any(|i| other.contains(i))
+                *part != other
+                    && part.iter().any(|i| other.contains(i))
+                    && (size(other) > size_here
+                        || (size(other) == size_here
+                            && !corroborated_core_beats_alternative(part, other, nodes, graph)))
             });
             if !no_stronger_or_equal_competitor {
                 return false;
