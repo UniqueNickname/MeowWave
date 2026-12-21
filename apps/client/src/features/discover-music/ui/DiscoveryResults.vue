@@ -450,7 +450,7 @@ async function like(track: DiscoveryTrack) {
     </template>
     <ArtistDiscography
       v-if="discography && visibility" ref="releaseActions" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :downloaded-count="artistDownloadedCount"
-      :guest-root="artistPage ? result.artists[0]?.id : undefined" :loading="loading || Boolean(releasesLoading)"
+      :guest-root="result.artists[0]?.id" :loading="loading || Boolean(releasesLoading)"
       :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"
       @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')" @downloaded="$emit('artistDownloaded')"
     />

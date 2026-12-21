@@ -14,6 +14,7 @@ for (const scenario of [
   { theme: 'dark', locale: 'en', width: 920, role: 'admin', input: 'drag', blocked: 'unavailable' },
   { theme: 'dark', locale: 'en', width: 1120, role: 'user', input: 'none', blocked: null },
   { theme: 'dark', locale: 'en', width: 730, role: 'user', input: 'orphan', blocked: null },
+  { theme: 'dark', locale: 'en', width: 1050, role: 'user', input: 'guest', blocked: null },
 ] as const) {
   test(`merges only after review of artist releases (${scenario.blocked ?? scenario.input})`, async ({ page }, info) => {
     test.setTimeout(35_000)
@@ -43,12 +44,15 @@ for (const scenario of [
       const user = { status: 'active', username: 'Listener', id: 'fixture', role, version: 1 }
       const artist = { id: artistId, name: 'Fixture Artist', artwork: null }
       const first = { id: fixture.released[0], artist, title: 'First English title', artwork: fixture.cover, release_type: 'album', release_date: '2025-02-01' }
-      const other = { id: fixture.released[1], artist, title: 'Второе название', artwork: fixture.cover, release_type: 'single', release_date: '2025-02-02' }
+      const guestHost = { id: '995', name: 'Main artist of guest release', artwork: null }
+      const other = { id: fixture.released[1], artist: input === 'guest' ? guestHost : artist, title: 'Второе название', artwork: fixture.cover, release_type: 'single', release_date: '2025-02-02' }
       const empty = { artists: [artist], albums: [], partial: false, next_offset: null }
       const track = (id: string, title: string, album: typeof first | null) => ({ id, title, album, artist, duration_ms: 180_000 })
       const tracks = [
         track('1001', 'Visible fixture track', first),
-        track('1002', 'Hideable fixture track', { ...other, id: 'ne-a-7' }),
+        ...(input === 'guest' ? [{
+          ...track('1002', 'Hideable fixture track', other), artist: guestHost, contributors: [artist],
+        }] : [track('1002', 'Hideable fixture track', { ...other, id: 'ne-a-7' })]),
         track('1003', 'Loose fixture track', null),
         track('1004', 'Off-discography fixture track', { ...other, id: '9999' }),
       ]
@@ -142,8 +146,9 @@ for (const scenario of [
       await expect(page.locator('[data-release-edit]')).toHaveCount(0)
       await expect(page.getByText('Deezer', { exact: true })).toBeVisible()
       await expect(page.getByText('Monochrome', { exact: true })).toBeVisible()
-      const hide = page.getByRole('button', { name: 'Hide Второе название' })
-      const show = page.getByRole('button', { name: 'Show Второе название' })
+      const releaseArea = scenario.input === 'guest' ? page.getByRole('region', { name: 'Guest appearances' }) : page
+      const hide = releaseArea.getByRole('button', { name: 'Hide Второе название' })
+      const show = releaseArea.getByRole('button', { name: 'Show Второе название' })
       await expect(hide).toHaveCSS('color', 'rgb(113, 226, 161)')
       await hide.click()
       await expect(popular(1002)).toHaveCount(0)

@@ -49,14 +49,15 @@ async fn evidence(
     artist: &str,
 ) -> Result<BTreeMap<String, HiddenRelease>, AuthFailure> {
     let mut items = BTreeMap::new();
-    for key in groups::keys_for(db, artist).await? {
-        let Some(source) = groups::artist_source(&key) else {
+    let keys = groups::keys_for(db, artist).await?;
+    for key in &keys {
+        let Some(source) = groups::artist_source(key) else {
             continue;
         };
         let raw: Option<String> = sqlx::query_scalar(
             "SELECT payload FROM artist_identity_page_snapshots WHERE discovery_id=?",
         )
-        .bind(&key)
+        .bind(key)
         .fetch_optional(&mut *db)
         .await?;
         let Some(page): Option<DiscoveryResult> =
@@ -69,10 +70,40 @@ async fn evidence(
                 break;
             }
             if store::album_source(&album.id) == Some(source)
-                && album.artist.as_ref().is_some_and(|a| a.id == key)
+                && album.artist.as_ref().is_some_and(|a| a.id == *key)
             {
                 if let Some(item) = descriptor(album) {
                     items.insert(item.release_id.clone(), item);
+                }
+            }
+        }
+        for track in page.tracks {
+            if items.len() >= CARD_LIMIT {
+                break;
+            }
+            let Some(album) = track.album else {
+                continue;
+            };
+            let primary = album.artist.as_ref().map(|artist| &artist.id);
+            // Match the guest-card rule by exact credit, not by the name in a
+            // provider's related albums. All IDs must also be valid for this
+            // provider; a track nested in another provider cannot grant edits.
+            if store::album_source(&album.id) == Some(source)
+                && DiscoveryEntity::Track.valid(&track.id)
+                && DiscoveryEntity::Track.scoped(&track.id)
+                    == DiscoveryEntity::Album.scoped(&album.id)
+                && primary.is_some_and(|id| {
+                    groups::artist_source(id) == Some(source) && !keys.contains(id)
+                })
+                && std::iter::once(&track.artist)
+                    .chain(track.contributors.iter().flatten())
+                    .any(|credit| {
+                        groups::artist_source(&credit.id) == Some(source)
+                            && keys.contains(&credit.id)
+                    })
+            {
+                if let Some(item) = descriptor(album) {
+                    items.entry(item.release_id.clone()).or_insert(item);
                 }
             }
         }
