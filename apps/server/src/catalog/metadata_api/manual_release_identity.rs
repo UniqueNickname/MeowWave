@@ -146,7 +146,7 @@ async fn observe_pair(
     let (Some(x), Some(y)) = (x, y) else {
         return Err(AuthFailure::Unavailable);
     };
-    if !artist_evidence::manually_compatible_editions(&x, &y) {
+    if !artist_evidence::manual::manually_compatible_editions(&x, &y) {
         return Err(AuthFailure::Conflict);
     }
     let facts = serde_json::to_vec(&(root, &input.releases, &input.keys, &a.title, &b.title, x, y))
