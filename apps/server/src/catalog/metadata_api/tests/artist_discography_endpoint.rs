@@ -112,6 +112,7 @@ async fn discography_snapshot_is_canonical_authenticated_and_policy_scoped() {
     let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
     let catalog = Arc::new(Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         database: database.clone(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         embedding_attempts: Default::default(),

@@ -228,6 +228,7 @@ async fn exact_guest_visibility_is_private_to_account_and_discography() {
     let two = login("ListenerTwo").await;
     let app = super::super::recording_routes().with_state(Arc::new(Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         database: db.clone(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         embedding_attempts: Default::default(),

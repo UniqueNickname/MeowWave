@@ -144,6 +144,7 @@ async fn fixture_with_tracks(
     let task = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
     let catalog = Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         discovery: None,
         monochrome: Some(crate::metadata::monochrome::Monochrome::for_local_test(
