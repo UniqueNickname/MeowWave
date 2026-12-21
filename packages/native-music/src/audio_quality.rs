@@ -87,6 +87,9 @@ fn measured(container: &str, codec: &str, properties: &FileProperties) -> Option
             .sample_rate()
             .filter(|value| *value > 0)
             .map(i64::from),
+        bit_depth: properties
+            .bit_depth()
+            .filter(|value| (1..=64).contains(value)),
     }
     .validated()
 }

@@ -85,7 +85,7 @@ for (const { theme, locale, width, touch } of [
                   return { recording_id: track.id, title: track.title, duration_ms: 182_000, size_bytes: 100,
                     file_details: index === 5 ? null : {
                       delivery: 'direct', origin: null,
-                      audio: { container: format, codec: format, bitrate: index === 0 ? 320_000 : index === 3 ? 840_000 : 128_000, sample_rate: 44_100 },
+                      audio: { container: format, codec: format, bitrate: index === 0 ? 320_000 : index === 3 ? 840_000 : 128_000, sample_rate: 44_100, bit_depth: index === 3 ? 16 : null },
                     } }
                 }),
               }
@@ -122,16 +122,39 @@ for (const { theme, locale, width, touch } of [
       await expectCenteredDuration(like, duration, menu)
       await expectInline(download, like, menu)
       await expect(download).toHaveText('MP3 320')
-      await expect(download).toHaveAttribute('title', locale === 'ru'
-        ? /Скачано на устройство: MP3, 320 кбит\/с/
-        : /Downloaded to this device: MP3, 320 kbps/)
-      await expect(rows.nth(3).locator('[data-track-download-quality]')).toHaveText('FLAC')
-      await expect(rows.nth(4).locator('[data-track-download-quality]')).toHaveText('MP3 128')
+      await expect(download).toHaveAttribute('title', locale === 'ru' ? 'Отличное' : 'Excellent')
+      const lossless = rows.nth(3).locator('[data-track-download-row]')
+      const average = rows.nth(4).locator('[data-track-download-row]')
       const aac = rows.nth(6)
-      await expect(aac.locator('[data-track-download-quality]')).toHaveText('AAC 128')
-      await expectInline(aac.locator('[data-track-download-row]'), aac.locator('[data-track-row-action="like"]'))
+      const aacDownload = aac.locator('[data-track-download-row]')
+      await expect(lossless.locator('[data-track-download-quality]')).toHaveText('FLAC')
+      await expect(lossless).toHaveAttribute('title', locale === 'ru' ? 'CD, без потерь' : 'CD, lossless')
+      await expect(average.locator('[data-track-download-quality]')).toHaveText('MP3 128')
+      await expect(average).toHaveAttribute('title', locale === 'ru' ? 'Среднее' : 'Average')
+      await expect(aacDownload.locator('[data-track-download-quality]')).toHaveText('AAC 128')
+      await expect(aacDownload).toHaveAttribute('title', locale === 'ru' ? 'Хорошее' : 'Good')
+      await expectInline(aacDownload, aac.locator('[data-track-row-action="like"]'))
+      if (!touch) {
+        const badge = download.locator('[data-track-download-quality]')
+        await page.mouse.move(1, 1)
+        await expect(badge).not.toHaveCSS('color', 'rgb(89, 216, 147)')
+        await first.locator('strong, [data-track-row-duration]').last().hover()
+        await expect(badge).toHaveCSS('color', 'rgb(89, 216, 147)')
+        await expect(badge).toHaveCSS('background-color', 'rgb(8, 8, 10)')
+        await lossless.hover()
+        await expect(lossless.locator('[data-track-download-quality]')).toHaveCSS('color', 'rgb(132, 101, 192)')
+        await average.hover()
+        await expect(average.locator('[data-track-download-quality]')).toHaveCSS('color', 'rgb(252, 131, 73)')
+        await aacDownload.hover()
+        await expect(aacDownload.locator('[data-track-download-quality]')).toHaveCSS('color', 'rgb(237, 189, 75)')
+        await download.hover()
+        await page.screenshot({ path: info.outputPath(`quality-${theme}-${locale}.png`) })
+        await page.mouse.move(1, 1)
+        await expect(badge).not.toHaveCSS('color', 'rgb(89, 216, 147)')
+      }
       const legacy = rows.nth(5).locator('[data-track-download-row]')
       await expect(legacy.locator('svg.lucide-check')).toBeVisible()
+      await expect(legacy).toHaveAttribute('title', '')
       await expect(legacy.locator('[data-track-download-quality]')).toHaveCount(0)
       const pendingLabel = locale === 'ru' ? 'Скачивание «Pending fixture track»' : 'Downloading Pending fixture track'
       const spinner = rows.nth(1).getByRole('button', { name: pendingLabel })

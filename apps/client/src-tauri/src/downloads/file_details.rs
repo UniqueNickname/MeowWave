@@ -122,6 +122,7 @@ mod tests {
                 codec: "flac".into(),
                 bitrate: Some(710000),
                 sample_rate: Some(44100),
+                bit_depth: Some(16),
             }));
         let details = display(&json!(stored));
         assert_eq!(details["delivery"], "storage");
@@ -131,6 +132,7 @@ mod tests {
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
         );
         assert_eq!(details["audio"]["bitrate"], 710000);
+        assert_eq!(details["audio"]["bit_depth"], 16);
         assert!(details["origin"].get("external_key").is_none());
         assert_eq!(
             display(&json!(AudioProvenance::new(Delivery::Direct, Some(origin))))["delivery"],
