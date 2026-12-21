@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AlignmentState, LyricsAlignment } from '../model/alignment'
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiModal } from '../../../shared/ui'
 
 const props = defineProps<{ alignment: LyricsAlignment }>()
+const emit = defineEmits<{ close: [] }>()
+const headingId = useId()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { status, pending, failed, act, refresh } = props.alignment
+const { status, pending, failed, canStart, act, refresh } = props.alignment
 const stateLabels: Record<AlignmentState, keyof Messages> = {
   queued: 'lyricsAlignmentQueued',
   running: 'lyricsAlignmentRunning',
@@ -38,7 +40,6 @@ const errorLabel = computed(() => {
 })
 const state = computed(() => status.value?.state)
 const active = computed(() => state.value === 'queued' || state.value === 'running')
-const canStart = computed(() => Boolean(status.value?.available && status.value.configured && !status.value.error && !state.value))
 const quality = computed(() => {
   const coverage = status.value?.coverage
   const confidence = status.value?.confidence
@@ -52,9 +53,11 @@ const quality = computed(() => {
 </script>
 
 <template>
-  <details v-if="canStart || (status?.available && state) || failed" :class="$style.alignment">
-    <summary>{{ t('lyricsAlignmentTitle') }}</summary>
-    <div :class="$style.body" tabindex="0">
+  <UiModal :aria-labelledby="headingId" @close="emit('close')">
+    <div :class="$style.body">
+      <h2 :id="headingId">
+        {{ t('lyricsAlignmentTitle') }}
+      </h2>
       <p v-if="failed" role="alert">
         {{ t('lyricsAlignmentRequestFailed') }}
       </p>
@@ -68,7 +71,7 @@ const quality = computed(() => {
         <UiButton v-if="failed" variant="ghost" @click="refresh">
           {{ t('lyricsAlignmentCheckAgain') }}
         </UiButton>
-        <UiButton v-else-if="canStart" variant="ghost" :disabled="pending" @click="act('enqueue')">
+        <UiButton v-else-if="canStart" variant="primary" :disabled="pending" @click="act('enqueue')">
           {{ t('lyricsAlignmentStart') }}
         </UiButton>
         <UiButton v-if="active" variant="ghost" :disabled="pending" @click="act('pause')">
@@ -83,40 +86,21 @@ const quality = computed(() => {
         <UiButton v-if="status?.configured && (state === 'failed' || state === 'cancelled')" variant="ghost" :disabled="pending" @click="act('retry')">
           {{ t('lyricsAlignmentRetry') }}
         </UiButton>
+        <UiButton variant="ghost" @click="emit('close')">
+          {{ t('close') }}
+        </UiButton>
       </div>
     </div>
-  </details>
+  </UiModal>
 </template>
 
 <style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
-.alignment {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-
-  @include type.text-style(secondary);
-}
-
-.alignment summary {
-  display: list-item;
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  padding: var(--space-xs) var(--space-sm);
-  color: var(--color-text-primary);
-  cursor: pointer;
-}
-
 .body {
   display: grid;
-  gap: var(--space-xs);
-  max-block-size: min(32vh, 14rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--space-xs) var(--space-sm);
+  gap: var(--space-sm);
 }
 
-.body p {
+.body h2, .body p {
   margin: 0;
 }
 

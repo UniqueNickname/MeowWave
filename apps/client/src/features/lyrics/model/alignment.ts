@@ -30,6 +30,8 @@ export function useLyricsAlignment(key: Ref<string>, eligible: Ref<LyricsQuery |
   const failed = ref(false)
   const settled = computed(() => result.value?.key === key.value || failed.value)
   const status = computed(() => result.value?.key === key.value ? result.value.status : null)
+  const canStart = computed(() => Boolean(status.value?.available && status.value.configured && !status.value.error && !status.value.state))
+  const canOpen = computed(() => canStart.value || Boolean(status.value?.available && status.value.state) || failed.value)
   let generation = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
@@ -84,7 +86,7 @@ export function useLyricsAlignment(key: Ref<string>, eligible: Ref<LyricsQuery |
     if (!pending.value) void request(action)
   }
 
-  return { status, settled, pending, failed, act, refresh: () => void request('status') }
+  return { status, settled, pending, failed, canStart, canOpen, act, refresh: () => void request('status') }
 }
 
 export type LyricsAlignment = ReturnType<typeof useLyricsAlignment>

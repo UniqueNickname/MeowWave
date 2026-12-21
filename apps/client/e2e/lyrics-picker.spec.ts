@@ -122,6 +122,17 @@ for (const { locale, theme, single, editable } of [
     const sidebar = page.locator('#lyrics-panel')
     await expect(sidebar.locator('[data-lyric-word="active"]')).toHaveText('Fixture')
     const gear = sidebar.getByRole('button', { name: settings, exact: true })
+    const close = sidebar.getByRole('button', { name: locale === 'ru' ? 'Закрыть текст песни' : 'Close lyrics', exact: true })
+    await expect(close).toBeVisible()
+    if (!single || editable) {
+      const gearBox = (await gear.boundingBox())!
+      const closeBox = (await close.boundingBox())!
+      expect(Math.abs(gearBox.y + gearBox.height / 2 - (closeBox.y + closeBox.height / 2))).toBeLessThanOrEqual(1)
+      expect(gearBox.x + gearBox.width).toBeLessThanOrEqual(closeBox.x)
+      await gear.focus()
+      await page.keyboard.press('Tab')
+      await expect(close).toBeFocused()
+    }
     const choices = page.getByRole('menu', { name: settings, exact: true })
     const editor = page.getByRole('dialog', { name: openEditor, exact: true })
     if (single) {
@@ -129,6 +140,8 @@ for (const { locale, theme, single, editable } of [
       await expect(sidebar.getByText(alignment, { exact: true })).toHaveCount(0)
       if (!editable) {
         await expect(gear).toHaveCount(0)
+        await close.click()
+        await expect(sidebar).toHaveCount(0)
         return
       }
       await gear.click()
@@ -207,13 +220,22 @@ for (const { locale, theme, single, editable } of [
       await expect.poll(() => alignmentActions).toContain('status')
       await expect(sidebar.getByText(alignment, { exact: true })).toHaveCount(0)
       await expect(sidebar.getByRole('button', { name: 'Начать синхронизацию' })).toHaveCount(0)
+      await gear.click()
+      await expect(choices.getByRole('menuitem', { name: alignment, exact: true })).toHaveCount(0)
+      await page.keyboard.press('Escape')
       expect(alignmentActions).not.toContain('enqueue')
     } else {
-      await sidebar.getByText(alignment, { exact: true }).click()
-      await expect(sidebar.getByText(/The original lyrics stay unchanged/)).toHaveCount(0)
-      await sidebar.getByRole('button', { name: 'Start alignment' }).click()
-      await expect(sidebar.getByText('Waiting to align lyrics.')).toBeVisible()
-      await expect(sidebar.getByText('Word coverage: 92%. Match estimate: 89%.')).toBeVisible()
+      await expect(sidebar.getByText(alignment, { exact: true })).toHaveCount(0)
+      await gear.click()
+      await choices.getByRole('menuitem', { name: alignment, exact: true }).click()
+      const alignmentDialog = page.getByRole('dialog', { name: alignment, exact: true })
+      await expect(alignmentDialog.getByText(/The original lyrics stay unchanged/)).toHaveCount(0)
+      await alignmentDialog.getByRole('button', { name: 'Start alignment' }).click()
+      await expect(alignmentDialog.getByText('Waiting to align lyrics.')).toBeVisible()
+      await expect(alignmentDialog.getByText('Word coverage: 92%. Match estimate: 89%.')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(alignmentDialog).toHaveCount(0)
+      await expect(gear).toBeFocused()
       expect(alignmentActions.filter(action => action === 'enqueue')).toHaveLength(1)
       await gear.click()
       await expect(choices.getByRole('menuitemradio', { name: auto, exact: true })).toHaveAttribute('aria-checked', 'true')
@@ -222,7 +244,7 @@ for (const { locale, theme, single, editable } of [
       await page.locator('#player-artwork').click()
       await expect(fullscreen.getByText('Locally aligned fixture')).toBeVisible()
       await fullscreen.locator('#close-fullscreen-player').click()
-      await sidebar.getByText('Create synced lyrics', { exact: true }).click()
+      await expect(sidebar.getByText(alignment, { exact: true })).toHaveCount(0)
     }
     await page.screenshot({ path: info.outputPath('lyrics-local-alignment.png'), animations: 'disabled' })
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)

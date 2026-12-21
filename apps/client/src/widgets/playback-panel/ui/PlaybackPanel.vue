@@ -24,12 +24,16 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
 <template>
   <aside :id="mode === 'lyrics' ? undefined : 'playback-panel'" ref="root" :class="[$style['playback-shell'], { [$style['lyrics-shell']]: mode === 'lyrics' }]" :aria-label="t(mode === 'lyrics' ? 'lyricsPanel' : 'playbackPanel')">
     <UiPanel v-if="mode === 'lyrics'" :class="$style['lyrics-content']">
-      <div :class="$style.tabs">
-        <UiIconButton compact :label="t('lyricsClose')" :class="$style.close" @click="$emit('close')">
-          <X :size="18" aria-hidden="true" />
-        </UiIconButton>
-      </div>
-      <LyricsPanel v-if="lyricsWorkspace" :workspace="lyricsWorkspace" @seek="$emit('seek', $event)" />
+      <LyricsPanel v-if="lyricsWorkspace" :workspace="lyricsWorkspace" @seek="$emit('seek', $event)">
+        <template #header-actions>
+          <UiIconButton compact :label="t('lyricsClose')" @click="$emit('close')">
+            <X :size="18" aria-hidden="true" />
+          </UiIconButton>
+        </template>
+      </LyricsPanel>
+      <UiIconButton v-else compact :label="t('lyricsClose')" :class="$style.close" @click="$emit('close')">
+        <X :size="18" aria-hidden="true" />
+      </UiIconButton>
     </UiPanel>
     <UiPanel v-else :class="$style.playback">
       <div :class="$style.tabs">

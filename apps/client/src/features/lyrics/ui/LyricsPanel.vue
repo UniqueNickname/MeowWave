@@ -18,7 +18,11 @@ const { text, alignment, edit, provider, variants, selectedVariant, preferredUna
 
 const { scope: editScope, eligible: editEligible, error: editError, status: editStatus, saving: editSaving } = edit
 const editorMode = ref<'edit' | 'restore'>()
-watch(editScope, () => { editorMode.value = undefined }, { flush: 'sync' })
+const alignmentOpen = ref(false)
+watch(editScope, () => {
+  editorMode.value = undefined
+  alignmentOpen.value = false
+}, { flush: 'sync' })
 const syncKeys = {
   plain: 'lyricsVariantPlain',
   line: 'lyricsVariantLine',
@@ -65,6 +69,7 @@ const settingsActions = computed(() => [
         checked: option.value === selectedVariant.value,
       }))
     : []),
+  ...(alignment.canOpen.value ? [{ id: 'alignment', label: t('lyricsAlignmentTitle') }] : []),
   ...(preferredUnavailable.value ? [{ id: 'reset-variant', label: t('lyricsVariantReset') }] : []),
   ...(editEligible.value ? [{ id: 'edit', label: t('lyricsEditOpen'), disabled: editSaving.value }] : []),
   ...(editEligible.value && editStatus.value?.locked
@@ -73,7 +78,8 @@ const settingsActions = computed(() => [
 ])
 
 function chooseSetting(id: string) {
-  if (id === 'edit' || id === 'restore') editorMode.value = id
+  if (id === 'alignment') alignmentOpen.value = true
+  else if (id === 'edit' || id === 'restore') editorMode.value = id
   else chooseVariant(id === 'reset-variant' ? automaticVariant : id)
 }
 
@@ -87,6 +93,7 @@ const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
 
 const errorKey = computed(() => error.value ? errorKeys[error.value] : null)
 const lines = computed(() => text.value?.lines ?? [])
+const showSettings = computed(() => !loading.value && !errorKey.value && lines.value.length > 0 && settingsActions.value.length > 0)
 const scrollRef = ref<HTMLDivElement>()
 const timingValue = computed(() => t('lyricsTimingValue', { value: timingOffset.value > 0 ? `+${timingOffset.value}` : timingOffset.value }))
 let resumeTimer: ReturnType<typeof setTimeout> | undefined
@@ -139,6 +146,14 @@ onUnmounted(() => {
 
 <template>
   <section id="lyrics-panel" :class="[$style.panel, { [$style.expanded]: expanded }]" :aria-label="t('lyricsPanel')">
+    <div v-if="!expanded && ($slots['header-actions'] || showSettings)" :class="$style.header">
+      <UiDropdownMenu v-if="showSettings" :label="t('lyricsSettings')" :actions="settingsActions" @select="chooseSetting">
+        <template #trigger>
+          <Settings :size="17" aria-hidden="true" />
+        </template>
+      </UiDropdownMenu>
+      <slot name="header-actions" />
+    </div>
     <div v-if="loading && expanded" :class="$style['loading-state']" role="status" :aria-label="t('lyricsLoading')">
       <LoaderCircle :class="$style.spinner" :size="32" aria-hidden="true" />
     </div>
@@ -161,14 +176,7 @@ onUnmounted(() => {
       </p>
     </template>
     <template v-else>
-      <div v-if="!expanded && settingsActions.length" :class="$style.settings">
-        <UiDropdownMenu :label="t('lyricsSettings')" :actions="settingsActions" @select="chooseSetting">
-          <template #trigger>
-            <Settings :size="17" aria-hidden="true" />
-          </template>
-        </UiDropdownMenu>
-      </div>
-      <LyricsAlignment v-if="!expanded" :alignment="alignment" />
+      <LyricsAlignment v-if="!expanded && alignmentOpen" :alignment="alignment" @close="alignmentOpen = false" />
       <LyricsEditor v-if="!expanded && editorMode && editEligible" :key="editScope" :edit="edit" :text="text" :mode="editorMode" @close="editorMode = undefined" />
       <p v-if="editError && !editorMode" :class="$style['edit-error']" role="status">
         {{ t(editError === 'conflict' ? 'lyricsEditConflict' : 'lyricsEditUnavailable') }}
@@ -225,9 +233,12 @@ onUnmounted(() => {
   color: var(--color-text-secondary);
 }
 
-.settings {
-  align-self: flex-end;
+.header {
+  display: flex;
   flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
 }
 
 .credit {
