@@ -1747,6 +1747,21 @@
   "/v1/me/taste/less-like-this/{recording_id}":
     "parameters":
       - {"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+    "get":
+      "operationId": "getLessLikeThis"
+      "summary": "Прочитать отрицательный сигнал для точной канонической записи"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          description: "Настройка текущего аккаунта"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RecordingFeedbackState"}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "503": {$ref: "#/components/responses/Error503"}
     "put":
       "operationId": "setLessLikeThis"
       "summary": "Учитывать запись как отрицательный сигнал владельца"
@@ -1781,6 +1796,48 @@
           "$ref": "#/components/responses/Error404"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/me/taste/less-like-this/discovery/{provider_id}":
+    parameters:
+      - {name: provider_id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getDiscoveryRecordingFeedback
+      summary: "Прочитать сигнал для точной записи источника без импорта"
+      security: [{deviceToken: []}]
+      responses:
+        "200":
+          description: "Настройка текущего аккаунта. У ещё не связанной записи recording_id равен null."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RecordingFeedbackState"}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+    put:
+      operationId: setDiscoveryRecordingFeedback
+      summary: "Учитывать существующую точную запись источника как отрицательный сигнал владельца"
+      security: [{deviceToken: []}]
+      responses:
+        "204": {description: "Точное намерение владельца применено"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+    delete:
+      operationId: removeDiscoveryRecordingFeedback
+      summary: "Отменить отрицательный сигнал для существующей точной записи источника"
+      security: [{deviceToken: []}]
+      responses:
+        "204": {description: "Точное намерение владельца применено"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/me/taste/disliked-artists/{artist_id}":
     "parameters":
       - {"name":"artist_id","in":"path","required":true,"schema":{"type":"string","minLength":1,"maxLength":36}}
@@ -6657,6 +6714,12 @@
         "repeats":
           "type": "integer"
       "required": ["dimension","key","listened_ms","qualified","full","quick_skips","repeats"]
+    RecordingFeedbackState:
+      type: object
+      required: [recording_id, active]
+      properties:
+        recording_id: {type: [string, "null"], format: uuid}
+        active: {type: boolean}
     "TasteProfile":
       "type": "object"
       "additionalProperties": false

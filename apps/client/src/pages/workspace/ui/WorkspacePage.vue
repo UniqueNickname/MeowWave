@@ -16,7 +16,6 @@ import { CollectionTrackDownload, DownloadsPanel, provideDownloadInventory, useP
 import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome, useRadioPreview } from '../../../features/recommendations'
 import { collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
-import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer, PlaybackSession } from '../../../widgets/local-player'
@@ -259,16 +258,6 @@ function retryRadio() {
   else player.value?.retryRadio()
 }
 
-async function lessLikeThis(id: string) {
-  trackMenu.close()
-  try {
-    await setLessLikeThis(id)
-    notify.success(t('recommendationLessSaved'))
-  } catch {
-    notify.error(t('recommendationLoadError'))
-  }
-}
-
 syncRoutes(closePlaylistPicker)
 
 function setMainScroll(element?: HTMLElement) {
@@ -454,13 +443,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @discovery-radio="startRadio('discovery_artist', $event, 'title' in view ? view.title : undefined)"
     />
     <TrackActionDialog
-      v-if="trackMenu.target.value" :key="trackMenu.serial.value" :target="trackMenu.target.value" :mode="trackMenu.mode.value"
+      v-if="trackMenu.target.value" :key="`${account.id}:${trackMenu.serial.value}`" :target="trackMenu.target.value" :mode="trackMenu.mode.value"
       :playlists="playlistCards" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"
-      :download-items="inventory.downloadItems.value" :radio-enabled="localPlayer && !account.network_reauth_required" :can-manual-download="canManualDownload" :can-edit-recording="manualDownloadEnabled && section !== 'catalog-editor'"
+      :download-items="inventory.downloadItems.value" :radio-enabled="localPlayer && !account.network_reauth_required" :feedback-enabled="account.status === 'active' && !account.network_reauth_required" :can-manual-download="canManualDownload" :can-edit-recording="manualDownloadEnabled && section !== 'catalog-editor'"
       @close="trackMenu.close"
       @open="trackMenu.navigate" @queue="trackMenu.queue" @playlist="trackMenu.playlist"
       @radio="startTrackRadio" @manual-download="openManualDownload"
-      @less-like="lessLikeThis" @edit-recording="trackMenu.close(); catalogEditor.edit($event)"
+      @edit-recording="trackMenu.close(); catalogEditor.edit($event)"
     />
     <WorkspaceManualDownload v-if="manualDownloadEnabled && manualTrack" :track="manualTrack" :allowed="manualDownloadEnabled" @close="manualTrack = undefined" />
     <template #queue>

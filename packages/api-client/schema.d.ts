@@ -1050,12 +1050,34 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** Прочитать отрицательный сигнал для точной канонической записи */
+        get: operations["getLessLikeThis"];
         /** Учитывать запись как отрицательный сигнал владельца */
         put: operations["setLessLikeThis"];
         post?: never;
         /** Удалить отрицательный сигнал владельца */
         delete: operations["removeLessLikeThis"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/taste/less-like-this/discovery/{provider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        /** Прочитать сигнал для точной записи источника без импорта */
+        get: operations["getDiscoveryRecordingFeedback"];
+        /** Учитывать существующую точную запись источника как отрицательный сигнал владельца */
+        put: operations["setDiscoveryRecordingFeedback"];
+        post?: never;
+        /** Отменить отрицательный сигнал для существующей точной записи источника */
+        delete: operations["removeDiscoveryRecordingFeedback"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4161,6 +4183,11 @@ export interface components {
             quick_skips: number;
             repeats: number;
         };
+        RecordingFeedbackState: {
+            /** Format: uuid */
+            recording_id: string | null;
+            active: boolean;
+        };
         TasteProfile: {
             version: number;
             /** @description Сумма ревизий журнала прослушиваний и активных лайков владельца. */
@@ -7179,6 +7206,33 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    getLessLikeThis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Настройка текущего аккаунта */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingFeedbackState"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["Error503"];
+        };
+    };
     setLessLikeThis: {
         parameters: {
             query?: never;
@@ -7226,6 +7280,85 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getDiscoveryRecordingFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Настройка текущего аккаунта. У ещё не связанной записи recording_id равен null. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingFeedbackState"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    setDiscoveryRecordingFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Точное намерение владельца применено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    removeDiscoveryRecordingFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Точное намерение владельца применено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
         };
     };
