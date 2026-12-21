@@ -46,6 +46,7 @@ const props = defineProps<{
   audioBusy: boolean
   canEditArtwork?: boolean
   canMergeArtistReleases?: boolean
+  releaseVisibilityProfile?: string
   audioResolving?: boolean
   activeRecordingId?: string
   activeTrackKey?: string
@@ -93,6 +94,9 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
   : props.view.kind === 'artist' && online.value ? { scope: 'artist', id: props.view.id } : undefined)
 const discographyEditRevision = ref(0)
 const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision + discographyEditRevision.value, () => props.discoverySnapshots)
+const visibilityScope = computed(() => props.releaseVisibilityProfile && !props.cached && online.value && props.view.kind === 'artist'
+  ? { artistId: props.view.id, profile: props.releaseVisibilityProfile }
+  : undefined)
 const mergeArtistId = computed(() => props.canMergeArtistReleases && !props.cached && online.value && props.view.kind === 'artist' ? props.view.id : undefined)
 useCanonicalArtistRoute(() => props.view, () => discovery.value)
 const externalArtistSourceId = computed(() => {
@@ -363,7 +367,7 @@ const filters = [
     </UiButton>
     <DiscoveryResults
       v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
-      :merge-artist-id="mergeArtistId" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
+      :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="artistPending || discoveryLoading" :releases-loading="artistPending" :hide-tracks="showExternal || (view.kind === 'artist' && !showGroupPopular)" :active-track-key="activeTrackKey" :playing="playing"

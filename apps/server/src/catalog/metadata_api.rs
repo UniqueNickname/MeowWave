@@ -1,3 +1,4 @@
+mod artist_release_visibility;
 pub(super) mod discovery;
 mod import_lookup;
 mod manual_artist_identity;
@@ -336,6 +337,14 @@ pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
             axum::routing::get(search),
         )
         .route("/v1/catalog/discovery", axum::routing::get(discover))
+        .route(
+            "/v1/me/artist-discographies/{id}/release-visibility",
+            axum::routing::get(artist_release_visibility::read),
+        )
+        .route(
+            "/v1/me/artist-discographies/{id}/release-visibility/{release_id}",
+            axum::routing::put(artist_release_visibility::write),
+        )
         .route(
             "/v1/admin/exact-artist-links/{id}/preview",
             axum::routing::post(manual_artist_identity::preview),

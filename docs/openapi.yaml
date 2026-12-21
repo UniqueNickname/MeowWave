@@ -3140,6 +3140,40 @@
         "404": {$ref: "#/components/responses/Error404"}
         "409": {$ref: "#/components/responses/Error409"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/me/artist-discographies/{id}/release-visibility":
+    get:
+      operationId: getArtistReleaseVisibility
+      summary: "Прочитать личную видимость релизов на странице канонического исполнителя"
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          $ref: "#/components/responses/ArtistReleaseVisibility"
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+  "/v1/me/artist-discographies/{id}/release-visibility/{release_id}":
+    put:
+      operationId: putArtistReleaseVisibility
+      summary: "Лично скрыть точный релиз или восстановить его, не меняя каталог и медиафайлы"
+      security: [{deviceToken: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: release_id, in: path, required: true, schema: {type: string, maxLength: 256}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, required: [hidden], properties: {hidden: {type: boolean}}}
+      responses:
+        "200":
+          $ref: "#/components/responses/ArtistReleaseVisibility"
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "404": {$ref: "#/components/responses/Error404"}
+        "409": {$ref: "#/components/responses/Error409"}
   "/v1/admin/artist-release-equivalences/{id}/preview":
     post:
       operationId: previewArtistReleaseEquivalence
@@ -4845,6 +4879,30 @@
       "scheme": "bearer"
       "description": "Отдельная credential узла Storage."
   "responses":
+    ArtistReleaseVisibility:
+      description: "Состояние только запрашивающего аккаунта"
+      headers:
+        Cache-Control: {schema: {type: string, const: "private, no-store"}}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [hidden_releases, release_visibility_ids]
+            properties:
+              hidden_releases:
+                type: array
+                maxItems: 128
+                items:
+                  type: object
+                  required: [release_id, title, release_type, release_date]
+                  properties:
+                    release_id: {type: string}
+                    title: {type: string}
+                    release_type: {type: [string, "null"]}
+                    release_date: {type: [string, "null"]}
+              release_visibility_ids:
+                type: object
+                additionalProperties: {type: string}
     "Error400":
       "description": "Некорректный запрос"
       "content":

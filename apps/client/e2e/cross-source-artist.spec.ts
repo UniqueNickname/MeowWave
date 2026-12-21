@@ -38,6 +38,7 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
           if (name === 'download_inventory_snapshot') return { revision: 'first', items: [] }
           if (name === 'catalog_artist_profile') return canonicalArtist
           if (name === 'catalog_artwork' && args?.kind === 'artist' && args.id === root) return cover
+          if (name === 'artist_release_visibility') return { hidden_releases: [], release_visibility_ids: {} }
           if (name === 'catalog_discovery') {
             const request = args?.request as { q?: string; id?: string } | undefined
             if (request?.q === 'aikko') return { ...empty, artists: hits, tracks: [recording], canonical_artists: canonical }

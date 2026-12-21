@@ -30,6 +30,7 @@ const props = defineProps<{
   localArtist?: boolean
   groupedArtist?: boolean
   mergeArtistId?: string
+  visibilityScope?: { artistId: string; profile: string }
   localEntries?: CatalogSearchEntry[]
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
@@ -441,7 +442,7 @@ async function like(track: DiscoveryTrack) {
       </UiButton>
     </template>
     <ArtistDiscography
-      v-if="discography" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId"
+      v-if="discography" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :visibility-scope="visibilityScope"
       :guest-root="artistPage ? result.artists[0]?.id : undefined" :loading="loading || Boolean(releasesLoading)"
       :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"
       @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')"

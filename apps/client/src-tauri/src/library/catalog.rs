@@ -38,6 +38,7 @@ pub(crate) mod recording_admin;
 pub(crate) mod release_equivalences;
 mod release_pages;
 mod release_projection;
+pub(crate) mod release_visibility;
 pub(crate) mod resolve_local;
 pub(crate) mod saved_albums;
 #[cfg(windows)]

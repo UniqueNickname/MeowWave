@@ -1953,6 +1953,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/artist-discographies/{id}/release-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Прочитать личную видимость релизов на странице канонического исполнителя */
+        get: operations["getArtistReleaseVisibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/artist-discographies/{id}/release-visibility/{release_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Лично скрыть точный релиз или восстановить его, не меняя каталог и медиафайлы */
+        put: operations["putArtistReleaseVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/artist-release-equivalences/{id}/preview": {
         parameters: {
             query?: never;
@@ -5182,6 +5216,26 @@ export interface components {
         };
     };
     responses: {
+        /** @description Состояние только запрашивающего аккаунта */
+        ArtistReleaseVisibility: {
+            headers: {
+                "Cache-Control"?: "private, no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    hidden_releases: {
+                        release_id: string;
+                        title: string;
+                        release_type: string | null;
+                        release_date: string | null;
+                    }[];
+                    release_visibility_ids: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
         /** @description Некорректный запрос */
         Error400: {
             headers: {
@@ -8942,6 +8996,49 @@ export interface operations {
             404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
+        };
+    };
+    getArtistReleaseVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ArtistReleaseVisibility"];
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+        };
+    };
+    putArtistReleaseVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hidden: boolean;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["ArtistReleaseVisibility"];
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
         };
     };
     previewArtistReleaseEquivalence: {

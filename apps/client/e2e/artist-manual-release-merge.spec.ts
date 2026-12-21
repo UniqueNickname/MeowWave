@@ -16,6 +16,15 @@ for (const scenario of [
     await page.setViewportSize({ width: scenario.width, height: 1050 })
     await page.emulateMedia({ reducedMotion: scenario.locale === 'ru' ? 'reduce' : 'no-preference' })
     const requests: Record<string, unknown>[] = []
+    let personalHidden = false
+    const visibilityWrites: { release_id: string; hidden: boolean }[] = []
+    await page.exposeFunction('personalVisibility', (change?: { release_id: string; hidden: boolean }) => {
+      if (change) {
+        visibilityWrites.push(change)
+        personalHidden = change.hidden
+      }
+      return personalHidden
+    })
     await page.exposeFunction('recordMergeRequest', (request: Record<string, unknown>) => { requests.push(request) })
     await page.addInitScript(({ theme, locale, role, artistId, fixture }) => {
       localStorage.setItem('meowwave.theme', theme)
@@ -37,6 +46,13 @@ for (const scenario of [
             ...empty,
             albums: merged ? [{ ...first, title: merged }] : [first, other],
             manual_release_merge_ids: merged ? { [first.id!]: first.id } : { [first.id!]: first.id, [other.id!]: other.id },
+          }
+          if (name === 'artist_release_visibility') {
+            const hidden = await Reflect.get(window, 'personalVisibility')(args?.change)
+            return {
+              release_visibility_ids: { [first.id!]: first.id, [other.id!]: other.id, 'ne-a-7': other.id },
+              hidden_releases: hidden ? [{ release_id: 'ne-a-7', title: other.title, release_type: other.release_type, release_date: other.release_date }] : [],
+            }
           }
           if (name === 'catalog_release_equivalence') {
             const request = args?.request as { operation: string; release_ids: string[]; retained_title_release_id?: string }
@@ -77,6 +93,22 @@ for (const scenario of [
       await expect(edit).toHaveCount(0)
       await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
       expect(requests).toEqual([])
+      await page.getByRole('button', { name: 'Release visibility' }).click()
+      await page.getByRole('button', { name: 'Hide Второе название' }).click()
+      await expect(page.getByRole('status').getByText('Hidden: Второе название')).toBeVisible()
+      await page.getByRole('button', { name: 'Done' }).click()
+      await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
+      await expect(page.getByText('First English title', { exact: true })).toBeVisible()
+      await page.reload()
+      await expect(page.getByText('Hidden releases (1)')).toBeVisible()
+      await expect(page.getByText('Второе название', { exact: true })).toHaveCount(0)
+      await page.getByRole('button', { name: 'Release visibility' }).click()
+      await page.getByText('Hidden releases (1)', { exact: true }).click()
+      await page.getByRole('button', { name: 'Restore Второе название' }).click()
+      await expect(page.getByRole('status').getByText('Restored: Второе название')).toBeVisible()
+      await page.getByRole('button', { name: 'Done' }).click()
+      await expect(page.getByText('Второе название', { exact: true })).toBeVisible()
+      expect(visibilityWrites).toEqual([{ release_id: 'mc-a-55', hidden: true }, { release_id: 'ne-a-7', hidden: false }])
       return
     }
     await expect(edit).toBeVisible()

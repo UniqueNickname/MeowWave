@@ -9,7 +9,9 @@ import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { UiAlbumCard, UiButton, UiMediaGrid, UiMediaGridSkeleton } from '../../../shared/ui'
 import { artistReleaseGroups, guestReleaseIds } from '../model/artistReleaseGroups'
 import { useArtistReleaseMerge } from '../model/useArtistReleaseMerge'
+import { useArtistReleaseVisibility } from '../model/useArtistReleaseVisibility'
 import ArtistReleaseMergeDialog from './ArtistReleaseMergeDialog.vue'
+import ArtistReleaseVisibility from './ArtistReleaseVisibility.vue'
 
 type Release = { id: string; title: string; type?: string | null; date?: string | null }
   & ({ kind: 'local'; entry: Extract<CatalogEntry, { kind: 'release' }> }
@@ -19,6 +21,7 @@ const props = defineProps<{
   entries: Release[]
   result: DiscoveryResult
   artistId?: string
+  visibilityScope?: { artistId: string; profile: string }
   guestRoot?: string
   loading: boolean
   metadataBusy?: boolean
@@ -35,7 +38,44 @@ const merge = useArtistReleaseMerge(computed(() => props.artistId), () => {
   void nextTick(() => notice.value?.focus())
 })
 const { editing, source, dragging, toggle, pick, startDrag, dragOver, drop } = merge
-const groups = computed(() => artistReleaseGroups(props.entries, guestReleaseIds(props.result, props.guestRoot), props.result.release_card_aliases,
+const managing = ref(false)
+const visibility = useArtistReleaseVisibility(computed(() => props.visibilityScope))
+const { aliases: visibilityIds, hidden, status: visibilityStatus, problem, ready, pending } = visibility
+const visibilityLabel = computed(() => visibilityStatus.value
+  ? t(visibilityStatus.value.hidden ? 'releaseVisibilityHiddenStatus' : 'releaseVisibilityRestoredStatus', { title: visibilityStatus.value.title })
+  : undefined)
+watch(() => props.visibilityScope, () => { managing.value = false })
+watch(() => props.result, () => { void visibility.load() })
+const hiddenGroups = computed(() => new Set(hidden.value.map(item => visibilityIds.value[item.release_id] ?? item.release_id)))
+function visibilityId(entry: Release) {
+  const id = providerId(entry)
+  return id ? visibilityIds.value[id] : undefined
+}
+const shownEntries = computed(() => props.entries.filter(entry => {
+  const id = visibilityId(entry)
+  return !id || !hiddenGroups.value.has(id)
+}))
+const editions = computed(() => {
+  const visible = new Map<string, { id: string; title: string; subtitle?: string; artwork?: string; hidden: boolean }>()
+  for (const entry of shownEntries.value) {
+    const id = providerId(entry)
+    const root = visibilityId(entry)
+    if (id && root && !visible.has(root)) visible.set(root, { id, title: titleFor(entry), subtitle: subtitle(entry, true), artwork: cover(entry), hidden: false })
+  }
+  const concealed = new Map<string, { id: string; title: string; subtitle: string; artwork?: string; hidden: boolean }>()
+  for (const item of hidden.value) {
+    const root = visibilityIds.value[item.release_id] ?? item.release_id
+    if (concealed.has(root)) continue
+    const matching = props.entries.find(entry => visibilityId(entry) === root)
+    concealed.set(root, {
+      id: item.release_id, title: item.title, subtitle: subtitle({ type: item.release_type, date: item.release_date }, true),
+      artwork: matching ? cover(matching) : undefined, hidden: true,
+    })
+  }
+  return [...visible.values(), ...concealed.values()]
+})
+const visibilityWaiting = computed(() => Boolean(props.visibilityScope && !ready.value))
+const groups = computed(() => artistReleaseGroups(shownEntries.value, guestReleaseIds(props.result, props.guestRoot), props.result.release_card_aliases,
   entry => entry.kind === 'local' ? entry.entry.release.discovery_id ?? entry.id : entry.id))
 const albumsById = computed(() => new Map(props.result.albums.map(album => [album.id, album])))
 const aliases = computed(() => props.result.release_card_aliases ?? {})
@@ -70,15 +110,15 @@ function candidate(entry: Release): MergeRelease | undefined {
   const id = exactMergeIds.value[raw] ?? exactMergeIds.value[aliases.value[raw] ?? raw]
   if (id) return { id, title: titleFor(entry), subtitle: subtitle(entry), artwork: cover(entry) }
 }
-const available = computed(() => !!props.artistId && new Set(props.entries.flatMap(entry => candidate(entry)?.id ?? [])).size >= 2)
+const available = computed(() => !!props.artistId && new Set(shownEntries.value.flatMap(entry => candidate(entry)?.id ?? [])).size >= 2)
 function needsDate(entry: Release) {
   return Boolean(entry.date && props.entries.some(other => other !== entry && other.title === entry.title
     && other.type === entry.type && other.date?.slice(0, 4) === entry.date?.slice(0, 4)))
 }
-function subtitle(entry: Release) {
+function subtitle(entry: { type?: string | null; date?: string | null }, fullDate = false) {
   const kind = entry.type === 'single' ? 'releaseSingle' : entry.type === 'ep' ? 'releaseEp'
     : entry.type === 'album' ? 'trackListAlbum' : 'catalogRelease'
-  return [entry.date?.slice(0, 4), t(kind)].filter(Boolean).join(' · ')
+  return [fullDate ? entry.date : entry.date?.slice(0, 4), t(kind)].filter(Boolean).join(' · ')
 }
 function releaseClick(entry: Release) {
   if (entry.kind === 'discovery') emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: titleFor(entry), artwork: cover(entry) })
@@ -94,19 +134,32 @@ function editKey(event: KeyboardEvent) {
 
 <template>
   <div @keydown="editKey">
-    <UiMediaGridSkeleton v-if="loading && !entries.length" :title="t('artistAlbums')" />
-    <div v-if="available || editing" :class="$style.controls">
-      <UiButton id="artist-release-edit" variant="ghost" :aria-pressed="editing" @click="toggle">
+    <UiMediaGridSkeleton v-if="(visibilityWaiting && !problem) || (loading && !entries.length)" :title="t('artistAlbums')" />
+    <div v-if="!visibilityWaiting && (available || editing)" :class="$style.controls">
+      <UiButton id="artist-release-edit" variant="ghost" :aria-pressed="editing" @click="managing = false; toggle()">
         {{ t(editing ? 'releaseMergeExitMode' : 'releaseMergeEditMode') }}
       </UiButton>
       <p v-if="editing" role="status">
         {{ source ? t('releaseMergePickTarget', { title: source.title }) : t('releaseMergeInstructions') }}
       </p>
     </div>
+    <div v-if="!editing && ready && editions.length" :class="$style.controls">
+      <UiButton variant="ghost" :aria-expanded="managing" :disabled="Boolean(pending)" @click="managing = !managing">
+        {{ t(managing ? 'releaseVisibilityDone' : 'releaseVisibilityManage') }}
+      </UiButton>
+      <span v-if="!managing && hiddenGroups.size">{{ t('releaseVisibilityHidden', { count: hiddenGroups.size }) }}</span>
+    </div>
+    <UiButton v-if="!editing && problem && !ready" variant="ghost" @click="visibility.load">
+      {{ t('releaseVisibilityFailed') }}
+    </UiButton>
+    <ArtistReleaseVisibility
+      v-if="managing && !editing" :editions="editions" :pending-id="pending"
+      :status="visibilityLabel" :problem="problem" @change="visibility.change"
+    />
     <p v-if="merged" ref="notice" tabindex="-1" role="status" :class="$style.notice">
       {{ t('releaseMergeSaved') }}
     </p>
-    <template v-for="group in groups" :key="group.label">
+    <template v-for="group in managing || visibilityWaiting ? [] : groups" :key="group.label">
       <UiMediaGrid v-if="group.items.length" :title="t(group.label)" :count="group.items.length">
         <template v-for="entry in group.items" :key="`${entry.kind}:${entry.id}`">
           <template v-if="editing">
