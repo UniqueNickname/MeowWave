@@ -214,6 +214,7 @@ pub(super) async fn read_asset(
         codec: row.codec,
         bitrate: row.bitrate,
         sample_rate: row.sample_rate,
+        bit_depth: None,
     }
     .validated();
     Ok(ReadProvenance {

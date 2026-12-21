@@ -52,7 +52,7 @@ const feedbackTarget = computed(() => {
   if (props.mode !== 'actions' || !props.feedbackEnabled || localOnly.value) return undefined
   const current = track.value
   if (current?.kind === 'discovery') return { id: current.track.id, discovery: true }
-  return recordingId.value ? { id: recordingId.value, discovery: false } : undefined
+  return recordingId.value ? { id: recordingId.value, discovery: false, downloadSourceId: downloadDiscoveryId(localDownload.value) } : undefined
 })
 const feedback = useRecordingFeedback(feedbackTarget, (message, success) => {
   if (success) notify.success(t(message))

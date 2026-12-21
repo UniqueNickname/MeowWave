@@ -185,6 +185,8 @@ pub struct MeasuredAudio {
     pub codec: String,
     pub bitrate: Option<i64>,
     pub sample_rate: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bit_depth: Option<u8>,
 }
 
 impl MeasuredAudio {
@@ -199,7 +201,8 @@ impl MeasuredAudio {
         (format(&self.container)
             && format(&self.codec)
             && self.bitrate.is_none_or(|rate| rate > 0)
-            && self.sample_rate.is_none_or(|rate| rate > 0))
+            && self.sample_rate.is_none_or(|rate| rate > 0)
+            && self.bit_depth.is_none_or(|depth| (1..=64).contains(&depth)))
         .then_some(self)
     }
 }

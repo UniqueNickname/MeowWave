@@ -122,7 +122,7 @@ fn read(path: &Path) -> (DeviceSourcePolicies, bool) {
                 })
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return (DeviceSourcePolicies::default(), false);
+            return (DeviceSourcePolicies::factory_defaults(), false);
         }
         _ => return (DeviceSourcePolicies::unavailable(), true),
     };
@@ -195,10 +195,19 @@ mod tests {
     fn missing_defaults_and_invalid_configuration_does_not_enable_network() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("device.json");
-        assert!(read(&path).0.playback.enabled(MusicProvider::Youtube));
+        let (fresh, invalid) = read(&path);
+        assert!(!invalid);
+        assert!(!path.exists());
+        assert_eq!(fresh.playback.priority(MusicProvider::HitmosFm), 0);
+        assert_eq!(fresh.download.priority(MusicProvider::Bandcamp), 0);
+        assert!(fresh.playback.enabled(MusicProvider::Youtube));
         fs::write(&path, r#"{"playback":{"youtube":{"enabled":false}}}"#).unwrap();
         assert!(!read(&path).0.playback.enabled(MusicProvider::Youtube));
         assert!(read(&path).0.download.enabled(MusicProvider::Youtube));
+        assert_eq!(
+            read(&path).0.download.priority(MusicProvider::Bandcamp),
+            256
+        );
         fs::write(&path, vec![b' '; MAX_BYTES as usize + 1]).unwrap();
         assert!(!read(&path).0.download.enabled(MusicProvider::Youtube));
     }
