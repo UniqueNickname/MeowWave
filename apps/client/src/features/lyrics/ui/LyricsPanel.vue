@@ -137,7 +137,6 @@ onUnmounted(resume)
 .credit {
   align-self: flex-start;
   color: var(--color-text-secondary);
-  text-decoration: underline;
 }
 
 .loading-state {
