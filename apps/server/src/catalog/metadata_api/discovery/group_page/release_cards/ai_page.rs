@@ -207,6 +207,60 @@ pub(super) async fn verify(
     .await
 }
 
+/// Import review walks every planned candidate batch instead of limiting
+/// the analysis to the first visible page-sized batch. Require full metadata.
+pub(super) async fn verify_all(
+    catalog: &Catalog,
+    albums: &[(DiscoveryAlbum, String)],
+    enabled: &HashSet<&str>,
+    known: &BTreeMap<String, String>,
+    cache: &RequestCache,
+    tracks: &[crate::metadata::deezer::DiscoveryTrack],
+) -> (Review, bool) {
+    let Some(settings) = catalog.ai_settings().await else {
+        return (Review::default(), false);
+    };
+    let profiles: BTreeMap<_, _> = albums
+        .iter()
+        .filter(|(album, profile)| page_credit(album, profile, tracks))
+        .map(|(album, profile)| (album.id.as_str(), profile.as_str()))
+        .collect();
+    let candidates = plan_scoped(albums, enabled, known, tracks, true, |_, _| true);
+    let mut aggregate = Review::default();
+    let mut partial = false;
+    for batch in candidates.chunks(PAIR_LIMIT) {
+        let result = Box::pin(review::run(
+            catalog,
+            &settings,
+            batch.to_vec(),
+            &profiles,
+            cache,
+            tracks,
+            Some(tokio::time::Instant::now() + Duration::from_secs(40)),
+        ))
+        .await;
+        partial |= result.reviewed.len() != batch.len();
+        aggregate.reviewed.extend(result.reviewed);
+        aggregate.accepted.extend(result.accepted);
+    }
+    // A competing same-source match split across model batches must not
+    // become an arbitrary persisted edge depending on batch order.
+    let mut slots = BTreeMap::new();
+    for (a, b) in &aggregate.accepted {
+        *slots
+            .entry((a.clone(), saved::album_source(b)))
+            .or_insert(0usize) += 1;
+        *slots
+            .entry((b.clone(), saved::album_source(a)))
+            .or_insert(0usize) += 1;
+    }
+    aggregate.accepted.retain(|(a, b)| {
+        slots[&(a.clone(), saved::album_source(b))] == 1
+            && slots[&(b.clone(), saved::album_source(a))] == 1
+    });
+    (aggregate, partial)
+}
+
 /// Scope every candidate to a verified artist group and the current search
 /// hits. Unlike a discography preview, global search needs the full tracklists
 /// before creating a new durable release edge.

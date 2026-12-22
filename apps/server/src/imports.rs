@@ -43,6 +43,10 @@ pub(crate) fn router(database: SqlitePool) -> Router {
         .route("/v1/me/imports/preview", post(create_preview))
         .route("/v1/me/imports/preview/{preview_id}", get(read_preview))
         .route("/v1/me/imports/preview/{preview_id}/confirm", post(confirm))
+        .route(
+            "/v1/me/imports/preview/{preview_id}/retry-yandex",
+            post(retry::apply),
+        )
         .layer(DefaultBodyLimit::max(512 * 1024))
         .with_state(Arc::new(Imports { database }))
 }
@@ -230,7 +234,7 @@ struct Resolution {
     recording_id: Uuid,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct ConfirmResult {
     preview_id: String,
     playlist: Playlist,
@@ -240,7 +244,7 @@ struct ConfirmResult {
     unresolved: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct ImportedLine {
     line_id: String,
     recording_id: String,
@@ -288,4 +292,5 @@ mod preview;
 use preview::{create_preview, read_preview};
 
 mod confirm;
+mod retry;
 use confirm::confirm;

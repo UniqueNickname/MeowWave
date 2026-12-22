@@ -45,7 +45,7 @@ fn lookup_labels<'a>(
 
 // A secondary lookup key, never identity evidence. Preserve non-Latin
 // combining marks (e.g. Japanese voiced kana) and only fold Latin accents.
-fn candidate_key(name: &str) -> String {
+pub(super) fn candidate_key(name: &str) -> String {
     use icu_normalizer::DecomposingNormalizer;
     use icu_properties::{
         props::{GeneralCategory, GeneralCategoryGroup},

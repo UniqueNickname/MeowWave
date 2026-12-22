@@ -16,6 +16,7 @@ use super::{aliases::SearchAlias, backoff::RequestGate, MetadataError};
 
 mod alias_evidence;
 mod artist_evidence;
+mod import_artist;
 mod mapping;
 mod projection;
 pub use projection::{DiscoveryResult, ManualReleaseMerge};

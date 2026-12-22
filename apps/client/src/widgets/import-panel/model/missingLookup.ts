@@ -11,6 +11,7 @@ export interface MissingChoice {
   length?: number | null
   provider?: ImportMetadataSource
   versionHint?: string
+  releaseType?: string | null
   artwork?: string | null
 }
 
@@ -94,7 +95,7 @@ function retrySeconds(error: unknown) {
 }
 
 export async function lookupMissingTrack(
-  item: ImportItemInput, album: string | undefined, cooldowns: ProviderCooldowns, current: () => boolean,
+  item: ImportItemInput, album: string | undefined, cooldowns: ProviderCooldowns, current: () => boolean, exhaustive = false,
 ) {
   const choices: MissingChoice[] = []
   let partial = false
@@ -120,14 +121,14 @@ export async function lookupMissingTrack(
         for (const track of result.tracks ?? []) {
           const artists = discoveryArtists(track)
           if (sameRecording(item, track.title, artists, track.duration_ms))
-            matches.push({ kind: 'discovery', provider, id: track.id, title: track.title, artists, album: track.album?.title, length: track.duration_ms, artwork: track.album?.artwork })
+            matches.push({ kind: 'discovery', provider, id: track.id, title: track.title, artists, album: track.album?.title, releaseType: track.album?.release_type, length: track.duration_ms, artwork: track.album?.artwork })
         }
         for (const track of result.recordings ?? []) {
           const artists = track['artist-credit'].map(credit => credit.name)
           const canonical = track['artist-credit'].map(credit => credit.artist?.name ?? credit.name)
           if (!sameRecording(item, track.title, artists, track.length) && !sameRecording(item, track.title, canonical, track.length)) continue
           for (const release of track.releases.filter(release => !release.status || release.status === 'Official'))
-            matches.push({ kind: 'release', provider, id: release.id, title: track.title, artists, album: release.title, length: track.length, versionHint: track.disambiguation || undefined })
+            matches.push({ kind: 'release', provider, id: release.id, title: track.title, artists, album: release.title, releaseType: release['release-group']?.['primary-type']?.toLowerCase(), length: track.length, versionHint: track.disambiguation || undefined })
         }
         if (album) matches.sort((a, b) => Number(normalize(b.album ?? '') === normalize(album)) - Number(normalize(a.album ?? '') === normalize(album)))
         for (const choice of matches) {
@@ -137,7 +138,7 @@ export async function lookupMissingTrack(
         // Once the highest-priority usable provider supplies one unambiguous
         // eligible edition, further upstream calls cannot improve its rank.
         const groups = groupMissingChoices(choices, album).filter(group => !album || group.matchesAlbum)
-        if (!partial && groups.length === 1 && groups[0]?.choice.length && !groups[0].choice.versionHint) break
+        if (!exhaustive && !partial && groups.length === 1 && groups[0]?.choice.length && !groups[0].choice.versionHint) break
       } catch (error) {
         partial = true
         const seconds = retrySeconds(error)

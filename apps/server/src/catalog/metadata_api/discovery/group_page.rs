@@ -36,10 +36,26 @@ pub(super) async fn page(
     page_with_verification_budget(catalog, id, Duration::from_secs(10)).await
 }
 
+pub(super) async fn page_for_import(
+    catalog: &Catalog,
+    id: &str,
+) -> Result<Option<DiscoveryResult>, MetadataError> {
+    page_with_mode(catalog, id, Duration::from_secs(60), true).await
+}
+
 async fn page_with_verification_budget(
     catalog: &Catalog,
     id: &str,
     verification_budget: Duration,
+) -> Result<Option<DiscoveryResult>, MetadataError> {
+    page_with_mode(catalog, id, verification_budget, false).await
+}
+
+async fn page_with_mode(
+    catalog: &Catalog,
+    id: &str,
+    verification_budget: Duration,
+    exhaustive: bool,
 ) -> Result<Option<DiscoveryResult>, MetadataError> {
     let Some((profile, keys)) = related_ids(catalog, id)
         .await
@@ -80,11 +96,16 @@ async fn page_with_verification_budget(
         let candidate = sources.get(index).copied();
         async move {
             let (disabled, _, source, key) = candidate?;
-            let (page, failed) = snapshots::read(catalog, source, key, !disabled).await;
+            let (page, failed) = snapshots::read(catalog, source, key, !disabled, exhaustive).await;
             Some((source, key, page, failed))
         }
     };
-    let pages = super::artist_groups::proof::collect((0..sources.len().min(6)).map(load)).await;
+    let source_count = if exhaustive {
+        sources.len()
+    } else {
+        sources.len().min(6)
+    };
+    let pages = super::artist_groups::proof::collect((0..source_count).map(load)).await;
     for (source, key, page, failed) in pages.into_iter().flatten() {
         result.partial |= failed;
         let Some(page) = page else {
@@ -184,15 +205,17 @@ async fn page_with_verification_budget(
             (original, decisions)
         };
     let editions = edition_groups(original.clone());
-    let extra_pairs = release_cards::verify_variants(
+    let (extra_pairs, verification_partial) = release_cards::verify_variants(
         catalog,
         &releases,
         &sources,
         &editions,
         &result.tracks,
         verification_budget,
+        exhaustive,
     )
     .await;
+    result.partial |= verification_partial;
     let (pairs, decisions) = if extra_pairs.is_empty() {
         (original, decisions)
     } else {
@@ -202,6 +225,7 @@ async fn page_with_verification_budget(
             .map(|(album, primary)| (album.id.as_str(), primary.as_str()))
             .collect();
         if let Err(error) = saved::save_verified(catalog, &profile.id, extra_pairs, &keys).await {
+            result.partial |= exhaustive;
             if crate::metadata::debug_enabled() {
                 eprintln!("Artist release identity: save skipped ({error:?})");
             }

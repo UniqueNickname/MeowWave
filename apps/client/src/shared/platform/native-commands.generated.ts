@@ -62,6 +62,7 @@ export type NativeCommand =
   | 'import_jobs'
   | 'import_metadata_lookup'
   | 'import_preview'
+  | 'import_yandex_analyze'
   | 'like_conflicts'
   | 'local_audio_scan'
   | 'lookup_music_sources'

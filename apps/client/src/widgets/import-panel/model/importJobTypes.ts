@@ -36,6 +36,12 @@ export interface ImportJob extends ImportJobInput {
   autoSelected?: Record<string, string>
   playlistId: string
   confirmation?: ImportConfirmation
+  autoYandex?: boolean
+  yandexAnalyzed?: Record<string, boolean>
+  yandexDone?: Record<string, 'imported' | 'missing' | 'unavailable'>
+  yandexElapsedMs?: number
+  yandexRetry?: boolean
+  yandexRetryRequest?: ImportConfirmation
   syncFailed?: boolean
   error?: boolean
 }
@@ -45,12 +51,15 @@ export function missingRows(job: ImportJob) {
 }
 
 export function readyCount(job: ImportJob) {
+  if (job.autoYandex) return Object.values(job.yandexDone ?? {}).filter(state => state === 'imported').length
   return job.report?.preview.items.filter(item => item.state !== 'duplicate'
     && job.selected[item.line_id] !== ''
     && (item.state === 'exact' || job.selected[item.line_id] || job.rows[item.line_id]?.recordingId)).length ?? 0
 }
 
 export function checkedCount(job: ImportJob) {
+  if (job.autoYandex) return Math.min(job.items.length,
+    Object.keys(job.yandexDone ?? {}).length + (job.report?.preview.items.filter(item => item.state === 'duplicate').length ?? 0))
   return (job.report?.preview.items ?? []).filter(item =>
     !['unmatched', 'unavailable'].includes(item.state) || Boolean(job.rows[item.line_id]),
   ).length
@@ -61,5 +70,5 @@ export function preparingCount(job: ImportJob) {
 }
 
 export function canEditMatches(job: ImportJob) {
-  return !job.confirmation && ['queued', 'running', 'paused', 'review'].includes(job.phase)
+  return !job.autoYandex && !job.confirmation && ['queued', 'running', 'paused', 'review'].includes(job.phase)
 }

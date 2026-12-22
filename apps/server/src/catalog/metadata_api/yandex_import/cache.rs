@@ -1,0 +1,204 @@
+use super::*;
+use crate::metadata::deezer::{DiscoveryAlbum, DiscoveryArtist, DiscoveryResult};
+
+const MAX_ALBUMS: usize = 6000;
+const MAX_TRACKS: usize = 60_000;
+const MAX_BYTES: usize = 16 * 1024 * 1024;
+const ACCOUNT_BYTES: i64 = 128 * 1024 * 1024;
+const TTL: i64 = 7 * 24 * 60 * 60 * 1000;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(super) struct ReleaseRef {
+    pub id: String,
+    pub root: String,
+    pub title: String,
+    pub kind: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(super) struct Index {
+    pub aliases: Vec<String>,
+    pub groups: Vec<DiscoveryArtist>,
+    pub next_group: usize,
+    pub albums: Vec<ReleaseRef>,
+    pub next_album: usize,
+    pub tracks: Vec<TrackChoice>,
+    pub partial: bool,
+}
+
+impl Index {
+    pub fn new(key: String, groups: Vec<DiscoveryArtist>, partial: bool) -> Self {
+        Self {
+            aliases: vec![key],
+            groups,
+            next_group: 0,
+            albums: vec![],
+            next_album: 0,
+            tracks: vec![],
+            partial,
+        }
+    }
+
+    pub fn done(&self) -> bool {
+        self.next_group >= self.groups.len() && self.next_album >= self.albums.len()
+    }
+
+    pub fn add_page(&mut self, root: &str, page: DiscoveryResult, order: &[SourceId]) {
+        self.partial |= page.partial;
+        self.aliases
+            .extend(page.artists.iter().map(|artist| name_key(&artist.name)));
+        self.aliases.extend(
+            page.albums
+                .iter()
+                .filter_map(|album| album.artist.as_ref())
+                .filter(|credit| {
+                    credit.id == root
+                        || page
+                            .canonical_artists
+                            .get(&credit.id)
+                            .is_some_and(|id| id == root)
+                })
+                .map(|credit| name_key(&credit.name)),
+        );
+        self.aliases.sort();
+        self.aliases.dedup();
+        let by_id: BTreeMap<_, _> = page
+            .albums
+            .iter()
+            .map(|album| (album.id.as_str(), album))
+            .collect();
+        let mut seen: HashSet<_> = self.albums.iter().map(|album| album.id.clone()).collect();
+        let mut add = |album: &DiscoveryAlbum, id: &str| {
+            if album_source(id).is_some_and(|source| order.contains(&source))
+                && seen.insert(id.to_owned())
+            {
+                if self.albums.len() >= MAX_ALBUMS {
+                    self.partial = true;
+                    return;
+                }
+                self.albums.push(ReleaseRef {
+                    id: id.into(),
+                    root: root.into(),
+                    title: album.title.clone(),
+                    kind: album.release_type.clone(),
+                });
+            }
+        };
+        for album in &page.albums {
+            add(album, &album.id);
+        }
+        for (alias, preferred) in &page.release_card_aliases {
+            if let Some(album) = by_id.get(preferred.as_str()) {
+                add(album, alias);
+            }
+        }
+        // Some sources only expose credited singles through their top tracks.
+        for track in &page.tracks {
+            if let Some(album) = track.album.as_ref() {
+                add(album, &album.id);
+            }
+        }
+        self.add_tracks(
+            page.tracks
+                .into_iter()
+                .filter_map(|track| TrackChoice::from_track(track, root, None)),
+        );
+    }
+
+    pub fn add_tracks(&mut self, choices: impl IntoIterator<Item = TrackChoice>) {
+        let mut positions: BTreeMap<_, _> = self
+            .tracks
+            .iter()
+            .enumerate()
+            .map(|(i, row)| ((row.id.clone(), row.root.clone()), i))
+            .collect();
+        for choice in choices {
+            let key = (choice.id.clone(), choice.root.clone());
+            if let Some(&i) = positions.get(&key) {
+                // The complete release supplies the canonical presentation.
+                if choice.album.is_some() {
+                    self.tracks[i] = choice;
+                }
+            } else if self.tracks.len() < MAX_TRACKS {
+                positions.insert(key, self.tracks.len());
+                self.tracks.push(choice);
+            } else {
+                self.partial = true;
+            }
+        }
+    }
+}
+
+pub(super) async fn load(
+    db: &sqlx::SqlitePool,
+    user: &str,
+    job: &str,
+    artist: &str,
+    policy: &str,
+) -> Result<Option<(String, Index)>, AuthFailure> {
+    let row: Option<(String, String)> = sqlx::query_as(
+        "SELECT artist_key,payload FROM yandex_import_artist_cache
+         WHERE user_id=?1 AND job_id=?2 AND policy=?3
+         AND (artist_key=?4 OR EXISTS(SELECT 1 FROM json_each(payload,'$.aliases') WHERE value=?4))
+         ORDER BY (artist_key=?4) DESC, updated_at DESC LIMIT 1",
+    )
+    .bind(user)
+    .bind(job)
+    .bind(policy)
+    .bind(artist)
+    .fetch_optional(db)
+    .await?;
+    row.map(|(key, payload)| {
+        serde_json::from_str(&payload)
+            .map(|index| (key, index))
+            .map_err(|_| AuthFailure::Unavailable)
+    })
+    .transpose()
+}
+
+pub(super) async fn save(
+    db: &sqlx::SqlitePool,
+    user: &str,
+    job: &str,
+    key: &str,
+    policy: &str,
+    index: &Index,
+) -> Result<(), AuthFailure> {
+    let now = crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?;
+    let payload = serde_json::to_string(index).map_err(|_| AuthFailure::Unavailable)?;
+    if payload.len() > MAX_BYTES {
+        return Err(AuthFailure::Unavailable);
+    }
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+    sqlx::query("DELETE FROM yandex_import_artist_cache WHERE updated_at<?")
+        .bind(now.saturating_sub(TTL))
+        .execute(&mut *tx)
+        .await?;
+    let bytes: i64 = sqlx::query_scalar(
+        "SELECT coalesce(sum(length(CAST(payload AS BLOB))),0) FROM yandex_import_artist_cache
+         WHERE user_id=? AND NOT(job_id=? AND artist_key=?)",
+    )
+    .bind(user)
+    .bind(job)
+    .bind(key)
+    .fetch_one(&mut *tx)
+    .await?;
+    if bytes.saturating_add(payload.len() as i64) > ACCOUNT_BYTES {
+        return Err(AuthFailure::Unavailable);
+    }
+    sqlx::query(
+        "INSERT INTO yandex_import_artist_cache VALUES(?,?,?,?,?,?)
+         ON CONFLICT(user_id,job_id,artist_key) DO UPDATE SET
+             policy=excluded.policy,payload=excluded.payload,updated_at=excluded.updated_at",
+    )
+    .bind(user)
+    .bind(job)
+    .bind(key)
+    .bind(policy)
+    .bind(payload)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}

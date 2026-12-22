@@ -17,6 +17,7 @@ export interface ImportConfirmation {
   resolutions: { line_id: string; recording_id: string }[]
   skip: string[]
   also_like: boolean
+  retry_yandex?: boolean
 }
 
 export function previewImport(source: ImportSource, items: ImportItemInput[]): Promise<ImportPreviewResult> {
@@ -25,6 +26,13 @@ export function previewImport(source: ImportSource, items: ImportItemInput[]): P
 
 export function confirmImport(input: ImportConfirmation): Promise<ImportConfirmResult> {
   return invoke('import_confirm', { input })
+}
+
+export type YandexAnalysisInput = components['schemas']['YandexImportAnalysisInput']
+export type YandexAnalysisResult = components['schemas']['YandexImportAnalysisResult']
+
+export function analyzeYandexImport(input: YandexAnalysisInput): Promise<YandexAnalysisResult> {
+  return invoke('import_yandex_analyze', { input })
 }
 
 export interface YandexStatus {
@@ -45,6 +53,7 @@ export interface YandexTrack {
   title: string
   artists: string[]
   duration_ms: number | null
+  album?: string | null
   available: boolean
 }
 

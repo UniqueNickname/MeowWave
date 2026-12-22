@@ -279,6 +279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/import/yandex/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Чекпоинт полного анализа дискографии или выбор записи для задачи импорта Яндекс Музыки */
+        post: operations["analyzeYandexImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/import-metadata/{source}": {
         parameters: {
             query?: never;
@@ -935,6 +952,23 @@ export interface paths {
         get: operations["getImportPreview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/imports/preview/{preview_id}/retry-yandex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Повторить только ранее не импортированные строки Яндекс Музыки в исходном плейлисте */
+        post: operations["retryYandexImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4075,6 +4109,39 @@ export interface components {
             source: "spotify" | "yandex" | "json" | "csv" | "txt" | "m3u" | "m3u8" | "local_files" | "manual";
             items: components["schemas"]["ImportItemInput"][];
         };
+        YandexImportAnalysisInput: {
+            /** Format: uuid */
+            job_id: string;
+            /** Format: uuid */
+            preview_id: string;
+            artist: string;
+            track?: {
+                title: string;
+                artists: string[];
+                duration_ms?: number;
+                album?: string;
+            };
+        };
+        YandexImportAnalysisResult: {
+            done?: boolean;
+            partial?: boolean;
+            needs_analysis?: boolean;
+            artists_checked?: number;
+            artists_total?: number;
+            releases_checked?: number;
+            releases_total?: number;
+            choice?: {
+                id: string;
+                title: string;
+                artists: string[];
+                album?: string | null;
+                release_type?: string | null;
+                duration_ms: number;
+                root: string;
+                /** @enum {string} */
+                source: "deezer" | "monochrome" | "netease" | "khinsider" | "bandcamp";
+            } | null;
+        };
         ImportItemInput: {
             line_id: string;
             title?: string;
@@ -5872,6 +5939,36 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    analyzeYandexImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YandexImportAnalysisInput"];
+            };
+        };
+        responses: {
+            /** @description Текущий прогресс анализа или выбранный допустимый трек */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YandexImportAnalysisResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     queryImportMetadata: {
         parameters: {
             query: {
@@ -7117,6 +7214,46 @@ export interface operations {
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    retryYandexImport: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                preview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    resolutions: {
+                        line_id: string;
+                        /** Format: uuid */
+                        recording_id: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Обновлённый результат импорта */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConfirmResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
         };
     };

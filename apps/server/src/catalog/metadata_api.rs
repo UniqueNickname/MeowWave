@@ -4,6 +4,7 @@ mod import_lookup;
 mod manual_artist_identity;
 mod manual_release_identity;
 mod release_decisions;
+mod yandex_import;
 use meowwave_native_music::discovery_id::Entity as DiscoveryEntity;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
@@ -374,6 +375,10 @@ pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
         .route(
             "/v1/catalog/import-metadata/{source}",
             axum::routing::get(import_lookup::lookup),
+        )
+        .route(
+            "/v1/catalog/import/yandex/analyze",
+            axum::routing::post(yandex_import::analyze),
         )
         .route(
             "/v1/catalog/discovery/recordings/{provider_id}/import",

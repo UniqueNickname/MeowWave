@@ -20,10 +20,14 @@ describe('yandex import destination', () => {
         preview: {
           id: 'preview',
           counts: { exact: 1, probable: 0, unmatched: 0, duplicate: 0, unavailable: 0 },
-          items: [{ line_id: 'line', state: 'exact', payload: { title: 'Song', artists: ['Artist'] }, candidates: [] }],
+          items: [{ line_id: 'line', state: 'exact', payload: { title: 'Song', artists: ['Artist'], duration_ms: 123000 }, recording: { id: 'recording', title: 'Song', artists: [{ id: 'artist', name: 'Artist' }], duration_ms: 123000, version_kind: 'original' }, candidates: [] }],
         },
       }
-      if (command === 'import_confirm') return { imported: [{ recording_id: 'recording' }], unresolved: [] }
+      if (command === 'import_yandex_analyze') {
+        const input = (args as { input?: object } | undefined)?.input
+        return input && 'track' in input ? { choice: null } : { done: true }
+      }
+      if (command === 'import_confirm') return { imported: [{ recording_id: 'recording' }], unresolved: [], skipped: [], playlist: { id: 'playlist' } }
       return null
     })
     const host = document.createElement('div')
@@ -42,12 +46,12 @@ describe('yandex import destination', () => {
       expect(toggle.getAttribute('aria-checked')).toBe('false')
       if (alsoLike)
         toggle.click()
-      button('Start matching job')!.click()
-      await vi.waitFor(() => expect(button('Import playlist')?.disabled).toBe(false))
       button('Import playlist')!.click()
       await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('import_confirm', {
         input: expect.objectContaining({ title: 'Liked tracks — Yandex Music', playlist_id: expect.any(String), also_like: alsoLike }),
       }))
+      expect(button('Import playlist')).toBeUndefined()
+      expect(host.textContent).not.toContain('Needs review')
     }
     finally {
       app.unmount()

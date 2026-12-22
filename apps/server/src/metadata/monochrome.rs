@@ -307,6 +307,44 @@ impl Monochrome {
         Ok(())
     }
 
+    pub(crate) async fn import_artist_page(
+        &self,
+        id: &str,
+    ) -> Result<DiscoveryResult, MetadataError> {
+        let id = Entity::Artist
+            .monochrome_number(id)
+            .ok_or(MetadataError::Invalid)?;
+        let pictures = MONOCHROME_ARTWORK.permitted(&self.db).await;
+        self.artist_page(id, pictures, true).await
+    }
+
+    async fn artist_page(
+        &self,
+        id: u64,
+        pictures: bool,
+        exhaustive: bool,
+    ) -> Result<DiscoveryResult, MetadataError> {
+        let row = self.artist_value(id).await?;
+        let artist = projection::artist(&row, pictures).ok_or(MetadataError::InvalidResponse)?;
+        let mut found = DiscoveryResult {
+            artists: vec![artist.clone()],
+            ..Default::default()
+        };
+        let mut seen = HashSet::new();
+        let releases: Vec<_> = ["albums", "releases", "singles", "compilations"]
+            .into_iter()
+            .flat_map(|k| projection::items(&row, k))
+            .filter_map(|item| projection::release_for_artist(item, pictures, &artist))
+            .filter(|album| seen.insert(album.id.clone()))
+            .collect();
+        let limit = if exhaustive { 1000 } else { 200 };
+        found.partial = exhaustive && releases.len() > limit;
+        found.albums = releases.into_iter().take(limit).collect();
+        self.search_tracks(&mut found, projection::items(&row, "topTracks"), pictures)
+            .await?;
+        Ok(found)
+    }
+
     pub(crate) async fn discover(
         &self,
         query: &DiscoveryQuery,
@@ -343,24 +381,7 @@ impl Monochrome {
                     let id = Entity::Artist
                         .monochrome_number(id)
                         .ok_or(MetadataError::Invalid)?;
-                    let row = self.artist_value(id).await?;
-                    let artist =
-                        projection::artist(&row, pictures).ok_or(MetadataError::InvalidResponse)?;
-                    let mut found = DiscoveryResult {
-                        artists: vec![artist.clone()],
-                        ..Default::default()
-                    };
-                    let mut seen = HashSet::new();
-                    found.albums = ["albums", "releases", "singles", "compilations"]
-                        .into_iter()
-                        .flat_map(|k| projection::items(&row, k))
-                        .take(200)
-                        .filter_map(|item| projection::release_for_artist(item, pictures, &artist))
-                        .filter(|album| seen.insert(album.id.clone()))
-                        .collect();
-                    self.search_tracks(&mut found, projection::items(&row, "topTracks"), pictures)
-                        .await?;
-                    Ok(found)
+                    self.artist_page(id, pictures, false).await
                 }
                 _ => Err(MetadataError::Invalid),
             };

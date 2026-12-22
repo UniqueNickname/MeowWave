@@ -51,6 +51,10 @@ const isLikes = ref(false)
 const busy = ref(false)
 const error = ref('')
 const items = computed(() => yandexItems(snapshot.value?.tracks ?? [], snapshotKey.value))
+const sourceAlbums = computed(() => Object.fromEntries(items.value.flatMap((item, position) => {
+  const album = snapshot.value?.tracks[position]?.album
+  return album ? [[item.line_id, album]] : []
+})))
 const personalCollections = computed(() => collections.value.filter(item => item.id === 'likes' || item.id === 'wave'))
 const playlists = computed(() => collections.value.filter(item => item.id !== 'likes' && item.id !== 'wave'))
 
@@ -286,7 +290,7 @@ onBeforeUnmount(() => {
       <p v-if="!items.length">
         {{ t('importErrorEmpty') }}
       </p>
-      <ImportConfirmation v-else :key="snapshotKey" source="yandex" :items="items" :initial-title="isLikes ? t('importYandexLikesPlaylistTitle') : snapshot.title" />
+      <ImportConfirmation v-else :key="snapshotKey" source="yandex" :items="items" :source-albums="sourceAlbums" :initial-title="isLikes ? t('importYandexLikesPlaylistTitle') : snapshot.title" />
     </section>
     <template v-if="login">
       <section :class="$style.group" aria-labelledby="import-personal-heading">

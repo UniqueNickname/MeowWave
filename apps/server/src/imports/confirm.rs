@@ -214,7 +214,7 @@ pub(super) async fn confirm(
     Ok(response(StatusCode::CREATED, result))
 }
 
-async fn link(
+pub(super) async fn link(
     database: &mut SqliteConnection,
     user_id: &str,
     source: &str,
@@ -246,7 +246,7 @@ async fn link(
     Ok(())
 }
 
-async fn publish(
+pub(super) async fn publish(
     database: &mut SqliteConnection,
     owner: &str,
     playlist: &Playlist,

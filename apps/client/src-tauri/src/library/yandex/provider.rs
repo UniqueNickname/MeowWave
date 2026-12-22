@@ -62,6 +62,7 @@ pub(super) struct Track {
     title: String,
     artists: Vec<String>,
     duration_ms: Option<u64>,
+    album: Option<String>,
     available: bool,
 }
 
@@ -119,6 +120,9 @@ fn track(value: &Value) -> Option<Track> {
         duration_ms: value["durationMs"]
             .as_u64()
             .filter(|ms| (1..=86_400_000).contains(ms)),
+        album: value["albums"]
+            .as_array()
+            .and_then(|albums| albums.iter().find_map(|album| label(&album["title"], 300))),
         available: value["available"].as_bool().unwrap_or(true),
     })
 }

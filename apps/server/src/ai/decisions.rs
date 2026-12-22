@@ -46,7 +46,7 @@ struct DuplicateDecision {
 
 /// A bounded, cached AI decision. `None` means: disabled, unavailable,
 /// invalid or failed — the caller keeps its own algorithm.
-async fn decide<T>(
+pub(super) async fn decide<T>(
     db: &SqlitePool,
     settings: &Settings,
     task: &'static str,
