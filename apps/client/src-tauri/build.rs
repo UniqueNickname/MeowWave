@@ -3,6 +3,9 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "native_runtime",
+            "ambient_background_read",
+            "ambient_background_save",
+            "ambient_background_clear",
             "local_audio_scan",
             "auth_connect",
             "auth_profile",

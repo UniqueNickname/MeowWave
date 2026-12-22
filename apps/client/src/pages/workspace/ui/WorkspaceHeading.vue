@@ -12,7 +12,7 @@ import { homeGreetingKey } from '../model/homeGreeting'
 import { catalogEditorNavigation } from '../model/useCatalogEditorNavigation'
 import CatalogArtworkEditor from './CatalogArtworkEditor.vue'
 
-const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; collectionArtists?: (CatalogDestination | DiscoveryDestination)[]; playlistArtwork?: string | null; username?: string; titleOverride?: string; editArtwork?: boolean; artworkProfile?: string; artworkOffline?: boolean; artistRevision?: number }>()
+const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; collectionArtists?: (CatalogDestination | DiscoveryDestination)[]; playlistArtwork?: string | null; username?: string; titleOverride?: string; editArtwork?: boolean; artworkProfile?: string; artworkOffline?: boolean; artistRevision?: number; hideHeading?: boolean }>()
 defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
@@ -107,6 +107,7 @@ const canEditArtwork = computed(() => Boolean(props.editArtwork && artworkTarget
 defineExpose({
   focus: () => heading.value?.focus({ preventScroll: true }),
   canEditArtwork,
+  displayedArtwork,
   openArtistEditor: () => { if (artistTarget.value && props.editArtwork) editor?.artist(artistTarget.value) },
   openAlbumEditor: () => { if (props.view.kind === 'release' && props.editArtwork) editor?.album(props.view.id) },
   openArtworkEditor: () => { if (canEditArtwork.value) artworkEditor.value?.show() },
@@ -138,7 +139,7 @@ watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => prop
 </script>
 
 <template>
-  <UiCollectionHeader :featured="featured" :banner="artist" :tint-from-artwork="artist" :artwork="displayedArtwork" :label="label" :subtitle="albumArtists.length ? undefined : subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
+  <UiCollectionHeader v-if="!hideHeading" :featured="featured" :variant="artist && featured ? 'compact' : 'ambient'" :artwork="displayedArtwork" :label="label" :subtitle="albumArtists.length ? undefined : subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
     <template #fallback>
       <component :is="fallback" :size="48" />
     </template>
@@ -168,7 +169,16 @@ watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => prop
         {{ artistProfile.biography }}
       </p>
     </UiDisclosure>
+    <template v-if="featured && !artist && (playlist || view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release'))" #collection-actions>
+      <div id="collection-header-actions" />
+    </template>
+    <template v-if="artist && featured" #actions>
+      <div id="artist-header-actions" />
+    </template>
   </UiCollectionHeader>
+  <h1 v-else id="workspace-heading" ref="heading" tabindex="-1" :class="$style['screen-reader']">
+    {{ title }}
+  </h1>
   <CatalogArtworkEditor
     v-if="canEditArtwork && artworkTarget" ref="artworkEditor"
     :key="`${artworkProfile}:${artworkTarget.kind}:${artworkTarget.id}`"
@@ -178,6 +188,14 @@ watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => prop
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+
+.screen-reader {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 
 .description {
   margin: 0;

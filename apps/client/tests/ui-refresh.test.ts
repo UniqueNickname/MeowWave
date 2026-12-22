@@ -171,6 +171,8 @@ describe('refreshed workspace', () => {
     expect(mount.querySelector('#library-albums')).not.toBeNull()
     const albumButtons = Array.from(mount.querySelectorAll('#library-content button'))
     expect(albumButtons.some(button => button.textContent?.trim() === 'Albums')).toBe(false)
+    mount.querySelector<HTMLButtonElement>('#toggle-library-search')!.click()
+    await nextTick()
     enter('#library-search', 'no match')
     await vi.waitFor(() => expect(mount.querySelector(album)).toBeNull())
     expect(mount.querySelector('#library-albums')).toBeNull()
@@ -209,6 +211,8 @@ describe('refreshed workspace', () => {
     await nextTick()
     const card = '#media-library [title="Meadow Lines"]'
     await vi.waitFor(() => expect(mount.querySelector(card)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#toggle-library-search')!.click()
+    await nextTick()
     const search = mount.querySelector('#library-search')!
     const liked = mount.querySelector('#library-liked-tracks')!
     expect(search.compareDocumentPosition(liked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

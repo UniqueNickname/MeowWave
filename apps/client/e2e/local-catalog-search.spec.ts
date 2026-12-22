@@ -69,8 +69,8 @@ test('online metadata starts while the local catalog loads; audio search starts 
   await expect(page.getByText(netease.title, { exact: true })).toBeVisible()
   expect(calls.some(call => call.startsWith('search_music:'))).toBe(false)
 
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await page.screenshot({ path: test.info().outputPath('catalog-search-light.png') })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.screenshot({ path: test.info().outputPath('catalog-search-dark.png') })
 
   await page.getByRole('button', { name: 'Search audio files' }).click()
   await expect.poll(() => calls.filter(call => call.startsWith('search_music:'))).toEqual(['search_music:netease'])

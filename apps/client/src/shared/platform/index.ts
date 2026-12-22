@@ -2,6 +2,7 @@ import { isTauri } from '@tauri-apps/api/core'
 
 export { isTauri as isNativeApp }
 export { type AiConnectionCheck, type AiSettings, type AiSettingsChange, type AiSettingsConfig, checkAiConnection, readAiSettings, saveAiSettings } from './ai-admin'
+export { backgroundFileLimit, clearAmbientBackground, readAmbientBackground, saveAmbientBackground } from './ambient-background'
 export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'
 export {
   type Account, type AccountDevice, changeAccountUsername, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
@@ -48,3 +49,4 @@ export { readSourceStatistics, readStorageSourceStatistics, type SourceInventory
 export { cancelStorageBatch, cancelStorageJob, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, forgetStorageNode, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStoragePolicy } from './storage-admin'
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 export { type PlaylistRenameConflict, readPlaylistRenameConflicts, resolvePlaylistRename } from './sync'
+export { provideWindowChrome, useWindowChrome } from './windowChrome'

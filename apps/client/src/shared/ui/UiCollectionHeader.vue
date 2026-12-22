@@ -3,7 +3,7 @@ import { Music2 } from '@lucide/vue'
 import { onScopeDispose, ref, watch } from 'vue'
 import { loadedArtworkColor } from '../artwork-color'
 
-const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean; fallbackGradient?: boolean; tintFromArtwork?: boolean }>()
+const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean; fallbackGradient?: boolean; tintFromArtwork?: boolean; variant?: 'ambient' | 'compact' }>()
 const failed = ref(false)
 const bannerRgb = ref<string>()
 const backgroundImage = ref<HTMLImageElement>()
@@ -33,11 +33,11 @@ watch(backgroundImage, (image) => {
 
 <template>
   <header
-    :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage }]"
+    :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage, [$style.ambient]: variant === 'ambient', [$style.compact]: variant === 'compact' }]"
     :style="bannerRgb ? { '--artist-banner-rgb': bannerRgb } : undefined"
   >
     <img
-      v-if="featured && artwork && !failed" :key="tintFromArtwork ? artwork : undefined" ref="backgroundImage" :class="$style.background" :src="artwork" alt="" aria-hidden="true"
+      v-if="featured && artwork && !failed && !variant" :key="tintFromArtwork ? artwork : undefined" ref="backgroundImage" :class="$style.background" :src="artwork" alt="" aria-hidden="true"
       @load="event => readBannerColor(event.currentTarget as HTMLImageElement)" @error="failed = true"
     >
     <div v-if="featured && !banner" :class="[$style.artwork, { [$style.circle]: shape === 'circle', [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
@@ -55,6 +55,12 @@ watch(backgroundImage, (image) => {
       <p v-if="$slots.details" :class="$style.subtitle">
         <slot name="details" />
       </p>
+      <div v-if="$slots['collection-actions']" :class="$style['inline-actions']">
+        <slot name="collection-actions" />
+      </div>
+    </div>
+    <div v-if="$slots.actions" :class="$style.actions">
+      <slot name="actions" />
     </div>
   </header>
 </template>
@@ -64,6 +70,7 @@ watch(backgroundImage, (image) => {
 
 .header {
   display: flex;
+  flex-shrink: 0;
   align-items: flex-end;
   gap: var(--space-md);
   padding: var(--space-md);
@@ -188,8 +195,81 @@ watch(backgroundImage, (image) => {
   color: rgb(255 255 255 / 90%);
 }
 
+.header.ambient.featured, .header.compact.featured {
+  overflow: visible;
+  z-index: 1;
+  min-block-size: 0;
+  gap: var(--space-lg);
+  padding: var(--space-md);
+  align-items: center;
+  background: transparent;
+}
+
+.header.ambient.featured::after, .header.compact.featured::after {
+  display: none;
+}
+
+.ambient.featured .info {
+  gap: var(--space-sm);
+}
+
+.ambient .inline-actions {
+  margin-block-start: var(--space-xs);
+}
+
+.ambient .inline-actions :global([data-ui-icon-button]) {
+  border-color: var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-field);
+  color: var(--color-text-primary);
+}
+
+.ambient .inline-actions :global([data-ui-icon-button]:hover:enabled) {
+  background: var(--color-hover);
+  color: var(--color-accent);
+}
+
+.ambient.featured .artwork {
+  inline-size: clamp(6rem, 13vw, 11rem);
+  border-radius: var(--radius-artwork);
+}
+
+.header.compact.featured {
+  flex-wrap: wrap;
+  border: var(--border-width) solid var(--glass-border);
+  border-radius: var(--radius-panel);
+  background: var(--glass-fill);
+}
+
+.compact.featured .artwork {
+  inline-size: 5.25rem;
+  border-radius: var(--radius-artwork);
+}
+
+.compact.featured .artwork img {
+  object-fit: contain;
+}
+
+.compact.featured h1 {
+  @include type.text-style(title);
+  @include type.text-weight(extra-bold);
+}
+
+.compact .info {
+  flex: 1;
+}
+
+.actions {
+  margin-inline-start: auto;
+  min-inline-size: 0;
+}
+
+.actions :deep([data-collection-actions]) {
+  padding: 0;
+}
+
 @media (width <= 520px) {
-  .header.featured:not(.banner) {
+  .header.featured:not(.banner, .compact) {
     align-items: flex-start;
     flex-direction: column;
   }

@@ -1,0 +1,83 @@
+@use '../../../shared/styles/typography' as type;
+
+.section {
+  display: grid;
+  gap: var(--space-sm);
+  margin-block: var(--space-md);
+  min-inline-size: 0;
+}
+
+.toggle {
+  justify-self: start;
+}
+
+.toggle-line {
+  inline-size: 5rem;
+  block-size: 0.65em;
+}
+
+.discography-header {
+  position: relative;
+  min-block-size: var(--control-size);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  min-inline-size: 0;
+}
+
+.search-hidden {
+  visibility: hidden;
+}
+
+.toolbar-target {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.tabs {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: var(--space-sm);
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.tabs button {
+  border-radius: 0;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  flex: none;
+  min-block-size: var(--control-size-compact);
+  padding: var(--space-xs) 0;
+  white-space: nowrap;
+
+  @include type.text-style(lead);
+}
+
+.tabs button[aria-selected='true'] {
+  border-block-end-color: var(--color-accent);
+  color: var(--color-text-primary);
+}
+
+
+.regular {
+  display: contents;
+}
+
+.popular {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-sm);
+}
+
+
+.artist-mode {
+  position: relative;
+  container-type: inline-size;
+  margin-block: 0;
+}

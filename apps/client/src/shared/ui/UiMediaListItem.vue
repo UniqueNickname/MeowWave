@@ -2,7 +2,7 @@
 import { Disc3 } from '@lucide/vue'
 import { ref, watch } from 'vue'
 
-const props = defineProps<{ title: string; subtitle?: string; artwork?: string | null; active?: boolean; compact?: boolean; circle?: boolean; fallbackGradient?: boolean }>()
+const props = defineProps<{ title: string; subtitle?: string; artwork?: string | null; active?: boolean; compact?: boolean; circle?: boolean; fallbackGradient?: boolean; fallbackTone?: 'favorite' }>()
 defineEmits<{ open: [] }>()
 const failed = ref(false)
 watch(() => props.artwork, () => { failed.value = false })
@@ -13,7 +13,7 @@ watch(() => props.artwork, () => { failed.value = false })
     type="button" :class="[$style.item, { [$style.active]: active, [$style.compact]: compact }]"
     :aria-current="active ? 'true' : undefined" :aria-label="compact ? title : undefined" :title="title" @click="$emit('open')"
   >
-    <span :class="[$style.artwork, { [$style.circle]: circle, [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
+    <span :class="[$style.artwork, { [$style.circle]: circle, [$style.gradient]: fallbackGradient && (!artwork || failed), [$style.favorite]: fallbackTone === 'favorite' && (!artwork || failed) }]" aria-hidden="true">
       <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
       <slot v-else name="fallback">
         <Disc3 :size="18" />
@@ -32,12 +32,13 @@ watch(() => props.artwork, () => { failed.value = false })
 .item {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-md);
+  position: relative;
   inline-size: 100%;
   min-inline-size: 0;
-  padding: var(--space-xs);
-  border: 0;
-  border-radius: var(--radius-control);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-artwork);
   background: transparent;
   color: var(--color-text-primary);
 
@@ -52,7 +53,18 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .item.active {
-  background: var(--color-selected);
+  background: color-mix(in srgb, var(--color-selected) 78%, transparent);
+  border-color: var(--glass-border);
+}
+
+.item.active:not(.compact)::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 25%;
+  inline-size: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
 }
 
 .artwork {
@@ -62,18 +74,28 @@ watch(() => props.artwork, () => { failed.value = false })
   inline-size: 2.5rem;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: var(--radius-control);
+  border-radius: calc(var(--radius-artwork) * 0.65);
   background: var(--color-field);
 }
 
 .compact {
   inline-size: 2.5rem;
   padding: 0;
+  border: 0;
+}
+
+.compact.active {
+  box-shadow: inset 0 0 0 1px var(--glass-border);
 }
 
 .artwork.gradient {
   background: var(--fill-accent);
   color: var(--color-on-accent);
+}
+
+.artwork.favorite {
+  background: var(--fill-favorite);
+  color: var(--color-text-primary);
 }
 
 .artwork.circle {
@@ -99,7 +121,7 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .info strong {
-  @include type.text-style(secondary);
+  @include type.text-style(body);
   @include type.text-weight(semibold);
 }
 

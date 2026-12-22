@@ -76,9 +76,9 @@ async function submitPlaylist() {
           <Plus :size="36" aria-hidden="true" />
         </template>
       </UiAlbumCard>
-      <UiAlbumCard :title="t('libraryLikedTracks')" fallback-gradient @open="$emit('openLikedTracks')">
+      <UiAlbumCard :title="t('libraryLikedTracks')" fallback-gradient fallback-tone="favorite" @open="$emit('openLikedTracks')">
         <template #fallback>
-          <Heart :size="36" aria-hidden="true" />
+          <Heart :size="36" fill="currentColor" aria-hidden="true" />
         </template>
       </UiAlbumCard>
       <UiAlbumCard
@@ -103,7 +103,7 @@ async function submitPlaylist() {
 }
 
 .home-shelf {
-  padding: var(--space-md) var(--space-md) 0;
+  padding: 0;
 }
 
 .form {

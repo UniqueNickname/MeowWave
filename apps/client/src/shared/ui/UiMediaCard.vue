@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   playLabel?: string
   pressed?: boolean
-  fallbackGradient?: boolean
+  fallbackGradient?: boolean; fallbackTone?: 'favorite'
 }>(), { shape: 'square', interactive: true, pressed: undefined })
 defineEmits<{ open: []; play: [] }>()
 const failed = ref(false)
@@ -29,7 +29,7 @@ watch(() => props.artwork, () => { failed.value = false })
       :class="$style.content"
       @click="interactive && $emit('open')"
     >
-      <span :class="[$style.artwork, { [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
+      <span :class="[$style.artwork, { [$style.gradient]: fallbackGradient && (!artwork || failed), [$style.favorite]: fallbackTone === 'favorite' && (!artwork || failed) }]" aria-hidden="true">
         <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
         <slot v-else name="fallback">
           <UserRound v-if="shape === 'circle'" :size="40" />
@@ -52,8 +52,9 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .card {
   position: relative;
+  container-type: inline-size;
   min-inline-size: 0;
-  padding: var(--space-xs);
+  padding: var(--media-card-padding, var(--space-xs));
   border-radius: var(--radius-control);
 }
 
@@ -68,7 +69,7 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .content {
   display: grid;
-  gap: var(--space-xs);
+  gap: var(--media-card-vertical-gap, var(--space-xs));
   inline-size: 100%;
   padding: 0;
   border: 0;
@@ -94,7 +95,7 @@ button.content:disabled {
   inline-size: 100%;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-artwork);
   background: var(--color-field);
   color: var(--color-text-muted);
 }
@@ -108,6 +109,11 @@ button.content:disabled {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
+}
+
+.artwork.favorite {
+  background: var(--fill-favorite);
+  color: var(--color-text-primary);
 }
 
 .circle .artwork {
@@ -126,7 +132,7 @@ button.content:disabled {
 
 .content strong {
   @include type.text-style(secondary);
-  @include type.text-weight(semibold);
+  @include type.text-weight(bold);
 }
 
 .subtitle {
@@ -145,16 +151,17 @@ button.content:disabled {
 
 .play {
   position: absolute;
-  inset-block-start: var(--space-sm);
   inset-inline-end: var(--space-sm);
+  inset-block-start: var(--space-sm);
+  inset-block-start: calc(100cqi - 2.5rem);
   display: grid;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
   border: 0;
   border-radius: 50%;
-  background: var(--fill-accent);
-  color: var(--color-on-accent);
+  background: var(--color-elevated);
+  color: var(--color-text-primary);
   cursor: pointer;
 }
 </style>

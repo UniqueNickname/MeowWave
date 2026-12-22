@@ -47,7 +47,7 @@ describe('track transition', () => {
     const album = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Test Album"])')
     await vi.waitFor(() => expect(album()).not.toBeNull())
     album()!.click()
-    const start = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play in order"]')
+    const start = () => mount.querySelector<HTMLButtonElement>('#collection-header-actions [aria-label="Play in order"]')
     await vi.waitFor(() => expect(start()?.disabled).toBe(false))
     start()!.click()
     try {
@@ -185,7 +185,7 @@ describe('track transition', () => {
     const album = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Test Album"])')
     await vi.waitFor(() => expect(album()).not.toBeNull())
     album()!.click()
-    const start = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play in order"]')
+    const start = () => mount.querySelector<HTMLButtonElement>('#collection-header-actions [aria-label="Play in order"]')
     await vi.waitFor(() => expect(start()?.disabled).toBe(false))
     start()!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', expect.objectContaining({
@@ -282,7 +282,7 @@ describe('track transition', () => {
       const album = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Shuffle Fixture"])')
       await vi.waitFor(() => expect(album()).not.toBeNull())
       album()!.click()
-      const start = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play in order"]')
+      const start = () => mount.querySelector<HTMLButtonElement>('#collection-header-actions [aria-label="Play in order"]')
       await vi.waitFor(() => expect(start()?.disabled).toBe(false))
       start()!.click()
       await vi.waitFor(() => expect(played).toEqual(['100']))

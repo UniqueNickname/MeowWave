@@ -101,6 +101,11 @@ for (const scenario of [
       await page.locator('#auth-password').fill('synthetic fixture')
       await page.locator('#auth-password').press('Enter')
     }
+    if (scenario.discovery) {
+      const popular = page.locator('#artist-popular-tab')
+      await popular.click()
+      await expect(popular).toHaveAttribute('aria-selected', 'true')
+    }
     const open = page.getByRole('button', { name: scenario.locale === 'ru'
       ? `Действия для «${title}»` : `More actions for ${title}` })
     await open.click()

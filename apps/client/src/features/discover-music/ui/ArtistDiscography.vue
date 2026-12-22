@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogEntry, CatalogNavigationDestination, DiscoveryAlbum, DiscoveryResult } from '../../../shared/platform'
+import type { DiscographyFilter, DiscographyOrder } from '../model/discographyView'
 import type { MetadataRelease } from '../model/unifiedCatalog'
 import type { MergeRelease } from '../model/useArtistReleaseMerge'
 import type { ArtistReleaseVisibility, ArtistVisibilityScope } from '../model/useArtistReleaseVisibility'
@@ -8,11 +9,13 @@ import { Download, Eye, EyeOff } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
-import { UiAlbumCard, UiButton, UiIconButton, UiMediaGrid, UiMediaGridSkeleton } from '../../../shared/ui'
+import { UiAlbumCard, UiButton, UiIconButton, UiMediaGridSkeleton } from '../../../shared/ui'
 import { artistReleaseGroups, guestReleaseIds } from '../model/artistReleaseGroups'
+import { selectDiscography } from '../model/discographyView'
 import { releaseSource } from '../model/releaseSource'
 import { useArtistReleaseMerge } from '../model/useArtistReleaseMerge'
 import ArtistReleaseMergeDialog from './ArtistReleaseMergeDialog.vue'
+import DiscographyFilters from './DiscographyFilters.vue'
 
 type Release = { id: string; title: string; type?: string | null; date?: string | null }
   & ({ kind: 'local'; entry: Extract<CatalogEntry, { kind: 'release' }> }
@@ -23,17 +26,25 @@ const props = defineProps<{
   entries: Release[]
   result: DiscoveryResult
   artistId?: string
+  artistKey?: string
+  toolbarTarget?: HTMLElement
+  toolbarVisible?: boolean
   visibilityScope?: ArtistVisibilityScope
   visibility: ArtistReleaseVisibility
   downloadedCount?: number
   guestRoot?: string
   loading: boolean
   metadataBusy?: boolean
+  more?: boolean
   artwork: (url?: string | null) => string | undefined
 }>()
-const emit = defineEmits<{ downloaded: []; open: [destination: CatalogNavigationDestination]; openMetadata: [id: string]; merged: [] }>()
+const emit = defineEmits<{ downloaded: []; open: [destination: CatalogNavigationDestination]; openMetadata: [id: string]; merged: []; more: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const editMode = ref(false)
+const filter = ref<DiscographyFilter>('all')
+const query = ref('')
+const searchExpanded = defineModel<boolean>('searchExpanded', { default: false })
+const order = ref<DiscographyOrder>('newest')
 let returnFocus: HTMLElement | undefined
 const exitEdit = ref<InstanceType<typeof UiButton>>()
 const { visibility } = props
@@ -55,10 +66,6 @@ const personalAvailable = computed(() => {
   return Boolean(a && b && visibility.canPrefer(a.release_id, b.release_id))
 })
 const { aliases: visibilityIds, hidden, problem, ready, pending } = visibility
-watch([() => props.artistId, () => props.visibilityScope?.artistId, () => props.visibilityScope?.profile], () => {
-  editMode.value = false
-  if (editing.value) toggle()
-})
 const concealed = computed(() => new Map(hidden.value.map(item => [visibilityIds.value[item.release_id] ?? item.release_id, item])))
 function visibilityId(entry: Release) {
   if (entry.kind === 'hidden') return visibilityIds.value[entry.id] ?? entry.id
@@ -118,6 +125,22 @@ function titleFor(entry: Release) {
     ?? (mergedRepresentatives.value.has(representative) ? albumsById.value.get(representative)?.title : undefined)
     ?? entry.title
 }
+const filters = computed<DiscographyFilter[]>(() => [
+  'all', 'artistAlbums', 'artistSingles',
+  ...groups.value.filter(group => (group.label === 'artistOtherReleases' || group.label === 'artistGuestReleases') && group.items.length).map(group => group.label),
+])
+watch(filters, values => { if (!values.includes(filter.value)) filter.value = 'all' })
+const selected = computed(() => selectDiscography(groups.value, editMode.value ? 'all' : filter.value,
+  editMode.value ? '' : query.value, order.value, titleFor))
+const includeDownloaded = computed(() => showDownloaded.value && !query.value.trim() && ['all', 'artistAlbums'].includes(filter.value))
+watch([() => props.artistId, () => props.artistKey, () => props.visibilityScope?.artistId, () => props.visibilityScope?.profile], () => {
+  filter.value = 'all'
+  query.value = ''
+  searchExpanded.value = false
+  order.value = 'newest'
+  editMode.value = false
+  if (editing.value) toggle()
+})
 function localCard(entry: Extract<Release, { kind: 'local' }>) {
   const title = titleFor(entry)
   return title === entry.title ? entry.entry : { ...entry.entry, release: { ...entry.entry.release, title } }
@@ -146,6 +169,7 @@ const canEditReleases = computed(() => !visibilityWaiting.value && !editMode.val
 function openReleaseEdit() {
   if (!canEditReleases.value) return
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+  searchExpanded.value = false
   editMode.value = true
   if (available.value) toggle()
   void nextTick(() => exitEdit.value?.$el.focus())
@@ -164,7 +188,7 @@ async function changeVisibility(event: MouseEvent, release: NonNullable<ReturnTy
   if (button instanceof HTMLElement && button.isConnected) button.focus()
   else exitEdit.value?.$el.focus()
 }
-defineExpose({ canEditReleases, openReleaseEdit })
+defineExpose({ canEditReleases, openReleaseEdit, editMode })
 function needsDate(entry: Release) {
   return Boolean(entry.date && props.entries.some(other => other !== entry && other.title === entry.title
     && other.type === entry.type && other.date?.slice(0, 4) === entry.date?.slice(0, 4)))
@@ -187,7 +211,7 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
 
 <template>
   <div>
-    <UiMediaGridSkeleton v-if="(visibilityWaiting && !problem) || (loading && !entries.length)" :title="t('artistAlbums')" />
+    <UiMediaGridSkeleton v-if="(visibilityWaiting && !problem) || (loading && !entries.length)" :title="t('artistDiscography')" :cards="12" />
     <div v-if="editMode" :class="$style.controls">
       <UiButton ref="exitEdit" variant="ghost" :disabled="Boolean(pending)" @click="closeReleaseEdit">
         {{ t('releaseMergeExitMode') }}
@@ -202,50 +226,63 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
     <UiButton v-if="problem && !ready" variant="ghost" @click="visibility.load">
       {{ t('releaseVisibilityFailed') }}
     </UiButton>
-    <template v-for="group in visibilityWaiting && !showDownloaded ? [] : groups" :key="group.label">
-      <UiMediaGrid v-if="group.items.length || (group.label === 'artistAlbums' && showDownloaded)" :title="t(group.label)" :count="group.items.length">
-        <UiAlbumCard v-if="group.label === 'artistAlbums' && showDownloaded" id="artist-downloaded-card" :title="t('artistDownloaded')" fallback-gradient @open="$emit('downloaded')">
-          <template #fallback>
-            <Download :size="36" aria-hidden="true" />
-          </template>
-        </UiAlbumCard>
-        <template v-for="entry in group.items" :key="`${entry.kind}:${entry.id}`">
-          <template v-if="editMode">
-            <div v-for="action in [visibilityAction(entry)]" :key="action ? 'visibility' : 'card'" :class="$style['edit-slot']">
-              <div
-                v-for="option in [editing ? candidate(entry) : undefined]" :key="option?.id ?? entry.id"
-                :role="option ? 'button' : undefined" :tabindex="option ? 0 : undefined"
-                :aria-pressed="option ? source?.id === option.id : undefined"
-                :class="[$style['edit-card'], { [$style.draggable]: option, [$style.selected]: option && source?.id === option.id, [$style.concealed]: action?.hidden }]"
-                :draggable="Boolean(option)" :data-release-edit="option?.id"
-                @click="option && pick(option)" @keydown.enter="pickByKey($event, option)"
-                @keydown.space="pickByKey($event, option)"
-                @dragstart="option && startDrag($event, option)" @dragend="dragging = undefined"
-                @dragover="option && dragOver($event, option)" @drop="option && drop($event, option)"
-              >
-                <UiAlbumCard :title="titleFor(entry)" :subtitle="subtitle(entry)" :artwork="cover(entry)" :interactive="false" />
-                <p :class="$style.source" :title="sourceFor(entry)">
-                  {{ sourceFor(entry) }}
-                </p>
-              </div>
-              <UiIconButton
-                v-if="action" compact
-                :class="[$style.eye, action.hidden ? $style['eye-hidden'] : $style['eye-visible']]"
-                :label="t(action.hidden ? 'releaseVisibilityRestoreTitle' : 'releaseVisibilityHideTitle', { title: action.title })"
-                :disabled="Boolean(pending)" :busy="pending === action.id" @click="changeVisibility($event, action)"
-              >
-                <component :is="action.hidden ? EyeOff : Eye" :size="20" aria-hidden="true" />
-              </UiIconButton>
-            </div>
-          </template>
-          <CatalogMediaCard v-else-if="entry.kind === 'local'" :entry="localCard(entry)" discography :release-date="needsDate(entry)" @open="$emit('open', $event)" />
-          <UiAlbumCard
-            v-else :title="titleFor(entry)" :subtitle="subtitle(entry)" :artwork="cover(entry)"
-            :disabled="entry.kind === 'metadata' && metadataBusy" @open="releaseClick(entry)"
-          />
+    <Teleport v-if="!editMode && toolbarVisible" :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget">
+      <DiscographyFilters v-model:filter="filter" v-model:query="query" v-model:order="order" v-model:expanded="searchExpanded" :filters="filters" />
+    </Teleport>
+    <div
+      :class="$style.grid"
+      role="region" :aria-label="t(filter === 'all' || editMode ? 'artistDiscography' : filter)" data-discography-grid
+    >
+      <UiAlbumCard v-if="includeDownloaded" id="artist-downloaded-card" :title="t('artistDownloaded')" fallback-gradient @open="$emit('downloaded')">
+        <template #fallback>
+          <Download :size="36" aria-hidden="true" />
         </template>
-      </UiMediaGrid>
-    </template>
+      </UiAlbumCard>
+      <div v-for="{ entry, group } in visibilityWaiting && !showDownloaded ? [] : selected" :key="`${entry.kind}:${entry.id}`" :data-release-group="group">
+        <template v-if="editMode">
+          <div v-for="action in [visibilityAction(entry)]" :key="action ? 'visibility' : 'card'" :class="$style['edit-slot']">
+            <div
+              v-for="option in [editing ? candidate(entry) : undefined]" :key="option?.id ?? entry.id"
+              :role="option ? 'button' : undefined" :tabindex="option ? 0 : undefined"
+              :aria-pressed="option ? source?.id === option.id : undefined"
+              :class="[$style['edit-card'], { [$style.draggable]: option, [$style.selected]: option && source?.id === option.id, [$style.concealed]: action?.hidden }]"
+              :draggable="Boolean(option)" :data-release-edit="option?.id"
+              @click="option && pick(option)" @keydown.enter="pickByKey($event, option)"
+              @keydown.space="pickByKey($event, option)"
+              @dragstart="option && startDrag($event, option)" @dragend="dragging = undefined"
+              @dragover="option && dragOver($event, option)" @drop="option && drop($event, option)"
+            >
+              <UiAlbumCard :title="titleFor(entry)" :subtitle="subtitle(entry)" :artwork="cover(entry)" :interactive="false" />
+              <p :class="$style.source" :title="sourceFor(entry)">
+                {{ sourceFor(entry) }}
+              </p>
+            </div>
+            <UiIconButton
+              v-if="action" compact
+              :class="[$style.eye, action.hidden ? $style['eye-hidden'] : $style['eye-visible']]"
+              :label="t(action.hidden ? 'releaseVisibilityRestoreTitle' : 'releaseVisibilityHideTitle', { title: action.title })"
+              :disabled="Boolean(pending)" :busy="pending === action.id" @click="changeVisibility($event, action)"
+            >
+              <component :is="action.hidden ? EyeOff : Eye" :size="20" aria-hidden="true" />
+            </UiIconButton>
+          </div>
+        </template>
+        <CatalogMediaCard v-else-if="entry.kind === 'local'" :entry="localCard(entry)" discography :release-date="needsDate(entry)" @open="$emit('open', $event)" />
+        <UiAlbumCard
+          v-else :title="titleFor(entry)" :subtitle="subtitle(entry)" :artwork="cover(entry)"
+          :disabled="entry.kind === 'metadata' && metadataBusy" @open="releaseClick(entry)"
+        />
+        <p v-if="group === 'artistGuestReleases'" :class="$style['group-label']">
+          {{ t(group) }}
+        </p>
+      </div>
+    </div>
+    <p v-if="!loading && !visibilityWaiting && !selected.length && !includeDownloaded" :class="$style.empty" role="status">
+      {{ t('discographyEmpty') }}
+    </p>
+    <UiButton v-if="!editMode && more" id="discography-more" :class="$style.more" variant="ghost" :disabled="loading" @click="$emit('more')">
+      {{ t('discographyLoadMore') }}
+    </UiButton>
     <ArtistReleaseMergeDialog :merge="merge" :artwork="artwork" :personal-available="personalAvailable" />
   </div>
 </template>
@@ -267,6 +304,33 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
   @include type.text-style(secondary);
 }
 
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--media-card-width)), 1fr));
+  gap: var(--space-sm) var(--media-card-gap);
+
+  --media-card-padding: 0;
+  --media-card-vertical-gap: 0.125rem;
+
+  align-items: start;
+}
+
+.more {
+  display: flex;
+  margin: var(--space-md) auto 0;
+}
+
+.grid > div {
+  min-inline-size: 0;
+}
+
+.group-label, .empty {
+  margin: var(--space-xs);
+  color: var(--color-text-muted);
+
+  @include type.text-style(compact);
+}
 
 .edit-card {
   min-inline-size: 0;

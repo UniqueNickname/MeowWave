@@ -39,54 +39,38 @@ afterEach(() => {
 })
 
 describe('display preferences', () => {
-  it('offers every edition and persists the selected theme', async () => {
-    open('en')
-    const trigger = container.querySelector<HTMLButtonElement>('#theme')!
-    trigger.click()
-    await nextTick()
-    const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')]
-    expect(options.map(option => option.dataset.value)).toEqual(Object.keys(themeOptions))
-    trigger.click()
-    await nextTick()
-    for (const value of Object.keys(themeOptions)) {
-      await select('#theme', value)
-      expect(document.documentElement.dataset.theme).toBe(value)
-      expect(getInitialTheme()).toBe(value)
-    }
-    expect(Object.keys(themeOptions)).not.toContain('total-black')
-    localStorage.setItem('meowwave.theme', 'obsolete')
-    expect(getInitialTheme()).toBe('dark')
+  it('uses localized track count inflections for library playlist subtitles', () => {
+    const ru = createAppI18n('ru').global
+    const en = createAppI18n('en').global
+    expect(ru.t('libraryPlaylistSubtitle', 1)).toBe('Плейлист · 1 трек')
+    expect(ru.t('libraryPlaylistSubtitle', 22)).toBe('Плейлист · 22 трека')
+    expect(ru.t('libraryPlaylistSubtitle', 76)).toBe('Плейлист · 76 треков')
+    expect(en.t('libraryPlaylistSubtitle', 1)).toBe('Playlist · 1 track')
+    expect(en.t('libraryPlaylistSubtitle', 76)).toBe('Playlist · 76 tracks')
   })
 
-  it.each(['persona-5-royal', 'persona-3-reload'])('falls back to Dark when the saved theme %s was removed', async (id) => {
+  it('retains the theme mechanism but hides the selector for a single edition', async () => {
+    open('en')
+    await nextTick()
+    expect(Object.keys(themeOptions)).toEqual(['dark'])
+    expect(container.querySelector('#theme')).toBeNull()
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('meowwave.theme')).toBe('dark')
+  })
+
+  it.each(['system', 'light', 'crimson-tide', 'lacquer', 'eclipse', 'manga', 'vinyl', 'redline', 'popprint', 'persona-5-royal', 'persona-3-reload', 'obsolete'])('migrates saved %s to Dark', async (id) => {
     localStorage.setItem('meowwave.theme', id)
     expect(getInitialTheme()).toBe('dark')
     open('en')
-    expect(document.documentElement.dataset.theme).toBe('dark')
-    const trigger = container.querySelector<HTMLButtonElement>('#theme')!
-    trigger.click()
     await nextTick()
-    const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')]
-    expect(options.map(option => option.dataset.value)).not.toContain(id)
-    expect(getInitialTheme()).toBe('dark')
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('meowwave.theme')).toBe('dark')
+    expect(container.querySelector('#theme')).toBeNull()
   })
 
-  it('restores Pop Print and its translated label', async () => {
+  it('supports keyboard language selection and Escape without changing the saved value', async () => {
     open('en')
-    await select('#theme', 'popprint')
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Pop Print')
-    await select('#locale', 'ru')
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Поп-принт')
-    app?.unmount()
-
-    open(getInitialLocale('en-US'))
-    expect(document.documentElement.dataset.theme).toBe('popprint')
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Поп-принт')
-  })
-
-  it('supports keyboard selection and Escape without changing the saved value', async () => {
-    open('en')
-    const trigger = container.querySelector<HTMLButtonElement>('#theme')!
+    const trigger = container.querySelector<HTMLButtonElement>('#locale')!
     trigger.focus()
     const key = async (value: string) => {
       trigger.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }))
@@ -94,14 +78,14 @@ describe('display preferences', () => {
     }
     await key('ArrowDown')
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
-    await key('Home')
+    await key('End')
     await key('Enter')
-    expect(getInitialTheme()).toBe('system')
+    expect(document.documentElement.lang).toBe('ru')
     expect(document.activeElement).toBe(trigger)
     await key('ArrowDown')
-    await key('End')
+    await key('Home')
     await key('Escape')
-    expect(getInitialTheme()).toBe('system')
+    expect(document.documentElement.lang).toBe('ru')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(document.querySelector('[role="listbox"]')).toBeNull()
   })
@@ -116,7 +100,6 @@ describe('display preferences', () => {
     open('en')
     expect(container.querySelector('h1')?.textContent).toBe('MeowWave')
     await select('#locale', 'ru')
-    await select('#theme', 'dark')
     expect(container.querySelector('h2')?.textContent).toBe('Оформление')
     expect(document.documentElement.lang).toBe('ru')
     expect(document.documentElement.dataset.theme).toBe('dark')
@@ -124,8 +107,7 @@ describe('display preferences', () => {
 
     open(getInitialLocale('en-US'))
     expect(container.querySelector('h2')?.textContent).toBe('Оформление')
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Тёмная')
-    await select('#theme', 'system')
-    expect(document.documentElement.dataset.theme).toBe('system')
+    expect(container.querySelector('#theme')).toBeNull()
+    expect(document.documentElement.dataset.theme).toBe('dark')
   })
 })

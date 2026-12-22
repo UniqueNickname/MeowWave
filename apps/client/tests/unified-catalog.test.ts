@@ -118,13 +118,13 @@ it('matches a conflicting release date through the edition’s full track list a
 })
 
 it('merges all catalog result categories across pages without losing pagination or partial status', () => {
-  const previous: DiscoveryResult = { artists: [artist], albums: [album], tracks: [track], partial: true, next_offset: 25 }
+  const previous: DiscoveryResult = { artists: [artist], albums: [album], tracks: [track], partial: true, next_offset: 25, manual_release_merge_ids: { old: 'first' }, manual_release_merges: [{ release_ids: ['first', 'old'], retained_title_release_id: 'first', revision: 1 }] }
   const secondArtist = { id: '222', name: 'Another artist', artwork: null }
   const secondAlbum: DiscoveryAlbum = { ...album, id: '333', artist: secondArtist }
   const secondTrack: DiscoveryTrack = { ...track, id: '444', artist: secondArtist, album: secondAlbum }
   const next: DiscoveryResult = {
     artists: [{ ...artist, name: 'Updated artist' }, secondArtist],
-    albums: [secondAlbum], tracks: [track, secondTrack], partial: false, next_offset: 50,
+    albums: [secondAlbum], tracks: [track, secondTrack], partial: false, next_offset: 50, manual_release_merge_ids: { new: 'second' },
   }
   const merged = mergeDiscoveryPages(previous, next)
   expect(merged.artists.map(item => item.name)).toEqual(['Updated artist', 'Another artist'])
@@ -132,6 +132,8 @@ it('merges all catalog result categories across pages without losing pagination 
   expect(merged.tracks.map(item => item.id)).toEqual([track.id, secondTrack.id])
   expect(merged.partial).toBe(true)
   expect(merged.next_offset).toBe(50)
+  expect(merged.manual_release_merge_ids).toEqual({ old: 'first', new: 'second' })
+  expect(merged.manual_release_merges).toEqual(previous.manual_release_merges)
 })
 
 it('keeps name-only MusicBrainz releases out of the discography of an identified artist', async () => {

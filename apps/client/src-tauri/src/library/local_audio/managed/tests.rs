@@ -101,4 +101,38 @@ async fn publishes_new_download_quality_from_real_file_without_preseeded_metadat
     assert_eq!(available.asset_id, saved.asset_id);
     assert_eq!(available.audio_quality, saved.audio_quality);
     assert_eq!(available.provenance, saved.provenance);
+
+    // An older manual VK asset had verified bytes but no measured properties.
+    // Opening that individual asset repairs only its existing local quality field.
+    use meowwave_native_music::audio_provenance::{AudioOrigin, Delivery};
+    let mut profile = LocalAudioProfile::open(&auth, None).await.unwrap();
+    let provenance = serde_json::to_string(&AudioProvenance::new(
+        Delivery::Manual,
+        AudioOrigin::manual_vk(-1, 7),
+    ))
+    .unwrap();
+    sqlx::query("UPDATE managed_audio SET audio_quality=NULL, provenance=? WHERE recording_id=?")
+        .bind(&provenance)
+        .bind(recording.to_string())
+        .execute(&mut profile.database)
+        .await
+        .unwrap();
+    let before = inventory::revision(&mut profile.database).await.unwrap();
+    let (repaired, _) = profile
+        .verified_managed_for_playback(recording)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(repaired.asset_id, saved.asset_id);
+    assert_eq!(repaired.sha256, saved.sha256);
+    assert_eq!(repaired.provenance.as_deref(), Some(provenance.as_str()));
+    assert_eq!(repaired.audio_quality, saved.audio_quality);
+    assert_ne!(
+        inventory::revision(&mut profile.database).await.unwrap(),
+        before
+    );
+    drop(profile);
+    let inventory = inventory::read_priority(&auth, &[recording]).await.unwrap();
+    let available = &inventory.registry.unwrap()[0].0;
+    assert_eq!(available.audio_quality, repaired.audio_quality);
 }

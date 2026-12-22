@@ -28,9 +28,11 @@ withDefaults(defineProps<{
   color: var(--color-text-primary);
 
   @include type.text-inherit;
-  @include type.text-weight(semibold);
+  @include type.text-style(action);
+  @include type.text-weight(bold);
 
   cursor: pointer;
+  transition: background var(--motion-duration-fast) var(--motion-ease), color var(--motion-duration-fast) var(--motion-ease);
 }
 
 .button:disabled {
@@ -58,5 +60,11 @@ withDefaults(defineProps<{
   border-color: transparent;
   background: transparent;
   color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
 }
 </style>

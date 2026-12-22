@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
 
-for (const theme of ['light', 'dark'] as const) {
-  test(`source statistics fit the settings page in ${theme} mode`, async ({ page }, testInfo) => {
-    const locale = theme === 'light' ? 'ru' : 'en'
-    await page.setViewportSize({ width: theme === 'light' ? 900 : 1360, height: 950 })
+for (const locale of ['ru', 'en'] as const) {
+  test(`source priorities and diagnostics fit the settings page in ${locale}`, async ({ page }, testInfo) => {
+    const theme = 'dark'
+    await page.setViewportSize({ width: locale === 'ru' ? 900 : 1866, height: 900 })
     const provider = {
       definition: {
         id: 'youtube', display_key: 'youtube', source: 'youtube', runtime: 'yt_dlp',
@@ -12,21 +12,25 @@ for (const theme of ['light', 'dark'] as const) {
       },
       check_supported: true, last_check: null, last_search_error: null,
     }
+    const soundcloud = { ...provider, definition: { ...provider.definition, id: 'soundcloud', display_key: 'soundcloud', source: 'soundcloud' } }
     let reads = 0
+    let settingsReads = 0
     await page.exposeFunction('statisticsRead', () => { reads++ })
-    await page.addInitScript(({ theme, locale, provider }) => {
+    await page.exposeFunction('settingsRead', () => { settingsReads++ })
+    await page.addInitScript(({ theme, locale, provider, soundcloud }) => {
       localStorage.setItem('meowwave.theme', theme)
       localStorage.setItem('meowwave.locale', locale)
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        async invoke(command: string) {
+        async invoke(command: string, args?: { operation?: string }) {
           if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
           if (command === 'auth_connect') return { id: 'fixture-user', username: 'Listener', role: 'admin', status: 'active', version: 1 }
           if (command === 'playlist_page' || command === 'catalog_page') return { items: [], next_cursor: null }
           if (command === 'followed_artists' || command === 'download_queue') return []
           if (command === 'import_jobs') return { scope: 'fixture', jobs: [] }
-          if (command === 'music_source_settings') return {
-            scope_token: 'fixture', invalid_policy: false, policy: { playback: {}, download: {} }, providers: [provider], observed_domains: [],
+          if (command === 'music_source_settings') {
+            if (!args?.operation) await Reflect.get(window, 'settingsRead')()
+            return { scope_token: 'fixture', invalid_policy: false, policy: { playback: {}, download: {} }, providers: [provider, soundcloud], observed_domains: [] }
           }
           if (command === 'storage_admin_source_statistics') {
             return {
@@ -57,7 +61,7 @@ for (const theme of ['light', 'dark'] as const) {
           return null
         },
       })
-    }, { theme, locale, provider })
+    }, { theme, locale, provider, soundcloud })
     await page.goto('/')
     await page.locator('#auth-username').fill('Listener')
     await page.locator('#auth-password').fill('synthetic password for test')
@@ -65,8 +69,25 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('#open-settings').click()
     await page.locator('#open-source-settings').click()
     const panel = page.locator('#source-statistics')
-    await expect(panel).toBeVisible()
+    const playbackToggle = page.locator('#source-youtube-playback')
+    await expect(playbackToggle).toBeVisible()
+    await expect(panel).toHaveCount(0)
     expect(reads).toBe(0)
+    await playbackToggle.click()
+    await expect(playbackToggle).toHaveAttribute('aria-checked', 'false')
+    const fullReads = settingsReads
+    await page.screenshot({ path: testInfo.outputPath(`priorities-${locale}.png`), fullPage: true })
+    await page.locator('#open-source-diagnostics').click()
+    await expect(page.locator('#source-provider-title')).toBeFocused()
+    await expect(playbackToggle).toBeHidden()
+    await expect(panel).toBeVisible()
+    await page.locator('#source-provider-select').click()
+    await page.getByRole('option', { name: 'SoundCloud', exact: true }).click()
+    await expect(page.locator('#source-check-soundcloud')).toBeVisible()
+    await expect(page.locator('#source-check-youtube')).toHaveCount(0)
+    expect(reads).toBe(0)
+    expect(settingsReads).toBe(fullReads)
+    await page.screenshot({ path: testInfo.outputPath(`diagnostics-${locale}.png`), fullPage: true })
     await panel.locator('summary').press('Enter')
     await expect(panel.getByText(/^75\s*%$/)).toBeVisible()
     await expect(panel.getByText(locale === 'en' ? 'Unknown origin' : 'Источник неизвестен')).toHaveCount(2)
@@ -93,6 +114,21 @@ for (const theme of ['light', 'dark'] as const) {
     expect(layout[1]!.top).toBeGreaterThan(layout[0]!.bottom)
     await expect.poll(() => reads).toBe(1)
     await expect.poll(() => panel.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
-    await panel.screenshot({ path: testInfo.outputPath(`statistics-${theme}.png`) })
+    await panel.screenshot({ path: testInfo.outputPath(`statistics-${locale}.png`) })
+    await page.locator('#back-source-priority').click()
+    await expect(page.locator('#open-source-diagnostics')).toBeFocused()
+    await expect(panel).toBeHidden()
+    await expect(playbackToggle).toHaveAttribute('aria-checked', 'false')
+    expect(settingsReads).toBe(fullReads)
+    expect(reads).toBe(1)
+    await page.locator('#toggle-playback-panel').click()
+    await expect(page.locator('#playback-panel')).toBeVisible()
+    await expect(playbackToggle).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath(`priorities-queue-${locale}.png`), fullPage: true })
+    await page.locator('#open-source-diagnostics').click()
+    await expect(page.locator('#source-check-soundcloud')).toBeVisible()
+    await expect(panel.getByText(/^75\s*%$/)).toBeVisible()
+    expect(settingsReads).toBe(fullReads)
+    expect(reads).toBe(1)
   })
 }

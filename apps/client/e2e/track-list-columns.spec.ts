@@ -141,6 +141,8 @@ for (const { theme, locale, width, touch } of [
         await first.locator('strong, [data-track-row-duration]').last().hover()
         await expect(badge).toHaveCSS('color', 'rgb(89, 216, 147)')
         await expect(badge).toHaveCSS('background-color', 'rgb(8, 8, 10)')
+        await expect(badge).toHaveCSS('padding-inline-start', '6px')
+        await expect(badge).toHaveCSS('padding-block-start', '2px')
         await lossless.hover()
         await expect(lossless.locator('[data-track-download-quality]')).toHaveCSS('color', 'rgb(132, 101, 192)')
         await average.hover()

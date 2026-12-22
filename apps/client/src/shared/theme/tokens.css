@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
   --color-background: Canvas;
   --color-surface: Canvas;
@@ -16,8 +16,8 @@
   --color-on-accent: HighlightText;
   --color-focus: Highlight;
   --color-error: CanvasText;
-  --color-positive: CanvasText;
-  --color-negative: CanvasText;
+  --color-positive: #71e2a1;
+  --color-negative: #ff9b9b;
   --fill-accent: Highlight;
   --fill-atmosphere: none;
   --fill-workspace-header: none;
@@ -46,36 +46,6 @@
   --radius-pill: 100rem;
 }
 
-:root {
-  --color-background: #e8f3e5;
-  --color-surface: #f5faf3;
-  --color-elevated: #fcfefb;
-  --color-field: #eaf2e7;
-  --color-hover: #e1eedc;
-  --color-selected: #dcefd6;
-  --color-border: #b4c9ad;
-  --color-panel-border: #d4e5cf;
-  --color-text-primary: #18291a;
-  --color-text-secondary: #3e5541;
-  --color-text-muted: #4f6651;
-  --color-accent: #1d632a;
-  --color-on-accent: #fff;
-  --color-focus: #2b7838;
-  --color-error: #9e324f;
-  --color-positive: light-dark(#146437, #71e2a1);
-  --color-negative: light-dark(#a52230, #ff9b9b);
-  --fill-accent: linear-gradient(160deg, #2c7734, #185624);
-  --fill-atmosphere:
-    radial-gradient(ellipse at 9% 12%, #c5e0b9, transparent 39%),
-    radial-gradient(ellipse at 85% 22%, #f5f8db, transparent 40%),
-    radial-gradient(ellipse at 72% 95%, #d9eecb, transparent 36%);
-  --shadow-accent: 0 0.45rem 1.4rem #31783b35;
-}
-
-:root[data-theme='light'] {
-  color-scheme: light;
-}
-
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -84,6 +54,11 @@ body {
   margin: 0;
   background: var(--color-background);
   background-image: var(--fill-shell);
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  min-block-size: 100vh;
   color: var(--color-text-primary);
 }
 

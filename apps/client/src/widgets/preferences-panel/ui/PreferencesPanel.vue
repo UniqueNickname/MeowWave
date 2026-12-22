@@ -7,6 +7,7 @@ import { usePlatformCapabilities } from '../../../shared/platform'
 import { themeOptions } from '../../../shared/theme'
 import { UiPanel, UiSelect } from '../../../shared/ui'
 import AutoDownloadSettings from './AutoDownloadSettings.vue'
+import BackgroundSettings from './BackgroundSettings.vue'
 import RuntimeStatus from './RuntimeStatus.vue'
 
 const capabilities = usePlatformCapabilities()
@@ -26,11 +27,12 @@ const themes = computed(() => (Object.keys(themeOptions) as Theme[]).map(value =
         <label for="locale">{{ t('language') }}</label>
         <UiSelect id="locale" v-model="locale" :label="t('language')" :options="languageOptions" />
       </div>
-      <div :class="$style.setting">
+      <div v-if="themes.length > 1" :class="$style.setting">
         <label for="theme">{{ t('theme') }}</label>
         <UiSelect id="theme" v-model="theme" :label="t('theme')" :options="themes" />
       </div>
     </UiPanel>
+    <BackgroundSettings />
     <AutoDownloadSettings v-if="capabilities?.downloads" />
     <UiPanel aria-labelledby="runtime-heading">
       <RuntimeStatus />

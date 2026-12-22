@@ -42,7 +42,7 @@ for (const extra of [false, true]) {
           if (action.operation === 'items' && action.collection_id === weekly.id) {
             return { ...empty, collection: weekly, items: action.home ? items.slice(0, 10) : items }
           }
-          return { ...empty, collection: theme }
+          return { ...empty, collection: theme, items: [{ position: 0, recording: { id: 'fixture-recording', title: 'Fixture Track', artists: [artist], duration_ms: 180000, version_kind: 'original' } }] }
         },
       })
     }, extra)

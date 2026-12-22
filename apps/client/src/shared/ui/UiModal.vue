@@ -122,12 +122,12 @@ defineExpose({ dismiss })
 }
 
 .enter {
-  animation: modal-enter 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: modal-enter var(--motion-duration) var(--motion-ease) both;
 }
 
 .leave {
   pointer-events: none;
-  animation: modal-leave 200ms ease-in both;
+  animation: modal-leave var(--motion-duration-exit) ease-in both;
 }
 
 .fullscreen.enter {
@@ -139,34 +139,29 @@ defineExpose({ dismiss })
 }
 
 .enter::backdrop {
-  animation: backdrop-enter 300ms ease-out both;
+  animation: backdrop-enter var(--motion-duration) ease-out both;
 }
 
 .leave::backdrop {
-  animation: backdrop-leave 200ms ease-in both;
+  animation: backdrop-leave var(--motion-duration-exit) ease-in both;
 }
 
 @keyframes modal-enter {
-  0% {
+  from {
     opacity: 0;
-    transform: perspective(900px) translateY(3rem) scale(0.92) rotateX(18deg);
+    transform: translateY(0.75rem) scale(0.98);
   }
 
-  75% {
+  to {
     opacity: 1;
-    transform: perspective(900px) translateY(-0.15rem) scale(1.005) rotateX(-1deg);
-  }
-
-  100% {
-    opacity: 1;
-    transform: perspective(900px) translateY(0) scale(1) rotateX(0deg);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes modal-leave {
   to {
     opacity: 0;
-    transform: perspective(900px) translateY(1.5rem) scale(0.96) rotateX(10deg);
+    transform: translateY(0.5rem) scale(0.98);
   }
 }
 

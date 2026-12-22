@@ -174,8 +174,8 @@ function move(operation: CentralSourceOperation, id: CentralSourceId, offset: nu
   min-inline-size: 0;
 }
 
-.page {
-  max-inline-size: 56rem;
+.form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
 }
 
 .lead,
@@ -187,6 +187,7 @@ function move(operation: CentralSourceOperation, id: CentralSourceId, offset: nu
 }
 
 .toolbar {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

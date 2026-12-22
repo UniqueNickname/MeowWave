@@ -168,6 +168,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
 .playback-shell {
   overflow: auto;
   min-inline-size: 0;
+  animation: panel-enter var(--motion-duration) var(--motion-ease) both;
 }
 
 .lyrics-shell {
@@ -203,7 +204,9 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
 }
 
 :where(.playback-shell) [aria-pressed='true'] {
-  background: var(--color-selected);
+  color: var(--color-accent);
+  background: transparent;
+  box-shadow: inset 0 -2px var(--color-accent);
 }
 
 :where(.playback-shell) ul {
@@ -233,5 +236,23 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
 
 .error {
   color: var(--color-error);
+}
+
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translateX(0.75rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playback-shell {
+    animation: none;
+  }
 }
 </style>

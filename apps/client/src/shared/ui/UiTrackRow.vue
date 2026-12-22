@@ -92,7 +92,7 @@ watch(() => props.artwork, () => { failed.value = false })
   align-items: center;
   gap: var(--space-sm);
   min-inline-size: 0;
-  min-block-size: 3.5rem;
+  min-block-size: 3.625rem;
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-control);
 
@@ -127,6 +127,11 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .row.active {
   background: var(--color-selected);
+  box-shadow: inset 0 0 0 1px var(--glass-border);
+}
+
+.row.active .details strong {
+  color: var(--color-accent);
 }
 
 .position {
@@ -208,10 +213,10 @@ button.position:disabled {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
   overflow: hidden;
-  border-radius: var(--radius-control);
+  border-radius: calc(var(--radius-artwork) / 2);
   background: var(--color-field);
   color: var(--color-text-muted);
 }
@@ -311,7 +316,7 @@ button.position:disabled {
 
 @container track-list (width <= 20rem) {
   .row:has(:global([data-track-download-row])) {
-    --track-download-row-size: 3.5rem;
+    --track-download-row-size: 4rem;
   }
 }
 

@@ -11,7 +11,7 @@ withDefaults(defineProps<{
 
 <template>
   <button
-    type="button" :class="[$style.button, $style[variant], { [$style.compact]: compact }]"
+    type="button" data-ui-icon-button :class="[$style.button, $style[variant], { [$style.compact]: compact }]"
     :aria-label="label" :title="label" :aria-pressed="pressed"
     :aria-busy="busy || undefined" :disabled="disabled || busy"
   >

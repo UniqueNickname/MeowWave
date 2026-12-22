@@ -8,7 +8,7 @@ import { themeOptions } from '../src/shared/theme'
 
 const baseStyles = readFileSync(new URL('../src/shared/theme/tokens.css', import.meta.url), 'utf8')
 const styles = compile(fileURLToPath(new URL('../src/shared/theme/editions.scss', import.meta.url))).css
-const editions = Object.keys(themeOptions).filter((theme) => !['light', 'system'].includes(theme))
+const editions = Object.keys(themeOptions)
 const paletteTokens = [
   'background', 'surface', 'elevated', 'field', 'hover', 'selected', 'border', 'panel-border',
   'text-primary', 'text-secondary', 'text-muted', 'accent', 'on-accent', 'focus', 'error',
@@ -34,79 +34,39 @@ function contrast(first, second) {
 }
 
 describe('reference palettes', () => {
-  it('keeps Dark truly black without decorative background fills', () => {
-    const block = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
-    expect(block).toMatch(/--color-background:\s*#(?:000000|000);/i)
-    expect(block).toMatch(/--fill-atmosphere:\s*none;/)
-    expect(block).toContain('--shadow-accent: none;')
-  })
-
-  it('uses white accents and black foregrounds on primary actions in Dark', () => {
+  it('uses the Penpot Ambient Glass palette and bundled background', () => {
     const block = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
     const palette = Object.fromEntries(Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value]))
-    for (const token of ['accent', 'focus', 'primary-start', 'primary-end'])
-      expect(luminance(palette[token]), token).toBe(1)
-    expect(luminance(palette['on-accent'])).toBe(0)
+    expect(palette).toMatchObject({
+      background: '#090d21', surface: '#1b2341', elevated: '#313858',
+      border: '#47516c', 'text-primary': '#fbfcff',
+      'text-secondary': '#cdd5f0', 'text-muted': '#a9b4d6',
+      accent: '#a8f2ff', 'on-accent': '#101733', depth: '#231f47',
+      iris: '#c4b6ff', rose: '#fc90b5',
+      'primary-start': '#fbfdff', 'primary-end': '#b8f2ff',
+    })
+    expect(block).toContain('--glass-fill: linear-gradient')
+    expect(block).toContain('ambient-aurora.png')
+    expect(block).toContain('--fill-panel: var(--glass-fill);')
   })
 
-  it('shares one seamless workspace except Pop Print, including both System schemes', () => {
-    const tokens = {
-      'workspace-surface': 'var(--color-background)',
-      'workspace-gap': '0',
-      'workspace-panel-radius': '0',
-      'panel-border-width': '0',
-      'panel-divider-width': '0',
-      'button-border-color': 'transparent',
-      'panel-shadow': 'none',
-      'fill-shell': 'none',
-      'fill-panel': 'none',
-      'fill-canvas': 'none',
-      'fill-workspace-header': 'none',
+  it('retains semantic workspace tokens for future palettes', () => {
+    const names = ['workspace-surface', 'workspace-gap', 'workspace-panel-radius',
+      'panel-border-width', 'panel-divider-width', 'button-border-color', 'panel-shadow',
+      'fill-shell', 'fill-panel', 'fill-canvas', 'fill-workspace-header']
+    for (const name of names) {
+      expect(baseStyles, name).toContain(`--${name}:`)
+      expect(styles, name).toContain(`--${name}:`)
     }
-    const seamlessStyles = styles.replace(/:root\[data-theme=popprint\] \{[^}]*\}/g, '')
-    for (const [name, value] of Object.entries(tokens)) {
-      const declarations = Array.from(baseStyles.matchAll(new RegExp(`--${name}:\\s*([^;]+);`, 'g')), match => match[1].trim())
-      expect(declarations, name).toEqual([value])
-      expect(seamlessStyles, name).not.toContain(`--${name}:`)
-    }
-    expect(baseStyles).toMatch(/--border-width:\s*1px;/)
-    expect(styles).not.toMatch(/--library-[\w-]+:/)
   })
 
-  it('preserves the original framed Pop Print layout', () => {
-    const blocks = styles.split('[data-theme=popprint] {').slice(1).map(block => block.split('}')[0])
-    const palette = blocks.join('\n')
-    const tokens = {
-      'workspace-surface': 'initial',
-      'workspace-panel-radius': 'initial',
-      'button-border-color': 'initial',
-      'workspace-gap': 'var(--space-sm)',
-      'panel-border-width': 'var(--border-width)',
-      'panel-divider-width': '1px',
-      'border-width': '2px',
-      'radius-panel': '0.38rem',
-      'panel-shadow': '2px 2px #171616',
-    }
-    for (const [name, value] of Object.entries(tokens))
-      expect(palette, name).toContain(`--${name}: ${value};`)
-    for (const name of ['shell', 'panel', 'canvas', 'workspace-header'])
-      expect(palette, name).toMatch(new RegExp(`--fill-${name}: (?:repeating-)?linear-gradient\\(`))
-  })
-
-  it('does not emit styles for removed Persona editions', () => {
-    for (const id of ['persona-5-royal', 'persona-3-reload']) {
+  it('builds Dark only, regardless of the system preference', () => {
+    expect(editions).toEqual(['dark'])
+    for (const id of ['light', 'system', 'crimson-tide', 'lacquer', 'eclipse', 'manga', 'vinyl', 'redline', 'popprint', 'total-black', 'persona-5-royal', 'persona-3-reload']) {
       expect(Object.keys(themeOptions)).not.toContain(id)
-      expect(styles).not.toContain(`[data-theme=${id}]`)
+      expect(styles + baseStyles).not.toContain(`[data-theme=${id}]`)
     }
-  })
-
-  it('uses the same dark palette in System mode', () => {
-    const dark = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
-    const system = styles.split('[data-theme=system] {')[1]?.split('}')[0] ?? ''
-    expect(styles).toContain('@media (prefers-color-scheme: dark)')
-    const declarations = block => block.trim().split('\n').map(line => line.trim())
-    expect(declarations(system)).toEqual(declarations(dark))
-    expect(styles).not.toContain('[data-theme=total-black]')
+    expect(styles).not.toContain('prefers-color-scheme')
   })
 
   it('hides scrollbar chrome globally without disabling overflow', () => {
@@ -114,13 +74,6 @@ describe('reference palettes', () => {
     expect(scrollbarStyles).toMatch(/scrollbar-width:\s*none;/)
     expect(scrollbarStyles).toMatch(/::-webkit-scrollbar\s*\{\s*display:\s*none;/)
     expect(scrollbarStyles).not.toMatch(/overflow(?:-[xy])?:/)
-  })
-
-  it('keeps Light and System light readable on the seamless background', () => {
-    const palette = Object.fromEntries(Array.from(baseStyles.matchAll(colorDeclarations), ([, token, value]) => [token, value]))
-    for (const foreground of ['text-primary', 'text-secondary', 'text-muted', 'accent'])
-      expect(contrast(palette[foreground], palette.background), foreground).toBeGreaterThanOrEqual(4.5)
-    expect(contrast(palette.focus, palette.field)).toBeGreaterThanOrEqual(3)
   })
 
   it.each(editions)('%s supplies readable semantic colors', (id) => {

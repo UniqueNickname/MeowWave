@@ -75,7 +75,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 .directory {
   display: grid;
-  gap: var(--space-sm);
+  gap: 0;
 }
 
 .directory .entry {
@@ -85,6 +85,18 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
   min-inline-size: 0;
   padding: var(--space-md);
+  border-color: transparent;
+  background: transparent;
+  border-radius: var(--radius-artwork);
+  min-block-size: 5rem;
+}
+
+.directory .entry + .entry {
+  border-block-start-color: var(--glass-border);
+}
+
+.directory .entry:hover, .directory .entry:focus-visible {
+  background: var(--color-hover);
 }
 
 .copy {

@@ -137,8 +137,8 @@ function scroll(direction: number) {
 .viewport {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: clamp(8rem, 11vw, 10.5rem);
-  gap: var(--space-sm);
+  grid-auto-columns: var(--media-card-width);
+  gap: var(--media-card-gap);
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-snap-type: x proximity;

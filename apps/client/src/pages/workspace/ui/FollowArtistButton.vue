@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { SavedAlbumState } from '../../../shared/platform'
-import { Heart } from '@lucide/vue'
+import { Check, Plus } from '@lucide/vue'
 import { onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readFollowedArtist, setFollowedArtist } from '../../../shared/platform'
-import { notify, UiIconButton } from '../../../shared/ui'
+import { notify, UiButton } from '../../../shared/ui'
 
 const props = defineProps<{ artistId: string; title: string; discovery?: boolean; libraryRevision?: number }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -50,10 +50,12 @@ watch(() => props.libraryRevision, () => { if (!busy.value) void read() }, { imm
 </script>
 
 <template>
-  <UiIconButton
-    id="artist-follow" :label="t(state?.active ? 'artistRemove' : 'artistSave')"
-    :disabled="busy || !state" :pressed="Boolean(state?.active)" :title="state?.conflict ? t('likeNeedsReview') : t(state?.active ? 'artistRemove' : 'artistSave')" @click="toggle"
+  <UiButton
+    id="artist-follow" :aria-label="t(state?.active ? 'artistRemove' : 'artistSave')"
+    :disabled="busy || !state" :aria-pressed="Boolean(state?.active)" :title="state?.conflict ? t('likeNeedsReview') : t(state?.active ? 'artistRemove' : 'artistSave')" @click="toggle"
   >
-    <Heart :size="20" aria-hidden="true" :fill="state?.active ? 'currentColor' : 'none'" />
-  </UiIconButton>
+    <Check v-if="state?.active" :size="18" aria-hidden="true" />
+    <Plus v-else :size="18" aria-hidden="true" />
+    {{ t(state?.active ? 'artistFollowingLabel' : 'artistFollowLabel') }}
+  </UiButton>
 </template>

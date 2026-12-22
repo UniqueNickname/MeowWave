@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { ContextItem, PlaybackTrack } from '../../../entities/playback-queue'
 import type { AccountSession } from '../../../features/account-session'
+import type { BackgroundContext } from '../../../shared/background'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogDestination, CatalogTrack, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import type { PlaybackSessionView } from '../../../widgets/local-player'
 import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
 import { provideDiscoveryCredits, providePlaybackLikes, usePlaybackQueue } from '../../../entities/playback-queue'
@@ -42,7 +43,7 @@ import WorkspaceReauthNotice from './WorkspaceReauthNotice.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
 const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
-const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boolean] }>()
+const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boolean]; backgroundContext: [context: BackgroundContext] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
@@ -107,6 +108,12 @@ const {
   playlists: () => playlists.items.value,
   updateLibrary,
 })
+watchEffect(() => emit('backgroundContext', {
+  collectionArtwork: section === 'catalog' && (selectedPlaylist.value || view.value.kind === 'release' || (view.value.kind === 'discovery' && view.value.scope === 'release'))
+    ? workspaceHeading.value?.displayedArtwork : undefined,
+  trackArtwork: player.value?.presentation.controller.artwork.value,
+  isPlaying: player.value?.playing,
+}))
 watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
   updateCollectionSubtitle('')
 }, { immediate: true, flush: 'sync' })
@@ -283,7 +290,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     :profile="JSON.stringify([session.serverUrl.value, account.id])" :queue-items="queueItems" :library-revision="libraryRevision"
     @available="localPlayer = $event" @model="player = $event"
   />
-  <WorkspaceLayout :compact="libraryCompact" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
+  <WorkspaceLayout :compact="libraryCompact" :split="route.path === '/' || (section === 'catalog' && (Boolean(selectedPlaylist) || view.kind === 'artist' || view.kind === 'release' || view.kind === 'discovery'))" :centered="section === 'settings'" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
     <template #topbar>
       <WorkspaceTopbar
         ref="topbar" v-model="query" :active="account.status === 'active'" :downloads-supported="downloadsSupported" :section="section" :home-active="route.path === '/'" :library-active="route.path.startsWith('/library/')"
@@ -304,7 +311,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
       />
     </template>
-    <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio' && section !== 'catalog-editor'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" :edit-artwork="manualDownloadEnabled" :artist-revision="artistRevision" :artwork-profile="`${session.serverUrl.value}:${account.id}`" :artwork-offline="account.network_reauth_required" @open-artist="openCatalog" />
+    <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio' && section !== 'catalog-editor'" ref="workspaceHeading" :hide-heading="route.path === '/'" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" :edit-artwork="manualDownloadEnabled" :artist-revision="artistRevision" :artwork-profile="`${session.serverUrl.value}:${account.id}`" :artwork-offline="account.network_reauth_required" @open-artist="openCatalog" />
     <WorkspaceReauthNotice v-if="account.network_reauth_required" @open-account="emit('navigate', 'account')" />
     <UiModal ref="playlistPickerModal" :open="Boolean(pendingTrack && (!cachedPlaylists || cachedCatalog))" :dismissible="!adding" size="wide" :aria-label="t('trackAddPlaylist')" @close="closePlaylistPicker">
       <UiMediaPicker
@@ -407,7 +414,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :playing="player?.playing" @retry-album="albumDownloads.retry" @cancel-collection="albumDownloads.cancelCollection" @play="item => player?.openManagedTrack(item)"
       @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
     />
-    <div v-else-if="section !== 'catalog'" v-show="section !== 'catalog-editor'" :class="$style['page-content']">
+    <div v-else-if="section !== 'catalog'" v-show="section !== 'catalog-editor'" :class="[$style['page-content'], { [$style['wide-content']]: section === 'source-settings' }]">
       <slot />
     </div>
     <WorkspaceCatalogEditors v-if="section === 'catalog-editor' && manualDownloadEnabled" @artist-changed="artistChanged" />

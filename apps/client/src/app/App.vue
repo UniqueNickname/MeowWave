@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { WorkspaceSection } from '../pages/workspace'
+import type { BackgroundContext } from '../shared/background'
 import type { AppLocale, Messages } from '../shared/i18n'
 import type { LocalAudioDraft } from '../shared/platform'
 import type { Theme } from '../shared/theme'
@@ -13,15 +14,21 @@ import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
 import { AiSettingsPage, RecommendationSettingsPage, SettingsPage, SourcesSettingsPage, StorageSettingsPage } from '../pages/settings'
 import { routeSection, sectionLocation, WorkspacePage } from '../pages/workspace'
+import { resolveBackgroundCandidates, useBackgroundPreferences } from '../shared/background'
+import defaultBackground from '../shared/background/assets/ambient-aurora.png'
 import { applyLocale } from '../shared/i18n'
-import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter } from '../shared/platform'
+import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter, provideWindowChrome } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
-import { UiButton, UiNotifications } from '../shared/ui'
+import { UiAmbientBackground, UiButton, UiNotifications, UiWindowControls, useWindowDragRegion } from '../shared/ui'
 import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
 import { PreferencesPanel } from '../widgets/preferences-panel'
 
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const theme = ref<Theme>(getInitialTheme())
+const ambient = useBackgroundPreferences()
+const backgroundContext = ref<BackgroundContext>({})
+const backgroundCandidates = computed(() => resolveBackgroundCandidates(backgroundContext.value, ambient.settings.value, ambient.customImage.value, defaultBackground))
+onMounted(() => { void ambient.load() })
 const nativeApp = isNativeApp()
 const desktopAdmin = ref<boolean>()
 const platform = createPlatformAdapter(async () => {
@@ -35,6 +42,9 @@ const platform = createPlatformAdapter(async () => {
   }
 })
 providePlatformAdapter(platform)
+const windowChrome = provideWindowChrome()
+const { available: windowChromeAvailable } = windowChrome
+const dragWindow = useWindowDragRegion(windowChrome)
 const supportsSourceSettings = ref<boolean>()
 if (nativeApp) {
   void platform.capabilities().then(capability => {
@@ -59,6 +69,7 @@ const canManageStorage = computed(() => account.value?.status === 'active' && ac
 const canManageRecommendations = computed(() => canManageStorage.value && desktopAdmin.value === true)
 const canManageSources = computed(() => account.value?.status === 'active' && supportsSourceSettings.value === true)
 const canOpenSources = computed(() => canManageSources.value || canManageRecommendations.value)
+const standaloneSettings = computed(() => section.value === 'settings' || section.value === 'general-settings')
 const settingsChild = computed(() => ['general-settings', 'source-settings', 'storage-settings', 'recommendation-settings', 'ai-settings', 'account', 'import'].includes(section.value))
 function allowed(next: WorkspaceSection): WorkspaceSection {
   if (next === 'source-settings' && (account.value?.status !== 'active'
@@ -111,6 +122,7 @@ watch(section, async () => {
 })
 watch([supportsSourceSettings, desktopAdmin, () => route.query.scope], enforceSection)
 watch(account, (current, previous) => {
+  if (!current || current.id !== previous?.id) backgroundContext.value = {}
   if (!current && previous) navigate('catalog', true)
   else if (current) enforceSection()
 })
@@ -137,11 +149,24 @@ watchSyncEffect(() => applyTheme(theme.value))
 
 <template>
   <UiNotifications />
+  <div :class="$style['ambient-layer']">
+    <UiAmbientBackground :candidates="backgroundCandidates" :default-image="defaultBackground" />
+  </div>
   <main v-if="!nativeApp" :class="$style.preview">
     <h1>MeowWave</h1>
     <PreferencesPanel v-model="theme" />
   </main>
   <template v-else>
+    <header
+      v-if="!account && (!standaloneSettings || windowChromeAvailable)"
+      :class="[$style['access-header'], { [$style['access-chrome']]: windowChromeAvailable }]"
+      :data-window-drag-region="windowChromeAvailable ? '' : undefined" @mousedown="dragWindow"
+    >
+      <UiWindowControls />
+      <UiButton v-if="!standaloneSettings" id="open-settings" variant="ghost" :aria-label="t('settings')" @click="navigate('settings')">
+        <Settings :size="21" aria-hidden="true" />
+      </UiButton>
+    </header>
     <WorkspacePage
       v-if="account" :key="JSON.stringify([session.serverUrl.value, account.id])"
       :account="account"
@@ -149,7 +174,7 @@ watchSyncEffect(() => applyTheme(theme.value))
       :section="section"
       :update-library="updateLibrary"
       :library-revision="libraryRevision"
-      @navigate="navigate"
+      @navigate="navigate" @background-context="backgroundContext = $event"
     >
       <UiButton v-if="settingsChild" id="settings-directory-back" variant="ghost" :class="$style['settings-back']" @click="navigate('settings')">
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('settings') }}
@@ -180,7 +205,7 @@ watchSyncEffect(() => applyTheme(theme.value))
         @playlist-draft-changed="libraryRevision++"
       />
     </WorkspacePage>
-    <main v-else-if="section === 'settings' || section === 'general-settings'" :class="$style.preview">
+    <main v-else-if="standaloneSettings" :class="[$style.preview, { [$style['with-window-chrome']]: windowChromeAvailable }]">
       <UiButton id="settings-back" variant="ghost" @click="navigate(section === 'general-settings' ? 'settings' : 'catalog')">
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('back') }}
       </UiButton>
@@ -190,16 +215,24 @@ watchSyncEffect(() => applyTheme(theme.value))
       <PreferencesPanel v-if="section === 'general-settings'" v-model="theme" />
       <SettingsPage v-else @open-general="navigate('general-settings')" />
     </main>
-    <template v-else>
-      <UiButton id="open-settings" :class="$style['access-settings']" variant="ghost" :aria-label="t('settings')" @click="navigate('settings')">
-        <Settings :size="21" aria-hidden="true" />
-      </UiButton>
-      <AccessPage :session="session" />
-    </template>
+    <AccessPage v-else :session="session" />
   </template>
 </template>
 
 <style module lang="scss">
+:global(#app) {
+  position: relative;
+  isolation: isolate;
+  min-block-size: 100vh;
+}
+
+.ambient-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
 .preview {
   max-inline-size: 42rem;
   margin: auto;
@@ -210,9 +243,23 @@ watchSyncEffect(() => applyTheme(theme.value))
   margin-block-end: var(--space-md);
 }
 
-.access-settings {
+.access-header {
   position: absolute;
   inset-block-start: var(--space-sm);
   inset-inline-end: var(--space-sm);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.access-chrome {
+  inset-inline-start: var(--space-sm);
+  min-block-size: var(--control-size);
+  justify-content: space-between;
+}
+
+.preview.with-window-chrome {
+  padding-block-start: calc(var(--control-size) + var(--space-lg));
 }
 </style>

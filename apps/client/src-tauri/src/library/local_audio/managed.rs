@@ -16,6 +16,7 @@ mod download_identity;
 mod import_recovery;
 pub(crate) mod inventory;
 mod placement;
+mod quality;
 mod recovery;
 mod write;
 pub(crate) use recovery::verified_recovery_asset;
@@ -237,8 +238,9 @@ impl LocalAudioProfile<'_> {
         &mut self,
         recording: Uuid,
     ) -> Result<Option<(ManagedAudio, PathBuf)>, AudioError> {
-        if let Some(asset) = self.verified_managed(recording).await? {
-            return Ok(Some(asset));
+        if let Some((mut asset, path)) = self.verified_managed(recording).await? {
+            quality::repair(self, &mut asset, &path).await;
+            return Ok(Some((asset, path)));
         }
         let aliases: Vec<String> = sqlx::query_scalar(
             "WITH RECURSIVE linked(id) AS (
@@ -257,8 +259,9 @@ impl LocalAudioProfile<'_> {
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         for alias in aliases {
             if let Ok(id) = Uuid::parse_str(&alias) {
-                if let Some(asset) = self.verified_managed(id).await? {
-                    return Ok(Some(asset));
+                if let Some((mut asset, path)) = self.verified_managed(id).await? {
+                    quality::repair(self, &mut asset, &path).await;
+                    return Ok(Some((asset, path)));
                 }
             }
         }
@@ -364,7 +367,7 @@ impl LocalAudioProfile<'_> {
                     return Err(AudioError::AudioFormatUnsupported);
                 }
                 let measured = if measure {
-                    meowwave_native_music::audio_quality::measure(part.as_file_mut())
+                    quality::measure(part.path())
                 } else {
                     None
                 };

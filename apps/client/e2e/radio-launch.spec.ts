@@ -55,6 +55,7 @@ test('track menu closes and radio shows progress before metadata or the station 
   await page.locator('#auth-password').fill('synthetic fixture')
   await page.locator('#auth-password').press('Enter')
   await page.getByRole('button', { name: 'Fixture Artist', exact: true }).click()
+  await page.locator('#artist-popular-tab').click()
   await page.locator('[data-discovery-track]').getByRole('button', { name: 'More actions for Fixture song' }).click()
   await page.getByRole('menuitem', { name: 'Open radio' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
