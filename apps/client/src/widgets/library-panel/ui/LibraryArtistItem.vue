@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ArtistIdentity, CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
 import { UserRound } from '@lucide/vue'
 import { ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { artworkChoiceRevision, readArtworkOverride } from '../../../shared/platform'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiArtistCard, UiMediaListItem } from '../../../shared/ui'
 
 const props = defineProps<{ artist: ArtistIdentity; active?: boolean; compact?: boolean; grid?: boolean }>()
 const emit = defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination] }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 watch([() => props.artist.id, () => props.artist.artwork, () => artworkChoiceRevision({ kind: 'artist', id: props.artist.id })], ([id, url], _, onCleanup) => {
   artwork.value = null
@@ -31,7 +34,7 @@ function open() {
 
 <template>
   <UiArtistCard v-if="grid" :title="artist.name" :artwork="artwork" @open="open" />
-  <UiMediaListItem v-else :title="artist.name" :artwork="artwork" :active="active" :compact="compact" circle @open="open">
+  <UiMediaListItem v-else :title="artist.name" :subtitle="t('catalogArtist')" :artwork="artwork" :active="active" :compact="compact" @open="open">
     <template #fallback>
       <UserRound :size="18" aria-hidden="true" />
     </template>

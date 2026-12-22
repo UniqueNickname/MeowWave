@@ -405,7 +405,7 @@ async function like(track: DiscoveryTrack) {
       />
     </UiCollectionActions>
     <div v-if="discography" :class="$style['discography-header']" data-discography-header>
-      <div v-show="!searchExpanded" :class="$style.tabs" role="tablist" :aria-label="t('artistDiscography')">
+      <div :inert="searchExpanded" :class="[$style.tabs, { [$style['search-hidden']]: searchExpanded }]" role="tablist" :aria-label="t('artistDiscography')">
         <UiButton id="artist-discography-tab" role="tab" variant="ghost" :aria-selected="artistTab === 'discography'" aria-controls="artist-discography-panel" :tabindex="artistTab === 'discography' ? 0 : -1" @click="artistTab = 'discography'" @keydown.home.prevent="focusArtistTab('discography')" @keydown.end.prevent="focusArtistTab('popular')" @keydown.left.prevent="focusArtistTab('popular')" @keydown.right.prevent="focusArtistTab('popular')">
           {{ t('artistDiscography') }}
         </UiButton>

@@ -6,6 +6,7 @@ import ru from './locales/ru/common.json'
 export type AppLocale = 'en' | 'ru'
 export type Messages = typeof en
 const storageKey = 'meowwave.locale'
+const russianPlurals = new Intl.PluralRules('ru')
 
 export function getInitialLocale(systemLanguage: string): AppLocale {
   const saved = readPreference(storageKey)
@@ -19,6 +20,13 @@ export function createAppI18n(locale: AppLocale) {
     locale,
     fallbackLocale: 'en',
     messages: { en, ru },
+    pluralRules: {
+      ru: (choice, choicesLength, defaultRule) => {
+        if (choicesLength !== 3) return defaultRule?.(choice, choicesLength) ?? 0
+        const category = russianPlurals.select(choice)
+        return category === 'one' ? 0 : category === 'few' ? 1 : 2
+      },
+    },
   })
 }
 

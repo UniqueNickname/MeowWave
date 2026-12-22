@@ -682,6 +682,7 @@
   "libraryCategories": "Library categories",
   "libraryAll": "All",
   "libraryNoItems": "Nothing here yet.",
+  "libraryPlaylistSubtitle": "Playlist · {count} track | Playlist · {count} tracks",
   "librarySearchItems": "Search your library",
   "libraryNoMatchingAlbums": "No albums match the search.",
   "libraryNoMatchingPlaylists": "No playlists match the search.",

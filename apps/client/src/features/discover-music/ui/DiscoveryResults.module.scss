@@ -17,11 +17,17 @@
 }
 
 .discography-header {
+  position: relative;
+  min-block-size: var(--control-size);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs) var(--space-sm);
   min-inline-size: 0;
+}
+
+.search-hidden {
+  visibility: hidden;
 }
 
 .toolbar-target {

@@ -22,7 +22,12 @@ for (const locale of ['en', 'ru']) {
           if (name === 'native_runtime') return { platform: 'windows', version: '0.1' }
           if (name === 'auth_connect' || name === 'auth_profile') return { status: 'active', username: 'Listener', id: 'fixture', role: 'user', version: 1 }
           if (name === 'catalog_artist_profile') return artist
-          if (name === 'catalog_page' || name === 'playlist_page') return { items: [], next_cursor: null, cached: false }
+          if (name === 'catalog_page') return { items: [], next_cursor: null, cached: false }
+          if (name === 'playlist_page') return { items: [
+            { id: 'fixture-playlist', title: 'Anime On Replay', revision: 1, item_count: 76 },
+            { id: 'fixture-playlist-2', title: 'Nyan', revision: 1, item_count: 13 },
+          ], next_cursor: null, cached: false }
+          if (name === 'followed_artists') return [artist]
           if (name === 'catalog_discovery') {
             const request = args?.request as { scope?: string; offset?: number }
             const offset = request.offset ?? 0
@@ -32,7 +37,7 @@ for (const locale of ['en', 'ru']) {
           if (name === 'artist_release_visibility') return { release_visibility_ids: Object.fromEntries(albums.map(album => [album.id, album.id])), hidden_releases: [] }
           if (name === 'download_inventory_snapshot') return { revision: 'none', items: [] }
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
-          if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
+          if (name === 'download_queue' || name === 'saved_albums') return []
           if (name === 'audio_control') return { generation: 1, title: null, state: 'idle', position_ms: 0, can_seek: false, volume: 0.5 }
           return null
         },
@@ -42,6 +47,25 @@ for (const locale of ['en', 'ru']) {
     await page.goto('/#/artist/11111111-1111-4111-8111-111111111111?title=Fixture%20Artist')
     const expandLibrary = page.getByRole('button', { name: locale === 'ru' ? 'Развернуть медиатеку' : 'Expand your library' })
     if (await expandLibrary.isVisible()) await expandLibrary.click()
+    const library = page.locator('#media-library')
+    const filters = library.getByRole('group').getByRole('button')
+    await expect(filters).toHaveCount(4)
+    const filterBoxes = await filters.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()))
+    expect(filterBoxes[0]!.y).toBe(filterBoxes[1]!.y)
+    expect(filterBoxes[2]!.y).toBe(filterBoxes[3]!.y)
+    expect(filterBoxes[2]!.y).toBeGreaterThan(filterBoxes[0]!.y)
+    expect(Math.abs(filterBoxes[0]!.width - filterBoxes[1]!.width)).toBeLessThan(0.1)
+    await expect(library.locator('#library-search')).toHaveCount(0)
+    await expect(library.locator('[title="Anime On Replay"]')).toContainText(locale === 'ru' ? 'Плейлист · 76 треков' : 'Playlist · 76 tracks')
+    await expect(library.locator('[title="Fixture Artist"]')).toHaveAttribute('aria-current', 'true')
+    await library.screenshot({ path: info.outputPath('library-rail.png') })
+    await library.locator('#toggle-library-search').click()
+    await expect(library.locator('#library-search')).toBeFocused()
+    await library.locator('#library-search').fill('Nyan')
+    await expect(library.locator('[title="Anime On Replay"]')).toHaveCount(0)
+    await library.locator('#library-search').press('Escape')
+    await expect(library.locator('#toggle-library-search')).toBeFocused()
+    await expect(library.locator('[title="Anime On Replay"]')).toBeVisible()
     const grid = page.locator('[data-discography-grid]')
     const cards = grid.locator('[data-release-group]')
     await expect(page.locator('#artist-discography-tab')).toHaveAttribute('aria-selected', 'true')
@@ -76,6 +100,18 @@ for (const locale of ['en', 'ru']) {
     await expect(cards.first()).toContainText('Release 002')
     await expect(grid.locator('[data-release-group="artistAlbums"]')).toHaveCount(0)
     const searchToggle = page.locator('#discography-search-toggle')
+    // Opening and cancelling search must not shift the grid even when the toolbar wraps.
+    for (const width of [1866, 1360, 1100]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(searchToggle).toBeVisible()
+      const before = await cards.first().boundingBox()
+      await searchToggle.click()
+      await expect(page.locator('#discography-search')).toBeFocused()
+      await expect.poll(async () => (await cards.first().boundingBox())?.y).toBe(before?.y)
+      await page.locator('#discography-search').press('Escape')
+      await expect.poll(async () => (await cards.first().boundingBox())?.y).toBe(before?.y)
+    }
+    await page.setViewportSize({ width: 1866, height: 900 })
     await searchToggle.click()
     await expect(page.locator('#artist-popular-tab')).not.toBeVisible()
     await expect(page.locator('#discography-sort')).not.toBeVisible()

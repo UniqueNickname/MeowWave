@@ -39,6 +39,16 @@ afterEach(() => {
 })
 
 describe('display preferences', () => {
+  it('uses localized track count inflections for library playlist subtitles', () => {
+    const ru = createAppI18n('ru').global
+    const en = createAppI18n('en').global
+    expect(ru.t('libraryPlaylistSubtitle', 1)).toBe('Плейлист · 1 трек')
+    expect(ru.t('libraryPlaylistSubtitle', 22)).toBe('Плейлист · 22 трека')
+    expect(ru.t('libraryPlaylistSubtitle', 76)).toBe('Плейлист · 76 треков')
+    expect(en.t('libraryPlaylistSubtitle', 1)).toBe('Playlist · 1 track')
+    expect(en.t('libraryPlaylistSubtitle', 76)).toBe('Playlist · 76 tracks')
+  })
+
   it('retains the theme mechanism but hides the selector for a single edition', async () => {
     open('en')
     await nextTick()

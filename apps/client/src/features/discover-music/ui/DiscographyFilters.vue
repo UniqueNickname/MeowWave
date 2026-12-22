@@ -19,7 +19,7 @@ const sorts = computed(() => [
 
 <template>
   <div :class="$style.toolbar" data-discography-toolbar>
-    <div v-show="!expanded" :class="$style.filters" role="group" :aria-label="t('discographyFilter')">
+    <div :inert="expanded" :class="[$style.filters, { [$style.hidden]: expanded }]" role="group" :aria-label="t('discographyFilter')">
       <UiButton
         v-for="item in filters" :key="item" :data-discography-filter="item"
         :variant="filter === item ? 'primary' : 'soft'" :aria-pressed="filter === item"
@@ -29,7 +29,7 @@ const sorts = computed(() => [
       </UiButton>
     </div>
     <UiExpandableSearch id="discography-search" v-model="query" v-model:expanded="expanded" :label="t('discographySearch')" :submit-label="t('discographySearch')" :close-label="t('close')" />
-    <UiSelect v-show="!expanded" id="discography-sort" v-model="order" :label="t('discographySort')" :options="sorts" variant="pill" />
+    <UiSelect id="discography-sort" v-model="order" :inert="expanded" :class="{ [$style.hidden]: expanded }" :label="t('discographySort')" :options="sorts" variant="pill" />
   </div>
 </template>
 
@@ -43,6 +43,10 @@ const sorts = computed(() => [
   align-items: center;
   gap: var(--space-xs);
   min-inline-size: 0;
+}
+
+.hidden {
+  visibility: hidden;
 }
 
 .filters {

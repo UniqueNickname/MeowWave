@@ -2,10 +2,10 @@
 import type { usePlaylists } from '../../../features/manage-playlists'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, DiscoveryDestination, Playlist } from '../../../shared/platform'
-import { Heart, ListMusic, PanelLeftClose, PanelLeftOpen, Search } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { Heart, ListMusic, PanelLeftClose, PanelLeftOpen, Search, X } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiField, UiMediaListItem } from '../../../shared/ui'
+import { UiButton, UiField, UiIconButton, UiMediaListItem } from '../../../shared/ui'
 import LibraryAlbumList from './LibraryAlbumList.vue'
 import LibraryArtistList from './LibraryArtistList.vue'
 
@@ -20,6 +20,22 @@ type Category = typeof categories[number]['id']
 const compact = defineModel<boolean>({ required: true })
 const selected = ref<Category | 'all'>('all')
 const search = ref('')
+const searchOpen = ref(false)
+const searchField = ref<InstanceType<typeof UiField>>()
+const searchButton = ref<InstanceType<typeof UiIconButton>>()
+async function toggleSearch() {
+  searchOpen.value = !searchOpen.value
+  if (!searchOpen.value) search.value = ''
+  await nextTick()
+  if (searchOpen.value) searchField.value?.focus()
+  else searchButton.value?.$el.focus()
+}
+watch(compact, (collapsed) => {
+  if (collapsed) {
+    searchOpen.value = false
+    search.value = ''
+  }
+})
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { items, cursor, load, loading, loadFailed } =
   props.playlists
@@ -39,41 +55,52 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
       <h2 id="library-title" :class="{ [$style['screen-reader']]: compact }">
         {{ t('library') }}
       </h2>
-      <UiButton
-        id="toggle-media-library" :class="$style['icon-button']" variant="ghost"
-        :aria-expanded="!compact" aria-controls="library-content"
-        :aria-label="t(compact ? 'libraryExpand' : 'libraryCollapse')"
-        :title="t(compact ? 'libraryExpand' : 'libraryCollapse')"
-        @click="compact = !compact"
-      >
-        <PanelLeftOpen v-if="compact" :size="19" aria-hidden="true" />
-        <PanelLeftClose v-else :size="19" aria-hidden="true" />
-      </UiButton>
+      <div :class="$style['header-actions']">
+        <UiIconButton
+          v-if="!compact && active" id="toggle-library-search" ref="searchButton" compact
+          :label="t(searchOpen ? 'close' : 'librarySearchItems')" :pressed="searchOpen"
+          :aria-expanded="searchOpen" aria-controls="library-search" @click="toggleSearch"
+        >
+          <X v-if="searchOpen" :size="18" aria-hidden="true" />
+          <Search v-else :size="18" aria-hidden="true" />
+        </UiIconButton>
+        <UiIconButton
+          id="toggle-media-library" compact :aria-expanded="!compact" aria-controls="library-content"
+          :label="t(compact ? 'libraryExpand' : 'libraryCollapse')"
+          @click="compact = !compact"
+        >
+          <PanelLeftOpen v-if="compact" :size="18" aria-hidden="true" />
+          <PanelLeftClose v-else :size="18" aria-hidden="true" />
+        </UiIconButton>
+      </div>
     </header>
     <div v-if="!compact" :class="$style.controls">
       <div :class="$style.filters" role="group" :aria-label="t('libraryCategories')">
-        <UiButton variant="ghost" :aria-pressed="selected === 'all'" @click="selected = 'all'">
+        <UiButton variant="soft" :aria-pressed="selected === 'all'" @click="selected = 'all'">
           {{ t('libraryAll') }}
         </UiButton>
         <UiButton
-          v-for="category in categories" :key="category.id" variant="ghost"
+          v-for="category in categories" :key="category.id" variant="soft"
           :aria-pressed="selected === category.id" @click="selected = category.id"
         >
           {{ t(category.title) }}
         </UiButton>
       </div>
-      <UiField
-        v-if="active" id="library-search" v-model="search" type="search"
-        :label="t('librarySearchItems')" :max-length="200" inline-label
-      >
-        <template #icon>
-          <Search :size="16" />
-        </template>
-      </UiField>
+      <Transition :name="$style['search-reveal']">
+        <UiField
+          v-if="active && searchOpen" id="library-search" ref="searchField" v-model="search" type="search"
+          :label="t('librarySearchItems')" :max-length="200" inline-label
+          :class="$style['search-field']" @keydown.esc.stop.prevent="toggleSearch"
+        >
+          <template #icon>
+            <Search :size="16" />
+          </template>
+        </UiField>
+      </Transition>
     </div>
     <div id="library-content" :class="[$style.content, { [$style.rail]: compact }]">
       <UiMediaListItem
-        v-if="active" id="library-liked-tracks" :class="{ [$style.liked]: !compact }" :title="t('libraryLikedTracks')" :active="selectedLiked" :compact="compact" fallback-gradient fallback-tone="favorite"
+        v-if="active" id="library-liked-tracks" :title="t('libraryLikedTracks')" :subtitle="t('collectionPlaylist')" :active="selectedLiked" :compact="compact" fallback-gradient fallback-tone="favorite"
         @open="emit('openLikedTracks')"
       >
         <template #fallback>
@@ -90,7 +117,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
               <li v-for="playlist in visiblePlaylists" :id="`playlist-${ playlist.id}`" :key="playlist.id">
                 <UiMediaListItem
                   :title="playlist.title" :active="selectedPlaylistId === playlist.id" :compact="compact" :artwork="playlistArtwork?.(playlist.id)"
-                  :subtitle="playlist.creation_status ? t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') : t('playlistItemCount', { count: playlist.item_count })"
+                  :subtitle="playlist.creation_status ? t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') : t('libraryPlaylistSubtitle', { count: playlist.item_count }, playlist.item_count)"
                   @open="emit('openPlaylist', playlist)"
                 >
                   <template #fallback>
@@ -130,7 +157,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   flex-direction: column;
   min-block-size: 0;
   overflow: hidden;
-  padding: var(--space-md);
+  padding: var(--space-sm);
   border: var(--panel-border-width) solid var(--glass-border, var(--color-panel-border));
   border-radius: var(--workspace-panel-radius, var(--radius-panel));
   background: var(--workspace-surface, var(--color-surface));
@@ -154,10 +181,6 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   outline-color: var(--color-focus);
 }
 
-.library button {
-  color: var(--color-text-secondary);
-}
-
 :where(.library) header, :where(.library) h3 {
   display: flex;
   align-items: center;
@@ -166,7 +189,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 
 :where(.library) header {
   justify-content: space-between;
-  padding-inline-start: var(--space-xs);
+  padding: var(--space-sm) var(--space-xs) 0 var(--space-sm);
 }
 
 :where(.library) h2 {
@@ -183,11 +206,30 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   clip-path: inset(50%);
 }
 
-.icon-button {
-  padding: 0;
-  inline-size: 2.5rem;
-  min-block-size: 2.5rem;
+.header-actions {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.search-field {
+  margin: 0 var(--space-sm) var(--space-sm);
+}
+
+.search-reveal-enter-active, .search-reveal-leave-active {
+  transition: opacity var(--motion-duration-fast) var(--motion-ease), transform var(--motion-duration-fast) var(--motion-ease);
+}
+
+.search-reveal-enter-from, .search-reveal-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-reveal-enter-active, .search-reveal-leave-active {
+    transition: none;
+  }
 }
 
 .library.compact {
@@ -219,42 +261,49 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   margin: 0;
 }
 
-.liked {
-  margin-block: var(--space-md);
-}
-
 .filters {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
-  margin-block: var(--space-sm);
+  margin: var(--space-sm);
 }
 
 .filters button {
-  padding: var(--space-xs) var(--space-sm);
-  min-block-size: 2rem;
+  min-inline-size: 0;
+  padding: var(--space-xs);
+  min-block-size: var(--control-size-compact);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-elevated) 64%, transparent);
+  border-color: var(--glass-border);
+  color: var(--color-text-secondary);
 
   @include type.text-style(compact);
+  @include type.text-weight(medium);
 }
 
 .filters [aria-pressed='true'] {
-  background: var(--fill-accent);
+  background: var(--color-accent);
+  border-color: transparent;
   color: var(--color-on-accent);
 }
 
 :where(.library) section {
-  padding: var(--space-sm) var(--space-xs);
-  border-block-start: var(--panel-divider-width) solid var(--color-panel-border);
+  padding: 0;
+  border: 0;
 }
 
-:where(.library) h3, :where(.library) p {
+:where(.library) h3 {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+:where(.library) p {
   margin: 0;
 
   @include type.text-style(secondary);
-}
-
-:where(.library) h3 svg {
-  color: var(--color-accent);
 }
 
 :where(.library) p {
@@ -270,7 +319,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 }
 
 :where(.library) ul {
-  margin: var(--space-xs) 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }

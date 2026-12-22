@@ -27,7 +27,7 @@ async function close(submit = false) {
 </script>
 
 <template>
-  <div :class="[$style.search, { [$style.expanded]: expanded }]">
+  <div :class="$style.search">
     <UiIconButton
       v-if="!expanded" :id="`${props.id}-toggle`" ref="toggle" compact
       :class="$style.toggle" :label="query ? `${label}: ${query}` : label"
@@ -56,11 +56,8 @@ async function close(submit = false) {
   inline-size: var(--control-size-compact);
   min-inline-size: 0;
   max-inline-size: 100%;
-  transition: inline-size var(--motion-duration, 240ms) var(--motion-ease);
-}
-
-.expanded {
-  inline-size: 100%;
+  flex: none;
+  block-size: var(--control-size-compact);
 }
 
 .toggle {
@@ -70,12 +67,30 @@ async function close(submit = false) {
 }
 
 .form {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   inline-size: 100%;
   min-inline-size: 0;
   overflow: hidden;
+  animation: search-open var(--motion-duration) var(--motion-ease);
+}
+
+@keyframes search-open {
+  from {
+    scale: 0.75 1;
+    opacity: 0;
+  }
+
+  to {
+    scale: 1;
+    opacity: 1;
+  }
 }
 
 .form > :first-child {
@@ -84,14 +99,15 @@ async function close(submit = false) {
 }
 
 @media (pointer: coarse) {
-  .search:not(.expanded) {
+  .search {
     inline-size: var(--control-size);
+    block-size: var(--control-size);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .search {
-    transition: none;
+  .form {
+    animation: none;
   }
 }
 </style>

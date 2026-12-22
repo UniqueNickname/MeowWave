@@ -682,6 +682,7 @@
   "libraryCategories": "Разделы медиатеки",
   "libraryAll": "Все",
   "libraryNoItems": "Здесь пока ничего нет.",
+  "libraryPlaylistSubtitle": "Плейлист · {count} трек | Плейлист · {count} трека | Плейлист · {count} треков",
   "librarySearchItems": "Поиск в медиатеке",
   "libraryNoMatchingAlbums": "Нет подходящих альбомов.",
   "libraryNoMatchingPlaylists": "Нет подходящих плейлистов.",
