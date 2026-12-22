@@ -21,7 +21,7 @@ defineProps<{
 const model = defineModel<string>({ required: true })
 const visible = ref(false)
 const input = ref<HTMLInputElement | HTMLTextAreaElement>()
-defineExpose({ focus: () => input.value?.focus() })
+defineExpose({ focus: (options?: FocusOptions) => input.value?.focus(options) })
 </script>
 
 <template>

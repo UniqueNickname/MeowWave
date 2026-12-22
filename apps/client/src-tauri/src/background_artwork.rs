@@ -17,6 +17,7 @@ use tauri::{AppHandle, Manager, State};
 use tokio::sync::watch;
 use zeroize::Zeroizing;
 mod cache;
+mod log;
 #[cfg(windows)]
 mod worker;
 
@@ -76,6 +77,20 @@ struct Upload {
 struct Demand {
     grant: Option<Grant>,
     upload: Option<Upload>,
+    #[serde(default)]
+    state: Option<DemandState>,
+}
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "snake_case")]
+enum DemandState {
+    Ready,
+    LookupMiss,
+    PendingLimit,
+    NeedsOriginal,
+    WaitingForWorker,
+    StorageUnavailable,
+    #[serde(other)]
+    Unknown,
 }
 
 fn matching_session<'a>(
@@ -131,6 +146,10 @@ async fn upload(
         .await
         .map_err(|_| AuthError::UnexpectedResponse)?;
     hold_profile_scope(state, scope).await?;
+    log::note(
+        &scope.path,
+        &format!("storage upload HTTP {}", result.status().as_u16()),
+    );
     if result.status().is_success() {
         Ok(())
     } else {
@@ -146,6 +165,13 @@ async fn resolve(
     lookup_only: bool,
 ) -> Result<Option<String>, AuthError> {
     let key = digest(&bytes);
+    let tag = log::short_key(&key);
+    if !lookup_only {
+        log::note(
+            &scope.path,
+            &format!("request source={tag} size={} pin={pin}", bytes.len()),
+        );
+    }
     let path = scope.path.clone();
     let lookup = key.clone();
     if let Some(cached) =
@@ -155,6 +181,9 @@ async fn resolve(
             .flatten()
     {
         hold_profile_scope(state, scope).await?;
+        if !lookup_only {
+            log::note(&scope.path, &format!("cache hit source={tag}"));
+        }
         return Ok(Some(data_url(&cached)));
     }
     // Only a requested downloaded track gets a durable pending cache intent.
@@ -163,9 +192,14 @@ async fn resolve(
         let path = scope.path.clone();
         let key = key.clone();
         let original = bytes.clone();
-        let _ =
+        let saved =
             tauri::async_runtime::spawn_blocking(move || cache::pending(&path, &key, &original))
-                .await;
+                .await
+                .unwrap_or(false);
+        log::note(
+            &scope.path,
+            &format!("offline pending source={tag} saved={saved}"),
+        );
     }
     let result: Demand = {
         let mut current = state.lock_session().await;
@@ -182,10 +216,30 @@ async fn resolve(
                         .json(&json!({"source_digest":key,"size_bytes":bytes.len(),"lookup_only":lookup_only}))
                 },
             )
-            .await?
+            .await.inspect_err(|error| { if !lookup_only {log::note(&scope.path,&format!("request failed source={tag} error={error:?}"));} })?
     };
     hold_profile_scope(state, scope).await?;
+    if !lookup_only {
+        let status = result
+            .state
+            .as_ref()
+            .map(|state| format!("{state:?}"))
+            .unwrap_or_else(|| {
+                if result.grant.is_some() {
+                    "Ready".into()
+                } else if result.upload.is_some() {
+                    "NeedsOriginal".into()
+                } else {
+                    "WaitingOrStorageUnavailable".into()
+                }
+            });
+        log::note(
+            &scope.path,
+            &format!("request response source={tag} state={status}"),
+        );
+    }
     if let Some(grant) = result.grant {
+        log::note(&scope.path, &format!("storage result read source={tag}"));
         if let Some(output) = transfer(grant).await.and_then(|value| decode(&value)) {
             let path = scope.path.clone();
             let key = key.clone();
@@ -194,17 +248,41 @@ async fn resolve(
                 if image::guess_format(&output).ok() != Some(ImageFormat::WebP) {
                     return None;
                 }
-                cache::save(&path, &key, &output, pin);
+                let saved = cache::save(&path, &key, &output, pin);
+                log::note(
+                    &path,
+                    &format!(
+                        "result received source={} bytes={} saved={saved} pin={pin}",
+                        log::short_key(&key),
+                        output.len()
+                    ),
+                );
                 Some(output)
             })
             .await
             .ok()
             .flatten();
             hold_profile_scope(state, scope).await?;
+            if output.is_none() {
+                log::note(&scope.path, &format!("result invalid source={tag}"));
+            }
             return Ok(output.map(|bytes| data_url(&bytes)));
         }
+        log::note(
+            &scope.path,
+            &format!("storage result read failed source={tag}"),
+        );
     } else if let Some(grant) = result.upload.filter(|_| !lookup_only) {
-        upload(state, scope, grant, bytes).await?;
+        log::note(&scope.path, &format!("uploading original source={tag}"));
+        upload(state, scope, grant, bytes)
+            .await
+            .inspect_err(|error| {
+                log::note(
+                    &scope.path,
+                    &format!("original upload failed source={tag} error={error:?}"),
+                )
+            })?;
+        log::note(&scope.path, &format!("original uploaded source={tag}"));
     }
     Ok(None)
 }
@@ -219,17 +297,32 @@ pub(crate) async fn ambient_background_variant(
     let input = tauri::async_runtime::spawn_blocking(move || {
         let bytes = decode(&artwork)?;
         let image = bitmap(&bytes)?;
-        Some((bytes, image.width().max(image.height()) >= 1536, artwork))
+        Some((bytes, image.width(), image.height(), artwork))
     })
     .await
     .ok()
     .flatten();
-    let Some((bytes, sufficiently_large, artwork)) = input else {
+    let Some((bytes, width, height, artwork)) = input else {
+        log::note(
+            &scope.path,
+            "selected artwork unsupported or over raster limits",
+        );
         return Ok(None);
     };
-    if sufficiently_large {
+    if width.max(height) >= 1536 {
+        log::note(
+            &scope.path,
+            &format!("original sufficient {width}x{height}; no upscale"),
+        );
         return Ok(Some(artwork));
     }
+    log::note(
+        &scope.path,
+        &format!(
+            "selected artwork {width}x{height} source={}",
+            log::short_key(&digest(&bytes))
+        ),
+    );
 
     resolve(&state, &scope, bytes, pin, false).await
 }
@@ -285,6 +378,7 @@ pub(crate) async fn synchronize(app: AppHandle, mut stop: watch::Receiver<bool>)
         };
         if current_scope.as_ref() != Some(&scope) {
             current_scope = Some(scope.clone());
+            log::note(&scope.path, "background cache synchronization started");
             cursor.clear();
             next_scan = std::time::Instant::now();
         }
@@ -298,6 +392,12 @@ pub(crate) async fn synchronize(app: AppHandle, mut stop: watch::Receiver<bool>)
         }
         if std::time::Instant::now() >= next_scan {
             let checked = tokio::select! {biased; _=stop.changed()=>return, result=cache_downloaded(&auth,&scope,&mut cursor)=>result};
+            if let Err(error) = checked.as_ref() {
+                log::note(
+                    &scope.path,
+                    &format!("offline cache lookup failed error={error:?}"),
+                );
+            }
             if !matches!(checked, Ok(true)) {
                 next_scan = std::time::Instant::now()
                     + Duration::from_secs(if checked.is_ok() { 1800 } else { 60 });

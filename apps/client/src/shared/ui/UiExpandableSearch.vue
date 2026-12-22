@@ -15,14 +15,14 @@ watch(expanded, async (open) => {
   if (!open) return
   draft.value = query.value
   await nextTick()
-  if (expanded.value) field.value?.focus()
+  if (expanded.value) field.value?.focus({ preventScroll: true })
 })
 
 async function close(submit = false) {
   if (submit) query.value = draft.value.trim()
   expanded.value = false
   await nextTick()
-  if (!expanded.value) toggle.value?.$el.focus()
+  if (!expanded.value) toggle.value?.$el.focus({ preventScroll: true })
 }
 </script>
 

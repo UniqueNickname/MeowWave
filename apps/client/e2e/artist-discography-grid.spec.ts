@@ -100,18 +100,42 @@ for (const locale of ['en', 'ru']) {
     await expect(cards.first()).toContainText('Release 002')
     await expect(grid.locator('[data-release-group="artistAlbums"]')).toHaveCount(0)
     const searchToggle = page.locator('#discography-search-toggle')
+    // Wait for the responsive grid transition itself, not just the button's visibility.
+    // Deliberately slow it to cover the Windows CI race: the old test sampled an
+    // intermediate toolbar wrap (28px taller) while the viewport was still changing.
+    const workspace = page.locator('[data-library-layout]')
+    await workspace.evaluate(el => { (el as HTMLElement).style.transitionDuration = '900ms' })
+    async function settleWorkspace() {
+      await workspace.evaluate(async (el) => {
+        await document.fonts.ready
+        // Give styles/layout one frame before inspecting CSS transitions.
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        await Promise.all(el.getAnimations().map(animation => animation.finished.catch(() => undefined)))
+      })
+      await searchToggle.scrollIntoViewIfNeeded()
+    }
+    async function layout() {
+      return {
+        y: (await cards.first().boundingBox())!.y,
+        height: (await page.locator('[data-discography-header]').boundingBox())!.height,
+        scrollTop: await page.locator('main').evaluate(el => el.scrollTop),
+      }
+    }
     // Opening and cancelling search must not shift the grid even when the toolbar wraps.
     for (const width of [1866, 1360, 1100]) {
       await page.setViewportSize({ width, height: 900 })
       await expect(searchToggle).toBeVisible()
-      const before = await cards.first().boundingBox()
+      await settleWorkspace()
+      const before = await layout()
       await searchToggle.click()
       await expect(page.locator('#discography-search')).toBeFocused()
-      await expect.poll(async () => (await cards.first().boundingBox())?.y).toBe(before?.y)
+      await expect.poll(layout).toEqual(before)
       await page.locator('#discography-search').press('Escape')
-      await expect.poll(async () => (await cards.first().boundingBox())?.y).toBe(before?.y)
+      await expect.poll(layout).toEqual(before)
     }
     await page.setViewportSize({ width: 1866, height: 900 })
+    await settleWorkspace()
+    await workspace.evaluate(el => { (el as HTMLElement).style.removeProperty('transition-duration') })
     await searchToggle.click()
     await expect(page.locator('#artist-popular-tab')).not.toBeVisible()
     await expect(page.locator('#discography-sort')).not.toBeVisible()

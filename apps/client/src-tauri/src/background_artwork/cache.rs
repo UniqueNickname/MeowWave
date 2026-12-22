@@ -12,7 +12,7 @@ const BUDGET: u64 = 256 * 1024 * 1024;
 const PENDING_BUDGET: u64 = 256 * 1024 * 1024;
 static LOCK: Mutex<()> = Mutex::new(());
 
-fn ordinary(meta: &fs::Metadata) -> bool {
+pub(super) fn ordinary(meta: &fs::Metadata) -> bool {
     if meta.file_type().is_symlink() {
         return false;
     }
@@ -26,7 +26,7 @@ fn ordinary(meta: &fs::Metadata) -> bool {
     true
 }
 
-fn directory(profile: &Path, kind: &str) -> Option<PathBuf> {
+pub(super) fn directory(profile: &Path, kind: &str) -> Option<PathBuf> {
     let root = profile.parent()?.join("background-artwork").join(kind);
     fs::create_dir_all(&root).ok()?;
     root.ancestors()
@@ -119,12 +119,12 @@ pub(super) fn read(profile: &Path, key: &str, pin: bool) -> Option<Vec<u8>> {
     }
     Some(bytes)
 }
-pub(super) fn save(profile: &Path, key: &str, bytes: &[u8], pin: bool) {
+pub(super) fn save(profile: &Path, key: &str, bytes: &[u8], pin: bool) -> bool {
     let Ok(_lock) = LOCK.lock() else {
-        return;
+        return false;
     };
     let Some(dir) = directory(profile, if pin { "pinned" } else { "cache" }) else {
-        return;
+        return false;
     };
     if write_file(&dir, key, bytes).is_some() {
         if let Some(pending) = directory(profile, "pending") {
@@ -133,16 +133,21 @@ pub(super) fn save(profile: &Path, key: &str, bytes: &[u8], pin: bool) {
         if !pin {
             prune(&dir, BUDGET);
         }
+        true
+    } else {
+        false
     }
 }
-pub(super) fn pending(profile: &Path, key: &str, bytes: &[u8]) {
+pub(super) fn pending(profile: &Path, key: &str, bytes: &[u8]) -> bool {
     let Ok(_lock) = LOCK.lock() else {
-        return;
+        return false;
     };
-    if let Some(dir) = directory(profile, "pending") {
-        let _ = write_file(&dir, key, bytes);
-        prune(&dir, PENDING_BUDGET);
-    }
+    let Some(dir) = directory(profile, "pending") else {
+        return false;
+    };
+    let saved = write_file(&dir, key, bytes).is_some();
+    prune(&dir, PENDING_BUDGET);
+    saved
 }
 pub(super) fn next_pending(profile: &Path) -> Option<Vec<u8>> {
     let _lock = LOCK.lock().ok()?;

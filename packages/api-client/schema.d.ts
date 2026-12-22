@@ -5192,6 +5192,8 @@ export interface components {
             ticket: string;
         };
         BackgroundArtworkDemandResult: {
+            /** @enum {string} */
+            state?: "ready" | "lookup_miss" | "pending_limit" | "needs_original" | "waiting_for_worker" | "storage_unavailable";
             grant: components["schemas"]["StorageReadGrant"] | null;
             upload: components["schemas"]["BackgroundArtworkUploadGrant"] | null;
         };

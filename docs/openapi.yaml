@@ -7652,6 +7652,7 @@
       type: object
       required: [grant, upload]
       properties:
+        state: {type: string, enum: [ready, lookup_miss, pending_limit, needs_original, waiting_for_worker, storage_unavailable]}
         grant: {oneOf: [{$ref: "#/components/schemas/StorageReadGrant"}, {type: "null"}]}
         upload: {oneOf: [{$ref: "#/components/schemas/BackgroundArtworkUploadGrant"}, {type: "null"}]}
     BackgroundArtworkJob:

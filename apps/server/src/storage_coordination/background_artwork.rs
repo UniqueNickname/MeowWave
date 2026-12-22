@@ -210,11 +210,13 @@ async fn request(
     if let Some(media) = image(&mut tx, &input.source_digest, "upscaled", now).await? {
         let ticket = read_ticket(&state, &session, &input.source_digest, media, now)?;
         tx.commit().await?;
-        return Ok(ok(json!({"grant":ticket,"upload":null})));
+        return Ok(ok(json!({"grant":ticket,"upload":null,"state":"ready"})));
     }
     if input.lookup_only {
         tx.commit().await?;
-        return Ok(ok(json!({"grant":null,"upload":null})));
+        return Ok(ok(
+            json!({"grant":null,"upload":null,"state":"lookup_miss"}),
+        ));
     }
     // Requests abandoned before any Storage transfer must not permanently exhaust a user's queue.
     sqlx::query("DELETE FROM background_artwork_requests WHERE requested_at<? AND NOT EXISTS(SELECT 1 FROM background_artwork_objects b WHERE b.source_digest=background_artwork_requests.source_digest)")
@@ -228,15 +230,17 @@ async fn request(
     .fetch_one(&mut *tx)
     .await?;
     if !existing && pending >= MAX_PENDING_PER_USER {
-        return Ok(ok(json!({"grant":null,"upload":null})));
+        return Ok(ok(
+            json!({"grant":null,"upload":null,"state":"pending_limit"}),
+        ));
     }
     sqlx::query("INSERT INTO background_artwork_requests(source_digest,requested_by,requested_at) VALUES (?,?,?) ON CONFLICT(source_digest) DO UPDATE SET requested_at=excluded.requested_at")
         .bind(&input.source_digest).bind(&session.user.id).bind(now).execute(&mut *tx).await?;
-    let upload = if image(&mut tx, &input.source_digest, "original", now)
+    let (upload, status) = if image(&mut tx, &input.source_digest, "original", now)
         .await?
         .is_none()
     {
-        upload_ticket(
+        let upload = upload_ticket(
             &mut tx,
             &state,
             &session,
@@ -249,12 +253,18 @@ async fn request(
             },
             now,
         )
-        .await?
+        .await?;
+        let state = if upload.is_some() {
+            "needs_original"
+        } else {
+            "storage_unavailable"
+        };
+        (upload, state)
     } else {
-        None
+        (None, "waiting_for_worker")
     };
     tx.commit().await?;
-    Ok(ok(json!({"grant":null,"upload":upload})))
+    Ok(ok(json!({"grant":null,"upload":upload,"state":status})))
 }
 
 async fn claim(

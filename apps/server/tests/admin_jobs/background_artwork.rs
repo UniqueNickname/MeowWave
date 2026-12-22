@@ -49,6 +49,7 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
     .await;
     assert_eq!(status, StatusCode::OK, "{missing}");
     assert!(missing["grant"].is_null() && missing["upload"].is_null());
+    assert_eq!(missing["state"], "storage_unavailable");
     assert_eq!(
         call_key(&app, Method::POST, claim, Some(listener), None, None)
             .await
@@ -98,6 +99,7 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{upload}");
+    assert_eq!(upload["state"], "needs_original");
     let source_proof = json!({"claim":{"generation":1,"ticket":upload["upload"]["ticket"]},"mime_type":"image/png","width":512,"height":512});
     for _ in 0..2 {
         let (status, body) = call_key(
@@ -184,6 +186,7 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
     .await;
     assert_eq!(status, StatusCode::OK, "{available}");
     assert_eq!(available["grant"]["object_key"], result);
+    assert_eq!(available["state"], "ready");
     assert!(available["upload"].is_null());
     let read = json!({"generation":1,"object_key":result,"ticket":available["grant"]["ticket"]});
     assert_eq!(
