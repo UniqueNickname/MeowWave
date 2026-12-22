@@ -43,3 +43,7 @@ Manrope поставляется локально по SIL Open Font License 1.1
 | [UI/UX Pro Max, Next Level Builder](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/tree/b8120d26abb98dd435d8fdc47f780e44475b357b) | [MIT](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/b8120d26abb98dd435d8fdc47f780e44475b357b/LICENSE) | Сравнение подходящих паттернов и проверка пограничных состояний без генерации новой дизайн-системы. |
 
 Процедуры написаны для MeowWave с нуля. Тексты скилов, код, датасеты, изображения и исполняемые файлы upstream не включены. Ничего не устанавливается в Dot или клиент, внешняя среда и вызовы сторонних сервисов не нужны. При пересмотре практик проверяй лицензию конкретной версии и файлов, прежде чем переносить какой-либо материал.
+
+### Ambient Glass: движение
+
+Референсы: [nxui Pulse Heart](https://nxui.geoql.in/docs/components/pulse-heart) и [Glass Surface](https://nxui.geoql.in/docs), [Vue Bits](https://github.com/DavidHDev/vue-bits) (Crystalized Ball), [Animate UI Dialog](https://animate-ui.com/docs/vue/primitives/reka-ui/dialog) и [Dropdown Menu](https://animate-ui.com/docs/vue/primitives/reka-ui/dropdown-menu). Используем собственные лёгкие CSS-переходы через общие компоненты MeowWave, без импорта стороннего исходного кода или WebGL-рендерера; сфера волны и Aurora взяты из предоставленного макета. Переходы не блокируют действие, анимации отключаются при prefers-reduced-motion. Сложные эффекты не запускаются непрерывно на фоне рабочей области.

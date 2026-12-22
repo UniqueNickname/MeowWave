@@ -11,6 +11,8 @@ function mergeById<T extends { id: string }>(previous: T[], next: T[]) {
 export function mergeDiscoveryPages(previous: DiscoveryResult, next: DiscoveryResult): DiscoveryResult {
   const canonical = { ...previous.canonical_artists, ...next.canonical_artists }
   const releases = { ...previous.release_card_aliases, ...next.release_card_aliases }
+  const manualIds = { ...previous.manual_release_merge_ids, ...next.manual_release_merge_ids }
+  const manualRules = [...new Map([...previous.manual_release_merges ?? [], ...next.manual_release_merges ?? []].map(rule => [JSON.stringify(rule.release_ids.slice().sort()), rule])).values()]
   const known = new Set<string>()
   const artists = mergeById(previous.artists, next.artists).filter((artist) => {
     const id = canonical[artist.id] ?? artist.id
@@ -21,6 +23,8 @@ export function mergeDiscoveryPages(previous: DiscoveryResult, next: DiscoveryRe
   return {
     ...(Object.keys(canonical).length ? { canonical_artists: canonical } : {}),
     ...(Object.keys(releases).length ? { release_card_aliases: releases } : {}),
+    ...(Object.keys(manualIds).length ? { manual_release_merge_ids: manualIds } : {}),
+    ...(manualRules.length ? { manual_release_merges: manualRules } : {}),
     artists,
     albums: mergeById(previous.albums, next.albums).filter(album => !Object.hasOwn(releases, album.id)),
     tracks: mergeById(previous.tracks, next.tracks),
@@ -32,6 +36,7 @@ export function mergeDiscoveryPages(previous: DiscoveryResult, next: DiscoveryRe
 export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined, revision: () => number, snapshots?: () => CollectionCache<string, DiscoveryResult>) {
   const result = ref<DiscoveryResult>()
   const loading = ref(false)
+  const loadingMore = ref(false)
   const checkingLocal = ref(false)
   const failed = ref(false)
   const limited = ref(false)
@@ -73,6 +78,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     const saved = release ? cache?.get(key) : undefined
     if (saved && !result.value) result.value = saved
     loading.value = !release || !result.value
+    loadingMore.value = more
     failed.value = false
     limited.value = false
     try {
@@ -104,6 +110,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     } finally {
       if (scope.active(attempt)) {
         loading.value = false
+        loadingMore.value = false
         checkingLocal.value = false
       }
     }
@@ -115,9 +122,10 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     failed.value = false
     limited.value = false
     loading.value = false
+    loadingMore.value = false
     checkingLocal.value = false
     if (request()) void load()
   }, { immediate: true, flush: 'sync' })
 
-  return { result, loading, checkingLocal, failed, limited, load }
+  return { result, loading, loadingMore, checkingLocal, failed, limited, load }
 }

@@ -5,7 +5,7 @@ import type { CatalogFilter, CatalogNavigationDestination, CatalogSearchEntry, C
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import type { ArtistReleaseVisibility, ArtistVisibilityScope } from '../model/useArtistReleaseVisibility'
 import { Heart } from '@lucide/vue'
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks, resolveCreditDestinations, TrackMenuButton, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
@@ -29,6 +29,9 @@ const props = defineProps<{
   result: DiscoveryResult
   search?: boolean
   localArtist?: boolean
+  artistKey?: string
+  artistActionsTarget?: HTMLElement | null
+  artistMore?: boolean
   groupedArtist?: boolean
   mergeArtistId?: string
   visibilityScope?: ArtistVisibilityScope
@@ -61,6 +64,7 @@ const props = defineProps<{
 const emit = defineEmits<{ artistDownloaded: []; open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; saved: []; releasesMerged: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 defineSlots<{
   'artist-actions': () => unknown
+  'artist-popular': () => unknown
   'album-actions': () => unknown
   'local-tracks': (props: { play: (index: number) => void }) => unknown
   'album-download': (props: {
@@ -75,7 +79,19 @@ defineSlots<{
   }) => unknown
 }>()
 const releaseActions = ref<InstanceType<typeof ArtistDiscography>>()
-defineExpose({ releaseActions })
+const artistTab = ref<'discography' | 'popular'>('discography')
+watch(() => props.artistKey, () => { artistTab.value = 'discography' })
+async function focusArtistTab(value: 'discography' | 'popular') {
+  artistTab.value = value
+  await nextTick()
+  document.getElementById(`artist-${value}-tab`)?.focus()
+}
+async function openReleaseEdit() {
+  artistTab.value = 'discography'
+  await nextTick()
+  releaseActions.value?.openReleaseEdit()
+}
+defineExpose({ releaseActions, openReleaseEdit })
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artistHero = computed(() => {
@@ -340,7 +356,7 @@ async function like(track: DiscoveryTrack) {
 </script>
 
 <template>
-  <section id="catalog-discovery" ref="discoveryRoot" :class="$style.section" :aria-busy="loading">
+  <section id="catalog-discovery" ref="discoveryRoot" :class="[$style.section, { [$style['artist-mode']]: discography, [$style['discography-active']]: discography && artistTab === 'discography' && !releaseActions?.editMode }]" :aria-busy="loading">
     <UiMediaSlider
       v-if="search && (!filter || filter === 'artist') && (localArtists.length || extraArtists.length || artistLabels.length)"
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
@@ -365,12 +381,14 @@ async function like(track: DiscoveryTrack) {
         <UiAlbumCard v-else :title="entry.album.title" :subtitle="entry.album.artistNames.join(', ')" :disabled="metadataActionBusy" @open="openRelease(entry.id)" />
       </template>
     </UiMediaSlider>
-    <UiCollectionActions
-      v-if="artistPage && !groupedArtist" :playable="sourcePlayback && (loading || tracks.length > 0)" :busy="audioBusy || loading || Boolean(busy)"
-      @play="shuffled => $emit('playContext', tracks.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, shuffled)"
-    >
-      <slot name="artist-actions" />
-    </UiCollectionActions>
+    <Teleport v-if="artistPage && !groupedArtist" :to="artistActionsTarget ?? 'body'" :disabled="!artistActionsTarget">
+      <UiCollectionActions
+        v-if="artistPage && !groupedArtist" :playable="sourcePlayback && (loading || tracks.length > 0)" :busy="audioBusy || loading || Boolean(busy)"
+        @play="shuffled => $emit('playContext', tracks.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, shuffled)"
+      >
+        <slot name="artist-actions" />
+      </UiCollectionActions>
+    </Teleport>
     <UiCollectionActions
       v-if="destination?.scope === 'release'" :playable="sourcePlayback && tracks.length > 0"
       :busy="audioBusy || loading || collectionBusy || Boolean(busy)" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')"
@@ -383,70 +401,84 @@ async function like(track: DiscoveryTrack) {
         :download="() => albumAction('download')" :cancel="() => albumDownloads?.cancelCollection(`discovery-album:${destination?.id}`)"
       />
     </UiCollectionActions>
-    <template v-if="popularLoading">
-      <h2>{{ t('artistPopularTracks') }}</h2>
-      <UiTrackListSkeleton hide-header />
-      <UiButton :class="$style.toggle" variant="ghost" disabled aria-hidden="true">
-        <UiSkeleton :class="$style['toggle-line']" />
+    <div v-if="discography" :class="$style.tabs" role="tablist" :aria-label="t('artistDiscography')">
+      <UiButton id="artist-discography-tab" role="tab" variant="ghost" :aria-selected="artistTab === 'discography'" aria-controls="artist-discography-panel" :tabindex="artistTab === 'discography' ? 0 : -1" @click="artistTab = 'discography'" @keydown.home.prevent="focusArtistTab('discography')" @keydown.end.prevent="focusArtistTab('popular')" @keydown.left.prevent="focusArtistTab('popular')" @keydown.right.prevent="focusArtistTab('popular')">
+        {{ t('artistDiscography') }}
       </UiButton>
-    </template>
-    <template v-else-if="tracks.length || metadataTracks.length || (search && (localTracks.length))">
-      <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>
-      <UiTrackList :hide-header="artistPage" :hide-album="destination?.scope === 'release'">
-        <slot name="local-tracks" :play="playLocal" />
-        <li v-for="(track, index) in visibleTracks" :key="`${track.id}:${index}`">
-          <UiTrackRow
-            :data-discovery-track="track.id" :position="index + 1 + (search ? localTracks.length : 0)" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
-            :resolving="audioResolving && activeTrackKey === `discovery:${track.id}`"
-            :title="track.title" :subtitle="credits.label(track, result.canonical_artists)" :album="track.album?.title"
-            :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
-            :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
-            @play="play(index)"
-          >
-            <template #actions>
-              <slot
-                name="track-download" :title="track.title"
-                :state="sourcePlayback ? discoveryDownloadState(downloaded(track), pending(track), Boolean(audioBusy || downloadBusy)) : undefined"
-                :download="() => download(track)"
-              />
-              <UiIconButton v-if="sourcePlayback" compact data-track-row-action="like" :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :busy="likes?.discoveryLookupPending(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || likeDisabled(track.id)" @click="like(track)">
-                <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
-              </UiIconButton>
-            </template>
-            <template #menu>
-              <TrackMenuButton :target="discoveryMenuTarget(track)" />
-            </template>
-          </UiTrackRow>
-        </li>
-        <li v-for="(track, index) in metadataTracks" :key="`metadata:${track.id}`">
-          <UiTrackRow
-            :title="track.title" :subtitle="track['artist-credit'].map(credit => credit.name).join(', ')"
-            :position="localTracks.length + visibleTracks.length + index + 1" :album="track.releases.find(release => !release.status || release.status === 'Official')?.title"
-            :duration="duration(track.length)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
-            :disabled="audioBusy || metadataActionBusy" @play="playMetadata(track)"
-          >
-            <template #actions>
-              <UiButton variant="ghost" :disabled="metadataActionBusy" @click="openRecordingRelease(track)">
-                {{ t('catalogRelease') }}
-              </UiButton>
-            </template>
-          </UiTrackRow>
-        </li>
-      </UiTrackList>
-      <UiButton
-        v-if="artistPage && tracks.length > 5" id="artist-popular-toggle" :class="$style.toggle"
-        variant="ghost" :aria-expanded="expanded" @click="expanded = !expanded"
-      >
-        {{ t(expanded ? 'artistShowLess' : 'artistShowAll') }}
+      <UiButton id="artist-popular-tab" role="tab" variant="ghost" :aria-selected="artistTab === 'popular'" aria-controls="artist-popular-panel" :tabindex="artistTab === 'popular' ? 0 : -1" @click="artistTab = 'popular'" @keydown.home.prevent="focusArtistTab('discography')" @keydown.end.prevent="focusArtistTab('popular')" @keydown.left.prevent="focusArtistTab('discography')" @keydown.right.prevent="focusArtistTab('discography')">
+        {{ t('artistPopularTracks') }}
       </UiButton>
-    </template>
+    </div>
+    <div v-show="!discography || artistTab === 'popular'" :id="discography ? 'artist-popular-panel' : undefined" :class="!discography ? $style.regular : $style.popular" :role="discography ? 'tabpanel' : undefined" :aria-labelledby="discography ? 'artist-popular-tab' : undefined">
+      <slot name="artist-popular" />
+      <template v-if="popularLoading">
+        <h2>{{ t('artistPopularTracks') }}</h2>
+        <UiTrackListSkeleton hide-header />
+        <UiButton :class="$style.toggle" variant="ghost" disabled aria-hidden="true">
+          <UiSkeleton :class="$style['toggle-line']" />
+        </UiButton>
+      </template>
+      <template v-else-if="tracks.length || metadataTracks.length || (search && (localTracks.length))">
+        <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>
+        <UiTrackList :hide-header="artistPage" :hide-album="destination?.scope === 'release'">
+          <slot name="local-tracks" :play="playLocal" />
+          <li v-for="(track, index) in visibleTracks" :key="`${track.id}:${index}`">
+            <UiTrackRow
+              :data-discovery-track="track.id" :position="index + 1 + (search ? localTracks.length : 0)" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
+              :resolving="audioResolving && activeTrackKey === `discovery:${track.id}`"
+              :title="track.title" :subtitle="credits.label(track, result.canonical_artists)" :album="track.album?.title"
+              :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
+              :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
+              @play="play(index)"
+            >
+              <template #actions>
+                <slot
+                  name="track-download" :title="track.title"
+                  :state="sourcePlayback ? discoveryDownloadState(downloaded(track), pending(track), Boolean(audioBusy || downloadBusy)) : undefined"
+                  :download="() => download(track)"
+                />
+                <UiIconButton v-if="sourcePlayback" compact data-track-row-action="like" :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :busy="likes?.discoveryLookupPending(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || likeDisabled(track.id)" @click="like(track)">
+                  <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
+                </UiIconButton>
+              </template>
+              <template #menu>
+                <TrackMenuButton :target="discoveryMenuTarget(track)" />
+              </template>
+            </UiTrackRow>
+          </li>
+          <li v-for="(track, index) in metadataTracks" :key="`metadata:${track.id}`">
+            <UiTrackRow
+              :title="track.title" :subtitle="track['artist-credit'].map(credit => credit.name).join(', ')"
+              :position="localTracks.length + visibleTracks.length + index + 1" :album="track.releases.find(release => !release.status || release.status === 'Official')?.title"
+              :duration="duration(track.length)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
+              :disabled="audioBusy || metadataActionBusy" @play="playMetadata(track)"
+            >
+              <template #actions>
+                <UiButton variant="ghost" :disabled="metadataActionBusy" @click="openRecordingRelease(track)">
+                  {{ t('catalogRelease') }}
+                </UiButton>
+              </template>
+            </UiTrackRow>
+          </li>
+        </UiTrackList>
+        <UiButton
+          v-if="artistPage && tracks.length > 5" id="artist-popular-toggle" :class="$style.toggle"
+          variant="ghost" :aria-expanded="expanded" @click="expanded = !expanded"
+        >
+          {{ t(expanded ? 'artistShowLess' : 'artistShowAll') }}
+        </UiButton>
+      </template>
+      <p v-if="discography && !popularLoading && !tracks.length && !$slots['artist-popular']" role="status">
+        {{ t('artistPopularEmpty') }}
+      </p>
+    </div>
     <ArtistDiscography
-      v-if="discography && visibility" ref="releaseActions" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :downloaded-count="artistDownloadedCount"
+      v-if="discography && visibility" v-show="artistTab === 'discography'" id="artist-discography-panel" ref="releaseActions" role="tabpanel" aria-labelledby="artist-discography-tab" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :artist-key="artistKey" :more="artistMore" :visibility-scope="visibilityScope" :visibility="visibility" :downloaded-count="artistDownloadedCount"
       :guest-root="result.artists[0]?.id" :loading="loading || Boolean(releasesLoading)"
       :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"
-      @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')" @downloaded="$emit('artistDownloaded')"
+      @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')" @downloaded="$emit('artistDownloaded')" @more="$emit('more')"
     />
-    <UiButton v-if="!artistPage && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
+    <UiButton v-if="!discography && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}
     </UiButton>
     <div v-if="metadataLoading && !metadataItems?.length && !result.artists.length && !result.albums.length && !result.tracks.length && !localEntries?.length" role="status" :aria-label="t('loadingContent')">
@@ -458,20 +490,4 @@ async function like(track: DiscoveryTrack) {
   </section>
 </template>
 
-<style module lang="scss">
-.section {
-  display: grid;
-  gap: var(--space-sm);
-  margin-block: var(--space-md);
-  min-inline-size: 0;
-}
-
-.toggle {
-  justify-self: start;
-}
-
-.toggle-line {
-  inline-size: 5rem;
-  block-size: 0.65em;
-}
-</style>
+<style module lang="scss" src="./DiscoveryResults.module.scss" />

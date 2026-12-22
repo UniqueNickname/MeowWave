@@ -46,8 +46,10 @@ it.each([thumbnail, null])('settles the native image for a seeded artist route (
   } as unknown as CanvasRenderingContext2D)
   try {
     element.dispatchEvent(new Event('load'))
-    await vi.waitFor(() => expect(canvas).toHaveBeenCalled())
-    await vi.waitFor(() => expect(header()?.style.getPropertyValue('--artist-banner-rgb')).toBe(image ? '98 12 35' : ''))
+    expect(canvas).not.toHaveBeenCalled()
+    expect(header()?.style.getPropertyValue('--artist-banner-rgb')).toBe('')
+    expect(header()?.querySelectorAll('img')).toHaveLength(1)
+    expect(element.getAttribute('src')).toBe(image ?? portrait)
   } finally {
     canvas.mockRestore()
   }

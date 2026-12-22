@@ -5,7 +5,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogFilter, CatalogNavigationDestination, CatalogSearchEntry, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DiscoveryResult, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Music2 } from '@lucide/vue'
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackSelection, catalogPlaybackTracks } from '../../../entities/playback-queue'
@@ -90,7 +90,7 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
 const discoveryResults = ref<InstanceType<typeof DiscoveryResults>>()
 const releaseActions = computed(() => discoveryResults.value?.releaseActions)
 const discographyEditRevision = ref(0)
-const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision + discographyEditRevision.value, () => props.discoverySnapshots)
+const { result: discovery, loading: discoveryLoading, loadingMore: discoveryMoreLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision + discographyEditRevision.value, () => props.discoverySnapshots)
 const visibilityScope = computed(() => props.releaseVisibilityProfile && !props.cached && online.value && props.view.kind === 'artist'
   ? { artistId: props.view.id, profile: props.releaseVisibilityProfile }
   : undefined)
@@ -158,13 +158,20 @@ const mergedItems = computed(() => {
 const releaseView = computed(() => props.view.kind === 'release'
   || (props.view.kind === 'discovery' && props.view.scope === 'release'))
 const artistView = computed(() => props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist'))
+const artistActionsTarget = shallowRef<HTMLElement | null>(null)
+watch(() => props.view, async (_, __, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  await nextTick()
+  if (active) artistActionsTarget.value = artistView.value ? document.getElementById('artist-header-actions') : null
+}, { immediate: true, flush: 'post' })
 const artistEntries = computed(() => mergedItems.value.filter(item => item.kind === 'artist'))
 const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind === 'release'))
 const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
 const downloaded = useArtistDownloadCollection(() => props.view, () => discovery.value, () => trackEntries.value, () => props.downloadItems)
 // The catalog and provider reads settle independently. Commit the artist
 // sections together, even when the faster read has no popular tracks.
-const artistPending = computed(() => artistView.value && (discoveryLoading.value || artistReleasesLoading.value
+const artistPending = computed(() => artistView.value && ((discoveryLoading.value && !discoveryMoreLoading.value) || artistReleasesLoading.value
   || (props.view.kind === 'artist' && (props.loading || props.refreshing))
   || (!!visibilityScope.value && !visibility.ready.value && !visibility.problem.value)))
 const artistTracksLoading = computed(() => props.view.kind === 'artist' && artistPending.value)
@@ -265,11 +272,11 @@ const filters = [
 
 <template>
   <ArtistDownloadedCollection
-    v-if="downloaded.open.value" :class="$style.catalog" :rows="downloaded.rows.value" :playing="playing"
+    v-if="downloaded.open.value" :class="[$style.catalog, $style.artist]" :rows="downloaded.rows.value" :playing="playing"
     :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy" :download-busy="downloadBusy"
     @remove-download="$emit('removeDownload', $event)" @play="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @open="$emit('openCatalog', $event)"
   />
-  <section v-else :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
+  <section v-else :class="[$style.catalog, { [$style.artist]: artistView }]" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
     <p v-if="!initialSearchPending && discoveryLimited" role="status">
       {{ t('collectionLimitReached') }}
     </p>
@@ -289,19 +296,21 @@ const filters = [
     <h2 v-else-if="view.kind === 'recent'">
       {{ t('catalogRecent') }}
     </h2>
-    <UiCollectionActions
-      v-if="view.kind === 'artist'" :playable="sourcePlayback && (artistPending || artistQueue.length > 0)" :busy="audioBusy || artistPending"
-      @play="playArtistPopular"
-    >
-      <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
-      <CatalogPageActionsMenu
-        :key="view.id" :title="view.title" :artist-id="view.id" :offline="cached"
-        :radio="sourcePlayback && !cached" :busy="audioBusy" :artwork="canEditArtwork"
-        :edit-artist="canEditArtwork" :edit-releases="releaseActions?.canEditReleases" @artist="$emit('editArtist')"
-        @radio="$emit('radio', view.id)" @artwork="$emit('editArtwork')"
-        @release-edit="releaseActions?.openReleaseEdit()"
-      />
-    </UiCollectionActions>
+    <Teleport v-if="view.kind === 'artist'" :to="artistActionsTarget ?? 'body'" :disabled="!artistActionsTarget">
+      <UiCollectionActions
+        v-if="view.kind === 'artist'" :playable="sourcePlayback && (artistPending || artistQueue.length > 0)" :busy="audioBusy || artistPending"
+        @play="playArtistPopular"
+      >
+        <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
+        <CatalogPageActionsMenu
+          :key="view.id" :title="view.title" :artist-id="view.id" :offline="cached"
+          :radio="sourcePlayback && !cached" :busy="audioBusy" :artwork="canEditArtwork"
+          :edit-artist="canEditArtwork" :edit-releases="releaseActions?.canEditReleases" @artist="$emit('editArtist')"
+          @radio="$emit('radio', view.id)" @artwork="$emit('editArtwork')"
+          @release-edit="discoveryResults?.openReleaseEdit()"
+        />
+      </UiCollectionActions>
+    </Teleport>
     <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
       <SavedAlbumButton
         v-if="view.groupId" :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
@@ -330,17 +339,10 @@ const filters = [
     >
       <CatalogMediaCard v-for="item in releaseEntries" :key="item.release.id" :entry="item" @open="$emit('openCatalog', $event)" />
     </UiMediaSlider>
-    <template v-if="artistTracksLoading">
-      <h2>{{ t('artistPopularTracks') }}</h2>
-      <UiTrackListSkeleton hide-header />
-      <UiButton variant="ghost" disabled aria-hidden="true">
-        <UiSkeleton :class="$style['toggle-line']" />
-      </UiButton>
-    </template>
-    <h2 v-else-if="['artist', 'release'].includes(view.kind) && visibleTracks.length">
-      {{ t(view.kind === 'artist' ? 'artistPopularTracks' : 'catalogRecordings') }}
+    <h2 v-if="view.kind === 'release' && visibleTracks.length">
+      {{ t('catalogRecordings') }}
     </h2>
-    <UiTrackList v-if="!artistPending && view.kind !== 'search' && visibleTracks.length" :hide-header="view.kind === 'artist'" :hide-album="releaseView">
+    <UiTrackList v-if="!artistView && view.kind !== 'search' && visibleTracks.length" :hide-album="releaseView">
       <CatalogTrackRows
         :visible-tracks="visibleTracks" :album="view.kind === 'release' ? view.title : undefined"
         :destination="view.kind === 'release' ? view : undefined" :download-items="downloadItems"
@@ -350,15 +352,9 @@ const filters = [
         @play="play" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
       />
     </UiTrackList>
-    <UiButton
-      v-if="view.kind === 'artist' && !artistPending && artistTracks.length > 5" variant="ghost"
-      :aria-expanded="expanded" @click="expanded = !expanded"
-    >
-      {{ t(expanded ? 'artistShowLess' : 'artistShowAll') }}
-    </UiButton>
     <DiscoveryResults
       v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" ref="discoveryResults" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
-      :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :artist-popular="view.kind === 'artist' ? popularDiscovery : undefined" :artist-downloaded-count="downloaded.rows.value.length" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
+      :artist-actions-target="artistActionsTarget" :artist-key="artistView && 'id' in view ? view.id : undefined" :artist-more="artistView && discovery?.next_offset != null" :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :artist-popular="view.kind === 'artist' ? popularDiscovery : undefined" :artist-downloaded-count="downloaded.rows.value.length" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="artistPending || discoveryLoading" :releases-loading="artistPending" :hide-tracks="showExternal || (view.kind === 'artist' && !showGroupPopular)" :active-track-key="activeTrackKey" :playing="playing"
@@ -367,6 +363,36 @@ const filters = [
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="(subtitle, artists) => $emit('collectionSubtitle', subtitle, artists)"
       @collection-artwork="(destination, artwork) => $emit('collectionArtwork', destination, artwork)"
     >
+      <template v-if="view.kind === 'artist' && !showGroupPopular" #artist-popular>
+        <template v-if="artistTracksLoading">
+          <h2>{{ t('artistPopularTracks') }}</h2>
+          <UiTrackListSkeleton hide-header />
+          <UiButton variant="ghost" disabled aria-hidden="true">
+            <UiSkeleton :class="$style['toggle-line']" />
+          </UiButton>
+        </template>
+        <h2 v-else-if="visibleTracks.length">
+          {{ t('artistPopularTracks') }}
+        </h2>
+        <UiTrackList v-if="!artistPending && visibleTracks.length" hide-header>
+          <CatalogTrackRows
+            :visible-tracks="visibleTracks" :download-items="downloadItems"
+            :playing="playing" :active-recording-id="activeRecordingId" :source-playback="sourcePlayback"
+            :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :like-state="likeState" :likes-pending="likesPending"
+            :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :download-busy="downloadBusy" :matched-ids="matchedIds"
+            @play="play" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
+          />
+        </UiTrackList>
+        <UiButton
+          v-if="!artistPending && artistTracks.length > 5" id="artist-popular-toggle" variant="ghost"
+          :aria-expanded="expanded" @click="expanded = !expanded"
+        >
+          {{ t(expanded ? 'artistShowLess' : 'artistShowAll') }}
+        </UiButton>
+        <p v-if="!artistPending && !visibleTracks.length" role="status">
+          {{ t('artistPopularEmpty') }}
+        </p>
+      </template>
       <template v-if="view.kind === 'search' && visibleTracks.length" #local-tracks="{ play: playLocal }">
         <CatalogTrackRows
           :visible-tracks="visibleTracks" :download-items="downloadItems"

@@ -368,7 +368,7 @@ describe('metadata-first discovery', () => {
     expect(invoke).not.toHaveBeenCalledWith('set_liked', expect.anything())
   })
 
-  it('shows five of ten popular tracks before albums, then singles and EPs', async () => {
+  it('defaults to filtered discography and preserves the expandable five of ten popular tracks', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const single = { ...album, id: '457', title: 'Example Single', release_type: 'single', release_date: '2025-01-01' }
     const ep = { ...album, id: '458', title: 'Example EP', release_type: 'ep', release_date: '2024-01-01' }
@@ -385,14 +385,22 @@ describe('metadata-first discovery', () => {
     mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Band"])')!.click()
     await vi.waitFor(() => expect(mount.querySelectorAll('#catalog-discovery [data-discovery-track]')).toHaveLength(5))
     const page = mount.querySelector('#catalog-discovery')!
-    const headings = Array.from(page.querySelectorAll('h2'), heading => heading.textContent?.trim().replace(/\s+/g, ' '))
-    expect(headings).toEqual(['Popular tracks', 'Albums 1', 'Singles and EPs 2'])
-    expect(page.querySelector('[aria-label="Play in order"]')).not.toBeNull()
-    expect(page.querySelector('[aria-label="Shuffle play"]')).not.toBeNull()
-    expect(page.querySelector('#artist-follow')).not.toBeNull()
+    expect(page.querySelector('#artist-discography-tab')?.getAttribute('aria-selected')).toBe('true')
+    expect(page.querySelector('#artist-popular-panel')?.getAttribute('style')).toContain('display: none')
+    expect(page.querySelector('[data-discography-grid]')?.textContent).toContain('Example Single')
+    page.querySelector<HTMLButtonElement>('[data-discography-filter="artistSingles"]')!.click()
+    await vi.waitFor(() => expect(page.querySelectorAll('[data-discography-grid] [data-release-group]')).toHaveLength(2))
+    expect(page.querySelector('[data-discography-grid]')?.textContent).not.toContain(album.title)
+    page.querySelector<HTMLButtonElement>('#artist-popular-tab')!.click()
+    await vi.waitFor(() => expect(page.querySelector('#artist-popular-tab')?.getAttribute('aria-selected')).toBe('true'))
+    const headerActions = mount.querySelector('#artist-header-actions')!
+    expect(headerActions.querySelector('[aria-label="Play in order"]')).not.toBeNull()
+    expect(headerActions.querySelector('[aria-label="Shuffle play"]')).not.toBeNull()
+    expect(headerActions.querySelector('#artist-follow')).not.toBeNull()
+    expect(page.querySelector('[data-collection-actions]')).toBeNull()
     expect(page.querySelector('[aria-label="Download Example Album"]')).toBeNull()
     expect(page.querySelector('[aria-label="Download Example Single"]')).toBeNull()
-    expect(page.querySelectorAll('section[aria-label="Singles and EPs"] button')).toHaveLength(2)
+    expect(page.querySelectorAll('[data-release-group="artistSingles"] button')).toHaveLength(2)
     const toggle = page.querySelector<HTMLButtonElement>('#artist-popular-toggle')!
     toggle.click()
     await vi.waitFor(() => expect(page.querySelectorAll('[data-discovery-track]')).toHaveLength(10))

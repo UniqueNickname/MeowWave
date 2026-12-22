@@ -54,7 +54,7 @@ watch(() => props.artwork, () => { failed.value = false })
   position: relative;
   container-type: inline-size;
   min-inline-size: 0;
-  padding: var(--space-xs);
+  padding: var(--media-card-padding, var(--space-xs));
   border-radius: var(--radius-control);
 }
 
@@ -69,7 +69,7 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .content {
   display: grid;
-  gap: var(--space-xs);
+  gap: var(--media-card-vertical-gap, var(--space-xs));
   inline-size: 100%;
   padding: 0;
   border: 0;

@@ -67,6 +67,7 @@ watch(backgroundImage, (image) => {
 
 .header {
   display: flex;
+  flex-shrink: 0;
   align-items: flex-end;
   gap: var(--space-md);
   padding: var(--space-md);
@@ -210,6 +211,8 @@ watch(backgroundImage, (image) => {
 
 .header.compact.featured {
   flex-wrap: wrap;
+  overflow: visible;
+  z-index: 1;
   border: var(--border-width) solid var(--glass-border);
   border-radius: var(--radius-panel);
   background: var(--glass-fill);
