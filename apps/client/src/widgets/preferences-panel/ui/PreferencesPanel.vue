@@ -26,7 +26,7 @@ const themes = computed(() => (Object.keys(themeOptions) as Theme[]).map(value =
         <label for="locale">{{ t('language') }}</label>
         <UiSelect id="locale" v-model="locale" :label="t('language')" :options="languageOptions" />
       </div>
-      <div :class="$style.setting">
+      <div v-if="themes.length > 1" :class="$style.setting">
         <label for="theme">{{ t('theme') }}</label>
         <UiSelect id="theme" v-model="theme" :label="t('theme')" :options="themes" />
       </div>

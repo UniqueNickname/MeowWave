@@ -1,16 +1,7 @@
 import { readPreference, writePreference } from '../preferences'
 
 export const themeOptions = {
-  system: 'system',
-  light: 'light',
   dark: 'dark',
-  'crimson-tide': 'themeCrimsonTide',
-  'lacquer': 'themeLacquer',
-  'eclipse': 'themeEclipse',
-  'manga': 'themeManga',
-  'vinyl': 'themeVinyl',
-  'redline': 'themeRedline',
-  'popprint': 'themePopprint',
 } as const
 
 export type Theme = keyof typeof themeOptions
