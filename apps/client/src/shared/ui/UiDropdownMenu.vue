@@ -8,7 +8,7 @@ interface Action {
   disabled?: boolean
 }
 
-const props = defineProps<{ alignStart?: boolean; label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean; current?: boolean }>()
+const props = defineProps<{ alignStart?: boolean; label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean; wideTrigger?: boolean; current?: boolean }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const id = useId()
 const trigger = ref<HTMLButtonElement>()
@@ -99,7 +99,7 @@ onBeforeUnmount(detach)
 <template>
   <div :class="$style.dropdown">
     <button
-      :id="triggerId" ref="trigger" type="button" :class="[$style.trigger, { [$style.full]: fullSize }]"
+      :id="triggerId" ref="trigger" type="button" :class="[$style.trigger, { [$style.full]: fullSize, [$style.wide]: wideTrigger }]"
       :aria-label="label" :title="label" :aria-current="current ? 'page' : undefined" aria-haspopup="menu" :aria-expanded="open" :aria-controls="open ? id : undefined"
       @click="show" @keydown.down.prevent="show"
     >
@@ -150,6 +150,14 @@ onBeforeUnmount(detach)
 .trigger.full {
   inline-size: var(--control-size);
   block-size: var(--control-size);
+}
+
+.trigger.wide {
+  display: flex;
+  inline-size: auto;
+  min-inline-size: var(--control-size);
+  gap: var(--space-xs);
+  padding-inline: var(--space-xs);
 }
 
 .trigger:hover, .trigger[aria-expanded='true'] {

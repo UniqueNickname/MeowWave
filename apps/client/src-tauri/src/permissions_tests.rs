@@ -59,3 +59,44 @@ fn registered_commands_have_explicit_main_window_permissions() {
         "main window capabilities differ from invoke handlers"
     );
 }
+
+#[test]
+fn windows_chrome_permissions_are_limited_to_main_window() {
+    let capability: serde_json::Value =
+        serde_json::from_str(include_str!("../capabilities/windows-chrome.json")).unwrap();
+    assert_eq!(capability["platforms"], serde_json::json!(["windows"]));
+    assert_eq!(capability["windows"], serde_json::json!(["main"]));
+    let permissions: BTreeSet<_> = capability["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        permissions,
+        BTreeSet::from([
+            "core:window:allow-is-decorated",
+            "core:window:allow-is-maximized",
+            "core:window:allow-minimize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-close",
+            "core:window:allow-start-dragging",
+            "core:window:allow-internal-toggle-maximize",
+        ])
+    );
+    let shared: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    let windows: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.windows.conf.json")).unwrap();
+    let mut expected = shared["app"]["windows"].clone();
+    expected[0]["decorations"] = serde_json::json!(false);
+    assert_eq!(windows["app"]["windows"], expected);
+    assert_eq!(
+        shared["app"]["security"]["capabilities"],
+        serde_json::json!(["main-runtime"])
+    );
+    assert_eq!(
+        windows["app"]["security"]["capabilities"],
+        serde_json::json!(["main-runtime", "windows-chrome"])
+    );
+}

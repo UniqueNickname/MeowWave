@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { WorkspaceSection } from '../model/section'
-import { ArrowLeft, ArrowRight, Download, House, LibraryBig, LogOut, Radio, Search, Settings, UserRound } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, ChevronDown, Download, House, LibraryBig, LogOut, Radio, Search, Settings, UserRound } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiDropdownMenu, UiField, UiIconButton } from '../../../shared/ui'
+import { useWindowChrome } from '../../../shared/platform'
+import { UiDropdownMenu, UiField, UiIconButton, UiWindowControls } from '../../../shared/ui'
 import { isLibrarySection, isSettingsSection } from '../model/section'
 
 const props = defineProps<{ active: boolean; downloadsSupported: boolean; section: WorkspaceSection; homeActive?: boolean; libraryActive?: boolean; canBack: boolean; canForward: boolean; username: string; accountBusy: boolean }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection]; home: []; search: []; back: []; forward: []; logout: [] }>()
 const query = defineModel<string>({ required: true })
+const { available: windowChromeAvailable } = useWindowChrome()
 const searchField = ref<InstanceType<typeof UiField>>()
 defineExpose({ focusSearch: () => searchField.value?.focus() })
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -26,12 +28,14 @@ function accountAction(id: string) {
 </script>
 
 <template>
-  <header :class="$style.topbar">
-    <div :class="$style.history">
-      <UiIconButton :label="t('back')" :disabled="!canBack" @click="$emit('back')">
+  <header :class="$style.topbar" :data-tauri-drag-region="windowChromeAvailable ? '' : undefined">
+    <div :class="$style.history" :data-tauri-drag-region="windowChromeAvailable ? '' : undefined">
+      <UiWindowControls />
+      <span v-if="windowChromeAvailable" :class="$style['window-divider']" aria-hidden="true" data-tauri-drag-region />
+      <UiIconButton :label="t('back')" :disabled="!canBack" :compact="windowChromeAvailable" @click="$emit('back')">
         <ArrowLeft :size="19" aria-hidden="true" />
       </UiIconButton>
-      <UiIconButton :label="t('forward')" :disabled="!canForward" @click="$emit('forward')">
+      <UiIconButton :label="t('forward')" :disabled="!canForward" :compact="windowChromeAvailable" @click="$emit('forward')">
         <ArrowRight :size="19" aria-hidden="true" />
       </UiIconButton>
     </div>
@@ -61,9 +65,11 @@ function accountAction(id: string) {
       <UiIconButton id="open-settings" :label="t('settings')" :aria-current="section !== 'account' && isSettingsSection(section) ? 'page' : undefined" @click="$emit('navigate', 'settings')">
         <Settings :size="19" aria-hidden="true" />
       </UiIconButton>
-      <UiDropdownMenu trigger-id="open-account" :label="t('authAccount')" :header="username" :actions="accountActions" :current="section === 'account'" full-size @select="accountAction">
+      <UiDropdownMenu trigger-id="open-account" :label="t('authAccount')" :header="username" :actions="accountActions" :current="section === 'account'" full-size wide-trigger @select="accountAction">
         <template #trigger>
-          <UserRound :size="19" aria-hidden="true" />
+          <span :class="$style.avatar" aria-hidden="true">{{ Array.from(username.trim())[0]?.toUpperCase() ?? '?' }}</span>
+          <span :class="$style.username">{{ username }}</span>
+          <ChevronDown :size="15" :class="$style.chevron" aria-hidden="true" />
         </template>
         <template #action="{ action }">
           <UserRound v-if="action.id === 'account'" :size="17" aria-hidden="true" />
@@ -78,15 +84,15 @@ function accountAction(id: string) {
 
 <style module lang="scss">
 @use '../../../shared/styles/breakpoints' as screen;
+@use '../../../shared/styles/typography' as type;
 
 .topbar {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 38rem) minmax(0, 1fr);
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 46.5rem) minmax(min-content, 1fr);
   align-items: center;
   gap: var(--space-sm);
-  padding-inline: var(--space-sm);
-  padding-block-end: var(--space-sm);
+  min-block-size: 3.625rem;
 }
 
 .history, .navigation {
@@ -95,9 +101,22 @@ function accountAction(id: string) {
   gap: var(--space-xs);
 }
 
+.window-divider {
+  flex: none;
+  inline-size: var(--border-width);
+  block-size: var(--space-lg);
+  margin-inline: var(--space-xs);
+  background: var(--color-border);
+}
+
 .navigation {
   grid-column: 3;
+  justify-self: end;
   justify-content: flex-end;
+  padding: var(--space-xs);
+  border: var(--border-width) solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill);
 }
 
 .search {
@@ -109,10 +128,60 @@ function accountAction(id: string) {
   align-items: center;
   gap: var(--space-xs);
   min-inline-size: 0;
+  padding: var(--space-xs);
+  border: var(--border-width) solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fill-accent);
+  color: var(--color-on-accent);
+
+  @include type.text-weight(bold);
+}
+
+.username {
+  max-inline-size: 9rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  @include type.text-style(action);
+  @include type.text-weight(bold);
 }
 
 .navigation [aria-current='page'], .search [aria-current='page'] {
-  background: var(--color-selected);
+  background: var(--fill-accent);
+  color: var(--color-on-accent);
+}
+
+@media (width <= 68rem) {
+  .username, .chevron {
+    display: none;
+  }
+}
+
+@include screen.screen-max(phone) {
+  .navigation, .search {
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .topbar[data-tauri-drag-region] {
+    --control-size: 2.25rem;
+  }
+
+  .topbar[data-tauri-drag-region] .window-divider {
+    margin-inline: 0;
+  }
 }
 
 @include screen.screen-max(tablet) {

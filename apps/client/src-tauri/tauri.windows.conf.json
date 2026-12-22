@@ -1,4 +1,12 @@
 {
+  "app": {
+    "windows": [
+      { "label": "main", "title": "MeowWave", "width": 760, "height": 640, "minWidth": 320, "minHeight": 480, "dragDropEnabled": false, "decorations": false }
+    ],
+    "security": {
+      "capabilities": ["main-runtime", "windows-chrome"]
+    }
+  },
   "bundle": {
     "targets": ["nsis", "msi"],
     "windows": {

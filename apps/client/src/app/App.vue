@@ -14,9 +14,9 @@ import { AccountPage } from '../pages/account'
 import { AiSettingsPage, RecommendationSettingsPage, SettingsPage, SourcesSettingsPage, StorageSettingsPage } from '../pages/settings'
 import { routeSection, sectionLocation, WorkspacePage } from '../pages/workspace'
 import { applyLocale } from '../shared/i18n'
-import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter } from '../shared/platform'
+import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter, provideWindowChrome } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
-import { UiButton, UiNotifications } from '../shared/ui'
+import { UiButton, UiNotifications, UiWindowControls } from '../shared/ui'
 import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
 import { PreferencesPanel } from '../widgets/preferences-panel'
 
@@ -35,6 +35,7 @@ const platform = createPlatformAdapter(async () => {
   }
 })
 providePlatformAdapter(platform)
+const { available: windowChromeAvailable } = provideWindowChrome()
 const supportsSourceSettings = ref<boolean>()
 if (nativeApp) {
   void platform.capabilities().then(capability => {
@@ -59,6 +60,7 @@ const canManageStorage = computed(() => account.value?.status === 'active' && ac
 const canManageRecommendations = computed(() => canManageStorage.value && desktopAdmin.value === true)
 const canManageSources = computed(() => account.value?.status === 'active' && supportsSourceSettings.value === true)
 const canOpenSources = computed(() => canManageSources.value || canManageRecommendations.value)
+const standaloneSettings = computed(() => section.value === 'settings' || section.value === 'general-settings')
 const settingsChild = computed(() => ['general-settings', 'source-settings', 'storage-settings', 'recommendation-settings', 'ai-settings', 'account', 'import'].includes(section.value))
 function allowed(next: WorkspaceSection): WorkspaceSection {
   if (next === 'source-settings' && (account.value?.status !== 'active'
@@ -142,6 +144,16 @@ watchSyncEffect(() => applyTheme(theme.value))
     <PreferencesPanel v-model="theme" />
   </main>
   <template v-else>
+    <header
+      v-if="!account && (!standaloneSettings || windowChromeAvailable)"
+      :class="[$style['access-header'], { [$style['access-chrome']]: windowChromeAvailable }]"
+      :data-tauri-drag-region="windowChromeAvailable ? '' : undefined"
+    >
+      <UiWindowControls />
+      <UiButton v-if="!standaloneSettings" id="open-settings" variant="ghost" :aria-label="t('settings')" @click="navigate('settings')">
+        <Settings :size="21" aria-hidden="true" />
+      </UiButton>
+    </header>
     <WorkspacePage
       v-if="account" :key="JSON.stringify([session.serverUrl.value, account.id])"
       :account="account"
@@ -180,7 +192,7 @@ watchSyncEffect(() => applyTheme(theme.value))
         @playlist-draft-changed="libraryRevision++"
       />
     </WorkspacePage>
-    <main v-else-if="section === 'settings' || section === 'general-settings'" :class="$style.preview">
+    <main v-else-if="standaloneSettings" :class="[$style.preview, { [$style['with-window-chrome']]: windowChromeAvailable }]">
       <UiButton id="settings-back" variant="ghost" @click="navigate(section === 'general-settings' ? 'settings' : 'catalog')">
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('back') }}
       </UiButton>
@@ -190,12 +202,7 @@ watchSyncEffect(() => applyTheme(theme.value))
       <PreferencesPanel v-if="section === 'general-settings'" v-model="theme" />
       <SettingsPage v-else @open-general="navigate('general-settings')" />
     </main>
-    <template v-else>
-      <UiButton id="open-settings" :class="$style['access-settings']" variant="ghost" :aria-label="t('settings')" @click="navigate('settings')">
-        <Settings :size="21" aria-hidden="true" />
-      </UiButton>
-      <AccessPage :session="session" />
-    </template>
+    <AccessPage v-else :session="session" />
   </template>
 </template>
 
@@ -210,9 +217,23 @@ watchSyncEffect(() => applyTheme(theme.value))
   margin-block-end: var(--space-md);
 }
 
-.access-settings {
+.access-header {
   position: absolute;
   inset-block-start: var(--space-sm);
   inset-inline-end: var(--space-sm);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.access-chrome {
+  inset-inline-start: var(--space-sm);
+  min-block-size: var(--control-size);
+  justify-content: space-between;
+}
+
+.preview.with-window-chrome {
+  padding-block-start: calc(var(--control-size) + var(--space-lg));
 }
 </style>
