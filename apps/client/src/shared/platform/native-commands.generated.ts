@@ -6,6 +6,7 @@ export type NativeCommand =
   | 'ambient_background_clear'
   | 'ambient_background_read'
   | 'ambient_background_save'
+  | 'ambient_background_variant'
   | 'artist_release_visibility'
   | 'audio_control'
   | 'audio_open'

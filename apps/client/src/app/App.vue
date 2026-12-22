@@ -14,7 +14,7 @@ import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
 import { AiSettingsPage, RecommendationSettingsPage, SettingsPage, SourcesSettingsPage, StorageSettingsPage } from '../pages/settings'
 import { routeSection, sectionLocation, WorkspacePage } from '../pages/workspace'
-import { resolveBackgroundCandidates, useBackgroundPreferences } from '../shared/background'
+import { resolveBackgroundCandidates, useBackgroundPreferences, useSharedBackgroundVariant } from '../shared/background'
 import defaultBackground from '../shared/background/assets/ambient-aurora.png'
 import { applyLocale } from '../shared/i18n'
 import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter, provideWindowChrome } from '../shared/platform'
@@ -27,7 +27,7 @@ const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
 const theme = ref<Theme>(getInitialTheme())
 const ambient = useBackgroundPreferences()
 const backgroundContext = ref<BackgroundContext>({})
-const backgroundCandidates = computed(() => resolveBackgroundCandidates(backgroundContext.value, ambient.settings.value, ambient.customImage.value, defaultBackground))
+
 onMounted(() => { void ambient.load() })
 const nativeApp = isNativeApp()
 const desktopAdmin = ref<boolean>()
@@ -53,6 +53,12 @@ if (nativeApp) {
 }
 const session = useAccountSession()
 const { account } = session
+const sharedBackground = useSharedBackgroundVariant(() => backgroundContext.value, () => ambient.settings.value,
+  () => account.value ? JSON.stringify([session.serverUrl.value, account.value.id]) : undefined)
+const backgroundCandidates = computed(() => {
+  const originals = resolveBackgroundCandidates(backgroundContext.value, ambient.settings.value, ambient.customImage.value, defaultBackground)
+  return sharedBackground.improved.value ? [sharedBackground.improved.value, ...originals] : originals
+})
 const libraryRevision = ref(0)
 const updateLibrary = useLibrarySync(
   () => nativeApp && account.value?.status === 'active' ? account.value.id : null,
@@ -150,7 +156,7 @@ watchSyncEffect(() => applyTheme(theme.value))
 <template>
   <UiNotifications />
   <div :class="$style['ambient-layer']">
-    <UiAmbientBackground :candidates="backgroundCandidates" :default-image="defaultBackground" />
+    <UiAmbientBackground :candidates="backgroundCandidates" :default-image="defaultBackground" :unprocessed-artwork="sharedBackground.fallback.value" />
   </div>
   <main v-if="!nativeApp" :class="$style.preview">
     <h1>MeowWave</h1>

@@ -18,10 +18,21 @@ for (const { withDownloads, width, theme } of [
       localStorage.setItem('meowwave.theme', theme)
       const user = { status: 'active', username: 'Listener', id: 'fixture', role: 'user', version: 1 }
       const artist = { id: artistId, name: 'Fixture Artist', artwork: null }
-      const album = { id: '3214', title: 'An ordinary album', artist, artwork: null, release_type: 'album' }
+      const album = { id: '3214', title: 'An ordinary album', artist, artwork: 'https://cdn-images.dzcdn.net/images/cover/fixture/250x250.jpg', release_type: 'album' }
+      const image = (color: string) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 24
+        const context = canvas.getContext('2d')!
+        context.fillStyle = color
+        context.fillRect(0, 0, 24, 24)
+        return canvas.toDataURL('image/png')
+      }
+      const albumCover = image('#168899')
+      const trackCover = image('#f65b5b')
+      Reflect.set(window, 'artistDownloadedArtwork', { albumCover, trackCover })
       const publicIds = { 'mc-b-15': artistId }
       const makeFile = (recording_id: string, title: string, discovery_artist_id: string, saved_at: number) => ({
-        recording_id, title, discovery_artist_id, saved_at, artist: artist.name, album: album.title,
+        recording_id, title, discovery_artist_id, saved_at, artist: artist.name, album: album.title, discovery_album_id: recording_id === second ? undefined : album.id,
         size_bytes: 1024, duration_ms: 180000,
         file_details: { delivery: 'local_import', origin: null, audio: recording_id === first
           ? { container: 'flac', codec: 'flac', bitrate: null, sample_rate: 44100, bit_depth: 16 }
@@ -39,9 +50,11 @@ for (const { withDownloads, width, theme } of [
           if (name === 'native_runtime') return { platform: 'windows', version: '0.1' }
           if (name === 'auth_connect' || name === 'auth_profile') return user
           if (name === 'catalog_artist_profile') return artist
+          if (name === 'catalog_artwork') return args?.kind === 'recording' && args.id === first ? trackCover : null
+          if (name === 'discovery_artwork') return args?.url === album.artwork ? albumCover : null
           if (name === 'catalog_metadata') return Object.fromEntries(files.filter(item => (args?.recordingIds as string[] | undefined)?.includes(item.recording_id))
             .map(item => [item.recording_id, { id: item.recording_id, title: item.title, artists: [artist], version_kind: 'unknown',
-              duration_ms: item.duration_ms, like: { active: liked.has(item.recording_id), pending: false, conflict: false } }]))
+              duration_ms: item.duration_ms, metadata: { revision: 1, status: 'provider', album_title: album.title, discovery_album_id: album.id }, like: { active: liked.has(item.recording_id), pending: false, conflict: false } }]))
           if (name === 'set_liked') {
             likeCalls.push(args)
             if (args?.active) liked.add(String(args.recordingId))
@@ -94,6 +107,9 @@ for (const { withDownloads, width, theme } of [
     await expect(collection.getByText('Missing file')).toHaveCount(0)
     const firstRow = collection.locator('[data-track-row]').filter({ hasText: 'First downloaded track' })
     const secondRow = collection.locator('[data-track-row]').filter({ hasText: 'Second downloaded track' })
+    const { albumCover, trackCover } = await page.evaluate(() => Reflect.get(window, 'artistDownloadedArtwork'))
+    await expect(firstRow.locator('img')).toHaveAttribute('src', trackCover)
+    await expect(secondRow.locator('img')).toHaveAttribute('src', albumCover)
     await expect(firstRow.locator('[data-track-download-quality]')).toHaveText('FLAC')
     await expect(secondRow.locator('[data-track-download-quality]')).toHaveText('MP3 320')
     const firstLike = firstRow.getByRole('button', { name: 'Like First downloaded track' })

@@ -377,7 +377,7 @@ async fn authorize(
     if claims.issuer != state.grant.storage_public_key()
         || !matches!(
             claims.scope.as_str(),
-            "audio:read" | "artwork:read" | "lyrics:read"
+            "audio:read" | "artwork:read" | "lyrics:read" | "background:read"
         )
         || claims.node_id != node
         || claims.generation != input.generation
@@ -454,6 +454,11 @@ async fn authorize(
                           OR (a.container = 'aac' AND a.codec = 'aac' AND ?12 = 'audio/aac')
                           OR (a.container = 'ogg' AND a.codec IN ('opus','vorbis') AND ?12 = 'audio/ogg')
                          OR (a.container = 'wav' AND a.codec IN ('pcm_u8','pcm_s16le','pcm_s24le','pcm_s32le','pcm_f32le','pcm_f64le') AND ?12 = 'audio/wav'))
+                 ))
+                 OR (?11 = 'background:read' AND EXISTS (
+                     SELECT 1 FROM background_artwork_objects b
+                     WHERE b.source_digest = ?9 AND b.node_id = n.id AND b.object_key = o.object_key
+                       AND b.mime_type = ?12 AND (b.variant = 'upscaled' OR (b.variant = 'original' AND u.role = 'admin' AND d.platform = 'windows'))
                  ))
                  OR (?11 = 'artwork:read' AND EXISTS (
                      SELECT 1 FROM storage_artwork_objects x JOIN artwork_assets a ON a.id = x.asset_id

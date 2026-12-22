@@ -13,7 +13,7 @@ import { artistDestination } from '../model/destinations'
 import { useTrackMetadata, useTrackMetadataStore } from '../model/metadataStore'
 import { queueRowArtwork, rowArtworkCache, useRowVisibility } from '../model/rowArtwork'
 
-const props = defineProps<{ entry: CatalogEntry; compact?: boolean; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; addedAt?: number; showAdded?: boolean; album?: string; localArtworkOnly?: boolean; hidePlacement?: boolean; download?: DownloadItem; discoveryArtwork?: string; preferKnownArtwork?: boolean }>()
+const props = defineProps<{ entry: CatalogEntry; compact?: boolean; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; addedAt?: number; showAdded?: boolean; album?: string; localArtworkOnly?: boolean; hidePlacement?: boolean; download?: DownloadItem; discoveryArtwork?: string; preferKnownArtwork?: boolean; albumArtwork?: { releaseId?: string; url?: string } }>()
 const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
 const recording = useTrackMetadata(() => props.entry.kind === 'recording' ? props.entry.recording : undefined)
 const artwork = ref<string | null>(null)
@@ -29,9 +29,24 @@ const artworkUrl = computed(() => props.entry.kind === 'artist' ? props.entry.ar
     : props.discoveryArtwork ?? recording.value?.metadata?.artwork_url)
 const overrideTarget = computed(() => ({ kind: artworkKind.value, id: artworkId.value }))
 const overrideRevision = computed(() => artworkChoiceRevision(overrideTarget.value))
-watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active, () => props.localArtworkOnly, overrideRevision], ([kind, id, url, scope, shown, playing, localOnly, changed], previous, onCleanup) => {
-  const key = JSON.stringify([kind, id, url, changed])
-  if (!previous || previous[0] !== kind || previous[1] !== id || previous[2] !== url || previous[3] !== scope || previous[7] !== changed) artwork.value = null
+const fallbackReleaseId = computed(() => props.albumArtwork
+  ? recording.value?.metadata?.release_id ?? props.albumArtwork.releaseId
+  : undefined)
+const fallbackUrl = computed(() => props.albumArtwork?.url)
+const fallbackRevision = computed(() => fallbackReleaseId.value
+  ? artworkChoiceRevision({ kind: 'release', id: fallbackReleaseId.value })
+  : 0)
+const artworkKey = computed(() => JSON.stringify([artworkKind.value, artworkId.value, artworkUrl.value, overrideRevision.value,
+  fallbackReleaseId.value, fallbackUrl.value, fallbackRevision.value]))
+watch([artworkKey, profile, visible, () => props.active, () => props.localArtworkOnly], ([key, scope, shown, playing, localOnly], previous, onCleanup) => {
+  const kind = artworkKind.value
+  const id = artworkId.value
+  const url = artworkUrl.value
+  const changed = overrideRevision.value
+  const releaseId = fallbackReleaseId.value
+  const albumUrl = fallbackUrl.value
+  const hasAlbum = Boolean(releaseId || albumUrl)
+  if (!previous || previous[0] !== key || previous[1] !== scope) artwork.value = null
   const cache = rowArtworkCache(owner, scope)
   const saved = cache.get(key)
   if (saved) {
@@ -46,15 +61,28 @@ watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active,
   const relevant = () => active && profile() === scope
   async function load() {
     const value = await queueRowArtwork(async () => {
-      if (kind === 'artist' || ((kind === 'release' || kind === 'recording') && Boolean(props.preferKnownArtwork && url))) {
+      if (kind === 'artist' || ((kind === 'release' || kind === 'recording') && Boolean((props.preferKnownArtwork && url) || hasAlbum))) {
         const selected = await readArtworkOverride({ kind, id }, Boolean(localOnly) || (kind !== 'recording' && !changed), false).catch(() => null)
         if (selected?.artwork || selected?.locked || !relevant()) return selected?.artwork ?? null
       }
       const local = kind === 'artist' ? null
-        : await readCatalogArtwork(kind, id, false, localOnly || Boolean(props.preferKnownArtwork && url)).catch(() => null)
+        : await readCatalogArtwork(kind, id, false, localOnly || Boolean(props.preferKnownArtwork && url) || hasAlbum).catch(() => null)
       if (local || !relevant()) return local
-      const known = url && (!localOnly || props.preferKnownArtwork) ? await readDiscoveryArtwork(url, localOnly).catch(() => null) : null
-      if (!localOnly && !known && props.preferKnownArtwork && url && kind !== 'artist' && relevant()) {
+      const known = url && (!localOnly || props.preferKnownArtwork || hasAlbum) ? await readDiscoveryArtwork(url, localOnly).catch(() => null) : null
+      if (known || !relevant()) return known
+      if (releaseId) {
+        const selection = await readArtworkOverride({ kind: 'release', id: releaseId }, Boolean(localOnly), false).catch(() => null)
+        if (selection?.artwork || selection?.locked || !relevant()) return selection?.artwork ?? null
+      }
+      if (albumUrl) {
+        const cover = await readDiscoveryArtwork(albumUrl, localOnly).catch(() => null)
+        if (cover || !relevant()) return cover
+      }
+      if (releaseId) {
+        const cover = await readCatalogArtwork('release', releaseId, false, localOnly).catch(() => null)
+        if (cover || !relevant()) return cover
+      }
+      if (!localOnly && ((props.preferKnownArtwork && url) || hasAlbum) && kind !== 'artist' && relevant()) {
         return readCatalogArtwork(kind, id).catch(() => null)
       }
       return known

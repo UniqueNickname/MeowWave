@@ -135,7 +135,8 @@ async fn queue(
                 (SELECT count(*) FROM storage_audio_objects a
                     WHERE a.node_id = o.node_id AND a.object_key = o.object_key)
                 + (SELECT count(*) FROM storage_artwork_objects a
-                    WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS \"references\"
+                    WHERE a.node_id = o.node_id AND a.object_key = o.object_key)
+                + (SELECT count(*) FROM background_artwork_objects a WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS \"references\"
          FROM storage_objects o JOIN storage_nodes n ON n.id = o.node_id
          WHERE n.enabled = 1 AND n.revoked_at IS NULL
            AND o.status IN ('ready', 'corrupt')

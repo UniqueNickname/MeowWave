@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compileString } from 'sass'
+import stylelint from 'stylelint'
 import { describe, expect, it } from 'vitest'
 
 const sourceRoot = fileURLToPath(new URL('../src/', import.meta.url))
@@ -27,6 +28,24 @@ describe('shared typography', () => {
       }
     }
     expect(violations).toEqual([])
+  })
+
+  it('lints forbidden typography in Vue inline styles and SCSS blocks', async () => {
+    const code = [
+      '<template>',
+      '  <div style="font-size: 16px">Text</div>',
+      '</template>',
+      '<style module lang="scss">',
+      '.item {',
+      '  font-size: 16px;',
+      '}',
+      '</style>',
+    ].join('\n')
+    const result = await stylelint.lint({ code, codeFilename: join(sourceRoot, 'lint-security-fixture.vue') })
+    expect(result.results.flatMap(file => file.warnings.map(({ rule, line, column }) => ({ rule, line, column })))).toEqual([
+      { rule: 'property-disallowed-list', line: 2, column: 15 },
+      { rule: 'property-disallowed-list', line: 6, column: 3 },
+    ])
   })
 
   it('compiles shared text roles and preserves responsive display typography', () => {

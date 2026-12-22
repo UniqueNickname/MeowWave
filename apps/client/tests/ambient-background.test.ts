@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createBackgroundPreferences, resolveBackgroundCandidates } from '../src/shared/background'
-import { clearAmbientBackground, readAmbientBackground, saveAmbientBackground } from '../src/shared/platform'
+import { effectScope, nextTick, ref } from 'vue'
+import { createBackgroundPreferences, requestedBackgroundArtwork, resolveBackgroundCandidates, useSharedBackgroundVariant } from '../src/shared/background'
+import { clearAmbientBackground, readAmbientBackground, readBackgroundVariant, saveAmbientBackground } from '../src/shared/platform'
 
 vi.mock('../src/shared/platform', () => ({
   readAmbientBackground: vi.fn(),
+  readBackgroundVariant: vi.fn(),
   clearAmbientBackground: vi.fn(),
   saveAmbientBackground: vi.fn(),
 }))
@@ -17,6 +19,33 @@ beforeEach(() => {
 describe('ambient background', () => {
   const context = { collectionArtwork: 'album', trackArtwork: 'track', isPlaying: true }
   const both = { onCollection: true, onTrack: true }
+
+  it('only requests a visible eligible source and marks downloaded tracks for offline retention', () => {
+    expect(requestedBackgroundArtwork(context, { onCollection: false, onTrack: false })).toBeUndefined()
+    expect(requestedBackgroundArtwork({ ...context, trackDownloaded: true }, both)).toEqual({ artwork: 'album', pin: false })
+    expect(requestedBackgroundArtwork({ ...context, trackDownloaded: true }, { onCollection: false, onTrack: true })).toEqual({ artwork: 'track', pin: true })
+    expect(requestedBackgroundArtwork({ ...context, isPlaying: false }, { onCollection: false, onTrack: true })).toBeUndefined()
+  })
+
+  it('drops old results when the track or context preference changes', async () => {
+    const ctx = ref({ trackArtwork: 'data:image/png;base64,first', isPlaying: true, trackDownloaded: true })
+    const settings = ref({ onCollection: false, onTrack: false })
+    const owner = ref('profile')
+    let finish: (value: string) => void = () => {}
+    vi.mocked(readBackgroundVariant).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const scope = effectScope()
+    const variant = scope.run(() => useSharedBackgroundVariant(() => ctx.value, () => settings.value, () => owner.value))!
+    expect(readBackgroundVariant).not.toHaveBeenCalled()
+    settings.value.onTrack = true
+    await nextTick()
+    expect(readBackgroundVariant).toHaveBeenCalledWith(ctx.value.trackArtwork, true)
+    settings.value.onTrack = false
+    await nextTick()
+    finish('old')
+    await nextTick()
+    expect(variant.improved.value).toBeUndefined()
+    scope.stop()
+  })
 
   it('uses one default when no artwork qualifies and allows disabling contextual replacement', () => {
     const prefs = createBackgroundPreferences()

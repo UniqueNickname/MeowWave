@@ -1,5 +1,5 @@
-import { readonly, ref } from 'vue'
-import { clearAmbientBackground, readAmbientBackground, saveAmbientBackground } from '../platform'
+import { computed, readonly, ref, watch } from 'vue'
+import { clearAmbientBackground, readAmbientBackground, readBackgroundVariant, saveAmbientBackground } from '../platform'
 import { readPreference, writePreference } from '../preferences'
 
 export interface BackgroundSettings {
@@ -11,6 +11,7 @@ export interface BackgroundContext {
   collectionArtwork?: string | null
   trackArtwork?: string | null
   isPlaying?: boolean
+  trackDownloaded?: boolean
 }
 
 const key = 'meowwave.ambient-background'
@@ -29,6 +30,13 @@ function readSettings(): BackgroundSettings {
     // Saved preferences can be missing or invalid; use the static wallpaper.
   }
   return { ...defaults }
+}
+
+export function requestedBackgroundArtwork(context: BackgroundContext, settings: BackgroundSettings) {
+  if (settings.onCollection && context.collectionArtwork)
+    return { artwork: context.collectionArtwork, pin: false }
+  if (settings.onTrack && context.isPlaying && context.trackArtwork)
+    return { artwork: context.trackArtwork, pin: Boolean(context.trackDownloaded) }
 }
 
 /** Ordered fallback chain, with an open collection taking precedence over a playing track. */
@@ -117,4 +125,30 @@ let preferences: ReturnType<typeof createBackgroundPreferences> | undefined
 /** Single device-scoped preference shared by the workspace and general settings. */
 export function useBackgroundPreferences() {
   return preferences ??= createBackgroundPreferences()
+}
+
+export function useSharedBackgroundVariant(context: () => BackgroundContext, settings: () => BackgroundSettings, profile: () => string | undefined) {
+  const request = computed(() => requestedBackgroundArtwork(context(), settings()))
+  const ready = ref<{ source: string, image: string, profile: string }>()
+  const source = computed(() => request.value?.artwork)
+  const improved = computed(() => {
+    const current = ready.value
+    return current && current.source === source.value && current.profile === profile() ? current.image : undefined
+  })
+  const fallback = computed(() => source.value && !improved.value ? source.value : undefined)
+  watch([source, () => request.value?.pin, profile], ([artwork, pin, owner], _, onCleanup) => {
+    ready.value = undefined
+    if (!owner || !artwork?.startsWith('data:image/')) return
+    let active = true
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    onCleanup(() => { active = false; if (timeout) clearTimeout(timeout) })
+    async function attempt() {
+      const image = await readBackgroundVariant(artwork!, Boolean(pin)).catch(() => null)
+      if (!active) return
+      if (image) { ready.value = { source: artwork!, image, profile: owner! }; return }
+      timeout = setTimeout(() => { void attempt() }, 5000)
+    }
+    void attempt()
+  }, { immediate: true })
+  return { improved, fallback }
 }

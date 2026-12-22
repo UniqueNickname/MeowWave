@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 
-const props = defineProps<{ candidates: readonly string[]; defaultImage: string }>()
+const props = defineProps<{ candidates: readonly string[]; defaultImage: string; unprocessedArtwork?: string }>()
 const image = ref('')
 
 watch(() => props.candidates, async (candidates, _, onCleanup) => {
@@ -26,7 +26,7 @@ watch(() => props.candidates, async (candidates, _, onCleanup) => {
 <template>
   <div :class="[$style.backdrop, { [$style.contextual]: image && image !== defaultImage }]" aria-hidden="true" data-ambient-background>
     <Transition :enter-active-class="$style.enter" :enter-from-class="$style.transparent" :leave-active-class="$style.leave" :leave-to-class="$style.transparent">
-      <img v-if="image" :key="image" :src="image" alt="" :class="$style.image">
+      <img v-if="image" :key="image" :src="image" alt="" :class="[$style.image, { [$style.unprocessed]: image === unprocessedArtwork }]">
     </Transition>
     <div v-if="image" :class="$style.scrim" data-ambient-scrim />
   </div>
@@ -49,6 +49,11 @@ watch(() => props.candidates, async (candidates, _, onCleanup) => {
   block-size: 100%;
   object-fit: cover;
   object-position: center;
+}
+
+.unprocessed {
+  filter: blur(3px);
+  transform: scale(1.02);
 }
 
 .scrim {

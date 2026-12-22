@@ -100,7 +100,7 @@ fn verify(ticket: &str, credentials: &Credentials, kind: &str, digest: &str) -> 
                 )
         }
         "artwork" => {
-            claims.scope == "artwork:read"
+            matches!(claims.scope.as_str(), "artwork:read" | "background:read")
                 && (1..=MAX_ARTWORK).contains(&claims.size_bytes)
                 && matches!(
                     claims.mime_type.as_str(),
@@ -399,6 +399,10 @@ impl Storage {
             .route("/v1/objects/artwork/fallback", put(upload))
             .route(
                 "/v1/objects/artwork/override",
+                put(artwork_override::upload),
+            )
+            .route(
+                "/v1/objects/artwork/background",
                 put(artwork_override::upload),
             )
             .route("/v1/objects/lyrics/fallback", put(upload_lyrics))

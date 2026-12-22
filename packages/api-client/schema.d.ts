@@ -1869,6 +1869,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/background-artwork/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Запросить общий фон по SHA-256 исходной обложки */
+        post: operations["requestBackgroundArtwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/background-artwork/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Взять одну востребованную обложку на Windows-устройстве администратора */
+        post: operations["claimBackgroundArtwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/background-artwork/result-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Выдать билет на загрузку вычисленной версии для активного lease */
+        post: operations["issueBackgroundArtworkResultTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/background-artwork/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Узел Storage проверяет билет фоновой обложки и активную сессию */
+        post: operations["authorizeBackgroundArtworkUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/background-artwork/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Узел регистрирует проверенный оригинальный или улучшенный объект */
+        post: operations["completeBackgroundArtworkUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/artwork-override-ticket": {
         parameters: {
             query?: never;
@@ -5088,6 +5173,40 @@ export interface components {
         StorageReadInput: {
             /** Format: uuid */
             recording_id: string;
+        };
+        BackgroundArtworkCompletion: {
+            claim: components["schemas"]["CatalogArtworkRedeem"];
+            /** @enum {string} */
+            mime_type: "image/jpeg" | "image/png" | "image/webp";
+            width: number;
+            height: number;
+        };
+        BackgroundArtworkDemand: {
+            source_digest: string;
+            size_bytes: number;
+            /** @default false */
+            lookup_only: boolean;
+        };
+        BackgroundArtworkUploadGrant: {
+            endpoint: string;
+            ticket: string;
+        };
+        BackgroundArtworkDemandResult: {
+            /** @enum {string} */
+            state?: "ready" | "lookup_miss" | "pending_limit" | "needs_original" | "waiting_for_worker" | "storage_unavailable";
+            grant: components["schemas"]["StorageReadGrant"] | null;
+            upload: components["schemas"]["BackgroundArtworkUploadGrant"] | null;
+        };
+        BackgroundArtworkJob: {
+            source_digest: string;
+            lease_until: number;
+            grant: components["schemas"]["StorageReadGrant"];
+        };
+        BackgroundArtworkResultInput: {
+            source_digest: string;
+            digest: string;
+            size_bytes: number;
+            lease_until: number;
         };
         StorageArtworkInput: {
             /** Format: uuid */
@@ -8992,6 +9111,152 @@ export interface operations {
                 content: {
                     "application/json": {
                         revision: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    requestBackgroundArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackgroundArtworkDemand"];
+            };
+        };
+        responses: {
+            /** @description Готовая версия или билет отправки оригинала */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundArtworkDemandResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    claimBackgroundArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Задача с временным lease и билетом чтения оригинала либо null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        job: components["schemas"]["BackgroundArtworkJob"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    issueBackgroundArtworkResultTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackgroundArtworkResultInput"];
+            };
+        };
+        responses: {
+            /** @description Билет загрузки результата */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        upload: components["schemas"]["BackgroundArtworkUploadGrant"] | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    authorizeBackgroundArtworkUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogArtworkRedeem"];
+            };
+        };
+        responses: {
+            /** @description Разрешено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authorized: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    completeBackgroundArtworkUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackgroundArtworkCompletion"];
+            };
+        };
+        responses: {
+            /** @description Объект зарегистрирован */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        stored: boolean;
                     };
                 };
             };

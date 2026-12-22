@@ -168,7 +168,7 @@ watch(() => props.view, async (_, __, onCleanup) => {
 const artistEntries = computed(() => mergedItems.value.filter(item => item.kind === 'artist'))
 const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind === 'release'))
 const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
-const downloaded = useArtistDownloadCollection(() => props.view, () => discovery.value, () => trackEntries.value, () => props.downloadItems)
+const downloaded = useArtistDownloadCollection(() => props.view, () => discovery.value, () => trackEntries.value, () => props.downloadItems, () => props.view.kind === 'artist' ? releaseEntries.value : discoveryArtistEntries.value.filter(item => item.kind === 'release'))
 // The catalog and provider reads settle independently. Commit the artist
 // sections together, even when the faster read has no popular tracks.
 const artistPending = computed(() => artistView.value && ((discoveryLoading.value && !discoveryMoreLoading.value) || artistReleasesLoading.value
@@ -273,7 +273,7 @@ const filters = [
 <template>
   <ArtistDownloadedCollection
     v-if="downloaded.open.value" :class="[$style.catalog, $style.artist]" :rows="downloaded.rows.value" :playing="playing"
-    :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy" :download-busy="downloadBusy"
+    :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy" :download-busy="downloadBusy" :offline="!online"
     @remove-download="$emit('removeDownload', $event)" @play="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @open="$emit('openCatalog', $event)"
   />
   <section v-else :class="[$style.catalog, { [$style.artist]: artistView || releaseView }]" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">

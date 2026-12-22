@@ -89,7 +89,8 @@ async fn request(
            AND (SELECT count(*) FROM storage_audio_objects x
                 WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
              + (SELECT count(*) FROM storage_artwork_objects x
-                WHERE x.node_id = o.node_id AND x.object_key = o.object_key) = ?4
+                WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
+             + (SELECT count(*) FROM background_artwork_objects x WHERE x.node_id = o.node_id AND x.object_key = o.object_key) = ?4
            AND NOT EXISTS (
                SELECT 1 FROM storage_jobs j WHERE j.status IN ('queued', 'running', 'retry')
                AND (j.node_id = o.node_id OR EXISTS (
@@ -200,6 +201,13 @@ async fn poll(
                 .execute(&mut *tx)
                 .await?;
             sqlx::query(
+                "DELETE FROM background_artwork_objects WHERE node_id = ? AND object_key = ?",
+            )
+            .bind(&node)
+            .bind(&row.0)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
                 "UPDATE storage_objects SET status = 'missing', verified_at = ?, generation = ?
                  WHERE node_id = ? AND object_key = ?",
             )
@@ -220,8 +228,9 @@ async fn poll(
         "SELECT d.id, o.object_key, o.size_bytes,
                 EXISTS(SELECT 1 FROM storage_audio_objects a
                        WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS audio,
-                EXISTS(SELECT 1 FROM storage_artwork_objects a
-                       WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS artwork
+                (EXISTS(SELECT 1 FROM storage_artwork_objects a
+                       WHERE a.node_id = o.node_id AND a.object_key = o.object_key) OR EXISTS(SELECT 1 FROM background_artwork_objects a
+                       WHERE a.node_id = o.node_id AND a.object_key = o.object_key)) AS artwork
          FROM storage_deletions d JOIN storage_objects o
            ON o.node_id = d.node_id AND o.object_key = d.object_key
          WHERE d.node_id = ? AND d.completed_at IS NULL
