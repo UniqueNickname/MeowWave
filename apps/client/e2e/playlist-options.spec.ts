@@ -38,6 +38,20 @@ test('playlist menu opens while an online refresh is still pending', async ({ pa
   await page.getByRole('button', { name: 'Fixture Playlist', exact: true }).click()
   await expect.poll(() => page.evaluate(() => Reflect.get(window, 'fixturePlaylistRefreshPending'))).toBe(true)
   await expect(page.getByText('Local fixture track')).toBeVisible()
+  const heading = page.getByRole('heading', { name: 'Fixture Playlist' })
+  const header = page.locator('header').filter({ has: heading })
+  const subtitle = header.locator('p').first()
+  const actions = page.locator('#collection-header-actions')
+  await expect(actions.locator('[data-collection-actions]')).toBeVisible()
+  const titleBox = (await heading.boundingBox())!
+  const subtitleBox = (await subtitle.boundingBox())!
+  const actionsBox = (await actions.boundingBox())!
+  expect(subtitleBox.y - (titleBox.y + titleBox.height)).toBeGreaterThanOrEqual(7)
+  expect(actionsBox.y - (subtitleBox.y + subtitleBox.height)).toBeGreaterThanOrEqual(11)
+  await expect(actions.locator('[data-ui-icon-button]').first()).toHaveCSS('background-color', 'rgb(27, 35, 65)')
+  expect(await actions.locator('[data-ui-icon-button]').first().evaluate(el => Number.parseFloat(getComputedStyle(el).borderRadius))).toBeGreaterThanOrEqual(20)
+  await page.screenshot({ path: info.outputPath('playlist-header-spacing.png') })
+
   await page.locator('#playlist-options').click()
   await expect(page.locator('#playlist-rename')).toBeEnabled()
   await page.screenshot({ path: info.outputPath('playlist-options-while-refreshing.png') })

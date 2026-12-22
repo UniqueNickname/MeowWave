@@ -55,7 +55,9 @@ watch(backgroundImage, (image) => {
       <p v-if="$slots.details" :class="$style.subtitle">
         <slot name="details" />
       </p>
-      <slot name="collection-actions" />
+      <div v-if="$slots['collection-actions']" :class="$style['inline-actions']">
+        <slot name="collection-actions" />
+      </div>
     </div>
     <div v-if="$slots.actions" :class="$style.actions">
       <slot name="actions" />
@@ -205,6 +207,26 @@ watch(backgroundImage, (image) => {
 
 .header.ambient.featured::after, .header.compact.featured::after {
   display: none;
+}
+
+.ambient.featured .info {
+  gap: var(--space-sm);
+}
+
+.ambient .inline-actions {
+  margin-block-start: var(--space-xs);
+}
+
+.ambient .inline-actions :global([data-ui-icon-button]) {
+  border-color: var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-field);
+  color: var(--color-text-primary);
+}
+
+.ambient .inline-actions :global([data-ui-icon-button]:hover:enabled) {
+  background: var(--color-hover);
+  color: var(--color-accent);
 }
 
 .ambient.featured .artwork {
