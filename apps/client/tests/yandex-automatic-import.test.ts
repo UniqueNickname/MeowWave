@@ -41,7 +41,7 @@ it('analyzes each distinct Yandex artist once and imports all rows in source ord
       } else {
         expect(input.resolutions).toHaveLength(1)
         imported.push(...input.resolutions)
-        order.push('append:' + input.resolutions[0]!.line_id)
+        order.push(`append:${input.resolutions[0]!.line_id}`)
       }
       return { preview_id: 'preview', playlist: { id: 'playlist' }, imported: [...imported], skipped: [], unresolved: [] }
     }

@@ -1,5 +1,5 @@
-import type { ImportJob } from './importJobTypes'
 import type { ImportConfirmResult } from '../../../shared/platform'
+import type { ImportJob } from './importJobTypes'
 import { confirmImport } from '../../../shared/platform/imports'
 
 interface Writer {

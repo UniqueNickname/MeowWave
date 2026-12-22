@@ -91,7 +91,9 @@ function start() {
       <h2 id="import-destination-heading">
         {{ job && yandex ? job.title : t(job ? 'importJobsHeading' : 'importDestination') }}
       </h2>
-      <p v-if="!job || !yandex">{{ t(yandex ? 'importYandexAutomaticHint' : job ? 'importJobStorageLocal' : 'importJobCreateHint') }}</p>
+      <p v-if="!job || !yandex">
+        {{ t(yandex ? 'importYandexAutomaticHint' : job ? 'importJobStorageLocal' : 'importJobCreateHint') }}
+      </p>
     </div>
     <UiField v-if="!job || !yandex" id="import-confirm-title" v-model="title" :label="t('importPlaylistName')" :max-length="200" :disabled="!!job && !editable" />
     <div v-if="(!job || !yandex) && !report?.previously_applied && job?.phase !== 'completed'" :class="$style.destination">
