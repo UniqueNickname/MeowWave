@@ -3,7 +3,7 @@ import { Music2 } from '@lucide/vue'
 import { onScopeDispose, ref, watch } from 'vue'
 import { loadedArtworkColor } from '../artwork-color'
 
-const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean; fallbackGradient?: boolean; tintFromArtwork?: boolean; variant?: 'ambient' | 'compact' }>()
+const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean; fallbackGradient?: boolean; tintFromArtwork?: boolean; variant?: 'ambient' | 'compact' | 'recommendation' }>()
 const failed = ref(false)
 const bannerRgb = ref<string>()
 const backgroundImage = ref<HTMLImageElement>()
@@ -34,7 +34,7 @@ watch(backgroundImage, (image) => {
 <template>
   <header
     data-collection-header
-    :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage, [$style.ambient]: variant === 'ambient', [$style.compact]: variant === 'compact' }]"
+    :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage, [$style.ambient]: variant === 'ambient', [$style.compact]: variant === 'compact', [$style.recommendation]: variant === 'recommendation' }]"
     :style="bannerRgb ? { '--artist-banner-rgb': bannerRgb } : undefined"
   >
     <img
@@ -360,6 +360,96 @@ watch(backgroundImage, (image) => {
 
   :global(:root[data-ambient-desktop]) .ambient.featured .inline-actions {
     margin-block-start: 21px;
+  }
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .header.recommendation.featured {
+    min-block-size: 228px;
+    gap: 32px;
+    padding: 15px 23px 21px;
+    align-items: center;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-panel);
+    background: var(--ag-artist-fill);
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation.featured::after {
+    display: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .artwork {
+    inline-size: 312px;
+    block-size: 184px;
+    transform: translateY(3px);
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .info {
+    flex: 1;
+    align-self: start;
+    gap: 0;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .label,
+  :global(:root[data-ambient-desktop]) .recommendation .subtitle {
+    @include type.text-style(lead);
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .label {
+    @include type.text-weight(bold);
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation h1 {
+    margin-block-start: 3px;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .subtitle {
+    margin-block-start: 9px;
+
+    @include type.text-weight(medium);
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .inline-actions {
+    margin-block-start: 24px;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .inline-actions :global([data-collection-actions]) {
+    gap: 12px;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .inline-actions :global([data-collection-actions]) > button:first-child {
+    min-inline-size: 132px;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .inline-actions :global([data-recommendation-save]) {
+    min-inline-size: 238px;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .actions:has(:global([id='radio-all-stations'])) {
+    align-self: flex-end;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .inline-actions :global([data-ui-icon-button]) {
+    border: 1px solid var(--glass-border);
+    border-radius: 21px;
+    background: var(--ag-control-fill);
+    color: var(--color-text-primary);
+  }
+}
+
+@media (46rem < width <= 77rem) {
+  :global(:root[data-ambient-desktop]) .header.recommendation.featured {
+    gap: var(--space-md);
+    flex-wrap: wrap;
+    min-block-size: 0;
+  }
+
+  :global(:root[data-ambient-desktop]) .recommendation .artwork {
+    inline-size: 218px;
+    block-size: 130px;
   }
 }
 </style>

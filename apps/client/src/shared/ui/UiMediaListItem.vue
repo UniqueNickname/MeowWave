@@ -130,4 +130,13 @@ watch(() => props.artwork, () => { failed.value = false })
 
   @include type.text-style(compact);
 }
+
+:global([data-radio-last-station]) .info strong {
+  @include type.text-style(section);
+  @include type.text-weight(bold);
+}
+
+:global([data-radio-last-station]) .info span {
+  @include type.text-style(body);
+}
 </style>

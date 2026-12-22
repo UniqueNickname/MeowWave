@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 for (const { theme, width, online } of [
   { theme: 'dark', width: 1360, online: false },
   { theme: 'light', width: 750, online: false },
-  { theme: 'dark', width: 1360, online: true },
+  { theme: 'dark', width: 1866, online: true },
 ]) {
   test(`opens a fixed station without replenishing (${theme}, ${online ? 'online' : 'offline'})`, async ({ page }, info) => {
     const operations: string[] = []
@@ -69,6 +69,15 @@ for (const { theme, width, online } of [
           if (name === 'catalog_metadata') return Object.fromEntries(tracks
             .filter(track => (args?.recordingIds as string[] | undefined)?.includes(track.id))
             .map(track => [track.id, { ...track, like: { active: false, pending: false, conflict: false } }]))
+          if (name === 'catalog_artwork' && online && args?.id !== tracks[1]?.id && args?.id !== tracks[47]?.id) {
+            const canvas = document.createElement('canvas')
+            canvas.width = canvas.height = 128
+            const context = canvas.getContext('2d')!
+            const index = tracks.findIndex(track => track.id === args?.id)
+            context.fillStyle = ['#275a7d', '#9d4d67', '#a68a48', '#49766a'][Math.max(0, index) % 4]!
+            context.fillRect(0, 0, 128, 128)
+            return canvas.toDataURL()
+          }
           if (name === 'discovery_artwork') {
             await Reflect.get(window, 'fixedRadioOperation')(`cover:${args?.url}`)
             return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
@@ -116,14 +125,27 @@ for (const { theme, width, online } of [
       })
     }, { theme, online })
 
-    await page.setViewportSize({ width, height: 1000 })
+    await page.setViewportSize({ width, height: width === 1866 ? 900 : 1000 })
     await page.goto('/')
     await page.locator('#auth-username').fill('Listener')
     await page.locator('#auth-password').fill('synthetic fixture')
     await page.locator('#auth-password').press('Enter')
     await expect(page.locator('#auth-password')).toHaveCount(0)
+    if (width === 1866) {
+      const expand = page.getByRole('button', { name: 'Expand your library' })
+      if (await expand.isVisible()) await expand.click()
+    }
     await page.evaluate(() => { location.hash = '/radio' })
-    await page.getByRole('button', { name: /Fixture Station/ }).first().click()
+    const card = page.locator('[data-radio-station-card]').getByRole('button', { name: /^Fixture Station/ })
+    await expect(card).toBeVisible()
+    if (width === 1866) {
+      await expect(page.locator('#radio-play-latest')).toContainText('Fixture Station')
+      const header = page.locator('[data-collection-header]')
+      await expect.poll(async () => Math.round((await header.boundingBox())!.height)).toBe(228)
+      await expect.poll(async () => Math.round((await page.locator('[data-radio-stations]').boundingBox())!.y)).toBe(348)
+      await page.screenshot({ path: info.outputPath('radio-stations-desktop.png'), animations: 'disabled' })
+    }
+    await card.click()
     await expect(page.locator('#radio-page').getByRole('heading', { name: 'Station tracks' })).toBeVisible()
     await expect(page.locator('#radio-page').getByText('Second synthetic track')).toBeVisible()
     await expect(page.locator('#radio-page').getByText(/Updated/)).toHaveCount(0)
@@ -132,7 +154,17 @@ for (const { theme, width, online } of [
       await expect(page.locator('#radio-page').getByRole('button', { name: 'Like Second synthetic track' })).toBeEnabled()
       await expect(page.locator('#radio-page li').nth(1).locator('img')).toBeVisible()
     }
-    await page.screenshot({ path: info.outputPath(`fixed-radio-${theme}-${online ? 'online' : 'offline'}.png`) })
+    if (width === 1866) {
+      const cascade = page.locator('[data-collection-header] [data-artwork-cascade="header"]')
+      await expect.poll(async () => {
+        const box = (await cascade.boundingBox())!
+        return Object.fromEntries(Object.entries(box).map(([name, value]) => [name, Math.round(value)]))
+      }).toEqual({ x: 328, y: 122, width: 312, height: 184 })
+      await expect.poll(async () => Math.round((await page.locator('#radio-page').boundingBox())!.y)).toBe(348)
+      await expect(page.locator('#radio-all-stations')).toBeVisible()
+      await expect.poll(async () => Math.round((await page.locator('#radio-page [data-track-row]').first().boundingBox())!.y)).toBe(410)
+    }
+    await page.screenshot({ path: info.outputPath(`fixed-radio-${theme}-${online ? 'online' : 'offline'}.png`), animations: 'disabled' })
     if (online) {
       const rows = page.locator('#radio-page li')
       await expect(rows).toHaveCount(50)
@@ -149,7 +181,7 @@ for (const { theme, width, online } of [
       await save.click()
       await expect.poll(() => operations.includes('save_radio')).toBe(true)
       await expect.poll(() => operations.includes('stale_playlist_page')).toBe(true)
-      const sidebarPlaylist = page.locator('#media-library').getByRole('button', { name: 'Fixture Station', exact: true })
+      const sidebarPlaylist = page.locator('#media-library [title="Fixture Station"]')
       await expect(sidebarPlaylist).toBeVisible()
       await page.evaluate(() => { location.hash = '/' })
       await expect(page.getByRole('main').getByRole('button', { name: 'Fixture Station Tracks 50', exact: true })).toBeVisible()
@@ -190,13 +222,13 @@ for (const { theme, width, online } of [
     } else {
       // Explicit Play uses the previewed list without another station request.
       await page.evaluate(() => { location.hash = '/recommendations/radio' })
-      await page.getByRole('button', { name: /Fixture Station/ }).first().click()
-      await page.locator('#radio-page').getByRole('button', { name: 'Play in order' }).click()
+      await page.locator('[data-radio-station-card]').getByRole('button', { name: /^Fixture Station/ }).click()
+      await page.getByRole('button', { name: 'Play in order', exact: true }).click()
       await expect.poll(opens).toBeGreaterThan(0)
       expect(operations.filter(operation => operation === 'start')).toHaveLength(2)
       const alreadyOpened = opens()
-      await page.evaluate(() => { location.hash = '/recommendations/radio' })
-      await page.getByRole('button', { name: /Other station/ }).first().click()
+      await page.locator('#radio-all-stations').click()
+      await page.locator('[data-radio-station-card]').getByRole('button', { name: /^Other station/ }).click()
       await expect(page.locator('#radio-page').getByText('Second synthetic track')).toBeVisible()
       expect(opens()).toBe(alreadyOpened)
       await page.goBack()

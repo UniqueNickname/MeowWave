@@ -8,6 +8,7 @@ import { trackListHideAlbum } from './trackListLayout'
 const props = defineProps<{
   title: string
   subtitle?: string
+  artistColumn?: boolean
   artwork?: string | null
   album?: string
   addedAt?: string
@@ -32,7 +33,7 @@ watch(() => props.artwork, () => { failed.value = false })
 
 <template>
   <div
-    data-track-row
+    data-track-row :data-track-artist-column="artistColumn || undefined"
     :class="[$style.row, {
       [$style.active]: active, [$style.playing]: isPlaying, [$style.compact]: compact,
       [$style['with-added']]: showAdded, [$style['without-album']]: hideAlbum,
@@ -339,5 +340,11 @@ button.position:disabled {
 .compact .artwork {
   inline-size: var(--ag-queue-artwork, 2rem);
   block-size: var(--ag-queue-artwork, 2rem);
+}
+
+@container track-list (width > 40rem) {
+  .row[data-track-artist-column] .subtitle {
+    display: none;
+  }
 }
 </style>

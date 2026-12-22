@@ -124,6 +124,10 @@ button.content:disabled {
   @include type.text-align-center;
 }
 
+:global([data-radio-stations]) .circle .content {
+  @include type.text-align-start;
+}
+
 .content strong, .subtitle {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -157,8 +161,8 @@ button.content:disabled {
   inset-block-start: var(--ag-card-play-top, calc(100cqi - 2.5rem));
   display: grid;
   place-items: center;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
+  inline-size: var(--ag-card-play-size, 2.25rem);
+  block-size: var(--ag-card-play-size, 2.25rem);
   border: 0;
   border-radius: 50%;
   background: var(--color-elevated);

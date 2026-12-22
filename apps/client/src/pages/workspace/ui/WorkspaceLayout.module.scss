@@ -139,3 +139,9 @@
     @include type.text-weight(extra-bold);
   }
 }
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] .workspace[data-recommendation-layout='ambient'] .main.split {
+    gap: 20px;
+  }
+}

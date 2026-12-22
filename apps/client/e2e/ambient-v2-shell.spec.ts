@@ -6,7 +6,7 @@ test('Ambient Glass desktop uses the Penpot compact mix cascade and library widt
     localStorage.setItem('meowwave.locale', 'ru')
     localStorage.setItem('meowwave.theme', 'dark')
     const artist = { id: 'fixture-artist', name: 'Fixture Artist' }
-    const daily = { id: 'fixture-daily', kind: 'daily_mix', slot: '2026-12-22', state: 'ready', published_at: '2026-12-22T05:00:00Z' }
+    const daily = { id: 'fixture-daily', kind: 'daily_mix', slot: '2026-12-22', state: 'ready', title_vars: { familiar_count: 2, new_count: 2 }, published_at: '2026-12-22T05:00:00Z' }
     const tracks = Array.from({ length: 4 }, (_, index) => ({
       position: index,
       recording: { id: `fixture-track-${index}`, title: `Track ${index + 1}`, artists: [artist], duration_ms: 180000, version_kind: 'original' },
@@ -94,7 +94,23 @@ test('Ambient Glass desktop uses the Penpot compact mix cascade and library widt
   await expect.poll(async () => Math.round((await page.locator('[data-library-layout] > main').boundingBox())!.width)).toBe(1722)
   await page.screenshot({ path: info.outputPath('22-compact-library.png'), animations: 'disabled' })
   await page.locator('#toggle-media-library').click()
+  const mixImages = await cascade.locator('img:visible').evaluateAll(elements => elements.map(el => (el as HTMLImageElement).src))
   await mix.click()
+  const headerCascade = page.locator('[data-collection-header] [data-artwork-cascade="header"]')
+  await expect(headerCascade.locator('img:visible')).toHaveCount(3)
+  await expect.poll(async () => headerCascade.locator('img:visible').evaluateAll(elements => elements.map(el => (el as HTMLImageElement).src))).toEqual(mixImages)
+  await expect.poll(async () => {
+    const box = (await headerCascade.boundingBox())!
+    return Object.fromEntries(Object.entries(box).map(([name, value]) => [name, Math.round(value)]))
+  }).toEqual({ x: 328, y: 122, width: 312, height: 184 })
+  const headTiles = await headerCascade.locator(':scope > span:visible').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()))
+  expect(headTiles.map(tile => [tile.width, tile.height])).toEqual([[184, 184], [184, 184], [184, 184]])
+  expect(headTiles[1]!.x - headTiles[0]!.x).toBe(64)
+  expect(headTiles[2]!.x - headTiles[1]!.x).toBe(64)
+  await expect(page.locator('[data-daily-mix-metrics]')).toBeVisible()
+  await expect.poll(async () => Math.round((await page.locator('[data-track-list] [data-track-row]').first().boundingBox())!.y)).toBe(410)
+  await expect.poll(async () => Math.round((await page.locator('[data-track-list]').boundingBox())!.y)).toBe(349)
+  await page.screenshot({ path: info.outputPath('28-daily-mix-desktop.png'), animations: 'disabled' })
   await page.getByRole('button', { name: 'Воспроизвести «Track 1»' }).click()
   await expect(page.locator('#toggle-lyrics')).toBeVisible()
   await page.locator('#catalog-search').getByRole('button', { name: 'Главная', exact: true }).click()

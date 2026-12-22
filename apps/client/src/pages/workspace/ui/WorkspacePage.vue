@@ -42,6 +42,7 @@ import WorkspaceManualDownload from './WorkspaceManualDownload.vue'
 import WorkspaceReauthNotice from './WorkspaceReauthNotice.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
+const documentDesktop = document.documentElement.hasAttribute('data-ambient-desktop')
 const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boolean]; backgroundContext: [context: BackgroundContext] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -291,7 +292,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     :profile="JSON.stringify([session.serverUrl.value, account.id])" :queue-items="queueItems" :library-revision="libraryRevision"
     @available="localPlayer = $event" @model="player = $event"
   />
-  <WorkspaceLayout :data-workspace-section="section" :compact="libraryCompact" :split="route.path === '/' || (section === 'catalog' && (Boolean(selectedPlaylist) || view.kind === 'artist' || view.kind === 'release' || view.kind === 'discovery'))" :centered="section === 'settings'" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
+  <WorkspaceLayout :data-workspace-section="section" :data-recommendation-layout="documentDesktop && (section === 'radio' && route.name !== 'wave' || recommendationRoute?.kind === 'daily_mix') ? 'ambient' : undefined" :compact="libraryCompact" :split="route.path === '/' || (section === 'radio' && route.name !== 'wave' && documentDesktop) || (recommendationRoute?.kind === 'daily_mix' && documentDesktop) || (section === 'catalog' && (Boolean(selectedPlaylist) || view.kind === 'artist' || view.kind === 'release' || view.kind === 'discovery'))" :centered="section === 'settings'" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
     <template #topbar>
       <WorkspaceTopbar
         ref="topbar" v-model="query" :active="account.status === 'active'" :downloads-supported="downloadsSupported" :section="section" :home-active="route.path === '/'" :library-active="route.path.startsWith('/library/')"
@@ -397,7 +398,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :profile="JSON.stringify([session.serverUrl.value, account.id])" :offline="account.network_reauth_required"
       :playing="player?.playing"
       :waiting="Boolean(player?.busy || player?.phase)" @start="route.name === 'wave' ? startWave(false) : radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title)"
-      @home="openHome" @retry="retryRadio" @play="playRadioSnapshot(false, Boolean(account.network_reauth_required || radioStation?.snapshot?.cached), $event)"
+      @home="openHome" @stations="router.push({ name: 'radio-list' })" @retry="retryRadio" @play="playRadioSnapshot(false, Boolean(account.network_reauth_required || radioStation?.snapshot?.cached), $event)"
       @replay="playRadioSnapshot"
       @saved="openSavedPlaylist"
     >

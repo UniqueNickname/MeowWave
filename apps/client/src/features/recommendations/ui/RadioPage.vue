@@ -3,7 +3,7 @@ import type { ContextItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem, Playlist } from '../../../shared/platform'
 import type { RadioView } from '../model/useRadioPlayback'
-import { Save } from '@lucide/vue'
+import { Radio, Save } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { saveRadioPlaylist } from '../../../shared/platform/recommendations'
@@ -16,12 +16,13 @@ const props = defineProps<{
   downloads?: DownloadItem[]; downloaded?: ReadonlySet<string>; pending?: ReadonlySet<string>; offline?: boolean; profile?: string
   prioritizeDownloads?: (resolve: () => string[]) => void
 }>()
-const emit = defineEmits<{ home: []; start: []; retry: []; play: [item: ContextItem]; replay: [shuffled: boolean, offline: boolean]; saved: [playlist: Playlist] }>()
+const emit = defineEmits<{ home: []; stations: []; start: []; retry: []; play: [item: ContextItem]; replay: [shuffled: boolean, offline: boolean]; saved: [playlist: Playlist] }>()
 defineSlots<{
   'collection-download': (props: { id: string; title: string; tracks: CatalogTrack[]; count: number; offline: boolean }) => unknown
   'track-download': (props: { track: CatalogTrack; state: { downloaded: boolean; pending: boolean; disabled: boolean } }) => unknown
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const desktop = computed(() => document.documentElement.hasAttribute('data-ambient-desktop') && !props.wave)
 const snapshot = computed(() => props.station?.snapshot)
 const offline = computed(() => props.offline || snapshot.value?.cached || false)
 const title = computed(() => props.station?.title ?? props.requestedTitle ?? t('radioTitle'))
@@ -89,33 +90,42 @@ function download(item: ContextItem) {
 </script>
 
 <template>
-  <RadioHeader :station="station" :requested-title="requestedTitle" :offline="offline" />
-  <div id="radio-page" :class="$style.page">
+  <RadioHeader :station="station" :requested-title="requestedTitle" :offline="offline" :wave="wave" :actions-target="desktop && snapshot ? 'radio-header-actions' : undefined">
+    <template v-if="desktop" #actions>
+      <UiButton id="radio-all-stations" :class="$style['all-stations']" variant="soft" @click="$emit('stations')">
+        <Radio :size="20" aria-hidden="true" /> {{ t('radioAllStations') }}
+      </UiButton>
+    </template>
+  </RadioHeader>
+  <div id="radio-page" :class="[$style.page, { [$style.desktop]: desktop }]" :data-radio-desktop="desktop || undefined">
     <section v-if="snapshot" :aria-label="t('radioTracks')">
-      <UiCollectionActions :playable="playable" :busy="waiting" @play="$emit('replay', $event, offline)">
-        <slot
-          v-if="recordings.length" :id="`radio:${snapshot.stationId ?? station?.seedId}`"
-          name="collection-download" :title="title"
-          :tracks="recordings" :count="localCount" :offline="offline"
-        />
+      <UiCollectionActions :header-target="desktop ? 'radio-header-actions' : undefined" :playable="playable" :busy="waiting" @play="$emit('replay', $event, offline)">
+        <div v-if="recordings.length && $slots['collection-download']" :class="[$style.download, { [$style['download-last']]: desktop }]">
+          <slot :id="`radio:${snapshot.stationId ?? station?.seedId}`" name="collection-download" :title="title" :tracks="recordings" :count="localCount" :offline="offline" />
+        </div>
+        <UiButton v-if="desktop && !offline && snapshot.stationId && recordings.length" data-recommendation-save variant="soft" :disabled="saving || saved" @click="save">
+          <Save :size="20" aria-hidden="true" /> {{ t('recommendationSavePlaylist') }}
+        </UiButton>
         <UiIconButton
-          v-if="!offline && snapshot.stationId && recordings.length" :label="t('recommendationSavePlaylist')"
+          v-else-if="!offline && snapshot.stationId && recordings.length" :label="t('recommendationSavePlaylist')"
           :disabled="saving || saved" @click="save"
         >
           <Save :size="20" aria-hidden="true" />
         </UiIconButton>
       </UiCollectionActions>
-      <h2>{{ t('radioTracks') }}</h2>
+      <h2 :class="{ [$style['heading-hidden']]: desktop && snapshot.rows.length }">
+        {{ t('radioTracks') }}
+      </h2>
       <p v-if="offline" role="status" :class="$style.empty">
         {{ t('radioSnapshotOffline', { count: localCount, total: recordings.length }) }}
       </p>
       <p v-else-if="recordings.length > 0 && recordings.length < snapshot.target" :class="$style.empty">
         {{ t('radioSnapshotPartial', { count: recordings.length, total: snapshot.target }) }}
       </p>
-      <UiTrackList v-if="snapshot.rows.length" hide-header>
+      <UiTrackList v-if="snapshot.rows.length" :hide-header="!desktop" :artist-column="desktop" :collection-heading="desktop ? t('radioTracks') : undefined">
         <li v-for="(item, position) in snapshot.rows" :key="item.id">
           <RadioTrackRow
-            :item="item" :position="position + 1" :download="download(item)" :local-artwork-only="offline"
+            :item="item" :position="position + 1" :artist-column="desktop" :download="download(item)" :local-artwork-only="offline"
             :active="station?.current?.id === item.id" :playing="playing && !waiting"
             :disabled="unavailable(item) || waiting" @play="playFixed"
           >
@@ -200,6 +210,21 @@ function download(item: ContextItem) {
 </template>
 
 <style module lang="scss">
+@use 'recommendation-list' as recommendation;
+
+.download {
+  display: contents;
+}
+
+.download-last {
+  display: flex;
+  order: 1;
+}
+
+.all-stations {
+  min-inline-size: 212px;
+}
+
 .page {
   padding: var(--space-md);
   min-inline-size: 0;
@@ -230,5 +255,19 @@ function download(item: ContextItem) {
 
 .empty {
   color: var(--color-text-muted);
+}
+
+@media (width > 46rem) {
+  .page.desktop {
+    @include recommendation.panel;
+  }
+
+  .heading-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 </style>
