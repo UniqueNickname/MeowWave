@@ -46,7 +46,7 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
   }, { flush: 'sync' })
   onScopeDispose(stop)
 
-  async function run() {
+  async function run(automatic = false) {
     const id = selection.value
     const initial = inventory.value
     if (!id || !initial?.end || !initial.total || matching.value) return false
@@ -66,7 +66,8 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
         const page = offset === initial.offset ? initial : await localAudioScan({ operation: 'page', id, offset })
         if (!current()) break
         if (page.kind !== 'page' || page.offset !== offset || !page.end) throw new Error('Invalid scan inventory')
-        if (page.items.every((_, index) => !needsAudioLookup(matches.get(offset + index)))) continue
+        const needsMatch = (match: AudioMatch | undefined) => needsAudioLookup(match) || automatic && match?.state === 'ambiguous'
+        if (page.items.every((_, index) => !needsMatch(matches.get(offset + index)))) continue
         const evidence = await localAudioScan({ operation: 'evidence', id, offset })
         if (!current()) break
         if (evidence.kind !== 'evidence') throw new Error('Invalid scan evidence')
@@ -76,11 +77,12 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
           if (!current()) break
           const rowIndex = offset + index
           const old = matches.get(rowIndex)
-          if (!needsAudioLookup(old)) continue
+          if (!needsMatch(old)) continue
           const assets: AudioCandidate[] = evidence.items.filter(item => item.index === rowIndex)
             .map(item => ({ ...item, kind: 'canonical', evidence: 'digest', version: item.version ?? undefined }))
           active.value = { stage: 'track', name: row.tags?.title || row.name }
-          const next = await matchLocalAudio(row, assets, { signal: run.signal, cooldowns, borrowExternal, cache, albums, ai: row => matchAi(row, rowIndex) })
+          const next = await matchLocalAudio(row, assets, { signal: run.signal, cooldowns, borrowExternal, cache, albums, ai: row => matchAi(row, rowIndex),
+            ...(automatic ? { confirmFallback: ai.confirmFallback } : {}) })
           if (!current()) break
           // A failed retry must not erase the earlier answer from a working source.
           const result = old?.state === 'unknown' && old.issue && next.state === 'pending' ? old : next

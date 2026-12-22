@@ -4624,6 +4624,10 @@ export interface components {
                 action: "explicit";
             } | {
                 /** @constant */
+                action: "local_import";
+                digest: string;
+            } | {
+                /** @constant */
                 action: "liked";
                 generation: number;
             } | {
@@ -5048,6 +5052,7 @@ export interface components {
             error_code: string | null;
             batch_id: string | null;
             title?: string | null;
+            local_import?: boolean;
         };
         StorageBatch: {
             /** Format: uuid */

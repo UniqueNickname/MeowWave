@@ -37,7 +37,19 @@ pub(crate) async fn offer_bulk_import(
     .execute(&mut *db)
     .await?;
     if introduced.rows_affected() != 0 {
-        explicit(db, device, recording).await?;
+        let digest = digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        sqlx::query(
+            "INSERT INTO outbox(op_id,kind,entity_id,base_version,payload)
+             VALUES (?,'storage_audio',?,0,?)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(format!("{device}/{recording}"))
+        .bind(serde_json::json!({"action":"local_import","digest":digest}).to_string())
+        .execute(db)
+        .await?;
     }
     Ok(())
 }
@@ -264,6 +276,10 @@ pub(crate) async fn flush(auth: &crate::auth::AuthClient) -> Result<bool, crate:
     tx.commit()
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    if progress {
+        auth.wake
+            .notice(crate::profile_work::wake::Lane::AudioOffer);
+    }
     Ok(progress)
 }
 
@@ -338,14 +354,14 @@ mod tests {
                 .unwrap();
         }
         tx.commit().await.unwrap();
-        let count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM outbox WHERE kind='storage_audio'
-             AND entity_id=? AND json_extract(payload,'$.action')='explicit'",
+        let digests: Vec<String> = sqlx::query_scalar(
+            "SELECT json_extract(payload,'$.digest') FROM outbox WHERE kind='storage_audio'
+             AND entity_id=? AND json_extract(payload,'$.action')='local_import' ORDER BY local_seq",
         )
         .bind(format!("{device}/{recording}"))
-        .fetch_one(&mut db)
+        .fetch_all(&mut db)
         .await
         .unwrap();
-        assert_eq!(count, 2);
+        assert_eq!(digests, ["01".repeat(32), "02".repeat(32)]);
     }
 }

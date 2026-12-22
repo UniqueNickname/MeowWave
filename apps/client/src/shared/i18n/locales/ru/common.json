@@ -1152,6 +1152,7 @@
   "storageBatchJobs": "Активных задач: {count}",
   "storageCancelBatch": "Отменить ручной пакет",
   "storageRecentJobs": "Последние 100 задач, активные и ошибки первыми.",
+  "storageLocalImport": "Передача локального файла",
   "storageResolve": "Поиск источника",
   "storageAudio": "Аудио",
   "storageArtwork": "Обложка",

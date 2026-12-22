@@ -149,8 +149,18 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
         if(name==='import_yandex_analyze'){
           const input=args?.input as {artist:string;track?:{title:string}}
           if(!input.track)return {done:true}
-          if(input.track.title==='Second')await gate
+          if(input.track.title==='Second'){
+            await gate
+            // The assistant index can be incomplete, but the exact enabled
+            // Monochrome edition still contains this file.
+            if (automatic) return {choice:null,partial:true}
+          }
           return {choice:{id:input.track.title==='First'?'mc-t-1':'mc-t-2',title:input.track.title,artists:['Artist'],album:'Album',source:'monochrome',duration_ms:125000}}
+        }
+        if(name==='catalog_discovery'){
+          const album={id:'mc-a-1',title:'Album',artist:{id:'mc-b-1',name:'Artist'}}
+          const req=args?.request as {id?:string}
+          return {albums:[album],tracks:req.id?[{id:'mc-t-2',title:'Second',album,artist:{id:'mc-b-1',name:'Artist'},duration_ms:125000}]:[],partial:false,next_offset:null}
         }
         if(name==='import_metadata_lookup')return {providers:['monochrome'],ai_enabled:automatic}
         if(name==='discovery_track_states')return Object.fromEntries(rows.map((r,i)=>[`mc-t-${i+1}`,{kind:'known',recording:{id:ids[i],title:r.tags.title,artists:[{id:'artist',name:'Artist'}],duration_ms:125000,version_kind:'original',metadata:{album_title:'Album'}}}]))

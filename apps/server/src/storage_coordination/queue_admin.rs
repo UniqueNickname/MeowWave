@@ -39,6 +39,7 @@ struct JobRow {
     error_code: Option<String>,
     batch_id: Option<String>,
     title: Option<String>,
+    local_import: bool,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -85,6 +86,9 @@ async fn queue(
     let items: Vec<JobRow> = sqlx::query_as(
         "SELECT id, recording_id, release_id, kind, status, attempt, next_attempt_at,
                 error_code, batch_id,
+                (kind IN ('resolve','audio') AND status IN ('queued','retry','running','failed')
+                  AND EXISTS (SELECT 1 FROM storage_local_import_targets t
+                              WHERE t.recording_id=storage_jobs.recording_id)) AS local_import,
                 coalesce(
                     (SELECT substr(coalesce((SELECT ar.name || ' — ' FROM catalog_display_credits c
                      JOIN artists ar ON ar.id = c.artist_id

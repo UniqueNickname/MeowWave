@@ -6,6 +6,7 @@ use crate::storage_coordination::download_requests;
 enum Action {
     Policy { generation: i64, enabled: bool },
     Explicit,
+    LocalImport { digest: String },
     Liked { generation: i64 },
 }
 
@@ -27,6 +28,9 @@ pub(super) async fn apply(
             }),
         ) if id == account.device_id => {
             download_requests::set_policy(database, account, generation, enabled).await
+        }
+        (0, Ok(Action::LocalImport { digest })) => {
+            download_requests::request_local_import(database, account, &id, &digest).await
         }
         (0, Ok(Action::Explicit)) => download_requests::request(database, account, &id, None).await,
         (0, Ok(Action::Liked { generation })) if generation > 0 => {

@@ -138,7 +138,7 @@ function duration(ms: number) {
             {{ t('localAudioMatch.error') }}
           </p>
           <div :class="$style.actions">
-            <UiButton v-if="!matching && remaining" :variant="attempted ? 'soft' : 'primary'" :disabled="configLoading || importBusy" @click="run">
+            <UiButton v-if="!matching && remaining" :variant="attempted ? 'soft' : 'primary'" :disabled="configLoading || importBusy" @click="run()">
               <Search :size="16" aria-hidden="true" />
               {{ t(!attempted ? 'localAudioMatch.start' : unavailable || offline || matchError ? 'localAudioMatch.retry' : 'localAudioMatch.continue') }}
             </UiButton>

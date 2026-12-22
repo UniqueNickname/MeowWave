@@ -45,6 +45,8 @@ pub(super) struct Index {
     #[serde(default)]
     baseline: Option<Baseline>,
     pub partial: bool,
+    #[serde(default)]
+    provider_card_labels: bool,
 }
 
 impl Index {
@@ -59,6 +61,7 @@ impl Index {
             release_tracks: BTreeMap::new(),
             baseline: None,
             partial,
+            provider_card_labels: true,
         }
     }
 
@@ -105,8 +108,10 @@ impl Index {
                 self.albums.push(ReleaseRef {
                     id: id.into(),
                     root: root.into(),
-                    title: album.title.clone(),
-                    kind: album.release_type.clone(),
+                    // The selected card is presentation-only after album merging.
+                    // Local-file tags refer to the original provider edition.
+                    title: raw.title.clone(),
+                    kind: raw.release_type.clone(),
                     fingerprint: Some(raw.import_fingerprint()),
                     track_count: raw.import_track_count,
                     verified: false,
@@ -179,13 +184,13 @@ pub(super) async fn load(
     .fetch_optional(db)
     .await?;
     row.map(|(key, payload, completed)| {
-        serde_json::from_str(&payload)
+        serde_json::from_str::<Index>(&payload)
             .map(|index| {
-                (
-                    key,
-                    index,
-                    completed.is_some_and(|time| now.saturating_sub(time) >= REFRESH_INTERVAL),
-                )
+                // Old checkpoints used the merged card label for provider
+                // editions. Re-list once and reuse unchanged verified tracks.
+                let due = !index.provider_card_labels
+                    || completed.is_some_and(|time| now.saturating_sub(time) >= REFRESH_INTERVAL);
+                (key, index, due)
             })
             .map_err(|_| AuthFailure::Unavailable)
     })
@@ -260,4 +265,44 @@ pub(super) async fn save(
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod original_cards {
+    use super::*;
+
+    #[test]
+    fn index_keeps_provider_edition_title_and_kind_after_card_merge() {
+        let original = DiscoveryAlbum {
+            import_track_count: Some(1),
+            id: "mc-a-1".into(),
+            title: "Original provider title".into(),
+            artist: None,
+            artwork: None,
+            release_date: None,
+            release_type: Some("single".into()),
+        };
+        let preferred = DiscoveryAlbum {
+            id: "10".into(),
+            title: "Merged display title".into(),
+            release_type: Some("album".into()),
+            ..original.clone()
+        };
+        let mut page = DiscoveryResult::default();
+        page.albums.push(preferred.clone());
+        page.import_release_cards
+            .insert(original.id.clone(), original);
+        page.release_card_aliases
+            .insert("mc-a-1".into(), preferred.id);
+        let mut index = Index::new("artist".into(), vec![], false);
+        index.add_page("artist", page, &[SourceId::Monochrome, SourceId::Deezer]);
+        let source = index
+            .albums
+            .iter()
+            .find(|release| release.id == "mc-a-1")
+            .unwrap();
+        assert_eq!(source.title, "Original provider title");
+        assert_eq!(source.kind.as_deref(), Some("single"));
+        assert_eq!(source.track_count, Some(1));
+    }
 }

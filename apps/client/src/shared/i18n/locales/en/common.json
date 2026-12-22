@@ -1152,6 +1152,7 @@
   "storageBatchJobs": "Active jobs: {count}",
   "storageCancelBatch": "Cancel manual batch",
   "storageRecentJobs": "Most recent 100 jobs, active and failed first.",
+  "storageLocalImport": "Transfer local file",
   "storageResolve": "Resolve source",
   "storageAudio": "Audio",
   "storageArtwork": "Artwork",

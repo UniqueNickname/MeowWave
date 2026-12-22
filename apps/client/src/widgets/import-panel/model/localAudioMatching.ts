@@ -25,6 +25,8 @@ export function needsAudioLookup(match: AudioMatch | undefined) {
 
 const whitespace = /\s+/g
 const creditSeparator = /[,;]\s+/u
+const featureCreditSeparator = /[,;]\s+|\s+(?:feat(?:uring)?\.?|ft\.?)\s+/iu
+const featureSuffix = /\s*[([]\s*(?:feat(?:uring)?\.?|ft\.?)\s+([^\s\])][^\])]*)[\])]\s*$/iu
 const bilingualSeparator = /\s+[|/]\s+/
 const versionRules: Array<[string, RegExp]> = [
   ['live', /\b(?:live|concert)\b|концерт|ライブ/u],
@@ -73,10 +75,30 @@ export function editionAudioSuggestion(row: ScanRow, candidate: AudioCandidate) 
   const albumCredits = artistKeys(tags.album_artists)
   const relatedRelease = !!candidate.edition.artist && [...artistKeys([candidate.edition.artist])].some(name => albumCredits.has(name))
   const relatedTrack = [...artistKeys(candidate.artists)].some(name => trackCredits.has(name) || albumCredits.has(name))
-  if (sameTitle(tags.title, candidate.title) && (relatedTrack || relatedRelease)) return true
+  if ((sameTitle(tags.title, candidate.title) || sameTitle(withoutFeature(tags.title), withoutFeature(candidate.title))) && (relatedTrack || relatedRelease)) return true
   return !!candidate.aliases?.some(alias => (!alias.album || albumTitleKey(alias.album) === albumTitleKey(tags.album!))
     && sameTitle(tags.title!, alias.title)
     && (trackCredits.has(audioNameKey(alias.artist)) || albumCredits.has(audioNameKey(alias.artist))))
+}
+
+// Providers can put a featuring credit in a separate ARTIST tag, in a
+// joined credit, or in the title. Normalize only explicit credit separators;
+// never drop a credited artist to make a solo and collaboration match.
+function withoutFeature(title: string) {
+  return title.replace(featureSuffix, '').trim()
+}
+
+export function audioCreditNames(title: string, names: string[]) {
+  const featured = title.match(featureSuffix)?.[1]
+  return [...names, ...(featured ? [featured] : [])].flatMap(name => name.split(featureCreditSeparator))
+    .map(name => name.trim()).filter(Boolean)
+}
+
+export function sameAudioCredits(row: ScanRow, candidate: Pick<AudioCandidate, 'title' | 'artists'>) {
+  const tags = row.tags
+  if (!tags?.title) return false
+  const left = credit(audioCreditNames(tags.title, tags.artists))
+  return !!left && left === credit(audioCreditNames(candidate.title, candidate.artists))
 }
 
 function credit(values: string[]) {
@@ -115,9 +137,8 @@ export function compatibleAudioDuration(row: ScanRow, candidate: AudioCandidate)
 export function strictAudioMatch(row: ScanRow, candidate: AudioCandidate) {
   const tags = row.tags
   if (!tags?.title || !tags.duration_ms || !candidate.duration) return false
-  return sameTitle(tags.title, candidate.title)
-    && !!credit(tags.artists)
-    && credit(tags.artists) === credit(candidate.artists)
+  return sameTitle(withoutFeature(tags.title), withoutFeature(candidate.title))
+    && sameAudioCredits(row, candidate)
     && versions(tags.title) === versions(candidate.title, candidate.version)
     && compatibleAudioDuration(row, candidate)
 }

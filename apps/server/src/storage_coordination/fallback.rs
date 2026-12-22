@@ -68,6 +68,8 @@ const CANDIDATES: &str = "
     WITH RECURSIVE available(id) AS (
         SELECT recording_id FROM device_availability
         WHERE user_id=?1 AND device_id=?2 AND state='available'
+        UNION SELECT recording_id FROM storage_local_import_targets
+        WHERE user_id=?1 AND device_id=?2
         UNION SELECT r.merged_to FROM recordings r JOIN available a ON a.id=r.id
         WHERE r.merged_to IS NOT NULL
     )
@@ -76,6 +78,9 @@ const CANDIDATES: &str = "
         JOIN recordings r ON r.id=j.recording_id AND r.merged_to IS NULL
         JOIN storage_authorized_audio i ON i.recording_id=j.recording_id
         WHERE j.kind IN ('resolve','audio')
+          AND (NOT EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id)
+               OR EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id
+                          AND t.user_id=?1 AND t.device_id=?2))
         UNION ALL
         SELECT j.id,min(t.recording_id) FROM storage_jobs j
         JOIN storage_release_intents i ON i.release_id=j.release_id
@@ -286,6 +291,22 @@ async fn claim(
         || candidate.policy_revision != claims.policy_revision
     {
         return Err(AuthFailure::SyncConflict);
+    }
+    if !artwork {
+        let permitted: bool = sqlx::query_scalar(
+            "SELECT NOT EXISTS (SELECT 1 FROM storage_local_import_targets WHERE recording_id=?1)
+                 OR EXISTS (SELECT 1 FROM storage_local_import_targets WHERE recording_id=?1
+                            AND user_id=?2 AND device_id=?3 AND digest=?4)",
+        )
+        .bind(&candidate.recording_id)
+        .bind(&claims.user_id)
+        .bind(&claims.device_id)
+        .bind(&input.digest)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !permitted {
+            return Err(AuthFailure::SyncConflict);
+        }
     }
     // Prefer a local copy before any external attempt, or recover an old
     // failure. Do not consume an external attempt; the fence invalidates grants.

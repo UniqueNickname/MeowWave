@@ -7,7 +7,7 @@ import { importDiscoveryRecording } from '../../../shared/platform/discovery'
 import { analyzeYandexImport } from '../../../shared/platform/imports'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { analyzeArtistSteps } from './artistImportAnalysis'
-import { albumTitleKey, audioNameKey, compatibleAudioDuration, sameAudioVersion, strictAudioMatch, sufficientAudioTags } from './localAudioMatching'
+import { albumTitleKey, audioCreditNames, audioNameKey, compatibleAudioDuration, editionAudioSuggestion, sameAudioCredits, sameAudioVersion, strictAudioMatch, sufficientAudioTags } from './localAudioMatching'
 
 type Selection = NonNullable<YandexAnalysisResult['choice']>
 export interface FileAnalysisStatus { stage: 'artist' | 'track' | 'publish'; name: string }
@@ -22,7 +22,7 @@ export function localAudioImportItem(row: ScanRow, index: number): ImportItemInp
   if (!sufficientAudioTags(row) || row.issues.includes('duplicate')) return undefined
   const tags = row.tags!
   const title = text(tags.title!, 300)
-  const artists = [...new Set(tags.artists.map(name => text(name, 128)).filter(Boolean))].slice(0, 20)
+  const artists = [...new Set(audioCreditNames(tags.title!, tags.artists).map(name => text(name, 128)).filter(Boolean))].slice(0, 20)
   const duration_ms = tags.duration_ms!
   if (!title || !artists.length || !Number.isSafeInteger(duration_ms) || duration_ms <= 0 || duration_ms > 86_400_000) return undefined
   return { line_id: `audio-${index}`, title, artists, duration_ms }
@@ -44,7 +44,7 @@ function safeFileChoice(row: ScanRow, candidate: AudioCandidate, partial: boolea
   // A server-selected localized title can use AI and a corroborated tagged
   // album, but an incomplete index or different credits cannot auto-bind audio.
   return !partial && !!tags.album?.trim()
-    && tags.artists.some(name => candidate.artists.some(other => audioNameKey(name) === audioNameKey(other)))
+    && sameAudioCredits(row, candidate)
 }
 
 function delay(ms: number, signal: AbortSignal) {
@@ -96,6 +96,7 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
     const known = (await readDiscoveryTrackStates([candidate.id]))[candidate.id]
     if (!current() || known?.kind === 'ambiguous') return undefined
     let recording = known?.kind === 'known' ? known.recording : undefined
+    let linkVerified = !!recording
     if (!recording) {
       await delay(nextPublish - Date.now(), signal)
       if (!current() || !await waitForForegroundPlayback(current)) return undefined
@@ -105,9 +106,11 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
       if (!current()) return undefined
       // The returned recording may have been merged into a canonical ID
       // from a different provider. Verify the exact discovery link in that case.
-      if (recording.metadata?.discovery_id !== candidate.id) {
+      if (recording.metadata?.discovery_id !== candidate.id
+        || (row.tags?.album?.trim() && albumTitleKey(recording.metadata?.album_title ?? '') !== albumTitleKey(row.tags.album))) {
         const linked = (await readDiscoveryTrackStates([candidate.id]))[candidate.id]
         if (linked?.kind !== 'known' || linked.recording.id !== recording.id) return undefined
+        linkVerified = true
       }
     }
     const selected: AudioCandidate = { ...candidate, id: recording.id, kind: 'canonical',
@@ -116,11 +119,44 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
     if (!current() || !uuid.test(selected.id) || !compatibleAudioDuration(row, selected)
       || !sameAudioVersion(candidate, selected) || !candidate.duration || !selected.duration
       || Math.abs(candidate.duration - selected.duration) > 2500
-      || (row.tags?.album?.trim() && (!selected.album || albumTitleKey(row.tags.album) !== albumTitleKey(selected.album)))) return undefined
+      // A known canonical redirect cannot erase or substitute guest credits.
+      || ((new Set(audioCreditNames(candidate.title, candidate.artists).map(audioNameKey)).size > 1
+        || new Set(audioCreditNames(selected.title, selected.artists).map(audioNameKey)).size > 1) && !sameAudioCredits(row, selected))
+      || (!linkVerified && row.tags?.album?.trim() && (!selected.album || albumTitleKey(row.tags.album) !== albumTitleKey(selected.album)))) return undefined
     return { state: 'unique', candidates: [selected] }
   }
 
+  // A missing/partial artist index is not negative evidence. The ordinary
+  // exact tagged release lookup can prove a recording independently. Use the
+  // highest-priority enabled source, but never guess between two distinct IDs
+  // within that source. The verified provider link survives a renamed album.
+  async function confirmFallback(row: ScanRow, candidates: AudioCandidate[]): Promise<AudioMatch | undefined> {
+    if (!current() || !row.file || !row.tags?.title || row.issues.includes('duplicate')) return undefined
+    try {
+      const plan: string[] = await importMetadataPlan()
+      if (!current()) return undefined
+      const album = row.tags.album?.trim()
+      const valid = candidates.filter(candidate =>
+        (candidate.kind === 'canonical' || candidate.kind === 'discovery' && !!candidate.provider)
+        && (!candidate.provider || plan.includes(candidate.provider))
+        && (!album || !!candidate.album && albumTitleKey(album) === albumTitleKey(candidate.album))
+        && (strictAudioMatch(row, candidate) || !!album && sameAudioCredits(row, candidate) && editionAudioSuggestion(row, candidate)),
+      )
+      const rank = (candidate: AudioCandidate) => candidate.provider ? plan.indexOf(candidate.provider) : plan.length
+      const best = Math.min(...valid.map(rank))
+      const preferred = new Map(valid.filter(candidate => rank(candidate) === best).map(candidate => [candidate.id, candidate]))
+      if (preferred.size !== 1) return undefined
+      const candidate = { ...preferred.values().next().value!, evidence: 'discography' as const }
+      if (candidate.kind === 'discovery') return await materialize(row, candidate)
+      if (!uuid.test(candidate.id)) return undefined
+      return { state: 'unique', candidates: [candidate] }
+    } catch {
+      return undefined
+    }
+  }
+
   return {
+    confirmFallback,
     page(page: ScanPage) {
       const items = page.items.flatMap((row, i) => {
         const item = localAudioImportItem(row, page.offset + i)

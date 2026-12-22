@@ -38,6 +38,7 @@ export interface LookupContext {
   cache: Map<string, AudioMatch>
   albums?: AlbumCache
   ai?: (row: ScanRow) => Promise<AudioMatch | undefined>
+  confirmFallback?: (row: ScanRow, candidates: AudioCandidate[]) => Promise<AudioMatch | undefined>
 }
 
 function queryPart(value: string) {
@@ -98,7 +99,7 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
   }
   if (context.albums && !context.signal.aborted) {
     const fromAlbum = await albumAudioCandidates(row, context.albums, offline, context.signal, () => { issue ??= 'sources' })
-    if (fromAlbum.length) return { state: 'ambiguous', candidates: fromAlbum }
+    if (fromAlbum.length) return await context.confirmFallback?.(row, fromAlbum) ?? { state: 'ambiguous', candidates: fromAlbum }
   }
   if (initial.state === 'insufficient') return issue ? { state: 'pending', candidates: [], issue } : initial
   if (!offline && tags.isrc && isrcPattern.test(tags.isrc)) await search(tags.isrc.toUpperCase(), 'isrc')
@@ -126,6 +127,10 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
     // Keep the warning/retry separately; never let it mask usable candidates.
     if (outcome.state === 'pending' && issue && external.answered)
       return { state: 'unknown', candidates: [], issue }
+  }
+  if (outcome.state === 'ambiguous' && !context.signal.aborted && context.confirmFallback) {
+    const confirmed = await context.confirmFallback(row, outcome.candidates)
+    if (confirmed) outcome = confirmed
   }
   if (!offline && outcome.state !== 'pending' && !outcome.candidates.some(candidate => candidate.evidence === 'provider'))
     context.cache.set(key, outcome)

@@ -18,7 +18,7 @@ type Phase = 'idle' | 'analyzing' | 'paused' | 'preparing' | 'noMatches' | 'erro
 export function useLocalAudioAutomatic(
   id: Readonly<Ref<string | undefined>>,
   matches: ReadonlyMap<number, AudioMatch>,
-  run: () => Promise<boolean>,
+  run: (automatic?: boolean) => Promise<boolean>,
   stop: () => void,
   enqueue: (request: LocalAudioStart) => void,
 ) {
@@ -62,7 +62,7 @@ export function useLocalAudioAutomatic(
       if (!current()) return
       if (reviewed.kind !== 'review') throw new Error('Review unavailable')
       if (!reviewed.draft.confirmed) {
-        const finished = await run()
+        const finished = await run(true)
         if (!current()) return
         if (!finished) { phase.value = 'error'; return }
         phase.value = 'preparing'

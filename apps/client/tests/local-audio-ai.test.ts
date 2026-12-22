@@ -1,5 +1,5 @@
 import type { ScanPage, ScanRow } from '../src/shared/platform'
-import type { AudioMatch } from '../src/widgets/import-panel/model/localAudioMatching'
+import type { AudioCandidate, AudioMatch } from '../src/widgets/import-panel/model/localAudioMatching'
 import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLocalAudioAi, localAudioImportItem } from '../src/widgets/import-panel/model/localAudioAi'
@@ -57,6 +57,59 @@ describe('local audio discography assistant', () => {
     })
     expect(await createLocalAudioAi(new AbortController().signal, () => {}).page(page)(row, 0)).toBeUndefined()
     expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'discovery_import_recording')).toBe(false)
+  })
+
+  it('recovers an exact tagged release from the highest-priority provider without accepting a lower-priority duplicate', async () => {
+    const edition = { id: 'mc-a-1', title: 'Album', artist: 'Artist' }
+    const choice = (id: string, provider: string): AudioCandidate => ({
+      id, provider, kind: 'discovery', title: 'Tune', artists: ['Artist'], album: 'Album',
+      duration: 125000, evidence: 'provider', edition,
+    })
+    vi.mocked(invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'import_metadata_lookup') return { providers: ['monochrome', 'deezer'] }
+      if (cmd === 'discovery_track_states') return { 'mc-t-1': { kind: 'known', recording: recording(canonical, 'Tune') } }
+      return null
+    })
+    const ai = createLocalAudioAi(new AbortController().signal, () => {})
+    expect(await ai.confirmFallback(row, [choice('123', 'deezer'), choice('mc-t-1', 'monochrome')])).toMatchObject({
+      state: 'unique', candidates: [{ id: canonical, evidence: 'discography' }],
+    })
+    expect(await ai.confirmFallback(row, [choice('mc-t-1', 'monochrome'), choice('mc-t-3', 'monochrome')])).toBeUndefined()
+    expect(await ai.confirmFallback(row, [{ ...choice('mc-t-1', 'monochrome'), album: 'Wrong album' }])).toBeUndefined()
+    expect(await ai.confirmFallback(row, [{ ...choice('mc-t-1', 'monochrome'), title: 'Tune (Live)' }])).toBeUndefined()
+    expect(await ai.confirmFallback(row, [choice('ne-t-1', 'netease')])).toBeUndefined()
+  })
+
+  it('selects solo and featured versions of a repeated title as distinct provider and canonical IDs', async () => {
+    const edition = { id: 'mc-a-1', title: 'Album', artist: 'Artist' }
+    const solo: AudioCandidate = { id: 'mc-t-1', provider: 'monochrome', kind: 'discovery', title: 'Tune', artists: ['Artist'], album: 'Album', duration: 125000, evidence: 'provider', edition }
+    const guest: AudioCandidate = { ...solo, id: 'mc-t-2', artists: ['Artist', 'Guest'] }
+    vi.mocked(invoke).mockImplementation(async cmd => {
+      if (cmd === 'import_metadata_lookup') return { providers: ['monochrome'] }
+      if (cmd === 'discovery_track_states') return {
+        'mc-t-1': { kind: 'known', recording: recording(canonical, 'Tune') },
+        'mc-t-2': { kind: 'known', recording: { ...recording(second, 'Tune'), artists: [{ name: 'Artist' }, { name: 'Guest' }] } },
+      }
+      return null
+    })
+    const ai = createLocalAudioAi(new AbortController().signal, () => {})
+    expect(await ai.confirmFallback(row, [solo, guest])).toMatchObject({ candidates: [{ id: canonical }] })
+    const tagged = { ...row, tags: { ...row.tags!, title: 'Tune (feat. Guest)' } }
+    expect(await ai.confirmFallback(tagged, [solo, guest])).toMatchObject({ candidates: [{ id: second }] })
+    expect(await ai.confirmFallback(tagged, [solo])).toBeUndefined()
+  })
+
+  it('keeps a verified canonical source link even when the saved album display name has been merged', async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'import_preview') return { preview: { id: 'preview' } }
+      if (cmd === 'import_yandex_analyze') return (args as { input: { track?: unknown } }).input.track ? { choice: remote('Tune') } : { done: true }
+      if (cmd === 'import_metadata_lookup') return { providers: ['monochrome'] }
+      if (cmd === 'discovery_track_states') return { 'mc-t-1': { kind: 'known', recording: { ...recording(canonical, 'Tune'), metadata: { album_title: 'Album — localized' } } } }
+      return null
+    })
+    expect(await createLocalAudioAi(new AbortController().signal, () => {}).page(page)(row, 0)).toMatchObject({
+      state: 'unique', candidates: [{ id: canonical }],
+    })
   })
 
   it('persists only untouched, nonduplicate AI choices without confirming or copying files', async () => {

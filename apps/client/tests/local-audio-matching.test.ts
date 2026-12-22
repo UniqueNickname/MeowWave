@@ -1,6 +1,6 @@
 import type { ScanRow } from '../src/shared/platform'
 import { describe, expect, it } from 'vitest'
-import { classifyLocalAudio } from '../src/widgets/import-panel/model/localAudioMatching'
+import { classifyLocalAudio, strictAudioMatch } from '../src/widgets/import-panel/model/localAudioMatching'
 
 const row: ScanRow = {
   name: 'fixture.flac', file: { bytes: 42, sha256: 'a'.repeat(64) }, modified_ms: 1,
@@ -26,6 +26,16 @@ describe('local audio matching', () => {
     expect(classifyLocalAudio(row, [{ ...candidate, title: 'Song (Live)', version: 'live' }]).state).toBe('conflict')
     expect(classifyLocalAudio(row, [{ ...candidate, duration: 198_000 }]).state).toBe('conflict')
   })
+  it('recognizes the same featured credit stored in a title or separate artist tags, but not a solo or different guest', () => {
+    const featured = { ...row, tags: { ...row.tags!, title: 'Song (feat. Guest)', artists: ['Becko'] } }
+    const collaboration = { ...candidate, artists: ['Becko', 'Guest'] }
+    expect(strictAudioMatch(featured, collaboration)).toBe(true)
+    expect(strictAudioMatch(featured, candidate)).toBe(false)
+    expect(strictAudioMatch(featured, { ...collaboration, artists: ['Becko', 'Another guest'] })).toBe(false)
+    expect(strictAudioMatch({ ...featured, tags: { ...featured.tags, title: 'Song', artists: ['Becko; Guest'] } }, collaboration)).toBe(true)
+    expect(strictAudioMatch(featured, { ...collaboration, title: 'Song (Acoustic)' })).toBe(false)
+  })
+
   it('distinguishes byte duplicates, digest conflicts, and insufficient tags', () => {
     const digest = { ...candidate, evidence: 'digest' as const }
     expect(classifyLocalAudio(row, [digest]).state).toBe('duplicate')

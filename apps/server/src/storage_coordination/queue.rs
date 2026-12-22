@@ -180,6 +180,8 @@ async fn claim(
                        SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id
                        AND b.cancelled_at IS NULL
                    ))
+                 AND NOT EXISTS (SELECT 1 FROM storage_local_import_targets local_import
+                     WHERE local_import.recording_id=j.recording_id)
                  AND NOT EXISTS (
                      SELECT 1 FROM preferred p WHERE (p.recording_id=j.recording_id
                        OR EXISTS (SELECT 1 FROM release_tracks t
