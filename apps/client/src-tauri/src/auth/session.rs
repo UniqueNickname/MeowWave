@@ -60,7 +60,11 @@ impl Session {
         if self.user.id != user.id {
             return Err(AuthError::UnexpectedResponse);
         }
+        let username_changed = self.user.username != user.username;
         self.user = user;
+        if username_changed {
+            vault::save(data_root, self)?;
+        }
         if !matches!(self.user.status, Status::Active) {
             self.revoke_offline(data_root)?;
         } else if self.offline.is_none() {

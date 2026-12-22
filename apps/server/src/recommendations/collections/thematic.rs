@@ -1,4 +1,5 @@
 use crate::auth::{ActiveAccount, AuthFailure};
+use crate::recommendations::audio_features::AudioFeatures;
 use crate::recommendations::collections::storage::{PreparedRun, RunItem};
 use crate::recommendations::config::{
     PER_ARTIST, PER_RELEASE, THEMATIC_FAMILIAR_PCT, THEMATIC_MAX_OVERLAP, THEMATIC_OVERLAP_FACTOR,
@@ -7,7 +8,6 @@ use crate::recommendations::config::{
 use crate::recommendations::pipeline;
 use crate::recommendations::selection::{familiar_quota, interleave, score_map};
 use crate::recommendations::Candidate;
-use meowwave_native_music::catalog_snapshot::signals::AudioFeatures;
 use serde_json::json;
 use sqlx::SqliteConnection;
 use std::collections::{HashMap, HashSet};

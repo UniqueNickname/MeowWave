@@ -20,30 +20,16 @@ export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' |
 export type CatalogFilter = 'recording' | 'artist' | 'release'
 export interface CatalogDestination { kind: 'artist' | 'release'; id: string; title: string; groupId?: string; artist?: string; artistCredits?: CatalogArtist[]; year?: string }
 export interface DiscoveryDestination { kind: 'discovery'; scope: 'artist' | 'release'; id: string; title: string; artwork?: string | null; artworkResolved?: boolean }
-export interface LocalCatalogDestination {
-  kind: 'local_entity'
-  scope: CatalogFilter
-  id: string
-  title: string
-  year?: string
-  display?: LocalCatalogHit
-  linkedArtist?: DiscoveryDestination
-}
-export type CatalogNavigationDestination = CatalogDestination | DiscoveryDestination | LocalCatalogDestination
-export function localCatalogDestination(hit: LocalCatalogHit): LocalCatalogDestination {
-  return { kind: 'local_entity', scope: hit.entity, id: hit.external_id, title: hit.title }
-}
+export type CatalogNavigationDestination = CatalogDestination | DiscoveryDestination
 export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogNavigationDestination
 export type LocalCatalogView = Exclude<CatalogView, DiscoveryDestination> | { kind: 'saved_albums' } | { kind: 'offline_artist_albums'; id: string }
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
-export type LocalCatalogHit = components['schemas']['LocalCatalogHit']
-export type SnapshotStatus = 'ready' | 'disabled' | 'unavailable'
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
   | { kind: 'artist'; artist: Artist }
   | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string; release_date?: string; discovery_id?: string; discovery_artwork?: string; saved_at?: string } }
 
-export type CatalogSearchEntry = CatalogEntry | { kind: 'catalog_only'; entry: LocalCatalogHit }
+export type CatalogSearchEntry = CatalogEntry
 
 interface CatalogPage<T> {
   items: T[]
@@ -51,9 +37,6 @@ interface CatalogPage<T> {
   release?: Extract<CatalogEntry, { kind: 'release' }>['release']
   cached: boolean
   likes_pending?: boolean
-  snapshot_status?: SnapshotStatus
-  device_snapshot?: boolean
-  catalog_entity?: LocalCatalogHit
 }
 
 export function readCatalogPage(view: LocalCatalogView, cursor: string | null, localOnly = false, signal?: AbortSignal): Promise<CatalogPage<CatalogEntry>> {
@@ -62,17 +45,8 @@ export function readCatalogPage(view: LocalCatalogView, cursor: string | null, l
 }
 
 
-export function readLocalCatalogEntity(view: LocalCatalogDestination, cursor: string | null, localOnly = false, signal?: AbortSignal): Promise<CatalogPage<CatalogSearchEntry>> {
-  const { scope, id } = view
-  return invokeCollectionRead('catalog_page', { view: { kind: 'local_entity', scope, id }, cursor, ...(localOnly ? { localOnly } : {}) }, signal)
-}
-
 export function readCatalogSearchPage(view: Extract<CatalogView, { kind: 'search' }>, cursor: string | null, localOnly = false, signal?: AbortSignal): Promise<CatalogPage<CatalogSearchEntry>> {
-  return invokeCollectionRead('catalog_page', { view: { ...view, seed: true }, cursor, ...(localOnly ? { localOnly } : {}) }, signal)
-}
-
-export function resolveLocalRecording(externalId: string, intent: 'like' | 'playlist' | 'download' | 'history'): Promise<CatalogTrack> {
-  return invoke('resolve_local_recording', { externalId, intent })
+  return invokeCollectionRead('catalog_page', { view, cursor, ...(localOnly ? { localOnly } : {}) }, signal)
 }
 
 export function readCatalogMetadata(recordingIds: string[]): Promise<Record<string, CatalogTrack>> {

@@ -253,18 +253,7 @@ async fn prepare_standard(
         };
         let (_, tuning) = super::tuning::read(transaction).await?;
         let calibration = pipeline::Calibration::measure(&pool.candidates, None);
-        let measured = if missing_templates
-            .iter()
-            .any(|t| t.predicate.measurement.is_some())
-        {
-            super::generation::thematic_measurements(
-                transaction,
-                pool.candidates.iter().map(|c| c.id.as_str()),
-            )
-            .await
-        } else {
-            HashMap::new()
-        };
+        let measured = super::generation::thematic_measurements();
         let mut ranked = missing_templates
             .into_iter()
             .filter_map(|template| {

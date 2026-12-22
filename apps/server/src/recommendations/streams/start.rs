@@ -337,22 +337,10 @@ async fn build_radio(
                 } else {
                     "first_open"
                 })?;
-                if proposed.catalog_still_current().await? {
-                    backed_off = !proposed.has_tracks();
-                    match previous {
-                        Some(previous) if backed_off => previous,
-                        previous => snapshot::retain_previous(previous, proposed),
-                    }
-                } else if let Some(previous) = previous {
-                    backed_off = true;
-                    previous
-                } else {
-                    // A new station may fall back without pinning optional data.
-                    let (mut fallback, _) =
-                        snapshot::prepare(db, &account.user_id, kind, id, now, false).await?;
-                    fallback.set_refresh_reason("first_open")?;
-                    backed_off = !fallback.has_tracks();
-                    fallback
+                backed_off = !proposed.has_tracks();
+                match previous {
+                    Some(previous) if backed_off => previous,
+                    previous => snapshot::retain_previous(previous, proposed),
                 }
             }
             Err(_) if !refresh && had_snapshot => {

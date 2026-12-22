@@ -10,8 +10,6 @@ use std::{
 const SERVER_KEYS: &[&str] = &[
     "MEOWWAVE_DB_PATH",
     "MEOWWAVE_BIND",
-    "MEOWWAVE_CATALOG_PATH",
-    "MEOWWAVE_CATALOG_SERVE_LOCAL",
     "MEOWWAVE_DAILY_MIX_SIZE",
     "MEOWWAVE_DAILY_MIX_FAMILIAR_PCT",
     "MEOWWAVE_THEMATIC_MAX_THEMES",
@@ -94,8 +92,8 @@ mod tests {
         let path = dir.path().join(".env");
         std::fs::write(
             &path,
-            "\u{feff}MEOWWAVE_CATALOG_PATH=\"D:/MeowWave Catalog\"\r\n\
-             MEOWWAVE_CATALOG_SERVE_LOCAL=1 # intentional test setting\r\n\
+            "\u{feff}MEOWWAVE_DB_PATH=\"D:/MeowWave Database\"\r\n\
+             MEOWWAVE_BIND=127.0.0.1:8787 # intentional test setting\r\n\
              MEOWWAVE_EMBEAT_PATH=C:/fixture\r\n\
              MEOWWAVE_CATALOG_ALLOW_LOCAL_IMPORT=1\r\n",
         )
@@ -103,8 +101,8 @@ mod tests {
         assert_eq!(
             entries(&path).unwrap(),
             vec![
-                ("MEOWWAVE_CATALOG_PATH".into(), "D:/MeowWave Catalog".into()),
-                ("MEOWWAVE_CATALOG_SERVE_LOCAL".into(), "1".into()),
+                ("MEOWWAVE_DB_PATH".into(), "D:/MeowWave Database".into()),
+                ("MEOWWAVE_BIND".into(), "127.0.0.1:8787".into()),
             ]
         );
     }

@@ -33,7 +33,6 @@ mod source_policy;
 mod storage_coordination;
 mod sync;
 mod vector_math;
-pub use catalog::verified_recommendation_links;
 pub use database::{open_database, sqlite_options};
 pub use scheduler::{run_snapshot_jobs, Scheduler};
 pub use sync::run_taste_refresh;

@@ -63,9 +63,9 @@ describe('local file metadata lookup', () => {
     await matchLocalAudio(row, [], state)
     expect(calls.source.mock.calls).toEqual([['monochrome', 'Tokyo song', '東京']])
   })
-  it('does not require a retry just because the optional device snapshot has more results', async () => {
+  it('does not require a retry just because the local library cache has more results', async () => {
     calls.catalog.mockImplementation((_query, _cursor, localOnly) => Promise.resolve(localOnly
-      ? { ...empty(), cached: true, device_snapshot: true, next_cursor: 'snapshot:2' }
+      ? { ...empty(), cached: true, next_cursor: 'cache:2' }
       : empty()))
     calls.providers.mockResolvedValue([])
     expect(await matchLocalAudio(row, [], context())).toEqual({ state: 'unknown', candidates: [] })

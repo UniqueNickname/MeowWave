@@ -69,26 +69,18 @@ describe('library sync', () => {
     }
   })
 
-  it('retries a failed snapshot with the same operation ID', async () => {
-    const fallback = vi.mocked(invoke).getMockImplementation()!
-    let attempts = 0
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'sync_snapshot') {
-        if (++attempts === 1) throw new Error('Connection interrupted')
-        return null
-      }
-      return fallback(command, args)
-    })
+  it('keeps automatic sync working without the manual settings button', async () => {
     await signIn()
     await openAccountSettings()
-    const button = () => mount.querySelector<HTMLButtonElement>('#sync-snapshot')
-    await vi.waitFor(() => expect(button()).not.toBeNull())
-    button()!.click()
-    await vi.waitFor(() => expect(mount.querySelector('[role=alert]')?.textContent).toContain('Could not update'))
-    button()!.click()
-    await vi.waitFor(() => expect(mount.textContent).toContain('Local library updated'))
-    const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'sync_snapshot')
-    expect(calls).toHaveLength(2)
-    expect(calls[0]).toEqual(calls[1])
+    expect(mount.querySelector('#sync-snapshot')).toBeNull()
+    vi.useFakeTimers()
+    try {
+      window.dispatchEvent(new Event('online'))
+      await vi.advanceTimersByTimeAsync(0)
+      const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'sync_snapshot')
+      expect(calls).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

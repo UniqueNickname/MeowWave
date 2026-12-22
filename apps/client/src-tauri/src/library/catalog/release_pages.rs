@@ -37,10 +37,8 @@ pub(super) async fn local_page(
     view: &super::CatalogView,
     cursor: Option<&str>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
-    if !matches!(
-        view,
-        super::CatalogView::Release { .. } | super::CatalogView::LocalEntity { .. }
-    ) || cursor.is_some_and(|value| value.len() > 4096)
+    if !matches!(view, super::CatalogView::Release { .. })
+        || cursor.is_some_and(|value| value.len() > 4096)
     {
         return Err(AuthError::ValidationFailed);
     }

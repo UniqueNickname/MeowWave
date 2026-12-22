@@ -73,7 +73,6 @@ async fn localized_artist_extends_a_saved_group_without_absorbing_its_exact_name
         discovery_artwork_attempts: Default::default(),
         metadata: None,
         artwork: None,
-        local_identity: Default::default(),
     };
     let query = DiscoveryQuery {
         scope: Scope::Artist,

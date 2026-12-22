@@ -81,7 +81,7 @@ pub(super) async fn read_page_cancellable(
     }
     let mut page = if matches!(
         view,
-        CatalogView::Artist { .. } | CatalogView::Release { .. } | CatalogView::LocalEntity { .. }
+        CatalogView::Artist { .. } | CatalogView::Release { .. }
     ) {
         if cursor.is_none()
             && result

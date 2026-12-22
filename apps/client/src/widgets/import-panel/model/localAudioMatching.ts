@@ -1,11 +1,11 @@
 import type { ScanRow } from '../../../shared/platform'
 import type { AudioAlbum } from './localAudioAlbums'
 
-export type AudioEvidence = 'digest' | 'mbid' | 'isrc' | 'catalog' | 'snapshot' | 'provider' | 'discography'
+export type AudioEvidence = 'digest' | 'mbid' | 'isrc' | 'catalog' | 'provider' | 'discography'
 export type AudioMatchState = 'unique' | 'ambiguous' | 'unknown' | 'duplicate' | 'conflict' | 'insufficient' | 'pending'
 export interface AudioCandidate {
   id: string
-  kind: 'canonical' | 'snapshot' | 'discovery' | 'release'
+  kind: 'canonical' | 'discovery' | 'release'
   title: string
   artists: string[]
   duration?: number | null
@@ -156,7 +156,7 @@ export function sameReleaseAudioSuggestion(row: ScanRow, candidate: AudioCandida
     && candidate.artists.some(name => artists.has(audioNameKey(name)))
 }
 
-const ranks: Record<AudioEvidence, number> = { digest: 0, mbid: 1, isrc: 2, catalog: 3, snapshot: 4, provider: 5, discography: 3 }
+const ranks: Record<AudioEvidence, number> = { digest: 0, mbid: 1, isrc: 2, catalog: 3, provider: 5, discography: 3 }
 
 export function classifyLocalAudio(row: ScanRow, input: AudioCandidate[], partial = false): AudioMatch {
   const ranked = [...input].sort((a, b) => ranks[a.evidence] - ranks[b.evidence]

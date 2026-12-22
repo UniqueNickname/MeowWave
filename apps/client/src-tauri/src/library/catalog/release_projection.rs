@@ -121,8 +121,5 @@ pub(super) async fn read(
         release,
         cached: true,
         likes_pending: false,
-        snapshot_status: None,
-        catalog_entity: None,
-        device_snapshot: false,
     })
 }

@@ -1,7 +1,7 @@
 //! Name a published mix from its selected recordings, never from its vector alone.
 use std::collections::{HashMap, HashSet};
 
-use meowwave_native_music::catalog_snapshot::signals::AudioFeatures;
+use crate::recommendations::audio_features::AudioFeatures;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 
@@ -32,8 +32,7 @@ impl Evidence {
         let tracks: Vec<_> = (0..count)
             .flat_map(|i| mixes.iter().filter_map(move |(_, _, items)| items.get(i)))
             .collect();
-        let measurements =
-            generation::thematic_measurements(db, tracks.iter().map(|c| c.id.as_str())).await;
+        let measurements = generation::thematic_measurements();
         let artist_ids: HashSet<_> = tracks
             .iter()
             .filter_map(|track| track.lead_artist.as_deref())

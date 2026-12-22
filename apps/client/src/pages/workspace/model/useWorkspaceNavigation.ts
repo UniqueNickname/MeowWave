@@ -66,7 +66,7 @@ export function useWorkspaceNavigation(options: Options) {
     }
     const artist = spotifyArtistId(term)
     if (artist) {
-      openView({ kind: 'local_entity', scope: 'artist', id: artist, title: 'Spotify' })
+      openView({ kind: 'search', query: artist, filter: 'artist' })
       return
     }
     openView({ kind: 'search', query: term })

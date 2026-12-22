@@ -126,7 +126,6 @@ async fn discography_snapshot_is_canonical_authenticated_and_policy_scoped() {
         monochrome: None,
         khinsider: None,
         artwork: None,
-        local_identity: Default::default(),
     });
     let app = recording_routes().with_state(catalog);
     let (status, cold) = get_artist(&app, "123", Some(&token)).await;

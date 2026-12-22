@@ -134,17 +134,6 @@ async fn seed(db: &SqlitePool, owner: &str, records: i64, vectors: i64, now: i64
     .execute(&mut *tx)
     .await
     .unwrap();
-    if let Some(snapshot_rows) = snapshot_rows() {
-        sqlx::query(
-            "INSERT INTO catalog_external_ids(provider,entity_kind,external_id,recording_id,verified)
-             SELECT 'spotify','recording',printf('T%021d',CAST(substr(id,25) AS INTEGER)),id,1
-             FROM recordings WHERE CAST(substr(id,25) AS INTEGER)<=?",
-        )
-        .bind(snapshot_rows)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    }
     tx.commit().await.unwrap();
     sqlx::raw_sql("PRAGMA wal_checkpoint(TRUNCATE); ANALYZE;")
         .execute(db)
@@ -204,13 +193,6 @@ async fn setup(
         },
         token,
     )
-}
-
-fn snapshot_rows() -> Option<i64> {
-    std::env::var("MEOWWAVE_BENCH_CATALOG_ROWS")
-        .ok()
-        .and_then(|value| value.parse::<i64>().ok())
-        .filter(|value| (1..=250_000).contains(value))
 }
 
 #[path = "performance_scheduler.rs"]
@@ -307,10 +289,8 @@ async fn benchmark_recommendation_pipeline() {
             .await
             .unwrap();
             assert!(published_rows > 0, "{name}: no benchmark rows published");
-            let (status, requested, context_rows): (String, Option<i64>, Option<i64>) = sqlx::query_as(
-                "SELECT json_extract(generation_evidence,'$.catalog.status'),
-                        json_extract(generation_evidence,'$.catalog.requested'),
-                        json_extract(generation_evidence,'$.catalog.artist_context_rows')
+            let status: String = sqlx::query_scalar(
+                "SELECT json_extract(generation_evidence,'$.catalog.status')
                    FROM recommendation_runs WHERE user_id=? AND generation_revision=6 AND kind=? LIMIT 1",
             )
             .bind(&account.user_id)
@@ -318,15 +298,7 @@ async fn benchmark_recommendation_pipeline() {
             .fetch_one(&db)
             .await
             .unwrap();
-            if snapshot_rows().is_some_and(|rows| rows >= records) {
-                assert_eq!(
-                    status, "observed",
-                    "{name}: synthetic snapshot was not read"
-                );
-            }
-            assert!(requested.unwrap_or(0) <= 32);
-            assert!(context_rows.unwrap_or(0) <= 64);
-            println!("catalog={status} kind={name} records={records} feature_requests={requested:?} artist_context_rows={context_rows:?}");
+            assert_eq!(status, "no_signals");
             let first_preparation = preparation[0];
             println!(
                 "kind={name} records={records} vectors={vectors} rows={published_rows} first_prep_ms={:.3} prep_p95_ms={:.3} sqlite_begin_p95_ms={:.3} publish_p95_ms={:.3} idle_api_p95_ms={:.3} loaded_api_p95_ms={:.3}",

@@ -242,7 +242,6 @@ async fn exact_guest_visibility_is_private_to_account_and_discography() {
         monochrome: None,
         khinsider: None,
         artwork: None,
-        local_identity: Default::default(),
     }));
     let request = |artist: &str, token: Option<&str>, change: Option<(&str, bool)>| {
         let path = format!("/v1/me/artist-discographies/{artist}/release-visibility");

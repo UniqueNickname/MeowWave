@@ -13,7 +13,10 @@ impl SessionReply {
     ) -> Result<Session, AuthError> {
         let access = Zeroizing::new(self.access_token);
         let refresh = Zeroizing::new(self.refresh_token);
-        if !valid_token(&access) || !valid_token(&refresh) {
+        if !valid_token(&access)
+            || !valid_token(&refresh)
+            || self.device_id.is_some_and(|id| id != device)
+        {
             return Err(AuthError::UnexpectedResponse);
         }
         let offline = OfflineAccess::from_reply(previous, self.offline_grant, self.user.id, device);

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { android, enter, mount, mountApp, openAccountSettings, unmountApp, user } from './support/authHarness'
+import { android, enter, mount, mountApp, openAccountSettings, signIn, submit, unmountApp, user } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -101,6 +101,36 @@ describe('account screen', () => {
     mount.querySelector<HTMLButtonElement>(revoke)!.click()
     await vi.waitFor(() => expect(mount.querySelector(section)?.textContent).toContain('Access revoked'))
     expect(invoke).toHaveBeenCalledWith('auth_revoke_device', { deviceId: android.id })
+  })
+
+  it('changes the username without replacing the account and shows conflicts inline', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let attempts = 0
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_change_username') {
+        if (++attempts === 1) throw Object.assign(new Error('Name taken'), { code: 'AUTH_USERNAME_TAKEN' })
+        return { ...user, username: 'New Listener', version: 2 }
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await openAccountSettings()
+    await vi.waitFor(() => expect(mount.querySelector('#auth-edit-username')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#auth-edit-username')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#auth-new-username')).not.toBeNull())
+    enter('#auth-new-username', 'New Listener')
+    enter('#auth-current-password', 'synthetic local password')
+    submit('#auth-username-form')
+    await vi.waitFor(() => expect(mount.querySelector('#auth-username-form [role=alert]')?.textContent).toContain('already taken'))
+    expect((mount.querySelector('#auth-current-password') as HTMLInputElement).value).toBe('')
+    expect(mount.querySelector('#auth-account')?.textContent).toBe('Listener')
+    enter('#auth-current-password', 'synthetic local password')
+    submit('#auth-username-form')
+    await vi.waitFor(() => expect(mount.querySelector('#auth-account')?.textContent).toBe('New Listener'))
+    expect(mount.querySelector('#auth-username-form')).toBeNull()
+    expect(mount.textContent).toContain('Username updated.')
+    expect(invoke).toHaveBeenCalledWith('auth_change_username', { username: 'New Listener', currentPassword: 'synthetic local password' })
+    expect(invoke).not.toHaveBeenCalledWith('auth_logout')
   })
 
   it('opens full-page settings before sign-in and returns to the access screen', async () => {

@@ -25,6 +25,10 @@ export function readAccount(): Promise<Account | null> {
   return invoke('auth_profile')
 }
 
+export function changeAccountUsername(username: string, currentPassword: string): Promise<Account> {
+  return invoke('auth_change_username', { username, currentPassword })
+}
+
 export function logoutAccount(): Promise<void> {
   return invoke('auth_logout')
 }

@@ -17,7 +17,6 @@ use super::{
 pub(crate) mod album_admin;
 pub(crate) mod artist_admin;
 pub(crate) mod artwork;
-pub(crate) mod device_snapshot;
 pub(crate) mod discovery_albums;
 pub(crate) mod display_metadata;
 pub(crate) mod external;
@@ -39,7 +38,6 @@ pub(crate) mod release_equivalences;
 mod release_pages;
 mod release_projection;
 pub(crate) mod release_visibility;
-pub(crate) mod resolve_local;
 pub(crate) mod saved_albums;
 #[cfg(windows)]
 pub(crate) mod storage;
@@ -85,14 +83,9 @@ pub(crate) enum CatalogView {
     Release {
         id: Uuid,
     },
-    LocalEntity {
-        scope: CatalogFilter,
-        id: String,
-    },
     Search {
         query: String,
         filter: Option<CatalogFilter>,
-        seed: Option<bool>,
     },
 }
 
@@ -174,9 +167,6 @@ pub(crate) enum CatalogEntry {
     Release {
         release: Release,
     },
-    CatalogOnly {
-        entry: resolve_local::SeedHit,
-    },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -205,12 +195,6 @@ pub(crate) struct CatalogPage<T> {
     cached: bool,
     #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
     likes_pending: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    snapshot_status: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    catalog_entity: Option<resolve_local::SeedHit>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    device_snapshot: bool,
 }
 
 #[tauri::command]
@@ -229,24 +213,6 @@ pub(crate) async fn catalog_page(
         let page = offline_artist_albums::page(&state, session, id, cursor.as_deref()).await?;
         ticket.check()?;
         return Ok(page);
-    }
-    let device_cursor = cursor
-        .as_deref()
-        .is_some_and(|value| value.starts_with(device_snapshot::CURSOR_PREFIX));
-    if device_cursor || (local_only == Some(true) && cursor.is_none()) {
-        let current = state.lock_session().await;
-        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
-        let result = device_snapshot::page(&state, session, &view, cursor.as_deref()).await;
-        ticket.check()?;
-        match result {
-            Ok(Some(page))
-                if page.catalog_entity.is_some() || !page.items.is_empty() || device_cursor =>
-            {
-                return Ok(page)
-            }
-            Err(_) if device_cursor => return Err(AuthError::CursorExpired),
-            _ => {} // An optional/broken/missing snapshot does not replace the profile cache.
-        }
     }
     if local_only == Some(true) && matches!(view, CatalogView::SavedAlbums) {
         return read_page_cancellable(&state, view, cursor.as_deref(), &ticket).await;
@@ -358,9 +324,6 @@ async fn cached_recordings(
         release: None,
         cached: true,
         likes_pending,
-        snapshot_status: None,
-        catalog_entity: None,
-        device_snapshot: false,
     })
 }
 
@@ -373,9 +336,7 @@ async fn attach_local_info(
         .iter()
         .filter_map(|entry| match entry {
             CatalogEntry::Recording { recording, .. } => Some(recording.id),
-            CatalogEntry::Artist { .. }
-            | CatalogEntry::Release { .. }
-            | CatalogEntry::CatalogOnly { .. } => None,
+            CatalogEntry::Artist { .. } | CatalogEntry::Release { .. } => None,
         })
         .collect::<Vec<_>>();
     if ids.is_empty() {

@@ -71,10 +71,6 @@ pub(in crate::recommendations) fn scoring_mix<'a>(
     json!({"denominator":denominator,"metadata":metadata,"tags":tags,"embedding":embedding})
 }
 
-pub(super) fn catalog_probe_status(timeout: bool, observed: Option<Value>) -> Value {
-    observed.unwrap_or_else(|| json!({"status": if timeout { "timeout" } else { "unavailable" }}))
-}
-
 pub(in crate::recommendations) fn embedding_coverage(
     candidates: &[crate::recommendations::Candidate],
 ) -> Value {

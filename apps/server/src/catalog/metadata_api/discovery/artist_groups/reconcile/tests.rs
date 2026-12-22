@@ -304,7 +304,6 @@ async fn primary_model_groups_the_available_artist_profiles_without_an_unavailab
         metadata_import_attempts: Default::default(),
         discovery_recording_attempts: Default::default(),
         discovery_artwork_attempts: Default::default(),
-        local_identity: Default::default(),
     };
     let artists: Vec<_> = ["10", "mc-b-20", "ne-b-30", "ne-b-31"]
         .into_iter()

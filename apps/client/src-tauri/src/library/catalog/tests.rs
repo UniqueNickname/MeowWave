@@ -128,9 +128,7 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
                 .into_iter()
                 .map(|entry| match entry {
                     CatalogEntry::Recording { recording, .. } => recording.title,
-                    CatalogEntry::Artist { .. }
-                    | CatalogEntry::Release { .. }
-                    | CatalogEntry::CatalogOnly { .. } => {
+                    CatalogEntry::Artist { .. } | CatalogEntry::Release { .. } => {
                         panic!("expected recording")
                     }
                 })
@@ -139,7 +137,6 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
         let search = || CatalogView::Search {
             query: "track".into(),
             filter: Some(CatalogFilter::Recording),
-            seed: Some(true),
         };
         let cached_search = read_page(&state, search(), None).await.unwrap();
         assert!(cached_search.cached);
@@ -243,7 +240,6 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
         );
         let search = CatalogView::Search {
             query: "Track".into(),
-            seed: None,
             filter: None,
         };
         assert_eq!(
@@ -305,7 +301,6 @@ fn keeps_search_terms_and_cursors_inside_their_query_parameters() {
     let base = Url::parse("https://server.example.test/library/").unwrap();
     let view = CatalogView::Search {
         query: "Луна & kind=recording#".to_owned(),
-        seed: None,
         filter: Some(CatalogFilter::Artist),
     };
     let url = page_url(&base, &view, Some("cursor&limit=250")).unwrap();
@@ -339,7 +334,6 @@ fn accepts_mixed_search_results_with_releases() {
     );
     let view = CatalogView::Search {
         query: "Album".into(),
-        seed: None,
         filter: Some(CatalogFilter::Release),
     };
     let base = Url::parse("https://server.example.test/").unwrap();
@@ -370,33 +364,4 @@ fn opens_release_and_artist_pages_with_scoped_pagination() {
         release.path(),
         format!("/library/v1/catalog/releases/{id}/recordings")
     );
-}
-
-#[test]
-fn local_catalog_entity_url_preserves_type_and_bounded_cursor() {
-    let base = Url::parse("http://localhost:8787/library/").unwrap();
-    let view = CatalogView::LocalEntity {
-        scope: CatalogFilter::Release,
-        id: "BBBBBBBBBBBBBBBBBBBBB1".into(),
-    };
-    let url = page_url(&base, &view, Some("opaque")).unwrap();
-    assert_eq!(
-        url.path(),
-        "/library/v1/catalog/local/release/BBBBBBBBBBBBBBBBBBBBB1"
-    );
-    assert_eq!(
-        url.query_pairs().collect::<Vec<_>>(),
-        [
-            ("limit".into(), "10".into()),
-            ("cursor".into(), "opaque".into())
-        ]
-    );
-    let malformed = CatalogView::LocalEntity {
-        scope: CatalogFilter::Release,
-        id: "../recordings".into(),
-    };
-    assert!(matches!(
-        page_url(&base, &malformed, None),
-        Err(AuthError::ValidationFailed)
-    ));
 }

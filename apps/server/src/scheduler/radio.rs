@@ -158,11 +158,6 @@ async fn run_station(
     let (mut draft, _) = snapshot::prepare(tx, &job.scope, kind, &seed, now, true)
         .await
         .map_err(failed)?;
-    if !draft.catalog_still_current().await.map_err(failed)? {
-        return Err(sqlx::Error::Protocol(
-            "Radio catalog generation changed".into(),
-        ));
-    }
     let end = clock()?;
     if !queue::owns_lease(tx, job, end).await? {
         return Ok(false);

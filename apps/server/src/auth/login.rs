@@ -35,6 +35,7 @@ use super::{
     refresh::refresh,
     registration::register,
     session::{current_user, logout},
+    username::change_username,
     valid_password, User,
 };
 use crate::rate_limit::LoginAttempts;
@@ -111,6 +112,7 @@ pub(super) async fn router(
         .route("/v1/auth/logout", post(logout))
         .route("/v1/auth/password", post(change_password))
         .route("/v1/me", get(current_user))
+        .route("/v1/me/username", post(change_username))
         .route("/v1/me/devices", get(list_devices))
         .route("/v1/me/devices/{device_id}", delete(revoke_device))
         .route("/v1/admin/invites", post(create_invite))
@@ -139,6 +141,8 @@ pub(super) struct Device {
     pub(super) id: Uuid,
     name: String,
     platform: Platform,
+    installation_id: Option<Uuid>,
+    origin: Option<String>,
 }
 
 impl Device {
@@ -146,6 +150,13 @@ impl Device {
         (1..=128).contains(&self.name.chars().count())
             && !self.name.trim().is_empty()
             && !self.name.chars().any(char::is_control)
+            && match (&self.installation_id, &self.origin) {
+                (None, None) => true,
+                (Some(_), Some(origin)) => {
+                    (1..=2048).contains(&origin.len()) && !origin.chars().any(char::is_control)
+                }
+                _ => false,
+            }
     }
 }
 
@@ -191,7 +202,7 @@ async fn login(
     let account: Option<Account> = sqlx::query_as(
         "SELECT id, username, password_hash, role, status, version FROM users WHERE username_key = ?",
     )
-    .bind(username_key)
+    .bind(&username_key)
     .fetch_optional(&state.database)
     .await?;
     let hash: Arc<str> = match &account {
@@ -212,13 +223,14 @@ async fn login(
     let account = account
         .filter(|account| verified && account.user.status != "blocked")
         .ok_or(AuthFailure::Credentials)?;
-    start_session(&state, &account, input.device).await
+    start_session(&state, &account, input.device, &username_key).await
 }
 
 async fn start_session(
     state: &AuthState,
     account: &Account,
-    device: Device,
+    mut device: Device,
+    username_key: &str,
 ) -> Result<Response, AuthFailure> {
     let user = &account.user;
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
@@ -237,6 +249,9 @@ async fn start_session(
         return Err(AuthFailure::Credentials);
     }
 
+    device
+        .resolve_identity(&mut transaction, user, username_key)
+        .await?;
     let issued = IssuedSession::initial(state, user, device.id, now)?;
     store_device_session(&mut transaction, user, device, now, &issued).await?;
     transaction.commit().await?;
@@ -323,6 +338,7 @@ impl IssuedSession {
             "expires_at": iso_time(access_expires_at)?,
             "refresh_expires_at": iso_time(refresh_expires_at)?,
             "user": user,
+            "device_id": device_id,
             "offline_grant": state.grant.issue(&user.id, device_id, now, user.status == "active"),
         });
         Ok(Self {
@@ -370,5 +386,6 @@ pub(crate) fn iso_time(milliseconds: i64) -> Result<String, AuthFailure> {
         .map_err(|_| AuthFailure::Unavailable)
 }
 
+mod device_identity;
 mod failure;
 pub(crate) use failure::AuthFailure;

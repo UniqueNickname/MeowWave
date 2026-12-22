@@ -1,6 +1,6 @@
 //! Thematic playlist templates and candidate predicate matching.
 
-use meowwave_native_music::catalog_snapshot::signals::AudioFeatures;
+use crate::recommendations::audio_features::AudioFeatures;
 use serde_json::Value;
 use sqlx::SqliteConnection;
 
