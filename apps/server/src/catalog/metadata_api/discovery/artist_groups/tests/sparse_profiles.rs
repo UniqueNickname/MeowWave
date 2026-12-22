@@ -92,7 +92,6 @@ async fn two_distinct_codes_confirm_sparse_artist_using_a_guest_recording() {
         discovery_artwork_attempts: Default::default(),
         metadata: None,
         artwork: None,
-        local_identity: Default::default(),
     };
     let primary = owner("10");
     let peer = owner("mc-b-20");

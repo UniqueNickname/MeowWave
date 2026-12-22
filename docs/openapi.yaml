@@ -208,6 +208,37 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/me/username":
+    "post":
+      "operationId": "changeUsername"
+      "summary": "Смена собственного логина и отображаемого имени"
+      "description": "Активная сессия и текущий пароль обязательны. Имя нормализуется как при регистрации; уникальность без учёта регистра. UUID аккаунта, медиатека и сессии сохраняются."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/UsernameChange"
+      "responses":
+        "200":
+          "description": "Обновлённый аккаунт"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/User"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/me/devices":
     "get":
       "operationId": "listDevices"
@@ -604,9 +635,9 @@
     "get":
       "operationId": "searchCatalog"
       "summary": "Поиск в каталоге и разрешённых метаданных"
-      "description": "Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. При local=true добавляются результаты разрешённого локального снимка; без настройки обычная выдача сохранена. Формат q=mbid:<UUID> с local=true ищет только подтверждённый MusicBrainz ID записи, без подбора по тексту. Сервер не обращается к внешним провайдерам."
+      "description": "Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. Обычный текстовый поиск не обходит индекс. Параметр exact=true включает точный поиск канонического UUID, ISRC или подтверждённого внешнего идентификатора. Формат q=mbid:<UUID> ищет только подтверждённый MusicBrainz ID записи, без подбора по тексту. Сервер не обращается к внешним провайдерам."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"q","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["recording","artist","release"]}},{"name":"external","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"local","in":"query","required":false,"schema":{"type":"boolean","default":false}}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"q","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["recording","artist","release"]}},{"name":"external","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"exact","in":"query","required":false,"schema":{"type":"boolean","default":false}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -622,7 +653,6 @@
                       "$ref": "#/components/schemas/SearchItem"
                   "has_more":
                     "type": "boolean"
-                  "snapshot_status": {"type":"string","enum":["ready","disabled","unavailable"]}
                   "next_cursor":
                     "type": "string"
                     "maxLength": 4096
@@ -634,87 +664,6 @@
           "$ref": "#/components/responses/Error403"
         "410":
           "$ref": "#/components/responses/Error410"
-        "429":
-          "$ref": "#/components/responses/Error429"
-        "503":
-          "$ref": "#/components/responses/Error503"
-  "/v1/catalog/local/{kind}/{id}":
-    "get":
-      "operationId": "readLocalCatalogEntity"
-      "summary": "Прочитать страницу сущности локального каталога"
-      "description": "Точная ссылка на сущность опционального снимка. Страница не содержит полный официальный состав релиза, номера треков, неподтверждённые кредиты или точные даты. Порядок представления стабилен внутри поколения. Запрос не создаёт записи и не обращается к провайдерам."
-      "security": [{"deviceToken":[]}]
-      "parameters":
-        - {"name":"kind","in":"path","required":true,"schema":{"type":"string","enum":["recording","artist","release"]}}
-        - {"name":"id","in":"path","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9]{22}$"}}
-        - {"name":"cursor","in":"query","schema":{"type":"string","maxLength":4096}}
-        - {"name":"limit","in":"query","schema":{"type":"integer","minimum":1,"maximum":64,"default":50}}
-      "responses":
-        "200":
-          "description": "Заголовок и часть известных записей"
-          "content":
-            "application/json":
-              "schema":
-                "type": "object"
-                "required": ["catalog_entity","items","has_more","snapshot_status"]
-                "properties":
-                  "catalog_entity": {"$ref":"#/components/schemas/LocalCatalogHit"}
-                  "items": {"type":"array","items":{"$ref":"#/components/schemas/SearchItem"}}
-                  "has_more": {"type":"boolean"}
-                  "snapshot_status": {"type":"string","enum":["ready"]}
-                  "next_cursor": {"type":"string","maxLength":4096}
-        "400": {"$ref":"#/components/responses/Error400"}
-        "401": {"$ref":"#/components/responses/Error401"}
-        "403": {"$ref":"#/components/responses/Error403"}
-        "404": {"$ref":"#/components/responses/Error404"}
-        "410": {"$ref":"#/components/responses/Error410"}
-        "503": {"$ref":"#/components/responses/Error503"}
-  "/v1/catalog/identity/resolve":
-    "post":
-      "operationId": "resolveCatalogRecordingRefs"
-      "summary": "Разрешить канонические и локальные ссылки на записи"
-      "description": "Preview только читает. Like, playlist, download и history разрешают ленивую материализацию идентичности, не выполняя само действие. Повтор возвращает текущий канонический UUID с редиректом. При отсутствии снимка разрешаются уже известные ссылки. Только при явном разрешении оператора читается локальный снимок; Spotify ID не является источником аудио."
-      "security": [{"deviceToken":[]}]
-      "requestBody":
-        "required": true
-        "content":
-          "application/json":
-            "schema":
-              "type": "object"
-              "additionalProperties": false
-              "required": ["refs"]
-              "properties":
-                "refs":
-                  "type": "array"
-                  "minItems": 1
-                  "maxItems": 16
-                  "items":
-                    "$ref": "#/components/schemas/CatalogRecordingRef"
-                "intent":
-                  "type": "string"
-                  "enum": ["preview", "like", "playlist", "download", "history"]
-                  "default": "preview"
-      "responses":
-        "200":
-          "description": "Один результат на входную ссылку, в исходном порядке."
-          "content":
-            "application/json":
-              "schema":
-                "type": "object"
-                "additionalProperties": false
-                "required": ["items"]
-                "properties":
-                  "items":
-                    "type": "array"
-                    "maxItems": 16
-                    "items":
-                      "$ref": "#/components/schemas/CatalogRecordingResolution"
-        "400":
-          "$ref": "#/components/responses/Error400"
-        "401":
-          "$ref": "#/components/responses/Error401"
-        "403":
-          "$ref": "#/components/responses/Error403"
         "429":
           "$ref": "#/components/responses/Error429"
         "503":
@@ -5912,6 +5861,14 @@
         "platform":
           "type": "string"
           "enum": ["windows","android"]
+        "installation_id":
+          "type": "string"
+          "format": "uuid"
+          "description": "Стабильный ID установки; при наличии также нужен origin."
+        "origin":
+          "type": "string"
+          "maxLength": 2048
+          "description": "Канонический адрес Server, используемый клиентом для детерминированной идентичности устройства."
       "required": ["id","name","platform"]
     "Register":
       "type": "object"
@@ -5960,6 +5917,10 @@
           "format": "date-time"
         "user":
           "$ref": "#/components/schemas/User"
+        "device_id":
+          "type": "string"
+          "format": "uuid"
+          "description": "Фактический UUID устройства, сохраняемый после смены логина; старый Server может не возвращать поле."
         "offline_grant":
           "type": "string"
           "maxLength": 4096
@@ -6012,6 +5973,20 @@
         "new_password":
           "type": "string"
       "required": ["current_password","new_password"]
+    "UsernameChange":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "username":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 128
+        "current_password":
+          "type": "string"
+          "minLength": 12
+          "maxLength": 128
+          "writeOnly": true
+      "required": ["username","current_password"]
     "InviteInput":
       "type": "object"
       "additionalProperties": false
@@ -6157,50 +6132,6 @@
         "artwork_url":
           "type": "string"
       "required": ["revision","status"]
-    "CatalogRecordingRef":
-      "oneOf":
-        - "type": "object"
-          "additionalProperties": false
-          "required": ["kind", "recording_id"]
-          "properties":
-            "kind": {"type": "string", "const": "canonical"}
-            "recording_id": {"type": "string", "format": "uuid"}
-        - "type": "object"
-          "additionalProperties": false
-          "required": ["kind", "namespace", "external_id"]
-          "properties":
-            "kind": {"type": "string", "const": "catalog"}
-            "namespace": {"type": "string", "const": "spotify"}
-            "external_id": {"type": "string", "pattern": "^[A-Za-z0-9]{22}$"}
-    "CatalogRecordingResolution":
-      "oneOf":
-        - "type": "object"
-          "additionalProperties": false
-          "required": ["ref", "status", "recording", "revision", "provisional"]
-          "properties":
-            "ref": {"$ref": "#/components/schemas/CatalogRecordingRef"}
-            "status": {"type": "string", "const": "canonical"}
-            "recording": {"$ref": "#/components/schemas/Track"}
-            "revision": {"type": "integer", "minimum": 1}
-            "provisional": {"type": "boolean"}
-        - "type": "object"
-          "additionalProperties": false
-          "required": ["ref", "status", "snapshot_id", "title", "artist", "album", "duration_ms", "explicit"]
-          "properties":
-            "ref": {"$ref": "#/components/schemas/CatalogRecordingRef"}
-            "status": {"type": "string", "const": "catalog_only"}
-            "snapshot_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
-            "title": {"type": "string"}
-            "artist": {"type": ["string", "null"]}
-            "album": {"type": ["string", "null"]}
-            "duration_ms": {"type": ["integer", "null"], "minimum": 1}
-            "explicit": {"type": ["boolean", "null"]}
-        - "type": "object"
-          "additionalProperties": false
-          "required": ["ref", "status"]
-          "properties":
-            "ref": {"$ref": "#/components/schemas/CatalogRecordingRef"}
-            "status": {"type": "string", "enum": ["ambiguous", "missing", "snapshot_unavailable"]}
     "Track":
       "type": "object"
       "additionalProperties": false
@@ -6269,30 +6200,14 @@
       "properties":
         "kind":
           "type": "string"
-          "enum": ["recording","artist","release","catalog_only"]
+          "enum": ["recording","artist","release"]
         "recording":
           "$ref": "#/components/schemas/Track"
         "artist":
           "$ref": "#/components/schemas/Artist"
         "release":
           "$ref": "#/components/schemas/Release"
-        "entry":
-          "$ref": "#/components/schemas/LocalCatalogHit"
       "required": ["kind"]
-    "LocalCatalogHit":
-      "type": "object"
-      "additionalProperties": false
-      "required": ["entity", "external_id", "title", "artist", "album", "duration_ms"]
-      "properties":
-        "entity": {"type":"string","enum":["recording","artist","release"]}
-        "external_id": {"type":"string","pattern":"^[A-Za-z0-9]{22}$"}
-        "title": {"type":"string"}
-        "artist": {"type":["string","null"]}
-        "album": {"type":["string","null"]}
-        "duration_ms": {"type":["integer","null"]}
-        "artist_ref": {"type":"string","pattern":"^[A-Za-z0-9]{22}$"}
-        "album_ref": {"type":"string","pattern":"^[A-Za-z0-9]{22}$"}
-        "year": {"type":"integer","minimum":1,"maximum":9999}
     "Source":
       "type": "object"
       "additionalProperties": false

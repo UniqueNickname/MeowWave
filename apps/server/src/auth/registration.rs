@@ -75,15 +75,19 @@ pub(super) async fn register(
     )
     .bind(Uuid::new_v4().to_string())
     .bind(username)
-    .bind(username_key)
+    .bind(&username_key)
     .bind(password_hash)
     .bind(now)
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(AuthFailure::UsernameTaken)?;
     create_preferences(&mut *transaction, &user.id).await?;
-    let issued = IssuedSession::initial(&state, &user, input.device.id, now)?;
-    store_device_session(&mut transaction, &user, input.device, now, &issued).await?;
+    let mut device = input.device;
+    device
+        .resolve_identity(&mut transaction, &user, &username_key)
+        .await?;
+    let issued = IssuedSession::initial(&state, &user, device.id, now)?;
+    store_device_session(&mut transaction, &user, device, now, &issued).await?;
     sqlx::query("UPDATE invites SET used_by = ?, used_at = ? WHERE id = ?")
         .bind(&user.id)
         .bind(now)

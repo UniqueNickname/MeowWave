@@ -206,6 +206,7 @@ mod tests {
                 .as_secs();
             let session = |account, issued_at, expires_at| {
                 SessionReply {
+                    device_id: None,
                     user: User {
                         id: account,
                         username: "test".into(),

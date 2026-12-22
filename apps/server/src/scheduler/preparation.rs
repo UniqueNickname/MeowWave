@@ -67,11 +67,6 @@ pub(super) async fn ready(
         queue::retry(database, &job, clock()?, "RECOMMENDATION_PREPARE_FAILED").await?;
         return Ok(Readiness::Waiting);
     }
-    let generation = if prepare_profiles {
-        catalog_generation().await
-    } else {
-        None
-    };
     let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
     let finished = clock()?;
     if !queue::owns_lease(&mut tx, &job, finished).await? {
@@ -92,7 +87,6 @@ pub(super) async fn ready(
     sqlx::query("UPDATE jobs SET details=? WHERE id=? AND fence=?")
         .bind(
             serde_json::json!({
-                "local_catalog_generation": generation,
                 "release_catalog_revision": release_revision,
             })
             .to_string(),
@@ -104,15 +98,4 @@ pub(super) async fn ready(
     queue::complete(&mut tx, &job, finished).await?;
     tx.commit().await?;
     Ok(Readiness::Prepared)
-}
-
-async fn catalog_generation() -> Option<String> {
-    let root = crate::catalog::recommendation_snapshot_root()?;
-    let snapshot = tokio::time::timeout(
-        std::time::Duration::from_millis(350),
-        meowwave_native_music::catalog_snapshot::Snapshot::open(&root),
-    )
-    .await
-    .ok()??;
-    Some(snapshot.id)
 }

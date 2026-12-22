@@ -244,7 +244,7 @@ fn thematic_recording_evidence_is_not_inferred_from_artist_tags() {
 #[test]
 fn measured_themes_preserve_year_genre_and_recording_evidence() {
     use super::{assess, templates::Measurement, Predicate, ThemeMatch};
-    use meowwave_native_music::catalog_snapshot::signals::AudioFeatures;
+    use crate::recommendations::audio_features::AudioFeatures;
 
     let mut track = make_candidate("track", Some("artist"), None, None);
     let features = AudioFeatures {

@@ -1,7 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
 import type { Account } from '../../../shared/platform'
 import { onMounted, ref } from 'vue'
-import { connectAccount, isNativeApp, isSessionInvalidated, logoutAccount, readAccount } from '../../../shared/platform'
+import { changeAccountUsername, connectAccount, isNativeApp, isSessionInvalidated, logoutAccount, readAccount } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 
 const lastServer = 'meowwave.server-url'
@@ -80,6 +80,24 @@ export function useAccountSession() {
     }
   }
 
+  async function renameUsername(username: string, currentPassword: string): Promise<keyof Messages | undefined> {
+    if (busy.value) return 'authUnexpected'
+    busy.value = true
+    errorKey.value = undefined
+    try {
+      account.value = await changeAccountUsername(username, currentPassword)
+      return undefined
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : error
+      if (isSessionInvalidated(code)) account.value = null
+      return code === 'AUTH_INVALID_CREDENTIALS'
+        ? 'authCurrentPasswordInvalid'
+        : typeof code === 'string' && Object.hasOwn(errors, code) ? errors[code] : 'authUnexpected'
+    } finally {
+      busy.value = false
+    }
+  }
+
   async function logout() {
     if (busy.value) return
     busy.value = true
@@ -99,7 +117,7 @@ export function useAccountSession() {
     if (isNativeApp()) void loadProfile()
   })
 
-  return { account, serverUrl, busy, checkingProfile, profileFailed, errorKey, loadProfile, connect, logout }
+  return { account, serverUrl, busy, checkingProfile, profileFailed, errorKey, loadProfile, connect, renameUsername, logout }
 }
 
 export type AccountSession = ReturnType<typeof useAccountSession>

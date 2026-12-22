@@ -11,6 +11,7 @@ import { PlaylistCreationConflicts } from '../../../features/review-playlist-cre
 import { PlaylistRemovalConflicts } from '../../../features/review-playlist-removals'
 import { PlaylistRenameConflicts } from '../../../features/review-playlist-renames'
 import { UiButton, UiPanel } from '../../../shared/ui'
+import UsernameSettings from './UsernameSettings.vue'
 
 const { account, session, updateLibrary, libraryRevision } = defineProps<{
   account: Account
@@ -65,14 +66,9 @@ function resolvePlaylistMetadata(action: 'discard' | 'retry') {
     <p v-if="account.status === 'must_change_password'" :class="$style.muted">
       {{ t('authPasswordRequired') }}
     </p>
+    <UsernameSettings v-if="account.status === 'active'" :account="account" :session="session" />
     <AccountDevices v-if="account.status === 'active'" @expired="session.loadProfile" />
-    <section v-if="account.status === 'active'" :class="$style.snapshot" aria-labelledby="sync-snapshot-heading">
-      <h3 id="sync-snapshot-heading">
-        {{ t('syncSnapshotTitle') }}
-      </h3>
-      <UiButton id="sync-snapshot" :disabled="busy || updating" @click="updateSnapshot">
-        {{ t('syncSnapshotAction') }}
-      </UiButton>
+    <section v-if="account.status === 'active'" :class="$style.snapshot" :aria-label="t('syncSnapshotTitle')">
       <p v-if="snapshotStatus" role="status" :class="$style.muted">
         {{ t(snapshotStatus) }}
       </p>
@@ -110,12 +106,6 @@ function resolvePlaylistMetadata(action: 'discard' | 'retry') {
 
 .snapshot {
   margin-block: var(--space-md);
-}
-
-.snapshot h3 {
-  @include type.text-style(section);
-
-  margin-block: 0 var(--space-sm);
 }
 
 .error {

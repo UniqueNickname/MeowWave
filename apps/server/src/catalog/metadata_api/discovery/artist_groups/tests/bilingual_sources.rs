@@ -112,7 +112,6 @@ async fn bilingual_releases_confirm_one_stable_profile_across_three_enabled_sour
         discovery_artwork_attempts: Default::default(),
         metadata: None,
         artwork: None,
-        local_identity: Default::default(),
     };
     let query = DiscoveryQuery {
         q: Some("Fixture Ensemble".into()),

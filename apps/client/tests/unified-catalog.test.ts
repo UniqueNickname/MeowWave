@@ -149,7 +149,7 @@ it('keeps name-only MusicBrainz releases out of the discography of an identified
       const view = (args as { view: { kind: string; id?: string } }).view
       const items = view.kind === 'search' ? [{ kind: 'artist', artist: primary }]
         : view.id === primary.id ? [{ kind: 'release', release: owned }] : []
-      return { items, next_cursor: null, snapshot_status: 'ready' }
+      return { items, next_cursor: null }
     }
     if (command === 'metadata_search') return { data: { recordings: [foreign], count: 1 }, stale: false }
     return fallback(command, args)

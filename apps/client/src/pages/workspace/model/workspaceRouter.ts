@@ -5,7 +5,6 @@ import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import type { WorkspaceSection } from './section'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
-const LOCAL_CATALOG_ID = /^[A-Z0-9]{22}$/i
 
 const sectionPaths: Record<Exclude<WorkspaceSection, 'catalog-editor'>, string> = {
   'catalog': '/',
@@ -60,7 +59,6 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       record('recording-edit', '/song/:id/edit', 'catalog-editor'),
       record('artist', '/artist/:id', 'catalog'),
       record('release', '/album/:id', 'catalog'),
-      record('local-entity', '/catalog/local/:scope(artist|release|recording)/:id', 'catalog'),
       record('discovery-artist', '/discovery/artist/:id', 'catalog'),
       record('discovery-release', '/discovery/album/:id', 'catalog'),
       { path: '/settings/data-sources', redirect: { name: 'source-settings', query: { scope: 'global' } } },
@@ -87,7 +85,6 @@ export function catalogLocation(view: CatalogView): RouteLocationRaw {
   if (view.kind === 'search') return { name: 'search', query: { q: view.query, filter: view.filter } }
   if (view.kind === 'recent') return sectionLocation('catalog')
   if (view.kind === 'liked') return { name: view.kind }
-  if (view.kind === 'local_entity') return { name: 'local-entity', params: { scope: view.scope, id: view.id }, query: { title: view.title } }
   if (view.kind === 'discovery') return {
     name: `discovery-${view.scope}`, params: { id: view.id }, query: { title: view.title },
   }
@@ -127,10 +124,6 @@ export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogV
   const id = string(route.params.id)
   if (id) {
     const title = string(route.query.title) || id
-    if (name === 'local-entity' && LOCAL_CATALOG_ID.test(id)) {
-      const scope = string(route.params.scope)
-      if (scope === 'artist' || scope === 'release' || scope === 'recording') return { kind: 'local_entity', scope, id, title }
-    }
     if (name === 'artist' || name === 'release') return {
       kind: name, id, title,
       groupId: string(route.query.group), artist: string(route.query.artist), year: string(route.query.year),

@@ -24,7 +24,6 @@ use super::{
     Artist, Catalog, RecordingRow, Track, SELECT_TRACK,
 };
 
-pub(super) mod entity;
 mod local;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -53,7 +52,11 @@ pub(super) struct SearchQuery {
     cursor: Option<String>,
     limit: Option<u16>,
     external: Option<bool>,
-    local: Option<bool>,
+    exact: Option<bool>,
+    // Older clients requested the optional external catalog. The flag now
+    // opts into exact canonical lookup only; it never opens an external DB.
+    #[serde(rename = "local")]
+    legacy_local: Option<bool>,
 }
 
 #[derive(Clone, Deserialize, Serialize, sqlx::FromRow)]
@@ -69,7 +72,6 @@ enum SearchItem {
     Artist { artist: Artist },
     Recording { recording: Track },
     Release { release: Release },
-    CatalogOnly { entry: local::SeedHit },
 }
 
 #[derive(Serialize)]
@@ -78,10 +80,6 @@ struct SearchPage {
     has_more: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     next_cursor: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    snapshot_status: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    catalog_entity: Option<local::SeedHit>,
 }
 
 pub(super) async fn search_catalog(
@@ -100,9 +98,11 @@ pub(super) async fn search_catalog(
     let kind = query.kind.as_ref().map(SearchKind::as_str);
     let mut transaction = catalog.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    if query.local == Some(true)
-        && (catalog.local_identity.has_snapshot_configuration() || local::is_exact(&query.q))
-    {
+    // Preserve the ordinary full-text contract. Only opt-in exact lookup
+    // (or the explicit MBID namespace) may bypass the published search index.
+    let wants_exact =
+        query.exact.or(query.legacy_local).unwrap_or(false) || query.q.trim().starts_with("mbid:");
+    if wants_exact && local::is_exact(&query.q) {
         let page = local::search(
             &catalog,
             &mut transaction,
@@ -184,8 +184,6 @@ pub(super) async fn search_catalog(
             items,
             has_more,
             next_cursor,
-            snapshot_status: (query.local == Some(true)).then_some("disabled"),
-            catalog_entity: None,
         }),
     )
         .into_response())

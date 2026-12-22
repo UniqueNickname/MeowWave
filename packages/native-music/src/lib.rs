@@ -6,8 +6,6 @@ pub mod audio_provenance;
 pub mod audio_quality;
 pub mod bandcamp;
 pub mod bandcamp_artwork;
-#[cfg(feature = "catalog-snapshot")]
-pub mod catalog_snapshot;
 pub mod discovery_id;
 pub mod download_artwork;
 mod hitmos;

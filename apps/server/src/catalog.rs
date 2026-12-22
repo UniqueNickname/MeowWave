@@ -34,9 +34,6 @@ pub(crate) mod daily_discovery;
 mod embedding_analysis;
 mod embeddings;
 pub(crate) mod enrichment;
-mod local_identity;
-pub(crate) use local_identity::configured_root as recommendation_snapshot_root;
-pub use local_identity::verified_recommendation_links;
 pub(crate) mod manual_metadata;
 mod metadata_api;
 mod projection;
@@ -85,7 +82,6 @@ pub(crate) struct Catalog {
     monochrome: Option<crate::metadata::monochrome::Monochrome>,
     khinsider: Option<crate::metadata::khinsider::Khinsider>,
     artwork: Option<artwork::ArtworkService>,
-    local_identity: local_identity::Runtime,
 }
 
 impl Catalog {
@@ -200,7 +196,6 @@ pub(crate) fn router(
         metadata,
         discovery,
         artwork,
-        local_identity: local_identity::Runtime::configured(),
     });
     let router = Router::new()
         .route(
@@ -245,8 +240,6 @@ pub(crate) fn router(
             axum::routing::post(metadata_api::refresh_recording),
         )
         .route("/v1/catalog/search", get(search::search_catalog))
-        .route("/v1/catalog/local/{kind}/{id}", get(search::entity::read))
-        .merge(local_identity::routes())
         .route("/v1/catalog/sources/lookup", get(sources::lookup))
         .route(
             "/v1/catalog/recordings",

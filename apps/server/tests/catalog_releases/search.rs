@@ -149,6 +149,18 @@ async fn search_returns_release_cards_for_group_names_credits_and_aliases() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert!(page["items"].as_array().unwrap().is_empty());
+
+    // Explicit canonical ID lookup does not change the regular text search.
+    let (status, page) = protected(
+        &router,
+        Method::GET,
+        &format!("/v1/catalog/search?q={new_release}&kind=release&exact=true"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"][0]["release"]["id"], new_release);
+
     sqlx::query(
         "INSERT INTO names (id, kind, entity_id, value, search_key, language, name_kind, origin)
          VALUES (?, 'release', ?, 'Extra Cut', 'extra cut', NULL, 'alias', 'seed')",

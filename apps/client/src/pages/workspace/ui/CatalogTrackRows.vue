@@ -11,8 +11,6 @@ import { UiIconButton } from '../../../shared/ui'
 const props = defineProps<{
   visibleTracks: Extract<CatalogEntry, { kind: 'recording' }>[]
   album?: string
-  localEntity?: boolean
-  deviceSnapshot?: boolean
   destination?: CatalogDestination
   downloadItems?: DownloadItem[]
   playing?: boolean
@@ -36,13 +34,13 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 <template>
   <li v-for="(item, index) in visibleTracks" :key="album ? index : item.recording.id">
     <CatalogRow
-      :entry="item" :position="localEntity ? undefined : index + 1" :album="album" :local-artwork-only="localEntity || deviceSnapshot" :hide-placement="localEntity" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback && (!deviceSnapshot || downloadedIds?.has(item.recording.id)) ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy || (deviceSnapshot && !downloadedIds?.has(item.recording.id))"
+      :entry="item" :position="index + 1" :album="album" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
       :resolving="audioResolving && activeRecordingId === item.recording.id"
       @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)"
     >
       <template #actions>
         <TrackDownloadButton
-          v-if="sourcePlayback && !deviceSnapshot" :title="item.recording.title" :recording-id="item.recording.id" row compact
+          v-if="sourcePlayback" :title="item.recording.title" :recording-id="item.recording.id" row compact
           :downloaded="downloadedIds?.has(item.recording.id)" :downloading="pendingIds?.has(item.recording.id)"
           :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
           @download="$emit('download', item.recording)"
@@ -56,7 +54,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
         </UiIconButton>
       </template>
       <template #menu>
-        <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording, localOnly: deviceSnapshot }, destination)" />
+        <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording }, destination)" />
       </template>
       <template v-if="matchedIds.has(item.recording.id) || likeState(item.recording)?.conflict || (likeState(item.recording)?.pending && !likesPending)" #feedback>
         <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>

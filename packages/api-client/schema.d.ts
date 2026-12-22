@@ -164,6 +164,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/username": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Смена собственного логина и отображаемого имени
+         * @description Активная сессия и текущий пароль обязательны. Имя нормализуется как при регистрации; уникальность без учёта регистра. UUID аккаунта, медиатека и сессии сохраняются.
+         */
+        post: operations["changeUsername"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/devices": {
         parameters: {
             query?: never;
@@ -447,51 +467,11 @@ export interface paths {
         };
         /**
          * Поиск в каталоге и разрешённых метаданных
-         * @description Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. При local=true добавляются результаты разрешённого локального снимка; без настройки обычная выдача сохранена. Формат q=mbid:<UUID> с local=true ищет только подтверждённый MusicBrainz ID записи, без подбора по тексту. Сервер не обращается к внешним провайдерам.
+         * @description Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. Обычный текстовый поиск не обходит индекс. Параметр exact=true включает точный поиск канонического UUID, ISRC или подтверждённого внешнего идентификатора. Формат q=mbid:<UUID> ищет только подтверждённый MusicBrainz ID записи, без подбора по тексту. Сервер не обращается к внешним провайдерам.
          */
         get: operations["searchCatalog"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/catalog/local/{kind}/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Прочитать страницу сущности локального каталога
-         * @description Точная ссылка на сущность опционального снимка. Страница не содержит полный официальный состав релиза, номера треков, неподтверждённые кредиты или точные даты. Порядок представления стабилен внутри поколения. Запрос не создаёт записи и не обращается к провайдерам.
-         */
-        get: operations["readLocalCatalogEntity"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/catalog/identity/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Разрешить канонические и локальные ссылки на записи
-         * @description Preview только читает. Like, playlist, download и history разрешают ленивую материализацию идентичности, не выполняя само действие. Повтор возвращает текущий канонический UUID с редиректом. При отсутствии снимка разрешаются уже известные ссылки. Только при явном разрешении оператора читается локальный снимок; Spotify ID не является источником аудио.
-         */
-        post: operations["resolveCatalogRecordingRefs"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3815,6 +3795,13 @@ export interface components {
             name: string;
             /** @enum {string} */
             platform: "windows" | "android";
+            /**
+             * Format: uuid
+             * @description Стабильный ID установки; при наличии также нужен origin.
+             */
+            installation_id?: string;
+            /** @description Канонический адрес Server, используемый клиентом для детерминированной идентичности устройства. */
+            origin?: string;
         };
         Register: {
             invite: string;
@@ -3837,6 +3824,11 @@ export interface components {
             /** Format: date-time */
             refresh_expires_at: string;
             user: components["schemas"]["User"];
+            /**
+             * Format: uuid
+             * @description Фактический UUID устройства, сохраняемый после смены логина; старый Server может не возвращать поле.
+             */
+            device_id?: string;
             /** @description Подписанный офлайн-допуск для аккаунта и устройства. Формат описан в OFFLINE_MODE.md. */
             offline_grant: string;
         };
@@ -3864,6 +3856,10 @@ export interface components {
         PasswordChange: {
             current_password: string;
             new_password: string;
+        };
+        UsernameChange: {
+            username: string;
+            current_password: string;
         };
         InviteInput: {
             expires_in_seconds: number;
@@ -3937,40 +3933,6 @@ export interface components {
             discovery_id?: string;
             artwork_url?: string;
         };
-        CatalogRecordingRef: {
-            /** @constant */
-            kind: "canonical";
-            /** Format: uuid */
-            recording_id: string;
-        } | {
-            /** @constant */
-            kind: "catalog";
-            /** @constant */
-            namespace: "spotify";
-            external_id: string;
-        };
-        CatalogRecordingResolution: {
-            ref: components["schemas"]["CatalogRecordingRef"];
-            /** @constant */
-            status: "canonical";
-            recording: components["schemas"]["Track"];
-            revision: number;
-            provisional: boolean;
-        } | {
-            ref: components["schemas"]["CatalogRecordingRef"];
-            /** @constant */
-            status: "catalog_only";
-            snapshot_id: string;
-            title: string;
-            artist: string | null;
-            album: string | null;
-            duration_ms: number | null;
-            explicit: boolean | null;
-        } | {
-            ref: components["schemas"]["CatalogRecordingRef"];
-            /** @enum {string} */
-            status: "ambiguous" | "missing" | "snapshot_unavailable";
-        };
         Track: {
             /** Format: uuid */
             id: string;
@@ -4004,23 +3966,10 @@ export interface components {
         };
         SearchItem: {
             /** @enum {string} */
-            kind: "recording" | "artist" | "release" | "catalog_only";
+            kind: "recording" | "artist" | "release";
             recording?: components["schemas"]["Track"];
             artist?: components["schemas"]["Artist"];
             release?: components["schemas"]["Release"];
-            entry?: components["schemas"]["LocalCatalogHit"];
-        };
-        LocalCatalogHit: {
-            /** @enum {string} */
-            entity: "recording" | "artist" | "release";
-            external_id: string;
-            title: string;
-            artist: string | null;
-            album: string | null;
-            duration_ms: number | null;
-            artist_ref?: string;
-            album_ref?: string;
-            year?: number;
         };
         Source: {
             /** Format: uuid */
@@ -5719,6 +5668,36 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    changeUsername: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsernameChange"];
+            };
+        };
+        responses: {
+            /** @description Обновлённый аккаунт */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     listDevices: {
         parameters: {
             query?: {
@@ -6237,7 +6216,7 @@ export interface operations {
                 q: string;
                 kind?: "recording" | "artist" | "release";
                 external?: boolean;
-                local?: boolean;
+                exact?: boolean;
             };
             header?: never;
             path?: never;
@@ -6254,8 +6233,6 @@ export interface operations {
                     "application/json": {
                         items: components["schemas"]["SearchItem"][];
                         has_more: boolean;
-                        /** @enum {string} */
-                        snapshot_status?: "ready" | "disabled" | "unavailable";
                         next_cursor?: string;
                     };
                 };
@@ -6264,83 +6241,6 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             410: components["responses"]["Error410"];
-            429: components["responses"]["Error429"];
-            503: components["responses"]["Error503"];
-        };
-    };
-    readLocalCatalogEntity: {
-        parameters: {
-            query?: {
-                cursor?: string;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                kind: "recording" | "artist" | "release";
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Заголовок и часть известных записей */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        catalog_entity: components["schemas"]["LocalCatalogHit"];
-                        items: components["schemas"]["SearchItem"][];
-                        has_more: boolean;
-                        /** @enum {string} */
-                        snapshot_status: "ready";
-                        next_cursor?: string;
-                    };
-                };
-            };
-            400: components["responses"]["Error400"];
-            401: components["responses"]["Error401"];
-            403: components["responses"]["Error403"];
-            404: components["responses"]["Error404"];
-            410: components["responses"]["Error410"];
-            503: components["responses"]["Error503"];
-        };
-    };
-    resolveCatalogRecordingRefs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    refs: components["schemas"]["CatalogRecordingRef"][];
-                    /**
-                     * @default preview
-                     * @enum {string}
-                     */
-                    intent?: "preview" | "like" | "playlist" | "download" | "history";
-                };
-            };
-        };
-        responses: {
-            /** @description Один результат на входную ссылку, в исходном порядке. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        items: components["schemas"]["CatalogRecordingResolution"][];
-                    };
-                };
-            };
-            400: components["responses"]["Error400"];
-            401: components["responses"]["Error401"];
-            403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };

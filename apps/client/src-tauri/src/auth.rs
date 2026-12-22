@@ -18,6 +18,7 @@ mod fixtures;
 pub(crate) mod offline;
 mod session;
 mod session_reply;
+pub(crate) mod username;
 #[cfg(windows)]
 pub(crate) mod vault;
 
@@ -76,9 +77,6 @@ pub(crate) enum AuthError {
     CollectionFileTooLarge,
     YandexUnauthorized,
     CollectionDialogUnavailable,
-    CatalogSnapshotUnavailable,
-    CatalogSnapshotInvalid,
-    CatalogSnapshotIncompatible,
     CredentialStorageUnavailable,
     AccountDeleted,
     #[serde(untagged)]
@@ -167,6 +165,8 @@ struct DeviceInput {
     id: Uuid,
     name: &'static str,
     platform: &'static str,
+    installation_id: Uuid,
+    origin: String,
 }
 
 #[derive(Deserialize)]
@@ -175,6 +175,7 @@ pub(crate) struct SessionReply {
     pub(crate) access_token: String,
     pub(crate) refresh_token: String,
     pub(crate) offline_grant: Option<String>,
+    pub(crate) device_id: Option<Uuid>,
 }
 
 #[cfg_attr(windows, derive(Deserialize, Serialize))]
@@ -191,8 +192,6 @@ pub(crate) struct Session {
 
 pub(crate) struct AuthClient {
     pub(crate) http: Client,
-    #[cfg(windows)]
-    pub(crate) device_catalog_change: Mutex<()>,
     pub(crate) collection_reads: collection_reads::CollectionReads,
     pub(crate) data_root: PathBuf,
     session: Mutex<Option<Session>>,
@@ -209,8 +208,6 @@ impl AuthClient {
         let unreadable = saved.is_err();
         Ok(Self {
             http: api::client()?,
-            #[cfg(windows)]
-            device_catalog_change: Default::default(),
             collection_reads: Default::default(),
             data_root,
             session: Mutex::new(saved.ok().flatten()),
@@ -272,11 +269,14 @@ impl AuthClient {
                 id: device,
                 name,
                 platform,
+                installation_id: installation,
+                origin: origin.to_string(),
             },
             invite: invite.as_ref().map(|code| code.as_str()),
         };
         let tokens: SessionReply =
             send_json(self.http.post(endpoint(&origin, route)?).json(&body)).await?;
+        let device = tokens.device_id.unwrap_or(device);
         let session = tokens.into_session(origin, device, None)?;
         vault::save(&self.data_root, &session)?;
         vault::allow_new_session(&self.data_root)?;

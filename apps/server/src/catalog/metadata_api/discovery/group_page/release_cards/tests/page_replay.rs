@@ -175,7 +175,6 @@ fn fixture_catalog(
         discovery_artwork_attempts: Default::default(),
         metadata: None,
         artwork: None,
-        local_identity: Default::default(),
     }
 }
 

@@ -133,7 +133,6 @@ async fn exact_link_requires_explicit_local_admin_and_keeps_existing_artist_and_
         discovery_artwork_attempts: Default::default(),
         metadata: None,
         artwork: None,
-        local_identity: Default::default(),
     };
     let auth = crate::auth::auth_router(db.clone(), &folder.path().join("key"))
         .await

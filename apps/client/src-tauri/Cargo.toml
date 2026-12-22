@@ -14,7 +14,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 sha2 = "0.11"
-meowwave-native-music = { path = "../../../packages/native-music", features = ["catalog-snapshot"] }
+meowwave-native-music = { path = "../../../packages/native-music" }
 base64 = "0.22"
 ed25519-dalek = "3"
 icu_casemap = "2"

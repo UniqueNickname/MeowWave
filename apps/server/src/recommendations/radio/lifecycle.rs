@@ -1,5 +1,4 @@
 //! Station freshness uses the seed kind's inherited/overridden IANA clock.
-//! Embeat observations are pinned by snapshot::prepare and do not schedule work.
 use jiff::{civil::Time, tz::TimeZone, Span, Timestamp};
 use sqlx::SqliteConnection;
 

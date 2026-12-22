@@ -4,10 +4,10 @@ export { isTauri as isNativeApp }
 export { type AiConnectionCheck, type AiSettings, type AiSettingsChange, type AiSettingsConfig, checkAiConnection, readAiSettings, saveAiSettings } from './ai-admin'
 export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'
 export {
-  type Account, type AccountDevice, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
+  type Account, type AccountDevice, changeAccountUsername, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
-export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogNavigationDestination, type CatalogSearchEntry, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, localCatalogDestination, type LocalCatalogDestination, type LocalCatalogHit, type LocalCatalogView, type MetadataCandidate, readCatalogPage, readCatalogSearchPage, readDiscoveryAlbum, readFollowedArtist, readFollowedArtists, readLocalCatalogEntity, readSavedAlbum, releaseDestination, resolveLocalRecording, type SavedAlbumState, searchMetadata, setDiscoveryAlbum, setFollowedArtist, setSavedAlbum, type SnapshotStatus } from './catalog'
+export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogNavigationDestination, type CatalogSearchEntry, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, type LocalCatalogView, type MetadataCandidate, readCatalogPage, readCatalogSearchPage, readDiscoveryAlbum, readFollowedArtist, readFollowedArtists, readSavedAlbum, releaseDestination, type SavedAlbumState, searchMetadata, setDiscoveryAlbum, setFollowedArtist, setSavedAlbum } from './catalog'
 export type { AlbumCredit, AlbumDraft, AlbumEdition, AlbumGroup, AlbumState, AlbumTrackPlacement } from './catalog-album-admin'
 export { readAdminAlbum, saveAdminAlbum } from './catalog-album-admin'
 export {
@@ -21,7 +21,6 @@ export {
   type RecordingMembership, type RecordingPosition, type RecordingPreview, saveAdminRecording,
 } from './catalog-recording-admin'
 export * from './central-source-policy'
-export { changeDeviceCatalog, deviceCatalogRevision, type DeviceCatalogStatus, readDeviceCatalog } from './device-catalog'
 export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack, readDiscoverySource, rememberDiscoverySource } from './discovery'
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
 export { pickCollectionFile, type PickedCollectionFile } from './files'

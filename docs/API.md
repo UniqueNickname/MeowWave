@@ -31,6 +31,7 @@
 | `POST /v1/auth/logout` | user | Отзыв текущей сессии | — → 204 |
 | `POST /v1/auth/password` | user | Смена пароля с проверкой текущего; статус обязательной смены снимается, сессии сохраняются | `PasswordChange` → 204 |
 | `GET /v1/me` | user | Текущий аккаунт | — → 200 `User` |
+| `POST /v1/me/username` | active user | Смена собственного логина с подтверждением текущего пароля; UUID, устройства и сессии сохраняются | `UsernameChange` → 200 `User` |
 | `GET /v1/me/devices` | user | Устройства аккаунта | — → 200 `Device` (страница) |
 | `DELETE /v1/me/devices/{device_id}` | user | Отзыв устройства | — → 204 |
 | `GET /v1/me/preferences` | user | Чтение настроек и приватности | — → 200 `Preferences` |

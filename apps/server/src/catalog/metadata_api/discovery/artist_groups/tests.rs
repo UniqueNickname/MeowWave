@@ -123,7 +123,6 @@ async fn first_search_confirms_pair_once_and_the_two_routes_share_a_discography(
         discovery_artwork_attempts: Default::default(),
         metadata: None,
         artwork: None,
-        local_identity: Default::default(),
     };
     // Old installs already contain a Deezer artist and a subscription.
     // Discovery may confirm more providers, but must not replace their page.
@@ -387,7 +386,6 @@ async fn confirms_one_full_matching_barcode_using_exact_deezer_recording_pages()
         metadata_import_attempts: Default::default(),
         discovery_recording_attempts: Default::default(),
         discovery_artwork_attempts: Default::default(),
-        local_identity: Default::default(),
     };
     let result = super::super::resolve(
         &catalog,

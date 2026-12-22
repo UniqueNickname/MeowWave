@@ -26,29 +26,6 @@ impl Snapshot {
         Ok(())
     }
 
-    /// Evidence is optional, but a draft must not publish under a different
-    /// dataset generation from the one it actually observed.
-    pub(crate) async fn catalog_still_current(&self) -> Result<bool, AuthFailure> {
-        let evidence = self.evidence()?;
-        let Some(pinned) = evidence["catalog"]["generation"].as_str() else {
-            return Ok(true);
-        };
-        let Some(root) = crate::catalog::recommendation_snapshot_root() else {
-            return Ok(false);
-        };
-        let current = tokio::time::timeout(
-            std::time::Duration::from_millis(350),
-            meowwave_native_music::catalog_snapshot::Snapshot::open(&root),
-        )
-        .await
-        .ok()
-        .flatten();
-        Ok(same_generation(
-            Some(pinned),
-            current.as_ref().map(|value| value.id.as_str()),
-        ))
-    }
-
     pub(crate) async fn rendered(
         &self,
         db: &mut SqliteConnection,
@@ -192,10 +169,6 @@ pub(crate) async fn prepare(
     Ok((data, candidates))
 }
 
-fn same_generation(pinned: Option<&str>, current: Option<&str>) -> bool {
-    pinned.is_none() || pinned == current
-}
-
 async fn previous_items(
     db: &mut SqliteConnection,
     station: &str,
@@ -216,19 +189,5 @@ pub(crate) fn retain_previous(prior: Option<Snapshot>, proposed: Snapshot) -> Sn
         prior.filter(Snapshot::has_tracks).unwrap_or(proposed)
     } else {
         proposed
-    }
-}
-
-#[cfg(test)]
-mod lifecycle_tests {
-    use super::same_generation;
-
-    #[test]
-    fn only_pinned_catalog_evidence_requires_a_matching_generation() {
-        assert!(same_generation(None, None));
-        assert!(same_generation(None, Some("later")));
-        assert!(same_generation(Some("original"), Some("original")));
-        assert!(!same_generation(Some("original"), Some("replacement")));
-        assert!(!same_generation(Some("original"), None));
     }
 }

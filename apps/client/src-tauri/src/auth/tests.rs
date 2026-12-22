@@ -19,6 +19,7 @@ fn windows_offline_startup_restores_only_a_valid_grant_and_can_sign_out() {
             .as_secs();
         let session = |start, expiry| {
             SessionReply {
+                device_id: None,
                 user: User {
                     id: account,
                     username: "test".into(),

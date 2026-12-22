@@ -15,13 +15,10 @@ if /i "%~1"=="storage-check" goto storage_check
 if /i "%~1"=="storage-repair-layout" goto storage_repair_layout
 if /i "%~1"=="storage-pair" goto storage_pair
 if /i "%~1"=="storage" goto storage_serve
-if /i "%~1"=="catalog-setup" goto catalog_setup
-if /i "%~1"=="catalog-status" goto catalog_status
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
 echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices
 echo        meowwave.cmd storage-build ^| storage-check ^| storage-repair-layout ^| storage-pair ^| storage
-echo        meowwave.cmd catalog-setup [--rebuild] ^| catalog-status
 popd
 exit /b 2
 
@@ -96,31 +93,6 @@ call :storage_config || goto failed
 cargo run --locked --release -p meowwave-storage -- serve "%MEOWWAVE_STORAGE_ROOT%" "%MEOWWAVE_STORAGE_BUDGET_BYTES%" "%MEOWWAVE_STORAGE_RESERVE_BYTES%" "%MEOWWAVE_STORAGE_LISTEN%"
 goto finish
 
-
-:catalog_setup
-if not "%~3"=="" goto failed
-if /i "%~2"=="--rebuild" goto catalog_rebuild
-if not "%~2"=="" goto failed
-call :catalog_python setup
-goto finish
-
-:catalog_rebuild
-call :catalog_python setup --rebuild
-goto finish
-
-:catalog_status
-if not "%~2"=="" goto failed
-call :catalog_python status
-goto finish
-
-:catalog_python
-if not exist ".tmp\catalog-venv\Scripts\python.exe" goto catalog_system_python
-".tmp\catalog-venv\Scripts\python.exe" "scripts\catalog_import\import_catalog.py" %*
-exit /b %ERRORLEVEL%
-
-:catalog_system_python
-py -3 "scripts\catalog_import\import_catalog.py" %*
-exit /b %ERRORLEVEL%
 
 :storage_config
 if not defined MEOWWAVE_STORAGE_ROOT set "MEOWWAVE_STORAGE_ROOT=%LOCALAPPDATA%\MeowWaveStorage"

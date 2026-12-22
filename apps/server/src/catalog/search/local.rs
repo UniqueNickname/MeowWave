@@ -1,21 +1,9 @@
-//! Merge bounded candidate windows from the canonical store and the optional seed.
-use std::collections::{HashMap, HashSet};
-
-use sha2::{Digest, Sha256};
-
+//! Exact canonical ID lookup without an external dataset.
 use super::*;
-use crate::catalog::local_identity::snapshot::Snapshot;
-
+use crate::metadata::identity::{Entity, ExternalKey};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 const PER_KIND: i64 = 80;
-
-pub(in crate::catalog) use browse::SeedHit;
-use meowwave_native_music::catalog_snapshot::browse::{self, EntityKind, ExactSeed};
-
-#[derive(Clone)]
-enum Candidate {
-    Canonical(Hit),
-    Snapshot(SeedHit),
-}
 
 enum Exact<'a> {
     External(&'a str),
@@ -39,8 +27,7 @@ impl<'a> Exact<'a> {
         if super::super::proposals::valid_isrc(&isrc) {
             return Some(Self::Isrc(isrc));
         }
-        (trimmed.len() == 22 && trimmed.bytes().all(|b| b.is_ascii_alphanumeric()))
-            .then_some(Self::External(trimmed))
+        ExternalKey::spotify(Entity::Recording, trimmed).map(|_| Self::External(trimmed))
     }
 }
 
@@ -64,88 +51,18 @@ pub(super) async fn search(
     } else {
         canonical_hits(db, search, kind).await?
     };
-    let mut exact_local = canonical_exact(db, exact.as_ref(), kind).await?;
-    let (mut seed, status, generation) =
-        if !mbid_only && catalog.local_identity.has_snapshot_configuration() {
-            match catalog.local_identity.search_permit() {
-                Ok(_permit) => match catalog.local_identity.open_snapshot().await {
-                    Some(mut db) => {
-                        match seed_hits(&mut db, query.kind, search, exact.as_ref()).await {
-                            Ok(rows) => (rows, "ready", Some(db.id)),
-                            Err(_) => (Vec::new(), "unavailable", None),
-                        }
-                    }
-                    None => (Vec::new(), "unavailable", None),
-                },
-                Err(_) => (Vec::new(), "unavailable", None),
-            }
-        } else {
-            (Vec::new(), "disabled", None)
-        };
-    // A recording link can select a playable canonical row. An artist link is
-    // not proof that the target provider's entire discography is interchangeable.
-    let exact_artist = matches!(exact, Some(Exact::External(id))
-        if seed.iter().any(|hit| hit.entity == "artist" && hit.external_id == id));
-    if exact_artist {
-        exact_local.retain(|hit| hit.kind != "artist");
-    }
-    let only_exact_seed = matches!(exact, Some(Exact::External(_) | Exact::Isrc(_)));
-    let mut candidates = Vec::with_capacity(text.len() + exact_local.len() + seed.len());
+    let exact_local = canonical_exact(db, exact.as_ref(), kind).await?;
+    let mut candidates = Vec::with_capacity(text.len() + exact_local.len());
     let mut seen = HashSet::new();
     append_canonical(&mut candidates, &mut seen, exact_local);
-    if exact_artist || kind == Some("artist") {
-        let (artists, other): (Vec<_>, _) =
-            seed.into_iter().partition(|hit| hit.entity == "artist");
-        seed = other;
-        candidates.extend(artists.into_iter().map(Candidate::Snapshot));
-    }
-    if !only_exact_seed {
-        append_canonical(&mut candidates, &mut seen, text.iter().cloned());
-    }
-    let seeds_linked = linked_hits(db, &seed).await?;
-    for hit in seed {
-        if hit.entity != "artist" {
-            let key = (hit.entity.clone(), hit.external_id.clone());
-            if let Some(target) = seeds_linked.get(&key) {
-                append_canonical(&mut candidates, &mut seen, std::iter::once(target.clone()));
-                continue;
-            }
-        }
-        candidates.push(Candidate::Snapshot(hit));
-    }
-    if only_exact_seed {
-        append_canonical(
-            &mut candidates,
-            &mut seen,
-            text.into_iter()
-                .filter(|hit| !exact_artist || hit.kind != "artist"),
-        );
-    }
+    append_canonical(&mut candidates, &mut seen, text);
 
-    let context = serde_json::json!([
-        "catalog-local/v1",
-        user,
-        query.q.trim(),
-        kind,
-        limit,
-        status,
-        generation
-    ])
-    .to_string();
+    let context =
+        serde_json::json!(["catalog-exact/v1", user, query.q.trim(), kind, limit]).to_string();
     let mut hasher = Sha256::new();
     for candidate in &candidates {
-        match candidate {
-            Candidate::Canonical(hit) => {
-                hasher.update(b"canonical:");
-                hasher.update(hit.kind.as_bytes());
-                hasher.update(hit.entity_id.as_bytes());
-            }
-            Candidate::Snapshot(hit) => {
-                hasher.update(b"seed:");
-                hasher.update(hit.entity.as_bytes());
-                hasher.update(hit.external_id.as_bytes());
-            }
-        }
+        hasher.update(candidate.kind.as_bytes());
+        hasher.update(candidate.entity_id.as_bytes());
     }
     let fingerprint = URL_SAFE_NO_PAD.encode(hasher.finalize());
     let start = match query.cursor {
@@ -167,23 +84,7 @@ pub(super) async fn search(
     };
     let end = (start + usize::from(limit)).min(candidates.len());
     let part = &candidates[start..end];
-    let canonical: Vec<_> = part
-        .iter()
-        .filter_map(|candidate| match candidate {
-            Candidate::Canonical(hit) => Some(hit.clone()),
-            Candidate::Snapshot(_) => None,
-        })
-        .collect();
-    let mut canonical = load_items(db, &canonical).await?.into_iter();
-    let items = part
-        .iter()
-        .map(|candidate| match candidate {
-            Candidate::Canonical(_) => canonical.next().ok_or(AuthFailure::Unavailable),
-            Candidate::Snapshot(entry) => Ok(SearchItem::CatalogOnly {
-                entry: entry.clone(),
-            }),
-        })
-        .collect::<Result<_, _>>()?;
+    let items = load_items(db, part).await?;
     let has_more = end < candidates.len();
     let next_cursor = has_more
         .then(|| {
@@ -199,19 +100,17 @@ pub(super) async fn search(
         items,
         has_more,
         next_cursor,
-        snapshot_status: Some(status),
-        catalog_entity: None,
     })
 }
 
 fn append_canonical(
-    candidates: &mut Vec<Candidate>,
+    candidates: &mut Vec<Hit>,
     seen: &mut HashSet<(String, String)>,
     hits: impl IntoIterator<Item = Hit>,
 ) {
     for hit in hits {
         if seen.insert((hit.kind.clone(), hit.entity_id.clone())) {
-            candidates.push(Candidate::Canonical(hit));
+            candidates.push(hit);
         }
     }
 }
@@ -252,7 +151,7 @@ async fn canonical_exact(
         Exact::Uuid(id) => ("uuid", id.as_str()),
         Exact::Isrc(id) => ("isrc", id.as_str()),
         Exact::RecordingMbid(id) => ("recording_mbid", id.as_str()),
-        // Verified links are also searched when the dataset is not attached.
+        // Previously verified Spotify references remain searchable in the canonical database.
         Exact::External(id) => ("external", *id),
     };
     Ok(sqlx::query_as::<_, Hit>(
@@ -288,67 +187,55 @@ async fn canonical_exact(
     ).bind(mode).bind(value).bind(kind).fetch_all(db).await?)
 }
 
-pub(super) async fn linked_hits(
-    db: &mut SqliteConnection,
-    hits: &[SeedHit],
-) -> Result<HashMap<(String, String), Hit>, AuthFailure> {
-    if hits.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let refs = serde_json::to_string(hits).map_err(|_| AuthFailure::Unavailable)?;
-    let rows: Vec<(String, String, String)> = sqlx::query_as(
-        "WITH RECURSIVE keys(kind,external_id) AS (
-            SELECT json_extract(value,'$.entity'), json_extract(value,'$.external_id') FROM json_each(?)
-         ), chain(kind,external_id,target) AS (
-            SELECT k.kind,k.external_id,x.recording_id FROM keys k JOIN catalog_external_ids x ON
-                k.kind='recording' AND x.provider='spotify' AND x.entity_kind=k.kind AND x.external_id=k.external_id AND x.verified=1
-            UNION SELECT k.kind,k.external_id,a.artist_id FROM keys k JOIN local_catalog_artist_ids a ON
-                k.kind='artist' AND a.namespace='spotify' AND a.external_id=k.external_id
-            UNION SELECT t.kind,t.external_id,r.merged_to FROM chain t JOIN recordings r ON
-                t.kind='recording' AND t.target=r.id WHERE r.merged_to IS NOT NULL
-            LIMIT 768
-         ) SELECT t.kind,t.external_id,t.target FROM chain t WHERE t.kind='artist' OR EXISTS(
-             SELECT 1 FROM recordings r WHERE r.id=t.target AND r.merged_to IS NULL
-         )",
-    ).bind(refs).fetch_all(db).await?;
-    Ok(rows
-        .into_iter()
-        .map(|(kind, id, target)| {
-            (
-                (kind.clone(), id),
-                Hit {
-                    priority: 0,
-                    kind,
-                    entity_id: target,
-                },
-            )
-        })
-        .collect())
-}
-
-async fn seed_hits(
-    db: &mut Snapshot,
-    kind: Option<SearchKind>,
-    search: &str,
-    exact: Option<&Exact<'_>>,
-) -> Result<Vec<SeedHit>, sqlx::Error> {
-    let kind = kind.map(|kind| match kind {
-        SearchKind::Recording => EntityKind::Recording,
-        SearchKind::Artist => EntityKind::Artist,
-        SearchKind::Release => EntityKind::Release,
-    });
-    browse::search(
-        &mut db.db,
-        kind,
-        search,
-        match exact {
-            Some(Exact::External(id)) => Some(ExactSeed::External(id)),
-            Some(Exact::Isrc(id)) => Some(ExactSeed::Isrc(id)),
-            _ => None,
-        },
-    )
-    .await
-}
-
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn namespaced_mbid_only_resolves_verified_recording_ids_and_redirects() {
+        let root = tempfile::tempdir().unwrap();
+        let db = crate::open_database(&root.path().join("mbid.sqlite"))
+            .await
+            .unwrap();
+        let mut tx = db.begin().await.unwrap();
+        let source = "11111111-1111-4111-8111-111111111111";
+        let target = "22222222-2222-4222-8222-222222222222";
+        let mbid = "33333333-3333-4333-8333-333333333333";
+        for id in [source, target, mbid] {
+            sqlx::query(
+                "INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision)
+                    VALUES (?,'Tokyo song','tokyo song','original',1,1)",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO catalog_external_ids(provider,entity_kind,external_id,recording_id)
+                VALUES ('musicbrainz','recording',?,?)",
+        )
+        .bind(mbid)
+        .bind(source)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE recordings SET merged_to=? WHERE id=?")
+            .bind(target)
+            .bind(source)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let query = format!("mbid:{mbid}");
+        let exact = Exact::parse(&query);
+        assert!(matches!(exact, Some(Exact::RecordingMbid(_))));
+        let hits = canonical_exact(&mut tx, exact.as_ref(), Some("recording"))
+            .await
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].entity_id, target);
+        let unrelated = canonical_exact(&mut tx, Exact::parse(mbid).as_ref(), Some("recording"))
+            .await
+            .unwrap();
+        assert_eq!(unrelated[0].entity_id, mbid);
+    }
+}

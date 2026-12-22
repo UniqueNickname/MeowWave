@@ -1,6 +1,6 @@
 //! Thematic playlist templates and candidate predicate matching.
 
-use meowwave_native_music::catalog_snapshot::signals::AudioFeatures;
+use crate::recommendations::audio_features::AudioFeatures;
 use serde_json::Value;
 use sqlx::SqliteConnection;
 
@@ -212,7 +212,6 @@ mod tests {
         let known = AudioFeatures {
             energy: Some(0.0),
             instrumentalness: Some(0.95),
-            ..Default::default()
         };
         assert_eq!(Measurement::EnergyLow.matches(&known), Some(true));
         assert_eq!(Measurement::EnergyHigh.matches(&known), Some(false));

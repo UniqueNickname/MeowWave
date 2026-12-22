@@ -19,6 +19,7 @@ mod refresh;
 mod registration;
 mod sealed_response;
 mod session;
+mod username;
 
 pub use crate::app::{auth_router, auth_router_with_scheduler};
 pub(crate) use login::{

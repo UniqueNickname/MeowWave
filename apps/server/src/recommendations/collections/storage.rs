@@ -108,14 +108,7 @@ pub(in crate::recommendations) async fn publication_inputs(
         return Err(AuthFailure::Unavailable);
     }
     let revision = generation::release_revision(db).await?;
-    let catalog = generation::catalog_evidence(
-        db,
-        runs.iter()
-            .flat_map(|run| run.items.iter().map(|item| item.recording_id.clone()))
-            .take(1_000)
-            .collect(),
-    )
-    .await;
+    let catalog = serde_json::json!({"status":"no_signals"});
     Ok((revision, catalog))
 }
 

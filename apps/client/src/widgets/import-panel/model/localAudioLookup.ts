@@ -21,13 +21,6 @@ function catalogCandidate(entry: CatalogSearchEntry, evidence: AudioEvidence): A
       album: record.metadata?.album_title, duration: record.duration_ms, version: record.version_kind, evidence,
     }]
   }
-  if (entry.kind === 'catalog_only' && entry.entry.entity === 'recording') {
-    const seed = entry.entry
-    return [{
-      id: seed.external_id, kind: 'snapshot', title: seed.title, artists: seed.artist ? [seed.artist] : [],
-      album: seed.album, duration: seed.duration_ms, evidence: 'snapshot',
-    }]
-  }
   return []
 }
 
@@ -66,7 +59,7 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
       try {
         seen.add(cursor)
         const page = await readCatalogSearchPage({ kind: 'search', filter: 'recording', query }, cursor, localOnly, context.signal)
-        const fallback = page.cached || page.device_snapshot
+        const fallback = page.cached
         if (!localOnly && fallback) issue ??= 'catalog'
         if (evidence !== 'mbid' || !fallback)
           candidates.push(...page.items.flatMap(entry => catalogCandidate(entry, evidence)))

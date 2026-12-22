@@ -1,4 +1,4 @@
-use super::diagnostics::{catalog_probe_status, scoring_mix, CandidateCounts};
+use super::diagnostics::{scoring_mix, CandidateCounts};
 use crate::recommendations::pipeline::ScoringSource;
 use serde_json::json;
 
@@ -37,21 +37,4 @@ fn selected_scoring_mix_keeps_model_versions_separate_and_uses_real_denominator(
         })
     );
     assert_eq!(scoring_mix([])["denominator"], 0);
-}
-
-#[test]
-fn optional_probe_distinguishes_timeout_from_unavailable() {
-    assert_eq!(
-        catalog_probe_status(true, None),
-        json!({"status":"timeout"})
-    );
-    assert_eq!(
-        catalog_probe_status(false, None),
-        json!({"status":"unavailable"})
-    );
-    let observed = json!({"status":"observed","requested":3,"feature_rows":2});
-    assert_eq!(
-        catalog_probe_status(false, Some(observed.clone())),
-        observed
-    );
 }
