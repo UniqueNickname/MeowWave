@@ -1,4 +1,4 @@
-//! Append analyzed Yandex or CSV lines, or retry missing lines, in the existing playlist.
+//! Append analyzed collection lines, or retry missing lines, in the existing playlist.
 //! Refuse to overwrite edits made to that playlist after import.
 use super::*;
 
@@ -40,7 +40,7 @@ pub(super) async fn apply(
         return Ok(response(StatusCode::OK, reply));
     }
     let (saved, source): (String, String) = sqlx::query_as(
-        "SELECT result,source FROM import_previews WHERE id=? AND user_id=? AND source IN ('yandex','csv') AND state='applied'",
+        "SELECT result,source FROM import_previews WHERE id=? AND user_id=? AND source IN ('yandex','csv','json','m3u','m3u8') AND state='applied'",
     ).bind(&preview_id).bind(&account.user_id).fetch_optional(&mut *tx).await?
         .ok_or(AuthFailure::ImportPreviewNotFound)?;
     let mut result: ConfirmResult =

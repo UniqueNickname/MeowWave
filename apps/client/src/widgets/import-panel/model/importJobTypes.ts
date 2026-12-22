@@ -49,8 +49,28 @@ export interface ImportJob extends ImportJobInput {
   error?: boolean
 }
 
-export function automaticCollectionSource(source: ImportSource) {
-  return source === 'yandex' || source === 'csv'
+export function fileCollectionSource(source: ImportSource) {
+  return source === 'csv' || source === 'json' || source === 'm3u' || source === 'm3u8'
+}
+
+export function automaticCollectionSource(source: ImportSource, aiEnabled = false) {
+  return source === 'yandex' || source === 'csv' || (aiEnabled && fileCollectionSource(source))
+}
+
+export function canUpgradeFileCollection(job: ImportJob) {
+  return fileCollectionSource(job.source) && !job.autoYandex && !job.result && !job.confirmation
+    && !['completed', 'confirming'].includes(job.phase) && !job.report?.previously_applied
+}
+
+// A legacy staged review has no destination playlist yet. Reuse the catalog,
+// but reevaluate its selections with the full artist index before publishing.
+export function upgradeFileCollection(job: ImportJob) {
+  job.autoYandex = true
+  job.report = null
+  job.rows = {}
+  job.selected = {}
+  job.autoSelected = undefined
+  if (job.phase === 'review') job.phase = 'queued'
 }
 
 export function missingRows(job: ImportJob) {

@@ -385,7 +385,7 @@
           "description": "Доступные адаптеры поиска и подтверждения (пустой список допустим)"
           "content":
             "application/json":
-              "schema": {"type":"object","required":["providers"],"properties":{"providers":{"type":"array","items":{"type":"string","enum":["musicbrainz","deezer","bandcamp","netease","monochrome","khinsider"]}}}}
+              "schema": {"type":"object","required":["providers","ai_enabled"],"properties":{"providers":{"type":"array","items":{"type":"string","enum":["musicbrainz","deezer","bandcamp","netease","monochrome","khinsider"]}},"ai_enabled":{"type":"boolean","description":"Включён ли ИИ-помощник; без параметров модели или ключей."}}}
         "401":
           "$ref": "#/components/responses/Error401"
         "403":
@@ -395,7 +395,7 @@
   "/v1/catalog/import/yandex/analyze":
     "post":
       "operationId": "analyzeYandexImport"
-      "summary": "Чекпоинт анализа дискографии или выбор записи для импорта Яндекс Музыки, CSV и локального аудио"
+      "summary": "Чекпоинт анализа дискографии или выбор записи для импорта Яндекс Музыки, CSV, JSON, M3U/M3U8 и локального аудио"
       "security": [{"deviceToken":[]}]
       "requestBody":
         "required": true
@@ -1612,7 +1612,7 @@
   "/v1/me/imports/preview/{preview_id}/retry-yandex":
     "post":
       "operationId": "retryYandexImport"
-      "summary": "Добавить ранее не импортированные строки Яндекс Музыки или CSV в исходный плейлист по ходу анализа или при повторе"
+      "summary": "Добавить ранее не импортированные строки Яндекс Музыки или файла CSV, JSON, M3U/M3U8 в исходный плейлист по ходу анализа или при повторе"
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"preview_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
       "requestBody":

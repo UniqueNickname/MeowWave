@@ -67,7 +67,7 @@ async fn preview_owner(
     let source: Option<String> = sqlx::query_scalar(
         "SELECT p.source FROM import_previews p
          JOIN import_preview_items i ON i.preview_id=p.id
-         WHERE p.id=?1 AND p.user_id=?2 AND p.source IN ('yandex','csv','local_files') AND p.state IN ('open','applied')
+         WHERE p.id=?1 AND p.user_id=?2 AND p.source IN ('yandex','csv','json','m3u','m3u8','local_files') AND p.state IN ('open','applied')
            AND EXISTS(SELECT 1 FROM json_each(i.payload,'$.artists') WHERE value=?3)
            AND (?4 IS NULL OR json_extract(i.payload,'$.title')=?4) LIMIT 1",
     )

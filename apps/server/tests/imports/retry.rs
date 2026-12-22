@@ -63,7 +63,7 @@ async fn retries_only_missing_yandex_rows_in_the_original_order_and_replays_rece
 
 #[tokio::test]
 async fn automatic_playlists_are_visible_empty_then_fill_before_analysis_finishes() {
-    for source in ["yandex", "csv"] {
+    for source in ["yandex", "csv", "json", "m3u", "m3u8"] {
         check_progressive_import(source).await;
     }
 }

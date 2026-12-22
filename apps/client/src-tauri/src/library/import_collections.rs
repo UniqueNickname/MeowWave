@@ -33,7 +33,7 @@ pub(crate) async fn import_preview(
         .await
 }
 
-/// One checkpointed metadata-only step for Yandex, CSV or local audio.
+/// One checkpointed metadata-only step for Yandex, playlist files or local audio.
 /// Keep the existing IPC/HTTP names compatible with saved Yandex jobs.
 #[tauri::command]
 pub(crate) async fn import_yandex_analyze(

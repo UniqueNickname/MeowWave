@@ -136,6 +136,14 @@ async fn metadata_only_plan_enforces_policy_before_cache_and_after_in_flight_req
         }
     };
     let plan_url = "/v1/catalog/import-metadata";
+    assert_eq!(get_url(plan_url).await.1["ai_enabled"], false);
+    sqlx::query("UPDATE ai_settings SET enabled=1,model='fixture' WHERE id=1")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (_, config) = get_url(plan_url).await;
+    assert_eq!(config["ai_enabled"], true);
+    assert_eq!(config.as_object().unwrap().len(), 2);
     let mb_url = "/v1/catalog/import-metadata/musicbrainz?artist=Fixture&title=Tune";
     let mc_url = "/v1/catalog/import-metadata/monochrome?artist=Fixture&title=Tune";
     assert_eq!(

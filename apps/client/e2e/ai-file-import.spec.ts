@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test'
 
-test('CSV starts an ordered progressive playlist with one artist analysis per artist', async ({ page }, info) => {
+const playlistFiles = [
+  { source: 'csv', name: 'Nyan.csv', content: 'title,artists,release,duration_ms\nFirst,Artist A,Album,125000\nSecond,Artist A,Album,126000\nThird,Artist B,Other,127000' },
+  { source: 'json', name: 'Nyan.json', content: JSON.stringify({ tracks: [
+    { trackName: 'First', artistName: 'Artist A', albumName: 'Album', duration_ms: 125000 },
+    { trackName: 'Second', artistName: 'Artist A', albumName: 'Album', duration_ms: 126000 },
+    { trackName: 'Third', artistName: 'Artist B', albumName: 'Other', duration_ms: 127000 },
+  ] }) },
+  { source: 'm3u8', name: 'Nyan.m3u8', content: '#EXTM3U\n#EXTINF:125,Artist A - First\na.mp3\n#EXTINF:126,Artist A - Second\nb.mp3\n#EXTINF:127,Artist B - Third\nc.mp3' },
+]
+
+for (const fixture of playlistFiles) {
+test(`${fixture.source} file starts an ordered progressive playlist with one artist analysis per artist`, async ({ page }, info) => {
   await page.setViewportSize({ width: 1360, height: 900 })
   await page.addInitScript(() => {
     localStorage.setItem('meowwave.locale', 'en')
@@ -17,6 +28,7 @@ test('CSV starts an ordered progressive playlist with one artist analysis per ar
         if (name === 'native_runtime') return { platform: 'windows', version: '0.1' }
         if (name === 'auth_connect' || name === 'auth_profile') return { status: 'active', username: 'Listener', id: 'fixture', role: 'user', version: 1 }
         if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
+        if (name === 'import_metadata_lookup') return { providers: ['monochrome'], ai_enabled: true }
         if (name === 'download_inventory_snapshot') return { revision: 'first', items: [] }
         if (name === 'import_preview') {
           const input = args?.input as {source: string; items: {line_id: string;title: string;artists: string[];duration_ms: number}[]}
@@ -47,16 +59,22 @@ test('CSV starts an ordered progressive playlist with one artist analysis per ar
   })
   await page.goto('/#/settings/transfer')
   await page.getByRole('button',{name:'File or text',exact:true}).click()
-  await page.locator('#import-paste').fill('title,artists,release,duration_ms\nFirst,Artist A,Album,125000\nSecond,Artist A,Album,126000\nThird,Artist B,Other,127000')
-  await page.getByRole('button',{name:'Add to preview'}).click()
+  const transfer = await page.evaluateHandle(file => {
+    const data = new DataTransfer()
+    data.items.add(new File([file.content], file.name))
+    return data
+  }, fixture)
+  await page.getByRole('button', { name: /choose.*file/i }).dispatchEvent('drop', { dataTransfer: transfer })
   await page.getByRole('button',{name:'Import playlist',exact:true}).click()
   await expect(page.getByText('Added to playlist: 2 of 3',{exact:true})).toBeVisible()
   await expect(page.getByText('Analyzing artist and albums: Artist B',{exact:true})).toBeVisible()
-  await page.screenshot({path:info.outputPath('csv-progress.png')})
+  await expect(page.getByText('Matching results', { exact: true })).toHaveCount(0)
+  await page.screenshot({path:info.outputPath(`${fixture.source}-progress.png`)})
   await page.evaluate(() => Reflect.get(window,'releaseCsvArtist')())
   await expect(page.getByText('Imported: 3. Not found: 0. Unavailable: 0.',{exact:true})).toBeVisible()
-  expect(await page.evaluate(() => Reflect.get(window,'csvCalls'))).toEqual(['csv','create','Artist A','First','append','Second','append','Artist B','Third','append'])
+  expect(await page.evaluate(() => Reflect.get(window,'csvCalls'))).toEqual([fixture.source,'create','Artist A','First','append','Second','append','Artist B','Third','append'])
 })
+}
 
 test('folder matching preselects AI-resolved recordings but never copies without confirmation', async ({ page }, info) => {
   await page.setViewportSize({ width: 530, height: 1000 })

@@ -288,7 +288,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Чекпоинт анализа дискографии или выбор записи для импорта Яндекс Музыки, CSV и локального аудио */
+        /** Чекпоинт анализа дискографии или выбор записи для импорта Яндекс Музыки, CSV, JSON, M3U/M3U8 и локального аудио */
         post: operations["analyzeYandexImport"];
         delete?: never;
         options?: never;
@@ -967,7 +967,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Добавить ранее не импортированные строки Яндекс Музыки или CSV в исходный плейлист по ходу анализа или при повторе */
+        /** Добавить ранее не импортированные строки Яндекс Музыки или файла CSV, JSON, M3U/M3U8 в исходный плейлист по ходу анализа или при повторе */
         post: operations["retryYandexImport"];
         delete?: never;
         options?: never;
@@ -5935,6 +5935,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         providers: ("musicbrainz" | "deezer" | "bandcamp" | "netease" | "monochrome" | "khinsider")[];
+                        /** @description Включён ли ИИ-помощник; без параметров модели или ключей. */
+                        ai_enabled: boolean;
                     };
                 };
             };

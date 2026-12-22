@@ -25,7 +25,7 @@ export { changeDeviceCatalog, deviceCatalogRevision, type DeviceCatalogStatus, r
 export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack, readDiscoverySource, rememberDiscoverySource } from './discovery'
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
 export { pickCollectionFile, type PickedCollectionFile } from './files'
-export { importMetadataPlan, type ImportMetadataSource, queryImportMetadata } from './importMetadata'
+export { importMetadataPlan, type ImportMetadataSource, queryImportMetadata, readImportMetadataConfig } from './importMetadata'
 export { cancelYandexLogin, confirmImport, connectYandex, disconnectYandex, type ImportConfirmResult, type ImportItemInput, type ImportPreviewResult, type ImportSource, openYandexDevicePage, pollYandexLogin, previewImport, readYandexCollections, readYandexPlaylist, readYandexSaved, readYandexTracks, startYandexLogin, type YandexCode, type YandexCollection, type YandexSavedItem, type YandexSnapshot, type YandexStatus, yandexStatus, type YandexTrack } from './imports'
 export { invoke } from './invoke'
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'

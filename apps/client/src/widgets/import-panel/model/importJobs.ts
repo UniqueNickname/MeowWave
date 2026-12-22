@@ -3,10 +3,10 @@ import type { ImportJob, ImportJobInput } from './importJobTypes'
 import type { MissingChoice, ProviderCooldowns } from './missingLookup'
 import type { YandexStage } from './yandexAutomatic'
 import { computed, inject, provide, ref } from 'vue'
-import { confirmImport, importMetadataPlan, previewImport, updateLibrarySnapshot  } from '../../../shared/platform'
+import { confirmImport, importMetadataPlan, previewImport, readImportMetadataConfig, updateLibrarySnapshot } from '../../../shared/platform'
 import { readImportJobs, saveImportJobs } from '../../../shared/platform/imports'
 import { publishChoice, suggestedChoice, suggestedLocalChoice } from './importJobChoices'
-import { automaticCollectionSource, canEditMatches, missingRows, readyCount } from './importJobTypes'
+import { automaticCollectionSource, canEditMatches, canUpgradeFileCollection, missingRows, readyCount, upgradeFileCollection } from './importJobTypes'
 import { allowedChoices, lookupMissingTrack } from './missingLookup'
 import { runYandexAutomatic } from './yandexAutomatic'
 import { appendYandexPlaylist, ensureYandexPlaylist } from './yandexPlaylist'
@@ -112,6 +112,16 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
       if (!Array.isArray(saved.jobs) || !saved.jobs.every(validJob)) throw new Error('Invalid import checkpoint')
       scope = saved.scope
       jobs.value = saved.jobs.map(job => ({ ...job, phase: job.phase === 'running' ? 'queued' : job.phase }))
+      const legacy = jobs.value.filter(canUpgradeFileCollection)
+      if (legacy.length) {
+        // Refresh the current server setting; do not rely on the version of
+        // the client that originally created the checkpoint.
+        const config = await readImportMetadataConfig().catch(() => null)
+        if (generation !== epoch) return
+        const upgraded = legacy.filter(job => automaticCollectionSource(job.source, config?.ai_enabled === true))
+        for (const job of upgraded) upgradeFileCollection(job)
+        if (upgraded.length && !await checkpoint()) return
+      }
       if (!await refreshSavedChoices(jobs.value, () => generation === epoch)) return
       available.value = true
       // Saved review jobs can gain confident matches without another search.
@@ -128,12 +138,12 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     }
   }
 
-  function start(input: ImportJobInput, title: string, alsoLike: boolean) {
+  function start(input: ImportJobInput, title: string, alsoLike: boolean, aiEnabled = false) {
     if (!available.value || storageFailed.value || jobs.value.length >= MAX_JOBS || !input.items.length || input.items.length > 1000 || !title.trim()) return undefined
     const job: ImportJob = {
       ...JSON.parse(JSON.stringify(input)) as ImportJobInput,
       id: crypto.randomUUID(), title: title.trim(), alsoLike, phase: 'queued',
-      report: null, result: null, rows: {}, selected: {}, ...(automaticCollectionSource(input.source) ? { autoYandex: true } : {}), playlistId: crypto.randomUUID(),
+      report: null, result: null, rows: {}, selected: {}, ...(automaticCollectionSource(input.source, aiEnabled) ? { autoYandex: true } : {}), playlistId: crypto.randomUUID(),
     }
     jobs.value = [job, ...jobs.value]
     openId.value = job.id
@@ -250,6 +260,14 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
   }
 
   async function scan(job: ImportJob, current: () => boolean) {
+    if (canUpgradeFileCollection(job)) {
+      const config = await readImportMetadataConfig()
+      if (!current()) return
+      if (automaticCollectionSource(job.source, config?.ai_enabled === true)) {
+        upgradeFileCollection(job)
+        if (!await checkpoint()) return
+      }
+    }
     if (!await refreshSavedChoices([job], current)) return
     if (!job.report) {
       const report = await previewImport(job.source, job.items)

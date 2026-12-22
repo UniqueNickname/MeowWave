@@ -4,7 +4,7 @@ import { createImportJobs } from '../src/widgets/import-panel/model/importJobs'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => true) }))
 
-it.each(['yandex', 'csv'] as const)('analyzes each distinct %s artist once and imports all rows in source order automatically', async (source) => {
+it.each(['yandex', 'csv', 'json', 'm3u', 'm3u8'] as const)('analyzes each distinct %s artist once and imports all rows in source order automatically', async (source) => {
   const items = [
     { line_id: 'a1', title: 'First', artists: ['pyrokinesis'], duration_ms: 123000 },
     { line_id: 'a2', title: 'Second', artists: ['pyrokinesis'], duration_ms: 124000 },
@@ -16,6 +16,7 @@ it.each(['yandex', 'csv'] as const)('analyzes each distinct %s artist once and i
   const steps: Record<string, number> = {}
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'import_metadata_lookup') return { providers: ['monochrome'], ai_enabled: true }
     if (command === 'import_preview') {
       expect((args as { input: { source: string } }).input.source).toBe(source)
       return { preview: {

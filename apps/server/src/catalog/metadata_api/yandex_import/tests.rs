@@ -57,12 +57,18 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
     let csv_preview = Uuid::new_v4();
     let files_preview = Uuid::new_v4();
     let json_preview = Uuid::new_v4();
+    let m3u_preview = Uuid::new_v4();
+    let m3u8_preview = Uuid::new_v4();
+    let manual_preview = Uuid::new_v4();
     for (preview, source) in [
         (preview, "yandex"),
         (second_preview, "yandex"),
         (csv_preview, "csv"),
         (files_preview, "local_files"),
         (json_preview, "json"),
+        (m3u_preview, "m3u"),
+        (m3u8_preview, "m3u8"),
+        (manual_preview, "manual"),
     ] {
         sqlx::query("INSERT INTO import_previews(id,user_id,source,checksum,counts,created_at,expires_at) VALUES(?,?,?,?,'{}',0,9223372036854775807)")
             .bind(preview.to_string()).bind(&user).bind(source).bind("a".repeat(64)).execute(&db).await.unwrap();
@@ -281,12 +287,27 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
     );
     assert_eq!(release_calls.load(Ordering::SeqCst), 2);
     assert_eq!(search_calls.load(Ordering::SeqCst), 1);
+    for file_preview in [json_preview, m3u_preview, m3u8_preview] {
+        assert_eq!(
+            request(Uuid::new_v4(), file_preview, None).await["done"],
+            true
+        );
+        let choice = request(
+            Uuid::new_v4(),
+            file_preview,
+            Some(json!({"title":"Tune","artists":["Artist"],"duration_ms":125000})),
+        )
+        .await;
+        assert_eq!(choice["choice"]["id"], "mc-t-42");
+    }
+    assert_eq!(release_calls.load(Ordering::SeqCst), 2);
+    assert_eq!(search_calls.load(Ordering::SeqCst), 1);
     assert!(preview_owner(
         &catalog,
         &user,
         &Input {
             _job_id: Uuid::new_v4(),
-            preview_id: json_preview,
+            preview_id: manual_preview,
             artist: "Artist".into(),
             track: None
         }
