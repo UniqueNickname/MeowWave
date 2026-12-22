@@ -107,6 +107,7 @@ const canEditArtwork = computed(() => Boolean(props.editArtwork && artworkTarget
 defineExpose({
   focus: () => heading.value?.focus({ preventScroll: true }),
   canEditArtwork,
+  displayedArtwork,
   openArtistEditor: () => { if (artistTarget.value && props.editArtwork) editor?.artist(artistTarget.value) },
   openAlbumEditor: () => { if (props.view.kind === 'release' && props.editArtwork) editor?.album(props.view.id) },
   openArtworkEditor: () => { if (canEditArtwork.value) artworkEditor.value?.show() },

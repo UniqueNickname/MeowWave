@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { WorkspaceSection } from '../pages/workspace'
+import type { BackgroundContext } from '../shared/background'
 import type { AppLocale, Messages } from '../shared/i18n'
 import type { LocalAudioDraft } from '../shared/platform'
 import type { Theme } from '../shared/theme'
@@ -13,15 +14,21 @@ import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
 import { AiSettingsPage, RecommendationSettingsPage, SettingsPage, SourcesSettingsPage, StorageSettingsPage } from '../pages/settings'
 import { routeSection, sectionLocation, WorkspacePage } from '../pages/workspace'
+import { resolveBackgroundCandidates, useBackgroundPreferences } from '../shared/background'
+import defaultBackground from '../shared/background/assets/ambient-aurora.png'
 import { applyLocale } from '../shared/i18n'
 import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter, provideWindowChrome } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
-import { UiButton, UiNotifications, UiWindowControls } from '../shared/ui'
+import { UiAmbientBackground, UiButton, UiNotifications, UiWindowControls } from '../shared/ui'
 import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
 import { PreferencesPanel } from '../widgets/preferences-panel'
 
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const theme = ref<Theme>(getInitialTheme())
+const ambient = useBackgroundPreferences()
+const backgroundContext = ref<BackgroundContext>({})
+const backgroundCandidates = computed(() => resolveBackgroundCandidates(backgroundContext.value, ambient.settings.value, ambient.customImage.value, defaultBackground))
+onMounted(() => { void ambient.load() })
 const nativeApp = isNativeApp()
 const desktopAdmin = ref<boolean>()
 const platform = createPlatformAdapter(async () => {
@@ -113,6 +120,7 @@ watch(section, async () => {
 })
 watch([supportsSourceSettings, desktopAdmin, () => route.query.scope], enforceSection)
 watch(account, (current, previous) => {
+  if (!current || current.id !== previous?.id) backgroundContext.value = {}
   if (!current && previous) navigate('catalog', true)
   else if (current) enforceSection()
 })
@@ -139,6 +147,9 @@ watchSyncEffect(() => applyTheme(theme.value))
 
 <template>
   <UiNotifications />
+  <div :class="$style['ambient-layer']">
+    <UiAmbientBackground :candidates="backgroundCandidates" :default-image="defaultBackground" />
+  </div>
   <main v-if="!nativeApp" :class="$style.preview">
     <h1>MeowWave</h1>
     <PreferencesPanel v-model="theme" />
@@ -161,7 +172,7 @@ watchSyncEffect(() => applyTheme(theme.value))
       :section="section"
       :update-library="updateLibrary"
       :library-revision="libraryRevision"
-      @navigate="navigate"
+      @navigate="navigate" @background-context="backgroundContext = $event"
     >
       <UiButton v-if="settingsChild" id="settings-directory-back" variant="ghost" :class="$style['settings-back']" @click="navigate('settings')">
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('settings') }}
@@ -207,6 +218,19 @@ watchSyncEffect(() => applyTheme(theme.value))
 </template>
 
 <style module lang="scss">
+:global(#app) {
+  position: relative;
+  isolation: isolate;
+  min-block-size: 100vh;
+}
+
+.ambient-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
 .preview {
   max-inline-size: 42rem;
   margin: auto;

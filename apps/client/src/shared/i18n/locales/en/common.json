@@ -1,4 +1,18 @@
 {
+  "background": {
+    "title": "Background",
+    "description": "Saved only on this device. Choose one wallpaper for the whole app, with optional changes based on music.",
+    "choose": "Choose image",
+    "reset": "Restore default",
+    "formats": "JPEG, PNG or WebP · up to 12 MB",
+    "saving": "Saving background…",
+    "track": "Track artwork while playing",
+    "trackHint": "Return to the default wallpaper when playback stops.",
+    "collection": "Playlist or album artwork",
+    "collectionHint": "The open collection takes priority over the playing track. If no artwork is available, keep the next available background.",
+    "invalid": "This image could not be opened. Try a valid JPEG, PNG or WebP under 12 MB.",
+    "saveError": "Could not save the background preference. Please try again."
+  },
   "localAudioImport": {
     "offerStorage": "Also send imported copies to Storage",
     "storageQueued": "Storage transfer requested.",

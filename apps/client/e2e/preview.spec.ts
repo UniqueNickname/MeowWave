@@ -31,7 +31,7 @@ test('limited native adapter can open settings but never requests download contr
     Reflect.set(window, 'isTauri', true)
     Reflect.set(window, '__TAURI_INTERNALS__', {
       async invoke(name: string) {
-        if (name === 'auth_profile') return null
+        if (name === 'auth_profile' || name === 'ambient_background_read') return null
         if (name === 'native_runtime') return runtime
         await Reflect.get(window, 'unexpectedCommand')(name)
         throw new Error(`Unexpected command ${name}`)

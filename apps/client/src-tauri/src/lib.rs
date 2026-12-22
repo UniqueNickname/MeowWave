@@ -1,6 +1,7 @@
 use serde::Serialize;
 use tauri::Manager;
 
+mod ambient_background;
 mod audio;
 mod auth;
 mod background;
@@ -103,6 +104,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             native_runtime,
+            ambient_background::ambient_background_read,
+            ambient_background::ambient_background_save,
+            ambient_background::ambient_background_clear,
             library::local_audio_scan::local_audio_scan,
             auth::auth_connect,
             auth::auth_profile,

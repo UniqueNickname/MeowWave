@@ -131,7 +131,7 @@ async function submit() {
   min-block-size: 100vh;
   min-block-size: 100dvh;
   padding: clamp(3.75rem, 11vh, 7.5rem) var(--space-lg) var(--space-xl);
-  background: var(--fill-atmosphere) var(--color-background);
+  background: transparent;
 }
 
 .content {

@@ -1,0 +1,68 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createBackgroundPreferences, resolveBackgroundCandidates } from '../src/shared/background'
+import { clearAmbientBackground, readAmbientBackground, saveAmbientBackground } from '../src/shared/platform'
+
+vi.mock('../src/shared/platform', () => ({
+  readAmbientBackground: vi.fn(),
+  clearAmbientBackground: vi.fn(),
+  saveAmbientBackground: vi.fn(),
+}))
+
+beforeEach(() => {
+  localStorage.clear()
+  vi.resetAllMocks()
+  vi.mocked(readAmbientBackground).mockResolvedValue(null)
+})
+
+describe('ambient background', () => {
+  const context = { collectionArtwork: 'album', trackArtwork: 'track', isPlaying: true }
+  const both = { onCollection: true, onTrack: true }
+
+  it('uses one default when no artwork qualifies and allows disabling contextual replacement', () => {
+    const prefs = createBackgroundPreferences()
+    expect(prefs.settings.value).toEqual({ onTrack: true, onCollection: true })
+    expect(resolveBackgroundCandidates({}, prefs.settings.value, null, 'default')).toEqual(['default'])
+    expect(prefs.updateSetting('onCollection', false)).toBe(true)
+    expect(prefs.updateSetting('onTrack', true)).toBe(true)
+    expect(resolveBackgroundCandidates(context, prefs.settings.value, 'custom', 'default')).toEqual(['track', 'custom', 'default'])
+    expect(createBackgroundPreferences().settings.value).toEqual({ onTrack: true, onCollection: false })
+  })
+
+  it('prioritizes an open collection, then a playing track and static fallbacks', () => {
+    expect(resolveBackgroundCandidates(context, both, 'custom', 'default')).toEqual(['album', 'track', 'custom', 'default'])
+    expect(resolveBackgroundCandidates({ ...context, collectionArtwork: undefined }, both, null, 'default')).toEqual(['track', 'default'])
+    expect(resolveBackgroundCandidates({ ...context, isPlaying: false }, both, 'custom', 'default')).toEqual(['album', 'custom', 'default'])
+    expect(resolveBackgroundCandidates({ ...context, isPlaying: false, collectionArtwork: null }, both, 'custom', 'default')).toEqual(['custom', 'default'])
+    expect(resolveBackgroundCandidates({ collectionArtwork: 'default' }, both, 'default', 'default')).toEqual(['default'])
+  })
+
+  it('restores image using device storage without storing its bytes in web preferences', async () => {
+    const image = 'data:image/jpeg;base64,d2FsbHBhcGVy'
+    vi.mocked(readAmbientBackground).mockResolvedValue(image)
+    const prefs = createBackgroundPreferences()
+    await prefs.load()
+    expect(prefs.customImage.value).toBe(image)
+    const file = new File(['image'], 'wallpaper.png', { type: 'image/png' })
+    vi.mocked(saveAmbientBackground).mockResolvedValue('new')
+    await prefs.upload(file)
+    expect(saveAmbientBackground).toHaveBeenCalledWith(file)
+    expect(prefs.customImage.value).toBe('new')
+    expect(localStorage.length).toBe(0)
+    vi.mocked(saveAmbientBackground).mockRejectedValueOnce('BACKGROUND_INVALID_IMAGE')
+    await expect(prefs.upload(file)).rejects.toBe('BACKGROUND_INVALID_IMAGE')
+    expect(prefs.customImage.value).toBe('new')
+    expect(prefs.busy.value).toBe(false)
+    await prefs.reset()
+    expect(clearAmbientBackground).toHaveBeenCalledOnce()
+    expect(prefs.customImage.value).toBeNull()
+  })
+
+  it('uses default settings on invalid stored data or inaccessible image storage', async () => {
+    localStorage.setItem('meowwave.ambient-background', '{"onTrack":"true","onCollection":1}')
+    vi.mocked(readAmbientBackground).mockRejectedValue('unavailable')
+    const prefs = createBackgroundPreferences()
+    await prefs.load()
+    expect(prefs.settings.value).toEqual({ onTrack: true, onCollection: true })
+    expect(prefs.customImage.value).toBeNull()
+  })
+})
