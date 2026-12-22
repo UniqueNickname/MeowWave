@@ -277,8 +277,8 @@ const filters = [
 <template>
   <ArtistDownloadedCollection
     v-if="downloaded.open.value" :class="$style.catalog" :rows="downloaded.rows.value" :playing="playing"
-    :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy"
-    @play="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @open="$emit('openCatalog', $event)"
+    :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy" :download-busy="downloadBusy"
+    @remove-download="$emit('removeDownload', $event)" @play="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @open="$emit('openCatalog', $event)"
   />
   <section v-else :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
     <DeviceCatalogNotice
