@@ -212,7 +212,6 @@ mod tests {
         let known = AudioFeatures {
             energy: Some(0.0),
             instrumentalness: Some(0.95),
-            ..Default::default()
         };
         assert_eq!(Measurement::EnergyLow.matches(&known), Some(true));
         assert_eq!(Measurement::EnergyHigh.matches(&known), Some(false));
