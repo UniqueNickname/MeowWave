@@ -8,6 +8,7 @@ publish = false
 catalog-snapshot = ["dep:sqlx", "tokio/fs", "tokio/io-util"]
 
 [dependencies]
+base64 = "0.22"
 httpdate = "1"
 lofty = "0.25.5"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros"], optional = true }
@@ -21,7 +22,6 @@ tokio = { version = "1", features = ["macros", "rt", "net", "sync", "time"] }
 unicode-normalization = "0.1"
 
 [dev-dependencies]
-base64 = "0.22"
 http = "1"
 
 [target.'cfg(windows)'.dependencies]

@@ -43,9 +43,13 @@ pub(super) async fn providers(
     headers: HeaderMap,
 ) -> Result<Response, AuthFailure> {
     authenticate(&catalog, peer, &headers).await?;
-    Ok(no_store(
-        serde_json::json!({"providers": plan(&catalog).await?}),
-    ))
+    // The import UI needs only the enable flag, never the model or credentials.
+    let ai_enabled: bool = sqlx::query_scalar("SELECT enabled FROM ai_settings WHERE id=1")
+        .fetch_one(&catalog.database)
+        .await?;
+    Ok(no_store(serde_json::json!({
+        "providers": plan(&catalog).await?, "ai_enabled": ai_enabled
+    })))
 }
 
 pub(super) async fn lookup(

@@ -9,7 +9,7 @@ import { useArtistEditor } from '../model/useArtistEditor'
 import CatalogArtistLinks from './CatalogArtistLinks.vue'
 import CatalogEditorPage from './CatalogEditorPage.vue'
 
-const props = defineProps<{ artistId?: string; artwork?: boolean }>()
+const props = defineProps<{ artistId?: string; initialName?: string; artwork?: boolean }>()
 const emit = defineEmits<{ close: []; saved: [value: ArtistState]; artwork: []; openArtist: [candidate: ArtistCandidate] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const {
@@ -17,7 +17,7 @@ const {
   load, check, resetPreview, save, prepareArchive, archive,
 } = useArtistEditor(value => emit('saved', value))
 
-onMounted(() => { void load(props.artistId) })
+onMounted(() => { void load(props.artistId, props.initialName) })
 function close() { emit('close') }
 async function linkSaved() {
   await load(props.artistId)

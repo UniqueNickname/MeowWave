@@ -288,7 +288,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Чекпоинт полного анализа дискографии или выбор записи для задачи импорта Яндекс Музыки */
+        /** Чекпоинт анализа дискографии или выбор записи для импорта Яндекс Музыки, CSV, JSON, M3U/M3U8 и локального аудио */
         post: operations["analyzeYandexImport"];
         delete?: never;
         options?: never;
@@ -447,7 +447,7 @@ export interface paths {
         };
         /**
          * Поиск в каталоге и разрешённых метаданных
-         * @description Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. При local=true добавляются результаты разрешённого локального снимка; без настройки обычная выдача сохранена. Сервер не обращается к внешним провайдерам.
+         * @description Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. При local=true добавляются результаты разрешённого локального снимка; без настройки обычная выдача сохранена. Формат q=mbid:<UUID> с local=true ищет только подтверждённый MusicBrainz ID записи, без подбора по тексту. Сервер не обращается к внешним провайдерам.
          */
         get: operations["searchCatalog"];
         put?: never;
@@ -967,7 +967,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Добавить ранее не импортированные строки Яндекс Музыки в исходный плейлист по ходу анализа или при повторе */
+        /** Добавить ранее не импортированные строки Яндекс Музыки или файла CSV, JSON, M3U/M3U8 в исходный плейлист по ходу анализа или при повторе */
         post: operations["retryYandexImport"];
         delete?: never;
         options?: never;
@@ -4624,6 +4624,10 @@ export interface components {
                 action: "explicit";
             } | {
                 /** @constant */
+                action: "local_import";
+                digest: string;
+            } | {
+                /** @constant */
                 action: "liked";
                 generation: number;
             } | {
@@ -5048,6 +5052,7 @@ export interface components {
             error_code: string | null;
             batch_id: string | null;
             title?: string | null;
+            local_import?: boolean;
         };
         StorageBatch: {
             /** Format: uuid */
@@ -5165,6 +5170,10 @@ export interface components {
             duration_ms?: number | null;
             origin?: components["schemas"]["AudioOrigin"] | null;
             measured_audio?: components["schemas"]["MeasuredAudio"] | null;
+            /** @description Исходная копия была локальным импортом. */
+            local_file?: boolean;
+            /** @description Ручная метка конкретного файла, только при выдаче разрешения тому же пользователю. */
+            declared_import_origin?: string | null;
             expires_at_ms: number;
         };
         StorageReadResult: {
@@ -5931,6 +5940,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         providers: ("musicbrainz" | "deezer" | "bandcamp" | "netease" | "monochrome" | "khinsider")[];
+                        /** @description Включён ли ИИ-помощник; без параметров модели или ключей. */
+                        ai_enabled: boolean;
                     };
                 };
             };
@@ -10841,6 +10852,8 @@ export interface operations {
                 "X-MeowWave-Audio-Origin"?: string;
                 /** @description Клиент явно сообщил о локально выбранном аудиофайле. Учитывается только с действующей audio fallback lease и совпадающими digest и размером; не подтверждает источник и не даёт разрешение на скачивание. */
                 "x-meowwave-audio-local-file"?: "1";
+                /** @description Ручное название источника локального файла: одно значение UTF-8, закодированное base64url без заполнения, до 80 символов после декодирования. Принимается только для локального аудио без имени провайдера и с действующим разрешением; связывается с точными байтами и пользователем из ticket. Не является идентификатором провайдера, URL или разрешением на получение аудио. */
+                "x-meowwave-audio-import-label"?: string;
             };
             path?: never;
             cookie?: never;

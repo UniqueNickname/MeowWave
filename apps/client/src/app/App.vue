@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { WorkspaceSection } from '../pages/workspace'
 import type { AppLocale, Messages } from '../shared/i18n'
+import type { LocalAudioDraft } from '../shared/platform'
 import type { Theme } from '../shared/theme'
 import { ArrowLeft, Settings } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchSyncEffect } from 'vue'
@@ -68,6 +69,23 @@ function allowed(next: WorkspaceSection): WorkspaceSection {
   if (next === 'catalog-editor' && (!canManageStorage.value || desktopAdmin.value === false || account.value?.network_reauth_required)) return 'catalog'
   if (next === 'import' && account.value?.status !== 'active') return 'settings'
   return next
+}
+
+const localAudioEditorActive = ref(false)
+watch(section, (current) => {
+  if (current !== 'catalog-editor' && current !== 'import') localAudioEditorActive.value = false
+})
+watch(() => account.value?.id, () => { localAudioEditorActive.value = false })
+
+function openLocalAudioDraft(draft: LocalAudioDraft) {
+  if (!canManageRecommendations.value || account.value?.network_reauth_required) return
+  localAudioEditorActive.value = true
+  const state = { localAudioDraftTitle: draft.title, localAudioDraftProfile: JSON.stringify([session.serverUrl.value, account.value?.id]) }
+  if (draft.kind === 'recording') {
+    void router.push({ name: 'recording-create', params: { albumId: draft.releaseId }, state: { ...state, localAudioDraftDuration: draft.durationMs } })
+  } else {
+    void router.push({ name: draft.kind === 'artist' ? 'artist-create' : 'album-create', state })
+  }
 }
 
 function navigate(requested: WorkspaceSection, replace = false) {
@@ -152,7 +170,10 @@ watchSyncEffect(() => applyTheme(theme.value))
       <StorageSettingsPage v-else-if="section === 'storage-settings' && canManageStorage" :key="account.id" @expired="session.loadProfile" />
       <RecommendationSettingsPage v-else-if="section === 'recommendation-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" @open-collection="(kind, id) => router.push({ name: 'recommendation', params: { kind, id } })" />
       <AiSettingsPage v-else-if="section === 'ai-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" />
-      <ImportPanel v-else-if="section === 'import' && account.status === 'active'" />
+      <ImportPanel
+        v-else-if="account.status === 'active' && (section === 'import' || (section === 'catalog-editor' && localAudioEditorActive))"
+        v-show="section === 'import'" :can-propose-local-audio="canManageRecommendations && !account.network_reauth_required" @local-audio-draft="openLocalAudioDraft"
+      />
       <AccountPage
         v-else-if="section === 'account'" :account="account" :session="session"
         :update-library="updateLibrary" :library-revision="libraryRevision"

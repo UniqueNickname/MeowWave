@@ -276,10 +276,11 @@ async fn save_asset(
             .bind(bitrate)
             .bind(sample_rate)
             .bind(duration_ms)
-            .bind(provenance)
+            .bind(&provenance.metadata)
             .fetch_optional(&mut **tx)
             .await?
             .ok_or(AuthFailure::SyncConflict)?;
+            provenance.save_label(tx, &id).await?;
             Ok(id)
         }
         Media::Artwork {

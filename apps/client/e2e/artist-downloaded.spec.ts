@@ -6,12 +6,16 @@ const second = '50687c1c-38a1-4158-90db-40840c64a701'
 const namesake = '50687c1c-38a1-4158-90db-40840c64a702'
 const unavailable = '50687c1c-38a1-4158-90db-40840c64a703'
 
-for (const withDownloads of [false, true]) {
-  test(`artist downloaded shortcut only exposes verified local tracks (${withDownloads})`, async ({ page }, info) => {
-    await page.setViewportSize({ width: withDownloads ? 1120 : 530, height: 1000 })
-    await page.addInitScript(({ artistId, first, second, namesake, unavailable, withDownloads }) => {
+for (const { withDownloads, width, theme } of [
+  { withDownloads: false, width: 530, theme: 'light' },
+  { withDownloads: true, width: 1360, theme: 'dark' },
+  { withDownloads: true, width: 530, theme: 'light' },
+]) {
+  test(`artist downloaded shortcut only exposes verified local tracks (${withDownloads}, ${theme})`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.addInitScript(({ artistId, first, second, namesake, unavailable, withDownloads, theme }) => {
       localStorage.setItem('meowwave.locale', 'en')
-      localStorage.setItem('meowwave.theme', withDownloads ? 'dark' : 'light')
+      localStorage.setItem('meowwave.theme', theme)
       const user = { status: 'active', username: 'Listener', id: 'fixture', role: 'user', version: 1 }
       const artist = { id: artistId, name: 'Fixture Artist', artwork: null }
       const album = { id: '3214', title: 'An ordinary album', artist, artwork: null, release_type: 'album' }
@@ -19,15 +23,38 @@ for (const withDownloads of [false, true]) {
       const makeFile = (recording_id: string, title: string, discovery_artist_id: string, saved_at: number) => ({
         recording_id, title, discovery_artist_id, saved_at, artist: artist.name, album: album.title,
         size_bytes: 1024, duration_ms: 180000,
+        file_details: { delivery: 'local_import', origin: null, audio: recording_id === first
+          ? { container: 'flac', codec: 'flac', bitrate: null, sample_rate: 44100, bit_depth: 16 }
+          : { container: 'mp3', codec: 'mp3', bitrate: 320000, sample_rate: 44100 } },
       })
       const files = [makeFile(namesake, 'Same name, different artist', 'mc-b-22', 3), makeFile(unavailable, 'Missing file', 'mc-b-15', 4)]
       if (withDownloads) files.push(makeFile(first, 'First downloaded track', 'mc-b-15', 2), makeFile(second, 'Second downloaded track', 'mc-b-15', 1))
+      const liked = new Set([first])
+      const likeCalls: unknown[] = []
+      const removeCalls: unknown[] = []
+      Reflect.set(window, 'artistDownloadedCalls', { likeCalls, removeCalls })
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: Record<string, unknown>) {
           if (name === 'native_runtime') return { platform: 'windows', version: '0.1' }
           if (name === 'auth_connect' || name === 'auth_profile') return user
           if (name === 'catalog_artist_profile') return artist
+          if (name === 'catalog_metadata') return Object.fromEntries(files.filter(item => (args?.recordingIds as string[] | undefined)?.includes(item.recording_id))
+            .map(item => [item.recording_id, { id: item.recording_id, title: item.title, artists: [artist], version_kind: 'unknown',
+              duration_ms: item.duration_ms, like: { active: liked.has(item.recording_id), pending: false, conflict: false } }]))
+          if (name === 'set_liked') {
+            likeCalls.push(args)
+            if (args?.active) liked.add(String(args.recordingId))
+            else liked.delete(String(args?.recordingId))
+            return null
+          }
+          if (name === 'download_remove') {
+            removeCalls.push(args)
+            const index = files.findIndex(item => item.recording_id === args?.recordingId)
+            if (index >= 0) files.splice(index, 1)
+            return null
+          }
+          if (name === 'audio_control') return { generation: 1, title: null, state: 'idle', position_ms: 0, can_seek: false, volume: 0.5 }
           if (name === 'catalog_page' || name === 'playlist_page') return { items: [], next_cursor: null, cached: false }
           if (name === 'catalog_discovery') return { artists: [artist], albums: [album], tracks: [], partial: false, next_offset: null, canonical_artists: publicIds }
           if (name === 'artist_release_visibility') return { release_visibility_ids: { '3214': '3214' }, hidden_releases: [] }
@@ -39,7 +66,7 @@ for (const withDownloads of [false, true]) {
         },
         transformCallback() { return 0 },
       })
-    }, { artistId, first, second, namesake, unavailable, withDownloads })
+    }, { artistId, first, second, namesake, unavailable, withDownloads, theme })
 
     await page.goto(`/#/artist/${artistId}?title=Fixture%20Artist`)
     const login = page.locator('#auth-username')
@@ -65,7 +92,32 @@ for (const withDownloads of [false, true]) {
     await expect(collection.getByRole('button', { name: 'More actions for First downloaded track' })).toBeVisible()
     await expect(collection.getByText('Same name, different artist')).toHaveCount(0)
     await expect(collection.getByText('Missing file')).toHaveCount(0)
+    const firstRow = collection.locator('[data-track-row]').filter({ hasText: 'First downloaded track' })
+    const secondRow = collection.locator('[data-track-row]').filter({ hasText: 'Second downloaded track' })
+    await expect(firstRow.locator('[data-track-download-quality]')).toHaveText('FLAC')
+    await expect(secondRow.locator('[data-track-download-quality]')).toHaveText('MP3 320')
+    const firstLike = firstRow.getByRole('button', { name: 'Like First downloaded track' })
+    const secondLike = secondRow.getByRole('button', { name: 'Like Second downloaded track' })
+    await expect(firstLike).toHaveAttribute('aria-pressed', 'true')
+    await expect(secondLike).toBeEnabled()
+    await expect(secondLike).toHaveAttribute('aria-pressed', 'false')
+    await secondRow.hover()
+    await secondLike.click()
+    await expect(secondLike).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'artistDownloadedCalls').likeCalls)).toEqual([
+      expect.objectContaining({ recordingId: second, active: true }),
+    ])
     await page.screenshot({ path: info.outputPath('artist-downloaded-playlist.png'), animations: 'disabled' })
+    await firstRow.getByRole('button', { name: /^First downloaded track downloaded/ }).click()
+    const confirmation = page.getByRole('dialog', { name: 'Remove song from this device?' })
+    await expect(confirmation).toBeVisible()
+    await confirmation.getByRole('button', { name: 'Keep' }).click()
+    expect(await page.evaluate(() => Reflect.get(window, 'artistDownloadedCalls').removeCalls)).toEqual([])
+    await firstRow.getByRole('button', { name: /^First downloaded track downloaded/ }).click()
+    await confirmation.getByRole('button', { name: 'Remove', exact: true }).click()
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'artistDownloadedCalls').removeCalls)).toEqual([{ recordingId: first }])
+    await expect(firstRow).toHaveCount(0)
+    await expect(secondRow).toBeVisible()
     await page.goBack()
     await expect(shortcut).toBeVisible()
   })

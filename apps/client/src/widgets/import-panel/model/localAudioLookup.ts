@@ -1,0 +1,138 @@
+import type { CatalogSearchEntry, ImportItemInput, ScanRow } from '../../../shared/platform'
+import type { AlbumCache } from './localAudioAlbums'
+import type { AudioCandidate, AudioEvidence, AudioLookupIssue, AudioMatch } from './localAudioMatching'
+import type { ProviderCooldowns } from './missingLookup'
+import { readCatalogSearchPage } from '../../../shared/platform'
+import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
+import { albumAudioCandidates } from './localAudioAlbums'
+import { classifyLocalAudio, sufficientAudioTags } from './localAudioMatching'
+import { lookupMissingTrack } from './missingLookup'
+
+const mbidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const isrcPattern = /^[a-z]{2}[a-z0-9]{3}\d{7}$/i
+const MAX_CATALOG_PAGES = 3
+const controls = /\p{Cc}/gu
+
+function catalogCandidate(entry: CatalogSearchEntry, evidence: AudioEvidence): AudioCandidate[] {
+  if (entry.kind === 'recording') {
+    const record = entry.recording
+    return [{
+      id: record.id, kind: 'canonical', title: record.title, artists: record.artists.map(artist => artist.name),
+      album: record.metadata?.album_title, duration: record.duration_ms, version: record.version_kind, evidence,
+    }]
+  }
+  if (entry.kind === 'catalog_only' && entry.entry.entity === 'recording') {
+    const seed = entry.entry
+    return [{
+      id: seed.external_id, kind: 'snapshot', title: seed.title, artists: seed.artist ? [seed.artist] : [],
+      album: seed.album, duration: seed.duration_ms, evidence: 'snapshot',
+    }]
+  }
+  return []
+}
+
+export interface LookupContext {
+  signal: AbortSignal
+  cooldowns: ProviderCooldowns
+  borrowExternal: () => boolean
+  cache: Map<string, AudioMatch>
+  albums?: AlbumCache
+  ai?: (row: ScanRow) => Promise<AudioMatch | undefined>
+  confirmFallback?: (row: ScanRow, candidates: AudioCandidate[]) => Promise<AudioMatch | undefined>
+}
+
+function queryPart(value: string) {
+  return [...value.replaceAll(controls, ' ').trim()].slice(0, 200).join('')
+}
+
+export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], context: LookupContext): Promise<AudioMatch> {
+  const initial = classifyLocalAudio(row, assets)
+  const hasAlbumTags = !!(row.file && row.tags?.title?.trim() && row.tags.duration_ms && row.tags.album?.trim())
+  if (initial.state !== 'unknown' && !(initial.state === 'insufficient' && hasAlbumTags && context.albums)) return initial
+  const tags = row.tags!
+  const key = JSON.stringify([tags.title, tags.artists, tags.album, tags.duration_ms, tags.mbid, tags.isrc])
+  const saved = context.cache.get(key)
+  if (saved) return saved
+  const title = queryPart(tags.title ?? '')
+  if (!title || !await waitForForegroundPlayback(() => !context.signal.aborted)) return { state: 'pending', candidates: [] }
+  const candidates: AudioCandidate[] = []
+  const offline = !navigator.onLine
+  let issue: AudioLookupIssue | undefined = offline ? 'offline' : undefined
+  const search = async (query: string, evidence: AudioEvidence, localOnly = offline) => {
+    let cursor: string | null = null
+    const seen = new Set<string | null>()
+    do {
+      if (context.signal.aborted) return
+      try {
+        seen.add(cursor)
+        const page = await readCatalogSearchPage({ kind: 'search', filter: 'recording', query }, cursor, localOnly, context.signal)
+        const fallback = page.cached || page.device_snapshot
+        if (!localOnly && fallback) issue ??= 'catalog'
+        if (evidence !== 'mbid' || !fallback)
+          candidates.push(...page.items.flatMap(entry => catalogCandidate(entry, evidence)))
+        // The optional device cache/snapshot is supplemental. Its cursor must
+        // not make a successful server lookup look permanently unfinished.
+        if (localOnly || fallback) return
+        cursor = page.next_cursor ?? null
+      } catch {
+        if (!localOnly) issue ??= 'catalog'
+        return
+      }
+    } while (cursor && seen.size < MAX_CATALOG_PAGES && !seen.has(cursor))
+    if (cursor) issue ??= 'catalog'
+  }
+  if (sufficientAudioTags(row) && !offline && tags.mbid && mbidPattern.test(tags.mbid)) {
+    await search(`mbid:${tags.mbid.toLowerCase()}`, 'mbid')
+    const exact = classifyLocalAudio(row, candidates, !!issue)
+    if (exact.state === 'unique' || exact.state === 'conflict') {
+      context.cache.set(key, exact)
+      return exact
+    }
+  }
+  if (context.ai && sufficientAudioTags(row) && !offline && !context.signal.aborted) {
+    const choice = await context.ai(row)
+    if (context.signal.aborted) return { state: 'pending', candidates: [] }
+    if (choice) {
+      context.cache.set(key, choice)
+      return choice
+    }
+  }
+  if (context.albums && !context.signal.aborted) {
+    const fromAlbum = await albumAudioCandidates(row, context.albums, offline, context.signal, () => { issue ??= 'sources' })
+    if (fromAlbum.length) return await context.confirmFallback?.(row, fromAlbum) ?? { state: 'ambiguous', candidates: fromAlbum }
+  }
+  if (initial.state === 'insufficient') return issue ? { state: 'pending', candidates: [], issue } : initial
+  if (!offline && tags.isrc && isrcPattern.test(tags.isrc)) await search(tags.isrc.toUpperCase(), 'isrc')
+  if (!offline) await search(title, 'catalog', false)
+  await search(title, 'catalog', true)
+  let outcome = classifyLocalAudio(row, candidates, !!issue)
+  if (outcome.state !== 'ambiguous' && outcome.state !== 'conflict' && !offline && !context.signal.aborted) {
+    if (!context.borrowExternal()) return { state: 'pending', candidates: [], issue: issue ?? 'deferred' }
+    const line: ImportItemInput = {
+      line_id: 'local-audio-preview', title, artists: tags.artists.map(queryPart).filter(Boolean), duration_ms: tags.duration_ms ?? undefined,
+    }
+    let external: Awaited<ReturnType<typeof lookupMissingTrack>>
+    try {
+      external = await lookupMissingTrack(line, tags.album ?? undefined, context.cooldowns, () => !context.signal.aborted)
+    } catch {
+      return { state: 'pending', candidates: [], issue: issue ?? 'sources' }
+    }
+    candidates.push(...external.choices.map(choice => ({
+      kind: choice.kind, id: choice.id, title: choice.title, artists: choice.artists, album: choice.album,
+      duration: choice.length, version: choice.versionHint, provider: choice.provider, evidence: 'provider' as const,
+    })))
+    if (external.partial) issue ??= 'sources'
+    outcome = classifyLocalAudio(row, candidates, !!issue)
+    // A completed lookup with an empty result isn't the same as no answer.
+    // Keep the warning/retry separately; never let it mask usable candidates.
+    if (outcome.state === 'pending' && issue && external.answered)
+      return { state: 'unknown', candidates: [], issue }
+  }
+  if (outcome.state === 'ambiguous' && !context.signal.aborted && context.confirmFallback) {
+    const confirmed = await context.confirmFallback(row, outcome.candidates)
+    if (confirmed) outcome = confirmed
+  }
+  if (!offline && outcome.state !== 'pending' && !outcome.candidates.some(candidate => candidate.evidence === 'provider'))
+    context.cache.set(key, outcome)
+  return outcome.state === 'pending' && issue ? { ...outcome, issue } : outcome
+}

@@ -1,6 +1,8 @@
 //! Read-only, streaming inventory of explicitly selected local audio.
 //! Paths stay in the native process. A result is not a catalog match.
 mod guard;
+mod import_copy;
+pub use import_copy::copy as copy_for_import;
 mod tags;
 
 use serde::Serialize;
@@ -51,6 +53,8 @@ pub struct Tags {
     pub artists: Vec<String>,
     pub album_artists: Vec<String>,
     pub composers: Vec<String>,
+    #[serde(skip)]
+    pub year: Option<u16>,
     pub disc: Option<u32>,
     pub track: Option<u32>,
     pub duration_ms: Option<u64>,
@@ -95,6 +99,12 @@ impl ScanRow {
             issues: Vec::new(),
         }
     }
+}
+
+/// Read bounded placement metadata from a file already opened and verified by
+/// the owning native process; do not scan a directory or decode cover art.
+pub fn read_layout_tags(file: impl Read + Seek) -> Option<Tags> {
+    tags::read_layout(file)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -222,15 +232,17 @@ fn read_row(
 }
 
 fn emit(
+    path: &Path,
+    root: Option<&Path>,
     row: ScanRow,
     results: &mut usize,
-    output: &mut impl FnMut(ScanRow) -> bool,
+    output: &mut impl FnMut(&Path, Option<&Path>, ScanRow) -> bool,
 ) -> Result<(), ScanEnd> {
     if *results >= MAX_RESULTS {
         return Err(ScanEnd::LimitReached);
     }
     *results += 1;
-    if output(row) {
+    if output(path, root, row) {
         Ok(())
     } else {
         Err(ScanEnd::Unavailable)
@@ -300,6 +312,16 @@ pub fn scan(
     canceled: impl Fn() -> bool,
     mut output: impl FnMut(ScanRow) -> bool,
 ) -> ScanEnd {
+    scan_with_paths(selected, canceled, |_, _, row| output(row))
+}
+
+/// Native consumers may retain the selected path and canonical selection root.
+/// Neither is part of the serializable scan row. Failed rows can lack a root.
+pub fn scan_with_paths(
+    selected: &[PathBuf],
+    canceled: impl Fn() -> bool,
+    mut output: impl FnMut(&Path, Option<&Path>, ScanRow) -> bool,
+) -> ScanEnd {
     if selected.len() > MAX_SELECTION {
         return ScanEnd::LimitReached;
     }
@@ -313,12 +335,20 @@ pub fn scan(
             let metadata = match guard::check(path) {
                 Ok(value) => value,
                 Err(issue) => {
-                    emit(error_row(path, issue), &mut results, &mut output)?;
+                    emit(
+                        path,
+                        None,
+                        error_row(path, issue),
+                        &mut results,
+                        &mut output,
+                    )?;
                     continue;
                 }
             };
             if metadata.is_file() && !supported(path) {
                 emit(
+                    path,
+                    None,
                     error_row(path, Issue::Unsupported),
                     &mut results,
                     &mut output,
@@ -332,6 +362,8 @@ pub fn scan(
             };
             let Some(root) = root.and_then(|p| fs::canonicalize(p).ok()) else {
                 emit(
+                    path,
+                    None,
                     error_row(path, Issue::Unreadable),
                     &mut results,
                     &mut output,
@@ -346,7 +378,7 @@ pub fn scan(
                 if canceled() {
                     return Err(ScanEnd::Canceled);
                 }
-                emit(row, &mut results, &mut output)
+                emit(candidate, Some(&root), row, &mut results, &mut output)
             };
             walk(&root, path.clone(), &canceled, &mut visit, &mut entries)?;
         }

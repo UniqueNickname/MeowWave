@@ -18,6 +18,42 @@ pub(crate) async fn explicit(
     Ok(())
 }
 
+/// Bulk import sends the existing explicit intent only for a confirmed choice
+/// and a committed copy. The outbox row and exact-byte marker share a transaction.
+#[cfg(windows)]
+pub(crate) async fn offer_bulk_import(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: Uuid,
+    digest: &[u8],
+) -> Result<(), sqlx::Error> {
+    let introduced = sqlx::query(
+        "INSERT INTO bulk_import_storage_offers(device_id,recording_id,sha256)
+         VALUES(?,?,?) ON CONFLICT(device_id,recording_id,sha256) DO NOTHING",
+    )
+    .bind(device.to_string())
+    .bind(recording.to_string())
+    .bind(digest)
+    .execute(&mut *db)
+    .await?;
+    if introduced.rows_affected() != 0 {
+        let digest = digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        sqlx::query(
+            "INSERT INTO outbox(op_id,kind,entity_id,base_version,payload)
+             VALUES (?,'storage_audio',?,0,?)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(format!("{device}/{recording}"))
+        .bind(serde_json::json!({"action":"local_import","digest":digest}).to_string())
+        .execute(db)
+        .await?;
+    }
+    Ok(())
+}
+
 pub(crate) async fn policy(
     db: &mut SqliteConnection,
     device: Uuid,
@@ -240,6 +276,10 @@ pub(crate) async fn flush(auth: &crate::auth::AuthClient) -> Result<bool, crate:
     tx.commit()
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    if progress {
+        auth.wake
+            .notice(crate::profile_work::wake::Lane::AudioOffer);
+    }
     Ok(progress)
 }
 
@@ -295,5 +335,33 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&pending[2].1).unwrap(),
             serde_json::json!({"action":"policy","enabled":false,"generation":2})
         );
+    }
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn bulk_offer_is_once_per_device_recording_and_exact_bytes() {
+        use crate::library::profile_db::open_database;
+
+        let temp = tempfile::tempdir().unwrap();
+        let mut db = open_database(&temp.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let recording = Uuid::new_v4();
+        let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        for digest in [&[1; 32], &[1; 32], &[2; 32]] {
+            offer_bulk_import(&mut tx, device, recording, digest)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        let digests: Vec<String> = sqlx::query_scalar(
+            "SELECT json_extract(payload,'$.digest') FROM outbox WHERE kind='storage_audio'
+             AND entity_id=? AND json_extract(payload,'$.action')='local_import' ORDER BY local_seq",
+        )
+        .bind(format!("{device}/{recording}"))
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(digests, ["01".repeat(32), "02".repeat(32)]);
     }
 }

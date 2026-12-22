@@ -1,4 +1,4 @@
-//! Authenticated, resumable, metadata-only artist indexing for Yandex import.
+//! Authenticated, resumable, metadata-only artist indexing for supported automatic imports.
 use super::import_lookup::no_store;
 use super::*;
 use crate::metadata::deezer::{DiscoveryQuery, Scope};
@@ -58,25 +58,26 @@ async fn policy(catalog: &Catalog) -> Result<(Vec<SourceId>, String), AuthFailur
     Ok((order, signature))
 }
 
-async fn preview_owner(catalog: &Catalog, user: &str, input: &Input) -> Result<(), AuthFailure> {
+async fn preview_owner(
+    catalog: &Catalog,
+    user: &str,
+    input: &Input,
+) -> Result<String, AuthFailure> {
     let title = input.track.as_ref().map(|track| track.title.as_str());
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM import_previews p
+    let source: Option<String> = sqlx::query_scalar(
+        "SELECT p.source FROM import_previews p
          JOIN import_preview_items i ON i.preview_id=p.id
-         WHERE p.id=?1 AND p.user_id=?2 AND p.source='yandex' AND p.state IN ('open','applied')
+         WHERE p.id=?1 AND p.user_id=?2 AND p.source IN ('yandex','csv','json','m3u','m3u8','local_files') AND p.state IN ('open','applied')
            AND EXISTS(SELECT 1 FROM json_each(i.payload,'$.artists') WHERE value=?3)
-           AND (?4 IS NULL OR json_extract(i.payload,'$.title')=?4))",
+           AND (?4 IS NULL OR json_extract(i.payload,'$.title')=?4) LIMIT 1",
     )
     .bind(input.preview_id.to_string())
     .bind(user)
     .bind(&input.artist)
     .bind(title)
-    .fetch_one(&catalog.database)
+    .fetch_optional(&catalog.database)
     .await?;
-    if !exists {
-        return Err(AuthFailure::ImportPreviewNotFound);
-    }
-    Ok(())
+    source.ok_or(AuthFailure::ImportPreviewNotFound)
 }
 
 pub(super) async fn analyze(
@@ -104,7 +105,7 @@ pub(super) async fn analyze(
         return Err(AuthFailure::Validation);
     }
     let user = authenticate(&catalog, peer, &headers).await?;
-    preview_owner(&catalog, &user, &input).await?;
+    let preview_source = preview_owner(&catalog, &user, &input).await?;
     let requested = name_key(&input.artist);
     // Different imports may encounter aliases of the same artist concurrently.
     let lock = format!("yandex/{user}");
@@ -120,7 +121,14 @@ pub(super) async fn analyze(
         let Some((_, index, _)) = saved.filter(|(_, index, due)| index.done() && !due) else {
             return Ok(no_store(serde_json::json!({"needs_analysis":true})));
         };
-        let chosen = choice::select(&catalog, &track, &index, &order).await;
+        let chosen = choice::select(
+            &catalog,
+            &track,
+            &index,
+            &order,
+            preview_source == "local_files",
+        )
+        .await;
         if policy(&catalog).await?.1 != signature {
             return Ok(no_store(serde_json::json!({"needs_analysis":true})));
         }

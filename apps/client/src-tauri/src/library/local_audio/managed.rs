@@ -12,25 +12,31 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use sqlx::Connection;
-
 mod download_identity;
+mod import_recovery;
 pub(crate) mod inventory;
 mod placement;
 mod recovery;
+mod write;
 pub(crate) use recovery::verified_recovery_asset;
 
-use placement::display_name;
-
-use super::{layout, AudioError, FileState, LocalAudioProfile};
-use crate::library::{
-    availability::{enqueue_report, DownloadObservation, DownloadPlacement, Report},
-    catalog::external::SourceInput,
-};
+use super::{layout, AudioError, LocalAudioProfile};
+use crate::library::{availability::FileState, catalog::external::SourceInput};
 
 pub(crate) struct CommitOrigin {
     pub(crate) source_report: Option<SourceInput>,
     pub(crate) provenance: AudioProvenance,
+    pub(crate) local_import: Option<LocalImportOrigin>,
+}
+
+pub(crate) struct LocalImportOrigin {
+    pub(crate) job_id: String,
+    pub(crate) file_key: String,
+    pub(crate) attempt: i64,
+    pub(crate) offer_to_storage: bool,
+    pub(crate) declared_origin: Option<String>,
+    pub(crate) size: i64,
+    pub(crate) digest: Vec<u8>,
 }
 
 impl CommitOrigin {
@@ -38,6 +44,7 @@ impl CommitOrigin {
         Self {
             source_report: None,
             provenance,
+            local_import: None,
         }
     }
 }
@@ -82,6 +89,8 @@ pub(crate) struct ManagedAudio {
     pub(crate) legacy_source_provider: Option<String>,
     #[serde(skip)]
     pub(crate) audio_quality: Option<String>,
+    #[serde(skip)]
+    pub(crate) declared_import_origin: Option<String>,
 }
 
 impl ManagedAudio {
@@ -175,7 +184,7 @@ impl LocalAudioProfile<'_> {
         recording: Uuid,
     ) -> Result<Option<ManagedAudio>, AudioError> {
         sqlx::query_as(
-            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance, legacy_source_provider, audio_quality
+            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance, legacy_source_provider, audio_quality, declared_import_origin
              FROM managed_audio WHERE recording_id = ?",
         )
         .bind(recording.to_string())
@@ -266,6 +275,16 @@ impl LocalAudioProfile<'_> {
         mut acquisition: CommitOrigin,
     ) -> Result<ManagedAudio, AudioError> {
         let previous = self.managed(recording).await?;
+        if let (Some(import), Some(previous)) = (&acquisition.local_import, &previous) {
+            if previous.sha256 != import.digest || previous.size_bytes != import.size {
+                return Err(AudioError::DownloadIdentityMismatch);
+            }
+            return self
+                .verified_managed(recording)
+                .await?
+                .map(|(existing, _)| existing)
+                .ok_or(AudioError::DownloadIdentityMismatch);
+        }
         let directory = self.managed_directory()?;
         let asset_id = Uuid::new_v4();
         let extension = source
@@ -290,9 +309,19 @@ impl LocalAudioProfile<'_> {
         let input_path = source.to_owned();
         let output_path = destination.clone();
         let measure = acquisition.provenance.measured_audio.is_none();
+        let expected = acquisition
+            .local_import
+            .as_ref()
+            .map(|origin| (origin.size, origin.digest.clone()));
         let (size_bytes, sha256, part, measured_audio) =
             tauri::async_runtime::spawn_blocking(move || {
                 let (size, hash) = digest(&input_path)?;
+                if expected
+                    .as_ref()
+                    .is_some_and(|(bytes, expected_hash)| *bytes != size || *expected_hash != hash)
+                {
+                    return Err(AudioError::DownloadIdentityMismatch);
+                }
                 let parent = output_path
                     .parent()
                     .ok_or(AudioError::AudioLinkStorageUnavailable)?;
@@ -301,9 +330,23 @@ impl LocalAudioProfile<'_> {
                 {
                     return Err(AudioError::AudioLinkStorageUnavailable);
                 }
+                // Bulk imports already have a journaled, private staging
+                // directory on this same volume. Include the managed-copy
+                // part in its recovery instead of leaving an untracked part.
+                let (part_dir, prefix) = if expected.is_some() {
+                    (
+                        input_path
+                            .parent()
+                            .ok_or(AudioError::AudioLinkStorageUnavailable)?,
+                        ".bulk-commit-",
+                    )
+                } else {
+                    (parent, ".")
+                };
                 let mut part = tempfile::Builder::new()
+                    .prefix(prefix)
                     .suffix(".part")
-                    .tempfile_in(parent)
+                    .tempfile_in(part_dir)
                     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
                 let mut input = File::open(&input_path).map_err(|_| AudioError::FileMissing)?;
                 let copied = std::io::copy(
@@ -341,14 +384,13 @@ impl LocalAudioProfile<'_> {
             }
         }
         let same_file = previous.as_ref().filter(|old| old.sha256 == sha256);
-        let provenance = if let Some(old) = same_file.filter(|old| old.provenance.is_some()) {
-            old.provenance.clone()
-        } else {
-            Some(
-                serde_json::to_string(&acquisition.provenance)
-                    .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
+        let provenance = Some(
+            write::preserve_provenance(
+                same_file.and_then(|old| old.provenance.as_deref()),
+                &acquisition.provenance,
             )
-        };
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
+        );
         let audio_quality = measured_audio
             .or(acquisition.provenance.measured_audio)
             .map(|audio| serde_json::to_string(&audio))
@@ -368,14 +410,45 @@ impl LocalAudioProfile<'_> {
             provenance,
             legacy_source_provider: same_file.and_then(|old| old.legacy_source_provider.clone()),
             audio_quality,
+            declared_import_origin: same_file
+                .and_then(|old| old.declared_import_origin.clone())
+                .or_else(|| {
+                    acquisition
+                        .local_import
+                        .as_ref()
+                        .and_then(|origin| origin.declared_origin.clone())
+                })
+                .or_else(|| {
+                    if !acquisition.provenance.local_file {
+                        return None;
+                    }
+                    acquisition
+                        .provenance
+                        .declared_import_origin
+                        .as_deref()
+                        .and_then(meowwave_native_music::audio_provenance::validate_declared_origin)
+                        .map(str::to_owned)
+                }),
         };
+        if let Some(import) = &acquisition.local_import {
+            self.journal_import_placement(&asset, import, part.as_file())
+                .await?;
+        }
         part.persist_noclobber(&destination)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         if let Err(error) = self
-            .write_managed(&asset, acquisition.source_report, metadata)
+            .write_managed(
+                &asset,
+                acquisition.source_report,
+                metadata,
+                acquisition.local_import.as_ref(),
+            )
             .await
         {
-            let _ = fs::remove_file(destination);
+            if acquisition.local_import.is_none() {
+                let _ = fs::remove_file(destination);
+            }
+            // The import journal can prove file ownership on the next pass.
             return Err(error);
         }
         // A replaced row may refer to a damaged or user-modified file.
@@ -401,84 +474,14 @@ impl LocalAudioProfile<'_> {
             eprintln!("meowwave: could not save optional album artwork");
         }
         self.managed_committed();
+        if acquisition
+            .local_import
+            .as_ref()
+            .is_some_and(|origin| origin.offer_to_storage)
+        {
+            self.wake.notice(crate::profile_work::wake::Lane::Reports);
+        }
         Ok(asset)
-    }
-
-    async fn write_managed(
-        &mut self,
-        asset: &ManagedAudio,
-        observation: Option<SourceInput>,
-        metadata: &layout::Metadata,
-    ) -> Result<(), AudioError> {
-        let mut transaction = self
-            .database
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        sqlx::query(
-            "INSERT INTO managed_audio (recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, catalog_payload, provenance, audio_quality)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(recording_id) DO UPDATE SET asset_id=excluded.asset_id,
-             title=excluded.title, size_bytes=excluded.size_bytes, sha256=excluded.sha256,
-             duration_ms=excluded.duration_ms, saved_at=excluded.saved_at, extension=excluded.extension,
-             relative_path=excluded.relative_path, catalog_payload=excluded.catalog_payload,
-             provenance=CASE WHEN managed_audio.sha256=excluded.sha256
-                THEN coalesce(managed_audio.provenance,excluded.provenance) ELSE excluded.provenance END,
-             audio_quality=excluded.audio_quality,
-             legacy_source_provider=CASE WHEN managed_audio.sha256=excluded.sha256 THEN managed_audio.legacy_source_provider END",
-        )
-        .bind(&asset.recording_id)
-        .bind(&asset.asset_id)
-        .bind(&asset.title)
-        .bind(asset.size_bytes)
-        .bind(&asset.sha256)
-        .bind(asset.duration_ms)
-        .bind(asset.saved_at)
-        .bind(&asset.extension)
-        .bind(&asset.relative_path)
-        .bind(&metadata.catalog_payload)
-        .bind(&asset.provenance)
-        .bind(&asset.audio_quality)
-        .execute(&mut *transaction)
-        .await
-        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        enqueue_report(
-            &mut transaction,
-            self.device,
-            Uuid::parse_str(&asset.recording_id)
-                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
-            Report {
-                state: FileState::Available,
-                download: observation.map(|source| DownloadObservation {
-                    provider: source.provider,
-                    external_key: source.external_key,
-                    duration_ms: asset.duration_ms,
-                    placement: Some(DownloadPlacement {
-                        artist: display_name(&metadata.artist),
-                        album: display_name(&metadata.album),
-                        release_date: metadata.year.map(|year| format!("{year:04}")),
-                        disc: metadata.disc.filter(|n| (1..=99999).contains(n)),
-                        track: metadata.track.filter(|n| (1..=99999).contains(n)),
-                        artwork_url: metadata
-                            .artwork_url
-                            .as_deref()
-                            .filter(|raw| meowwave_native_music::download_artwork::admissible(raw))
-                            .map(str::to_owned),
-                        artist_artwork_url: metadata
-                            .artist_artwork_url
-                            .as_deref()
-                            .filter(|raw| meowwave_native_music::download_artwork::admissible(raw))
-                            .map(str::to_owned),
-                    }),
-                }),
-            },
-        )
-        .await
-        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        transaction
-            .commit()
-            .await
-            .map_err(|_| AudioError::AudioLinkStorageUnavailable)
     }
 }
 

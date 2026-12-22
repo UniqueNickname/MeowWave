@@ -209,7 +209,7 @@ const trackMenu = useWorkspaceTrackMenu({
 
 const manualDownloadEnabled = computed(() => account.role === 'admin' && account.status === 'active'
   && localPlayer.value && !account.network_reauth_required)
-const catalogEditor = useCatalogEditorNavigation(router, route, view, refreshCatalog, () => notify.success(t('recordingEditor.saved')))
+const catalogEditor = useCatalogEditorNavigation(router, route, view, refreshCatalog, () => notify.success(t('recordingEditor.saved')), () => JSON.stringify([session.serverUrl.value, account.id]))
 const manualTrack = shallowRef<Exclude<PlaybackTrack, { kind: 'external' }>>()
 watch([manualDownloadEnabled, () => account.id, () => session.serverUrl.value, () => route.fullPath], () => { manualTrack.value = undefined }, { flush: 'sync' })
 function canManualDownload(track: PlaybackTrack) {
@@ -407,10 +407,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :playing="player?.playing" @retry-album="albumDownloads.retry" @cancel-collection="albumDownloads.cancelCollection" @play="item => player?.openManagedTrack(item)"
       @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
     />
-    <WorkspaceCatalogEditors v-else-if="section === 'catalog-editor' && manualDownloadEnabled" @artist-changed="artistChanged" />
-    <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
+    <div v-else-if="section !== 'catalog'" v-show="section !== 'catalog-editor'" :class="$style['page-content']">
       <slot />
     </div>
+    <WorkspaceCatalogEditors v-if="section === 'catalog-editor' && manualDownloadEnabled" @artist-changed="artistChanged" />
     <CatalogResults
       v-if="account.status === 'active' && (section === 'library' || (section === 'catalog' && !selectedPlaylist && !recommendationRoute && view.kind !== 'recent'))"
       :view="view"

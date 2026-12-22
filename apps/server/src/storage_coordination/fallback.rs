@@ -68,6 +68,8 @@ const CANDIDATES: &str = "
     WITH RECURSIVE available(id) AS (
         SELECT recording_id FROM device_availability
         WHERE user_id=?1 AND device_id=?2 AND state='available'
+        UNION SELECT recording_id FROM storage_local_import_targets
+        WHERE user_id=?1 AND device_id=?2
         UNION SELECT r.merged_to FROM recordings r JOIN available a ON a.id=r.id
         WHERE r.merged_to IS NOT NULL
     )
@@ -76,6 +78,9 @@ const CANDIDATES: &str = "
         JOIN recordings r ON r.id=j.recording_id AND r.merged_to IS NULL
         JOIN storage_authorized_audio i ON i.recording_id=j.recording_id
         WHERE j.kind IN ('resolve','audio')
+          AND (NOT EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id)
+               OR EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id
+                          AND t.user_id=?1 AND t.device_id=?2))
         UNION ALL
         SELECT j.id,min(t.recording_id) FROM storage_jobs j
         JOIN storage_release_intents i ON i.release_id=j.release_id
@@ -287,6 +292,22 @@ async fn claim(
     {
         return Err(AuthFailure::SyncConflict);
     }
+    if !artwork {
+        let permitted: bool = sqlx::query_scalar(
+            "SELECT NOT EXISTS (SELECT 1 FROM storage_local_import_targets WHERE recording_id=?1)
+                 OR EXISTS (SELECT 1 FROM storage_local_import_targets WHERE recording_id=?1
+                            AND user_id=?2 AND device_id=?3 AND digest=?4)",
+        )
+        .bind(&candidate.recording_id)
+        .bind(&claims.user_id)
+        .bind(&claims.device_id)
+        .bind(&input.digest)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !permitted {
+            return Err(AuthFailure::SyncConflict);
+        }
+    }
     // Prefer a local copy before any external attempt, or recover an old
     // failure. Do not consume an external attempt; the fence invalidates grants.
     let fence: i64 = sqlx::query_scalar(
@@ -302,11 +323,21 @@ async fn claim(
     .bind(claims.fence)
     .fetch_one(&mut *tx)
     .await?;
+    let asserted_origin = super::provenance::claim_origin(&headers, artwork, now);
+    let local_file =
+        super::provenance::claim_local_file(&headers, artwork) && asserted_origin.is_none();
+    let import_label = super::provenance::claim_import_label(&headers, local_file);
     sqlx::query(
-        "INSERT INTO storage_client_upload_leases (job_id,fence,digest,size_bytes,duration_ms,audio_origin,local_file)
-         VALUES (?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET fence=excluded.fence,
+        "INSERT INTO storage_client_upload_leases (job_id,fence,digest,size_bytes,duration_ms,audio_origin,local_file,import_label,import_label_user_id)
+         VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET fence=excluded.fence,
          digest=excluded.digest,size_bytes=excluded.size_bytes,duration_ms=excluded.duration_ms,
-         audio_origin=excluded.audio_origin,local_file=excluded.local_file",
+         audio_origin=excluded.audio_origin,local_file=excluded.local_file,
+         import_label=CASE WHEN storage_client_upload_leases.digest=excluded.digest
+            AND storage_client_upload_leases.size_bytes=excluded.size_bytes
+            AND storage_client_upload_leases.import_label_user_id=excluded.import_label_user_id
+            THEN coalesce(storage_client_upload_leases.import_label,excluded.import_label)
+            ELSE excluded.import_label END,
+         import_label_user_id=excluded.import_label_user_id",
     )
     .bind(&candidate.job_id)
     .bind(fence)
@@ -315,8 +346,10 @@ async fn claim(
     // Artwork has no duration. The existing positive-duration lease column
     // uses 1 as a sentinel for artwork jobs (whose kind is separately fenced).
     .bind(input.duration_ms.max(1))
-    .bind(super::provenance::claim_origin(&headers, artwork, now))
-    .bind(super::provenance::claim_local_file(&headers, artwork))
+    .bind(asserted_origin)
+    .bind(local_file)
+    .bind(import_label)
+    .bind(local_file.then_some(claims.user_id.as_str()))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

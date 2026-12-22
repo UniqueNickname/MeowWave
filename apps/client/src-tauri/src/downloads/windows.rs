@@ -1,3 +1,4 @@
+mod bulk_import;
 pub(super) mod inventory;
 mod job_run;
 use job_run::JobRun;
@@ -88,7 +89,7 @@ impl DownloadService {
         allow_auto: bool,
     ) -> Result<bool, AudioError> {
         use crate::library::local_audio::auto_download;
-        if local_file::process_next(self, auth).await? {
+        if bulk_import::process(self, auth).await? || local_file::process_next(self, auth).await? {
             return Ok(true);
         }
         if let Some(candidate) = auto_download::next_manual(auth).await? {

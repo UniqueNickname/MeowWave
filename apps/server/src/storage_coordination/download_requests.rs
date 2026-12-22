@@ -49,17 +49,7 @@ pub(crate) async fn request(
     recording: &str,
     liked_generation: Option<i64>,
 ) -> Result<bool, AuthFailure> {
-    let canonical: String = sqlx::query_scalar(
-        "WITH RECURSIVE target(id) AS (
-             SELECT ?1 UNION SELECT r.merged_to FROM recordings r JOIN target t ON r.id=t.id
-             WHERE r.merged_to IS NOT NULL
-         )
-         SELECT r.id FROM recordings r JOIN target t ON r.id=t.id WHERE r.merged_to IS NULL",
-    )
-    .bind(recording)
-    .fetch_optional(&mut *db)
-    .await?
-    .ok_or(AuthFailure::TrackNotFound)?;
+    let canonical = canonical_recording(db, recording).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let changed = if let Some(generation) = liked_generation {
         sqlx::query(
@@ -92,4 +82,69 @@ pub(crate) async fn request(
         plan::enqueue_audio(db, now, None, liked_generation.is_none(), Some(&canonical)).await?;
     }
     Ok(changed != 0)
+}
+
+async fn canonical_recording(
+    db: &mut SqliteConnection,
+    recording: &str,
+) -> Result<String, AuthFailure> {
+    sqlx::query_scalar(
+        "WITH RECURSIVE target(id) AS (
+             SELECT ?1 UNION SELECT r.merged_to FROM recordings r JOIN target t ON r.id=t.id
+             WHERE r.merged_to IS NOT NULL
+         )
+         SELECT r.id FROM recordings r JOIN target t ON r.id=t.id WHERE r.merged_to IS NULL",
+    )
+    .bind(recording)
+    .fetch_optional(&mut *db)
+    .await?
+    .ok_or(AuthFailure::TrackNotFound)
+}
+
+/// Authorize copying only the bytes explicitly offered by the importing device.
+/// Fence an older external acquisition immediately; an existing ready asset is
+/// not overwritten. The normal direct-upload path still verifies all bytes.
+pub(crate) async fn request_local_import(
+    db: &mut SqliteConnection,
+    account: &ActiveAccount,
+    recording: &str,
+    digest: &str,
+) -> Result<bool, AuthFailure> {
+    if digest.len() != 64
+        || !digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(AuthFailure::Validation);
+    }
+    let canonical = canonical_recording(db, recording).await?;
+    let changed = sqlx::query(
+        "INSERT INTO storage_local_import_uploads VALUES(?,?,?,?)
+         ON CONFLICT(user_id,device_id,recording_id) DO UPDATE SET digest=excluded.digest
+         WHERE digest<>excluded.digest",
+    )
+    .bind(&account.user_id)
+    .bind(&account.device_id)
+    .bind(&canonical)
+    .bind(digest)
+    .execute(&mut *db)
+    .await?
+    .rows_affected()
+        != 0;
+    if changed {
+        sqlx::query(
+            "UPDATE storage_jobs SET status='queued',attempt=0,fence=fence+1,
+                 node_id=NULL,lease_generation=NULL,lease_until=NULL,next_attempt_at=0,error_code=NULL
+             WHERE recording_id=? AND kind IN ('resolve','audio') AND status IN ('queued','retry','running')
+               AND NOT EXISTS (SELECT 1 FROM storage_client_upload_leases l
+                               WHERE l.job_id=storage_jobs.id AND l.fence=storage_jobs.fence
+                                 AND EXISTS (SELECT 1 FROM storage_local_import_targets t
+                                             WHERE t.recording_id=storage_jobs.recording_id AND t.digest=l.digest))",
+        )
+        .bind(&canonical)
+        .execute(&mut *db)
+        .await?;
+    }
+    request(db, account, &canonical, None).await?;
+    Ok(changed)
 }

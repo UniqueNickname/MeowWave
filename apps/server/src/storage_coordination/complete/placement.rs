@@ -48,7 +48,9 @@ pub(super) async fn placement(
            (SELECT json_extract(placement,'$.artist') FROM observed)
          ) AS artist,
          coalesce((SELECT title FROM chosen),
-                  (SELECT json_extract(placement,'$.album') FROM observed)) AS album,
+                  (SELECT json_extract(placement,'$.album') FROM observed),
+                  (SELECT nullif(trim(json_extract(metadata,'$.album_title')),'')
+                     FROM catalog_track_metadata WHERE recording_id=?1 AND ?2 IS NULL)) AS album,
          coalesce((SELECT release_date FROM chosen),
                   (SELECT json_extract(placement,'$.release_date') FROM observed)) AS release_date,
          coalesce((SELECT disc FROM chosen),

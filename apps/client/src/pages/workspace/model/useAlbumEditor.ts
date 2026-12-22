@@ -2,7 +2,7 @@ import type { AlbumCredit, AlbumDraft, AlbumEdition, AlbumGroup, AlbumState, Alb
 import { computed, onScopeDispose, reactive, ref } from 'vue'
 import { readAdminAlbum, saveAdminAlbum } from '../../../shared/platform'
 
-export interface AlbumEditorTarget { id?: string; newEdition?: boolean }
+export interface AlbumEditorTarget { id?: string; newEdition?: boolean; initialTitle?: string }
 type Issue = 'loadFailed' | 'saveFailed' | 'conflict' | 'invalid' | 'positions' | 'forbidden'
 type GroupType = AlbumGroup['release_type']
 interface DraftFields {
@@ -85,6 +85,7 @@ export function useAlbumEditor(target: AlbumEditorTarget, saved: (state: AlbumSt
       edition.value = target.newEdition ? undefined : source
       selectedRecordingTitles.value = source?.recording_titles ?? {}
       Object.assign(form, fields(family?.entity, target.newEdition ? undefined : source?.entity))
+      if (!target.id && target.initialTitle) form.title = target.initialTitle
       if (target.newEdition && source) {
         form.title = family?.entity.title || source.entity.title
         form.credits = source.entity.credits?.map(credit => ({ ...credit })) || []

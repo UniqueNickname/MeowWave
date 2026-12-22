@@ -300,9 +300,11 @@ async fn issue_for(
         .bind(now - TTL_MS)
         .fetch_optional(&mut *tx)
         .await?;
-    let (origin, measured_audio) = match candidate.as_ref().filter(|_| !artwork) {
-        Some(candidate) => super::provenance::read_asset(&mut tx, &candidate.asset_id).await?,
-        None => (None, None),
+    let provenance = match candidate.as_ref().filter(|_| !artwork) {
+        Some(candidate) => {
+            super::provenance::read_asset(&mut tx, &candidate.asset_id, &session.user.id).await?
+        }
+        None => super::provenance::ReadProvenance::default(),
     };
     tx.commit().await?;
     let Some(candidate) = candidate else {
@@ -339,8 +341,10 @@ async fn issue_for(
             "size_bytes": claims.size_bytes,
             "mime_type": claims.mime_type,
             "duration_ms": candidate.duration_ms,
-            "origin": origin,
-            "measured_audio": measured_audio,
+            "origin": provenance.origin,
+            "measured_audio": provenance.measured_audio,
+            "local_file": provenance.local_file,
+            "declared_import_origin": provenance.import_label,
             "expires_at_ms": claims.expires_at_ms
         }})),
     ))

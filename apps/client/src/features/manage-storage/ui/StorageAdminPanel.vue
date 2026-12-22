@@ -428,7 +428,7 @@ function failureLabel(code: string): string {
                 <span :class="$style.status">{{ jobStatus(job.status) }}</span>
               </div>
               <p :class="$style.muted">
-                {{ jobKind(job.kind) }} · {{ t('storageAttempts', { count: job.attempt }) }}
+                {{ job.local_import ? t('storageLocalImport') : jobKind(job.kind) }} · {{ t('storageAttempts', { count: job.attempt }) }}
               </p>
               <div :class="$style.actions">
                 <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && job.error_code === 'OWNER_CANCELLED')" variant="ghost" :disabled="busy || dirty" @click="action(() => retryStorageJob(job.id))">

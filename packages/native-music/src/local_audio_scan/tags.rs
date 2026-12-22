@@ -45,6 +45,14 @@ fn clean(value: &str) -> Option<String> {
 }
 
 pub(super) fn read(file: impl Read + Seek, canceled: &impl Fn() -> bool) -> Option<Tags> {
+    read_inner(file, canceled, true)
+}
+
+pub(super) fn read_layout(file: impl Read + Seek) -> Option<Tags> {
+    read_inner(file, &|| false, false)
+}
+
+fn read_inner(file: impl Read + Seek, canceled: &impl Fn() -> bool, cover: bool) -> Option<Tags> {
     struct Defaults;
     impl Drop for Defaults {
         fn drop(&mut self) {
@@ -73,7 +81,10 @@ pub(super) fn read(file: impl Read + Seek, canceled: &impl Fn() -> bool) -> Opti
         | FileType::Wav => {}
         _ => return None,
     }
-    let parsed = probe.options(ParseOptions::new()).read().ok()?;
+    let parsed = probe
+        .options(ParseOptions::new().read_cover_art(cover))
+        .read()
+        .ok()?;
     let millis = u64::try_from(parsed.properties().duration().as_millis())
         .ok()
         .filter(|n| *n != 0);
@@ -89,6 +100,10 @@ pub(super) fn read(file: impl Read + Seek, canceled: &impl Fn() -> bool) -> Opti
         row.artists = list(ItemKey::TrackArtist);
         row.album_artists = list(ItemKey::AlbumArtist);
         row.composers = list(ItemKey::Composer);
+        row.year = tag
+            .date()
+            .map(|date| date.year)
+            .filter(|year| (1000..=9999).contains(year));
         row.disc = tag.disk();
         row.track = tag.track();
         row.mbid = tag

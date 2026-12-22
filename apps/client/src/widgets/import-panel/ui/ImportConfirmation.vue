@@ -5,10 +5,10 @@ import type { ReviewCandidate, ReviewState } from '../model/importReview'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { readDownloads } from '../../../shared/platform'
+import { readDownloads, readImportMetadataConfig } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import { useImportJobs } from '../model/importJobs'
-import { canEditMatches, checkedCount, preparingCount, readyCount } from '../model/importJobTypes'
+import { automaticCollectionSource, canEditMatches, checkedCount, fileCollectionSource, preparingCount, readyCount } from '../model/importJobTypes'
 import { importReviewRows } from '../model/importReview'
 import { estimateYandexMinutes } from '../model/yandexTiming'
 import ImportReviewRow from './ImportReviewRow.vue'
@@ -64,7 +64,16 @@ function choose(line: string, candidate: ReviewCandidate) {
 }
 const ready = computed(() => job.value ? readyCount(job.value) : 0)
 const checked = computed(() => job.value ? checkedCount(job.value) : 0)
-const yandex = computed(() => job.value?.autoYandex ?? props.source === 'yandex')
+const fileAiEnabled = ref(false)
+watch(() => job.value ? null : props.source, async (source, _, onCleanup) => {
+  fileAiEnabled.value = false
+  if (!source || !fileCollectionSource(source) || automaticCollectionSource(source)) return
+  let current = true
+  onCleanup(() => { current = false })
+  const config = await readImportMetadataConfig().catch(() => null)
+  if (current) fileAiEnabled.value = config?.ai_enabled === true
+}, { immediate: true })
+const yandex = computed(() => job.value ? !!job.value.autoYandex : automaticCollectionSource(props.source, fileAiEnabled.value))
 const currentStage = computed(() => activeJobId.value === job.value?.id ? activeStage.value : null)
 const eta = computed(() => job.value ? estimateYandexMinutes(job.value) : undefined)
 const missing = computed(() => Object.values(job.value?.yandexDone ?? {}).filter(state => state === 'missing').length)
@@ -77,7 +86,7 @@ function openPlaylist() {
 watch(() => props.initialTitle, value => { if (!job.value) draftTitle.value = value.slice(0, 200) })
 
 function start() {
-  createdId.value = manager.start({ source: props.source, items: props.items, initialTitle: props.initialTitle, sourceAlbums: props.sourceAlbums }, title.value, alsoLike.value)
+  createdId.value = manager.start({ source: props.source, items: props.items, initialTitle: props.initialTitle, sourceAlbums: props.sourceAlbums }, title.value, alsoLike.value, fileAiEnabled.value)
 }
 </script>
 

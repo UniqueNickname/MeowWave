@@ -62,16 +62,22 @@ async fn retries_only_missing_yandex_rows_in_the_original_order_and_replays_rece
 }
 
 #[tokio::test]
-async fn yandex_playlist_is_visible_empty_then_fills_before_analysis_finishes() {
+async fn automatic_playlists_are_visible_empty_then_fill_before_analysis_finishes() {
+    for source in ["yandex", "csv", "json", "m3u", "m3u8"] {
+        check_progressive_import(source).await;
+    }
+}
+
+async fn check_progressive_import(source: &str) {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     seed_catalog(&database).await;
     let (_, session) = login(&router, "Владелец", PASSWORD, Uuid::new_v4()).await;
     let token = session["access_token"].as_str().unwrap();
     let (status, response) = post_json(&router, "/v1/me/imports/preview", token, None, &json!({
-        "source":"yandex","items":[
-            {"line_id":"first","title":"Aurora","artists":["Aria"],"recording_id":RECORDING_AURORA,"provider_ref":"yandex:1"},
-            {"line_id":"second","title":"Comet","artists":["Aria"],"recording_id":RECORDING_COMET_TWO,"provider_ref":"yandex:2"}
+        "source":source,"items":[
+            {"line_id":"first","title":"Aurora","artists":["Aria"],"recording_id":RECORDING_AURORA,"provider_ref":format!("{source}:1")},
+            {"line_id":"second","title":"Comet","artists":["Aria"],"recording_id":RECORDING_COMET_TWO,"provider_ref":format!("{source}:2")}
         ]
     })).await;
     assert_eq!(status, StatusCode::CREATED);
@@ -126,4 +132,16 @@ async fn yandex_playlist_is_visible_empty_then_fills_before_analysis_finishes() 
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0], original);
     assert!(rows[1].1 > rows[0].1);
+    let links: Vec<(String, String)> =
+        sqlx::query_as("SELECT source,provider_ref FROM import_links ORDER BY provider_ref")
+            .fetch_all(&database)
+            .await
+            .unwrap();
+    assert_eq!(
+        links,
+        [
+            (source.to_owned(), format!("{source}:1")),
+            (source.to_owned(), format!("{source}:2"))
+        ]
+    );
 }
