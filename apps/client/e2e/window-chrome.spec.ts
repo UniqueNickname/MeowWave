@@ -58,8 +58,8 @@ test('frameless workspace uses the same native window, updates the maximize labe
   await expect(controls).toBeVisible()
   const ids = await controls.getByRole('button').evaluateAll(buttons => buttons.map(button => button.id))
   expect(ids).toEqual(['window-close', 'window-maximize', 'window-minimize'])
-  await expect(page.locator('header[data-tauri-drag-region]')).toBeVisible()
-  expect(await controls.locator('[data-tauri-drag-region]').count()).toBe(0)
+  await expect(page.locator('header[data-window-drag-region]')).toBeVisible()
+  expect(await controls.locator('[data-window-drag-region]').count()).toBe(0)
   const maximize = controls.getByRole('button', { name: 'Maximize window' })
   await maximize.focus()
   await maximize.press('Enter')
@@ -77,7 +77,7 @@ test('frameless workspace uses the same native window, updates the maximize labe
   ])
   await page.screenshot({ path: info.outputPath('window-workspace.png'), fullPage: true })
   await page.setViewportSize({ width: 320, height: 480 })
-  const topbar = page.locator('header[data-tauri-drag-region]')
+  const topbar = page.locator('header[data-window-drag-region]')
   expect(await topbar.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await expect(controls.getByRole('button', { name: 'Minimize window' })).toBeVisible()
   await page.screenshot({ path: info.outputPath('window-workspace-narrow.png'), fullPage: true })
@@ -89,7 +89,7 @@ test('window controls remain reachable on login and standalone settings at minim
   await page.goto('/')
   const controls = page.getByRole('group', { name: 'Управление окном' })
   await expect(controls).toBeVisible()
-  await expect(page.locator('header[data-tauri-drag-region]')).toBeVisible()
+  await expect(page.locator('header[data-window-drag-region]')).toBeVisible()
   await expect(page.locator('#open-settings')).toBeVisible()
   await page.screenshot({ path: info.outputPath('window-login.png'), fullPage: true })
   await page.locator('#open-settings').click()
@@ -109,4 +109,56 @@ test('system-decorated native windows and browser previews do not duplicate OS c
   await expect(browser.getByRole('heading', { name: 'MeowWave' })).toBeVisible()
   await expect(browser.locator('#window-close')).toHaveCount(0)
   await browser.close()
+})
+
+test('empty workspace and access-header surfaces invoke native drag without intercepting controls', async ({ page }) => {
+  await nativeWindow(page, { signedIn: true })
+  await page.setViewportSize({ width: 1866, height: 900 })
+  await page.goto('/')
+  const header = page.locator('header[data-window-drag-region]')
+  await expect(header).toBeVisible()
+  const search = page.locator('#catalog-search')
+  const controls = page.getByRole('group', { name: 'Window controls' })
+  await expect(search).toBeVisible()
+  const history = (await controls.boundingBox())!
+  const searchBox = (await search.boundingBox())!
+  const account = (await header.locator('nav').boundingBox())!
+  const left = { x: (history.x + history.width + 95 + searchBox.x) / 2, y: searchBox.y + searchBox.height / 2 }
+  const right = { x: (searchBox.x + searchBox.width + account.x) / 2, y: left.y }
+  const commands = () => page.evaluate(() => Reflect.get(window, 'chromeCommands') as string[])
+  for (const point of [left, right]) {
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-window-drag-region'), point)).toBe(true)
+    await page.mouse.move(point.x, point.y)
+    await page.mouse.down()
+    await page.mouse.move(point.x + 8, point.y + 3)
+    await page.mouse.up()
+  }
+  await expect.poll(commands).toEqual(['plugin:window|start_dragging', 'plugin:window|start_dragging'])
+  await page.mouse.click(right.x, right.y, { button: 'right' })
+  await page.locator('#catalog-query').click()
+  await page.locator('#catalog-query').fill('fixture')
+  await expect(page.locator('#catalog-query')).toBeFocused()
+  expect(await commands()).toHaveLength(2)
+  await page.mouse.dblclick(right.x, right.y)
+  await expect(controls.getByRole('button', { name: 'Restore window' })).toBeVisible()
+  await expect.poll(commands).toEqual([
+    'plugin:window|start_dragging', 'plugin:window|start_dragging',
+    'plugin:window|start_dragging', 'plugin:window|toggle_maximize',
+  ])
+})
+
+test('login and standalone settings have an active drag surface', async ({ page }) => {
+  await nativeWindow(page, { signedIn: false })
+  await page.setViewportSize({ width: 1000, height: 700 })
+  await page.goto('/')
+  const header = page.locator('header[data-window-drag-region]')
+  await expect(header).toBeVisible()
+  for (const access of ['login', 'settings']) {
+    if (access === 'settings') await page.locator('#open-settings').click()
+    const box = (await header.boundingBox())!
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-window-drag-region'), point)).toBe(true)
+    await page.mouse.click(point.x, point.y)
+    await expect.poll(() => page.evaluate(() => (Reflect.get(window, 'chromeCommands') as string[]).filter(name => name === 'plugin:window|start_dragging').length)).toBe(access === 'login' ? 1 : 2)
+  }
 })

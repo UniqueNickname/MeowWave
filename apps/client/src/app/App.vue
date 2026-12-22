@@ -19,7 +19,7 @@ import defaultBackground from '../shared/background/assets/ambient-aurora.png'
 import { applyLocale } from '../shared/i18n'
 import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter, provideWindowChrome } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
-import { UiAmbientBackground, UiButton, UiNotifications, UiWindowControls } from '../shared/ui'
+import { UiAmbientBackground, UiButton, UiNotifications, UiWindowControls, useWindowDragRegion } from '../shared/ui'
 import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
 import { PreferencesPanel } from '../widgets/preferences-panel'
 
@@ -42,7 +42,9 @@ const platform = createPlatformAdapter(async () => {
   }
 })
 providePlatformAdapter(platform)
-const { available: windowChromeAvailable } = provideWindowChrome()
+const windowChrome = provideWindowChrome()
+const { available: windowChromeAvailable } = windowChrome
+const dragWindow = useWindowDragRegion(windowChrome)
 const supportsSourceSettings = ref<boolean>()
 if (nativeApp) {
   void platform.capabilities().then(capability => {
@@ -158,7 +160,7 @@ watchSyncEffect(() => applyTheme(theme.value))
     <header
       v-if="!account && (!standaloneSettings || windowChromeAvailable)"
       :class="[$style['access-header'], { [$style['access-chrome']]: windowChromeAvailable }]"
-      :data-tauri-drag-region="windowChromeAvailable ? '' : undefined"
+      :data-window-drag-region="windowChromeAvailable ? '' : undefined" @mousedown="dragWindow"
     >
       <UiWindowControls />
       <UiButton v-if="!standaloneSettings" id="open-settings" variant="ghost" :aria-label="t('settings')" @click="navigate('settings')">

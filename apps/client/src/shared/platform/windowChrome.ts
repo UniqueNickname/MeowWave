@@ -5,7 +5,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { inject, onMounted, onUnmounted, provide, readonly, ref } from 'vue'
 
-type WindowAction = 'minimize' | 'toggleMaximize' | 'close'
+type WindowAction = 'minimize' | 'toggleMaximize' | 'close' | 'startDragging'
 
 function createWindowChrome() {
   const available = ref(false)
@@ -56,6 +56,11 @@ function createWindowChrome() {
 
   async function run(action: WindowAction): Promise<void> {
     if (!nativeWindow || !available.value || busy.value) return
+    if (action === 'startDragging') {
+      // The OS owns the drag. Do not block a subsequent title-bar double click.
+      await nativeWindow.startDragging()
+      return
+    }
     busy.value = true
     try {
       // close() follows Tauri's normal close-request path, not a forced destroy.

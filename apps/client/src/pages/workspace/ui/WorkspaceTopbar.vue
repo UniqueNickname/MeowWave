@@ -5,13 +5,15 @@ import { ArrowLeft, ArrowRight, ChevronDown, Download, House, LibraryBig, LogOut
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useWindowChrome } from '../../../shared/platform'
-import { UiDropdownMenu, UiField, UiIconButton, UiWindowControls } from '../../../shared/ui'
+import { UiDropdownMenu, UiField, UiIconButton, UiWindowControls, useWindowDragRegion } from '../../../shared/ui'
 import { isLibrarySection, isSettingsSection } from '../model/section'
 
 const props = defineProps<{ active: boolean; downloadsSupported: boolean; section: WorkspaceSection; homeActive?: boolean; libraryActive?: boolean; canBack: boolean; canForward: boolean; username: string; accountBusy: boolean }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection]; home: []; search: []; back: []; forward: []; logout: [] }>()
 const query = defineModel<string>({ required: true })
-const { available: windowChromeAvailable } = useWindowChrome()
+const windowChrome = useWindowChrome()
+const { available: windowChromeAvailable } = windowChrome
+const dragWindow = useWindowDragRegion(windowChrome)
 const searchField = ref<InstanceType<typeof UiField>>()
 defineExpose({ focusSearch: () => searchField.value?.focus() })
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -28,10 +30,10 @@ function accountAction(id: string) {
 </script>
 
 <template>
-  <header :class="$style.topbar" :data-tauri-drag-region="windowChromeAvailable ? '' : undefined">
-    <div :class="$style.history" :data-tauri-drag-region="windowChromeAvailable ? '' : undefined">
+  <header :class="$style.topbar" :data-window-drag-region="windowChromeAvailable ? '' : undefined" @mousedown="dragWindow">
+    <div :class="$style.history" :data-window-drag-region="windowChromeAvailable ? '' : undefined">
       <UiWindowControls />
-      <span v-if="windowChromeAvailable" :class="$style['window-divider']" aria-hidden="true" data-tauri-drag-region />
+      <span v-if="windowChromeAvailable" :class="$style['window-divider']" aria-hidden="true" data-window-drag-region />
       <UiIconButton :label="t('back')" :disabled="!canBack" :compact="windowChromeAvailable" @click="$emit('back')">
         <ArrowLeft :size="19" aria-hidden="true" />
       </UiIconButton>
@@ -99,6 +101,10 @@ function accountAction(id: string) {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
+}
+
+.history[data-window-drag-region] {
+  align-self: stretch;
 }
 
 .window-divider {
@@ -175,11 +181,11 @@ function accountAction(id: string) {
     background: transparent;
   }
 
-  .topbar[data-tauri-drag-region] {
+  .topbar[data-window-drag-region] {
     --control-size: 2.25rem;
   }
 
-  .topbar[data-tauri-drag-region] .window-divider {
+  .topbar[data-window-drag-region] .window-divider {
     margin-inline: 0;
   }
 }
