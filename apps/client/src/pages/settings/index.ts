@@ -1,3 +1,4 @@
+export { default as AiSettingsPage } from './ui/AiSettingsPage.vue'
 export { default as RecommendationSettingsPage } from './ui/RecommendationSettingsPage.vue'
 export { default as SettingsPage } from './ui/SettingsPage.vue'
 export { default as SourcesSettingsPage } from './ui/SourcesSettingsPage.vue'

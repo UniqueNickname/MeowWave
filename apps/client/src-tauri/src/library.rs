@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::auth::{api, endpoint, send_empty, AuthClient, AuthError, Session, Status};
 
+pub(crate) mod ai_admin;
 pub(crate) mod availability;
 pub(crate) mod catalog;
 pub(crate) mod collection_files;

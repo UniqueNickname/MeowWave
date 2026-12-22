@@ -1,6 +1,8 @@
 use super::*;
 use crate::metadata::deezer::DiscoveryAlbum;
 
+pub(in crate::catalog::metadata_api::discovery) mod ai_page;
+pub(super) mod audit;
 mod localized;
 
 fn label(title: &str, kind: Option<&str>) -> String {
@@ -18,6 +20,36 @@ fn label(title: &str, kind: Option<&str>) -> String {
         }
     }
     normalized
+}
+
+/// An artist's release list can contain a guest card sourced from one of
+/// its credited tracks. Require the exact artist and provider-scoped IDs.
+pub(super) fn page_credit(
+    album: &DiscoveryAlbum,
+    profile: &str,
+    tracks: &[crate::metadata::deezer::DiscoveryTrack],
+) -> bool {
+    let Some(source) = groups::artist_source(profile) else {
+        return false;
+    };
+    if saved::album_source(&album.id) != Some(source) {
+        return false;
+    }
+    if album
+        .artist
+        .as_ref()
+        .is_some_and(|artist| artist.id == profile)
+    {
+        return true;
+    }
+    tracks.iter().any(|track| {
+        track.album.as_ref().is_some_and(|a| a.id == album.id)
+            && DiscoveryEntity::Track.valid(&track.id)
+            && DiscoveryEntity::Track.scoped(&track.id) == DiscoveryEntity::Album.scoped(&album.id)
+            && std::iter::once(&track.artist)
+                .chain(track.contributors.iter().flatten())
+                .any(|credit| credit.id == profile)
+    })
 }
 
 type Key = (String, time::Date, String);
@@ -153,8 +185,14 @@ pub(super) fn cards_with_choices(
             .unwrap_or_else(|| album.id.clone());
         if let Some(&row) = positions.get(&identity) {
             let selected = &mut output[row];
-            aliases.insert(album.id, selected.id.clone());
+            let prior_title = crate::metadata::debug_enabled().then(|| selected.title.clone());
             super::super::release_presentation::prefer_title(&mut selected.title, &album.title);
+            if let Some(prior_title) = prior_title {
+                eprintln!("Artist release card: preferred={:?} id={} title={:?} alternate={:?} id={} title={:?} chosen_title={:?}",
+                    saved::album_source(&selected.id), selected.id, prior_title,
+                    saved::album_source(&album.id), album.id, album.title, selected.title);
+            }
+            aliases.insert(album.id, selected.id.clone());
             if selected.artwork.is_none() {
                 selected.artwork = album.artwork;
             }
@@ -181,6 +219,8 @@ pub(super) async fn verify_variants(
     albums: &[(DiscoveryAlbum, String)],
     sources: &Sources<'_>,
     known: &BTreeMap<String, String>,
+    tracks: &[crate::metadata::deezer::DiscoveryTrack],
+    verification_budget: Duration,
 ) -> Vec<(String, String)> {
     use super::super::artist_groups::proof::{collect, RequestCache};
 
@@ -233,7 +273,19 @@ pub(super) async fn verify_variants(
     // Slower/blocked services never turn a displayed release into an error.
     planned.sort_by_key(|(kind_diff, day, _, _)| (!kind_diff, std::cmp::Reverse(*day)));
     let cache = RequestCache::for_release_cards();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let started = tokio::time::Instant::now();
+    // Give the assistant's required tracklist checks access to the provider
+    // slots before the parallel fallback checks. If the model is unavailable,
+    // the deterministic matcher still gets its full ordinary budget.
+    let ai = Box::pin(ai_page::verify(
+        catalog, albums, &enabled, known, &cache, tracks,
+    ))
+    .await;
+    let deadline = if ai.reviewed.is_empty() {
+        tokio::time::Instant::now() + verification_budget
+    } else {
+        started + verification_budget
+    };
     let matching_labels = collect(planned.into_iter().take(12).map(|(_, _, a, b)| {
         let cache = &cache;
         async move {
@@ -257,5 +309,11 @@ pub(super) async fn verify_variants(
         matching_labels,
         localized::verify(catalog, albums, &enabled, known, &cache, deadline)
     );
-    labels.into_iter().flatten().chain(translations).collect()
+    labels
+        .into_iter()
+        .flatten()
+        .chain(translations)
+        .filter(|(a, b)| !ai.reviewed.contains(&ai_page::pair_key(a, b)))
+        .chain(ai.accepted)
+        .collect()
 }

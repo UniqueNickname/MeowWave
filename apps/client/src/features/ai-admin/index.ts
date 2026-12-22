@@ -1,0 +1,1 @@
+export { default as AiAdminSettings } from './ui/AiAdminSettings.vue'

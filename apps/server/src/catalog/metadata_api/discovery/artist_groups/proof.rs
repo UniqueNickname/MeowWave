@@ -12,6 +12,7 @@ use super::*;
 use crate::metadata::deezer::DiscoveryTrack;
 mod bilingual;
 mod recordings;
+mod releases;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Support {
@@ -20,6 +21,7 @@ pub(super) enum Support {
     FullAlbum,
     IndependentFullAlbums,
     StandardIdentifiers,
+    AiSelected,
 }
 
 impl Support {
@@ -239,6 +241,20 @@ impl RequestCache {
         .await
     }
 
+    pub(super) async fn ai_discography(
+        &self,
+        catalog: &Catalog,
+        artist: &DiscoveryArtist,
+    ) -> Vec<DiscoveryAlbum> {
+        let Some(provider) = Provider::for_artist(catalog, artist) else {
+            return Vec::new();
+        };
+        self.discography(provider, artist)
+            .await
+            .map(|data| data.albums.iter().take(16).cloned().collect())
+            .unwrap_or_default()
+    }
+
     async fn evidence(
         &self,
         provider: Provider<'_>,
@@ -301,7 +317,14 @@ impl RequestCache {
         artist: &DiscoveryArtist,
         release: &str,
     ) -> Option<artist_evidence::Release> {
-        self.observed_card(catalog, artist, release, false).await
+        // Artist-page Monochrome/NetEase cards may be scoped to an explicitly credited
+        // co-artist instead of the first performer. Verify the exact credited
+        // ID in the release response, without widening artist-identity proof.
+        let credited = matches!(
+            Provider::for_artist(catalog, artist),
+            Some(Provider::Monochrome(_) | Provider::Netease(_))
+        );
+        self.observed_card(catalog, artist, release, credited).await
     }
 
     pub(in crate::catalog::metadata_api::discovery) async fn credited_release(
@@ -371,127 +394,5 @@ impl RequestCache {
             // uncertainty because a bounded optional probe timed out.
             _ => release,
         }
-    }
-
-    async fn compare_releases(
-        &self,
-        catalog: &Catalog,
-        a: &DiscoveryArtist,
-        b: &DiscoveryArtist,
-    ) -> Result<Option<Proof>, MetadataError> {
-        let left = Provider::for_artist(catalog, a).ok_or(MetadataError::Unavailable)?;
-        let right = Provider::for_artist(catalog, b).ok_or(MetadataError::Unavailable)?;
-        let (lx, rx) = tokio::join!(self.discography(left, a), self.discography(right, b));
-        let (lx, rx) = (lx?, rx?);
-        // Localized catalogs may give some releases different track titles.
-        // Sample a few more independently named editions without weakening
-        // the recording checks or increasing concurrency or the deadline.
-        let limit = if self.comparison_aliases.contains_key(&a.id)
-            || self.comparison_aliases.contains_key(&b.id)
-        {
-            ALIAS_RELEASE_LIMIT
-        } else {
-            RELEASE_LIMIT
-        };
-        let choices = candidates(&lx.albums, &rx.albums, limit);
-        let mut editions = Vec::new();
-        let mut corresponding = Vec::new();
-        let mut left_evidence = Vec::new();
-        let mut right_evidence = Vec::new();
-        let mut failure = None;
-        for batch in choices.chunks(2) {
-            let observed = collect(batch.iter().map(|&(x, y)| {
-                let (lx, rx) = (&lx, &rx);
-                async move {
-                    tokio::join!(
-                        self.evidence(left, a, lx, x, true),
-                        self.evidence(right, b, rx, y, true)
-                    )
-                }
-            }))
-            .await;
-            for ((x, y), (dx, my)) in batch.iter().copied().zip(observed) {
-                match (dx, my) {
-                    (Ok(Some(dx)), Ok(Some(my))) => {
-                        if artist_evidence::same_edition(&dx, &my) {
-                            editions.push((x.to_owned(), y.to_owned()));
-                        }
-                        corresponding.push((x, y));
-                        left_evidence.push(dx);
-                        right_evidence.push(my);
-                    }
-                    (Err(error), _) | (_, Err(error)) => {
-                        failure.get_or_insert(error);
-                    }
-                    _ => {}
-                }
-            }
-            if let Some(method) = artist_evidence::compare(&left_evidence, &right_evidence) {
-                let support = if method == artist_evidence::Evidence::StandardIdentifiers {
-                    Support::StandardIdentifiers
-                } else if artist_evidence::strength::independent_full_albums(
-                    &left_evidence,
-                    &right_evidence,
-                ) {
-                    Support::IndependentFullAlbums
-                } else if artist_evidence::strength::has_full_album(&left_evidence, &right_evidence)
-                {
-                    Support::FullAlbum
-                } else {
-                    Support::ShortReleases
-                };
-                return Ok(Some(Proof {
-                    method,
-                    support,
-                    editions,
-                }));
-            }
-        }
-        if let Some(proof) = self
-            .bilingual_proof([(left, a, &lx), (right, b, &rx)])
-            .await
-        {
-            return Ok(Some(proof));
-        }
-        // An album with a confirmed matching GTIN and complete track list
-        // can prove identity if the exact recording identifiers corroborate it.
-        let pair = left_evidence
-            .iter_mut()
-            .zip(&mut right_evidence)
-            .zip(corresponding)
-            .find_map(|((dx, my), (x, y))| match (left, right) {
-                (Provider::Deezer(provider), _)
-                    if artist_evidence::can_corroborate_isrc(dx, my) =>
-                {
-                    Some((provider, a, x, dx, my))
-                }
-                (_, Provider::Deezer(provider))
-                    if artist_evidence::can_corroborate_isrc(my, dx) =>
-                {
-                    Some((provider, b, y, my, dx))
-                }
-                _ => None,
-            });
-        if let Some((provider, owner, id, album, other)) = pair {
-            let _slot = self
-                .network
-                .acquire()
-                .await
-                .map_err(|_| MetadataError::Busy)?;
-            if let Err(error) = provider
-                .corroborate_artist_release(id, owner, album, other)
-                .await
-            {
-                failure.get_or_insert(error);
-            }
-            if artist_evidence::exact_album_recording_ids(album, other) {
-                return Ok(Some(Proof {
-                    method: artist_evidence::Evidence::StandardIdentifiers,
-                    support: Support::StandardIdentifiers,
-                    editions,
-                }));
-            }
-        }
-        failure.map_or(Ok(None), Err)
     }
 }

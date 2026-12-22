@@ -1,5 +1,8 @@
 // Generated from src-tauri/build.rs. Run npm run generate:ipc.
 export type NativeCommand =
+  | 'ai_admin_check'
+  | 'ai_admin_read'
+  | 'ai_admin_save'
   | 'artist_release_visibility'
   | 'audio_control'
   | 'audio_open'

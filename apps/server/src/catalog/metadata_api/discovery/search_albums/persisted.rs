@@ -78,6 +78,22 @@ impl SearchDecisions {
             if visible.len() >= 2 {
                 let rows = store::decisions(&mut tx, root).await?;
                 output.apply_rows(cards, &visible, rows);
+                let rejected: Vec<store::Pair> = sqlx::query_as(
+                    "SELECT first_release_id,second_release_id FROM artist_release_auto_rejections WHERE artist_id=?",
+                )
+                .bind(root)
+                .fetch_all(&mut *tx)
+                .await?;
+                for (a, b) in rejected {
+                    if let Some((&(i, _), &(j, _))) =
+                        visible.get(a.as_str()).zip(visible.get(b.as_str()))
+                    {
+                        // Existing explicit decisions still win; do not re-nominate a disproved automatic pair.
+                        if !output.pairs.contains(&ordered(i, j)) {
+                            output.vetoed.insert(ordered(i, j));
+                        }
+                    }
+                }
             }
         }
         tx.commit().await?;
@@ -90,52 +106,66 @@ impl SearchDecisions {
         visible: &Visible<'_>,
         rows: Vec<store::Decision>,
     ) {
-        let resolved = |row: &store::Decision| {
-            let &(left, first_key) = visible.get(row.first_release_id.as_str())?;
-            let &(right, second_key) = visible.get(row.second_release_id.as_str())?;
-            (first_key == row.first_artist_key && second_key == row.second_artist_key)
-                .then_some((left, right))
-        };
         let mut scoped = Vec::new();
         for row in rows {
-            let Some((left, right)) = resolved(&row) else {
+            let left = visible.get(row.first_release_id.as_str());
+            let right = visible.get(row.second_release_id.as_str());
+            // The store already checked both exact profile keys against the
+            // current artist root. A hidden intermediary may carry a saved
+            // equivalence, but mismatched visible credit keys cannot.
+            if left.is_some_and(|(_, key)| *key != row.first_artist_key)
+                || right.is_some_and(|(_, key)| *key != row.second_artist_key)
+            {
                 continue;
-            };
+            }
             if !row.active {
-                self.vetoed.insert(ordered(left, right));
+                if let Some((&(i, _), &(j, _))) = left.zip(right) {
+                    self.vetoed.insert(ordered(i, j));
+                }
                 scoped.push(row);
-            } else {
-                let compatible = compatible_card_editions(&cards[left], &cards[right]);
-                if row.revision > 0 || !compatible {
-                    self.protected.extend([left, right]);
-                }
-                if compatible {
-                    scoped.push(row);
-                }
+                continue;
+            }
+            let compatible = left
+                .zip(right)
+                .is_none_or(|(&(i, _), &(j, _))| compatible_card_editions(&cards[i], &cards[j]));
+            if row.revision > 0 || !compatible {
+                self.protected
+                    .extend(left.into_iter().chain(right).map(|(i, _)| *i));
+            }
+            if compatible {
+                scoped.push(row);
             }
         }
         let edges = store::projection(Vec::new(), &scoped);
-        let mut components: Vec<BTreeSet<usize>> = Vec::new();
+        let mut components: Vec<BTreeSet<String>> = Vec::new();
         for (a, b) in edges {
-            let mut pending = BTreeSet::from([visible[a.as_str()].0, visible[b.as_str()].0]);
+            let mut pending = BTreeSet::from([a, b]);
             components.retain(|component| {
                 if component.is_disjoint(&pending) {
                     true
                 } else {
-                    pending.extend(component);
+                    pending.extend(component.iter().cloned());
                     false
                 }
             });
             components.push(pending);
         }
-        for component in components {
+        for members in components {
+            let component: BTreeSet<_> = members
+                .iter()
+                .filter_map(|id| visible.get(id.as_str()).map(|(i, _)| *i))
+                .collect();
             // Every currently visible member must still be compatible. Do
-            // not use a bridge through an incompatible edition.
-            if component.iter().any(|&i| {
-                component.range(i + 1..).any(|&j| {
-                    self.vetoed.contains(&(i, j)) || !compatible_card_editions(&cards[i], &cards[j])
+            // not use an absent provider to bridge an explicit veto or a
+            // currently incompatible edition.
+            if component.len() < 2
+                || component.iter().any(|&i| {
+                    component.range(i + 1..).any(|&j| {
+                        self.vetoed.contains(&(i, j))
+                            || !compatible_card_editions(&cards[i], &cards[j])
+                    })
                 })
-            }) {
+            {
                 continue;
             }
             for &i in &component {
@@ -143,10 +173,10 @@ impl SearchDecisions {
             }
             let title = scoped
                 .iter()
-                .filter(|row| row.active)
                 .filter(|row| {
-                    resolved(row)
-                        .is_some_and(|(i, j)| component.contains(&i) && component.contains(&j))
+                    row.active
+                        && members.contains(&row.first_release_id)
+                        && members.contains(&row.second_release_id)
                 })
                 .filter_map(|row| {
                     row.retained_title
@@ -160,6 +190,19 @@ impl SearchDecisions {
                 }
             }
         }
+    }
+
+    pub(super) fn known_components(&self, cards: &[DiscoveryAlbum]) -> BTreeMap<String, String> {
+        let mut first = BTreeMap::<usize, usize>::new();
+        // apply_rows materializes every pair in each verified component.
+        for &(a, b) in &self.pairs {
+            first.entry(a).or_insert(a);
+            first.entry(b).and_modify(|i| *i = (*i).min(a)).or_insert(a);
+        }
+        first
+            .into_iter()
+            .map(|(i, root)| (cards[i].id.clone(), cards[root].id.clone()))
+            .collect()
     }
 
     pub(super) fn common_root(&self, a: usize, b: usize) -> Option<&str> {
@@ -218,5 +261,64 @@ impl SearchDecisions {
             }
         }
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metadata::deezer::DiscoveryArtist;
+
+    fn card(id: &str, owner: &str) -> DiscoveryAlbum {
+        DiscoveryAlbum {
+            id: id.into(),
+            title: "Example".into(),
+            artist: Some(DiscoveryArtist {
+                id: owner.into(),
+                name: "Artist".into(),
+                artwork: None,
+                release_count: None,
+            }),
+            artwork: None,
+            release_date: Some("2024-02-03".into()),
+            release_type: Some("album".into()),
+        }
+    }
+
+    fn edge(a: &str, b: &str, ak: &str, bk: &str, active: bool) -> store::Decision {
+        store::Decision {
+            first_release_id: a.into(),
+            second_release_id: b.into(),
+            first_artist_key: ak.into(),
+            second_artist_key: bk.into(),
+            active,
+            revision: i64::from(!active),
+            retained_title_release_id: None,
+            retained_title: None,
+        }
+    }
+
+    #[test]
+    fn replays_persisted_group_when_the_intermediate_provider_is_not_in_search() {
+        let mut cards = [card("mc-a-1", "mc-b-1"), card("ne-a-3", "ne-b-3")];
+        let visible = BTreeMap::from([("mc-a-1", (0, "mc-b-1")), ("ne-a-3", (1, "ne-b-3"))]);
+        let rows = || {
+            vec![
+                edge("2", "mc-a-1", "1", "mc-b-1", true),
+                edge("2", "ne-a-3", "1", "ne-b-3", true),
+            ]
+        };
+        let mut known = SearchDecisions::default();
+        known.apply_rows(&cards, &visible, rows());
+        assert_eq!(known.pairs, BTreeSet::from([(0, 1)]));
+        let mut disputed = rows();
+        disputed.push(edge("mc-a-1", "ne-a-3", "mc-b-1", "ne-b-3", false));
+        let mut known = SearchDecisions::default();
+        known.apply_rows(&cards, &visible, disputed);
+        assert!(known.pairs.is_empty());
+        cards[1].title = "Example (Live)".into();
+        let mut known = SearchDecisions::default();
+        known.apply_rows(&cards, &visible, rows());
+        assert!(known.pairs.is_empty());
     }
 }

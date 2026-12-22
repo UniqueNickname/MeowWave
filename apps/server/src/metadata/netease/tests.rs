@@ -230,3 +230,30 @@ fn netease_catalog_keeps_the_local_release_day_at_published_midnight() {
         Some("2025-10-03")
     );
 }
+
+#[test]
+fn scoped_album_preserves_explicit_joint_artist_without_reassigning_namesake() {
+    let row = json!({"id":413087578,"name":"绝区零-Triple Threat","artist":{"id":94007859,"name":"三Z-STUDIO"},"artists":[{"id":94007859,"name":"三Z-STUDIO"},{"id":12487174,"name":"HOYO-MiX"}]});
+    let owner = mapping::artist(&json!({"id":12487174,"name":"HOYO-MiX"})).unwrap();
+    let unrelated = mapping::artist(&json!({"id":999,"name":"HOYO-MiX"})).unwrap();
+    assert_eq!(
+        mapping::album(&row).unwrap().artist.unwrap().id,
+        "ne-b-94007859"
+    );
+    assert_eq!(
+        mapping::album_for_artist(&row, &owner)
+            .unwrap()
+            .artist
+            .unwrap()
+            .id,
+        "ne-b-12487174"
+    );
+    assert_eq!(
+        mapping::album_for_artist(&row, &unrelated)
+            .unwrap()
+            .artist
+            .unwrap()
+            .id,
+        "ne-b-94007859"
+    );
+}
