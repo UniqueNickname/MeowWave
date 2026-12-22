@@ -33,6 +33,7 @@ watch(backgroundImage, (image) => {
 
 <template>
   <header
+    data-collection-header
     :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage, [$style.ambient]: variant === 'ambient', [$style.compact]: variant === 'compact' }]"
     :style="bannerRgb ? { '--artist-banner-rgb': bannerRgb } : undefined"
   >
@@ -50,7 +51,7 @@ watch(backgroundImage, (image) => {
       <span v-if="label" :class="$style.label">{{ label }}</span>
       <slot />
       <p v-if="subtitle" :class="$style.subtitle">
-        {{ subtitle }}
+        <span v-if="variant === 'compact' && label" :class="$style['compact-label']">{{ label }} · </span>{{ subtitle }}
       </p>
       <p v-if="$slots.details" :class="$style.subtitle">
         <slot name="details" />
@@ -272,6 +273,93 @@ watch(backgroundImage, (image) => {
   .header.featured:not(.banner, .compact) {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+.compact-label {
+  display: none;
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .header.compact.featured {
+    min-block-size: 108px;
+    padding: 11px 25px 11px 13px;
+    gap: 22px;
+    background: var(--ag-artist-fill);
+  }
+
+  :global(:root[data-ambient-desktop]) .compact.featured .artwork {
+    border-radius: 50%;
+  }
+
+  :global(:root[data-ambient-desktop]) .compact.featured .artwork img {
+    object-fit: cover;
+  }
+
+  :global(:root[data-ambient-desktop]) .compact.featured .info {
+    gap: 8px;
+  }
+
+  :global(:root[data-ambient-desktop]) .compact.featured .info:has(.subtitle) .label {
+    display: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .compact.featured .compact-label {
+    display: inline;
+  }
+
+  :global(:root[data-ambient-desktop]) .compact.featured .subtitle {
+    @include type.text-style(body);
+  }
+
+  :global(:root[data-ambient-desktop]) .compact.featured h1 {
+    @include type.text-style(title);
+    @include type.text-weight(extra-bold);
+  }
+}
+
+@media (width > 77rem) {
+  :global(:root[data-ambient-desktop]) .header.ambient.featured {
+    min-block-size: 184px;
+    gap: 28px;
+    padding: 0 4px;
+    border: 0;
+  }
+
+  :global(:root[data-ambient-desktop]) .ambient.featured .artwork {
+    inline-size: 184px;
+    padding: 5px;
+    border: 1px solid var(--glass-border);
+    transform: translateY(2px);
+  }
+
+  :global(:root[data-ambient-desktop]) .ambient.featured .artwork img {
+    border-radius: var(--radius-artwork);
+  }
+
+  :global(:root[data-ambient-desktop]) .ambient.featured .info {
+    align-self: start;
+    gap: 0;
+  }
+
+  :global(:root[data-ambient-desktop]) .ambient.featured .label {
+    @include type.text-style(lead);
+    @include type.text-weight(bold);
+  }
+
+  :global(:root[data-ambient-desktop]) .ambient.featured h1 {
+    margin-block-start: -4px;
+  }
+
+  :global(:root[data-ambient-desktop]) .ambient.featured .subtitle {
+    margin-block-start: 11px;
+
+    @include type.text-style(lead);
+    @include type.text-weight(medium);
+  }
+
+  :global(:root[data-ambient-desktop]) .ambient.featured .inline-actions {
+    margin-block-start: 21px;
   }
 }
 </style>

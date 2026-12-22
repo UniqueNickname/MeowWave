@@ -31,7 +31,7 @@ const props = defineProps<{
   localArtist?: boolean
   artistKey?: string
   artistActionsTarget?: HTMLElement | null
-  artistMore?: boolean
+  artistMore?: boolean | 'retry'
   groupedArtist?: boolean
   mergeArtistId?: string
   visibilityScope?: ArtistVisibilityScope
@@ -156,6 +156,7 @@ const { busy: metadataActionBusy, openRelease, playMetadata, openRecordingReleas
   destination => emit('open', destination), recording => emit('playContext', [{ kind: 'catalog', recording }], 0), () => notify.error(t('musicPublishFailed')))
 const artistLabels = computed(() => [...new Map((props.metadataItems ?? []).flatMap(item => item['artist-credit']).filter(credit => credit.artist?.id).map(credit => [credit.artist!.id, credit.name])).entries()].filter(([, name]) => ![...localArtists.value.map(entry => entry.artist.name), ...props.result.artists.map(artist => artist.name)].some(known => known.normalize('NFKC').toLowerCase() === name.normalize('NFKC').toLowerCase())))
 const expanded = ref(false)
+const popularCount = document.documentElement.hasAttribute('data-ambient-desktop') && matchMedia('(width > 100rem)').matches ? 8 : 5
 watch([() => props.destination?.id, () => props.destination?.scope, () => props.revision], () => { expanded.value = false })
 const tracks = computed(() => {
   if (props.hideTracks || (props.filter && props.filter !== 'recording')) return []
@@ -164,7 +165,7 @@ const tracks = computed(() => {
   return props.result.tracks.filter(track => !props.localTracks.some(local => matchesLocalRecording(track, local)))
 })
 
-const visibleTracks = computed(() => artistPage.value && !expanded.value ? tracks.value.slice(0, 5) : tracks.value)
+const visibleTracks = computed(() => artistPage.value && !expanded.value ? tracks.value.slice(0, popularCount) : tracks.value)
 watch([visibleTracks, () => props.libraryRevision, () => likes?.profile()], ([rows]) => {
   likes?.loadDiscovery(rows.map(track => track.id))
 }, { immediate: true })
@@ -191,7 +192,6 @@ const unifiedAlbums = computed(() => [
   ...extraAlbums.value.map(album => ({ kind: 'discovery' as const, id: album.id, title: album.title, type: album.release_type, date: album.release_date, album })),
   ...metadataAlbums.value.map(album => ({ kind: 'metadata' as const, id: album.id, title: album.title, type: album.type, date: album.date, album })),
 ])
-
 
 props.prioritizeDownloads?.((registry) => {
   if (!props.sourcePlayback) return []
@@ -468,7 +468,7 @@ async function like(track: DiscoveryTrack) {
           </li>
         </UiTrackList>
         <UiButton
-          v-if="artistPage && tracks.length > 5" id="artist-popular-toggle" :class="$style.toggle"
+          v-if="artistPage && tracks.length > popularCount" id="artist-popular-toggle" :class="$style.toggle"
           variant="ghost" :aria-expanded="expanded" @click="expanded = !expanded"
         >
           {{ t(expanded ? 'artistShowLess' : 'artistShowAll') }}
@@ -482,8 +482,8 @@ async function like(track: DiscoveryTrack) {
       v-if="discography && visibility" v-show="artistTab === 'discography'" id="artist-discography-panel" ref="releaseActions" v-model:search-expanded="searchExpanded" role="tabpanel" aria-labelledby="artist-discography-tab" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :artist-key="artistKey" :more="artistMore" :visibility-scope="visibilityScope" :visibility="visibility" :downloaded-count="artistDownloadedCount"
       :toolbar-target="toolbarTarget" :toolbar-visible="artistTab === 'discography'"
       :guest-root="result.artists[0]?.id" :loading="loading || Boolean(releasesLoading)"
-      :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"
-      @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')" @downloaded="$emit('artistDownloaded')" @more="$emit('more')"
+      :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork" :playable="sourcePlayback && !audioBusy && !busy" :download-items="downloadItems"
+      @open="$emit('open', $event)" @open-metadata="openRelease" @play="$emit('playContext', $event, 0)" @merged="$emit('releasesMerged')" @downloaded="$emit('artistDownloaded')" @more="$emit('more')"
     />
     <UiButton v-if="!discography && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}

@@ -53,14 +53,16 @@ async function close(submit = false) {
   display: flex;
   justify-content: end;
   align-items: center;
-  inline-size: var(--control-size-compact);
+  inline-size: var(--expandable-search-size, var(--control-size-compact));
   min-inline-size: 0;
   max-inline-size: 100%;
   flex: none;
-  block-size: var(--control-size-compact);
+  block-size: var(--expandable-search-size, var(--control-size-compact));
 }
 
 .toggle {
+  inline-size: var(--expandable-search-size, var(--control-size-compact));
+  block-size: var(--expandable-search-size, var(--control-size-compact));
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-pill);
   background: var(--color-field);
@@ -99,7 +101,7 @@ async function close(submit = false) {
 }
 
 @media (pointer: coarse) {
-  .search {
+  .search, .toggle {
     inline-size: var(--control-size);
     block-size: var(--control-size);
   }

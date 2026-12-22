@@ -90,7 +90,7 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
 const discoveryResults = ref<InstanceType<typeof DiscoveryResults>>()
 const releaseActions = computed(() => discoveryResults.value?.releaseActions)
 const discographyEditRevision = ref(0)
-const { result: discovery, loading: discoveryLoading, loadingMore: discoveryMoreLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision + discographyEditRevision.value, () => props.discoverySnapshots)
+const { result: discovery, loading: discoveryLoading, loadingMore: discoveryMoreLoading, failed: discoveryFailed, limited: discoveryLimited, load: loadDiscovery, artistMore, artistMoreRetry } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision + discographyEditRevision.value, () => props.discoverySnapshots, () => document.documentElement.hasAttribute('data-ambient-desktop'))
 const visibilityScope = computed(() => props.releaseVisibilityProfile && !props.cached && online.value && props.view.kind === 'artist'
   ? { artistId: props.view.id, profile: props.releaseVisibilityProfile }
   : undefined)
@@ -176,6 +176,7 @@ const artistPending = computed(() => artistView.value && ((discoveryLoading.valu
   || (!!visibilityScope.value && !visibility.ready.value && !visibility.problem.value)))
 const artistTracksLoading = computed(() => props.view.kind === 'artist' && artistPending.value)
 const expanded = ref(false)
+const popularCount = document.documentElement.hasAttribute('data-ambient-desktop') && matchMedia('(width > 100rem)').matches ? 8 : 5
 watch(() => props.view, () => { expanded.value = false })
 const { artistTracks, popularDiscovery, showGroupPopular, artistQueue } = useArtistPopular({
   canonical: () => props.view.kind === 'artist', settling: () => artistPending.value,
@@ -187,7 +188,7 @@ function playArtistPopular(shuffled: boolean) {
   if (artistQueue.value.length && props.sourcePlayback && !props.audioBusy) emit('playContext', artistQueue.value, 0, shuffled)
 }
 const visibleTracks = computed(() => props.view.kind === 'artist'
-  ? artistTracks.value.slice(0, expanded.value ? 10 : 5)
+  ? artistTracks.value.slice(0, expanded.value ? 10 : popularCount)
   : trackEntries.value)
 const collectionBusy = ref(false)
 let playbackRead: AbortController | undefined
@@ -276,7 +277,7 @@ const filters = [
     :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy" :download-busy="downloadBusy" :offline="!online"
     @remove-download="$emit('removeDownload', $event)" @play="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @open="$emit('openCatalog', $event)"
   />
-  <section v-else :class="[$style.catalog, { [$style.artist]: artistView || releaseView }]" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
+  <section v-else :data-catalog-layout="artistView ? 'artist' : releaseView ? 'release' : undefined" :class="[$style.catalog, { [$style.artist]: artistView || releaseView }]" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
     <p v-if="!initialSearchPending && discoveryLimited" role="status">
       {{ t('collectionLimitReached') }}
     </p>
@@ -354,7 +355,7 @@ const filters = [
     </UiTrackList>
     <DiscoveryResults
       v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" ref="discoveryResults" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
-      :artist-actions-target="artistActionsTarget" :artist-key="artistView && 'id' in view ? view.id : undefined" :artist-more="artistView && discovery?.next_offset != null" :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :artist-popular="view.kind === 'artist' ? popularDiscovery : undefined" :artist-downloaded-count="downloaded.rows.value.length" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
+      :artist-actions-target="artistActionsTarget" :artist-key="artistView && 'id' in view ? view.id : undefined" :artist-more="artistView && artistMore ? (artistMoreRetry ? 'retry' : true) : false" :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :artist-popular="view.kind === 'artist' ? popularDiscovery : undefined" :artist-downloaded-count="downloaded.rows.value.length" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="artistPending || discoveryLoading" :releases-loading="artistPending" :hide-tracks="showExternal || (view.kind === 'artist' && !showGroupPopular)" :active-track-key="activeTrackKey" :playing="playing"
@@ -384,7 +385,7 @@ const filters = [
           />
         </UiTrackList>
         <UiButton
-          v-if="!artistPending && artistTracks.length > 5" id="artist-popular-toggle" variant="ghost"
+          v-if="!artistPending && artistTracks.length > popularCount" id="artist-popular-toggle" variant="ghost"
           :aria-expanded="expanded" @click="expanded = !expanded"
         >
           {{ t(expanded ? 'artistShowLess' : 'artistShowAll') }}

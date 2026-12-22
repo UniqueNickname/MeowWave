@@ -93,7 +93,7 @@ watch(() => props.artwork, () => { failed.value = false })
   gap: var(--space-sm);
   min-inline-size: 0;
   min-block-size: 3.625rem;
-  padding: var(--space-xs) var(--space-sm);
+  padding: var(--space-xs) var(--ag-row-inline-padding, var(--space-sm));
   border-radius: var(--ag-row-radius, var(--radius-control));
 
   @include layout.menu-size;
@@ -119,8 +119,8 @@ watch(() => props.artwork, () => { failed.value = false })
 // Reserve the action space and keep the controls in the tab order. Reveal the
 // whole row on keyboard focus, without hiding pressed or downloading states.
 @media (hover: hover) and (pointer: fine) {
-  .row:not(:hover, :has(:focus-visible)) .actions :global([data-track-row-action='like']:not([aria-pressed='true'], [aria-busy='true'])),
-  .row:not(:hover, :has(:focus-visible)) .actions :global([data-track-row-action='download']:not([aria-busy='true'])) {
+  .row:not(:hover, :focus-within) .actions :global([data-track-row-action='like']:not([aria-pressed='true'], [aria-busy='true'])),
+  .row:not(:hover, :focus-within) .actions :global([data-track-row-action='download']:not([aria-busy='true'])) {
     opacity: 0;
   }
 }

@@ -29,7 +29,7 @@ const sorts = computed(() => [
       </UiButton>
     </div>
     <UiExpandableSearch id="discography-search" v-model="query" v-model:expanded="expanded" :label="t('discographySearch')" :submit-label="t('discographySearch')" :close-label="t('close')" />
-    <UiSelect id="discography-sort" v-model="order" :inert="expanded" :class="{ [$style.hidden]: expanded }" :label="t('discographySort')" :options="sorts" variant="pill" />
+    <UiSelect id="discography-sort" v-model="order" :inert="expanded" :class="[$style.sort, { [$style.hidden]: expanded }]" :label="t('discographySort')" :options="sorts" variant="pill" />
   </div>
 </template>
 
@@ -65,5 +65,34 @@ const sorts = computed(() => [
   white-space: nowrap;
 
   @include type.text-style(secondary);
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .toolbar,
+  :global(:root[data-ambient-desktop]) .filters {
+    gap: 10px;
+  }
+
+  :global(:root[data-ambient-desktop]) .filters button {
+    min-block-size: 42px;
+    padding-inline: 16px;
+
+    @include type.text-style(action);
+  }
+
+  :global(:root[data-ambient-desktop]) .toolbar {
+    --expandable-search-size: 42px;
+  }
+
+  :global(:root[data-ambient-desktop]) .sort {
+    inline-size: 198px;
+  }
+
+  :global(:root[data-ambient-desktop]) .sort button {
+    min-block-size: 42px;
+    padding-inline: 16px;
+
+    @include type.text-style(action);
+  }
 }
 </style>

@@ -89,6 +89,10 @@
     grid-template-rows: 68px minmax(0, 1fr);
   }
 
+  :root[data-ambient-desktop] .main.split {
+    gap: 16px;
+  }
+
   :root[data-ambient-desktop] .workspace.with-player {
     grid-template-rows: 68px minmax(0, 1fr) 100px;
   }

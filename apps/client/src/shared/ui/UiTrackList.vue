@@ -48,7 +48,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   display: grid;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-sm);
+  padding: var(--ag-list-header-padding, var(--space-sm));
+  min-block-size: var(--ag-list-header-height, 0);
   border-block-end: 1px solid var(--color-panel-border);
   color: var(--color-text-secondary);
 
@@ -66,6 +67,14 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 :where(.with-added.without-album) .header {
   @include layout.columns($album: null, $added: 6.5rem);
+}
+
+.header > :nth-child(2) {
+  padding-inline-start: var(--ag-list-title-offset, 0);
+}
+
+.header + .items {
+  margin-block-start: var(--ag-list-after-header-gap, 0);
 }
 
 .number {

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 for (const locale of ['en', 'ru']) {
   test(`artist discography shows all releases at both panel widths and filters loaded releases (${locale})`, async ({ page }, info) => {
+    test.setTimeout(35_000)
     await page.setViewportSize({ width: 1866, height: 900 })
     await page.addInitScript(locale => {
       localStorage.setItem('meowwave.locale', locale)
@@ -32,7 +33,11 @@ for (const locale of ['en', 'ru']) {
             const request = args?.request as { scope?: string; offset?: number }
             const offset = request.offset ?? 0
             offsets.push(offset)
-            return { artists: [artist], albums: albums.slice(offset, offset + 80), tracks: [], partial: false, next_offset: offset === 0 ? 80 : null }
+            const tracks = sessionStorage.getItem('fixture.popular') && offset === 0
+              ? Array.from({ length: 10 }, (_, index) => ({
+                id: String(3000 + index), title: `Popular Track ${index + 1}`, artist, album: albums[index], duration_ms: 183000, explicit: false,
+              })) : []
+            return { artists: [artist], albums: albums.slice(offset, offset + 80), tracks, partial: false, next_offset: offset === 0 ? 80 : null }
           }
           if (name === 'artist_release_visibility') return { release_visibility_ids: Object.fromEntries(albums.map(album => [album.id, album.id])), hidden_releases: [] }
           if (name === 'download_inventory_snapshot') return { revision: 'none', items: [] }
@@ -85,7 +90,7 @@ for (const locale of ['en', 'ru']) {
     const grid = page.locator('[data-discography-grid]')
     const cards = grid.locator('[data-release-group]')
     await expect(page.locator('#artist-discography-tab')).toHaveAttribute('aria-selected', 'true')
-    await expect(cards).toHaveCount(80)
+    await expect(cards).toHaveCount(126)
     await expect(cards.first()).toContainText('Release 001')
     await expect(page.locator('html')).toHaveAttribute('data-ambient-desktop', '')
     const titleStyle = await cards.first().locator('strong').evaluate(el => {
@@ -105,8 +110,16 @@ for (const locale of ['en', 'ru']) {
       expect(await page.locator('#discography-sort span').evaluate(el => el.clientWidth >= el.scrollWidth - 1)).toBe(true)
     }
     await verifyToolbar()
+    const artBounds = async (index: number) => {
+      const box = (await cards.nth(index).locator('button > span').first().boundingBox())!
+      return Object.fromEntries(Object.entries(box).map(([key, value]) => [key, Math.round(value)]))
+    }
+    await expect.poll(() => artBounds(0)).toEqual({ x: 328, y: 306, width: 150, height: 150 })
+    await expect.poll(() => artBounds(1)).toEqual({ x: 496, y: 306, width: 150, height: 150 })
+    await expect.poll(() => artBounds(9)).toEqual({ x: 328, y: 530, width: 150, height: 150 })
+    await expect(page.locator('#discography-sort')).toHaveCSS('min-height', '42px')
     await page.screenshot({ path: info.outputPath('discography-wide.png') })
-    await expect(cards.last()).toContainText('Release 080')
+    await expect(cards.last()).toContainText('Release 126')
     await expect(page.locator('[data-discography-page]')).toHaveCount(0)
     await page.locator('#toggle-playback-panel').click()
     await expect(page.locator('#playback-panel')).toBeVisible()
@@ -119,10 +132,9 @@ for (const locale of ['en', 'ru']) {
       const box = (await page.locator('#playback-panel').boundingBox())!
       return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
     }).toEqual({ x: 1412, y: 100, width: 434, height: 668 })
-    await expect(cards).toHaveCount(80)
+    await expect(cards).toHaveCount(126)
     await verifyToolbar()
     await page.screenshot({ path: info.outputPath('discography-queue.png') })
-    await page.locator('#discography-more').click()
     await expect(page.locator('#discography-more')).toHaveCount(0)
     await expect(cards).toHaveCount(126)
     await expect(cards.last()).toContainText('Release 126')
@@ -200,5 +212,26 @@ for (const locale of ['en', 'ru']) {
     await page.locator('#artist-discography-tab').click()
     await expect(cards.first()).toContainText('Release 126')
     expect(await page.evaluate(() => Reflect.get(window, 'fixtureOffsets'))).toEqual([0, 80])
+    // Reopen with ten actual provider-returned popular recordings, retaining the earlier empty-state check.
+    await page.evaluate(() => sessionStorage.setItem('fixture.popular', '1'))
+    await page.reload()
+    await expect(cards).toHaveCount(126)
+    await page.locator('#artist-popular-tab').click()
+    const rows = page.locator('#artist-popular-panel [data-track-row]')
+    await expect(rows).toHaveCount(8)
+    await expect(rows.first()).toContainText('Popular Track 1')
+    await expect(page.locator('#artist-popular-tab')).toHaveAttribute('aria-selected', 'true')
+    const queue = page.locator('#playback-panel')
+    if (await queue.isVisible()) await page.locator('#toggle-playback-panel').click()
+    await expect.poll(async () => Math.round((await page.locator('[data-library-layout] > main').boundingBox())!.width)).toBe(1542)
+    await page.mouse.move(1, 1)
+    await expect.poll(async () => Math.round((await rows.first().boundingBox())!.y)).toBe(296)
+    await expect.poll(async () => Math.round((await rows.first().locator('[data-track-row-album]').boundingBox())!.x)).toBe(978)
+    await page.screenshot({ path: info.outputPath('artist-popular-wide.png') })
+    await page.locator('#toggle-playback-panel').click()
+    await expect.poll(async () => Math.round((await page.locator('[data-library-layout] > main').boundingBox())!.width)).toBe(1088)
+    await expect(page.locator('#artist-popular-tab')).toHaveAttribute('aria-selected', 'true')
+    await expect(rows).toHaveCount(8)
+    await page.screenshot({ path: info.outputPath('artist-popular-queue.png') })
   })
 }

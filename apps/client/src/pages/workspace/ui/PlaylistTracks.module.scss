@@ -35,3 +35,15 @@
   display: grid;
   gap: var(--space-xs);
 }
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] .tracks {
+    --ag-list-header-padding: 15px 12px;
+    --ag-list-header-height: 50px;
+    --ag-list-title-offset: 58px;
+    --ag-list-after-header-gap: 6px;
+    --ag-row-inline-padding: 12px;
+
+    padding: 0 13px 12px;
+  }
+}

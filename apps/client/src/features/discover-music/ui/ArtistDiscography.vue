@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogEntry, CatalogNavigationDestination, DiscoveryAlbum, DiscoveryResult } from '../../../shared/platform'
+import type { CatalogEntry, CatalogNavigationDestination, DiscoveryAlbum, DiscoveryResult, DownloadItem } from '../../../shared/platform'
 import type { DiscographyFilter, DiscographyOrder } from '../model/discographyView'
 import type { MetadataRelease } from '../model/unifiedCatalog'
 import type { MergeRelease } from '../model/useArtistReleaseMerge'
@@ -9,11 +10,12 @@ import { Download, Eye, EyeOff } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
-import { UiAlbumCard, UiButton, UiIconButton, UiMediaGridSkeleton } from '../../../shared/ui'
+import { notify, UiAlbumCard, UiButton, UiIconButton, UiMediaGridSkeleton } from '../../../shared/ui'
 import { artistReleaseGroups, guestReleaseIds } from '../model/artistReleaseGroups'
 import { selectDiscography } from '../model/discographyView'
 import { releaseSource } from '../model/releaseSource'
 import { useArtistReleaseMerge } from '../model/useArtistReleaseMerge'
+import { useArtistReleasePlayback } from "../model/useArtistReleasePlayback"
 import ArtistReleaseMergeDialog from './ArtistReleaseMergeDialog.vue'
 import DiscographyFilters from './DiscographyFilters.vue'
 
@@ -35,11 +37,26 @@ const props = defineProps<{
   guestRoot?: string
   loading: boolean
   metadataBusy?: boolean
-  more?: boolean
+  more?: boolean | 'retry'
+  playable?: boolean
+  downloadItems?: DownloadItem[]
   artwork: (url?: string | null) => string | undefined
 }>()
-const emit = defineEmits<{ downloaded: []; open: [destination: CatalogNavigationDestination]; openMetadata: [id: string]; merged: []; more: [] }>()
+const emit = defineEmits<{ downloaded: []; open: [destination: CatalogNavigationDestination]; openMetadata: [id: string]; merged: []; more: []; play: [tracks: PlaybackTrack[]] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const releasePlayback = useArtistReleasePlayback(
+  () => JSON.stringify([props.artistId, props.artistKey, props.visibilityScope?.profile]),
+  props.artwork, () => props.downloadItems ?? [],
+  tracks => emit('play', tracks),
+  limited => notify.error(t(limited ? 'collectionLimitReached' : 'catalogUnavailable')),
+)
+function playLabel(entry: Release) {
+  return document.documentElement.hasAttribute('data-ambient-desktop') && props.playable && !releasePlayback.busy.value && (entry.kind === 'local' || entry.kind === 'discovery' && navigator.onLine)
+    ? t('trackPlay', { title: titleFor(entry) }) : undefined
+}
+function playRelease(entry: Release) {
+  if (entry.kind === 'local' || entry.kind === 'discovery') void releasePlayback.start(entry)
+}
 const editMode = ref(false)
 const filter = ref<DiscographyFilter>('all')
 const query = ref('')
@@ -267,10 +284,10 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
             </UiIconButton>
           </div>
         </template>
-        <CatalogMediaCard v-else-if="entry.kind === 'local'" :entry="localCard(entry)" discography :release-date="needsDate(entry)" @open="$emit('open', $event)" />
+        <CatalogMediaCard v-else-if="entry.kind === 'local'" :entry="localCard(entry)" discography :release-date="needsDate(entry)" :play-label="playLabel(entry)" @play="playRelease(entry)" @open="$emit('open', $event)" />
         <UiAlbumCard
           v-else :title="titleFor(entry)" :subtitle="subtitle(entry)" :artwork="cover(entry)"
-          :disabled="entry.kind === 'metadata' && metadataBusy" @open="releaseClick(entry)"
+          :disabled="entry.kind === 'metadata' && metadataBusy" :play-label="playLabel(entry)" @play="playRelease(entry)" @open="releaseClick(entry)"
         />
         <p v-if="group === 'artistGuestReleases'" :class="$style['group-label']">
           {{ t(group) }}
@@ -281,7 +298,7 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
       {{ t('discographyEmpty') }}
     </p>
     <UiButton v-if="!editMode && more" id="discography-more" :class="$style.more" variant="ghost" :disabled="loading" @click="$emit('more')">
-      {{ t('discographyLoadMore') }}
+      {{ t(more === 'retry' ? 'authRetry' : 'discographyLoadMore') }}
     </UiButton>
     <ArtistReleaseMergeDialog :merge="merge" :artwork="artwork" :personal-available="personalAvailable" />
   </div>
@@ -412,6 +429,17 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
 
   70% {
     transform: rotate(1deg);
+  }
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--media-card-width)), var(--media-card-width)));
+    gap: 10px var(--media-card-gap);
+  }
+
+  :global(:root[data-ambient-desktop]) .grid > div {
+    min-block-size: 214px;
   }
 }
 </style>
