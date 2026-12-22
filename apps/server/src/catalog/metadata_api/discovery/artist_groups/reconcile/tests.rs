@@ -348,7 +348,7 @@ async fn primary_model_groups_the_available_artist_profiles_without_an_unavailab
         .unwrap();
     assert_eq!(resolved.get("10"), resolved.get("mc-b-20"));
     assert_eq!(resolved.get("10"), resolved.get("ne-b-30"));
-    assert!(resolved.get("10").is_some());
+    assert!(resolved.contains_key("10"));
     assert_ne!(resolved.get("10"), resolved.get("ne-b-31"));
     task.abort();
 }

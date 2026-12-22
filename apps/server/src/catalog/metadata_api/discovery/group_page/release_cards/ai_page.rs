@@ -250,7 +250,8 @@ pub(super) async fn verify(
     let accepted = selected
         .into_iter()
         .zip(checked)
-        .filter_map(|((a, b, _, _), ok)| ok.then(|| (a.id.clone(), b.id.clone())))
+        .filter(|(_, ok)| *ok)
+        .map(|((a, b, _, _), _)| (a.id.clone(), b.id.clone()))
         .collect();
     Review { reviewed, accepted }
 }
