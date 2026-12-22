@@ -28,7 +28,7 @@ watch(() => props.candidates, async (candidates, _, onCleanup) => {
     <Transition :enter-active-class="$style.enter" :enter-from-class="$style.transparent" :leave-active-class="$style.leave" :leave-to-class="$style.transparent">
       <img v-if="image" :key="image" :src="image" alt="" :class="$style.image">
     </Transition>
-    <div v-if="image" :class="$style.scrim" />
+    <div v-if="image" :class="$style.scrim" data-ambient-scrim />
   </div>
 </template>
 
@@ -55,11 +55,11 @@ watch(() => props.candidates, async (candidates, _, onCleanup) => {
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: var(--ambient-background-scrim, rgb(0 0 0 / 44%));
+  background: var(--ambient-background-scrim, linear-gradient(180deg, rgb(0 0 0 / 15%), rgb(0 0 0 / 94%)));
 }
 
 .contextual .scrim {
-  background: var(--ambient-context-scrim, rgb(9 13 33 / 58%));
+  background: var(--ambient-context-scrim, linear-gradient(180deg, rgb(9 13 33 / 42%), rgb(9 13 33 / 97%)));
 }
 
 .enter {

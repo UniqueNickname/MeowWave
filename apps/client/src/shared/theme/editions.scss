@@ -39,8 +39,8 @@
   --fill-canvas: var(--glass-fill);
   --fill-workspace-header: var(--glass-fill);
   --panel-shadow: inset 0 1px 0 rgb(242 250 255 / 7%);
-  --ambient-background-scrim: linear-gradient(180deg, rgb(5 9 29 / 46%), rgb(8 9 37 / 9%));
-  --ambient-context-scrim: rgb(9 13 33 / 58%);
+  --ambient-background-scrim: linear-gradient(180deg, rgb(9 13 33 / 15%) 0%, rgb(9 13 33 / 30%) 35%, rgb(9 13 33 / 74%) 76%, rgb(9 13 33 / 94%) 100%);
+  --ambient-context-scrim: linear-gradient(180deg, rgb(9 13 33 / 42%) 0%, rgb(9 13 33 / 55%) 35%, rgb(9 13 33 / 83%) 76%, rgb(9 13 33 / 97%) 100%);
   --ambient-default-image: url('../background/assets/ambient-aurora.png');
   --fill-shell: var(--ambient-background-scrim), var(--ambient-default-image);
   --fill-atmosphere: var(--fill-shell);

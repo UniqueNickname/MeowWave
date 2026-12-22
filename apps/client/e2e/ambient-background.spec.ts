@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { expect, test } from '@playwright/test'
 
-const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nQAAAABJRU5ErkJggg=='
+const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGN8fOA/AwMDEwMDAwMDAwAfpgKmXOGySgAAAABJRU5ErkJggg=='
 for (const fixture of [
   { width: 1360, locale: 'en', choose: 'Choose image', reset: 'Restore default', track: 'Track artwork while playing', collection: 'Playlist or album artwork' },
   { width: 530, locale: 'ru', choose: 'Выбрать изображение', reset: 'Вернуть стандартный фон', track: 'Обложка трека при воспроизведении', collection: 'Обложка плейлиста или альбома' },
@@ -41,6 +41,16 @@ for (const fixture of [
     await page.goto('/')
     await general()
     const panel = page.locator('section[aria-labelledby="background-heading"]')
+    const scrim = page.locator('[data-ambient-scrim]')
+    async function expectDarkBottom() {
+      await expect(scrim).toHaveCSS('background-image', /linear-gradient/)
+      const gradient = await scrim.evaluate(el => getComputedStyle(el).backgroundImage)
+      const levels = Array.from(gradient.matchAll(/rgba\([^)]*,\s*([.\d]+)\)/g), match => Number(match[1]))
+      expect(levels.length).toBeGreaterThanOrEqual(2)
+      expect(levels.at(-1)!).toBeGreaterThan(0.9)
+      expect(levels.at(-1)! - levels[0]!).toBeGreaterThan(0.4)
+    }
+    await expectDarkBottom()
     const track = panel.getByRole('switch', { name: fixture.track })
     const collection = panel.getByRole('switch', { name: fixture.collection })
     await expect(track).toHaveAttribute('aria-checked', 'true')
@@ -59,6 +69,7 @@ for (const fixture of [
     await (await picking).setFiles({ name: 'wallpaper.png', mimeType: 'image/png', buffer: Buffer.from(tinyPng, 'base64') })
     await expect(panel.locator('img')).toHaveCount(1)
     await expect(page.locator('[data-ambient-background] img').last()).toHaveAttribute('src', `data:image/png;base64,${tinyPng}`)
+    await expectDarkBottom()
     await track.click()
     await collection.click()
     await expect(track).toHaveAttribute('aria-checked', 'false')
@@ -75,6 +86,9 @@ for (const fixture of [
     await collection.click()
     await page.evaluate(() => { location.hash = '#/album/00000000-0000-4000-8000-000000000013?title=Album' })
     await expect(page.locator('[data-ambient-background] img').last()).toHaveAttribute('src', `data:image/png;base64,${tinyPng}`)
+    await expectDarkBottom()
+    await expect(page.locator('[data-ambient-background] img')).toHaveCount(1)
+    await page.screenshot({ path: info.outputPath(`collection-gradient-${fixture.locale}.png`) })
     await page.evaluate(() => { location.hash = '#/' })
     await expect(page.locator('[data-ambient-background] img').last()).toHaveAttribute('src', /ambient-aurora/)
   })
