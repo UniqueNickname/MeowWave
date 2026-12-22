@@ -9,6 +9,7 @@ import { publishChoice, suggestedChoice, suggestedLocalChoice } from './importJo
 import { canEditMatches, missingRows, readyCount } from './importJobTypes'
 import { allowedChoices, lookupMissingTrack } from './missingLookup'
 import { runYandexAutomatic } from './yandexAutomatic'
+import { appendYandexPlaylist, ensureYandexPlaylist } from './yandexPlaylist'
 
 interface JobStorage {
   load: () => Promise<{ scope: string; jobs: unknown[] }>
@@ -27,7 +28,7 @@ function validJob(value: unknown): value is ImportJob {
     && !!job.rows && !!job.selected && ['queued', 'running', 'paused', 'review', 'confirming', 'completed', 'error'].includes(job.phase ?? '')
 }
 
-export function createImportJobs(storage?: JobStorage) {
+export function createImportJobs(storage?: JobStorage, publishLibrary = () => updateLibrarySnapshot(crypto.randomUUID())) {
   const jobs = ref<ImportJob[]>([])
   const cooldowns: ProviderCooldowns = new Map()
   const openId = ref<string | null>(null)
@@ -176,7 +177,7 @@ export function createImportJobs(storage?: JobStorage) {
     if (retryMissing) {
       job.rows = Object.fromEntries(Object.entries(job.rows).filter(([line, row]) => job.selected[line] === '' || row.recordingId || row.pending || (row.choices.length && !row.failed && !row.partial)))
     }
-    job.phase = (job.yandexRetry ? job.yandexRetryRequest : job.confirmation) ? 'confirming' : 'queued'
+    job.phase = job.confirmation && (!job.autoYandex || !job.result) ? 'confirming' : 'queued'
     void checkpoint().then(kick)
   }
 
@@ -262,12 +263,17 @@ export function createImportJobs(storage?: JobStorage) {
       return
     }
     if (job.autoYandex) {
+      const writer = { current, checkpoint, published: publishLibrary }
+      // An upgraded, already-running job retains its analyzed rows.
+      if (!await ensureYandexPlaylist(job, writer) || !await appendYandexPlaylist(job, writer)) return
       await runYandexAutomatic(job, {
         current, checkpoint, cooldowns, beforePublish: () => beforePublish(current),
+        append: () => appendYandexPlaylist(job, writer),
         status: (line, artist, stage) => { activeLine.value = line; activeArtist.value = artist; activeStage.value = stage },
       })
-      if (current()) {
-        job.phase = 'confirming'
+      if (current() && await appendYandexPlaylist(job, writer)) {
+        job.yandexRetry = false
+        job.phase = 'completed'
         await checkpoint()
       }
       return
@@ -331,7 +337,7 @@ export function createImportJobs(storage?: JobStorage) {
     job.yandexRetryRequest = undefined
     job.phase = 'completed'
     if (!await checkpoint()) return
-    try { await updateLibrarySnapshot(crypto.randomUUID()) }
+    try { await publishLibrary() }
     catch { job.syncFailed = true; await checkpoint() }
   }
 
@@ -375,7 +381,7 @@ export function createImportJobs(storage?: JobStorage) {
       job.phase = 'completed'
       if (!await checkpoint()) return
       try {
-        await updateLibrarySnapshot(crypto.randomUUID())
+        await publishLibrary()
       } catch {
         job.syncFailed = true
         await checkpoint()
@@ -430,8 +436,8 @@ export function createImportJobs(storage?: JobStorage) {
 
 const jobsKey: InjectionKey<ReturnType<typeof createImportJobs>> = Symbol('import-jobs')
 
-export function provideImportJobs() {
-  const manager = createImportJobs(durableStorage)
+export function provideImportJobs(publishLibrary?: () => Promise<void>) {
+  const manager = createImportJobs(durableStorage, publishLibrary)
   provide(jobsKey, manager)
   return manager
 }

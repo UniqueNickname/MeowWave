@@ -53,11 +53,14 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
         .await
         .unwrap();
     let preview = Uuid::new_v4();
-    sqlx::query("INSERT INTO import_previews(id,user_id,source,checksum,counts,created_at,expires_at) VALUES(?,?,'yandex',?,'{}',0,9223372036854775807)")
-        .bind(preview.to_string()).bind(&user).bind("a".repeat(64)).execute(&db).await.unwrap();
-    sqlx::query("INSERT INTO import_preview_items(preview_id,position,line_id,payload,state,candidates) VALUES(?,0,'line',?,'unmatched','[]')")
-        .bind(preview.to_string()).bind(json!({"line_id":"line","title":"Tune","artists":["Artist"],"duration_ms":125000}).to_string())
-        .execute(&db).await.unwrap();
+    let second_preview = Uuid::new_v4();
+    for preview in [preview, second_preview] {
+        sqlx::query("INSERT INTO import_previews(id,user_id,source,checksum,counts,created_at,expires_at) VALUES(?,?,'yandex',?,'{}',0,9223372036854775807)")
+            .bind(preview.to_string()).bind(&user).bind("a".repeat(64)).execute(&db).await.unwrap();
+        sqlx::query("INSERT INTO import_preview_items(preview_id,position,line_id,payload,state,candidates) VALUES(?,0,'line',?,'unmatched','[]')")
+            .bind(preview.to_string()).bind(json!({"line_id":"line","title":"Tune","artists":["Artist"],"duration_ms":125000}).to_string())
+            .execute(&db).await.unwrap();
+    }
     let artist_calls = Arc::new(AtomicUsize::new(0));
     let release_calls = Arc::new(AtomicUsize::new(0));
     let search_calls = Arc::new(AtomicUsize::new(0));
@@ -124,7 +127,7 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
         .unwrap();
     let router = recording_routes().with_state(catalog.clone());
     let job = Uuid::new_v4();
-    let request = |track: Option<Value>| {
+    let request = |job: Uuid, preview: Uuid, track: Option<Value>| {
         let router = router.clone();
         let auth = auth.clone();
         async move {
@@ -148,41 +151,170 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
                 .unwrap()
         }
     };
-    let first = request(None).await;
+    let first = request(job, preview, None).await;
     assert_eq!(first["done"], false);
     assert_eq!(first["releases_total"], 2);
-    let done = request(None).await;
+    let done = request(job, preview, None).await;
     assert_eq!(done["done"], true);
     assert_eq!(search_calls.load(Ordering::SeqCst), 1);
     assert_eq!(artist_calls.load(Ordering::SeqCst), 1);
     assert_eq!(release_calls.load(Ordering::SeqCst), 2);
-    let choice = request(Some(
-        json!({"title":"Tune","artists":["Artist"],"duration_ms":125000}),
-    ))
+    let choice = request(
+        job,
+        preview,
+        Some(json!({"title":"Tune","artists":["Artist"],"duration_ms":125000})),
+    )
     .await;
     assert_eq!(choice["choice"]["id"], "mc-t-42");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_eq!(request(None).await["done"], true);
-    let _ = request(Some(
-        json!({"title":"Tune","artists":["Artist"],"duration_ms":125000}),
-    ))
+    assert_eq!(request(job, preview, None).await["done"], true);
+    let _ = request(
+        job,
+        preview,
+        Some(json!({"title":"Tune","artists":["Artist"],"duration_ms":125000})),
+    )
     .await;
     assert_eq!(search_calls.load(Ordering::SeqCst), 1);
     assert_eq!(artist_calls.load(Ordering::SeqCst), 1);
     assert_eq!(release_calls.load(Ordering::SeqCst), 2);
+    // A new playlist and job must reuse the same analysis rather than touch providers.
+    let timestamp: i64 =
+        sqlx::query_scalar("SELECT updated_at FROM yandex_import_artist_cache WHERE user_id=?")
+            .bind(&user)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    let second_job = Uuid::new_v4();
+    assert_eq!(
+        request(second_job, second_preview, None).await["done"],
+        true
+    );
+    let choice = request(
+        second_job,
+        second_preview,
+        Some(json!({"title":"Tune","artists":["Artist"],"duration_ms":125000})),
+    )
+    .await;
+    assert_eq!(choice["choice"]["id"], "mc-t-42");
+    assert_eq!(search_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(artist_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(release_calls.load(Ordering::SeqCst), 2);
+    let after: i64 =
+        sqlx::query_scalar("SELECT updated_at FROM yandex_import_artist_cache WHERE user_id=?")
+            .bind(&user)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(
+        timestamp, after,
+        "cache hits must not extend the refresh interval"
+    );
     // Cache cannot be used across account scope or changed policy.
     let (_, signature) = policy(&catalog).await.unwrap();
-    assert!(
-        cache::load(&db, "other", &job.to_string(), "artist", &signature)
-            .await
-            .unwrap()
-            .is_none()
+    assert!(cache::load(&db, "other", "artist", &signature)
+        .await
+        .unwrap()
+        .is_none());
+    assert!(cache::load(&db, &user, "artist", "new policy")
+        .await
+        .unwrap()
+        .is_none());
+    // Expiry is based on completion, not the most recent read.
+    sqlx::query("UPDATE yandex_import_artist_cache SET completed_at=completed_at-?")
+        .bind(cache::REFRESH_INTERVAL)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(cache::load(&db, &user, "artist", &signature)
+        .await
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        request(second_job, second_preview, None).await["done"],
+        false
     );
-    assert!(
-        cache::load(&db, &user, &job.to_string(), "artist", "new policy")
-            .await
-            .unwrap()
-            .is_none()
+    assert_eq!(
+        request(second_job, second_preview, None).await["done"],
+        true
     );
     worker.abort();
+}
+
+#[tokio::test]
+async fn daily_cache_migrates_old_jobs_and_resumes_unfinished_aliases() {
+    let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql("CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users VALUES('owner');")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../../migrations/0146_yandex_import_artist_cache.sql"
+    ))
+    .execute(&db)
+    .await
+    .unwrap();
+    let now = crate::auth::now_ms().unwrap();
+    let mut complete = cache::Index::new("artist".into(), vec![], false);
+    complete.aliases.push("alias".into());
+    let mut unfinished = cache::Index::new("second".into(), vec![], false);
+    unfinished.albums.push(cache::ReleaseRef {
+        id: "mc-a-55".into(),
+        root: "mc-b-10".into(),
+        title: "Release".into(),
+        kind: Some("album".into()),
+    });
+    let mut newer_unfinished = unfinished.clone();
+    newer_unfinished.aliases = complete.aliases.clone();
+    for (job, index, time) in [
+        ("job1", &complete, now - 1000),
+        ("job2", &complete, now),
+        ("job3", &unfinished, now),
+        ("newer", &newer_unfinished, now + 1),
+    ] {
+        sqlx::query("INSERT INTO yandex_import_artist_cache VALUES('owner',?,?,'policy',?,?)")
+            .bind(job)
+            .bind(&index.aliases[0])
+            .bind(serde_json::to_string(index).unwrap())
+            .bind(time)
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(include_str!(
+        "../../../../migrations/0147_yandex_import_daily_cache.sql"
+    ))
+    .execute(&db)
+    .await
+    .unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM yandex_import_artist_cache")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        count, 2,
+        "duplicate checkpoints must collapse to one shared artist"
+    );
+    let (key, cached) = cache::load(&db, "owner", "alias", "policy")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(key, "artist");
+    assert!(cached.done());
+    let completed: i64 = sqlx::query_scalar(
+        "SELECT completed_at FROM yandex_import_artist_cache WHERE artist_key='artist'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(completed, now);
+    let (_, checkpoint) = cache::load(&db, "owner", "second", "policy")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!checkpoint.done());
+    assert_eq!(checkpoint.albums[0].id, "mc-a-55");
+    assert!(cache::load(&db, "owner", "alias", "new-policy")
+        .await
+        .unwrap()
+        .is_none());
 }

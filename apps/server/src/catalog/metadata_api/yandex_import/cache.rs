@@ -5,7 +5,8 @@ const MAX_ALBUMS: usize = 6000;
 const MAX_TRACKS: usize = 60_000;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 const ACCOUNT_BYTES: i64 = 128 * 1024 * 1024;
-const TTL: i64 = 7 * 24 * 60 * 60 * 1000;
+pub(super) const REFRESH_INTERVAL: i64 = 24 * 60 * 60 * 1000;
+const CHECKPOINT_TTL: i64 = 7 * REFRESH_INTERVAL;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct ReleaseRef {
@@ -132,20 +133,22 @@ impl Index {
 pub(super) async fn load(
     db: &sqlx::SqlitePool,
     user: &str,
-    job: &str,
     artist: &str,
     policy: &str,
 ) -> Result<Option<(String, Index)>, AuthFailure> {
+    let now = crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?;
     let row: Option<(String, String)> = sqlx::query_as(
         "SELECT artist_key,payload FROM yandex_import_artist_cache
-         WHERE user_id=?1 AND job_id=?2 AND policy=?3
-         AND (artist_key=?4 OR EXISTS(SELECT 1 FROM json_each(payload,'$.aliases') WHERE value=?4))
-         ORDER BY (artist_key=?4) DESC, updated_at DESC LIMIT 1",
+         WHERE user_id=?1 AND policy=?2
+         AND (completed_at>?4 OR (completed_at IS NULL AND updated_at>=?5))
+         AND (artist_key=?3 OR EXISTS(SELECT 1 FROM json_each(aliases) WHERE value=?3))
+         ORDER BY (completed_at IS NOT NULL) DESC,(artist_key=?3) DESC,updated_at DESC LIMIT 1",
     )
     .bind(user)
-    .bind(job)
     .bind(policy)
     .bind(artist)
+    .bind(now.saturating_sub(REFRESH_INTERVAL))
+    .bind(now.saturating_sub(CHECKPOINT_TTL))
     .fetch_optional(db)
     .await?;
     row.map(|(key, payload)| {
@@ -159,27 +162,28 @@ pub(super) async fn load(
 pub(super) async fn save(
     db: &sqlx::SqlitePool,
     user: &str,
-    job: &str,
     key: &str,
     policy: &str,
     index: &Index,
 ) -> Result<(), AuthFailure> {
     let now = crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?;
     let payload = serde_json::to_string(index).map_err(|_| AuthFailure::Unavailable)?;
+    let aliases = serde_json::to_string(&index.aliases).map_err(|_| AuthFailure::Unavailable)?;
     if payload.len() > MAX_BYTES {
         return Err(AuthFailure::Unavailable);
     }
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
-    sqlx::query("DELETE FROM yandex_import_artist_cache WHERE updated_at<?")
-        .bind(now.saturating_sub(TTL))
+    sqlx::query("DELETE FROM yandex_import_artist_cache WHERE completed_at<=? OR updated_at<?")
+        .bind(now.saturating_sub(REFRESH_INTERVAL))
+        .bind(now.saturating_sub(CHECKPOINT_TTL))
         .execute(&mut *tx)
         .await?;
     let bytes: i64 = sqlx::query_scalar(
         "SELECT coalesce(sum(length(CAST(payload AS BLOB))),0) FROM yandex_import_artist_cache
-         WHERE user_id=? AND NOT(job_id=? AND artist_key=?)",
+         WHERE user_id=? AND NOT(policy=? AND artist_key=?)",
     )
     .bind(user)
-    .bind(job)
+    .bind(policy)
     .bind(key)
     .fetch_one(&mut *tx)
     .await?;
@@ -187,16 +191,19 @@ pub(super) async fn save(
         return Err(AuthFailure::Unavailable);
     }
     sqlx::query(
-        "INSERT INTO yandex_import_artist_cache VALUES(?,?,?,?,?,?)
-         ON CONFLICT(user_id,job_id,artist_key) DO UPDATE SET
-             policy=excluded.policy,payload=excluded.payload,updated_at=excluded.updated_at",
+        "INSERT INTO yandex_import_artist_cache
+         (user_id,policy,artist_key,aliases,payload,updated_at,completed_at) VALUES(?,?,?,?,?,?,?)
+         ON CONFLICT(user_id,policy,artist_key) DO UPDATE SET
+             aliases=excluded.aliases,payload=excluded.payload,updated_at=excluded.updated_at,
+             completed_at=excluded.completed_at",
     )
     .bind(user)
-    .bind(job)
-    .bind(key)
     .bind(policy)
+    .bind(key)
+    .bind(aliases)
     .bind(payload)
     .bind(now)
+    .bind(index.done().then_some(now))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

@@ -12,6 +12,7 @@ it('analyzes each distinct Yandex artist once and imports all rows in source ord
     { line_id: 'a3', title: 'Fourth', artists: ['pyrokinesis'], duration_ms: 126000 },
   ]
   const order: string[] = []
+  const imported: { line_id: string; recording_id: string }[] = []
   const steps: Record<string, number> = {}
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -31,7 +32,19 @@ it('analyzes each distinct Yandex artist once and imports all rows in source ord
       steps[input.artist] = (steps[input.artist] ?? 0) + 1
       return { done: steps[input.artist] === 2, releases_checked: steps[input.artist], releases_total: 2 }
     }
-    if (command === 'import_confirm') return { playlist: { id: 'playlist' }, imported: items.map(item => ({ line_id: item.line_id, recording_id: item.line_id })), skipped: [], unresolved: [] }
+    if (command === 'import_confirm') {
+      const input = (args as { input: { retry_yandex?: boolean; resolutions: typeof imported; skip: string[] } }).input
+      if (!input.retry_yandex) {
+        expect(order).toEqual([])
+        expect(input.skip).toEqual(items.map(item => item.line_id))
+        order.push('create')
+      } else {
+        expect(input.resolutions).toHaveLength(1)
+        imported.push(...input.resolutions)
+        order.push('append:' + input.resolutions[0]!.line_id)
+      }
+      return { preview_id: 'preview', playlist: { id: 'playlist' }, imported: [...imported], skipped: [], unresolved: [] }
+    }
     if (command === 'sync_snapshot') return {}
     return null
   })
@@ -39,13 +52,10 @@ it('analyzes each distinct Yandex artist once and imports all rows in source ord
   const id = manager.start({ source: 'yandex', items, initialTitle: 'Playlist' }, 'Playlist', false)
   expect(id).toBeTruthy()
   await vi.waitFor(() => expect(manager.jobs.value[0]?.phase).toBe('completed'))
-  expect(order).toEqual(['pyrokinesis', 'pyrokinesis', 'First', 'Second', 'Other', 'Other', 'Third', 'Fourth'])
+  expect(order).toEqual(['create', 'pyrokinesis', 'pyrokinesis', 'First', 'append:a1', 'Second', 'append:a2', 'Other', 'Other', 'Third', 'append:b1', 'Fourth', 'append:a3'])
   expect(manager.jobs.value[0]?.yandexDone).toEqual({ a1:'imported',a2:'imported',b1:'imported',a3:'imported' })
-  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'import_confirm')).toHaveLength(1)
-  expect(invoke).toHaveBeenCalledWith('import_confirm', { input: expect.objectContaining({
-    resolutions: items.map(item => ({ line_id: item.line_id, recording_id: item.line_id })),
-    skip: [],
-  }) })
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'import_confirm')).toHaveLength(5)
+  expect(imported).toEqual(items.map(item => ({ line_id: item.line_id, recording_id: item.line_id })))
 })
 
 it('retries only failed rows after completion without creating a new playlist', async () => {
@@ -55,6 +65,7 @@ it('retries only failed rows after completion without creating a new playlist', 
   ]
   let retry = false
   const calls: string[] = []
+  const imported: { line_id: string; recording_id: string }[] = []
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'import_preview') return { preview: { id: 'preview', items: [
@@ -71,10 +82,9 @@ it('retries only failed rows after completion without creating a new playlist', 
     if (command === 'import_metadata_lookup') return { providers: ['monochrome'], tracks: [] }
     if (command === 'discovery_import_recording') return { id:'recording-b' }
     if (command === 'import_confirm') {
-      const input = (args as { input?: unknown } | undefined)?.input as { retry_yandex?: boolean }
-      return { preview_id:'preview',playlist:{id:'playlist'},imported: input.retry_yandex
-        ? [{line_id:'a',recording_id:'recording-a'},{line_id:'b',recording_id:'recording-b'}]
-        : [{line_id:'a',recording_id:'recording-a'}],skipped: input.retry_yandex ? [] : ['b'],unresolved: [] }
+      const input = (args as { input: { retry_yandex?: boolean; resolutions: typeof imported } }).input
+      if (input.retry_yandex) imported.push(...input.resolutions)
+      return { preview_id:'preview',playlist:{id:'playlist'},imported:[...imported],skipped: items.filter(item => !imported.some(row => row.line_id === item.line_id)).map(item => item.line_id),unresolved: [] }
     }
     return null
   })
@@ -90,4 +100,49 @@ it('retries only failed rows after completion without creating a new playlist', 
   expect(invoke).toHaveBeenCalledWith('import_confirm', { input: expect.objectContaining({
     retry_yandex: true, preview_id:'preview', playlist_id:'playlist', resolutions:[{line_id:'b',recording_id:'recording-b'}],
   }) })
+})
+
+it('replays a lost append response before analyzing the next song', async () => {
+  const items = [
+    { line_id: 'one', title: 'One', artists: ['Artist'], duration_ms: 123000 },
+    { line_id: 'two', title: 'Two', artists: ['Artist'], duration_ms: 124000 },
+  ]
+  const saved = new Map<string, {line_id:string;recording_id:string}>()
+  const operations: string[] = []
+  let firstResponseLost = true
+  let creates = 0
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'import_preview') return { preview:{ id:'preview',items:items.map(item => ({
+      line_id:item.line_id,state:'exact',payload:item,recording:{id:item.line_id,title:item.title,artists:[{id:'artist',name:'Artist'}],duration_ms:item.duration_ms,version_kind:'original'},
+    })) } }
+    if (command === 'import_yandex_analyze') {
+      const input = (args as {input:{track?:{title:string}}}).input
+      return input.track ? {choice:null} : {done:true}
+    }
+    if (command === 'import_confirm') {
+      const input = (args as {input:{retry_yandex?:boolean;operation_id:string;resolutions:{line_id:string;recording_id:string}[]}}).input
+      if (!input.retry_yandex) creates++
+      else {
+        operations.push(input.operation_id)
+        for (const item of input.resolutions) saved.set(item.line_id,item)
+        if (firstResponseLost) { firstResponseLost = false; throw new Error('response lost') }
+      }
+      return {preview_id:'preview',playlist:{id:'playlist'},imported:[...saved.values()],skipped:[],unresolved:[]}
+    }
+    return null
+  })
+  const manager = createImportJobs()
+  manager.start({source:'yandex',items,initialTitle:'Playlist'},'Playlist',false)
+  await vi.waitFor(() => expect(manager.jobs.value[0]?.phase).toBe('error'))
+  expect(saved.size).toBe(1)
+  expect(manager.jobs.value[0]?.result?.playlist.id).toBe('playlist')
+  const pending = manager.jobs.value[0]?.yandexRetryRequest?.operation_id
+  expect(pending).toBe(operations[0])
+  manager.resume(manager.jobs.value[0]!)
+  await vi.waitFor(() => expect(manager.jobs.value[0]?.phase).toBe('completed'))
+  expect(creates).toBe(1)
+  expect(operations[1]).toBe(pending)
+  expect([...saved.keys()]).toEqual(['one','two'])
+  expect(manager.jobs.value[0]?.result?.imported).toHaveLength(2)
 })

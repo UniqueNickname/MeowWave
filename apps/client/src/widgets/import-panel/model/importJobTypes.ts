@@ -41,6 +41,7 @@ export interface ImportJob extends ImportJobInput {
   yandexDone?: Record<string, 'imported' | 'missing' | 'unavailable'>
   yandexElapsedMs?: number
   yandexRetry?: boolean
+  yandexCreateRequest?: ImportConfirmation
   yandexRetryRequest?: ImportConfirmation
   syncFailed?: boolean
   error?: boolean
@@ -51,7 +52,7 @@ export function missingRows(job: ImportJob) {
 }
 
 export function readyCount(job: ImportJob) {
-  if (job.autoYandex) return Object.values(job.yandexDone ?? {}).filter(state => state === 'imported').length
+  if (job.autoYandex) return job.result?.imported.length ?? Object.values(job.yandexDone ?? {}).filter(state => state === 'imported').length
   return job.report?.preview.items.filter(item => item.state !== 'duplicate'
     && job.selected[item.line_id] !== ''
     && (item.state === 'exact' || job.selected[item.line_id] || job.rows[item.line_id]?.recordingId)).length ?? 0

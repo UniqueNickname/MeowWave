@@ -1,4 +1,4 @@
-//! Retry only missing Yandex lines in the already-created playlist.
+//! Append analyzed Yandex lines, or retry missing lines, in the existing playlist.
 //! Refuse to overwrite edits made to that playlist after import.
 use super::*;
 
@@ -96,8 +96,20 @@ pub(super) async fn apply(
             reference.map(str::to_owned),
         ));
     }
-    // Move existing keys out of the positive range first. All writes occur
-    // atomically; a unique-index conflict cannot leave a half-ordered list.
+    // Sequential imports append in O(new rows) writes. Only an out-of-order
+    // retry needs to move existing keys out of the positive range first.
+    let last_position = result
+        .imported
+        .last()
+        .and_then(|line| positions.get(line.line_id.as_str()))
+        .map(|(position, _)| *position);
+    let append_only = existing
+        .iter()
+        .enumerate()
+        .all(|(i, (_, _, key))| *key == ORDER_GAP * (i as i64 + 1))
+        && added
+            .iter()
+            .all(|(_, _, position, _)| last_position.is_none_or(|last| *position > last));
     let mut planned = Vec::new();
     for (i, ((id, recording, _), line)) in
         existing.into_iter().zip(result.imported.iter()).enumerate()
@@ -105,11 +117,13 @@ pub(super) async fn apply(
         let &(position, _) = positions
             .get(line.line_id.as_str())
             .ok_or(AuthFailure::Unavailable)?;
-        sqlx::query("UPDATE playlist_items SET order_key=? WHERE id=?")
-            .bind(-1 - i64::try_from(i).map_err(|_| AuthFailure::Unavailable)?)
-            .bind(&id)
-            .execute(&mut *tx)
-            .await?;
+        if !append_only {
+            sqlx::query("UPDATE playlist_items SET order_key=? WHERE id=?")
+                .bind(-1 - i64::try_from(i).map_err(|_| AuthFailure::Unavailable)?)
+                .bind(&id)
+                .execute(&mut *tx)
+                .await?;
+        }
         planned.push((position, line.line_id.clone(), recording, Some(id), None));
     }
     planned.extend(
@@ -126,11 +140,13 @@ pub(super) async fn apply(
         let position = i64::try_from(i).map_err(|_| AuthFailure::Unavailable)?;
         let order_key = ORDER_GAP * (position + 1);
         if let Some(id) = id {
-            sqlx::query("UPDATE playlist_items SET order_key=? WHERE id=?")
-                .bind(order_key)
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
+            if !append_only {
+                sqlx::query("UPDATE playlist_items SET order_key=? WHERE id=?")
+                    .bind(order_key)
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
         } else {
             sqlx::query("INSERT INTO playlist_items(id,user_id,playlist_id,recording_id,order_key) VALUES(?,?,?,?,?)")
                 .bind(Uuid::new_v4().to_string()).bind(&account.user_id).bind(&playlist.id).bind(&recording).bind(order_key)

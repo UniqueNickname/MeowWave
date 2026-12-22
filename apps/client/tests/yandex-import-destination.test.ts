@@ -27,7 +27,11 @@ describe('yandex import destination', () => {
         const input = (args as { input?: object } | undefined)?.input
         return input && 'track' in input ? { choice: null } : { done: true }
       }
-      if (command === 'import_confirm') return { imported: [{ recording_id: 'recording' }], unresolved: [], skipped: [], playlist: { id: 'playlist' } }
+      if (command === 'import_confirm') {
+        const input = (args as {input:{retry_yandex?: boolean}}).input
+        return { preview_id:'preview', imported: input.retry_yandex ? [{line_id:'line',recording_id:'recording'}] : [],
+          unresolved: [], skipped: input.retry_yandex ? [] : ['line'], playlist: { id: 'playlist' } }
+      }
       return null
     })
     const host = document.createElement('div')

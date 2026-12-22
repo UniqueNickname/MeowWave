@@ -117,10 +117,13 @@ function start() {
         <span v-else-if="currentTitle">{{ t('importJobCurrent', { title: currentTitle }) }}</span>
         <span v-else-if="busy">{{ t('importWorking') }}</span>
         <span v-if="yandex && busy">{{ eta === undefined ? t('importYandexEstimating') : t('importYandexEta', { minutes: eta }) }}</span>
-        <span>{{ t('importReadyCount', { ready, total: job.items.length }) }}</span>
+        <span>{{ t(yandex ? 'importYandexAddedCount' : 'importReadyCount', { ready, total: job.items.length }) }}</span>
         <span v-if="!yandex && preparingCount(job)">{{ t('importJobPreparingCount', { count: preparingCount(job) }) }}</span>
       </div>
       <div :class="$style.actions">
+        <UiButton v-if="yandex && job.result && job.phase !== 'completed'" variant="primary" @click="openPlaylist">
+          {{ t('importYandexOpenPlaylist') }}
+        </UiButton>
         <UiButton v-if="job.phase === 'running' || job.phase === 'queued'" variant="soft" @click="manager.pause(job)">
           {{ t('importJobPause') }}
         </UiButton>

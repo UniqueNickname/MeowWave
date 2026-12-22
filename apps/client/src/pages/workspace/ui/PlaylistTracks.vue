@@ -32,6 +32,7 @@ const props = defineProps<{
   likeSaving: boolean
   likeState: (track: CatalogTrack) => CatalogTrack['like']
   libraryRevision: number
+  playlistRevision: number
   updateLibrary: () => Promise<void>
   removePlaylist: (playlist: Playlist, operationId: string, cached: boolean) => Promise<void>
 }>()
@@ -43,6 +44,7 @@ const { items, playlist, cached, changesPending, version, loading, checkingLocal
   id: () => props.playlistId,
   cache: () => props.snapshotCache,
   revision: () => props.libraryRevision,
+  playlistRevision: () => props.playlistRevision,
   editing: () => editing.value,
   refreshed: card => emit('refreshed', card),
   expired: () => emit('expired'),

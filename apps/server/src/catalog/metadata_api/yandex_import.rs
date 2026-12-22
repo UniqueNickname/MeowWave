@@ -21,7 +21,8 @@ static FLIGHT: OnceLock<crate::metadata::single_flight::SingleFlight> = OnceLock
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Input {
-    job_id: Uuid,
+    #[serde(rename = "job_id")]
+    _job_id: Uuid,
     preview_id: Uuid,
     artist: String,
     track: Option<TrackInput>,
@@ -104,16 +105,16 @@ pub(super) async fn analyze(
     }
     let user = authenticate(&catalog, peer, &headers).await?;
     preview_owner(&catalog, &user, &input).await?;
-    let job = input.job_id.to_string();
     let requested = name_key(&input.artist);
-    let lock = format!("{user}/{job}");
+    // Different imports may encounter aliases of the same artist concurrently.
+    let lock = format!("yandex/{user}");
     let _flight = FLIGHT
         .get_or_init(Default::default)
         .enter(&lock)
         .await
         .map_err(failure)?;
     let (order, signature) = policy(&catalog).await?;
-    let saved = cache::load(&catalog.database, &user, &job, &requested, &signature).await?;
+    let saved = cache::load(&catalog.database, &user, &requested, &signature).await?;
     if let Some(track) = input.track {
         // A changed source policy never permits publishing stale choices.
         let Some((_, index)) = saved.filter(|(_, index)| index.done()) else {
@@ -126,6 +127,10 @@ pub(super) async fn analyze(
         return Ok(no_store(
             serde_json::json!({"choice":chosen, "partial":index.partial}),
         ));
+    }
+    if let Some((_, index)) = saved.as_ref().filter(|(_, index)| index.done()) {
+        // Reading a completed analysis must not extend its 24-hour lifetime.
+        return Ok(no_store(progress(index)));
     }
     let (key, mut index) = match saved {
         Some(saved) => saved,
@@ -195,12 +200,16 @@ pub(super) async fn analyze(
     if policy(&catalog).await?.1 != signature {
         return Ok(no_store(serde_json::json!({"needs_analysis":true})));
     }
-    cache::save(&catalog.database, &user, &job, &key, &signature, &index).await?;
-    Ok(no_store(serde_json::json!({
+    cache::save(&catalog.database, &user, &key, &signature, &index).await?;
+    Ok(no_store(progress(&index)))
+}
+
+fn progress(index: &cache::Index) -> serde_json::Value {
+    serde_json::json!({
         "done":index.done(),"partial":index.partial,
         "artists_checked":index.next_group,"artists_total":index.groups.len(),
         "releases_checked":index.next_album,"releases_total":index.albums.len()
-    })))
+    })
 }
 
 #[cfg(test)]

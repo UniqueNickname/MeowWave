@@ -12,6 +12,7 @@ interface Worker {
   checkpoint: () => Promise<boolean>
   status: (line: string, artist: string, stage: YandexStage) => void
   beforePublish: () => Promise<boolean>
+  append: () => Promise<boolean>
   cooldowns: ProviderCooldowns
 }
 
@@ -174,5 +175,6 @@ export async function runYandexAutomatic(job: ImportJob, worker: Worker) {
     job.yandexElapsedMs = (job.yandexElapsedMs ?? 0) + Math.max(0, Date.now() - start)
     if (result !== 'imported') job.selected = { ...job.selected, [item.line_id]: '' }
     if (!await worker.checkpoint()) return
+    if (result === 'imported' && !await worker.append()) return
   }
 }

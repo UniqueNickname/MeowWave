@@ -1612,7 +1612,7 @@
   "/v1/me/imports/preview/{preview_id}/retry-yandex":
     "post":
       "operationId": "retryYandexImport"
-      "summary": "Повторить только ранее не импортированные строки Яндекс Музыки в исходном плейлисте"
+      "summary": "Добавить ранее не импортированные строки Яндекс Музыки в исходный плейлист по ходу анализа или при повторе"
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"preview_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
       "requestBody":
