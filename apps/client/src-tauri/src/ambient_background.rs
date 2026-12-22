@@ -92,7 +92,9 @@ fn clear(root: &Path) -> Result<(), &'static str> {
 }
 
 #[tauri::command]
-pub(crate) async fn ambient_background_read(app: AppHandle) -> Result<Option<String>, &'static str> {
+pub(crate) async fn ambient_background_read(
+    app: AppHandle,
+) -> Result<Option<String>, &'static str> {
     let root = app.path().app_data_dir().map_err(|_| UNAVAILABLE)?;
     tauri::async_runtime::spawn_blocking(move || read(&root))
         .await
@@ -139,10 +141,7 @@ mod tests {
         assert!(first.starts_with("data:image/jpeg;base64,"));
         assert_eq!(read(root.path()).unwrap(), Some(first.clone()));
         assert_eq!(save(root.path(), "not base64"), Err(INVALID));
-        assert_eq!(
-            save(root.path(), &STANDARD.encode(b"<svg/>")),
-            Err(INVALID)
-        );
+        assert_eq!(save(root.path(), &STANDARD.encode(b"<svg/>")), Err(INVALID));
         assert_eq!(read(root.path()).unwrap(), Some(first));
         assert_eq!(read(other.path()).unwrap(), None);
         clear(root.path()).unwrap();

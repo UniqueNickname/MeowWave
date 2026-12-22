@@ -383,14 +383,14 @@ async function like(track: DiscoveryTrack) {
     </UiMediaSlider>
     <Teleport v-if="artistPage && !groupedArtist" :to="artistActionsTarget ?? 'body'" :disabled="!artistActionsTarget">
       <UiCollectionActions
-        v-if="artistPage && !groupedArtist" :playable="sourcePlayback && (loading || tracks.length > 0)" :busy="audioBusy || loading || Boolean(busy)"
+        v-if="artistPage && !groupedArtist" caption :playable="sourcePlayback && (loading || tracks.length > 0)" :busy="audioBusy || loading || Boolean(busy)"
         @play="shuffled => $emit('playContext', tracks.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, shuffled)"
       >
         <slot name="artist-actions" />
       </UiCollectionActions>
     </Teleport>
     <UiCollectionActions
-      v-if="destination?.scope === 'release'" :playable="sourcePlayback && tracks.length > 0"
+      v-if="destination?.scope === 'release'" header-target="collection-header-actions" :playable="sourcePlayback && tracks.length > 0"
       :busy="audioBusy || loading || collectionBusy || Boolean(busy)" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')"
     >
       <slot name="album-actions" />

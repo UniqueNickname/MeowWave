@@ -315,7 +315,7 @@ async function removeTrack(itemId: string) {
 
 <template>
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
-    <UiCollectionActions :playable="sourcePlayback && items.some(item => item.recording)" :busy="audioBusy || loading || playingCollection" @play="playAll">
+    <UiCollectionActions header-target="collection-header-actions" :playable="sourcePlayback && items.some(item => item.recording)" :busy="audioBusy || loading || playingCollection" @play="playAll">
       <PlaylistDownloadAction
         v-if="sourcePlayback && playlist" :playlist-id="playlist.id" :title="playlist.title" :items="items" :complete="complete" :remaining="false"
         :disabled="loading || editing || Boolean(error)" :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :update-library="updateLibrary"

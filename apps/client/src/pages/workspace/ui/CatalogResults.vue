@@ -276,7 +276,7 @@ const filters = [
     :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy" :download-busy="downloadBusy"
     @remove-download="$emit('removeDownload', $event)" @play="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @open="$emit('openCatalog', $event)"
   />
-  <section v-else :class="[$style.catalog, { [$style.artist]: artistView }]" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
+  <section v-else :class="[$style.catalog, { [$style.artist]: artistView || releaseView }]" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
     <p v-if="!initialSearchPending && discoveryLimited" role="status">
       {{ t('collectionLimitReached') }}
     </p>
@@ -298,7 +298,7 @@ const filters = [
     </h2>
     <Teleport v-if="view.kind === 'artist'" :to="artistActionsTarget ?? 'body'" :disabled="!artistActionsTarget">
       <UiCollectionActions
-        v-if="view.kind === 'artist'" :playable="sourcePlayback && (artistPending || artistQueue.length > 0)" :busy="audioBusy || artistPending"
+        v-if="view.kind === 'artist'" caption :playable="sourcePlayback && (artistPending || artistQueue.length > 0)" :busy="audioBusy || artistPending"
         @play="playArtistPopular"
       >
         <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
@@ -311,7 +311,7 @@ const filters = [
         />
       </UiCollectionActions>
     </Teleport>
-    <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
+    <UiCollectionActions v-if="view.kind === 'release'" header-target="collection-header-actions" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
       <SavedAlbumButton
         v-if="view.groupId" :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
         @changed="$emit('albumChanged')"

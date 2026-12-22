@@ -21,6 +21,8 @@
 }
 
 .workspace.with-queue {
+  --sources-tips-display: none;
+
   grid-template-columns: var(--library-width) minmax(0, 1fr) var(--queue-width);
 }
 

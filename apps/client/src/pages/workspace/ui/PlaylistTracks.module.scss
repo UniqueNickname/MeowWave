@@ -1,5 +1,9 @@
 .tracks {
   min-inline-size: 0;
+  flex: 1 0 auto;
+  border: var(--panel-border-width) solid var(--glass-border);
+  border-radius: var(--radius-panel);
+  background: var(--glass-fill);
   padding: var(--space-md);
 }
 

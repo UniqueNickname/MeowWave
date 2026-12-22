@@ -44,6 +44,18 @@ async function openSources() {
   await vi.waitFor(() => expect(mount.querySelector('#source-youtube-playback')).not.toBeNull())
 }
 
+async function openDiagnostics() {
+  await click('#open-source-diagnostics')
+  await vi.waitFor(() => expect(mount.querySelector('#source-provider-select')).not.toBeNull())
+}
+
+async function selectProvider(value: string) {
+  await click('#source-provider-select')
+  const selector = `[role="option"][data-value="${value}"]`
+  await vi.waitFor(() => expect(document.querySelector(selector)).not.toBeNull())
+  document.querySelector<HTMLElement>(selector)!.click()
+}
+
 describe('music source settings', () => {
   it('reads only local settings on navigation and saves independent order and enabled choices', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
@@ -63,7 +75,9 @@ describe('music source settings', () => {
     expect(invoke).not.toHaveBeenCalledWith('storage_admin_overview')
     expect(mount.querySelector('#source-settings-storage')).toBeNull()
     expect(mount.querySelector('#source-vk_music-playback')).toBeNull()
+    expect(mount.querySelector('#source-provider-select')).toBeNull()
     expect(mount.querySelector('#source-check-vk_music')).toBeNull()
+    await openDiagnostics()
     expect(mount.textContent).toContain('fixture.example')
     expect(mount.textContent).toContain('observed.example')
     expect(mount.textContent).toContain('Adapter traffic is not reliably observable')
@@ -73,6 +87,11 @@ describe('music source settings', () => {
     domains.querySelector('summary')!.click()
     expect(domains.open).toBe(true)
     expect(invoke).not.toHaveBeenCalledWith('probe_music_source_settings', expect.anything())
+    await selectProvider('vk_music')
+    await vi.waitFor(() => expect(mount.textContent).toContain('Manual selection only'))
+    expect(mount.querySelector('#source-check-vk_music')).toBeNull()
+    await click('#back-source-priority')
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('open-source-diagnostics'))
 
     const order = (mode: string) => Array.from(mount.querySelectorAll(`#sources-${mode}-title + ol [role="switch"]`), node => node.id)
     expect(order('playback')).toEqual(['source-soundcloud-playback', 'source-youtube-playback'])
@@ -84,6 +103,12 @@ describe('music source settings', () => {
     expect(order('playback')).toEqual(['source-youtube-playback', 'source-soundcloud-playback'])
     expect(order('download')).toEqual(['source-soundcloud-download', 'source-youtube-download'])
     await click('#source-soundcloud-download')
+    const fullReads = vi.mocked(invoke).mock.calls.filter(([command, args]) => command === 'music_source_settings' && (!args || !('operation' in args))).length
+    await openDiagnostics()
+    await click('#back-source-priority')
+    expect(vi.mocked(invoke).mock.calls.filter(([command, args]) => command === 'music_source_settings' && (!args || !('operation' in args)))).toHaveLength(fullReads)
+    expect(order('playback')).toEqual(['source-youtube-playback', 'source-soundcloud-playback'])
+    expect(mount.querySelector('#source-soundcloud-download')?.getAttribute('aria-checked')).toBe('false')
     await click('#save-music-sources')
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_music_source_settings', {
       scopeToken: 'local-profile-fixture',
@@ -120,6 +145,8 @@ describe('music source settings', () => {
     await signIn()
     await openSources()
     expect(invoke).not.toHaveBeenCalledWith('music_source_statistics', expect.anything())
+    await openDiagnostics()
+    expect(invoke).not.toHaveBeenCalledWith('music_source_statistics', expect.anything())
     await click('#source-statistics summary')
     const panel = () => mount.querySelector('#source-statistics')
     await vi.waitFor(() => expect(panel()?.textContent).toContain('Unknown origin'))
@@ -145,7 +172,9 @@ describe('music source settings', () => {
     })
     await signIn()
     await openSources()
+    await openDiagnostics()
     expect(mount.querySelector<HTMLButtonElement>('#source-check-soundcloud')?.disabled).toBe(true)
+    await selectProvider('youtube')
     await click('#source-check-youtube')
     await vi.waitFor(() => expect(mount.textContent).toContain('Could not read or update source settings'))
     expect(invoke).toHaveBeenCalledWith('probe_music_source_settings', { scopeToken: 'local-profile-fixture', provider: 'youtube' })

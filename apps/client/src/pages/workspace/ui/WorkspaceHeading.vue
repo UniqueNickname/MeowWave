@@ -169,6 +169,9 @@ watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => prop
         {{ artistProfile.biography }}
       </p>
     </UiDisclosure>
+    <template v-if="featured && !artist && (playlist || view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release'))" #collection-actions>
+      <div id="collection-header-actions" />
+    </template>
     <template v-if="artist && featured" #actions>
       <div id="artist-header-actions" />
     </template>

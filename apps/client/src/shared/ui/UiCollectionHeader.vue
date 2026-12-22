@@ -55,6 +55,7 @@ watch(backgroundImage, (image) => {
       <p v-if="$slots.details" :class="$style.subtitle">
         <slot name="details" />
       </p>
+      <slot name="collection-actions" />
     </div>
     <div v-if="$slots.actions" :class="$style.actions">
       <slot name="actions" />
@@ -193,6 +194,8 @@ watch(backgroundImage, (image) => {
 }
 
 .header.ambient.featured, .header.compact.featured {
+  overflow: visible;
+  z-index: 1;
   min-block-size: 0;
   gap: var(--space-lg);
   padding: var(--space-md);
@@ -211,8 +214,6 @@ watch(backgroundImage, (image) => {
 
 .header.compact.featured {
   flex-wrap: wrap;
-  overflow: visible;
-  z-index: 1;
   border: var(--border-width) solid var(--glass-border);
   border-radius: var(--radius-panel);
   background: var(--glass-fill);
