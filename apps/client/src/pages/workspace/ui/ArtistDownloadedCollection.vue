@@ -16,6 +16,7 @@ const props = defineProps<{
   sourcePlayback: boolean
   audioBusy: boolean
   downloadBusy?: boolean
+  offline: boolean
 }>()
 const emit = defineEmits<{ open: [destination: CatalogNavigationDestination]; play: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; removeDownload: [item: DownloadItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -33,7 +34,7 @@ function play(index: number, shuffled = false) {
       <UiTrackList>
         <li v-for="(row, index) in rows" :key="row.item.recording_id">
           <CatalogRow
-            :entry="row.entry" :position="index + 1" :download="row.item" local-artwork-only navigable
+            :entry="row.entry" :position="index + 1" :download="row.item" :album-artwork="row.albumArtwork" :local-artwork-only="offline" navigable
             :active="activeRecordingId === row.item.recording_id" :playing="playing" :disabled="audioBusy"
             :play-label="sourcePlayback ? t('trackPlay', { title: row.entry.recording.title }) : undefined"
             @play="play(index)" @open-artist="$emit('open', $event)"
