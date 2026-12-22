@@ -45,6 +45,7 @@ const title = computed(() => {
     if ('title' in props.view) return props.view.title
   }
   if (props.section === 'recommendation-settings') return t('recAdmin.title')
+  if (props.section === 'ai-settings') return t('aiAdmin.title')
   return t(props.section === 'account' ? 'settingsAccount' : props.section === 'general-settings' ? 'settingsGeneral' : props.section === 'storage-settings' ? 'settingsStorage' : props.section === 'settings' ? 'settings' : props.section === 'import' ? 'importTitle' : props.section === 'downloads' ? 'downloadsTitle' : props.view.kind === 'search' ? 'catalogResults' : props.view.kind === 'liked' ? 'libraryLikedTracks' : 'home')
 })
 const label = computed(() => {

@@ -18,6 +18,7 @@ const sectionPaths: Record<Exclude<WorkspaceSection, 'catalog-editor'>, string> 
   'source-settings': '/settings/sources',
   'storage-settings': '/settings/storage',
   'recommendation-settings': '/settings/recommendations',
+  'ai-settings': '/settings/ai',
   'account': '/settings/account',
   'import': '/settings/transfer',
   'downloads': '/downloads',

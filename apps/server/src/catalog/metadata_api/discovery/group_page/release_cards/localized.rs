@@ -211,7 +211,7 @@ fn adjacent_primary<'a>(
     pairs
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Mode {
     Regional,
     Localized,
@@ -242,7 +242,7 @@ pub(super) async fn verify(
         .chain(adjacent.into_iter().map(|p| (p, Mode::Adjacent)))
         .chain(same_day.into_iter().map(|p| (p, Mode::Localized)));
     let verified = collect(candidates.map(|((a, b), mode)| async move {
-        tokio::time::timeout_at(deadline, async {
+        let result = tokio::time::timeout_at(deadline, async {
             let covers = async {
                 if matches!(mode, Mode::Regional) {
                     return (None, None);
@@ -284,9 +284,18 @@ pub(super) async fn verify(
             };
             matches.then(|| (mode, a.album.id.clone(), b.album.id.clone()))
         })
-        .await
-        .ok()
-        .flatten()
+        .await;
+        if crate::metadata::debug_enabled() {
+            let outcome = match &result {
+                Ok(Some(_)) => "verified",
+                Ok(None) => "insufficient_or_conflicting_evidence",
+                Err(_) => "metadata_deadline",
+            };
+            eprintln!("Artist release comparison: mode={mode:?} left={:?} id={} title={:?} date={:?} right={:?} id={} title={:?} date={:?} outcome={outcome}",
+                a.source,a.album.id,a.album.title,a.album.release_date,
+                b.source,b.album.id,b.album.title,b.album.release_date);
+        }
+        result.ok().flatten()
     }))
     .await;
     let mut settled = HashSet::new();

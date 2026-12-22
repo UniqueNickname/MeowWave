@@ -62,28 +62,7 @@ async fn fixture_with_tracks(
     String,
     tokio::task::JoinHandle<()>,
 ) {
-    let folder = tempfile::tempdir().unwrap();
-    let database = crate::open_database(&folder.path().join("vivarium.sqlite"))
-        .await
-        .unwrap();
-    let root = {
-        let mut tx = database.begin().await.unwrap();
-        let root = crate::catalog::artist_identity::import(&mut tx, artist(MONO_ARTIST))
-            .await
-            .unwrap()
-            .id;
-        crate::catalog::artist_identity_groups::manual::confirm(
-            &mut tx,
-            &root,
-            &[MONO_ARTIST.into()],
-            artist(NETEASE_ARTIST),
-            1,
-        )
-        .await
-        .unwrap();
-        tx.commit().await.unwrap();
-        root
-    };
+    let (folder, database, root) = fixture_database().await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let provider = Router::new()
@@ -142,17 +121,50 @@ async fn fixture_with_tracks(
             }),
         );
     let task = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
-    let catalog = Catalog {
+    let monochrome =
+        crate::metadata::monochrome::Monochrome::for_local_test(database.clone(), address);
+    let netease = crate::metadata::netease::Netease::for_local_test(database.clone(), address);
+    let catalog = fixture_catalog(database, monochrome, netease);
+    (folder, catalog, root, task)
+}
+
+async fn fixture_database() -> (tempfile::TempDir, sqlx::SqlitePool, String) {
+    let folder = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&folder.path().join("vivarium.sqlite"))
+        .await
+        .unwrap();
+    let root = {
+        let mut tx = database.begin().await.unwrap();
+        let root = crate::catalog::artist_identity::import(&mut tx, artist(MONO_ARTIST))
+            .await
+            .unwrap()
+            .id;
+        crate::catalog::artist_identity_groups::manual::confirm(
+            &mut tx,
+            &root,
+            &[MONO_ARTIST.into()],
+            artist(NETEASE_ARTIST),
+            1,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        root
+    };
+    (folder, database, root)
+}
+
+fn fixture_catalog(
+    database: sqlx::SqlitePool,
+    monochrome: crate::metadata::monochrome::Monochrome,
+    netease: crate::metadata::netease::Netease,
+) -> Catalog {
+    Catalog {
         artist_evidence_flight: Default::default(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         discovery: None,
-        monochrome: Some(crate::metadata::monochrome::Monochrome::for_local_test(
-            database.clone(),
-            address,
-        )),
-        netease: Some(std::sync::Arc::new(
-            crate::metadata::netease::Netease::for_local_test(database.clone(), address),
-        )),
+        monochrome: Some(monochrome),
+        netease: Some(std::sync::Arc::new(netease)),
         bandcamp: None,
         khinsider: None,
         database,
@@ -164,56 +176,7 @@ async fn fixture_with_tracks(
         metadata: None,
         artwork: None,
         local_identity: Default::default(),
-    };
-    (folder, catalog, root, task)
-}
-
-#[tokio::test]
-async fn manual_artist_group_replays_the_vivarium_date_offset_but_not_conflicting_cover() {
-    let (_folder, catalog, root, task) = fixture().await;
-    seed_test_cover(MONO_COVER, &cover(false));
-    seed_test_cover(NETEASE_COVER, &cover(true));
-    let first = super::super::super::page(&catalog, NETEASE_ARTIST)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(first.albums.len(), 2);
-    assert!(first.release_card_aliases.is_empty());
-    seed_test_cover(NETEASE_COVER, &cover(false));
-    let matched = super::super::super::page(&catalog, NETEASE_ARTIST)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(matched.albums.len(), 1);
-    assert_eq!(matched.albums[0].title, "Vivarium");
-    assert_eq!(matched.albums[0].id, MONO_ID);
-    assert_eq!(matched.albums[0].artwork.as_deref(), Some(MONO_COVER));
-    assert_eq!(
-        matched
-            .release_card_aliases
-            .get(NETEASE_ID)
-            .map(String::as_str),
-        Some(MONO_ID)
-    );
-    assert_eq!(
-        sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM artist_release_decisions WHERE provenance='verified'"
-        )
-        .fetch_one(&catalog.database)
-        .await
-        .unwrap(),
-        1
-    );
-    task.abort();
-    let _ = task.await;
-    let reopened = super::super::super::page(&catalog, &root)
-        .await
-        .unwrap()
-        .unwrap();
-    // A successful proof was saved; a temporary provider outage does not
-    // split known cards when exact artist snapshots remain available.
-    assert_eq!(reopened.albums.len(), 1);
-    assert_eq!(reopened.release_card_aliases[NETEASE_ID], MONO_ID);
+    }
 }
 
 type Reply = (axum::http::StatusCode, Value);
@@ -409,3 +372,9 @@ async fn exact_admin_release_preview_choice_restart_and_undo_leave_original_rout
 mod global;
 
 mod deezer_duration;
+
+mod vivarium;
+
+mod ai_assisted;
+
+mod audit_replay;

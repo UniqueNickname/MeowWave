@@ -7,6 +7,7 @@ use crate::{
 };
 use artist_groups::proof::{collect, RequestCache};
 
+mod assistant;
 mod persisted;
 
 const PAIRS: usize = 12;
@@ -79,19 +80,46 @@ fn candidates(
     pairs
 }
 
+#[cfg(test)]
 pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult) {
+    deduplicate_until(
+        catalog,
+        result,
+        tokio::time::Instant::now() + Duration::from_secs(36),
+    )
+    .await;
+}
+
+pub(super) async fn deduplicate_until(
+    catalog: &Catalog,
+    result: &mut DiscoveryResult,
+    deadline: tokio::time::Instant,
+) {
     let mut ids = HashSet::new();
     result.albums.retain(|album| ids.insert(album.id.clone()));
     let remembered = persisted::SearchDecisions::load(catalog, &result.albums).await;
-    let pairs = candidates(&result.albums, |i, j| remembered.skip(i, j));
-    if pairs.is_empty() {
+    let cache = RequestCache::for_release_cards();
+    let review_deadline = deadline.min(tokio::time::Instant::now() + Duration::from_secs(14));
+    let ai = Box::pin(assistant::review(
+        catalog,
+        result,
+        &remembered,
+        &cache,
+        review_deadline,
+    ))
+    .await;
+    let pairs = candidates(&result.albums, |i, j| {
+        remembered.skip(i, j) || ai.reviewed.contains(&(i, j))
+    });
+    if pairs.is_empty() && ai.accepted.is_empty() {
         return collapse(result, &remembered.pairs, &remembered.titles);
     }
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
-    let cache = RequestCache::for_release_cards();
+    let deadline = deadline.min(tokio::time::Instant::now() + Duration::from_secs(6));
+    let settings = catalog.ai_settings().await;
     let albums = &result.albums;
     let matches = collect(pairs.into_iter().map(|(i, j)| {
         let cache = &cache;
+        let settings = &settings;
         let known = remembered.common_root(i, j).is_some();
         async move {
             tokio::time::timeout_at(deadline, async {
@@ -113,15 +141,50 @@ pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult)
                         cache.credited_release(catalog, &second.id, &b.id)
                     )
                 };
-                let confirmed = match proof::compare(&x?, &y?)? {
-                    proof::Match::Confirmed => true,
-                    proof::Match::CoverRequired => {
+                let (x, y) = (x?, y?);
+                let confirmed = match proof::compare(&x, &y) {
+                    Some(proof::Match::Confirmed) => true,
+                    Some(proof::Match::CoverRequired) => {
                         let (left, right) = tokio::join!(
                             release_cover::read(catalog, source(a)?, a.artwork.as_deref()?),
                             release_cover::read(catalog, source(b)?, b.artwork.as_deref()?),
                         );
                         left.zip(right).is_some_and(|(x, y)| x.matches(&y))
                     }
+                    Some(proof::Match::TranslationReview) => {
+                        if !known {
+                            return None;
+                        }
+                        crate::ai::decisions::album(
+                            &catalog.database,
+                            settings.as_ref()?,
+                            a,
+                            b,
+                            &x,
+                            &y,
+                        )
+                        .await?
+                    }
+                    None if known
+                        && crate::catalog::artist_evidence::ai_review::eligible(
+                            &x,
+                            &y,
+                            &first.name,
+                            &second.name,
+                        ) =>
+                    {
+                        let settings = settings.as_ref()?;
+                        let (left, right) = tokio::join!(
+                            release_cover::read(catalog, source(a)?, a.artwork.as_deref()?),
+                            release_cover::read(catalog, source(b)?, b.artwork.as_deref()?),
+                        );
+                        if !left.zip(right).is_some_and(|(x, y)| x.matches(&y)) {
+                            return None;
+                        }
+                        crate::ai::decisions::album(&catalog.database, settings, a, b, &x, &y)
+                            .await?
+                    }
+                    None => false,
                 };
                 confirmed.then_some((i, j))
             })
@@ -134,7 +197,13 @@ pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult)
     .into_iter()
     .flatten()
     .collect::<Vec<_>>();
-    let final_state = remembered.persist(catalog, &result.albums, matches).await;
+    let final_state = remembered
+        .persist(
+            catalog,
+            &result.albums,
+            ai.accepted.into_iter().chain(matches).collect(),
+        )
+        .await;
     collapse(result, &final_state.pairs, &final_state.titles);
 }
 

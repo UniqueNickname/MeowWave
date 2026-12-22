@@ -163,10 +163,21 @@ async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
     };
     let (status, candidates) = match result {
         Ok(result) if !result.stale => {
-            let mut candidates = result
-                .data
-                .map(|page| page.recordings)
-                .unwrap_or_default()
+            let recordings: Vec<crate::metadata::Recording> =
+                result.data.map(|page| page.recordings).unwrap_or_default();
+            let preferred = match catalog.ai_settings().await {
+                Some(settings) => {
+                    crate::ai::decisions::recording(
+                        &catalog.database,
+                        &settings,
+                        &evidence,
+                        &recordings,
+                    )
+                    .await
+                }
+                None => None,
+            };
+            let mut candidates = recordings
                 .into_iter()
                 .filter_map(|recording| {
                     resolver::score(&evidence, &recording).map(|score| (score, recording))
@@ -174,6 +185,10 @@ async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
                 .collect::<Vec<_>>();
             candidates.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.id.cmp(&b.1.id)));
             candidates.dedup_by_key(|entry| entry.1.id);
+            // An AI preference can reorder review candidates, never write a verified MBID.
+            if let Some(id) = preferred {
+                candidates.sort_by_key(|(_, value)| value.id != id);
+            }
             let candidates = candidates
                 .into_iter()
                 .take(5)

@@ -37,6 +37,8 @@ pub(crate) struct Netease {
     slots: Semaphore,
     flight: SingleFlight,
     cache: Mutex<HashMap<String, (Instant, DiscoveryResult)>>,
+    #[cfg(test)]
+    json_fixture: Option<super::JsonProviderFixture>,
 }
 
 pub(crate) fn entity(scope: Scope) -> Option<Entity> {
@@ -67,6 +69,14 @@ impl Netease {
         .unwrap()
     }
 
+    #[cfg(test)]
+    pub(crate) fn for_json_fixture(db: SqlitePool, fixture: super::JsonProviderFixture) -> Self {
+        let mut provider =
+            Self::build(db, Url::parse("https://fixture.invalid/").unwrap(), true).unwrap();
+        provider.json_fixture = Some(fixture);
+        provider
+    }
+
     fn build(db: SqlitePool, base: Url, tls: bool) -> Result<Self, MetadataError> {
         let client = Client::builder()
             .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
@@ -84,6 +94,8 @@ impl Netease {
             slots: Semaphore::new(6),
             flight: SingleFlight::default(),
             cache: Mutex::new(HashMap::new()),
+            #[cfg(test)]
+            json_fixture: None,
         })
     }
 
@@ -101,6 +113,13 @@ impl Netease {
         parameters: &[(&str, &str)],
         source: NetworkSource,
     ) -> Result<Value, MetadataError> {
+        #[cfg(test)]
+        if let Some(fixture) = &self.json_fixture {
+            if !source.permitted(&self.db).await {
+                return Err(MetadataError::Unavailable);
+            }
+            return fixture(path);
+        }
         let _permit = self.slots.try_acquire().map_err(|_| MetadataError::Busy)?;
         {
             let mut gate = self.gate.lock().await;
@@ -416,13 +435,27 @@ impl Netease {
                         .ok()
                         .into_iter()
                         .flat_map(|data| mapping::rows(data, "albums"))
-                        .filter_map(mapping::album)
+                        .filter_map(|row| mapping::album_for_artist(row, &artist))
                         .filter(|v| {
                             v.artist
                                 .as_ref()
                                 .is_some_and(|credit| credit.id == artist.id)
                         })
-                        .chain(result.tracks.iter().filter_map(|track| track.album.clone())),
+                        .chain(mapping::rows(&data, "hotSongs").filter_map(|row| {
+                            let track = mapping::track(row)?;
+                            if !track
+                                .contributors
+                                .as_ref()?
+                                .iter()
+                                .any(|credit| credit.id == artist.id)
+                            {
+                                return None;
+                            }
+                            mapping::album_for_artist(&row["album"], &artist)
+                                .or_else(|| mapping::album_for_artist(&row["al"], &artist))
+                                .filter(|album| album.artist.is_some())
+                                .or(track.album)
+                        })),
                     |v| &v.id,
                 );
                 result.artists.push(artist);
