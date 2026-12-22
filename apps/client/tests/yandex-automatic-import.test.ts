@@ -54,6 +54,7 @@ it('analyzes each distinct Yandex artist once and imports all rows in source ord
   await vi.waitFor(() => expect(manager.jobs.value[0]?.phase).toBe('completed'))
   expect(order).toEqual(['create', 'pyrokinesis', 'pyrokinesis', 'First', 'append:a1', 'Second', 'append:a2', 'Other', 'Other', 'Third', 'append:b1', 'Fourth', 'append:a3'])
   expect(manager.jobs.value[0]?.yandexDone).toEqual({ a1:'imported',a2:'imported',b1:'imported',a3:'imported' })
+  expect(manager.jobs.value[0]?.yandexTiming).toMatchObject({ artists: 2, tracks: 4 })
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'import_confirm')).toHaveLength(5)
   expect(imported).toEqual(items.map(item => ({ line_id: item.line_id, recording_id: item.line_id })))
 })

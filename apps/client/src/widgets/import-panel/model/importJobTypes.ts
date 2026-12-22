@@ -39,7 +39,8 @@ export interface ImportJob extends ImportJobInput {
   autoYandex?: boolean
   yandexAnalyzed?: Record<string, boolean>
   yandexDone?: Record<string, 'imported' | 'missing' | 'unavailable'>
-  yandexElapsedMs?: number
+  yandexElapsedMs?: number // Legacy checkpoint; combined time cannot estimate distinct work.
+  yandexTiming?: { artistMs: number; artists: number; trackMs: number; tracks: number }
   yandexRetry?: boolean
   yandexCreateRequest?: ImportConfirmation
   yandexRetryRequest?: ImportConfirmation

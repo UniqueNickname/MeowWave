@@ -10,6 +10,7 @@ import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import { useImportJobs } from '../model/importJobs'
 import { canEditMatches, checkedCount, preparingCount, readyCount } from '../model/importJobTypes'
 import { importReviewRows } from '../model/importReview'
+import { estimateYandexMinutes } from '../model/yandexTiming'
 import ImportReviewRow from './ImportReviewRow.vue'
 
 const props = defineProps<ImportJobInput & { job?: ImportJob }>()
@@ -65,12 +66,7 @@ const ready = computed(() => job.value ? readyCount(job.value) : 0)
 const checked = computed(() => job.value ? checkedCount(job.value) : 0)
 const yandex = computed(() => job.value?.autoYandex ?? props.source === 'yandex')
 const currentStage = computed(() => activeJobId.value === job.value?.id ? activeStage.value : null)
-const eta = computed(() => {
-  const completed = Object.keys(job.value?.yandexDone ?? {}).length
-  const elapsed = job.value?.yandexElapsedMs ?? 0
-  if (!completed || !elapsed || !job.value) return undefined
-  return Math.max(0, Math.ceil(elapsed / completed * (job.value.items.length - checked.value) / 60000))
-})
+const eta = computed(() => job.value ? estimateYandexMinutes(job.value) : undefined)
 const missing = computed(() => Object.values(job.value?.yandexDone ?? {}).filter(state => state === 'missing').length)
 const unavailable = computed(() => Object.values(job.value?.yandexDone ?? {}).filter(state => state === 'unavailable').length)
 function openPlaylist() {

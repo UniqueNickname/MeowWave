@@ -5,6 +5,7 @@ import { analyzeYandexImport } from '../../../shared/platform/imports'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { publishChoice } from './importJobChoices'
 import { lookupMissingTrack, sameRecording } from './missingLookup'
+import { artistKey, recordYandexTiming } from './yandexTiming'
 
 export type YandexStage = 'artist' | 'track' | 'publish'
 interface Worker {
@@ -16,7 +17,7 @@ interface Worker {
   cooldowns: ProviderCooldowns
 }
 
-const nameKey = (value: string) => value.normalize('NFKC').trim().toLowerCase()
+const nameKey = artistKey
 const versionWords = /\b(?:live|remix|cover|karaoke|acoustic|instrumental|demo|edit|remaster(?:ed)?|extended|nightcore|slowed|sped)\b/giu
 function versions(title: string) {
   return [...new Set(Array.from(title.matchAll(versionWords), match => match[0]!.toLowerCase()))].sort().join('|')
@@ -36,6 +37,16 @@ function bestFallback(choices: MissingChoice[], item: ImportItemInput, album?: s
 async function prepareArtist(job: ImportJob, input: YandexAnalysisInput, worker: Worker) {
   const key = nameKey(input.artist)
   if (job.yandexAnalyzed?.[key]) return true
+  const start = performance.now()
+  const finished = await analyzeArtistSteps(input, worker)
+  if (!worker.current()) return false
+  recordYandexTiming(job, 'artist', performance.now() - start)
+  if (!finished) return false
+  job.yandexAnalyzed = { ...job.yandexAnalyzed, [key]: true }
+  return worker.checkpoint()
+}
+
+async function analyzeArtistSteps(input: YandexAnalysisInput, worker: Worker) {
   // Each server step persists a checkpoint. The guard detects an interrupted
   // or broken API rather than allowing an unbounded loop.
   let attempts = 0
@@ -45,10 +56,7 @@ async function prepareArtist(job: ImportJob, input: YandexAnalysisInput, worker:
     try {
       const result = await analyzeYandexImport(input)
       if (!worker.current()) return false
-      if (result.done) {
-        job.yandexAnalyzed = { ...job.yandexAnalyzed, [key]: true }
-        return worker.checkpoint()
-      }
+      if (result.done) return true
       const next = JSON.stringify([result.artists_checked, result.releases_checked, result.needs_analysis])
       attempts = next === state ? attempts + 1 : 0
       state = next
@@ -168,11 +176,13 @@ export async function runYandexAutomatic(job: ImportJob, worker: Worker) {
   for (const item of job.report?.preview.items ?? []) {
     if (!worker.current()) return
     if (item.state === 'duplicate' || job.yandexDone?.[item.line_id]) continue
-    const start = Date.now()
+    const start = performance.now()
+    const priorArtistMs = job.yandexTiming?.artistMs ?? 0
     const result = await processRow(job, item, worker)
     if (!worker.current()) return
     job.yandexDone = { ...job.yandexDone, [item.line_id]: result }
-    job.yandexElapsedMs = (job.yandexElapsedMs ?? 0) + Math.max(0, Date.now() - start)
+    const artistMs = (job.yandexTiming?.artistMs ?? 0) - priorArtistMs
+    recordYandexTiming(job, 'track', performance.now() - start - artistMs)
     if (result !== 'imported') job.selected = { ...job.selected, [item.line_id]: '' }
     if (!await worker.checkpoint()) return
     if (result === 'imported' && !await worker.append()) return

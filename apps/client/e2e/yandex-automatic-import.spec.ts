@@ -86,6 +86,7 @@ for (const scenario of [{ locale: 'en', theme: 'dark', width: 1360 }, { locale: 
     await expect(page.getByRole('button',{name:ru?'Импортировать плейлист':'Import playlist',exact:true})).toHaveCount(0)
     await expect(page.getByRole('button',{name:ru?'Открыть плейлист':'Open playlist'})).toBeVisible()
     await expect(page.getByText(ru?'Добавлено в плейлист: 2 из 3':'Added to playlist: 2 of 3',{exact:true})).toBeVisible()
+    await expect(page.getByText(ru?'Примерно осталось: 1 мин.':'About 1 min remaining',{exact:true})).toBeVisible()
     await page.screenshot({path:info.outputPath('yandex-progress.png')})
     await page.getByRole('button',{name:ru?'Открыть плейлист':'Open playlist'}).click()
     await expect(page.getByText('First song',{exact:true})).toBeVisible()
