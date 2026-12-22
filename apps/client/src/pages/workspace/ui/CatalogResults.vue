@@ -176,7 +176,7 @@ const artistPending = computed(() => artistView.value && ((discoveryLoading.valu
   || (!!visibilityScope.value && !visibility.ready.value && !visibility.problem.value)))
 const artistTracksLoading = computed(() => props.view.kind === 'artist' && artistPending.value)
 const expanded = ref(false)
-const popularCount = document.documentElement.hasAttribute('data-ambient-desktop') && matchMedia('(width > 100rem)').matches ? 8 : 5
+const popularCount = document.documentElement.hasAttribute('data-ambient-desktop') && window.matchMedia?.('(width > 100rem)').matches === true ? 8 : 5
 watch(() => props.view, () => { expanded.value = false })
 const { artistTracks, popularDiscovery, showGroupPopular, artistQueue } = useArtistPopular({
   canonical: () => props.view.kind === 'artist', settling: () => artistPending.value,

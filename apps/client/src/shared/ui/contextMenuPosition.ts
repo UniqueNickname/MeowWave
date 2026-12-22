@@ -20,5 +20,5 @@ export function contextMenuArtwork(anchor?: Element | null) {
 }
 
 export function desktopContextMenu() {
-  return document.documentElement.hasAttribute('data-ambient-desktop') && matchMedia('(width > 46rem)').matches
+  return document.documentElement.hasAttribute('data-ambient-desktop') && window.matchMedia?.('(width > 46rem)').matches === true
 }

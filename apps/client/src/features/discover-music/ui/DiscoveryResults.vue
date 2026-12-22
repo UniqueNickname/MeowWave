@@ -156,7 +156,7 @@ const { busy: metadataActionBusy, openRelease, playMetadata, openRecordingReleas
   destination => emit('open', destination), recording => emit('playContext', [{ kind: 'catalog', recording }], 0), () => notify.error(t('musicPublishFailed')))
 const artistLabels = computed(() => [...new Map((props.metadataItems ?? []).flatMap(item => item['artist-credit']).filter(credit => credit.artist?.id).map(credit => [credit.artist!.id, credit.name])).entries()].filter(([, name]) => ![...localArtists.value.map(entry => entry.artist.name), ...props.result.artists.map(artist => artist.name)].some(known => known.normalize('NFKC').toLowerCase() === name.normalize('NFKC').toLowerCase())))
 const expanded = ref(false)
-const popularCount = document.documentElement.hasAttribute('data-ambient-desktop') && matchMedia('(width > 100rem)').matches ? 8 : 5
+const popularCount = document.documentElement.hasAttribute('data-ambient-desktop') && window.matchMedia?.('(width > 100rem)').matches === true ? 8 : 5
 watch([() => props.destination?.id, () => props.destination?.scope, () => props.revision], () => { expanded.value = false })
 const tracks = computed(() => {
   if (props.hideTracks || (props.filter && props.filter !== 'recording')) return []

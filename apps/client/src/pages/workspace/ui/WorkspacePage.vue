@@ -42,9 +42,9 @@ import WorkspaceManualDownload from './WorkspaceManualDownload.vue'
 import WorkspaceReauthNotice from './WorkspaceReauthNotice.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
-const documentDesktop = document.documentElement.hasAttribute('data-ambient-desktop')
 const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boolean]; backgroundContext: [context: BackgroundContext] }>()
+const documentDesktop = document.documentElement.hasAttribute('data-ambient-desktop')
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()

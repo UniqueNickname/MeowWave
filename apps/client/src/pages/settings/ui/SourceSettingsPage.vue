@@ -47,7 +47,7 @@ watch(rows, (value) => {
 }, { immediate: true })
 
 async function openDiagnostics() {
-  if (!diagnosticsVisited.value) autoStats.value = desktop && matchMedia('(width > 100rem)').matches
+  if (!diagnosticsVisited.value) autoStats.value = desktop && window.matchMedia?.('(width > 100rem)').matches === true
   diagnosticsVisited.value = true
   diagnostics.value = true
   await nextTick()
