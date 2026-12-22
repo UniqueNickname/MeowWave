@@ -1,10 +1,26 @@
 use super::*;
 
 pub(super) fn version_markers(title: &str) -> impl Iterator<Item = &'static str> {
-    let title = version_label(title);
+    // The harmonic/accompaniment mix is distinct from the plain
+    // instrumental. NetEase labels both with the substring 伴奏.
+    let title = version_label(title)
+        .replace("和声伴奏", "harmonic accompaniment")
+        .replace("和聲伴奏", "harmonic accompaniment");
     [
         ("acoustic", &["acoustic", "アコースティック", "原声"][..]),
-        ("instrumental", &["instrumental", "インスト", "伴奏"]),
+        (
+            "instrumental",
+            &[
+                "instrumental",
+                "インスト",
+                "伴奏",
+                "器乐版",
+                "器樂版",
+                "无人声",
+                "無人聲",
+            ],
+        ),
+        ("harmonic-accompaniment", &["harmonic accompaniment"]),
         ("remix", &["remix", "リミックス", "混音"]),
         ("live", &["live", "ライブ", "现场"]),
         ("deluxe", &["deluxe", "豪華", "豪华"]),

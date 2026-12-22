@@ -347,7 +347,7 @@ impl Monochrome {
                     let artist =
                         projection::artist(&row, pictures).ok_or(MetadataError::InvalidResponse)?;
                     let mut found = DiscoveryResult {
-                        artists: vec![artist],
+                        artists: vec![artist.clone()],
                         ..Default::default()
                     };
                     let mut seen = HashSet::new();
@@ -355,7 +355,7 @@ impl Monochrome {
                         .into_iter()
                         .flat_map(|k| projection::items(&row, k))
                         .take(200)
-                        .filter_map(|item| projection::release(item, pictures))
+                        .filter_map(|item| projection::release_for_artist(item, pictures, &artist))
                         .filter(|album| seen.insert(album.id.clone()))
                         .collect();
                     self.search_tracks(&mut found, projection::items(&row, "topTracks"), pictures)

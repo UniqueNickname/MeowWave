@@ -28,8 +28,10 @@ fn script_rank(title: &str) -> u8 {
 }
 
 pub(super) fn prefer_title(current: &mut String, alternative: &str) {
-    let rank = |title: &str| (script_rank(title), crate::catalog::search_key(title));
-    if (rank(alternative), alternative) < (rank(current), current.as_str()) {
+    // The caller visits sources in metadata-priority order. Only replace
+    // a title when its language rank improves; equal-ranked alternatives
+    // retain the configured higher-priority provider, not lexical order.
+    if script_rank(alternative) < script_rank(current) {
         current.clear();
         current.push_str(alternative);
     }
@@ -59,5 +61,17 @@ mod tests {
         let mut unchanged = "患者A".to_owned();
         prefer_title(&mut unchanged, "患者A");
         assert_eq!(unchanged, "患者A");
+    }
+    #[test]
+    fn provider_priority_breaks_ties_between_non_chinese_titles() {
+        let mut title = "Zebra (Original Soundtrack)".to_owned();
+        prefer_title(&mut title, "Album Zebra");
+        assert_eq!(title, "Zebra (Original Soundtrack)");
+        prefer_title(&mut title, "原神-Album Zebra");
+        assert_eq!(title, "Zebra (Original Soundtrack)");
+        let mut title = "原神-Album Zebra".to_owned();
+        prefer_title(&mut title, "Zebra (Original Soundtrack)");
+        prefer_title(&mut title, "Album Zebra");
+        assert_eq!(title, "Zebra (Original Soundtrack)");
     }
 }

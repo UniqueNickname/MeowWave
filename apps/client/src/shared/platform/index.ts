@@ -1,6 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core'
 
 export { isTauri as isNativeApp }
+export { type AiConnectionCheck, type AiSettings, type AiSettingsChange, type AiSettingsConfig, checkAiConnection, readAiSettings, saveAiSettings } from './ai-admin'
 export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'
 export {
   type Account, type AccountDevice, connectAccount, isSessionInvalidated, logoutAccount, readAccount,

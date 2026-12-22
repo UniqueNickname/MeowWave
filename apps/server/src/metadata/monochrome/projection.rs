@@ -87,6 +87,24 @@ pub(super) fn release(value: &Value, pictures: bool) -> Option<DiscoveryAlbum> {
     })
 }
 
+/// On a requested artist's own page, the provider may put another lead
+/// performer first on a collaborative release. The exact requested artist
+/// credit is enough to scope this card; global release/track credits stay intact.
+pub(super) fn release_for_artist(
+    value: &Value,
+    pictures: bool,
+    owner: &DiscoveryArtist,
+) -> Option<DiscoveryAlbum> {
+    let mut album = release(value, pictures)?;
+    if let Some(credit) = artists(value, pictures)
+        .into_iter()
+        .find(|credit| credit.id == owner.id)
+    {
+        album.artist = Some(credit);
+    }
+    Some(album)
+}
+
 pub(super) fn parent_id(value: &Value) -> Option<u64> {
     let raw = value["releaseId"].as_str()?;
     Entity::Album.monochrome_number(&format!("mc-a-{raw}"))

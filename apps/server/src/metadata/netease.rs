@@ -435,13 +435,27 @@ impl Netease {
                         .ok()
                         .into_iter()
                         .flat_map(|data| mapping::rows(data, "albums"))
-                        .filter_map(mapping::album)
+                        .filter_map(|row| mapping::album_for_artist(row, &artist))
                         .filter(|v| {
                             v.artist
                                 .as_ref()
                                 .is_some_and(|credit| credit.id == artist.id)
                         })
-                        .chain(result.tracks.iter().filter_map(|track| track.album.clone())),
+                        .chain(mapping::rows(&data, "hotSongs").filter_map(|row| {
+                            let track = mapping::track(row)?;
+                            if !track
+                                .contributors
+                                .as_ref()?
+                                .iter()
+                                .any(|credit| credit.id == artist.id)
+                            {
+                                return None;
+                            }
+                            mapping::album_for_artist(&row["album"], &artist)
+                                .or_else(|| mapping::album_for_artist(&row["al"], &artist))
+                                .filter(|album| album.artist.is_some())
+                                .or(track.album)
+                        })),
                     |v| &v.id,
                 );
                 result.artists.push(artist);

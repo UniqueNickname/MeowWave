@@ -20,12 +20,17 @@ pub(crate) fn japanese_or_chinese(text: &str) -> bool {
 pub(crate) enum Match {
     Confirmed,
     CoverRequired,
+    TranslationReview,
 }
 
 // A localized OST label is not the acoustic version marker. Strip it
 // only for the version-marker comparison, not for title identity.
 pub(super) fn version_input(value: &str) -> String {
     [
+        "游戏原声",
+        "遊戲原聲",
+        "原声EP",
+        "原聲EP",
         "原声带",
         "原聲帶",
         "原声集",
@@ -39,7 +44,7 @@ pub(super) fn version_input(value: &str) -> String {
 
 pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
     let n = a.tracks.len();
-    if !(2..=MAX_TRACKS).contains(&n) || n != b.tracks.len() {
+    if !(1..=MAX_TRACKS).contains(&n) || n != b.tracks.len() {
         return None;
     }
     let da = a.date.as_deref()?;
@@ -104,6 +109,18 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
         distinct_durations.insert(x.duration_ms / 1_000);
     }
     let same_kind = a.kind == b.kind && matches!(a.kind.as_str(), "album" | "ep" | "single");
+    // Singles cannot provide multiple independent title anchors. For an exact
+    // single, require the complete one-track proof and matching artwork.
+    if n == 1
+        && a.kind == "single"
+        && same_kind
+        && same_name
+        && all_titles
+        && matching_positions == 1
+        && credited_tracks == 1
+    {
+        return Some(Match::CoverRequired);
+    }
     // Store classifications can disagree even for an identical EP. Bandcamp
     // also omits the album/EP distinction. Neither substitutes for the
     // full ordered track list, exact credits and same day.
@@ -155,6 +172,21 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
     {
         return Some(Match::CoverRequired);
     }
+    // Only consider a translation after every hard check above, with
+    // matching ordered credits, distinctive timings and the same release day.
+    if same_kind
+        && da == db
+        && n >= 5
+        && credited_tracks == n
+        && distinct_durations.len() >= 4
+        && japanese_or_chinese(&a.title) != japanese_or_chinese(&b.title)
+        && a.tracks
+            .iter()
+            .zip(&b.tracks)
+            .all(|(x, y)| x.duration_ms.abs_diff(y.duration_ms) <= 250)
+    {
+        return Some(Match::TranslationReview);
+    }
     None
 }
 
@@ -181,6 +213,17 @@ mod tests {
     }
 
     #[test]
+    fn same_single_requires_full_matching_track_and_cover() {
+        let mut a = score();
+        a.kind = "single".into();
+        a.tracks.truncate(1);
+        let mut b = a.clone();
+        assert!(compare(&a, &b) == Some(Match::CoverRequired));
+        b.tracks[0].title = "A different song".into();
+        assert!(compare(&a, &b).is_none());
+    }
+
+    #[test]
     fn a_full_matching_score_allows_punctuation_but_not_another_edition() {
         let a = score();
         let mut b = a.clone();
@@ -203,6 +246,21 @@ mod tests {
         assert!(compare(&x, &b).is_none());
     }
 
+    #[test]
+    fn assistant_translation_requires_consistent_timings_and_credits() {
+        let a = score();
+        let mut b = a.clone();
+        b.title = "ゲーム音楽集".into();
+        for (i, t) in b.tracks.iter_mut().enumerate() {
+            t.title = format!("楽章 {i}");
+        }
+        assert!(compare(&a, &b) == Some(Match::TranslationReview));
+        b.tracks[0].duration_ms += 251;
+        assert!(compare(&a, &b).is_none());
+        b.tracks[0].duration_ms -= 251;
+        b.tracks[0].credits = vec!["Other".into()];
+        assert!(compare(&a, &b).is_none());
+    }
     #[test]
     fn translated_score_needs_a_cover_and_matching_full_list() {
         let a = score();

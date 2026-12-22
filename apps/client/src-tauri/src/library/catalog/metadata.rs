@@ -245,8 +245,8 @@ async fn discover(
         if let Some(scope) = request.scope {
             pairs.append_pair("scope", &scope);
         }
-        if let Some(id) = request.id {
-            pairs.append_pair("id", &id);
+        if let Some(id) = request.id.as_ref() {
+            pairs.append_pair("id", id);
         }
         if let Some(offset) = request.offset {
             pairs.append_pair("offset", &offset.to_string());
@@ -269,7 +269,7 @@ async fn discover(
         return serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable);
     }
     let mut call = state.http.get(url.clone()).bearer_auth(access.as_str());
-    if matches!(kind, "all" | "artist") {
+    if matches!(kind, "all" | "artist") || (kind == "release" && request.id.is_none()) {
         // Provider search and bounded artist-identity verification can run
         // in sequence. Keep the transport cancelable by the collection ticket.
         call = call.timeout(std::time::Duration::from_secs(40));
