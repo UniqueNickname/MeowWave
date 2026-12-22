@@ -70,6 +70,7 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
     let task = tokio::spawn(async move { axum::serve(listener, source).await.unwrap() });
     let catalog = Arc::new(Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         database,
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         bandcamp: None,

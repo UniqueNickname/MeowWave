@@ -75,6 +75,7 @@ async fn two_distinct_codes_confirm_sparse_artist_using_a_guest_recording() {
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let catalog = Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         discovery: Some(crate::metadata::deezer::Deezer::for_local_test(address)),
         monochrome: Some(crate::metadata::monochrome::Monochrome::for_local_test(

@@ -250,6 +250,7 @@ mod tests {
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let catalog = Catalog {
             artist_evidence_flight: Default::default(),
+            smart_search_cache: Default::default(),
             database: database.clone(),
             cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
             bandcamp: None,

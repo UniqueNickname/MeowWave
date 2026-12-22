@@ -26,6 +26,7 @@ use super::{
 
 pub(super) mod entity;
 mod local;
+pub(super) mod smart;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -82,6 +83,8 @@ struct SearchPage {
     snapshot_status: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     catalog_entity: Option<local::SeedHit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    suggested_query: Option<String>,
 }
 
 pub(super) async fn search_catalog(
@@ -145,9 +148,15 @@ pub(super) async fn search_catalog(
              UNION ALL
              SELECT rowid, 0 FROM catalog_search_index WHERE catalog_search_index MATCH ?2
          ), ranked AS (
-             SELECT d.kind, coalesce(i.canonical_id,d.entity_id) AS entity_id, min(m.priority) AS priority
+             SELECT d.kind, coalesce(i.canonical_id,d.entity_id) AS entity_id,
+                    min(CASE WHEN a.sort_key=?8 OR r.sort_key=?8 OR g.sort_key=?8
+                        THEN -1 ELSE m.priority END) AS priority
              FROM matches m JOIN catalog_search_documents d ON d.row_id = m.rowid
              LEFT JOIN artist_identity_members i ON d.kind='artist' AND i.member_id=d.entity_id
+             LEFT JOIN artists a ON d.kind='artist' AND a.id=d.entity_id
+             LEFT JOIN recordings r ON d.kind='recording' AND r.id=d.entity_id
+             LEFT JOIN releases l ON d.kind='release' AND l.id=d.entity_id
+             LEFT JOIN release_groups g ON g.id=l.group_id
              WHERE (?3 IS NULL OR d.kind = ?3)
                AND NOT EXISTS (SELECT 1 FROM admin_catalog_entities e
                     WHERE e.kind=d.kind AND e.entity_id IN (d.entity_id, i.canonical_id) AND e.archived_at IS NOT NULL)
@@ -164,10 +173,19 @@ pub(super) async fn search_catalog(
     .bind(after.as_ref().map(|hit| hit.kind.as_str()))
     .bind(after.as_ref().map(|hit| hit.entity_id.as_str()))
     .bind(i64::from(limit) + 1)
+    .bind(search_key(&query.q))
     .fetch_all(&mut *transaction)
     .await?;
 
-    let has_more = hits.len() > usize::from(limit);
+    let mut suggested_query = None;
+    let can_fallback = hits.is_empty() && query.cursor.is_none() && !local::is_exact(&query.q);
+    let has_more = !can_fallback && hits.len() > usize::from(limit);
+    if can_fallback {
+        let fallback =
+            smart::fallback(&catalog, &mut transaction, &account.user_id, &query.q, kind).await?;
+        hits = fallback.hits;
+        suggested_query = fallback.suggestion;
+    }
     hits.truncate(usize::from(limit));
     let items = load_items(&mut transaction, &hits).await?;
     transaction.commit().await?;
@@ -186,6 +204,7 @@ pub(super) async fn search_catalog(
             next_cursor,
             snapshot_status: (query.local == Some(true)).then_some("disabled"),
             catalog_entity: None,
+            suggested_query,
         }),
     )
         .into_response())

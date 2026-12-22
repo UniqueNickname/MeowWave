@@ -207,6 +207,8 @@ pub(crate) struct CatalogPage<T> {
     likes_pending: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     snapshot_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    suggested_query: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     catalog_entity: Option<resolve_local::SeedHit>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -359,6 +361,7 @@ async fn cached_recordings(
         cached: true,
         likes_pending,
         snapshot_status: None,
+        suggested_query: None,
         catalog_entity: None,
         device_snapshot: false,
     })

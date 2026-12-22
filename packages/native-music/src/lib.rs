@@ -22,6 +22,7 @@ pub mod netease_artwork;
 pub mod provider_registry;
 mod retry_after;
 pub mod search_trace;
+pub mod smart_search;
 pub mod source_assessment;
 pub mod source_resolution;
 pub mod source_statistics;

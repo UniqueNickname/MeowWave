@@ -23,6 +23,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   const checkingLocal = ref(false)
   const deviceSnapshot = ref(false)
   const snapshotStatus = ref<SnapshotStatus>()
+  const suggestedQuery = ref<string>()
   const refreshing = ref(false)
   const error = ref<keyof Messages>()
   const likeSaving = ref(false)
@@ -38,7 +39,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       if (entry.kind === 'recording' && entry.recording.id === track.id) entry.recording.like = state
     }
   }
-  interface Snapshot { items: CatalogSearchEntry[]; cursor: string | null; cached: boolean; likesPending: boolean; deviceSnapshot: boolean; snapshotStatus?: SnapshotStatus; releaseView?: CatalogDestination; localEntityView?: LocalCatalogDestination }
+  interface Snapshot { items: CatalogSearchEntry[]; cursor: string | null; cached: boolean; likesPending: boolean; deviceSnapshot: boolean; snapshotStatus?: SnapshotStatus; suggestedQuery?: string; releaseView?: CatalogDestination; localEntityView?: LocalCatalogDestination }
   const snapshots = new CollectionCache<string, Snapshot>(value => collectionWeight(value, value.items.length))
   const discoveryArtwork = new CollectionCache<string, string>(value => ({ items: 1, bytes: value.length * 2 }), { entries: 12, items: 12, bytes: 4 * 1024 * 1024 })
   const viewKey = (target: CatalogView) => target.kind === 'search'
@@ -109,6 +110,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           cached.value = true
           deviceSnapshot.value = local.device_snapshot === true
           snapshotStatus.value = local.snapshot_status
+          suggestedQuery.value = local.suggested_query
           loading.value = false
           if (navigator.onLine && !deviceSnapshot.value) void refresh()
           return
@@ -182,6 +184,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       cursor.value = full ? null : page.next_cursor
       cached.value = page.cached === true
       snapshotStatus.value = page.snapshot_status
+      suggestedQuery.value = page.suggested_query
       deviceSnapshot.value = page.device_snapshot === true
       likesPending.value = page.likes_pending === true
     } catch (reason) {
@@ -233,6 +236,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     cursor.value = null
     cached.value = false
     snapshotStatus.value = undefined
+    suggestedQuery.value = undefined
     deviceSnapshot.value = false
     likesPending.value = false
     loading.value = false
@@ -277,6 +281,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       cursor.value = page.next_cursor
       cached.value = page.cached === true
       snapshotStatus.value = page.snapshot_status
+      suggestedQuery.value = page.suggested_query
       deviceSnapshot.value = page.device_snapshot === true
       likesPending.value = page.likes_pending === true
     } catch (reason) {
@@ -299,7 +304,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     if (canCache(view.value) && !loading.value && !error.value) {
       const key = viewKey(view.value)
       snapshots.set(key, {
-        items: [...items.value], cursor: cursor.value, cached: cached.value, likesPending: likesPending.value, deviceSnapshot: deviceSnapshot.value, snapshotStatus: snapshotStatus.value,
+        items: [...items.value], cursor: cursor.value, cached: cached.value, likesPending: likesPending.value, deviceSnapshot: deviceSnapshot.value, snapshotStatus: snapshotStatus.value, suggestedQuery: suggestedQuery.value,
         releaseView: view.value.kind === 'release' ? view.value : undefined,
         localEntityView: view.value.kind === 'local_entity' ? view.value : undefined,
       })
@@ -315,6 +320,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     cursor.value = saved.cursor
     cached.value = saved.cached
     snapshotStatus.value = saved.snapshotStatus
+    suggestedQuery.value = saved.suggestedQuery
     deviceSnapshot.value = saved.deviceSnapshot
     likesPending.value = saved.likesPending
     loading.value = false
@@ -385,5 +391,5 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     show(current.kind === 'discovery' ? { ...current, artwork: undefined } : current)
   }, { flush: 'sync' })
 
-  return { view, items, cursor, cached, deviceSnapshot, snapshotStatus, loading, checkingLocal, refreshing, error, load, show, refresh, navigate, invalidateHistory, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike, trackLikes: likes }
+  return { view, items, cursor, cached, deviceSnapshot, snapshotStatus, suggestedQuery, loading, checkingLocal, refreshing, error, load, show, refresh, navigate, invalidateHistory, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike, trackLikes: likes }
 }

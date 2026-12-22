@@ -56,6 +56,7 @@ async fn localized_artist_extends_a_saved_group_without_absorbing_its_exact_name
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let mut catalog = Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         discovery: Some(crate::metadata::deezer::Deezer::for_local_test(address)),
         monochrome: Some(crate::metadata::monochrome::Monochrome::for_local_test(

@@ -72,6 +72,7 @@ const EMBEDDING_WINDOW: Duration = Duration::from_secs(60);
 pub(crate) struct Catalog {
     database: SqlitePool,
     artist_evidence_flight: crate::metadata::single_flight::SingleFlight,
+    smart_search_cache: search::smart::SearchCache,
     cursor_cipher: XChaCha20Poly1305,
     embedding_attempts: Mutex<Limiter<String>>,
     embedding_claim_attempts: Mutex<Limiter<String>>,
@@ -182,6 +183,7 @@ pub(crate) fn router(
     );
     let catalog = Arc::new(Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         monochrome: crate::metadata::monochrome::Monochrome::new(database.clone()).ok(),
         khinsider: crate::metadata::khinsider::Khinsider::new(database.clone()).ok(),
         bandcamp: crate::metadata::bandcamp::Bandcamp::new(database.clone())

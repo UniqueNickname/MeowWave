@@ -161,6 +161,7 @@ fn fixture_catalog(
 ) -> Catalog {
     Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         discovery: None,
         monochrome: Some(monochrome),

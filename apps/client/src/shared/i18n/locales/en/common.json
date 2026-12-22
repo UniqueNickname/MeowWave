@@ -838,6 +838,7 @@
   "releaseSingle": "Single",
   "releaseEp": "EP",
   "catalogEmpty": "The shared catalog has no tracks yet.",
+  "catalogSuggestedQuery": "Did you mean {query}?",
   "catalogNoMatches": "No matches found.",
   "catalogLoading": "Loading catalog…",
   "catalogUnavailable": "Could not load the catalog.",

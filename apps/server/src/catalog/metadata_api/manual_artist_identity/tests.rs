@@ -116,6 +116,7 @@ async fn exact_link_requires_explicit_local_admin_and_keeps_existing_artist_and_
     let backend = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
     let catalog = Catalog {
         artist_evidence_flight: Default::default(),
+        smart_search_cache: Default::default(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         discovery: None,
         monochrome: None,

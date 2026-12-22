@@ -116,6 +116,7 @@ pub(super) async fn page(
         cached: true,
         likes_pending: false,
         snapshot_status: None,
+        suggested_query: None,
         catalog_entity: None,
         device_snapshot: false,
     })
