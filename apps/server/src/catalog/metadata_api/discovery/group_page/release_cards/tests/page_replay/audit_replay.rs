@@ -31,6 +31,7 @@ async fn complete_conflicting_tracklists_revoke_only_automatic_edges_and_persist
     );
     let catalog = fixture_catalog(db.clone(), mono, net);
     let mono_album = DiscoveryAlbum {
+        import_track_count: None,
         id: MONO_ID.into(),
         title: "Stars of Lyra+".into(),
         artist: Some(artist(MONO_ARTIST)),
@@ -39,6 +40,7 @@ async fn complete_conflicting_tracklists_revoke_only_automatic_edges_and_persist
         release_type: Some("single".into()),
     };
     let ne_album = DiscoveryAlbum {
+        import_track_count: None,
         id: NETEASE_ID.into(),
         title: "星布谷地-居谷地，见繁星".into(),
         artist: Some(artist(NETEASE_ARTIST)),

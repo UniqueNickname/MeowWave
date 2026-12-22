@@ -259,6 +259,7 @@ mod tests {
 
     fn album(id: &str, artist: &str, title: &str) -> DiscoveryAlbum {
         DiscoveryAlbum {
+            import_track_count: None,
             id: id.into(),
             title: title.into(),
             artist: Some(DiscoveryArtist {

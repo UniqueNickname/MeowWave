@@ -277,17 +277,33 @@ impl Monochrome {
         result: &mut DiscoveryResult,
         hits: &[Value],
         pictures: bool,
+        use_listing: bool,
     ) -> Result<(), MetadataError> {
-        let mut albums: BTreeMap<u64, Option<DiscoveryAlbum>> = BTreeMap::new();
+        let mut albums: BTreeMap<u64, Option<DiscoveryAlbum>> = if use_listing {
+            result
+                .albums
+                .iter()
+                .filter_map(|album| {
+                    Some((
+                        Entity::Album.monochrome_number(&album.id)?,
+                        Some(album.clone()),
+                    ))
+                })
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
+        let mut extra = 0;
         for row in hits.iter().take(12) {
             let Some(id) = projection::id(row, "trackId") else {
                 continue;
             };
             let album = if let Some(release) = projection::parent_id(row) {
                 self.remember(id, release, row).await?;
-                if albums.len() < 2 {
+                if extra < 2 {
                     if let std::collections::btree_map::Entry::Vacant(entry) = albums.entry(release)
                     {
+                        extra += 1;
                         let info = self
                             .release_value(release, MONOCHROME)
                             .await
@@ -340,8 +356,13 @@ impl Monochrome {
         let limit = if exhaustive { 1000 } else { 200 };
         found.partial = exhaustive && releases.len() > limit;
         found.albums = releases.into_iter().take(limit).collect();
-        self.search_tracks(&mut found, projection::items(&row, "topTracks"), pictures)
-            .await?;
+        self.search_tracks(
+            &mut found,
+            projection::items(&row, "topTracks"),
+            pictures,
+            exhaustive,
+        )
+        .await?;
         Ok(found)
     }
 
@@ -432,8 +453,13 @@ impl Monochrome {
                 .collect();
         }
         if let Some(Ok(data)) = tracks {
-            self.search_tracks(&mut found, projection::items(&data, "tracks"), pictures)
-                .await?;
+            self.search_tracks(
+                &mut found,
+                projection::items(&data, "tracks"),
+                pictures,
+                false,
+            )
+            .await?;
         }
         Ok(found)
     }

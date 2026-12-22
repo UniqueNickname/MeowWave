@@ -78,6 +78,7 @@ pub(super) fn release(value: &Value, pictures: bool) -> Option<DiscoveryAlbum> {
         .map(str::to_ascii_lowercase)
         .filter(|kind| matches!(kind.as_str(), "album" | "ep" | "single"));
     Some(DiscoveryAlbum {
+        import_track_count: value["trackCount"].as_u64(),
         id: Entity::Album.monochrome(number),
         title: text(&value["title"], 300)?,
         artist: artists(value, pictures).into_iter().next(),

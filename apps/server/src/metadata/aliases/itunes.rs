@@ -187,6 +187,7 @@ mod tests {
     fn fallback_matches_english_identity_then_the_same_localized_track_id() {
         let mut evidence = super::super::tests::evidence();
         evidence.track.album = Some(DiscoveryAlbum {
+            import_track_count: None,
             id: "789".into(),
             title: "Shin Megami Tensei: Devil Survivor Overclocked Original SoundTrack".into(),
             artist: None,

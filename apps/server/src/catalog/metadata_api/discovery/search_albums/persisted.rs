@@ -271,6 +271,7 @@ mod tests {
 
     fn card(id: &str, owner: &str) -> DiscoveryAlbum {
         DiscoveryAlbum {
+            import_track_count: None,
             id: id.into(),
             title: "Example".into(),
             artist: Some(DiscoveryArtist {

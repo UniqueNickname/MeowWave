@@ -1,5 +1,6 @@
 use super::*;
 use crate::metadata::deezer::{DiscoveryAlbum, DiscoveryArtist, DiscoveryResult};
+mod refresh;
 
 const MAX_ALBUMS: usize = 6000;
 const MAX_TRACKS: usize = 60_000;
@@ -14,6 +15,21 @@ pub(super) struct ReleaseRef {
     pub root: String,
     pub title: String,
     pub kind: Option<String>,
+    #[serde(default)]
+    pub fingerprint: Option<String>,
+    #[serde(default)]
+    pub track_count: Option<u64>,
+    #[serde(default)]
+    pub verified: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(super) struct Baseline {
+    albums: Vec<ReleaseRef>,
+    release_tracks: BTreeMap<String, Vec<TrackChoice>>,
+    // Old checkpoints flattened release tracks with the artist's top tracks.
+    legacy_tracks: Vec<TrackChoice>,
+    partial: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -24,6 +40,10 @@ pub(super) struct Index {
     pub albums: Vec<ReleaseRef>,
     pub next_album: usize,
     pub tracks: Vec<TrackChoice>,
+    #[serde(default)]
+    pub release_tracks: BTreeMap<String, Vec<TrackChoice>>,
+    #[serde(default)]
+    baseline: Option<Baseline>,
     pub partial: bool,
 }
 
@@ -36,12 +56,16 @@ impl Index {
             albums: vec![],
             next_album: 0,
             tracks: vec![],
+            release_tracks: BTreeMap::new(),
+            baseline: None,
             partial,
         }
     }
 
     pub fn done(&self) -> bool {
-        self.next_group >= self.groups.len() && self.next_album >= self.albums.len()
+        self.baseline.is_none()
+            && self.next_group >= self.groups.len()
+            && self.next_album >= self.albums.len()
     }
 
     pub fn add_page(&mut self, root: &str, page: DiscoveryResult, order: &[SourceId]) {
@@ -77,11 +101,15 @@ impl Index {
                     self.partial = true;
                     return;
                 }
+                let raw = page.import_release_cards.get(id).unwrap_or(album);
                 self.albums.push(ReleaseRef {
                     id: id.into(),
                     root: root.into(),
                     title: album.title.clone(),
                     kind: album.release_type.clone(),
+                    fingerprint: Some(raw.import_fingerprint()),
+                    track_count: raw.import_track_count,
+                    verified: false,
                 });
             }
         };
@@ -120,7 +148,9 @@ impl Index {
                 if choice.album.is_some() {
                     self.tracks[i] = choice;
                 }
-            } else if self.tracks.len() < MAX_TRACKS {
+            } else if self.tracks.len() + self.release_tracks.values().map(Vec::len).sum::<usize>()
+                < MAX_TRACKS
+            {
                 positions.insert(key, self.tracks.len());
                 self.tracks.push(choice);
             } else {
@@ -135,25 +165,28 @@ pub(super) async fn load(
     user: &str,
     artist: &str,
     policy: &str,
-) -> Result<Option<(String, Index)>, AuthFailure> {
+) -> Result<Option<(String, Index, bool)>, AuthFailure> {
     let now = crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?;
-    let row: Option<(String, String)> = sqlx::query_as(
-        "SELECT artist_key,payload FROM yandex_import_artist_cache
+    let row: Option<(String, String, Option<i64>)> = sqlx::query_as(
+        "SELECT artist_key,payload,completed_at FROM yandex_import_artist_cache
          WHERE user_id=?1 AND policy=?2
-         AND (completed_at>?4 OR (completed_at IS NULL AND updated_at>=?5))
          AND (artist_key=?3 OR EXISTS(SELECT 1 FROM json_each(aliases) WHERE value=?3))
-         ORDER BY (completed_at IS NOT NULL) DESC,(artist_key=?3) DESC,updated_at DESC LIMIT 1",
+         ORDER BY (artist_key=?3) DESC,updated_at DESC LIMIT 1",
     )
     .bind(user)
     .bind(policy)
     .bind(artist)
-    .bind(now.saturating_sub(REFRESH_INTERVAL))
-    .bind(now.saturating_sub(CHECKPOINT_TTL))
     .fetch_optional(db)
     .await?;
-    row.map(|(key, payload)| {
+    row.map(|(key, payload, completed)| {
         serde_json::from_str(&payload)
-            .map(|index| (key, index))
+            .map(|index| {
+                (
+                    key,
+                    index,
+                    completed.is_some_and(|time| now.saturating_sub(time) >= REFRESH_INTERVAL),
+                )
+            })
             .map_err(|_| AuthFailure::Unavailable)
     })
     .transpose()
@@ -173,12 +206,7 @@ pub(super) async fn save(
         return Err(AuthFailure::Unavailable);
     }
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
-    sqlx::query("DELETE FROM yandex_import_artist_cache WHERE completed_at<=? OR updated_at<?")
-        .bind(now.saturating_sub(REFRESH_INTERVAL))
-        .bind(now.saturating_sub(CHECKPOINT_TTL))
-        .execute(&mut *tx)
-        .await?;
-    let bytes: i64 = sqlx::query_scalar(
+    let mut bytes: i64 = sqlx::query_scalar(
         "SELECT coalesce(sum(length(CAST(payload AS BLOB))),0) FROM yandex_import_artist_cache
          WHERE user_id=? AND NOT(policy=? AND artist_key=?)",
     )
@@ -187,8 +215,32 @@ pub(super) async fn save(
     .bind(key)
     .fetch_one(&mut *tx)
     .await?;
+    // No age-based deletion of completed indexes. Bound storage only when
+    // necessary, preferring obsolete policies and the oldest inactive rows.
     if bytes.saturating_add(payload.len() as i64) > ACCOUNT_BYTES {
-        return Err(AuthFailure::Unavailable);
+        let victims: Vec<(String, String, i64)> = sqlx::query_as(
+            "SELECT policy,artist_key,length(CAST(payload AS BLOB)) FROM yandex_import_artist_cache
+             WHERE user_id=?1 AND NOT(policy=?2 AND artist_key=?3)
+             AND (completed_at IS NOT NULL OR updated_at<?4)
+             ORDER BY (policy=?2),updated_at",
+        )
+        .bind(user)
+        .bind(policy)
+        .bind(key)
+        .bind(now.saturating_sub(CHECKPOINT_TTL))
+        .fetch_all(&mut *tx)
+        .await?;
+        for (old_policy, old_artist, size) in victims {
+            sqlx::query("DELETE FROM yandex_import_artist_cache WHERE user_id=? AND policy=? AND artist_key=?")
+                .bind(user).bind(old_policy).bind(old_artist).execute(&mut *tx).await?;
+            bytes = bytes.saturating_sub(size);
+            if bytes.saturating_add(payload.len() as i64) <= ACCOUNT_BYTES {
+                break;
+            }
+        }
+        if bytes.saturating_add(payload.len() as i64) > ACCOUNT_BYTES {
+            return Err(AuthFailure::Unavailable);
+        }
     }
     sqlx::query(
         "INSERT INTO yandex_import_artist_cache

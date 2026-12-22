@@ -154,6 +154,7 @@ async fn edition_rows_use_ids_even_for_two_same_name_artists_and_albums() {
     let mut releases = Vec::new();
     for (artist, album, cover) in [("1", "101", "first"), ("2", "102", "second")] {
         let input = DiscoveryAlbum {
+            import_track_count: None,
             id: album.into(),
             title: "Same title".into(),
             artist: Some(DiscoveryArtist {

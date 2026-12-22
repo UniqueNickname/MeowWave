@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 fn album(id: &str, track: &str, kind: &str) -> Value {
     json!({"releaseId":id,"releaseType":kind,"title":if kind=="ALBUM" {"Full album"} else {"Tune"},
-        "releaseDate":"2024-01-01T00:00:00.000Z","artists":[{"artistId":"10","name":"Artist"}],
+        "trackCount":1,"releaseDate":"2024-01-01T00:00:00.000Z","artists":[{"artistId":"10","name":"Artist"}],
         "tracks":[{"trackId":track,"releaseId":id,"title":"Tune","duration":125000,"discNumber":1,"trackNumber":1,
                   "artists":[{"artistId":"10","name":"Artist"}]}]})
 }
@@ -64,6 +64,8 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
     let artist_calls = Arc::new(AtomicUsize::new(0));
     let release_calls = Arc::new(AtomicUsize::new(0));
     let search_calls = Arc::new(AtomicUsize::new(0));
+    let stage = Arc::new(AtomicUsize::new(0));
+    let fixture_stage = stage.clone();
     let (artists, releases, searches) = (
         artist_calls.clone(),
         release_calls.clone(),
@@ -86,17 +88,40 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
             }
             "/artists/10" => {
                 artists.fetch_add(1, Ordering::SeqCst);
-                Ok(
-                    json!({"artistId":"10","name":"Artist","albums":[album("55","42","ALBUM"),album("56","43","SINGLE")]}),
-                )
+                let mut releases = vec![album("55", "42", "ALBUM"), album("56", "43", "SINGLE")];
+                if fixture_stage.load(Ordering::SeqCst) == 1 {
+                    releases[1]["title"] = json!("Renamed single");
+                    releases.push(album("57", "44", "ALBUM"));
+                }
+                if fixture_stage.load(Ordering::SeqCst) >= 2 {
+                    releases.remove(1);
+                }
+                if fixture_stage.load(Ordering::SeqCst) == 3 {
+                    releases[0]["trackCount"] = json!(2);
+                }
+                Ok(json!({"artistId":"10","name":"Artist","albums":releases,
+                    "topTracks":album("55","42","ALBUM")["tracks"]}))
             }
             "/releases/55" => {
                 releases.fetch_add(1, Ordering::SeqCst);
-                Ok(album("55", "42", "ALBUM"))
+                let mut release = album("55", "42", "ALBUM");
+                if fixture_stage.load(Ordering::SeqCst) == 3 {
+                    release["trackCount"] = json!(2);
+                    release["tracks"].as_array_mut().unwrap().push(json!({"trackId":"45","releaseId":"55","title":"New track","duration":126000,"discNumber":1,"trackNumber":2,"artists":[{"artistId":"10","name":"Artist"}]}));
+                }
+                Ok(release)
             }
             "/releases/56" => {
                 releases.fetch_add(1, Ordering::SeqCst);
-                Ok(album("56", "43", "SINGLE"))
+                let mut release = album("56", "43", "SINGLE");
+                if fixture_stage.load(Ordering::SeqCst) == 1 {
+                    release["title"] = json!("Renamed single");
+                }
+                Ok(release)
+            }
+            "/releases/57" => {
+                releases.fetch_add(1, Ordering::SeqCst);
+                Ok(album("57", "44", "ALBUM"))
             }
             _ => Err(MetadataError::Unavailable),
         }),
@@ -219,16 +244,73 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
         .await
         .unwrap()
         .is_none());
-    // Expiry is based on completion, not the most recent read.
-    sqlx::query("UPDATE yandex_import_artist_cache SET completed_at=completed_at-?")
-        .bind(cache::REFRESH_INTERVAL)
-        .execute(&db)
-        .await
-        .unwrap();
-    assert!(cache::load(&db, &user, "artist", &signature)
+    // One week later the index persists. A listing refresh with identical cards
+    // must not fetch any release tracklists or redo release-pair verification.
+    let age = || async {
+        sqlx::query("UPDATE yandex_import_artist_cache SET completed_at=completed_at-?,updated_at=updated_at-? WHERE artist_key='artist'")
+            .bind(7 * cache::REFRESH_INTERVAL).bind(7 * cache::REFRESH_INTERVAL)
+            .execute(&db).await.unwrap();
+    };
+    age().await;
+    // Saving another artist no longer deletes completed stale indexes.
+    cache::save(
+        &db,
+        &user,
+        "another",
+        &signature,
+        &cache::Index::new("another".into(), vec![], false),
+    )
+    .await
+    .unwrap();
+    let (_, cached, due) = cache::load(&db, &user, "artist", &signature)
         .await
         .unwrap()
-        .is_none());
+        .unwrap();
+    assert!(due && cached.done());
+    assert_eq!(cached.release_tracks.len(), 2);
+    let fresh = request(second_job, second_preview, None).await;
+    assert_eq!(fresh["done"], true);
+    assert_eq!(fresh["releases_checked"], 2);
+    assert_eq!(release_calls.load(Ordering::SeqCst), 2);
+    // Only changed and new releases require fresh tracklists.
+    age().await;
+    stage.store(1, Ordering::SeqCst);
+    let refreshing = request(second_job, second_preview, None).await;
+    assert_eq!(refreshing["done"], false);
+    assert_eq!(refreshing["releases_checked"], 1);
+    assert_eq!(refreshing["releases_total"], 3);
+    assert_eq!(
+        request(second_job, second_preview, None).await["done"],
+        true
+    );
+    assert_eq!(release_calls.load(Ordering::SeqCst), 4);
+    let (_, cached, due) = cache::load(&db, &user, "artist", &signature)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!due);
+    assert_eq!(cached.release_tracks.len(), 3);
+    assert_eq!(
+        cached.release_tracks["mc-a-56"][0].album.as_deref(),
+        Some("Renamed single")
+    );
+    // The old release disappears only after a successful listing; the new one
+    // is also absent in this fixture, so no release refetch is required.
+    age().await;
+    stage.store(2, Ordering::SeqCst);
+    assert_eq!(
+        request(second_job, second_preview, None).await["done"],
+        true
+    );
+    assert_eq!(release_calls.load(Ordering::SeqCst), 4);
+    let (_, cached, _) = cache::load(&db, &user, "artist", &signature)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cached.release_tracks.len(), 1);
+    assert!(cached.release_tracks.contains_key("mc-a-55"));
+    age().await;
+    stage.store(3, Ordering::SeqCst);
     assert_eq!(
         request(second_job, second_preview, None).await["done"],
         false
@@ -237,6 +319,12 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
         request(second_job, second_preview, None).await["done"],
         true
     );
+    assert_eq!(release_calls.load(Ordering::SeqCst), 5);
+    let (_, cached, _) = cache::load(&db, &user, "artist", &signature)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cached.release_tracks["mc-a-55"].len(), 2);
     worker.abort();
 }
 
@@ -262,6 +350,9 @@ async fn daily_cache_migrates_old_jobs_and_resumes_unfinished_aliases() {
         root: "mc-b-10".into(),
         title: "Release".into(),
         kind: Some("album".into()),
+        fingerprint: None,
+        track_count: None,
+        verified: false,
     });
     let mut newer_unfinished = unfinished.clone();
     newer_unfinished.aliases = complete.aliases.clone();
@@ -271,10 +362,19 @@ async fn daily_cache_migrates_old_jobs_and_resumes_unfinished_aliases() {
         ("job3", &unfinished, now),
         ("newer", &newer_unfinished, now + 1),
     ] {
+        let mut legacy = serde_json::to_value(index).unwrap();
+        legacy.as_object_mut().unwrap().remove("release_tracks");
+        legacy.as_object_mut().unwrap().remove("baseline");
+        for release in legacy["albums"].as_array_mut().unwrap() {
+            let fields = release.as_object_mut().unwrap();
+            for field in ["verified", "track_count", "fingerprint"] {
+                fields.remove(field);
+            }
+        }
         sqlx::query("INSERT INTO yandex_import_artist_cache VALUES('owner',?,?,'policy',?,?)")
             .bind(job)
             .bind(&index.aliases[0])
-            .bind(serde_json::to_string(index).unwrap())
+            .bind(legacy.to_string())
             .bind(time)
             .execute(&db)
             .await
@@ -294,7 +394,7 @@ async fn daily_cache_migrates_old_jobs_and_resumes_unfinished_aliases() {
         count, 2,
         "duplicate checkpoints must collapse to one shared artist"
     );
-    let (key, cached) = cache::load(&db, "owner", "alias", "policy")
+    let (key, cached, _) = cache::load(&db, "owner", "alias", "policy")
         .await
         .unwrap()
         .unwrap();
@@ -307,7 +407,7 @@ async fn daily_cache_migrates_old_jobs_and_resumes_unfinished_aliases() {
     .await
     .unwrap();
     assert_eq!(completed, now);
-    let (_, checkpoint) = cache::load(&db, "owner", "second", "policy")
+    let (_, checkpoint, _) = cache::load(&db, "owner", "second", "policy")
         .await
         .unwrap()
         .unwrap();

@@ -14,6 +14,8 @@ pub struct DiscoveryResult {
     #[serde(skip)]
     pub(crate) artist_lookup_aliases: std::collections::BTreeMap<String, Vec<String>>,
     pub albums: Vec<DiscoveryAlbum>,
+    #[serde(skip)]
+    pub(crate) import_release_cards: std::collections::BTreeMap<String, DiscoveryAlbum>,
     pub tracks: Vec<DiscoveryTrack>,
     pub partial: bool,
     pub next_offset: Option<u32>,
@@ -27,4 +29,23 @@ pub struct DiscoveryResult {
     pub manual_release_merge_ids: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub manual_release_merges: Vec<ManualReleaseMerge>,
+}
+
+impl DiscoveryAlbum {
+    /// Only stable metadata exposed on the release listing; artwork URLs are not revisions.
+    pub(crate) fn import_fingerprint(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let evidence = serde_json::json!([
+            self.id,
+            self.title,
+            self.release_date,
+            self.release_type,
+            self.artist.as_ref().map(|artist| &artist.id),
+            self.import_track_count
+        ]);
+        Sha256::digest(evidence.to_string().as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
 }

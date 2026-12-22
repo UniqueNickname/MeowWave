@@ -39,8 +39,9 @@ pub(super) async fn page(
 pub(super) async fn page_for_import(
     catalog: &Catalog,
     id: &str,
+    previous: Option<&BTreeMap<String, String>>,
 ) -> Result<Option<DiscoveryResult>, MetadataError> {
-    page_with_mode(catalog, id, Duration::from_secs(60), true).await
+    page_with_mode(catalog, id, Duration::from_secs(60), true, previous).await
 }
 
 async fn page_with_verification_budget(
@@ -48,7 +49,7 @@ async fn page_with_verification_budget(
     id: &str,
     verification_budget: Duration,
 ) -> Result<Option<DiscoveryResult>, MetadataError> {
-    page_with_mode(catalog, id, verification_budget, false).await
+    page_with_mode(catalog, id, verification_budget, false, None).await
 }
 
 async fn page_with_mode(
@@ -56,6 +57,7 @@ async fn page_with_mode(
     id: &str,
     verification_budget: Duration,
     exhaustive: bool,
+    previous: Option<&BTreeMap<String, String>>,
 ) -> Result<Option<DiscoveryResult>, MetadataError> {
     let Some((profile, keys)) = related_ids(catalog, id)
         .await
@@ -193,8 +195,30 @@ async fn page_with_mode(
             result.tracks.push(track);
         }
     }
-    let contradicted =
-        release_cards::audit::contradicted(catalog, &releases, &sources, &decisions).await;
+    // Fingerprint raw provider cards before aliases choose a shared display title.
+    // A complete, unchanged listing needs no repeated release-pair verification.
+    if exhaustive {
+        result.import_release_cards = releases
+            .iter()
+            .map(|(album, _)| (album.id.clone(), album.clone()))
+            .collect();
+    }
+    let unchanged = previous.is_some_and(|previous| {
+        !result.partial
+            && releases
+                .iter()
+                .filter(|(_, primary)| {
+                    sources
+                        .iter()
+                        .any(|(disabled, _, _, key)| !disabled && *key == primary)
+                })
+                .all(|(album, _)| previous.get(&album.id) == Some(&album.import_fingerprint()))
+    });
+    let contradicted = if unchanged {
+        vec![]
+    } else {
+        release_cards::audit::contradicted(catalog, &releases, &sources, &decisions).await
+    };
     let (original, decisions) =
         if saved::reject_auto_track_count(catalog, &profile.id, contradicted)
             .await
@@ -205,16 +229,20 @@ async fn page_with_mode(
             (original, decisions)
         };
     let editions = edition_groups(original.clone());
-    let (extra_pairs, verification_partial) = release_cards::verify_variants(
-        catalog,
-        &releases,
-        &sources,
-        &editions,
-        &result.tracks,
-        verification_budget,
-        exhaustive,
-    )
-    .await;
+    let (extra_pairs, verification_partial) = if unchanged {
+        (vec![], false)
+    } else {
+        release_cards::verify_variants(
+            catalog,
+            &releases,
+            &sources,
+            &editions,
+            &result.tracks,
+            verification_budget,
+            exhaustive,
+        )
+        .await
+    };
     result.partial |= verification_partial;
     let (pairs, decisions) = if extra_pairs.is_empty() {
         (original, decisions)

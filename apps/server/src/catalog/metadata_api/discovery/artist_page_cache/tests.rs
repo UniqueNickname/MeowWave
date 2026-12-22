@@ -19,6 +19,7 @@ fn art(title: &str) -> DiscoveryResult {
             release_count: Some(1),
         }],
         albums: vec![crate::metadata::deezer::DiscoveryAlbum {
+            import_track_count: None,
             id: "18".into(),
             title: title.into(),
             artist: None,

@@ -121,6 +121,7 @@ mod tests {
             .await
             .unwrap();
         let album = DiscoveryAlbum {
+            import_track_count: None,
             id: "456".into(),
             title: "Example Album".into(),
             artist: Some(DiscoveryArtist {

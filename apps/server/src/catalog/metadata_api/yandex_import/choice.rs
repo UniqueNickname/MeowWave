@@ -127,8 +127,10 @@ pub(super) fn rank<'a>(
     order: &[SourceId],
 ) -> Vec<&'a TrackChoice> {
     let mut candidates: Vec<_> = index
-        .tracks
-        .iter()
+        .release_tracks
+        .values()
+        .flatten()
+        .chain(&index.tracks)
         .filter(|track| order.contains(&track.source) && plausible(input, track, index))
         .collect();
     candidates.sort_by_key(|track| {
@@ -147,6 +149,8 @@ pub(super) fn rank<'a>(
             track.id.as_str(),
         )
     });
+    let mut seen = HashSet::new();
+    candidates.retain(|track| seen.insert((&track.id, &track.root)));
     candidates
 }
 

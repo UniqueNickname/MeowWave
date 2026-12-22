@@ -111,8 +111,9 @@ pub(in crate::catalog::metadata_api) async fn find(
 pub(in crate::catalog::metadata_api) async fn page(
     catalog: &Catalog,
     id: &str,
+    previous: Option<&std::collections::BTreeMap<String, String>>,
 ) -> Result<DiscoveryResult, MetadataError> {
-    if let Some(page) = Box::pin(group_page::page_for_import(catalog, id)).await? {
+    if let Some(page) = Box::pin(group_page::page_for_import(catalog, id, previous)).await? {
         return Ok(page);
     }
     if let Some(provider) = &catalog.netease {

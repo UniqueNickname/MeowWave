@@ -58,6 +58,7 @@ pub(super) fn artist(value: &Value) -> Option<DiscoveryArtist> {
 
 pub(super) fn album(value: &Value, fallback: Option<&DiscoveryArtist>) -> Option<DiscoveryAlbum> {
     Some(DiscoveryAlbum {
+        import_track_count: value["nb_tracks"].as_u64(),
         id: id(value)?,
         title: text(value, "title", 300)?,
         artist: value

@@ -117,7 +117,7 @@ pub(super) async fn analyze(
     let saved = cache::load(&catalog.database, &user, &requested, &signature).await?;
     if let Some(track) = input.track {
         // A changed source policy never permits publishing stale choices.
-        let Some((_, index)) = saved.filter(|(_, index)| index.done()) else {
+        let Some((_, index, _)) = saved.filter(|(_, index, due)| index.done() && !due) else {
             return Ok(no_store(serde_json::json!({"needs_analysis":true})));
         };
         let chosen = choice::select(&catalog, &track, &index, &order).await;
@@ -128,22 +128,29 @@ pub(super) async fn analyze(
             serde_json::json!({"choice":chosen, "partial":index.partial}),
         ));
     }
-    if let Some((_, index)) = saved.as_ref().filter(|(_, index)| index.done()) {
+    if let Some((_, index, _)) = saved
+        .as_ref()
+        .filter(|(_, index, due)| index.done() && !due)
+    {
         // Reading a completed analysis must not extend its 24-hour lifetime.
         return Ok(no_store(progress(index)));
     }
     let (key, mut index) = match saved {
-        Some(saved) => saved,
-        None => {
+        Some((key, index, false)) => (key, index),
+        previous => {
             let (groups, partial) =
                 match discovery::import_artist::find(&catalog, &input.artist).await {
                     Ok(found) => found,
                     Err(_) => (vec![], true),
                 };
-            (
-                requested.clone(),
-                cache::Index::new(requested, groups, partial),
-            )
+            if let Some((key, index, _)) = previous {
+                (key, index.renew(groups, partial))
+            } else {
+                (
+                    requested.clone(),
+                    cache::Index::new(requested, groups, partial),
+                )
+            }
         }
     };
     // Each request performs one artist-group review or a bounded number of
@@ -151,12 +158,21 @@ pub(super) async fn analyze(
     // rather than scanning the whole artist again.
     if index.next_group < index.groups.len() {
         let group = index.groups[index.next_group].clone();
-        match Box::pin(discovery::import_artist::page(&catalog, &group.id)).await {
+        let previous = index.previous_fingerprints(&group.id);
+        match Box::pin(discovery::import_artist::page(
+            &catalog,
+            &group.id,
+            previous.as_ref(),
+        ))
+        .await
+        {
             Ok(page) => index.add_page(&group.id, page, &order),
             Err(_) => index.partial = true,
         }
         index.next_group += 1;
+        index.finish_listing();
     } else {
+        index.finish_listing();
         for _ in 0..4 {
             let Some(release) = index.albums.get(index.next_album).cloned() else {
                 break;
@@ -184,10 +200,16 @@ pub(super) async fn analyze(
                 }
                 match page {
                     Ok(Ok(page)) => {
-                        index.partial |= page.partial;
-                        index.add_tracks(page.tracks.into_iter().filter_map(|track| {
-                            TrackChoice::from_track(track, &release.root, Some(&release))
-                        }));
+                        index.store_release(
+                            &release,
+                            page.tracks
+                                .into_iter()
+                                .filter_map(|track| {
+                                    TrackChoice::from_track(track, &release.root, Some(&release))
+                                })
+                                .collect(),
+                            page.partial,
+                        );
                     }
                     _ => index.partial = true,
                 }

@@ -331,6 +331,7 @@ mod tests {
     fn r(id: &str, owner: &str, title: &str, kind: &str, day: &str) -> (DiscoveryAlbum, String) {
         (
             DiscoveryAlbum {
+                import_track_count: None,
                 id: id.into(),
                 title: title.into(),
                 release_type: Some(kind.into()),
