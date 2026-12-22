@@ -161,6 +161,7 @@ impl Storage {
             duration,
             body,
             existing.as_ref().map(|copy| copy.path.as_path()),
+            local_file,
         );
         let transfer = tokio::time::timeout(TRANSFER_TIMEOUT, transfer);
         let result = match renew_during(transfer, || {
@@ -211,6 +212,7 @@ impl Storage {
         duration: i64,
         body: Body,
         existing: Option<&Path>,
+        local_file: bool,
     ) -> Result<(), Failure> {
         let target: Target = post(client, credentials, "describe", lease)
             .await
@@ -256,7 +258,10 @@ impl Storage {
             audio["source_id"] = Value::Null;
             audio
         };
-        let placement = target.placement.clone();
+        let mut placement = target.placement.clone();
+        if local_file && duration > 0 {
+            placement.complete_from_file(&path).await;
+        }
         post::<Value>(client, credentials, "renew", lease)
             .await
             .map_err(|error| Failure::classify(error.as_ref()))?;

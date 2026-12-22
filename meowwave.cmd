@@ -12,6 +12,7 @@ if /i "%~1"=="embeddings-setup" goto embeddings_setup
 if /i "%~1"=="embeddings-devices" goto embeddings_devices
 if /i "%~1"=="storage-build" goto storage_build
 if /i "%~1"=="storage-check" goto storage_check
+if /i "%~1"=="storage-repair-layout" goto storage_repair_layout
 if /i "%~1"=="storage-pair" goto storage_pair
 if /i "%~1"=="storage" goto storage_serve
 if /i "%~1"=="catalog-setup" goto catalog_setup
@@ -19,7 +20,7 @@ if /i "%~1"=="catalog-status" goto catalog_status
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
 echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices
-echo        meowwave.cmd storage-build ^| storage-check ^| storage-pair ^| storage
+echo        meowwave.cmd storage-build ^| storage-check ^| storage-repair-layout ^| storage-pair ^| storage
 echo        meowwave.cmd catalog-setup [--rebuild] ^| catalog-status
 popd
 exit /b 2
@@ -78,6 +79,11 @@ call :storage_config || goto failed
 cargo run --locked --release -p meowwave-storage -- check "%MEOWWAVE_STORAGE_ROOT%" "%MEOWWAVE_STORAGE_BUDGET_BYTES%" "%MEOWWAVE_STORAGE_RESERVE_BYTES%" || goto failed
 echo Storage endpoint for pairing:
 set MEOWWAVE_STORAGE_ENDPOINT
+goto finish
+
+:storage_repair_layout
+call :storage_config || goto failed
+cargo run --locked --release -p meowwave-storage -- repair-layout "%MEOWWAVE_STORAGE_ROOT%" "%MEOWWAVE_STORAGE_BUDGET_BYTES%" "%MEOWWAVE_STORAGE_RESERVE_BYTES%"
 goto finish
 
 :storage_pair

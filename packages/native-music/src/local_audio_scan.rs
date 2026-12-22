@@ -53,6 +53,8 @@ pub struct Tags {
     pub artists: Vec<String>,
     pub album_artists: Vec<String>,
     pub composers: Vec<String>,
+    #[serde(skip)]
+    pub year: Option<u16>,
     pub disc: Option<u32>,
     pub track: Option<u32>,
     pub duration_ms: Option<u64>,
@@ -97,6 +99,12 @@ impl ScanRow {
             issues: Vec::new(),
         }
     }
+}
+
+/// Read bounded placement metadata from a file already opened and verified by
+/// the owning native process; do not scan a directory or decode cover art.
+pub fn read_layout_tags(file: impl Read + Seek) -> Option<Tags> {
+    tags::read_layout(file)
 }
 
 fn hex(bytes: &[u8]) -> String {

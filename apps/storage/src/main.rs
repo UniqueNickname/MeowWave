@@ -7,7 +7,7 @@ use zeroize::Zeroizing;
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<String> = env::args().skip(1).collect();
     let [command, root, budget, reserve, rest @ ..] = args.as_slice() else {
-        return Err("Usage: meowwave-storage check|run ROOT BUDGET_BYTES RESERVE_BYTES; serve ROOT BUDGET_BYTES RESERVE_BYTES LOOPBACK_ADDRESS; pair ROOT BUDGET_BYTES RESERVE_BYTES SERVER_ORIGIN; stage ROOT BUDGET_BYTES RESERVE_BYTES KIND FILE SHA256".into());
+        return Err("Usage: meowwave-storage check|repair-layout|run ROOT BUDGET_BYTES RESERVE_BYTES; serve ROOT BUDGET_BYTES RESERVE_BYTES LOOPBACK_ADDRESS; pair ROOT BUDGET_BYTES RESERVE_BYTES SERVER_ORIGIN; stage ROOT BUDGET_BYTES RESERVE_BYTES KIND FILE SHA256".into());
     };
     let (budget, reserve) = (budget.parse()?, reserve.parse()?);
     let mut storage = if matches!(command.as_str(), "run" | "serve") {
@@ -16,6 +16,17 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         Storage::open(Path::new(root), budget, reserve).await?
     };
     match (command.as_str(), rest) {
+        ("repair-layout", []) => {
+            let summary = storage.repair_unknown_albums().await?;
+            println!(
+                "Storage layout repaired: moved={}, skipped={}, errors={}",
+                summary.moved, summary.skipped, summary.errors
+            );
+            if summary.errors > 0 {
+                storage.close().await;
+                return Err("Storage layout repair has unfinished entries; run again after resolving the issue".into());
+            }
+        }
         ("check", []) => {
             println!(
                 "Storage node {}: local inventory checked",

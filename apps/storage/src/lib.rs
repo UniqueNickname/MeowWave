@@ -21,6 +21,7 @@ mod deletion;
 mod delivery;
 mod inventory;
 mod layout;
+pub use layout::RepairSummary;
 mod lyrics;
 mod session;
 mod worker;

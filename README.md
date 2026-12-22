@@ -110,6 +110,7 @@ Storage запускается отдельно. Параметры `MEOWWAVE_ST
 | Отладочная сборка сервера и клиента | `.\meowwave.cmd build` |
 | Установщики клиента NSIS и MSI | `.\meowwave.cmd package` |
 | Release-сборка Storage | `.\meowwave.cmd storage-build` |
+| Разложить ранее сохранённые файлы из Unknown album (остановить Storage) | `.\meowwave.cmd storage-repair-layout` |
 | Нативный клиент с горячей перезагрузкой | `npm.cmd --prefix apps/client ci`, затем `npm.cmd --prefix apps/client run tauri -- dev` |
 | Тесты Rust workspace | `cargo test --locked --workspace` |
 | Тесты интерфейса | `npm.cmd --prefix apps/client test` |

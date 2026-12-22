@@ -76,6 +76,14 @@ async fn local_import_fences_external_work_and_accepts_only_original_digest() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(old["job"]["recording_id"], recording);
+    // Discovery-only import already has the provider's album title, but
+    // has not created a release_tracks link or a downloaded source observation.
+    sqlx::query("INSERT INTO metadata_evidence (id,kind,entity_id,field,value,origin,confidence,observed_at)
+         VALUES (?,'recording',?,'metadata',?,'monochrome',1,1)")
+        .bind(Uuid::new_v4().to_string())
+        .bind(&recording)
+        .bind(json!({"album_title":"TURN OVER","album_id":"mc-a-123"}).to_string())
+        .execute(&database).await.unwrap();
     let digest = "a".repeat(64);
     let (status, response) = call_key(
         &router,
@@ -157,6 +165,20 @@ async fn local_import_fences_external_work_and_accepts_only_original_digest() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    let (status, described) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/describe",
+        Some(credential),
+        None,
+        Some(
+            &json!({"generation":1,"policy_revision":lease["policy_revision"],
+            "job_id":lease["job_id"],"fence":lease["fence"]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(described["placement"]["album"], "TURN OVER");
     let (status,_) = call_key(&router,Method::POST,"/v1/storage/jobs/complete",Some(credential),None,
         Some(&json!({"lease":{"generation":1,"policy_revision":lease["policy_revision"],"job_id":lease["job_id"],"fence":lease["fence"]},
         "digest":digest,"size_bytes":3,"provenance":"configured authorized library; verified managed client copy",

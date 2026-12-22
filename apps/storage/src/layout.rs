@@ -20,6 +20,9 @@ pub(crate) struct Placement {
     pub(crate) artist_artwork_url: Option<String>,
 }
 
+mod repair;
+pub use repair::RepairSummary;
+
 const POLICY: LayoutPolicy = LayoutPolicy::Storage;
 
 impl Placement {
@@ -41,6 +44,63 @@ impl Placement {
                 .track
                 .filter(|n| (1..=99999).contains(n))
                 .map(|n| n as u32),
+        }
+    }
+
+    /// For an exact client copy, fill only absent placement information from
+    /// authenticated, hash-verified media bytes. Never replace catalog identity.
+    pub(crate) async fn complete_from_file(&mut self, path: &Path) {
+        let missing_artist = missing_name(&self.artist, "Unknown artist");
+        let missing_album = missing_name(&self.album, "Unknown album");
+        if !missing_artist
+            && !missing_album
+            && self.release_date.is_some()
+            && self.disc.is_some()
+            && self.track.is_some()
+        {
+            return;
+        }
+        let path = path.to_owned();
+        let tags = tokio::task::spawn_blocking(move || {
+            if !safe_metadata(&path).ok()?.is_file() {
+                return None;
+            }
+            meowwave_native_music::local_audio_scan::read_layout_tags(
+                std::fs::File::open(path).ok()?,
+            )
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some(tags) = tags {
+            if missing_artist {
+                self.artist = tags
+                    .album_artists
+                    .into_iter()
+                    .next()
+                    .or_else(|| tags.artists.into_iter().next());
+            }
+            let matching_album = missing_album
+                || self
+                    .album
+                    .as_deref()
+                    .zip(tags.album.as_deref())
+                    .is_some_and(|(catalog, file)| {
+                        catalog.trim().eq_ignore_ascii_case(file.trim())
+                    });
+            if missing_album {
+                self.album = tags
+                    .album
+                    .filter(|value| !value.eq_ignore_ascii_case("Unknown album"));
+            }
+            if matching_album && self.album.is_some() {
+                self.release_date = self
+                    .release_date
+                    .take()
+                    .or_else(|| tags.year.map(|year| year.to_string()));
+                self.disc = self.disc.or(tags.disc.map(i64::from));
+                self.track = self.track.or(tags.track.map(i64::from));
+            }
         }
     }
 
@@ -69,6 +129,12 @@ impl Placement {
             .media_placement()
             .artist_path(artwork_extension(media)?))
     }
+}
+
+fn missing_name(value: &Option<String>, placeholder: &str) -> bool {
+    value.as_deref().is_none_or(|value| {
+        value.trim().is_empty() || value.trim().eq_ignore_ascii_case(placeholder)
+    })
 }
 
 fn artwork_extension(media: &Value) -> Result<&'static str> {
@@ -206,6 +272,31 @@ mod tests {
                 .unwrap(),
             "AHUB/2025 - うろん/cover.png"
         );
+    }
+
+    #[tokio::test]
+    async fn verified_flac_tags_fill_missing_album_without_merging_distinct_releases() {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        let root = tempfile::tempdir().unwrap();
+        // Short synthesized silence, with independent embedded album tags.
+        for (encoded, album) in [
+            ("ZkxhQwAAACISABIAAAANAAANCsRA8AAAETrqd1mm6BHm3yxYfVK3laE2hAAAtQwAAABMYXZmNjEuNy4xMDMIAAAAEwAAAHRpdGxlPUZpeHR1cmUgVHJhY2sYAAAAYXJ0aXN0PTlMYW5hIGZlYXQuIEd1ZXN0EQAAAEFMQlVNQVJUSVNUPTlMYW5hDwAAAGFsYnVtPVRVUk4gT1ZFUgkAAABkYXRlPTIwMjQNAAAAVFJBQ0tOVU1CRVI9MgwAAABESVNDTlVNQkVSPTEUAAAAZW5jb2Rlcj1MYXZmNjEuNy4xMDP/+HkIABE5jAAAAMQN", "TURN OVER"),
+            ("ZkxhQwAAACISABIAAAANAAANCsRA8AAAETrqd1mm6BHm3yxYfVK3laE2hAAAtAwAAABMYXZmNjEuNy4xMDMIAAAAEwAAAHRpdGxlPUZpeHR1cmUgVHJhY2sYAAAAYXJ0aXN0PTlMYW5hIGZlYXQuIEd1ZXN0EQAAAEFMQlVNQVJUSVNUPTlMYW5hDgAAAGFsYnVtPU9ubHkgV2F5CQAAAGRhdGU9MjAyNA0AAABUUkFDS05VTUJFUj0yDAAAAERJU0NOVU1CRVI9MRQAAABlbmNvZGVyPUxhdmY2MS43LjEwM//4eQgAETmMAAAAxA0=", "Only Way"),
+        ] {
+            let path = root.path().join("client-object");
+            let bytes = STANDARD.decode(encoded).unwrap();
+            std::fs::write(&path, &bytes).unwrap();
+            let mut placement = Placement::default();
+            placement.complete_from_file(&path).await;
+            assert_eq!(
+                placement.relative_path(Some("Fixture Track"), &json!({"container":"flac"}), &"a".repeat(64)).unwrap(),
+                format!("9Lana/2024 - {album}/1-02 - Fixture Track.flac")
+            );
+            let mut known = Placement { artist: Some("Canonical artist".into()), album: Some("Canonical album".into()), ..Placement::default() };
+            known.complete_from_file(&path).await;
+            assert_eq!(known.album.as_deref(), Some("Canonical album"));
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
     }
 
     #[tokio::test]
