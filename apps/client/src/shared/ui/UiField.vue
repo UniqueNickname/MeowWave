@@ -84,16 +84,17 @@ defineExpose({ focus: (options?: FocusOptions) => input.value?.focus(options) })
 
 .control {
   display: flex;
-  min-block-size: var(--control-size);
+  min-block-size: var(--ag-field-size, var(--control-size));
   align-items: center;
   gap: 0.7rem;
   padding-inline: var(--space-md);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
+  border: var(--border-width) solid var(--ag-control-border, var(--color-border));
+  border-radius: var(--ag-field-radius, var(--radius-control));
+  background: var(--ag-field-fill, var(--color-field));
 }
 
 .control:focus-within {
+  box-shadow: var(--ag-focus-ring, none);
   border-color: var(--color-focus);
 }
 

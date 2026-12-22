@@ -94,7 +94,7 @@ watch(() => props.artwork, () => { failed.value = false })
   min-inline-size: 0;
   min-block-size: 3.625rem;
   padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-control);
+  border-radius: var(--ag-row-radius, var(--radius-control));
 
   @include layout.menu-size;
   @include layout.columns;
@@ -113,7 +113,7 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .row:hover, .row:focus-within {
-  background: var(--color-hover);
+  background: var(--ag-row-hover, var(--color-hover));
 }
 
 // Reserve the action space and keep the controls in the tab order. Reveal the
@@ -126,7 +126,7 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .row.active {
-  background: var(--color-selected);
+  background: var(--ag-row-active, var(--color-selected));
   box-shadow: inset 0 0 0 1px var(--glass-border);
 }
 
@@ -205,7 +205,7 @@ button.position:disabled {
 .track {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--ag-row-art-gap, var(--space-sm));
   min-inline-size: 0;
 }
 
@@ -240,7 +240,7 @@ button.position:disabled {
 }
 
 .details strong {
-  @include type.text-style(secondary);
+  @include type.text-item-title;
 }
 
 .subtitle, .album, .added, .duration, .feedback {

@@ -54,14 +54,27 @@ $text-weights: (
   font-family: var(--font-display);
   font-style: var(--heading-style);
   text-transform: var(--heading-transform);
-  letter-spacing: -0.035em;
+
+  @if $name == title or $name == workspace-title {
+    letter-spacing: var(--ag-title-tracking, -0.035em);
+  } @else {
+    letter-spacing: var(--ag-heading-tracking, -0.035em);
+  }
 }
 
 @mixin text-collection-title {
   @include text-style(collection-title);
   @include text-weight(bold);
 
-  letter-spacing: -0.032em;
+  letter-spacing: var(--ag-display-tracking, -0.032em);
+}
+
+// Music rows and cards use the Action role at desktop scale.
+@mixin text-item-title {
+  font-size: var(--ag-item-title-size, 0.8125rem);
+  line-height: var(--ag-item-title-line, 1.3846);
+
+  @include text-weight(bold);
 }
 
 @mixin text-family-ui {

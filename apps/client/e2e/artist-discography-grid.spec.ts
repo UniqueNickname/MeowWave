@@ -71,6 +71,12 @@ for (const locale of ['en', 'ru']) {
     await expect(page.locator('#artist-discography-tab')).toHaveAttribute('aria-selected', 'true')
     await expect(cards).toHaveCount(80)
     await expect(cards.first()).toContainText('Release 001')
+    await expect(page.locator('html')).toHaveAttribute('data-ambient-desktop', '')
+    const titleStyle = await cards.first().locator('strong').evaluate(el => {
+      const style = getComputedStyle(el)
+      return { size: style.fontSize, lineHeight: style.lineHeight, weight: style.fontWeight }
+    })
+    expect(titleStyle).toEqual({ size: '15px', lineHeight: '22px', weight: '700' })
     async function verifyToolbar() {
       const tabs = page.locator('#artist-discography-tab, #artist-popular-tab')
       const bar = page.locator('[data-discography-header]')

@@ -59,3 +59,52 @@
 :root, :root[data-theme='dark'] {
   @include dark-edition;
 }
+
+// Penpot Ambient Glass v2, desktop frames 09 and 23–26. Separate roles
+// preserve the older mobile layout and the compact My Wave block.
+@media (width > 46rem) {
+  :root[data-ambient-desktop] {
+    --ag-control-fill: rgb(255 255 255 / 12%);
+    --ag-control-hover: rgb(168 242 255 / 22%);
+    --ag-control-border: rgb(242 250 255 / 18%);
+    --ag-field-fill: rgb(9 13 33 / 53%);
+    --ag-field-radius: 18px;
+    --ag-field-size: 46px;
+    --ag-focus-ring: inset 0 0 0 2px var(--color-focus);
+    --ag-popup-fill: linear-gradient(to bottom right, rgb(65 72 115 / 85%), rgb(13 17 38 / 98%));
+    --ag-popup-radius: 20px;
+    --ag-checkbox-size: 24px;
+    --ag-checkbox-radius: 7px;
+    --ag-switch-width: 42px;
+    --ag-switch-height: 24px;
+    --ag-switch-thumb: 18px;
+    --ag-switch-padding: 2px;
+    --ag-switch-off: rgb(251 252 255 / 17%);
+    --ag-checkbox-off: rgb(251 252 255 / 10%);
+    --ag-card-padding: 0;
+    --ag-card-gap: 2px;
+    --ag-card-title-offset: 6px;
+    --ag-card-play-inset: 10px;
+    --ag-card-play-top: calc(100cqi - 46px);
+    --ag-card-max-width: var(--media-card-width);
+    --ag-item-title-size: 15px;
+    --ag-item-title-line: 22px;
+    --ag-heading-tracking: 0px;
+    --ag-title-tracking: -0.8px;
+    --ag-display-tracking: -1.8px;
+    --ag-row-radius: 13px;
+    --ag-row-hover: rgb(251 252 255 / 10.5%);
+    --ag-row-active: rgb(168 242 255 / 9.5%);
+    --ag-row-art-gap: 14px;
+    --ag-side-panel-fill: linear-gradient(to bottom right, rgb(65 72 115 / 71%), rgb(13 17 38 / 84%));
+    --ag-rail-fill: linear-gradient(to bottom right, rgb(65 72 115 / 59%), rgb(13 17 38 / 72%));
+    --ag-player-fill: linear-gradient(to bottom right, rgb(65 72 115 / 70%), rgb(13 17 38 / 83%));
+    --ag-search-fill: linear-gradient(to bottom right, rgb(65 72 115 / 62%), rgb(13 17 38 / 75%));
+    --ag-account-fill: linear-gradient(to bottom right, rgb(65 72 115 / 57%), rgb(13 17 38 / 70%));
+    --ag-window-fill: linear-gradient(to bottom right, rgb(65 72 115 / 66%), rgb(13 17 38 / 79%));
+    --ag-artist-fill: linear-gradient(to bottom right, rgb(65 72 115 / 54%), rgb(13 17 38 / 67%));
+    --ag-discography-fill: linear-gradient(to bottom right, rgb(65 72 115 / 63%), rgb(13 17 38 / 76%));
+    --ag-shelf-fill: linear-gradient(to bottom right, rgb(65 72 115 / 43%), rgb(13 17 38 / 56%));
+    --ag-mix-fill: linear-gradient(to bottom right, rgb(65 72 115 / 52%), rgb(13 17 38 / 65%));
+  }
+}

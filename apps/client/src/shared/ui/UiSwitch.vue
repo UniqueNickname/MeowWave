@@ -17,12 +17,12 @@ const model = defineModel<boolean>({ required: true })
   display: inline-flex;
   flex: none;
   align-items: center;
-  inline-size: 3rem;
-  block-size: 1.75rem;
-  padding: 3px;
+  inline-size: var(--ag-switch-width, 3rem);
+  block-size: var(--ag-switch-height, 1.75rem);
+  padding: var(--ag-switch-padding, 3px);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-pill);
-  background: var(--color-field);
+  background: var(--ag-switch-off, var(--color-field));
   color: var(--color-text-secondary);
   cursor: pointer;
 }
@@ -34,8 +34,8 @@ const model = defineModel<boolean>({ required: true })
 }
 
 .thumb {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+  inline-size: var(--ag-switch-thumb, 1.25rem);
+  block-size: var(--ag-switch-thumb, 1.25rem);
   border-radius: 50%;
   background: currentcolor;
 }

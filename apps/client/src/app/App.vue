@@ -151,6 +151,11 @@ onUnmounted(() => {
 
 watchSyncEffect(() => applyLocale(locale.value))
 watchSyncEffect(() => applyTheme(theme.value))
+// The Penpot desktop refinement must never alter the Android layout.
+watchSyncEffect(() => {
+  document.documentElement.toggleAttribute('data-ambient-desktop', desktopAdmin.value === true)
+})
+onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop'))
 </script>
 
 <template>

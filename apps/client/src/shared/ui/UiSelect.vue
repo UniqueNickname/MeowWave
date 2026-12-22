@@ -155,9 +155,9 @@ onBeforeUnmount(close)
   inline-size: 100%;
   min-block-size: var(--control-size);
   padding: var(--space-sm) var(--space-md);
-  border: var(--border-width) solid var(--color-border);
+  border: var(--border-width) solid var(--ag-control-border, var(--color-border));
   border-radius: var(--radius-control);
-  background: var(--color-field);
+  background: var(--ag-control-fill, var(--color-field));
   color: var(--color-text-primary);
 
   @include type.text-inherit;
@@ -171,7 +171,7 @@ onBeforeUnmount(close)
   min-block-size: var(--control-size-compact);
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-pill);
-  background: var(--color-field);
+  background: var(--ag-control-fill, var(--color-field));
 
   @include type.text-style(secondary);
 }
@@ -186,11 +186,12 @@ onBeforeUnmount(close)
 }
 
 .trigger:hover:enabled {
-  background: var(--color-hover);
+  background: var(--ag-control-hover, var(--color-hover));
 }
 
 .trigger:focus, .trigger[aria-expanded='true'] {
   border-color: var(--color-focus);
+  box-shadow: var(--ag-focus-ring, none);
   outline: none;
 }
 
@@ -230,9 +231,9 @@ onBeforeUnmount(close)
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--space-xs);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-elevated);
+  border: var(--border-width) solid var(--ag-control-border, var(--color-border));
+  border-radius: var(--ag-popup-radius, var(--radius-control));
+  background: var(--ag-popup-fill, var(--color-elevated));
   color: var(--color-text-primary);
   box-shadow: var(--panel-shadow);
 

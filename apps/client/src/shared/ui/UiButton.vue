@@ -40,8 +40,13 @@ withDefaults(defineProps<{
   cursor: default;
 }
 
+.soft {
+  background: var(--ag-control-fill, var(--color-field));
+  border-color: var(--ag-control-border, var(--button-border-color));
+}
+
 .soft:hover:enabled, .ghost:hover:enabled {
-  background: var(--color-hover);
+  background: var(--ag-control-hover, var(--color-hover));
 }
 
 .primary {

@@ -78,12 +78,12 @@ body {
   display: inline-grid;
   flex: none;
   place-content: center;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
+  inline-size: var(--ag-checkbox-size, 1.125rem);
+  block-size: var(--ag-checkbox-size, 1.125rem);
   margin: 0;
   border: var(--border-width) solid var(--color-border);
-  border-radius: 0.3rem;
-  background: var(--color-field);
+  border-radius: var(--ag-checkbox-radius, 0.3rem);
+  background: var(--ag-checkbox-off, var(--color-field));
   color: var(--color-on-accent);
   vertical-align: middle;
   cursor: pointer;
