@@ -10,6 +10,7 @@ fn release(
 ) -> (DiscoveryAlbum, String) {
     (
         DiscoveryAlbum {
+            import_track_count: None,
             id: id.into(),
             title: title.into(),
             artist: Some(DiscoveryArtist {

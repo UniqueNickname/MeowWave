@@ -20,6 +20,7 @@ use super::{
 
 mod artist_evidence;
 mod artwork;
+mod import_artist;
 mod mapping;
 #[cfg(test)]
 mod tests;
@@ -216,7 +217,7 @@ impl Netease {
             }
             let kind = entity(query.scope).ok_or(MetadataError::Invalid)?;
             let number = kind.netease_number(id).ok_or(MetadataError::Invalid)?;
-            self.page(kind, number).await?
+            self.page(kind, number, false).await?
         } else {
             query.validate()?;
             self.search(query).await?
@@ -371,7 +372,12 @@ impl Netease {
         }
     }
 
-    async fn page(&self, kind: Entity, id: u64) -> Result<DiscoveryResult, MetadataError> {
+    async fn page(
+        &self,
+        kind: Entity,
+        id: u64,
+        exhaustive: bool,
+    ) -> Result<DiscoveryResult, MetadataError> {
         let mut result = DiscoveryResult::default();
         match kind {
             Entity::Track => {
@@ -458,6 +464,10 @@ impl Netease {
                         })),
                     |v| &v.id,
                 );
+                if exhaustive {
+                    self.extend_artist_albums(&artist, &albums, &mut result)
+                        .await;
+                }
                 result.artists.push(artist);
             }
         }

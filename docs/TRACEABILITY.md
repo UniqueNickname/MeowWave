@@ -146,3 +146,5 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 ### Межпровайдерная идентичность исполнителя
 
 - [Серверные фикстуры](../apps/server/src/catalog/metadata_api/discovery/artist_groups/tests.rs): доказательства, единый UUID, дискография после перезапуска и смены доступных источников. [Миграции и восстановление](../apps/server/src/catalog/artist_identity_groups/tests.rs): старые UUID, изоляция подписок, третий источник и отзыв связи. [Chromium](../apps/client/e2e/cross-source-artist.spec.ts): единая карточка, переход со старой ссылки и объединённые релизы.
+
+- AC-YANDEX-AI: [автоматический Yandex-импорт](IMPORT.md#автоматический-перенос-яндекс-музыки), суточный серверный индекс (миграция 0147), поэтапное наполнение и retry API, [OpenAPI](openapi.yaml), тесты yandex_import, imports/retry, yandex-automatic-import и Yandex UI.

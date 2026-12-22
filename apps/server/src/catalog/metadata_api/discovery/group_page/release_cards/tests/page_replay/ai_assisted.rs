@@ -70,6 +70,7 @@ async fn global_search_does_not_override_conflicting_track_counts() {
 fn search_result() -> DiscoveryResult {
     let card =
         |id: &str, key: &str, title: &str, name: &str, date: &str, art: &str| DiscoveryAlbum {
+            import_track_count: None,
             id: id.into(),
             title: title.into(),
             artist: Some(DiscoveryArtist {

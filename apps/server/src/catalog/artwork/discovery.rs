@@ -299,6 +299,7 @@ mod tests {
             artist: artist.clone(),
             contributors: None,
             album: Some(DiscoveryAlbum {
+                import_track_count: None,
                 id: "3".into(),
                 title: "Album".into(),
                 artist: Some(artist),

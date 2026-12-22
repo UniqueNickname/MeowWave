@@ -392,6 +392,34 @@
           "$ref": "#/components/responses/Error403"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/import/yandex/analyze":
+    "post":
+      "operationId": "analyzeYandexImport"
+      "summary": "Чекпоинт полного анализа дискографии или выбор записи для задачи импорта Яндекс Музыки"
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema": {"$ref":"#/components/schemas/YandexImportAnalysisInput"}
+      "responses":
+        "200":
+          "description": "Текущий прогресс анализа или выбранный допустимый трек"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/YandexImportAnalysisResult"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/import-metadata/{source}":
     "get":
       "operationId": "queryImportMetadata"
@@ -1579,6 +1607,40 @@
           "$ref": "#/components/responses/Error404"
         "429":
           "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/imports/preview/{preview_id}/retry-yandex":
+    "post":
+      "operationId": "retryYandexImport"
+      "summary": "Добавить ранее не импортированные строки Яндекс Музыки в исходный плейлист по ходу анализа или при повторе"
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"preview_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["resolutions"]
+              "properties":
+                "resolutions": {"type":"array","minItems":1,"maxItems":1000,"items":{"type":"object","required":["line_id","recording_id"],"properties":{"line_id":{"type":"string"},"recording_id":{"type":"string","format":"uuid"}}}}
+      "responses":
+        "200":
+          "description": "Обновлённый результат импорта"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/ImportConfirmResult"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
         "503":
           "$ref": "#/components/responses/Error503"
   "/v1/me/imports/preview/{preview_id}/confirm":
@@ -6426,6 +6488,45 @@
           "items":
             "$ref": "#/components/schemas/ImportItemInput"
       "required": ["source","items"]
+    "YandexImportAnalysisInput":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["job_id","preview_id","artist"]
+      "properties":
+        "job_id": {"type":"string","format":"uuid"}
+        "preview_id": {"type":"string","format":"uuid"}
+        "artist": {"type":"string","minLength":1,"maxLength":128}
+        "track":
+          "type": "object"
+          "additionalProperties": false
+          "required": ["title","artists"]
+          "properties":
+            "title": {"type":"string","minLength":1,"maxLength":300}
+            "artists": {"type":"array","minItems":1,"maxItems":20,"items":{"type":"string","minLength":1,"maxLength":128}}
+            "duration_ms": {"type":"integer","minimum":1,"maximum":86400000}
+            "album": {"type":"string","minLength":1,"maxLength":300}
+    "YandexImportAnalysisResult":
+      "type": "object"
+      "properties":
+        "done": {"type":"boolean"}
+        "partial": {"type":"boolean"}
+        "needs_analysis": {"type":"boolean"}
+        "artists_checked": {"type":"integer"}
+        "artists_total": {"type":"integer"}
+        "releases_checked": {"type":"integer"}
+        "releases_total": {"type":"integer"}
+        "choice":
+          "type": ["object","null"]
+          "required": ["id","title","artists","duration_ms","root","source"]
+          "properties":
+            "id": {"type":"string"}
+            "title": {"type":"string"}
+            "artists": {"type":"array","items":{"type":"string"}}
+            "album": {"type":["string","null"]}
+            "release_type": {"type":["string","null"]}
+            "duration_ms": {"type":"integer"}
+            "root": {"type":"string"}
+            "source": {"type":"string","enum":["deezer","monochrome","netease","khinsider","bandcamp"]}
     "ImportItemInput":
       "type": "object"
       "additionalProperties": false

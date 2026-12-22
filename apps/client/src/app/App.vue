@@ -42,15 +42,15 @@ if (nativeApp) {
 }
 const session = useAccountSession()
 const { account } = session
-const importJobs = provideImportJobs()
-watch(() => nativeApp && account.value?.status === 'active' ? JSON.stringify([session.serverUrl.value, account.value.id]) : null,
-  key => { void importJobs.setProfile(key) }, { immediate: true, flush: 'sync' })
 const libraryRevision = ref(0)
 const updateLibrary = useLibrarySync(
   () => nativeApp && account.value?.status === 'active' ? account.value.id : null,
   () => { void session.loadProfile() },
   () => { libraryRevision.value++ },
 )
+const importJobs = provideImportJobs(updateLibrary)
+watch(() => nativeApp && account.value?.status === 'active' ? JSON.stringify([session.serverUrl.value, account.value.id]) : null,
+  key => { void importJobs.setProfile(key) }, { immediate: true, flush: 'sync' })
 const router = useRouter()
 const route = useRoute()
 const section = computed(() => routeSection(route))

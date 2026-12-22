@@ -11,6 +11,7 @@ interface Options {
   id: () => string
   cache: () => CollectionCache<string, PlaylistCollection>
   revision: () => number
+  playlistRevision: () => number
   editing: () => boolean
   refreshed: (playlist: Playlist) => void
   expired: () => void
@@ -29,6 +30,7 @@ export function usePlaylistContents(options: Options) {
   let disposed = false
   let activeRead: AbortController | undefined
   let loadedRevision = options.revision()
+  let requestedPlaylistRevision = 0
 
   function applyPage(page: PlaylistCollection) {
     const current = playlist.value
@@ -101,6 +103,7 @@ export function usePlaylistContents(options: Options) {
     playlist.value = undefined
     items.value = []
     version.value = null
+    requestedPlaylistRevision = 0
     cached.value = false
     changesPending.value = false
     loading.value = false
@@ -112,6 +115,14 @@ export function usePlaylistContents(options: Options) {
     if (reading || updating || writing || loadedRevision === revision) return
     loadedRevision = revision
     if (playlist.value?.metadata_status) void load()
+  })
+  // Reload only when this particular playlist has newer published content.
+  // Do not reload unrelated playlists on every library sync.
+  watch([options.playlistRevision, loading, refreshing, options.editing], ([revision, reading, updating, writing]) => {
+    if (!reading && !updating && !writing && playlist.value && revision > playlist.value.revision && revision > requestedPlaylistRevision) {
+      requestedPlaylistRevision = revision
+      void load()
+    }
   })
   onScopeDispose(() => { disposed = true; activeRead?.abort() })
   return { items, playlist, cached, changesPending, version, loading, checkingLocal, refreshing, error, load }

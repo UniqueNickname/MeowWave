@@ -50,6 +50,28 @@ pub(super) fn version_markers(title: &str) -> impl Iterator<Item = &'static str>
     })
 }
 
+pub(crate) fn compatible_import_versions(
+    left: &str,
+    left_album: Option<&str>,
+    right: &str,
+    right_album: Option<&str>,
+) -> bool {
+    let markers = |title: &str, album: Option<&str>| {
+        let mut out: std::collections::BTreeSet<_> =
+            version_markers(&search_cards::version_input(title)).collect();
+        if let Some(album) = album {
+            // Album version context matters, but deluxe packaging alone
+            // need not change the underlying recording.
+            out.extend(
+                version_markers(&search_cards::version_input(album))
+                    .filter(|marker| *marker != "deluxe"),
+            );
+        }
+        out
+    };
+    markers(left, left_album) == markers(right, right_album)
+}
+
 // A two-track vocal/instrumental edition can omit the second label when
 // the first and second tracks otherwise repeat the same title. Treat that
 // as a missing label, not permission to fold an instrumental single.

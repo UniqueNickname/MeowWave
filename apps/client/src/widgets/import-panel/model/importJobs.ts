@@ -1,12 +1,15 @@
 import type { InjectionKey } from 'vue'
 import type { ImportJob, ImportJobInput } from './importJobTypes'
 import type { MissingChoice, ProviderCooldowns } from './missingLookup'
+import type { YandexStage } from './yandexAutomatic'
 import { computed, inject, provide, ref } from 'vue'
 import { confirmImport, importMetadataPlan, previewImport, updateLibrarySnapshot  } from '../../../shared/platform'
 import { readImportJobs, saveImportJobs } from '../../../shared/platform/imports'
 import { publishChoice, suggestedChoice, suggestedLocalChoice } from './importJobChoices'
 import { canEditMatches, missingRows, readyCount } from './importJobTypes'
 import { allowedChoices, lookupMissingTrack } from './missingLookup'
+import { runYandexAutomatic } from './yandexAutomatic'
+import { appendYandexPlaylist, ensureYandexPlaylist } from './yandexPlaylist'
 
 interface JobStorage {
   load: () => Promise<{ scope: string; jobs: unknown[] }>
@@ -25,11 +28,13 @@ function validJob(value: unknown): value is ImportJob {
     && !!job.rows && !!job.selected && ['queued', 'running', 'paused', 'review', 'confirming', 'completed', 'error'].includes(job.phase ?? '')
 }
 
-export function createImportJobs(storage?: JobStorage) {
+export function createImportJobs(storage?: JobStorage, publishLibrary = () => updateLibrarySnapshot(crypto.randomUUID())) {
   const jobs = ref<ImportJob[]>([])
   const cooldowns: ProviderCooldowns = new Map()
   const openId = ref<string | null>(null)
   const activeLine = ref<string | null>(null)
+  const activeArtist = ref<string | null>(null)
+  const activeStage = ref<YandexStage | null>(null)
   const activeJobId = ref<string | null>(null)
   const loading = ref(false)
   const storageFailed = ref(false)
@@ -111,7 +116,7 @@ export function createImportJobs(storage?: JobStorage) {
       available.value = true
       // Saved review jobs can gain confident matches without another search.
       for (const job of jobs.value) {
-        if (job.phase === 'review' && queueAutomatic(job)) job.phase = 'queued'
+        if (!job.autoYandex && job.phase === 'review' && queueAutomatic(job)) job.phase = 'queued'
       }
     } catch {
       if (generation === epoch) storageFailed.value = true
@@ -128,7 +133,7 @@ export function createImportJobs(storage?: JobStorage) {
     const job: ImportJob = {
       ...JSON.parse(JSON.stringify(input)) as ImportJobInput,
       id: crypto.randomUUID(), title: title.trim(), alsoLike, phase: 'queued',
-      report: null, result: null, rows: {}, selected: {}, playlistId: crypto.randomUUID(),
+      report: null, result: null, rows: {}, selected: {}, ...(input.source === 'yandex' ? { autoYandex: true } : {}), playlistId: crypto.randomUUID(),
     }
     jobs.value = [job, ...jobs.value]
     openId.value = job.id
@@ -172,7 +177,21 @@ export function createImportJobs(storage?: JobStorage) {
     if (retryMissing) {
       job.rows = Object.fromEntries(Object.entries(job.rows).filter(([line, row]) => job.selected[line] === '' || row.recordingId || row.pending || (row.choices.length && !row.failed && !row.partial)))
     }
-    job.phase = job.confirmation ? 'confirming' : 'queued'
+    job.phase = job.confirmation && (!job.autoYandex || !job.result) ? 'confirming' : 'queued'
+    void checkpoint().then(kick)
+  }
+
+  function retryYandex(job: ImportJob) {
+    if (!job.autoYandex || job.phase !== 'completed' || !job.result || !available.value) return
+    const retry = new Set(Object.entries(job.yandexDone ?? {}).filter(([, state]) => state !== 'imported').map(([line]) => line))
+    if (!retry.size) return
+    job.rows = Object.fromEntries(Object.entries(job.rows).filter(([line]) => !retry.has(line)))
+    job.selected = Object.fromEntries(Object.entries(job.selected).filter(([line]) => !retry.has(line)))
+    job.yandexDone = Object.fromEntries(Object.entries(job.yandexDone ?? {}).filter(([line]) => !retry.has(line)))
+    job.yandexRetry = true
+    job.yandexRetryRequest = undefined
+    job.error = false
+    job.phase = 'queued'
     void checkpoint().then(kick)
   }
 
@@ -222,6 +241,14 @@ export function createImportJobs(storage?: JobStorage) {
     return checkpoint()
   }
 
+  async function beforePublish(current: () => boolean) {
+    const delay = Math.max(0, lastCatalogImport + IMPORT_INTERVAL - Date.now())
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+    if (!current()) return false
+    lastCatalogImport = Date.now()
+    return true
+  }
+
   async function scan(job: ImportJob, current: () => boolean) {
     if (!await refreshSavedChoices([job], current)) return
     if (!job.report) {
@@ -233,6 +260,22 @@ export function createImportJobs(storage?: JobStorage) {
     if (job.report.previously_applied) {
       job.phase = 'completed'
       await checkpoint()
+      return
+    }
+    if (job.autoYandex) {
+      const writer = { current, checkpoint, published: publishLibrary }
+      // An upgraded, already-running job retains its analyzed rows.
+      if (!await ensureYandexPlaylist(job, writer) || !await appendYandexPlaylist(job, writer)) return
+      await runYandexAutomatic(job, {
+        current, checkpoint, cooldowns, beforePublish: () => beforePublish(current),
+        append: () => appendYandexPlaylist(job, writer),
+        status: (line, artist, stage) => { activeLine.value = line; activeArtist.value = artist; activeStage.value = stage },
+      })
+      if (current() && await appendYandexPlaylist(job, writer)) {
+        job.yandexRetry = false
+        job.phase = 'completed'
+        await checkpoint()
+      }
       return
     }
     // Select the next operation after each checkpoint so that choices made
@@ -257,10 +300,7 @@ export function createImportJobs(storage?: JobStorage) {
         continue
       }
       if (!await checkpoint() || !current()) return
-      const delay = Math.max(0, lastCatalogImport + IMPORT_INTERVAL - Date.now())
-      if (delay) await new Promise(resolve => setTimeout(resolve, delay))
-      if (!current()) return
-      lastCatalogImport = Date.now()
+      if (!await beforePublish(current)) return
       const result = await publishChoice(row, item.payload, current)
       if (!current()) return
       job.rows = { ...job.rows, [item.line_id]: result }
@@ -272,7 +312,37 @@ export function createImportJobs(storage?: JobStorage) {
     }
   }
 
+  async function confirmYandexRetry(job: ImportJob, current: () => boolean) {
+    if (!job.result) throw new Error('Missing original import result')
+    if (!job.yandexRetryRequest) {
+      const already = new Set(job.result.imported.map(item => item.line_id))
+      const resolutions = Object.entries(job.rows).flatMap(([line, row]) =>
+        !already.has(line) && row.recordingId ? [{ line_id: line, recording_id: row.recordingId }] : [])
+      if (!resolutions.length) {
+        job.yandexRetry = false
+        job.phase = 'completed'
+        await checkpoint()
+        return
+      }
+      job.yandexRetryRequest = {
+        preview_id: job.result.preview_id, operation_id: crypto.randomUUID(), playlist_id: job.result.playlist.id,
+        title: job.title, resolutions, skip: [], also_like: job.alsoLike, retry_yandex: true,
+      }
+      if (!await checkpoint() || !current()) return
+    }
+    const result = await confirmImport(job.yandexRetryRequest)
+    if (!current()) return
+    job.result = result
+    job.yandexRetry = false
+    job.yandexRetryRequest = undefined
+    job.phase = 'completed'
+    if (!await checkpoint()) return
+    try { await publishLibrary() }
+    catch { job.syncFailed = true; await checkpoint() }
+  }
+
   async function confirm(job: ImportJob, current: () => boolean) {
+    if (job.yandexRetry) return confirmYandexRetry(job, current)
     // Persist the exact request before sending it: a lost response can be replayed.
     if (!job.confirmation) {
       const report = await previewImport(job.source, job.items)
@@ -293,7 +363,7 @@ export function createImportJobs(storage?: JobStorage) {
         return id ? [{ line_id: item.line_id, recording_id: id }] : []
       })
       job.selected = Object.fromEntries([...selections.map(item => [item.line_id, item.recording_id]), ...skip.map(line => [line, ''])])
-      if (!selections.length && !report.preview.items.some(item => item.state === 'exact' && !skipped.has(item.line_id))) {
+      if (!job.autoYandex && !selections.length && !report.preview.items.some(item => item.state === 'exact' && !skipped.has(item.line_id))) {
         job.phase = 'review'
         await checkpoint()
         return
@@ -311,7 +381,7 @@ export function createImportJobs(storage?: JobStorage) {
       job.phase = 'completed'
       if (!await checkpoint()) return
       try {
-        await updateLibrarySnapshot(crypto.randomUUID())
+        await publishLibrary()
       } catch {
         job.syncFailed = true
         await checkpoint()
@@ -348,6 +418,8 @@ export function createImportJobs(storage?: JobStorage) {
         if (generation === epoch && storageFailed.value && ['queued', 'running', 'confirming'].includes(job.phase)) job.phase = 'paused'
         activeJobId.value = null
         activeLine.value = null
+        activeArtist.value = null
+        activeStage.value = null
         working = false
         kick()
       }
@@ -359,13 +431,13 @@ export function createImportJobs(storage?: JobStorage) {
     storageFailed.value = false
     if (await checkpoint()) kick()
   }
-  return { jobs, openId, openJob, activeLine, activeJobId, loading, storageFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, pause, resume, choose, apply, remove }
+  return { jobs, openId, openJob, activeLine, activeArtist, activeStage, activeJobId, loading, storageFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, pause, resume, retryYandex, choose, apply, remove }
 }
 
 const jobsKey: InjectionKey<ReturnType<typeof createImportJobs>> = Symbol('import-jobs')
 
-export function provideImportJobs() {
-  const manager = createImportJobs(durableStorage)
+export function provideImportJobs(publishLibrary?: () => Promise<void>) {
+  const manager = createImportJobs(durableStorage, publishLibrary)
   provide(jobsKey, manager)
   return manager
 }

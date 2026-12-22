@@ -72,6 +72,7 @@
     "allow-device-catalog-change",
     "allow-yandex-music",
     "allow-import-preview",
+    "allow-import-yandex-analyze",
     "allow-import-confirm",
     "allow-import-jobs",
     "allow-set-liked",

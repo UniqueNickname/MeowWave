@@ -23,7 +23,7 @@ fn installed(catalog: &Catalog) -> Vec<SourceId> {
     .collect()
 }
 
-async fn plan(catalog: &Catalog) -> Result<Vec<SourceId>, AuthFailure> {
+pub(super) async fn plan(catalog: &Catalog) -> Result<Vec<SourceId>, AuthFailure> {
     let rules = crate::source_policy::server_rules(&catalog.database)
         .await
         .ok_or(AuthFailure::Unavailable)?;
@@ -115,7 +115,7 @@ async fn search_one(
     Ok(serde_json::json!({"tracks": found.tracks, "partial": found.partial}))
 }
 
-fn no_store(value: serde_json::Value) -> Response {
+pub(super) fn no_store(value: serde_json::Value) -> Response {
     ([(header::CACHE_CONTROL, "no-store")], Json(value)).into_response()
 }
 

@@ -450,6 +450,7 @@ mod aliases;
 #[test]
 fn picks_the_dated_ep_over_its_namesake_single_without_resolving_same_day_ties() {
     let album = |id: &str, date: &str, kind: &str| DiscoveryAlbum {
+        import_track_count: None,
         id: id.into(),
         title: "Shared release name".into(),
         artist: None,

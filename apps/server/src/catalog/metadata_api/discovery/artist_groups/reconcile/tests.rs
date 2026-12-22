@@ -324,6 +324,7 @@ async fn primary_model_groups_the_available_artist_profiles_without_an_unavailab
                         _ => format!("ne-a-{}", 300 + j),
                     };
                     DiscoveryAlbum {
+                        import_track_count: None,
                         id,
                         title: title.into(),
                         artist: Some(artist.clone()),

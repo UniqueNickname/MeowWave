@@ -138,6 +138,7 @@ fn failure(error: MusicError) -> MetadataError {
 
 fn release(hit: AlbumHit, pictures: bool) -> DiscoveryAlbum {
     DiscoveryAlbum {
+        import_track_count: None,
         id: format!("kh-a-{}", hit.slug),
         title: hit.title,
         artist: None,

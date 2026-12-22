@@ -39,9 +39,9 @@ const statusKeys: Record<ImportJobPhase, keyof Messages> = {
       <div :class="$style.heading">
         <strong>{{ job.title }}</strong>
         <span>{{ t(statusKeys[job.phase]) }} · {{ t('importJobProgress', { checked: checkedCount(job), total: job.items.length }) }}</span>
-        <progress :value="checkedCount(job)" :max="job.items.length" :aria-label="t('importJobProgress', { checked: checkedCount(job), total: job.items.length })" />
-        <span>{{ t('importReadyCount', { ready: readyCount(job), total: job.items.length }) }}</span>
-        <span v-if="preparingCount(job)">{{ t('importJobPreparingCount', { count: preparingCount(job) }) }}</span>
+        <progress v-if="!job.autoYandex || openId !== job.id" :value="checkedCount(job)" :max="job.items.length" :aria-label="t('importJobProgress', { checked: checkedCount(job), total: job.items.length })" />
+        <span v-if="!job.autoYandex || openId !== job.id">{{ t('importReadyCount', { ready: readyCount(job), total: job.items.length }) }}</span>
+        <span v-if="!job.autoYandex && preparingCount(job)">{{ t('importJobPreparingCount', { count: preparingCount(job) }) }}</span>
       </div>
       <div :class="$style.actions">
         <UiButton :variant="openId === job.id ? 'primary' : 'soft'" @click="openId = job.id">

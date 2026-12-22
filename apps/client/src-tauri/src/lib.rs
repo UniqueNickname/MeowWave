@@ -167,6 +167,7 @@ pub fn run() {
             library::catalog::device_snapshot::device_catalog_change,
             library::yandex::yandex_music,
             library::import_collections::import_preview,
+            library::import_collections::import_yandex_analyze,
             library::import_collections::import_confirm,
             library::import_collections::import_jobs,
             library::likes::set_liked,

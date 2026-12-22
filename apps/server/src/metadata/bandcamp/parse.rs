@@ -109,6 +109,7 @@ fn artist(id: u64, name: String) -> DiscoveryArtist {
 }
 fn album(id: u64, title: String, by: &DiscoveryArtist) -> DiscoveryAlbum {
     DiscoveryAlbum {
+        import_track_count: None,
         id: Entity::Album.bandcamp(id),
         title,
         artist: Some(by.clone()),

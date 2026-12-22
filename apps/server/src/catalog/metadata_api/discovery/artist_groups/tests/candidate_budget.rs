@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn compatible_complete_albums_keep_a_slot_through_a_storefront_day_offset() {
     let release = |id: &str, title: &str, kind: &str, date: &str| DiscoveryAlbum {
+        import_track_count: None,
         id: id.into(),
         title: title.into(),
         artist: None,

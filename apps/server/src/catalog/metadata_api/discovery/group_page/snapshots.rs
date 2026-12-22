@@ -5,6 +5,7 @@ pub(super) async fn read(
     source: SourceId,
     key: &str,
     enabled: bool,
+    exhaustive: bool,
 ) -> (Option<DiscoveryResult>, bool) {
     let cached = async {
         let raw: Option<String> = sqlx::query_scalar(
@@ -26,13 +27,27 @@ pub(super) async fn read(
         offset: 0,
     };
     let fetch = async {
-        if source == SourceId::Deezer {
+        if exhaustive && source == SourceId::Netease {
+            catalog
+                .netease
+                .as_ref()
+                .ok_or(MetadataError::Unavailable)?
+                .import_artist_page(key)
+                .await
+        } else if exhaustive && source == SourceId::Monochrome {
+            catalog
+                .monochrome
+                .as_ref()
+                .ok_or(MetadataError::Unavailable)?
+                .import_artist_page(key)
+                .await
+        } else if source == SourceId::Deezer {
             search_source(catalog, source, query).await
         } else {
             scoped_page(catalog, Scope::Artist, key).await
         }
     };
-    let remote = timeout(Duration::from_secs(5), fetch).await;
+    let remote = timeout(Duration::from_secs(if exhaustive { 45 } else { 5 }), fetch).await;
     let Ok(Ok(mut page)) = remote else {
         return (cached.await, true);
     };

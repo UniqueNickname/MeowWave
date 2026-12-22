@@ -71,6 +71,7 @@ pub(super) fn album(value: &Value) -> Option<DiscoveryAlbum> {
     }
     .map(str::to_owned);
     Some(DiscoveryAlbum {
+        import_track_count: value["size"].as_u64(),
         id: id(value, Entity::Album)?,
         title: text(&value["name"], 300)?,
         artist: artist(&value["artist"]).or_else(|| rows(value, "artists").find_map(artist)),

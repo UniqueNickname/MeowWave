@@ -221,7 +221,8 @@ pub(super) async fn verify_variants(
     known: &BTreeMap<String, String>,
     tracks: &[crate::metadata::deezer::DiscoveryTrack],
     verification_budget: Duration,
-) -> Vec<(String, String)> {
+    exhaustive: bool,
+) -> (Vec<(String, String)>, bool) {
     use super::super::artist_groups::proof::{collect, RequestCache};
 
     let enabled: HashSet<_> = sources
@@ -277,43 +278,61 @@ pub(super) async fn verify_variants(
     // Give the assistant's required tracklist checks access to the provider
     // slots before the parallel fallback checks. If the model is unavailable,
     // the deterministic matcher still gets its full ordinary budget.
-    let ai = Box::pin(ai_page::verify(
-        catalog, albums, &enabled, known, &cache, tracks,
-    ))
-    .await;
-    let deadline = if ai.reviewed.is_empty() {
+    let (ai, partial) = if exhaustive {
+        Box::pin(ai_page::verify_all(
+            catalog, albums, &enabled, known, &cache, tracks,
+        ))
+        .await
+    } else {
+        (
+            Box::pin(ai_page::verify(
+                catalog, albums, &enabled, known, &cache, tracks,
+            ))
+            .await,
+            false,
+        )
+    };
+    let deadline = if exhaustive || ai.reviewed.is_empty() {
         tokio::time::Instant::now() + verification_budget
     } else {
         started + verification_budget
     };
-    let matching_labels = collect(planned.into_iter().take(12).map(|(_, _, a, b)| {
-        let cache = &cache;
-        async move {
-            tokio::time::timeout_at(deadline, async {
-                let (x, y) = tokio::join!(
-                    cache.observed_release(catalog, a.artist.as_ref()?, &a.id),
-                    cache.observed_release(catalog, b.artist.as_ref()?, &b.id),
-                );
-                let (mut x, mut y) = (x?, y?);
-                x.title = label(&x.title, Some(&x.kind));
-                y.title = label(&y.title, Some(&y.kind));
-                crate::catalog::artist_evidence::same_release_card_content(&x, &y)
-                    .then(|| (a.id.clone(), b.id.clone()))
-            })
-            .await
-            .ok()
-            .flatten()
-        }
-    }));
+    let matching_labels = collect(
+        planned
+            .into_iter()
+            .take(if exhaustive { usize::MAX } else { 12 })
+            .map(|(_, _, a, b)| {
+                let cache = &cache;
+                async move {
+                    tokio::time::timeout_at(deadline, async {
+                        let (x, y) = tokio::join!(
+                            cache.observed_release(catalog, a.artist.as_ref()?, &a.id),
+                            cache.observed_release(catalog, b.artist.as_ref()?, &b.id),
+                        );
+                        let (mut x, mut y) = (x?, y?);
+                        x.title = label(&x.title, Some(&x.kind));
+                        y.title = label(&y.title, Some(&y.kind));
+                        crate::catalog::artist_evidence::same_release_card_content(&x, &y)
+                            .then(|| (a.id.clone(), b.id.clone()))
+                    })
+                    .await
+                    .ok()
+                    .flatten()
+                }
+            }),
+    );
     let (labels, translations) = tokio::join!(
         matching_labels,
         localized::verify(catalog, albums, &enabled, known, &cache, deadline)
     );
-    labels
-        .into_iter()
-        .flatten()
-        .chain(translations)
-        .filter(|(a, b)| !ai.reviewed.contains(&ai_page::pair_key(a, b)))
-        .chain(ai.accepted)
-        .collect()
+    (
+        labels
+            .into_iter()
+            .flatten()
+            .chain(translations)
+            .filter(|(a, b)| !ai.reviewed.contains(&ai_page::pair_key(a, b)))
+            .chain(ai.accepted)
+            .collect(),
+        partial,
+    )
 }

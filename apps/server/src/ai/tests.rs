@@ -76,6 +76,7 @@ async fn a_disabled_ai_returns_no_decision_and_the_caller_keeps_its_algorithm() 
         tracks: vec![],
     };
     let album = crate::metadata::deezer::DiscoveryAlbum {
+        import_track_count: None,
         id: "album-1".to_owned(),
         title: "Кто если не мы".to_owned(),
         artist: Some(artist("artist-1", "Мельница")),
@@ -233,6 +234,7 @@ async fn invalid_votes_are_not_cached_or_promoted() {
         }],
     };
     let card = |id: &str| crate::metadata::deezer::DiscoveryAlbum {
+        import_track_count: None,
         id: id.into(),
         title: release.title.clone(),
         artist: None,

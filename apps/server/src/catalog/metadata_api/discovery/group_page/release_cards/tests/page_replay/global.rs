@@ -2,6 +2,7 @@ use super::*;
 
 fn search_hits(same: bool) -> DiscoveryResult {
     let card = |id: &str, key: &str, title: &str, date: &str, cover: &str| DiscoveryAlbum {
+        import_track_count: None,
         id: id.into(),
         title: title.into(),
         artist: Some(artist(key)),

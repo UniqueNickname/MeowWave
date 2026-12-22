@@ -33,6 +33,31 @@ pub(crate) async fn import_preview(
         .await
 }
 
+/// One checkpointed metadata-only step of an automatic Yandex import.
+#[tauri::command]
+pub(crate) async fn import_yandex_analyze(
+    state: State<'_, AuthClient>,
+    input: Value,
+) -> Result<Value, AuthError> {
+    let current = state.lock_session().await;
+    let mut profile = ReadProfile::new(current.as_ref().ok_or(AuthError::AuthSessionExpired)?);
+    drop(current);
+    profile
+        .request(
+            &state,
+            "v1/catalog/import/yandex/analyze",
+            128 * 1024,
+            |url| {
+                state
+                    .http
+                    .post(url)
+                    .json(&input)
+                    .timeout(std::time::Duration::from_secs(300))
+            },
+        )
+        .await
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ConfirmInput {
@@ -43,6 +68,8 @@ pub(crate) struct ConfirmInput {
     resolutions: Vec<Value>,
     skip: Vec<String>,
     also_like: bool,
+    #[serde(default)]
+    retry_yandex: bool,
 }
 
 #[tauri::command]
@@ -61,12 +88,24 @@ pub(crate) async fn import_confirm(
     let mut profile = ReadProfile::new(current.as_ref().ok_or(AuthError::AuthSessionExpired)?);
     drop(current);
     let path = format!("v1/me/imports/preview/{}", input.preview_id);
-    let body = json!({
-        "playlist":{"id":input.playlist_id,"title":input.title},
-        "resolutions":input.resolutions,"skip":input.skip
-    });
+    let retry_lines: std::collections::HashSet<String> = input
+        .resolutions
+        .iter()
+        .filter_map(|resolution| resolution["line_id"].as_str().map(str::to_owned))
+        .collect();
+    let body = if input.retry_yandex {
+        json!({"resolutions":input.resolutions})
+    } else {
+        json!({"playlist":{"id":input.playlist_id,"title":input.title},
+               "resolutions":input.resolutions,"skip":input.skip})
+    };
+    let action = if input.retry_yandex {
+        "retry-yandex"
+    } else {
+        "confirm"
+    };
     let mut result: Value = profile
-        .request(&state, &format!("{path}/confirm"), LIMIT, |url| {
+        .request(&state, &format!("{path}/{action}"), LIMIT, |url| {
             state
                 .http
                 .post(url)
@@ -80,6 +119,13 @@ pub(crate) async fn import_confirm(
             .as_array()
             .ok_or(AuthError::UnexpectedResponse)?;
         for item in items {
+            if input.retry_yandex
+                && item["line_id"]
+                    .as_str()
+                    .is_none_or(|line| !retry_lines.contains(line))
+            {
+                continue;
+            }
             let id = item["recording_id"]
                 .as_str()
                 .ok_or(AuthError::UnexpectedResponse)?;

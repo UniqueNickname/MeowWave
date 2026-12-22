@@ -4,17 +4,20 @@ import type { ImportJob, ImportJobInput } from '../model/importJobTypes'
 import type { ReviewCandidate, ReviewState } from '../model/importReview'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { readDownloads } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import { useImportJobs } from '../model/importJobs'
 import { canEditMatches, checkedCount, preparingCount, readyCount } from '../model/importJobTypes'
 import { importReviewRows } from '../model/importReview'
+import { estimateYandexMinutes } from '../model/yandexTiming'
 import ImportReviewRow from './ImportReviewRow.vue'
 
 const props = defineProps<ImportJobInput & { job?: ImportJob }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const manager = useImportJobs()
-const { jobs, activeLine, activeJobId, available, storageFailed } = manager
+const { jobs, activeLine, activeArtist, activeStage, activeJobId, available, storageFailed } = manager
+const router = useRouter()
 const createdId = ref<string>()
 const job = computed(() => props.job ?? jobs.value.find(item => item.id === createdId.value))
 const draftTitle = ref(props.initialTitle.slice(0, 200))
@@ -61,6 +64,15 @@ function choose(line: string, candidate: ReviewCandidate) {
 }
 const ready = computed(() => job.value ? readyCount(job.value) : 0)
 const checked = computed(() => job.value ? checkedCount(job.value) : 0)
+const yandex = computed(() => job.value?.autoYandex ?? props.source === 'yandex')
+const currentStage = computed(() => activeJobId.value === job.value?.id ? activeStage.value : null)
+const eta = computed(() => job.value ? estimateYandexMinutes(job.value) : undefined)
+const missing = computed(() => Object.values(job.value?.yandexDone ?? {}).filter(state => state === 'missing').length)
+const unavailable = computed(() => Object.values(job.value?.yandexDone ?? {}).filter(state => state === 'unavailable').length)
+function openPlaylist() {
+  const id = job.value?.result?.playlist.id ?? job.value?.report?.previously_applied?.playlist_id
+  if (id) void router.push({ name: 'playlist', params: { id } })
+}
 
 watch(() => props.initialTitle, value => { if (!job.value) draftTitle.value = value.slice(0, 200) })
 
@@ -73,12 +85,14 @@ function start() {
   <UiPanel :class="$style.section" aria-labelledby="import-destination-heading">
     <div :class="$style.heading">
       <h2 id="import-destination-heading">
-        {{ t(job ? 'importJobsHeading' : 'importDestination') }}
+        {{ job && yandex ? job.title : t(job ? 'importJobsHeading' : 'importDestination') }}
       </h2>
-      <p>{{ t(job ? 'importJobStorageLocal' : 'importJobCreateHint') }}</p>
+      <p v-if="!job || !yandex">
+        {{ t(yandex ? 'importYandexAutomaticHint' : job ? 'importJobStorageLocal' : 'importJobCreateHint') }}
+      </p>
     </div>
-    <UiField id="import-confirm-title" v-model="title" :label="t('importPlaylistName')" :max-length="200" :disabled="!!job && !editable" />
-    <div v-if="!report?.previously_applied && job?.phase !== 'completed'" :class="$style.destination">
+    <UiField v-if="!job || !yandex" id="import-confirm-title" v-model="title" :label="t('importPlaylistName')" :max-length="200" :disabled="!!job && !editable" />
+    <div v-if="(!job || !yandex) && !report?.previously_applied && job?.phase !== 'completed'" :class="$style.destination">
       <div>
         <label for="import-also-like">{{ t('importAlsoLike') }}</label>
         <p>{{ t(alsoLike ? 'importDestinationWithLikes' : 'importDestinationPlaylistOnly') }}</p>
@@ -89,18 +103,25 @@ function start() {
       {{ t('importServerLimit') }}
     </p>
     <UiButton v-if="!job" variant="primary" :disabled="!available || storageFailed || jobs.length >= 8 || !items.length || items.length > 1000 || !title.trim()" @click="start">
-      {{ t('importMatch') }}
+      {{ t(yandex ? 'importConfirm' : 'importMatch') }}
     </UiButton>
     <template v-if="job">
       <div :class="$style.progress" role="status">
         <strong>{{ t('importJobProgress', { checked, total: job.items.length }) }}</strong>
         <progress :value="checked" :max="job.items.length" :aria-label="t('importJobProgress', { checked, total: job.items.length })" />
-        <span v-if="currentTitle">{{ t('importJobCurrent', { title: currentTitle }) }}</span>
+        <span v-if="yandex && currentStage === 'artist' && activeArtist">{{ t('importYandexArtistProgress', { artist: activeArtist }) }}</span>
+        <span v-else-if="yandex && currentStage === 'publish' && currentTitle">{{ t('importYandexPublishProgress', { title: currentTitle }) }}</span>
+        <span v-else-if="yandex && currentTitle">{{ t('importYandexTrackProgress', { title: currentTitle }) }}</span>
+        <span v-else-if="currentTitle">{{ t('importJobCurrent', { title: currentTitle }) }}</span>
         <span v-else-if="busy">{{ t('importWorking') }}</span>
-        <span>{{ t('importReadyCount', { ready, total: job.items.length }) }}</span>
-        <span v-if="preparingCount(job)">{{ t('importJobPreparingCount', { count: preparingCount(job) }) }}</span>
+        <span v-if="yandex && busy">{{ eta === undefined ? t('importYandexEstimating') : t('importYandexEta', { minutes: eta }) }}</span>
+        <span>{{ t(yandex ? 'importYandexAddedCount' : 'importReadyCount', { ready, total: job.items.length }) }}</span>
+        <span v-if="!yandex && preparingCount(job)">{{ t('importJobPreparingCount', { count: preparingCount(job) }) }}</span>
       </div>
       <div :class="$style.actions">
+        <UiButton v-if="yandex && job.result && job.phase !== 'completed'" variant="primary" @click="openPlaylist">
+          {{ t('importYandexOpenPlaylist') }}
+        </UiButton>
         <UiButton v-if="job.phase === 'running' || job.phase === 'queued'" variant="soft" @click="manager.pause(job)">
           {{ t('importJobPause') }}
         </UiButton>
@@ -120,7 +141,7 @@ function start() {
       <p v-if="report?.previously_applied" role="status">
         {{ t('importAlreadyApplied') }}
       </p>
-      <template v-else-if="job.phase !== 'completed' && report">
+      <template v-else-if="!yandex && job.phase !== 'completed' && report">
         <section :class="$style.section" aria-labelledby="import-review-heading">
           <div :class="$style.heading">
             <h3 id="import-review-heading">
@@ -152,7 +173,18 @@ function start() {
           {{ t('importConfirm') }}
         </UiButton>
       </template>
-      <p v-if="job.result" role="status">
+      <template v-if="job.result && yandex && job.phase === 'completed'">
+        <p role="status">
+          {{ t('importYandexAutomaticFinished', { imported: job.result.imported.length, missing, unavailable }) }}
+        </p>
+        <UiButton variant="primary" @click="openPlaylist">
+          {{ t('importYandexOpenPlaylist') }}
+        </UiButton>
+        <UiButton v-if="job.phase === 'completed' && (missing || unavailable)" variant="ghost" @click="manager.retryYandex(job)">
+          {{ t('importJobRetry') }}
+        </UiButton>
+      </template>
+      <p v-else-if="job.result && !yandex" role="status">
         {{ t('importFinished', { imported: job.result.imported.length, unresolved: job.result.unresolved.length }) }}
       </p>
       <p v-if="job.result?.like_failed?.length" role="alert">

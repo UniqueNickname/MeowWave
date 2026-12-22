@@ -16,6 +16,7 @@ use super::{aliases::SearchAlias, backoff::RequestGate, MetadataError};
 
 mod alias_evidence;
 mod artist_evidence;
+mod import_artist;
 mod mapping;
 mod projection;
 pub use projection::{DiscoveryResult, ManualReleaseMerge};
@@ -45,6 +46,8 @@ pub struct DiscoveryArtist {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct DiscoveryAlbum {
+    #[serde(skip)]
+    pub(crate) import_track_count: Option<u64>,
     pub id: String,
     pub title: String,
     pub artist: Option<DiscoveryArtist>,

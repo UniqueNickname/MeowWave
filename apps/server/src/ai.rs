@@ -7,6 +7,7 @@ use sqlx::SqliteExecutor;
 
 pub(crate) mod cache;
 pub(crate) mod decisions;
+pub(crate) mod import_choice;
 pub(crate) mod openai;
 
 mod secret;

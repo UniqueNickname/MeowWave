@@ -8,6 +8,7 @@ use tokio::time::timeout;
 mod artist_groups;
 pub(super) mod artist_page_cache;
 mod group_page;
+pub(super) mod import_artist;
 mod release_presentation;
 mod search_albums;
 

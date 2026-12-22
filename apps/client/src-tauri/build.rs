@@ -67,6 +67,7 @@ fn main() {
             "device_catalog_change",
             "yandex_music",
             "import_preview",
+            "import_yandex_analyze",
             "import_confirm",
             "import_jobs",
             "set_liked",
