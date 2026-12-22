@@ -75,6 +75,10 @@ for (const variant of [
     await expect(enabled).toHaveAttribute('aria-checked', 'false')
     const save = section.locator('#ai-save')
     await expect(save).toBeDisabled()
+    await enabled.click()
+    await expect(enabled).toHaveAttribute('aria-checked', 'true')
+    await expect(save).toBeDisabled()
+    await enabled.click()
     // The masked key echo keeps the stored key; editing the model is enough to save.
     await expect(section.locator('#ai-api-key')).toHaveValue('••••4f2a')
     await section.locator('#ai-model').fill('llama3.1:14b')

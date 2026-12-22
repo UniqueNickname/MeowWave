@@ -40,6 +40,43 @@ impl Settings {
             .await
     }
 
+    pub(crate) async fn active(
+        db: &sqlx::SqlitePool,
+        cipher: &chacha20poly1305::XChaCha20Poly1305,
+    ) -> Option<Self> {
+        let settings = match Self::read(db).await {
+            Ok(settings) => settings,
+            Err(_) => {
+                if crate::metadata::debug_enabled() {
+                    eprintln!("ai settings: unavailable");
+                }
+                return None;
+            }
+        };
+        if !settings.usable() {
+            if crate::metadata::debug_enabled() {
+                eprintln!(
+                    "ai settings: {}",
+                    if settings.enabled {
+                        "model_missing"
+                    } else {
+                        "disabled"
+                    }
+                );
+            }
+            return None;
+        }
+        match settings.unlock(cipher) {
+            Ok(config) => Some(config),
+            Err(_) => {
+                if crate::metadata::debug_enabled() {
+                    eprintln!("ai settings: key_unavailable");
+                }
+                None
+            }
+        }
+    }
+
     /// AI decides only when enabled and a model is selected.
     pub(crate) fn usable(&self) -> bool {
         self.enabled
@@ -89,6 +126,9 @@ pub(crate) fn cache_key(settings: &Settings, task: &str, system: &str, request: 
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
+
+#[cfg(test)]
+pub(crate) static TEST_MODEL_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[cfg(test)]
 mod tests;

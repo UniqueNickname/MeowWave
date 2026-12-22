@@ -1,6 +1,6 @@
 use super::*;
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc,
 };
 
@@ -32,25 +32,38 @@ fn ne() -> Value {
 
 #[tokio::test]
 async fn artist_page_ai_accepts_a_proved_translated_single_and_replays_the_saved_pair() {
+    run_case(false).await;
+}
+
+#[tokio::test]
+async fn artist_page_ai_can_choose_a_card_before_unavailable_tracklists() {
+    run_case(true).await;
+}
+
+async fn run_case(unavailable: bool) {
+    let _gate = crate::ai::TEST_MODEL_GATE.lock().await;
     let (_folder, database, root) = fixture_database().await;
+    let blocked = Arc::new(AtomicBool::new(false));
+    let mono_blocked = blocked.clone();
+    let ne_blocked = blocked.clone();
     let monochrome = crate::metadata::monochrome::Monochrome::for_json_fixture(
         database.clone(),
-        Arc::new(|path| match path {
+        Arc::new(move |path| match path {
             "/artists/153555933190950912" => Ok(
                 json!({"artistId":"153555933190950912","name":"Mori Calliope","albums":[mono()]}),
             ),
-            "/releases/282168064454320128" => Ok(mono()),
+            "/releases/282168064454320128" if !mono_blocked.load(Ordering::SeqCst) => Ok(mono()),
             _ => Err(MetadataError::Unavailable),
         }),
     );
     let netease = crate::metadata::netease::Netease::for_json_fixture(
         database.clone(),
-        Arc::new(|path| match path {
+        Arc::new(move |path| match path {
             "api/artist/37231059" => {
                 Ok(json!({"code":200,"artist":{"id":37231059,"name":"森カリオペ"},"hotSongs":[]}))
             }
             "api/search/get" => Ok(json!({"code":200,"result":{"albums":[ne()]}})),
-            "api/v1/album/362597648" => Ok(
+            "api/v1/album/362597648" if !ne_blocked.load(Ordering::SeqCst) => Ok(
                 json!({"code":200,"album":ne(),"songs":[{"id":362597649_i64,"name":"黎明Compass","dt":243317,"ar":[{"id":37231059,"name":"森カリオペ"}],"al":ne()}]}),
             ),
             _ => Err(MetadataError::Unavailable),
@@ -86,6 +99,7 @@ async fn artist_page_ai_accepts_a_proved_translated_single_and_replays_the_saved
         .execute(&database)
         .await
         .unwrap();
+    blocked.store(unavailable, Ordering::SeqCst);
     let with = fetch().await.unwrap().unwrap();
     assert_eq!(with.albums.len(), 1);
     assert_eq!(with.release_card_aliases.len(), 1);

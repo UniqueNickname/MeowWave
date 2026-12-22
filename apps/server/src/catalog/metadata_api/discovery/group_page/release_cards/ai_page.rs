@@ -1,14 +1,10 @@
 //! Additional candidate discovery on the linked artist's discography.
 use super::super::super::artist_groups::proof::{collect, RequestCache};
 use super::*;
-use crate::catalog::{
-    artist_evidence::{ai_review, search_cards, Release},
-    artwork::discovery::release_cover,
-};
+use crate::catalog::artist_evidence::{ai_review, search_cards};
 
 type Pair<'a> = (&'a DiscoveryAlbum, &'a DiscoveryAlbum, SourceId, SourceId);
-const PAIR_LIMIT: usize = 28;
-const BATCH_LIMIT: usize = 8;
+const PAIR_LIMIT: usize = 48;
 
 fn plan<'a>(
     albums: &'a [(DiscoveryAlbum, String)],
@@ -61,7 +57,10 @@ fn plan<'a>(
                     let localized = search_cards::japanese_or_chinese(&a.title)
                         != search_cards::japanese_or_chinese(&b.title);
                     let same = search_cards::label(&a.title) == search_cards::label(&b.title);
-                    if gap > 1 && (!same || date.year() != near.year()) {
+                    if gap > 1
+                        && (date.year() != near.year()
+                            || (!same && (ka == "single" || kb == "single")))
+                    {
                         continue;
                     }
                     if la == lb
@@ -87,9 +86,24 @@ fn plan<'a>(
                         // The existing same-day title projection covers these.
                         continue;
                     }
-                    if kind_ok && (same || localized) {
+                    if kind_ok
+                        && (same || localized || date == near)
+                        && ai_review::card_versions_compatible(&a.title, &b.title)
+                    {
                         pairs.push((
-                            (!same, date != near, std::cmp::Reverse(date), &a.id, &b.id),
+                            (
+                                if same {
+                                    0
+                                } else if localized {
+                                    1
+                                } else {
+                                    2
+                                },
+                                date != near,
+                                std::cmp::Reverse(date),
+                                &a.id,
+                                &b.id,
+                            ),
                             (*a, *b, *sa, *sb),
                         ));
                     }
@@ -98,7 +112,8 @@ fn plan<'a>(
         }
     }
     pairs.sort_by_key(|(rank, _)| *rank);
-    let (exact, translated): (Vec<_>, Vec<_>) = pairs.into_iter().partition(|(rank, _)| !rank.0);
+    let (exact, translated): (Vec<_>, Vec<_>) =
+        pairs.into_iter().partition(|(rank, _)| rank.0 == 0);
     let mut exact = exact.into_iter();
     let mut translated = translated.into_iter();
     let mut result = Vec::new();
@@ -116,64 +131,69 @@ fn plan<'a>(
     result
 }
 
-async fn observed(
+/// An unavailable detailed list is not a negative vote. If both lists are
+/// present, a concrete conflicting recording/version/duration is a veto.
+async fn accepts_card(
     catalog: &Catalog,
     cache: &RequestCache,
     pair: Pair<'_>,
-) -> Option<(Release, Release)> {
-    let (a, b, sa, sb) = pair;
-    let left = a.artist.as_ref()?;
-    let right = b.artist.as_ref()?;
-    let (x, y) = tokio::join!(
-        cache.observed_release(catalog, left, &a.id),
-        cache.observed_release(catalog, right, &b.id)
-    );
-    let (Some(x), Some(y)) = (x, y) else {
-        log_pair(pair, "tracklist_unavailable");
-        return None;
-    };
-    if let Some(reason) = ai_review::rejection(&x, &y, &left.name, &right.name) {
-        if crate::metadata::debug_enabled() {
-            eprintln!(
-                "ai album-page: pair {}/{} rejected={} tracks={}/{} dates={:?}/{:?}",
-                a.id,
-                b.id,
-                reason,
-                x.tracks.len(),
-                y.tracks.len(),
-                x.date,
-                y.date
-            );
+    deadline: tokio::time::Instant,
+) -> bool {
+    let (a, b, _, _) = pair;
+    let load = async {
+        let (Some(left), Some(right)) = (a.artist.as_ref(), b.artist.as_ref()) else {
+            return false;
+        };
+        let (x, y) = tokio::join!(
+            cache.observed_release(catalog, left, &a.id),
+            cache.observed_release(catalog, right, &b.id)
+        );
+        let (Some(x), Some(y)) = (x, y) else {
+            log_pair(pair, "model_accepted_card_tracklist_unavailable");
+            return true;
+        };
+        if let Some(reason) = ai_review::semantic_rejection(&x, &y, &left.name, &right.name) {
+            if crate::metadata::debug_enabled() {
+                eprintln!("ai album-page: pair {}/{} rejected={reason}", a.id, b.id);
+            }
+            return false;
         }
-        return None;
-    }
-    if ai_review::strong_track_list(&x, &y) {
-        log_pair(pair, "strong_track_list");
-        return Some((x, y));
-    }
-    let (art_a, art_b) = tokio::join!(
-        async { release_cover::read(catalog, sa, a.artwork.as_deref()?).await },
-        async { release_cover::read(catalog, sb, b.artwork.as_deref()?).await }
-    );
-    let Some((art_a, art_b)) = art_a.zip(art_b) else {
-        log_pair(pair, "cover_unavailable");
-        return None;
+        log_pair(
+            pair,
+            if ai_review::strong_track_list(&x, &y) {
+                "model_accepted_and_strong_tracklist"
+            } else {
+                "model_accepted_and_tracklist_checked"
+            },
+        );
+        true
     };
-    let matches = art_a.matches(&art_b);
-    log_pair(
-        pair,
-        if matches {
-            "matching_cover"
-        } else {
-            "cover_mismatch"
-        },
-    );
-    matches.then_some((x, y))
+    match tokio::time::timeout_at(deadline, load).await {
+        Ok(allowed) => allowed,
+        Err(_) => {
+            log_pair(pair, "model_accepted_card_metadata_deadline");
+            true
+        }
+    }
 }
 
 fn log_pair((a, b, _, _): Pair<'_>, outcome: &str) {
     if crate::metadata::debug_enabled() {
         eprintln!("ai album-page: pair {}/{} outcome={outcome}", a.id, b.id);
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Review {
+    pub(super) reviewed: HashSet<(String, String)>,
+    pub(super) accepted: Vec<(String, String)>,
+}
+
+pub(super) fn pair_key(a: &str, b: &str) -> (String, String) {
+    if a < b {
+        (a.into(), b.into())
+    } else {
+        (b.into(), a.into())
     }
 }
 
@@ -183,84 +203,56 @@ pub(super) async fn verify(
     enabled: &HashSet<&str>,
     known: &BTreeMap<String, String>,
     cache: &RequestCache,
-    deadline: tokio::time::Instant,
-) -> Vec<(String, String)> {
+    tracks: &[crate::metadata::deezer::DiscoveryTrack],
+) -> Review {
     let Some(settings) = catalog.ai_settings().await else {
-        if crate::metadata::debug_enabled() {
-            eprintln!("ai album-page: skipped disabled_or_unavailable");
-        }
-        return vec![];
+        return Review::default();
     };
     let candidates = plan(albums, enabled, known);
     if crate::metadata::debug_enabled() {
-        let primary = albums
-            .iter()
-            .filter(|(album, owner)| {
-                album
-                    .artist
-                    .as_ref()
-                    .is_some_and(|artist| artist.id == *owner)
-            })
-            .count();
-        let dated = albums
-            .iter()
-            .filter(|(album, owner)| key(album, owner).is_some())
-            .count();
         eprintln!(
-            "ai album-page: albums={} primary={} dated_primary={} enabled_profiles={} known={} candidates={}",
-            albums.len(),primary,dated,enabled.len(),known.len(),candidates.len()
+            "ai album-page: cards={} candidates={} submitted={}",
+            albums.len(),
+            candidates.len(),
+            candidates.len()
         );
     }
-    let proofs = collect(candidates.iter().map(|&pair| async move {
-        match tokio::time::timeout_at(deadline, observed(catalog, cache, pair)).await {
-            Ok(result) => result.map(|(x, y)| (pair, x, y)),
-            Err(_) => {
-                log_pair(pair, "metadata_deadline");
-                None
-            }
-        }
-    }))
-    .await;
-    let proofs: Vec<_> = proofs.into_iter().flatten().collect();
-    // Limit both pair count and the number of complete track rows sent in a
-    // single request. A single large soundtrack remains eligible.
-    let mut rows = 0usize;
-    let review: Vec<_> = proofs
-        .iter()
-        .take(BATCH_LIMIT)
-        .take_while(|(_, x, _)| {
-            rows += x.tracks.len();
-            rows <= 220 || rows == x.tracks.len()
-        })
-        .map(|((a, b, _, _), x, y)| (*a, *b, x, y))
-        .collect();
-    if crate::metadata::debug_enabled() {
-        eprintln!(
-            "ai album-page: hydrated={} submitted={}",
-            proofs.len(),
-            review.len()
-        );
-    }
-    let Some(yes) = crate::ai::decisions::album_page(&catalog.database, &settings, &review).await
+    let reviews: Vec<_> = candidates.iter().map(|(a, b, _, _)| (*a, *b)).collect();
+    let Some(yes) =
+        crate::ai::decisions::album_page(&catalog.database, &settings, &reviews, tracks).await
     else {
-        return vec![];
+        return Review::default();
     };
+    let reviewed = candidates
+        .iter()
+        .map(|(a, b, _, _)| pair_key(&a.id, &b.id))
+        .collect();
+    let accepted: Vec<_> = yes.into_iter().map(|i| candidates[i]).collect();
     if crate::metadata::debug_enabled() {
-        eprintln!("ai album-page: model_accepted={}", yes.len());
+        eprintln!("ai album-page: model_accepted={}", accepted.len());
     }
-    let accepted: Vec<_> = yes.into_iter().map(|i| proofs[i].0).collect();
-    // A model may incorrectly vote for two competing editions from the same
-    // source. Do not choose the first; leave both for a later/manual decision.
     let mut counts = BTreeMap::new();
     for (a, b, sa, sb) in &accepted {
         *counts.entry((&a.id, *sb)).or_insert(0usize) += 1;
         *counts.entry((&b.id, *sa)).or_insert(0usize) += 1;
     }
-    accepted
+    let selected: Vec<_> = accepted
         .into_iter()
         .filter(|(a, b, sa, sb)| counts[&(&a.id, *sb)] == 1 && counts[&(&b.id, *sa)] == 1)
-        .map(|(a, b, _, _)| (a.id.clone(), b.id.clone()))
-        .collect()
+        .collect();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let checked = collect(
+        selected
+            .iter()
+            .map(|&pair| async move { accepts_card(catalog, cache, pair, deadline).await }),
+    )
+    .await;
+    let accepted = selected
+        .into_iter()
+        .zip(checked)
+        .filter_map(|((a, b, _, _), ok)| ok.then(|| (a.id.clone(), b.id.clone())))
+        .collect();
+    Review { reviewed, accepted }
 }
 
 #[cfg(test)]

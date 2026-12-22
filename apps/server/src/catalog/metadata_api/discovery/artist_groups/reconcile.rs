@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+mod assistant;
 mod debug;
 
 struct Node {
@@ -310,7 +311,7 @@ pub(super) async fn compare_cohort(
     enabled: &[SourceId],
     deadline: Instant,
     aliases: &Aliases,
-    seeds: &[crate::metadata::deezer::DiscoveryTrack],
+    result: &DiscoveryResult,
 ) -> Result<(), AuthFailure> {
     let key = format!("artist-name/{}", cohort.key);
     let Ok(Ok(_flight)) = timeout_at(deadline, catalog.artist_evidence_flight.enter(&key)).await
@@ -323,7 +324,32 @@ pub(super) async fn compare_cohort(
         debug::skipped("pair_budget");
         return Ok(());
     };
-    let cache = proof::RequestCache::for_cohort(&cohort, aliases, seeds);
+    let cache = proof::RequestCache::for_cohort(&cohort, aliases, &result.tracks);
+    // A validated model decision owns the ambiguous cohort. Missing/unavailable
+    // namesakes do not veto the model, but explicit admin decisions and source
+    // permissions are still checked transactionally by the existing writer.
+    if let Some(selected) = Box::pin(assistant::select(
+        catalog, &nodes, enabled, result, &cache, deadline,
+    ))
+    .await
+    {
+        let graph = assistant::graph(&nodes, &selected);
+        for part in selected {
+            let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+            let policy = crate::source_policy::in_transaction(&mut tx).await?;
+            if part
+                .iter()
+                .flat_map(|&i| &nodes[i].sources)
+                .all(|&source| policy.allows(SourceOperation::Metadata, source))
+                && persist(&mut tx, &nodes, &graph, part).await?
+            {
+                tx.commit().await?;
+            } else {
+                tx.rollback().await?;
+            }
+        }
+        return Ok(());
+    }
     let matches = proof::collect(pairs.iter().map(|&(i, j)| {
         let (a, b, cache) = (&nodes[i], &nodes[j], &cache);
         async move {

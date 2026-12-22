@@ -27,6 +27,7 @@ function configFrom(draft: Draft): AiSettingsConfig | undefined {
   const base = draft.base_url.trim()
   const key = draft.api_key.trim()
   const model = draft.model.trim()
+  if (draft.enabled && !model) return undefined
   if (base.length > 2048 || key.length > 512 || model.length > 128) return undefined
   if (base && !HTTP_ADDRESS.test(base)) return undefined
   return { enabled: draft.enabled, base_url: base || null, api_key: key || null, model: model || null }

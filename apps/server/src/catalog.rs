@@ -90,11 +90,7 @@ pub(crate) struct Catalog {
 
 impl Catalog {
     async fn ai_settings(&self) -> Option<crate::ai::Settings> {
-        let settings = crate::ai::Settings::read(&self.database).await.ok()?;
-        if !settings.usable() {
-            return None;
-        }
-        settings.unlock(&self.cursor_cipher).ok()
+        crate::ai::Settings::active(&self.database, &self.cursor_cipher).await
     }
 
     pub(crate) async fn refresh_radio_discovery(

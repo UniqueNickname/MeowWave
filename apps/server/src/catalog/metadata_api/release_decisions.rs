@@ -216,9 +216,22 @@ pub(super) async fn save_verified(
             releases: ids,
             keys: [(*first).into(), (*second).into()],
         };
-        if check_edge(&input.releases, &all, &rows, false).is_err()
-            || authorized_pair(&mut tx, root, &input).await.is_err()
-        {
+        if check_edge(&input.releases, &all, &rows, false).is_err() {
+            if crate::metadata::debug_enabled() {
+                eprintln!(
+                    "Artist release identity: pair {:?} skipped=provider_conflict_or_manual_veto",
+                    input.releases
+                );
+            }
+            continue;
+        }
+        if authorized_pair(&mut tx, root, &input).await.is_err() {
+            if crate::metadata::debug_enabled() {
+                eprintln!(
+                    "Artist release identity: pair {:?} skipped=scope_or_policy",
+                    input.releases
+                );
+            }
             continue;
         }
         let saved = sqlx::query(
@@ -235,6 +248,9 @@ pub(super) async fn save_verified(
         .await?;
         if saved.rows_affected() == 1 {
             all.push((input.releases[0].clone(), input.releases[1].clone()));
+            if crate::metadata::debug_enabled() {
+                eprintln!("Artist release identity: pair {:?} saved", input.releases);
+            }
         }
     }
     tx.commit().await?;

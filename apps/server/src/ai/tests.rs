@@ -147,6 +147,7 @@ async fn the_decision_cache_round_trips_purges_stale_rows_and_stays_bounded() {
 
 #[tokio::test]
 async fn invalid_votes_are_not_cached_or_promoted() {
+    let _gate = crate::ai::TEST_MODEL_GATE.lock().await;
     use crate::metadata::{resolver::Evidence, Recording};
     use axum::{routing::post, Json, Router};
     use std::sync::{
@@ -185,7 +186,7 @@ async fn invalid_votes_are_not_cached_or_promoted() {
                     let input: serde_json::Value =
                         serde_json::from_str(body["messages"][1]["content"].as_str().unwrap())
                             .unwrap();
-                    assert_eq!(input["pairs"][0]["tracks"].as_array().unwrap().len(), 1);
+                    assert_eq!(input["pairs"].as_array().unwrap().len(), 1);
                     let reply = json!({"duplicates": if n == 4 { vec![7] } else { vec![0] }});
                     return Json(json!({"choices":[{"message":{"content":reply.to_string()}}]}));
                 }
@@ -238,14 +239,17 @@ async fn invalid_votes_are_not_cached_or_promoted() {
         release_type: Some(release.kind.clone()),
     };
     let (a, b) = (card("101"), card("ne-a-21"));
-    let pairs = [(&a, &b, &release, &release)];
-    assert_eq!(decisions::album_page(&db, &settings, &pairs).await, None);
+    let pairs = [(&a, &b)];
     assert_eq!(
-        decisions::album_page(&db, &settings, &pairs).await,
+        decisions::album_page(&db, &settings, &pairs, &[]).await,
+        None
+    );
+    assert_eq!(
+        decisions::album_page(&db, &settings, &pairs, &[]).await,
         Some(vec![0])
     );
     assert_eq!(
-        decisions::album_page(&db, &settings, &pairs).await,
+        decisions::album_page(&db, &settings, &pairs, &[]).await,
         Some(vec![0])
     );
     assert_eq!(count.load(Ordering::SeqCst), 6);

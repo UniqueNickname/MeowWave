@@ -1554,7 +1554,7 @@
     "directory": "Model connection and assistant tasks",
     "description": "The assistant compares artists and albums across sources and suggests recordings for manual review.",
     "enabled": "Use AI for matching",
-    "enabledHelp": "If the model is unavailable, MeowWave uses its usual matching rules.",
+    "enabledHelp": "AI makes matching decisions from metadata. Select a model; usual rules apply if it is unavailable.",
     "baseUrl": "Server address",
     "baseUrlHelp": "Enter an OpenAI-compatible server URL such as http://127.0.0.1:3273/v1. Leaving this blank sends requests to OpenAI.",
     "apiKey": "API key",

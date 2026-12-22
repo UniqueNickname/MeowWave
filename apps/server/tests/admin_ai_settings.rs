@@ -302,10 +302,13 @@ async fn ai_settings_validate_mask_persist_and_reset() {
         Some(&owner),
         Some(Uuid::new_v4()),
         Some(&json!({"action":"save","version":3,"config":{
-            "enabled": true, "base_url": "ftp://example.com", "api_key": null, "model": null
+            "enabled": true, "base_url": "ftp://example.com", "api_key": null, "model": "test-model"
         }})),
     )
     .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call_key(&router,Method::PUT,AI_SETTINGS,Some(&owner),Some(Uuid::new_v4()),
+        Some(&json!({"action":"save","version":3,"config":{"enabled":true,"base_url":"http://127.0.0.1:3273/v1","api_key":null,"model":null}}))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = call_key(
         &router,

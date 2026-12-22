@@ -332,7 +332,7 @@ pub(super) async fn identify(
                 enabled,
                 deadline,
                 &result.artist_lookup_aliases,
-                &result.tracks,
+                result,
             )
             .await
             {

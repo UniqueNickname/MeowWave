@@ -21,6 +21,7 @@ pub(super) enum Support {
     FullAlbum,
     IndependentFullAlbums,
     StandardIdentifiers,
+    AiSelected,
 }
 
 impl Support {
@@ -238,6 +239,20 @@ impl RequestCache {
             provider.discography(artist).await.map(Arc::new)
         })
         .await
+    }
+
+    pub(super) async fn ai_discography(
+        &self,
+        catalog: &Catalog,
+        artist: &DiscoveryArtist,
+    ) -> Vec<DiscoveryAlbum> {
+        let Some(provider) = Provider::for_artist(catalog, artist) else {
+            return Vec::new();
+        };
+        self.discography(provider, artist)
+            .await
+            .map(|data| data.albums.iter().take(16).cloned().collect())
+            .unwrap_or_default()
     }
 
     async fn evidence(

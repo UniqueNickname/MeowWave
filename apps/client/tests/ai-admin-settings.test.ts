@@ -66,6 +66,11 @@ describe('ai admin settings form model', () => {
       .toEqual({ enabled: false, base_url: 'http://x', api_key: null, model: null })
   })
 
+  it('does not enable an assistant with no selected model', () => {
+    expect(changeFromDraft({ ...emptyDraft(), enabled: true }, 1)).toBeUndefined()
+    expect(changeFromDraft(emptyDraft(), 1)).toBeDefined()
+  })
+
   it('rejects overlong fields and a non-http address', () => {
     expect(changeFromDraft({ enabled: true, base_url: `https://${'a'.repeat(2044)}`, api_key: '', model: '' }, 1)).toBeUndefined()
     expect(changeFromDraft({ enabled: true, base_url: 'ftp://example.com', api_key: '', model: '' }, 1)).toBeUndefined()

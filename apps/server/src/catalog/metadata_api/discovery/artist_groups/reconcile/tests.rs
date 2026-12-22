@@ -250,3 +250,105 @@ fn unchecked_same_source_rival_cannot_hide_an_independently_verified_subset() {
     graph.get_mut(&(0, 1)).unwrap()[0].2.support = proof::Support::FullAlbum;
     assert!(confirmed_components(&nodes, &graph, &unavailable).is_empty());
 }
+
+#[tokio::test]
+async fn primary_model_groups_the_available_artist_profiles_without_an_unavailable_namesake() {
+    let _gate = crate::ai::TEST_MODEL_GATE.lock().await;
+    use axum::{routing::post, Json, Router};
+    use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
+    use serde_json::{json, Value};
+    let folder = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&folder.path().join("primary.sqlite"))
+        .await
+        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let app=Router::new().route("/v1/chat/completions",post(|Json(body):Json<Value>| async move{
+        let input:Value=serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(input["nodes"].as_array().unwrap().len(),4);
+        assert_eq!(input["nodes"][3]["eligible"],false);
+        Json(json!({"choices":[{"message":{"content":"{\"groups\":[[0,1,2]],\"abstain\":false}"}}]}))
+    }));
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    sqlx::query("UPDATE ai_settings SET enabled=1,model='fixture',base_url=? WHERE id=1")
+        .bind(url)
+        .execute(&database)
+        .await
+        .unwrap();
+    let catalog = Catalog {
+        database: database.clone(),
+        artist_evidence_flight: Default::default(),
+        cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
+        discovery: None,
+        monochrome: None,
+        netease: None,
+        bandcamp: None,
+        khinsider: None,
+        metadata: None,
+        artwork: None,
+        embedding_attempts: Default::default(),
+        embedding_claim_attempts: Default::default(),
+        metadata_import_attempts: Default::default(),
+        discovery_recording_attempts: Default::default(),
+        discovery_artwork_attempts: Default::default(),
+        local_identity: Default::default(),
+    };
+    let artists: Vec<_> = ["10", "mc-b-20", "ne-b-30", "ne-b-31"]
+        .into_iter()
+        .map(|id| node(id).profiles.remove(0))
+        .collect();
+    let albums = artists[..3]
+        .iter()
+        .enumerate()
+        .flat_map(|(i, artist)| {
+            ["The first release", "The second release"]
+                .into_iter()
+                .enumerate()
+                .map(move |(j, title)| {
+                    let id = match i {
+                        0 => format!("{}", 100 + j),
+                        1 => format!("mc-a-{}", 200 + j),
+                        _ => format!("ne-a-{}", 300 + j),
+                    };
+                    DiscoveryAlbum {
+                        id,
+                        title: title.into(),
+                        artist: Some(artist.clone()),
+                        artwork: None,
+                        release_date: Some("2024-02-10".into()),
+                        release_type: Some("album".into()),
+                    }
+                })
+        })
+        .collect();
+    let result = DiscoveryResult {
+        artists: artists.clone(),
+        albums,
+        ..Default::default()
+    };
+    let cohort = Cohort {
+        key: "becko".into(),
+        profiles: artists.iter().collect(),
+    };
+    let listed = artists.iter().map(|a| a.id.as_str()).collect();
+    compare_cohort(
+        &catalog,
+        cohort,
+        &listed,
+        &[SourceId::Deezer, SourceId::Monochrome, SourceId::Netease],
+        Instant::now() + Duration::from_secs(15),
+        &Aliases::new(),
+        &result,
+    )
+    .await
+    .unwrap();
+    let mut db = database.acquire().await.unwrap();
+    let resolved = groups::resolve_keys(&mut db, &["10", "mc-b-20", "ne-b-30", "ne-b-31"])
+        .await
+        .unwrap();
+    assert_eq!(resolved.get("10"), resolved.get("mc-b-20"));
+    assert_eq!(resolved.get("10"), resolved.get("ne-b-30"));
+    assert!(resolved.get("10").is_some());
+    assert_ne!(resolved.get("10"), resolved.get("ne-b-31"));
+    task.abort();
+}

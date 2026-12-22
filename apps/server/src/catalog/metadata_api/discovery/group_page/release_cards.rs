@@ -182,6 +182,7 @@ pub(super) async fn verify_variants(
     albums: &[(DiscoveryAlbum, String)],
     sources: &Sources<'_>,
     known: &BTreeMap<String, String>,
+    tracks: &[crate::metadata::deezer::DiscoveryTrack],
 ) -> Vec<(String, String)> {
     use super::super::artist_groups::proof::{collect, RequestCache};
 
@@ -258,13 +259,14 @@ pub(super) async fn verify_variants(
         matching_labels,
         localized::verify(catalog, albums, &enabled, known, &cache, deadline),
         Box::pin(ai_page::verify(
-            catalog, albums, &enabled, known, &cache, deadline
+            catalog, albums, &enabled, known, &cache, tracks
         ))
     );
     labels
         .into_iter()
         .flatten()
         .chain(translations)
-        .chain(ai)
+        .filter(|(a, b)| !ai.reviewed.contains(&ai_page::pair_key(a, b)))
+        .chain(ai.accepted)
         .collect()
 }

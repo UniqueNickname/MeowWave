@@ -25,25 +25,28 @@ impl Config {
     }
 
     pub(super) fn valid(&self) -> bool {
-        self.base_url.as_deref().is_none_or(|url| {
-            (1..=2048).contains(&url.chars().count())
-                && reqwest::Url::parse(url).is_ok_and(|u| {
-                    matches!(u.scheme(), "http" | "https")
-                        && u.host().is_some()
-                        && u.username().is_empty()
-                        && u.password().is_none()
-                        && u.query().is_none()
-                        && u.fragment().is_none()
-                })
-                && !url.chars().any(|c| c.is_whitespace() || c.is_control())
-        }) && self.api_key.as_deref().is_none_or(|key| {
-            (1..=512).contains(&key.chars().count())
-                && !key.chars().any(char::is_control)
-                && !key.chars().any(char::is_whitespace)
-        }) && self
-            .model
-            .as_deref()
-            .is_none_or(|model| (1..=128).contains(&model.trim().chars().count()))
+        (!self.enabled || self.model.as_deref().is_some_and(|m| !m.trim().is_empty()))
+            && self.base_url.as_deref().is_none_or(|url| {
+                (1..=2048).contains(&url.chars().count())
+                    && reqwest::Url::parse(url).is_ok_and(|u| {
+                        matches!(u.scheme(), "http" | "https")
+                            && u.host().is_some()
+                            && u.username().is_empty()
+                            && u.password().is_none()
+                            && u.query().is_none()
+                            && u.fragment().is_none()
+                    })
+                    && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+            })
+            && self.api_key.as_deref().is_none_or(|key| {
+                (1..=512).contains(&key.chars().count())
+                    && !key.chars().any(char::is_control)
+                    && !key.chars().any(char::is_whitespace)
+            })
+            && self
+                .model
+                .as_deref()
+                .is_none_or(|model| (1..=128).contains(&model.trim().chars().count()))
     }
 }
 

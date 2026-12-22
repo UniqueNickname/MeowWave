@@ -1,6 +1,13 @@
 use super::*;
 use search_cards::{label, version_input, MAX_TRACKS};
 
+pub(crate) fn card_versions_compatible(a: &str, b: &str) -> bool {
+    !label(a).is_empty()
+        && !label(b).is_empty()
+        && localized::version_markers(&version_input(a))
+            .eq(localized::version_markers(&version_input(b)))
+}
+
 /// The caller must establish a common primary artist and independent edition evidence.
 /// The model cannot override a known edition, track or version conflict.
 pub(crate) fn eligible(a: &Release, b: &Release, left_artist: &str, right_artist: &str) -> bool {
@@ -12,6 +19,27 @@ pub(crate) fn rejection(
     b: &Release,
     left_artist: &str,
     right_artist: &str,
+) -> Option<&'static str> {
+    review_rejection(a, b, left_artist, right_artist, false)
+}
+
+/// Semantic differences in names, guest credits, artwork and localized titles
+/// are questions for the selected model. Preserve factual conflicts.
+pub(crate) fn semantic_rejection(
+    a: &Release,
+    b: &Release,
+    left_artist: &str,
+    right_artist: &str,
+) -> Option<&'static str> {
+    review_rejection(a, b, left_artist, right_artist, true)
+}
+
+fn review_rejection(
+    a: &Release,
+    b: &Release,
+    left_artist: &str,
+    right_artist: &str,
+    semantic: bool,
 ) -> Option<&'static str> {
     let n = a.tracks.len();
     let day = |r: &Release| {
@@ -33,12 +61,13 @@ pub(crate) fn rejection(
         let gap = (x - y).whole_days().abs();
         gap <= 1
             || (gap <= 7
-                && same_title
                 && x.year() == y.year()
-                && a.tracks
-                    .iter()
-                    .zip(&b.tracks)
-                    .all(|(x, y)| label(&x.title) == label(&y.title)))
+                && ((semantic && n >= 3)
+                    || (same_title
+                        && a.tracks
+                            .iter()
+                            .zip(&b.tracks)
+                            .all(|(x, y)| label(&x.title) == label(&y.title)))))
     }) {
         return Some("release_date");
     }
@@ -80,14 +109,19 @@ pub(crate) fn rejection(
         {
             return Some("track_order");
         }
-        if x.duration_ms == 0 || y.duration_ms == 0 || x.duration_ms.abs_diff(y.duration_ms) > 1000
+        if x.duration_ms == 0
+            || y.duration_ms == 0
+            || x.duration_ms.abs_diff(y.duration_ms) > if semantic { 1500 } else { 1000 }
         {
             return Some("track_duration");
         }
         if label(&x.title).is_empty() || label(&y.title).is_empty() {
             return Some("track_title");
         }
-        if !compatible_credits(x, &alias) {
+        if (!semantic && !compatible_credits(x, &alias))
+            || x.credits.is_empty()
+            || y.credits.is_empty()
+        {
             return Some("track_credits");
         }
         if localized::version_markers(&version_input(&x.title))
@@ -187,8 +221,16 @@ mod tests {
         b.date = Some("2026-09-10".into());
         assert!(eligible(&a, &b, "Mori Calliope", "森カリオペ"));
         assert!(!eligible(&a, &b, "Other artist", "森カリオペ"));
+        assert_eq!(
+            semantic_rejection(&a, &b, "Other artist", "森カリオペ"),
+            None
+        );
         b.tracks[0].title.push_str(" Remix");
         assert!(!eligible(&a, &b, "Mori Calliope", "森カリオペ"));
+        assert_eq!(
+            semantic_rejection(&a, &b, "Mori Calliope", "森カリオペ"),
+            Some("track_version")
+        );
         b.tracks[0].title = b.title.clone();
         b.tracks[0].duration_ms += 1001;
         assert!(!eligible(&a, &b, "Mori Calliope", "森カリオペ"));
