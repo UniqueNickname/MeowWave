@@ -33,6 +33,10 @@ struct Grant {
     duration_ms: Option<i64>,
     origin: Option<AudioOrigin>,
     measured_audio: Option<MeasuredAudio>,
+    #[serde(default)]
+    local_file: bool,
+    #[serde(default)]
+    declared_import_origin: Option<String>,
 }
 
 pub(crate) struct SharedAudio {
@@ -228,7 +232,8 @@ pub(crate) async fn fetch(
         return Ok(None);
     };
     let provenance = AudioProvenance::new(Delivery::Storage, grant.origin.clone())
-        .with_measured_audio(grant.measured_audio.clone());
+        .with_measured_audio(grant.measured_audio.clone())
+        .with_local_file(grant.local_file, grant.declared_import_origin.as_deref());
     let Some(audio) = transfer(grant, byte_budget, &progress).await else {
         eprintln!("meowwave: shared audio transfer or digest verification failed");
         return Ok(None);

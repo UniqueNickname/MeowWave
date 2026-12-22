@@ -125,6 +125,7 @@ pub(super) fn rank<'a>(
     input: &TrackInput,
     index: &'a cache::Index,
     order: &[SourceId],
+    prefer_file_edition: bool,
 ) -> Vec<&'a TrackChoice> {
     let mut candidates: Vec<_> = index
         .release_tracks
@@ -133,6 +134,18 @@ pub(super) fn rank<'a>(
         .chain(&index.tracks)
         .filter(|track| order.contains(&track.source) && plausible(input, track, index))
         .collect();
+    let same_album = |track: &TrackChoice| {
+        input
+            .album
+            .as_ref()
+            .zip(track.album.as_ref())
+            .is_some_and(|(a, b)| name_key(a) == name_key(b))
+    };
+    // A local file's tagged edition is material evidence, not merely a
+    // playlist preference. Prefer that edition even if it is a single.
+    if prefer_file_edition && candidates.iter().any(|track| same_album(track)) {
+        candidates.retain(|track| same_album(track));
+    }
     candidates.sort_by_key(|track| {
         (
             !exact_title(input, track),
@@ -159,8 +172,9 @@ pub(super) async fn select(
     input: &TrackInput,
     index: &cache::Index,
     order: &[SourceId],
+    prefer_file_edition: bool,
 ) -> Option<TrackChoice> {
-    let ranked = rank(input, index, order);
+    let ranked = rank(input, index, order, prefer_file_edition);
     // Keep a deterministic bounded set; source and album preference are
     // represented in both ordering and prompt facts.
     let candidates: Vec<_> = ranked.into_iter().take(32).collect();
@@ -174,6 +188,7 @@ pub(super) async fn select(
                 &settings,
                 request,
                 candidates.len(),
+                prefer_file_edition,
             )
             .await
             {
@@ -182,7 +197,8 @@ pub(super) async fn select(
                     // A different edition of the same recording must not win
                     // just because the model selected the single first.
                     let preferred = candidates.iter().copied().find(|track| {
-                        track.root == chosen.root
+                        !prefer_file_edition
+                            && track.root == chosen.root
                             && crate::catalog::artist_evidence::search_cards::label(&track.title)
                                 == crate::catalog::artist_evidence::search_cards::label(
                                     &chosen.title,
@@ -231,7 +247,7 @@ mod tests {
             duration_ms: Some(125000),
             album: None,
         };
-        let ranked = rank(&input, &index, &[SourceId::Monochrome]);
+        let ranked = rank(&input, &index, &[SourceId::Monochrome], false);
         assert_eq!(
             ranked
                 .iter()
@@ -239,6 +255,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["mc-t-2", "mc-t-1"]
         );
-        assert!(rank(&input, &index, &[SourceId::Deezer]).is_empty());
+        assert!(rank(&input, &index, &[SourceId::Deezer], false).is_empty());
     }
 }

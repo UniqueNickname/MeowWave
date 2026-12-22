@@ -18,6 +18,30 @@ pub(crate) async fn explicit(
     Ok(())
 }
 
+/// Bulk import sends the existing explicit intent only for a confirmed choice
+/// and a committed copy. The outbox row and exact-byte marker share a transaction.
+#[cfg(windows)]
+pub(crate) async fn offer_bulk_import(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: Uuid,
+    digest: &[u8],
+) -> Result<(), sqlx::Error> {
+    let introduced = sqlx::query(
+        "INSERT INTO bulk_import_storage_offers(device_id,recording_id,sha256)
+         VALUES(?,?,?) ON CONFLICT(device_id,recording_id,sha256) DO NOTHING",
+    )
+    .bind(device.to_string())
+    .bind(recording.to_string())
+    .bind(digest)
+    .execute(&mut *db)
+    .await?;
+    if introduced.rows_affected() != 0 {
+        explicit(db, device, recording).await?;
+    }
+    Ok(())
+}
+
 pub(crate) async fn policy(
     db: &mut SqliteConnection,
     device: Uuid,
@@ -295,5 +319,33 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&pending[2].1).unwrap(),
             serde_json::json!({"action":"policy","enabled":false,"generation":2})
         );
+    }
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn bulk_offer_is_once_per_device_recording_and_exact_bytes() {
+        use crate::library::profile_db::open_database;
+
+        let temp = tempfile::tempdir().unwrap();
+        let mut db = open_database(&temp.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let recording = Uuid::new_v4();
+        let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        for digest in [&[1; 32], &[1; 32], &[2; 32]] {
+            offer_bulk_import(&mut tx, device, recording, digest)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM outbox WHERE kind='storage_audio'
+             AND entity_id=? AND json_extract(payload,'$.action')='explicit'",
+        )
+        .bind(format!("{device}/{recording}"))
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(count, 2);
     }
 }

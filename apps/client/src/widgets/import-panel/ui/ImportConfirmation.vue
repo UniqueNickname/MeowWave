@@ -8,7 +8,7 @@ import { useRouter } from 'vue-router'
 import { readDownloads } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import { useImportJobs } from '../model/importJobs'
-import { canEditMatches, checkedCount, preparingCount, readyCount } from '../model/importJobTypes'
+import { automaticCollectionSource, canEditMatches, checkedCount, preparingCount, readyCount } from '../model/importJobTypes'
 import { importReviewRows } from '../model/importReview'
 import { estimateYandexMinutes } from '../model/yandexTiming'
 import ImportReviewRow from './ImportReviewRow.vue'
@@ -64,7 +64,7 @@ function choose(line: string, candidate: ReviewCandidate) {
 }
 const ready = computed(() => job.value ? readyCount(job.value) : 0)
 const checked = computed(() => job.value ? checkedCount(job.value) : 0)
-const yandex = computed(() => job.value?.autoYandex ?? props.source === 'yandex')
+const yandex = computed(() => job.value ? !!job.value.autoYandex : automaticCollectionSource(props.source))
 const currentStage = computed(() => activeJobId.value === job.value?.id ? activeStage.value : null)
 const eta = computed(() => job.value ? estimateYandexMinutes(job.value) : undefined)
 const missing = computed(() => Object.values(job.value?.yandexDone ?? {}).filter(state => state === 'missing').length)

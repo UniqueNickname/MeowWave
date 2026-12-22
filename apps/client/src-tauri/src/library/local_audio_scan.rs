@@ -5,9 +5,15 @@ use uuid::Uuid;
 use super::AuthClient;
 
 #[cfg(windows)]
+mod evidence;
+#[cfg(windows)]
 mod inventory;
 #[cfg(windows)]
 mod picker;
+#[cfg(windows)]
+pub(crate) mod queue;
+#[cfg(windows)]
+mod review;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -19,9 +25,49 @@ pub(crate) enum Selection {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", tag = "operation")]
 pub(crate) enum Request {
-    Pick { selection: Selection },
-    Page { id: Uuid, offset: usize },
-    Cancel { id: Uuid },
+    Pick {
+        selection: Selection,
+    },
+    Page {
+        id: Uuid,
+        offset: usize,
+    },
+    Cancel {
+        id: Uuid,
+    },
+    Evidence {
+        id: Uuid,
+        offset: usize,
+    },
+    Resume,
+    Review {
+        id: Uuid,
+    },
+    ReviewRows {
+        id: Uuid,
+        indices: Vec<usize>,
+    },
+    StartImport {
+        id: Uuid,
+        revision: u32,
+        #[serde(default)]
+        offer_to_storage: bool,
+    },
+    ImportStatus {
+        id: Option<Uuid>,
+    },
+    #[cfg(windows)]
+    ControlImport {
+        id: Uuid,
+        revision: i64,
+        action: queue::Action,
+    },
+    #[cfg(windows)]
+    ReviewEdit {
+        id: Uuid,
+        revision: u32,
+        edit: review::Edit,
+    },
 }
 
 #[derive(Serialize)]
@@ -40,6 +86,17 @@ pub(crate) enum Response {
     },
     #[cfg(windows)]
     Stopped,
+    #[cfg(windows)]
+    Evidence { items: Vec<evidence::AssetEvidence> },
+    #[cfg(windows)]
+    Review {
+        rows: Vec<review::RowFlag>,
+        draft: review::Draft,
+    },
+    #[cfg(windows)]
+    ReviewRows { items: Vec<serde_json::Value> },
+    #[cfg(windows)]
+    ImportStatus { job: Option<queue::Status> },
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -55,6 +112,12 @@ pub(crate) enum Error {
     #[cfg(windows)]
     #[serde(rename = "AUDIO_SCAN_MISSING")]
     Missing,
+    #[cfg(windows)]
+    #[serde(rename = "AUDIO_REVIEW_CONFLICT")]
+    Conflict,
+    #[cfg(windows)]
+    #[serde(rename = "AUDIO_REVIEW_INVALID")]
+    Invalid,
 }
 
 #[derive(Default)]
@@ -83,8 +146,25 @@ pub(crate) async fn local_audio_scan(
             Request::Pick { selection } => {
                 let _ = selection;
             }
-            Request::Page { id, offset } => {
+            Request::Page { id, offset } | Request::Evidence { id, offset } => {
                 let _ = (id, offset);
+            }
+            Request::Resume => {}
+            Request::StartImport {
+                id,
+                revision,
+                offer_to_storage,
+            } => {
+                let _ = (id, revision, offer_to_storage);
+            }
+            Request::ImportStatus { id } => {
+                let _ = id;
+            }
+            Request::Review { id } => {
+                let _ = id;
+            }
+            Request::ReviewRows { id, indices } => {
+                let _ = (id, indices);
             }
             Request::Cancel { id } => {
                 let _ = id;

@@ -36,6 +36,7 @@ export interface ImportJob extends ImportJobInput {
   autoSelected?: Record<string, string>
   playlistId: string
   confirmation?: ImportConfirmation
+  // Historical checkpoint name: also used for automatic CSV collections.
   autoYandex?: boolean
   yandexAnalyzed?: Record<string, boolean>
   yandexDone?: Record<string, 'imported' | 'missing' | 'unavailable'>
@@ -46,6 +47,10 @@ export interface ImportJob extends ImportJobInput {
   yandexRetryRequest?: ImportConfirmation
   syncFailed?: boolean
   error?: boolean
+}
+
+export function automaticCollectionSource(source: ImportSource) {
+  return source === 'yandex' || source === 'csv'
 }
 
 export function missingRows(job: ImportJob) {

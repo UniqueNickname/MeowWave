@@ -45,7 +45,7 @@ export function useArtistEditor(onSave: (state: ArtistState) => void) {
   let pendingArchive: { id: string; key: string } | undefined
   onScopeDispose(() => { generation++ })
 
-  async function load(id?: string) {
+  async function load(id?: string, initialName?: string) {
     const stamp = ++generation
     target.value = id
     issue.value = undefined
@@ -59,7 +59,10 @@ export function useArtistEditor(onSave: (state: ArtistState) => void) {
     loadReady.value = !id
     loading.value = !!id
     Object.assign(form, fields())
-    if (!id) return
+    if (!id) {
+      form.name = initialName ?? ''
+      return
+    }
     try {
       const value = await readAdminArtist(id)
       if (stamp !== generation) return

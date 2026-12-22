@@ -58,7 +58,7 @@ fn safe_directory(metadata: &fs::Metadata) -> bool {
 
 // Reject junctions and symlinks at every existing ancestor, including the
 // selected root. Missing directories are permitted until a managed write.
-pub(super) fn check_parents(directory: &Path) -> Result<(), AudioError> {
+pub(crate) fn check_parents(directory: &Path) -> Result<(), AudioError> {
     for parent in directory.ancestors() {
         if parent.as_os_str().is_empty() {
             continue;
@@ -72,7 +72,7 @@ pub(super) fn check_parents(directory: &Path) -> Result<(), AudioError> {
     Ok(())
 }
 
-pub(super) fn ensure_directory(directory: &Path) -> Result<(), AudioError> {
+pub(crate) fn ensure_directory(directory: &Path) -> Result<(), AudioError> {
     check_parents(directory)?;
     if let Some(parent) = directory
         .parent()

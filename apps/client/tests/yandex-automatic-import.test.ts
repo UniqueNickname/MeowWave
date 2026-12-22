@@ -4,7 +4,7 @@ import { createImportJobs } from '../src/widgets/import-panel/model/importJobs'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => true) }))
 
-it('analyzes each distinct Yandex artist once and imports all rows in source order automatically', async () => {
+it.each(['yandex', 'csv'] as const)('analyzes each distinct %s artist once and imports all rows in source order automatically', async (source) => {
   const items = [
     { line_id: 'a1', title: 'First', artists: ['pyrokinesis'], duration_ms: 123000 },
     { line_id: 'a2', title: 'Second', artists: ['pyrokinesis'], duration_ms: 124000 },
@@ -16,12 +16,15 @@ it('analyzes each distinct Yandex artist once and imports all rows in source ord
   const steps: Record<string, number> = {}
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === 'import_preview') return { preview: {
+    if (command === 'import_preview') {
+      expect((args as { input: { source: string } }).input.source).toBe(source)
+      return { preview: {
       id: 'preview', items: items.map(item => ({
         line_id: item.line_id, state: 'exact', payload: item,
         recording: { id: item.line_id, title: item.title, artists: item.artists.map(name => ({id:name,name})), duration_ms: item.duration_ms, version_kind:'original' },
       })),
     } }
+    }
     if (command === 'import_yandex_analyze') {
       const input = (args as { input?: unknown } | undefined)?.input as { artist: string; track?: { title: string } }
       if (input.track) {
@@ -49,7 +52,7 @@ it('analyzes each distinct Yandex artist once and imports all rows in source ord
     return null
   })
   const manager = createImportJobs()
-  const id = manager.start({ source: 'yandex', items, initialTitle: 'Playlist' }, 'Playlist', false)
+  const id = manager.start({ source, items, initialTitle: 'Playlist' }, 'Playlist', false)
   expect(id).toBeTruthy()
   await vi.waitFor(() => expect(manager.jobs.value[0]?.phase).toBe('completed'))
   expect(order).toEqual(['create', 'pyrokinesis', 'pyrokinesis', 'First', 'append:a1', 'Second', 'append:a2', 'Other', 'Other', 'Third', 'append:b1', 'Fourth', 'append:a3'])

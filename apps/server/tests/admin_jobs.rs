@@ -48,6 +48,18 @@ async fn call_with_header(
     body: Option<&Value>,
     custom: Option<(&str, &str)>,
 ) -> (StatusCode, Value) {
+    call_with_headers(app, method, path, token, key, body, custom.as_slice()).await
+}
+
+async fn call_with_headers(
+    app: &Router,
+    method: Method,
+    path: &str,
+    token: Option<&str>,
+    key: Option<Uuid>,
+    body: Option<&Value>,
+    custom: &[(&str, &str)],
+) -> (StatusCode, Value) {
     let mut request = Request::builder()
         .method(method)
         .uri(path)
@@ -58,7 +70,7 @@ async fn call_with_header(
     if let Some(key) = key {
         request = request.header("idempotency-key", key.to_string());
     }
-    if let Some((name, value)) = custom {
+    for &(name, value) in custom {
         request = request.header(name, value);
     }
     let request = match body {

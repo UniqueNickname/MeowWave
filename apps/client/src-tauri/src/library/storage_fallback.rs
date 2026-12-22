@@ -9,7 +9,8 @@ use std::{
 };
 
 use meowwave_native_music::audio_provenance::{
-    AudioProvenance, Delivery, LOCAL_FILE_HEADER, ORIGIN_HEADER,
+    declared_origin_header, AudioProvenance, Delivery, DECLARED_IMPORT_ORIGIN_HEADER,
+    LOCAL_FILE_HEADER, ORIGIN_HEADER,
 };
 use reqwest::{header, Client, StatusCode, Url};
 use serde::Deserialize;
@@ -107,6 +108,7 @@ struct LocalCopy {
     digest: String,
     duration_ms: i64,
     origin_header: Option<String>,
+    declared_origin_header: Option<String>,
     local_file: bool,
 }
 
@@ -116,6 +118,7 @@ struct Payload {
     digest: String,
     duration_ms: i64,
     origin_header: Option<String>,
+    declared_origin_header: Option<String>,
     local_file: bool,
 }
 
@@ -127,6 +130,7 @@ impl From<LocalCopy> for Payload {
             digest: copy.digest,
             duration_ms: copy.duration_ms,
             origin_header: copy.origin_header,
+            declared_origin_header: copy.declared_origin_header,
             local_file: copy.local_file,
         }
     }
@@ -159,7 +163,11 @@ async fn send(http: &Client, grant: Grant, copy: Payload) -> Option<StatusCode> 
         None => request,
     };
     let request = if grant.release_id.is_none() && copy.local_file {
-        request.header(LOCAL_FILE_HEADER, "1")
+        let request = request.header(LOCAL_FILE_HEADER, "1");
+        match copy.declared_origin_header {
+            Some(label) => request.header(DECLARED_IMPORT_ORIGIN_HEADER, label),
+            None => request,
+        }
     } else {
         request
     };
@@ -302,19 +310,31 @@ async fn audio_copy(
         managed
             .and_then(|(asset, path)| {
                 let size = u64::try_from(asset.size_bytes).ok()?;
+                let provenance = asset
+                    .provenance
+                    .as_deref()
+                    .and_then(|value| serde_json::from_str::<AudioProvenance>(value).ok());
+                let local_file = provenance.as_ref().is_some_and(|value| {
+                    value.origin.is_none()
+                        && (value.downloaded_via == Delivery::LocalImport || value.local_file)
+                });
+                let declared_origin_header = if local_file {
+                    asset
+                        .declared_import_origin
+                        .as_deref()
+                        .or_else(|| provenance.as_ref()?.declared_import_origin.as_deref())
+                        .and_then(declared_origin_header)
+                } else {
+                    None
+                };
                 Some(LocalCopy {
                     file: open_verified(&path, size, &asset.sha256)?,
                     size: asset.size_bytes,
                     digest: hex_digest(&asset.sha256)?,
                     duration_ms: asset.duration_ms,
                     origin_header: asset.origin_header(),
-                    local_file: asset
-                        .provenance
-                        .as_deref()
-                        .and_then(|value| serde_json::from_str::<AudioProvenance>(value).ok())
-                        .is_some_and(|value| {
-                            value.downloaded_via == Delivery::LocalImport && value.origin.is_none()
-                        }),
+                    local_file,
+                    declared_origin_header,
                 })
             })
             .or_else(|| linked.iter().find_map(|path| legacy::prepare(path)))

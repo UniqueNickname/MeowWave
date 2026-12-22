@@ -6,7 +6,7 @@ import { computed, inject, provide, ref } from 'vue'
 import { confirmImport, importMetadataPlan, previewImport, updateLibrarySnapshot  } from '../../../shared/platform'
 import { readImportJobs, saveImportJobs } from '../../../shared/platform/imports'
 import { publishChoice, suggestedChoice, suggestedLocalChoice } from './importJobChoices'
-import { canEditMatches, missingRows, readyCount } from './importJobTypes'
+import { automaticCollectionSource, canEditMatches, missingRows, readyCount } from './importJobTypes'
 import { allowedChoices, lookupMissingTrack } from './missingLookup'
 import { runYandexAutomatic } from './yandexAutomatic'
 import { appendYandexPlaylist, ensureYandexPlaylist } from './yandexPlaylist'
@@ -133,7 +133,7 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     const job: ImportJob = {
       ...JSON.parse(JSON.stringify(input)) as ImportJobInput,
       id: crypto.randomUUID(), title: title.trim(), alsoLike, phase: 'queued',
-      report: null, result: null, rows: {}, selected: {}, ...(input.source === 'yandex' ? { autoYandex: true } : {}), playlistId: crypto.randomUUID(),
+      report: null, result: null, rows: {}, selected: {}, ...(automaticCollectionSource(input.source) ? { autoYandex: true } : {}), playlistId: crypto.randomUUID(),
     }
     jobs.value = [job, ...jobs.value]
     openId.value = job.id

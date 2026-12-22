@@ -3,6 +3,7 @@ import type { ImportJob, ImportLookupRow } from './importJobTypes'
 import type { MissingChoice, ProviderCooldowns } from './missingLookup'
 import { analyzeYandexImport } from '../../../shared/platform/imports'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
+import { analyzeArtistSteps } from './artistImportAnalysis'
 import { publishChoice } from './importJobChoices'
 import { lookupMissingTrack, sameRecording } from './missingLookup'
 import { artistKey, recordYandexTiming } from './yandexTiming'
@@ -38,7 +39,7 @@ async function prepareArtist(job: ImportJob, input: YandexAnalysisInput, worker:
   const key = nameKey(input.artist)
   if (job.yandexAnalyzed?.[key]) return true
   const start = performance.now()
-  const finished = await analyzeArtistSteps(input, worker)
+  const finished = await analyzeArtistSteps(input, worker.current)
   if (!worker.current()) return false
   recordYandexTiming(job, 'artist', performance.now() - start)
   if (!finished) return false
@@ -46,27 +47,6 @@ async function prepareArtist(job: ImportJob, input: YandexAnalysisInput, worker:
   return worker.checkpoint()
 }
 
-async function analyzeArtistSteps(input: YandexAnalysisInput, worker: Worker) {
-  // Each server step persists a checkpoint. The guard detects an interrupted
-  // or broken API rather than allowing an unbounded loop.
-  let attempts = 0
-  let state = ''
-  for (let i = 0; i < 7000 && worker.current(); i++) {
-    if (!await waitForForegroundPlayback(worker.current)) return false
-    try {
-      const result = await analyzeYandexImport(input)
-      if (!worker.current()) return false
-      if (result.done) return true
-      const next = JSON.stringify([result.artists_checked, result.releases_checked, result.needs_analysis])
-      attempts = next === state ? attempts + 1 : 0
-      state = next
-      if (attempts >= 2) return false
-    } catch {
-      if (++attempts >= 2) return false
-    }
-  }
-  return false
-}
 
 async function indexedChoice(job: ImportJob, input: YandexAnalysisInput, item: ImportItemInput, worker: Worker): Promise<{ choice?: MissingChoice; partial: boolean }> {
   for (let attempt = 0; attempt < 2 && worker.current(); attempt++) {

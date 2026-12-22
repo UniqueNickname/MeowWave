@@ -1,6 +1,9 @@
 //! Presentation only: expose validated data for the exact managed asset.
 use meowwave_native_music::{
-    audio_provenance::{AudioOrigin, AudioProvenance, Confidence, Delivery, MeasuredAudio, Method},
+    audio_provenance::{
+        validate_declared_origin, AudioOrigin, AudioProvenance, Confidence, Delivery,
+        MeasuredAudio, Method,
+    },
     provider_registry::ProviderId,
 };
 use serde::Serialize;
@@ -12,6 +15,10 @@ pub(super) struct FileDetails {
     legacy_provider: Option<String>,
     origin: Option<OriginDetails>,
     audio: Option<MeasuredAudio>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    declared_import_origin: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    local_file: bool,
 }
 
 #[derive(Serialize)]
@@ -23,6 +30,17 @@ struct OriginDetails {
 }
 
 impl FileDetails {
+    pub(super) fn with_declared_origin(mut self, raw: Option<String>) -> Self {
+        if self.local_file {
+            self.declared_import_origin = raw
+                .as_deref()
+                .and_then(validate_declared_origin)
+                .map(str::to_owned)
+                .or(self.declared_import_origin);
+        }
+        self
+    }
+
     #[cfg(test)]
     pub(super) fn from_stored_json(value: Option<&str>) -> Option<Self> {
         Self::with_legacy_provider(value, None, None)
@@ -58,9 +76,23 @@ impl FileDetails {
                     None
                 },
             });
+        let local_file = origin.is_none()
+            && stored.as_ref().is_some_and(|stored| {
+                stored.local_file || stored.downloaded_via == Delivery::LocalImport
+            });
+        let declared_import_origin = if local_file {
+            stored
+                .as_ref()
+                .and_then(|value| value.declared_import_origin.as_deref())
+                .and_then(validate_declared_origin)
+                .map(str::to_owned)
+        } else {
+            None
+        };
         Some(Self {
             delivery,
             legacy_provider: if origin.is_none()
+                && !local_file
                 && !matches!(delivery, Some(Delivery::LocalImport | Delivery::Manual))
             {
                 legacy
@@ -69,6 +101,8 @@ impl FileDetails {
             },
             origin,
             audio,
+            declared_import_origin,
+            local_file,
         })
     }
 }

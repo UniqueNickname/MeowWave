@@ -62,7 +62,7 @@ function albumSaved(state: AlbumState<AlbumEdition>) {
   </div>
   <CatalogArtistEditor
     v-if="nested || target?.kind === 'artist'" :key="nested ? 'credit' : target?.key"
-    :artist-id="target?.kind === 'artist' ? target.id : undefined" :artwork="Boolean(artworkTarget)"
+    :artist-id="target?.kind === 'artist' ? target.id : undefined" :initial-name="!nested && target?.kind === 'artist' ? target.initialName : undefined" :artwork="Boolean(artworkTarget)"
     @close="navigation.close" @saved="artistSaved" @open-artist="chooseArtist" @artwork="artwork?.show()"
   />
   <CatalogArtworkEditor v-if="artworkTarget" ref="artwork" :key="artworkTarget.id" :target="artworkTarget" />

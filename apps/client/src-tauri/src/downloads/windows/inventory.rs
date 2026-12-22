@@ -72,7 +72,8 @@ fn item(asset: ManagedAudio, display: DownloadDisplay) -> DownloadItem {
             asset.provenance.as_deref(),
             asset.legacy_source_provider,
             asset.audio_quality.as_deref(),
-        ),
+        )
+        .map(|metadata| metadata.with_declared_origin(asset.declared_import_origin)),
         recording_id: asset.recording_id,
         asset_id: asset.asset_id,
         title: display.title.unwrap_or(asset.title),

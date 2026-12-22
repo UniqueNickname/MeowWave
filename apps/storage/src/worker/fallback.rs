@@ -7,7 +7,10 @@ use axum::{
     http::{header, HeaderMap, StatusCode},
 };
 use futures_util::StreamExt;
-use meowwave_native_music::audio_provenance::{AudioOrigin, LOCAL_FILE_HEADER, ORIGIN_HEADER};
+use meowwave_native_music::audio_provenance::{
+    declared_origin_from_header, declared_origin_header, AudioOrigin,
+    DECLARED_IMPORT_ORIGIN_HEADER, LOCAL_FILE_HEADER, ORIGIN_HEADER,
+};
 use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -119,6 +122,15 @@ impl Storage {
             .flatten()
             .and_then(AudioOrigin::from_header)
             .and_then(|origin| origin.header_value());
+        let local_file = duration > 0
+            && origin.is_none()
+            && single_header(&headers, LOCAL_FILE_HEADER) == Some("1");
+        let import_label = local_file
+            .then(|| single_header(&headers, DECLARED_IMPORT_ORIGIN_HEADER))
+            .flatten()
+            .and_then(declared_origin_from_header)
+            .as_deref()
+            .and_then(declared_origin_header);
         let Ok(claim) = post_with_origin::<Claim>(
             client,
             credentials,
@@ -126,7 +138,8 @@ impl Storage {
             &json!({"generation":credentials.generation,"ticket":ticket,
                 "digest":digest,"size_bytes":size,"duration_ms":duration}),
             origin.as_deref(),
-            duration > 0 && single_header(&headers, LOCAL_FILE_HEADER) == Some("1"),
+            local_file,
+            import_label.as_deref(),
         )
         .await
         else {
