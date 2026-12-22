@@ -81,16 +81,11 @@ pub(super) async fn select(
         .iter()
         .map(|a| nodes.iter().map(|b| a.compatible(b, enabled)).collect())
         .collect();
-    if !eligible.iter().enumerate().any(|(i, &allowed)| {
-        allowed
-            && eligible
-                .iter()
-                .enumerate()
-                .any(|(j, &other)| other && compatible[i][j])
-    }) {
+    let options = crate::ai::decisions::cohort_options(&eligible, &compatible);
+    if options.is_empty() {
         if crate::metadata::debug_enabled() {
             eprintln!(
-                "ai artist-cohort: insufficient metadata nodes={}",
+                "ai artist-cohort: no permitted group options nodes={}",
                 nodes.len()
             );
         }
@@ -101,23 +96,18 @@ pub(super) async fn select(
         "profiles":node.profiles.iter().map(|a|json!({"id":a.id,"name":a.name,"release_count":a.release_count,"provider":groups::artist_source(&a.id)})).collect::<Vec<_>>(),
         "albums":meta.albums.iter().map(|a|json!({"title":a.title,"date":a.release_date,"type":a.release_type,"artist":a.artist.as_ref().map(|p|p.name.as_str())})).collect::<Vec<_>>(),
         "tracks":meta.tracks.iter().map(|t|json!({"title":t.title,"duration_ms":t.duration_ms,"album":t.album.as_ref().map(|a|a.title.as_str()),"artist":t.artist.name,"contributors":t.contributors.as_ref().map(|a|a.iter().map(|p|p.name.as_str()).collect::<Vec<_>>())})).collect::<Vec<_>>()
-    })).collect::<Vec<_>>()});
+    })).collect::<Vec<_>>(), "options":options.iter().enumerate().map(|(index,group)|json!({"index":index,"nodes":group})).collect::<Vec<_>>()});
     if crate::metadata::debug_enabled() {
         eprintln!(
-            "ai artist-cohort: nodes={} eligible={}",
+            "ai artist-cohort: nodes={} eligible={} options={}",
             nodes.len(),
-            eligible.iter().filter(|v| **v).count()
+            eligible.iter().filter(|v| **v).count(),
+            options.len()
         );
     }
     let decision = timeout_at(
         deadline,
-        crate::ai::decisions::artist_cohort(
-            &catalog.database,
-            &settings,
-            request,
-            &eligible,
-            &compatible,
-        ),
+        crate::ai::decisions::artist_cohort(&catalog.database, &settings, request, &options),
     )
     .await
     .ok()

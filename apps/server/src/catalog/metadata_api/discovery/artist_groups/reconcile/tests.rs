@@ -263,12 +263,25 @@ async fn primary_model_groups_the_available_artist_profiles_without_an_unavailab
         .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
-    let app=Router::new().route("/v1/chat/completions",post(|Json(body):Json<Value>| async move{
-        let input:Value=serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
-        assert_eq!(input["nodes"].as_array().unwrap().len(),4);
-        assert_eq!(input["nodes"][3]["eligible"],false);
-        Json(json!({"choices":[{"message":{"content":"{\"groups\":[[0,1,2]],\"abstain\":false}"}}]}))
-    }));
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(|Json(body): Json<Value>| async move {
+            let input: Value =
+                serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+            assert_eq!(input["nodes"].as_array().unwrap().len(), 4);
+            assert_eq!(input["nodes"][3]["eligible"], false);
+            let options = input["options"].as_array().unwrap();
+            let choice = options
+                .iter()
+                .find(|option| option["nodes"] == json!([0, 1, 2]))
+                .unwrap();
+            assert!(options
+                .iter()
+                .all(|option| !option["nodes"].as_array().unwrap().contains(&json!(3))));
+            let answer = json!({"matches":[choice["index"].clone()],"abstain":false});
+            Json(json!({"choices":[{"message":{"content":answer.to_string()}}]}))
+        }),
+    );
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     sqlx::query("UPDATE ai_settings SET enabled=1,model='fixture',base_url=? WHERE id=1")
         .bind(url)

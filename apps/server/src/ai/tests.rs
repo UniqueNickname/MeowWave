@@ -187,6 +187,8 @@ async fn invalid_votes_are_not_cached_or_promoted() {
                         serde_json::from_str(body["messages"][1]["content"].as_str().unwrap())
                             .unwrap();
                     assert_eq!(input["pairs"].as_array().unwrap().len(), 1);
+                    assert_eq!(input["cards"].as_array().unwrap().len(), 2);
+                    assert_eq!(input["pairs"][0], json!({"index":0,"left":0,"right":1}));
                     let reply = json!({"duplicates": if n == 4 { vec![7] } else { vec![0] }});
                     return Json(json!({"choices":[{"message":{"content":reply.to_string()}}]}));
                 }

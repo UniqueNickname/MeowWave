@@ -4,7 +4,7 @@ use super::*;
 use crate::catalog::artist_evidence::{ai_review, search_cards};
 
 type Pair<'a> = (&'a DiscoveryAlbum, &'a DiscoveryAlbum, SourceId, SourceId);
-const PAIR_LIMIT: usize = 48;
+const PAIR_LIMIT: usize = crate::ai::decisions::PAGE_PAIR_LIMIT;
 
 fn plan<'a>(
     albums: &'a [(DiscoveryAlbum, String)],
@@ -28,6 +28,18 @@ fn plan<'a>(
                 .push((album, source, label, kind));
         }
     }
+    // A previously confirmed edition already occupies provider slots. Do not
+    // spend model capacity on impossible alternatives or select a competing
+    // release of the same source. The transactional writer still checks vetoes.
+    let mut component_sources = BTreeMap::<&str, std::collections::BTreeSet<SourceId>>::new();
+    for (id, component) in known {
+        if let Some(source) = saved::album_source(id) {
+            component_sources
+                .entry(component.as_str())
+                .or_default()
+                .insert(source);
+        }
+    }
     let mut pairs = Vec::new();
     for (&date, rows) in &days {
         for gap in 0..=7 {
@@ -46,7 +58,16 @@ fn plan<'a>(
                     {
                         continue;
                     }
-                    if known.contains_key(&a.id) && known.contains_key(&b.id) {
+                    let left = known
+                        .get(&a.id)
+                        .and_then(|key| component_sources.get(key.as_str()));
+                    let right = known
+                        .get(&b.id)
+                        .and_then(|key| component_sources.get(key.as_str()));
+                    if left.is_some_and(|sources| sources.contains(sb))
+                        || right.is_some_and(|sources| sources.contains(sa))
+                        || left.zip(right).is_some_and(|(x, y)| !x.is_disjoint(y))
+                    {
                         continue;
                     }
                     let kind_ok = ka == kb
@@ -117,15 +138,13 @@ fn plan<'a>(
     let mut exact = exact.into_iter();
     let mut translated = translated.into_iter();
     let mut result = Vec::new();
-    while result.len() < PAIR_LIMIT {
+    loop {
         let next = [translated.next(), exact.next()];
         if next.iter().all(Option::is_none) {
             break;
         }
         for next in next.into_iter().flatten() {
-            if result.len() < PAIR_LIMIT {
-                result.push(next.1);
-            }
+            result.push(next.1);
         }
     }
     result
@@ -208,12 +227,14 @@ pub(super) async fn verify(
     let Some(settings) = catalog.ai_settings().await else {
         return Review::default();
     };
-    let candidates = plan(albums, enabled, known);
+    let mut candidates = plan(albums, enabled, known);
+    let total = candidates.len();
+    candidates.truncate(PAIR_LIMIT);
     if crate::metadata::debug_enabled() {
         eprintln!(
             "ai album-page: cards={} candidates={} submitted={}",
             albums.len(),
-            candidates.len(),
+            total,
             candidates.len()
         );
     }
@@ -240,6 +261,9 @@ pub(super) async fn verify(
         .into_iter()
         .filter(|(a, b, sa, sb)| counts[&(&a.id, *sb)] == 1 && counts[&(&b.id, *sa)] == 1)
         .collect();
+    if crate::metadata::debug_enabled() {
+        eprintln!("ai album-page: structurally_selected={}", selected.len());
+    }
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     let checked = collect(
         selected
@@ -308,5 +332,51 @@ mod tests {
             .iter()
             .any(|(a, b, _, _)| a.id == "102" && b.id == "ne-a-22"));
         assert!(plan(&rows, &HashSet::from(["11"]), &BTreeMap::new()).is_empty());
+    }
+    #[test]
+    fn long_discography_is_not_truncated_to_the_first_48_pairs() {
+        let mut rows = Vec::new();
+        let start = time::Date::from_calendar_date(2010, time::Month::January, 1).unwrap();
+        for i in 0..80 {
+            let day = (start + time::Duration::days(i * 14)).to_string();
+            rows.push(row(
+                &format!("{}", 1000 + i),
+                "11",
+                &format!("Soundtrack {i}"),
+                &day,
+            ));
+            rows.push(row(
+                &format!("ne-a-{}", 2000 + i),
+                "ne-b-22",
+                &format!("原声音乐 {i}"),
+                &day,
+            ));
+        }
+        let enabled = HashSet::from(["11", "ne-b-22"]);
+        let pairs = plan(&rows, &enabled, &BTreeMap::new());
+        assert_eq!(pairs.len(), 80);
+        assert!(pairs.len() <= PAIR_LIMIT);
+    }
+
+    #[test]
+    fn established_editions_do_not_waste_review_slots_on_occupied_sources() {
+        let rows = vec![
+            row("101", "11", "Soundtrack", "2026-02-04"),
+            row("mc-a-21", "mc-b-22", "Soundtrack", "2026-02-04"),
+            row("ne-a-31", "ne-b-33", "原声音乐", "2026-02-04"),
+            row("ne-a-32", "ne-b-33", "原声音乐", "2026-02-04"),
+        ];
+        let enabled = HashSet::from(["11", "mc-b-22", "ne-b-33"]);
+        let known = BTreeMap::from([
+            ("101".into(), "101".into()),
+            ("ne-a-31".into(), "101".into()),
+        ]);
+        let pairs = plan(&rows, &enabled, &known);
+        assert!(!pairs
+            .iter()
+            .any(|(a, b, _, _)| pair_key(&a.id, &b.id) == pair_key("101", "ne-a-32")));
+        assert!(pairs
+            .iter()
+            .any(|(a, b, _, _)| pair_key(&a.id, &b.id) == pair_key("mc-a-21", "ne-a-31")));
     }
 }
