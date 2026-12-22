@@ -9,10 +9,11 @@ export async function saveAiDraft(
   scan: string,
   matches: ReadonlyArray<{ index: number; match: AudioMatch }>,
   current: () => boolean,
+  includeExact = false,
 ) {
   const candidates = matches.flatMap(({ index, match }) => {
     const candidate = match.state === 'unique' ? match.candidates[0] : undefined
-    const choice = candidate?.evidence === 'discography' ? canonicalAudioChoice(candidate) : null
+    const choice = candidate && (candidate.evidence === 'discography' || includeExact && candidate.evidence === 'mbid') ? canonicalAudioChoice(candidate) : null
     return choice ? [{ index, choice }] : []
   })
   if (!candidates.length || !current()) return

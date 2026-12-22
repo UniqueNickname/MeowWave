@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { LocalAudioDraft } from '../../../shared/platform'
+import type { AudioImportJob, LocalAudioDraft } from '../../../shared/platform'
 import { FolderOpen, ListChecks, Music, Search } from '@lucide/vue'
-import { ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiDisclosure, UiPanel } from '../../../shared/ui'
+import { UiButton, UiDisclosure, UiPanel, UiSwitch } from '../../../shared/ui'
+import { useLocalAudioAutomatic } from '../model/useLocalAudioAutomatic'
 import { useLocalAudioMatching } from '../model/useLocalAudioMatching'
 import { useLocalAudioScan } from '../model/useLocalAudioScan'
 
@@ -18,9 +19,24 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { id, snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize } = useLocalAudioScan()
 const { matching, matches, completed, active, attempted, remaining, unavailable, offline, error: matchError, run, stop: stopMatching } = useLocalAudioMatching(id, snapshot)
 const reviewOpen = ref(false)
+const manualMode = ref(false)
+const details = ref(false)
+const queue = ref<AudioImportJob>()
+const queueReady = ref(false)
+const storageId = useId()
+const currentJob = computed(() => !!id.value && queue.value?.scan_id === id.value)
+const readyMatches = computed(() => [...matches.values()].filter(match => match.state === 'unique' && match.candidates[0]?.kind === 'canonical').length)
 const importStart = ref<{ id: string; revision: number; offer_to_storage: boolean }>()
 const importBusy = ref(false)
-watch(id, () => { reviewOpen.value = false })
+const auto = useLocalAudioAutomatic(id, matches, run, stopMatching, request => { importStart.value = request })
+const { enabled, loading: configLoading, configError, loadConfig, phase, storage, start: startAutomatic, pause: pauseAutomatic, queueResult } = auto
+function transferStarted(ok: boolean) {
+  if (ok) reviewOpen.value = false
+  queueResult(ok)
+}
+const autoBusy = computed(() => phase.value === 'analyzing' || phase.value === 'preparing')
+const selectionLocked = computed(() => working.value || picking.value || matching.value || autoBusy.value || importBusy.value || !queueReady.value)
+watch(id, () => { reviewOpen.value = false; manualMode.value = false; details.value = false; importStart.value = undefined })
 function duration(ms: number) {
   const seconds = Math.floor(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
@@ -33,70 +49,137 @@ function duration(ms: number) {
       <h2 id="local-audio-scan-heading">
         {{ t('localAudioScan.title') }}
       </h2>
-      <p>{{ t('localAudioScan.description') }}</p>
+      <p v-if="!snapshot?.total && !queue">
+        {{ t('localAudioScan.description') }}
+      </p>
     </header>
-    <LocalAudioImportQueue :start="importStart" @busy="importBusy = $event" />
+    <LocalAudioImportQueue
+      :start="importStart" :scan-id="id" :scan-total="snapshot?.total"
+      @busy="importBusy = $event" @status="queue = $event" @ready="queueReady = $event" @started="transferStarted"
+    />
     <LocalAudioBulkReview
       v-if="reviewOpen && id" :id="id" :matches="matches" :can-propose="canPropose"
-      :import-busy="importBusy" :can-match="!!remaining" @match="reviewOpen = false; run()" @import="(revision, offerToStorage) => { importStart = { id: id!, revision, offer_to_storage: offerToStorage } }"
+      :import-busy="importBusy" :can-match="!!remaining" @match="reviewOpen = false; manualMode = true; run()" @import="(revision, offerToStorage) => { importStart = { id: id!, revision, offer_to_storage: offerToStorage } }"
       @back="reviewOpen = false" @draft="$emit('draft', $event)"
     />
     <template v-else>
-      <div :class="$style.actions">
-        <UiButton type="button" :variant="snapshot?.total ? 'soft' : 'primary'" :disabled="working || picking || matching" @click="pick('files')">
+      <section v-if="snapshot?.end && snapshot.total && !currentJob" :class="$style['next-step']" aria-labelledby="local-audio-next-step">
+        <template v-if="configLoading">
+          <p role="status">
+            {{ t('localAudioFlow.checkingSettings') }}
+          </p>
+        </template>
+        <template v-else-if="enabled && !manualMode">
+          <h3 id="local-audio-next-step">
+            {{ t(matching || phase === 'analyzing' ? 'localAudioFlow.analyzing' : phase === 'preparing' ? 'localAudioFlow.preparing' : phase === 'paused' ? 'localAudioFlow.paused' : phase === 'noMatches' ? 'localAudioFlow.noMatches' : phase === 'error' ? 'localAudioFlow.error' : 'localAudioFlow.ready', { count: snapshot.total }) }}
+          </h3>
+          <p v-if="snapshot.end !== 'completed'" :class="$style.note">
+            {{ t(`localAudioScan.status.${snapshot.end}`, { count: snapshot.total }) }}
+          </p>
+          <p v-if="matching || phase === 'analyzing' || phase === 'paused' || phase === 'preparing'" role="status" :class="$style.note">
+            {{ t('localAudioMatch.reviewed', { count: completed, total: snapshot.total }) }}
+            · {{ t('localAudioFlow.readyMatches', { count: readyMatches }) }}
+          </p>
+          <progress v-if="matching || autoBusy || phase === 'paused'" :value="completed" :max="snapshot.total" :aria-label="t('localAudioFlow.analyzing')" />
+          <p v-if="phase === 'analyzing'" :class="$style.note">
+            {{ t('localAudioFlow.stayForAnalysis') }}
+          </p>
+          <p v-if="matching && active" :class="$style.note" role="status">
+            {{ t(active.stage === 'artist' ? 'importYandexArtistProgress' : active.stage === 'track' ? 'importYandexTrackProgress' : 'importYandexPublishProgress', { artist: active.name, title: active.name }) }}
+          </p>
+          <p :class="$style.note">
+            {{ t(phase === 'noMatches' ? 'localAudioFlow.noMatchesHint' : phase === 'error' ? 'localAudioFlow.errorHint' : autoBusy || phase === 'paused' ? 'localAudioFlow.notYet' : 'localAudioFlow.autoHint') }}
+          </p>
+          <div v-if="!matching && !autoBusy && phase !== 'paused'" :class="$style.actions">
+            <UiSwitch :id="storageId" v-model="storage" :label="t('localAudioImport.offerStorage')" :disabled="importBusy" />
+            <label :for="storageId">{{ t('localAudioImport.offerStorage') }}</label>
+          </div>
+          <div :class="$style.actions">
+            <UiButton v-if="matching || phase === 'analyzing'" variant="soft" @click="pauseAutomatic">
+              {{ t('localAudioImport.pause') }}
+            </UiButton>
+            <UiButton v-else-if="!matching && !autoBusy" variant="primary" :disabled="importBusy || !queueReady || configLoading" @click="startAutomatic">
+              {{ t(phase === 'paused' ? 'localAudioImport.resume' : phase === 'noMatches' || phase === 'error' ? 'localAudioMatch.retry' : 'localAudioImport.start') }}
+            </UiButton>
+            <UiButton v-if="!matching && !autoBusy" variant="ghost" :disabled="importBusy" @click="reviewOpen = true">
+              {{ t('localAudioFlow.manualReview') }}
+            </UiButton>
+          </div>
+        </template>
+        <template v-else>
+          <h3 id="local-audio-next-step">
+            {{ t(matching ? 'localAudioFlow.analyzing' : attempted ? 'localAudioFlow.matchingDone' : 'localAudioFlow.ready', { count: snapshot.total }) }}
+          </h3>
+          <p role="status" aria-atomic="true" :class="$style.note">
+            {{ matching ? t('localAudioMatch.searching', { count: completed, total: snapshot.total })
+              : attempted ? t('localAudioMatch.reviewed', { count: completed, total: snapshot.total })
+                : t(`localAudioScan.status.${snapshot.end}`, { count: snapshot.total }) }}
+          </p>
+          <progress v-if="matching" :value="completed" :max="snapshot.total" :aria-label="t('localAudioMatch.searching', { count: completed, total: snapshot.total })" />
+          <p v-if="matching && active" :class="$style.note" role="status">
+            {{ t(active.stage === 'artist' ? 'importYandexArtistProgress' : active.stage === 'track' ? 'importYandexTrackProgress' : 'importYandexPublishProgress', { artist: active.name, title: active.name }) }}
+          </p>
+          <p :class="$style.note">
+            {{ t('localAudioFlow.notYet') }}
+          </p>
+          <p v-if="configError" role="alert" :class="$style.note">
+            {{ t('localAudioFlow.configError') }}
+            <UiButton variant="ghost" @click="loadConfig">
+              {{ t('localAudioFlow.queueRetry') }}
+            </UiButton>
+          </p>
+          <p v-if="!matching && attempted" :class="$style.note">
+            {{ t('localAudioFlow.manualHint') }}
+          </p>
+          <p v-if="!matching && (offline || unavailable)" :class="$style.note">
+            {{ t(offline ? 'localAudioMatch.offlineHint' : 'localAudioMatch.unavailableHint') }}
+          </p>
+          <p v-if="matchError" role="alert" :class="$style.note">
+            {{ t('localAudioMatch.error') }}
+          </p>
+          <div :class="$style.actions">
+            <UiButton v-if="!matching && remaining" :variant="attempted ? 'soft' : 'primary'" :disabled="configLoading || importBusy" @click="run">
+              <Search :size="16" aria-hidden="true" />
+              {{ t(!attempted ? 'localAudioMatch.start' : unavailable || offline || matchError ? 'localAudioMatch.retry' : 'localAudioMatch.continue') }}
+            </UiButton>
+            <UiButton v-if="matching" variant="ghost" @click="stopMatching">
+              {{ t('localAudioMatch.stop') }}
+            </UiButton>
+            <UiButton v-else :variant="attempted ? 'primary' : 'soft'" :disabled="configLoading || importBusy" @click="reviewOpen = true">
+              <ListChecks :size="16" aria-hidden="true" /> {{ t('localAudioReview.heading') }}
+            </UiButton>
+            <UiButton v-if="enabled && manualMode && !matching" variant="ghost" :disabled="importBusy" @click="manualMode = false">
+              {{ t('localAudioFlow.switchAutomatic') }}
+            </UiButton>
+          </div>
+        </template>
+      </section>
+      <p v-else-if="!currentJob && (picking || snapshot)" role="status" :class="$style.note">
+        {{ picking ? t('localAudioScan.picking') : snapshot && t(`localAudioScan.status.${snapshot.end ?? 'active'}`, { count: snapshot.total }) }}
+      </p>
+      <p v-if="issue" role="alert" :class="$style.note">
+        {{ t(`localAudioScan.error.${issue}`) }}
+      </p>
+      <div v-if="!autoBusy && !matching && !importBusy" :class="$style.actions">
+        <UiButton type="button" :variant="snapshot?.total ? 'soft' : 'primary'" :disabled="selectionLocked" @click="pick('files')">
           <Music :size="18" aria-hidden="true" /> {{ t('localAudioScan.files') }}
         </UiButton>
-        <UiButton type="button" variant="soft" :disabled="working || picking || matching" @click="pick('folders')">
+        <UiButton type="button" variant="soft" :disabled="selectionLocked" @click="pick('folders')">
           <FolderOpen :size="18" aria-hidden="true" /> {{ t('localAudioScan.folders') }}
         </UiButton>
         <UiButton v-if="working" variant="ghost" :disabled="stopping" @click="cancel">
           {{ t('localAudioScan.stop') }}
         </UiButton>
       </div>
-      <section v-if="snapshot?.end && snapshot.total" :class="$style['next-step']" aria-labelledby="local-audio-next-step">
-        <h3 id="local-audio-next-step">
-          {{ t('localAudioScan.nextStep') }}
-        </h3>
-        <p role="status" aria-atomic="true" :class="$style.note">
-          {{ matching
-            ? t('localAudioMatch.searching', { count: completed, total: snapshot.total })
-            : attempted
-              ? t('localAudioMatch.reviewed', { count: completed, total: snapshot.total })
-              : t(`localAudioScan.status.${snapshot.end}`, { count: snapshot.total }) }}
-        </p>
-        <progress v-if="matching" :value="completed" :max="snapshot.total" :aria-label="t('localAudioMatch.searching', { count: completed, total: snapshot.total })" />
-        <p v-if="matching && active" :class="$style.note" role="status">
-          {{ t(active.stage === 'artist' ? 'importYandexArtistProgress' : active.stage === 'track' ? 'importYandexTrackProgress' : 'importYandexPublishProgress', { artist: active.name, title: active.name }) }}
-        </p>
-        <p v-if="!matching && !attempted" :class="$style.note">
-          {{ t('localAudioScan.catalogHint') }}
-        </p>
-        <p v-if="!matching && (offline || unavailable)" :class="$style.note">
-          {{ t(offline ? 'localAudioMatch.offlineHint' : 'localAudioMatch.unavailableHint') }}
-        </p>
-        <p v-if="matchError" role="alert" :class="$style.note">
-          {{ t('localAudioMatch.error') }}
-        </p>
-        <div :class="$style.actions">
-          <UiButton v-if="!matching && remaining" variant="primary" @click="run">
-            <Search :size="16" aria-hidden="true" />
-            {{ t(!attempted ? 'localAudioMatch.start' : unavailable || offline || matchError ? 'localAudioMatch.retry' : 'localAudioMatch.continue') }}
-          </UiButton>
-          <UiButton v-if="matching" variant="ghost" @click="stopMatching">
-            {{ t('localAudioMatch.stop') }}
-          </UiButton>
-          <UiButton v-else :variant="remaining ? 'soft' : 'primary'" @click="reviewOpen = true">
-            <ListChecks :size="16" aria-hidden="true" /> {{ t('localAudioReview.heading') }}
-          </UiButton>
-        </div>
-      </section>
-      <p v-else-if="picking || snapshot" role="status" :class="$style.note">
-        {{ picking ? t('localAudioScan.picking') : snapshot && t(`localAudioScan.status.${snapshot.end ?? 'active'}`, { count: snapshot.total }) }}
-      </p>
-      <p v-if="issue" role="alert" :class="$style.note">
-        {{ t(`localAudioScan.error.${issue}`) }}
-      </p>
-      <ul v-if="snapshot?.items.length" :class="$style.rows">
+      <div v-if="currentJob && !importBusy && snapshot?.total && queue && queue.total < snapshot.total" :class="$style.actions">
+        <UiButton variant="ghost" @click="reviewOpen = true">
+          {{ t('localAudioFlow.manualReview') }}
+        </UiButton>
+      </div>
+      <UiButton v-if="enabled && !manualMode && !autoBusy && snapshot?.items.length && !currentJob" variant="ghost" :aria-expanded="details" @click="details = !details">
+        {{ t(details ? 'localAudioFlow.hideFiles' : 'localAudioFlow.showFiles') }}
+      </UiButton>
+      <ul v-if="snapshot?.items.length && !currentJob && (!enabled || manualMode || details)" :class="$style.rows">
         <li v-for="(row, index) in snapshot.items" :key="snapshot.offset + index" :class="$style.row">
           <div :class="$style.track">
             <Music :size="18" aria-hidden="true" />
@@ -143,7 +226,7 @@ function duration(ms: number) {
           </UiDisclosure>
         </li>
       </ul>
-      <div v-if="snapshot && snapshot.total > pageSize" :class="$style.actions">
+      <div v-if="snapshot && snapshot.total > pageSize && !currentJob && (!enabled || manualMode || details)" :class="$style.actions">
         <UiButton type="button" variant="ghost" :disabled="!snapshot.offset || loading" @click="previous">
           {{ t('localAudioScan.previous') }}
         </UiButton>

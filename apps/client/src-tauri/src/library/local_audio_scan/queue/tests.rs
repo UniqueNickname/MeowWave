@@ -42,13 +42,19 @@ fn confirmed_job_is_idempotent_and_keeps_provenance_after_restart() {
         .execute(&mut db)
         .await
         .unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../../../migrations/0078_local_audio_import_scan_total.sql"
+        ))
+        .execute(&mut db)
+        .await
+        .unwrap();
         let device = Uuid::new_v4();
         let scan = Uuid::new_v4();
-        let id = enqueue(&mut db, device, scan, 42, true, vec![seed("Monochrome")])
+        let id = enqueue(&mut db, device, scan, 42, true, 3, vec![seed("Monochrome")])
             .await
             .unwrap();
         assert_eq!(
-            enqueue(&mut db, device, scan, 42, false, vec![seed("Other")])
+            enqueue(&mut db, device, scan, 42, false, 3, vec![seed("Other")])
                 .await
                 .unwrap(),
             id
@@ -74,6 +80,8 @@ fn confirmed_job_is_idempotent_and_keeps_provenance_after_restart() {
         assert!(advance(&mut db, &again, "committing").await.unwrap());
         finish(&mut db, &again, Ok(Some("asset"))).await.unwrap();
         let view = status(&mut db, device, Some(&id)).await.unwrap().unwrap();
+        assert_eq!(view.scan_id, scan.to_string());
+        assert_eq!(view.scan_total, Some(3));
         assert_eq!(
             (view.state.as_str(), view.imported, view.imported_bytes),
             ("finished", 1, 7)
@@ -106,6 +114,12 @@ fn pause_cancel_and_retry_are_revision_checked_and_keep_finished_files() {
         .execute(&mut db)
         .await
         .unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../../../migrations/0078_local_audio_import_scan_total.sql"
+        ))
+        .execute(&mut db)
+        .await
+        .unwrap();
         let device = Uuid::new_v4();
         let mut second = seed("Nyaa.si");
         second.ordinal = 1;
@@ -115,6 +129,7 @@ fn pause_cancel_and_retry_are_revision_checked_and_keep_finished_files() {
             Uuid::new_v4(),
             7,
             false,
+            2,
             vec![seed("Monochrome"), second],
         )
         .await

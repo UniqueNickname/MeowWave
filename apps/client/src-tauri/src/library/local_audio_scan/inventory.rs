@@ -366,11 +366,10 @@ impl Service {
                     .await
                     .map_err(|_| Error::Missing)?;
                 let job = self.job(id, &scope)?;
-                let seeds = job
-                    .spool
-                    .lock()
-                    .map_err(|_| Error::Unavailable)?
-                    .frozen_sources(revision)?;
+                let (seeds, scan_total) = {
+                    let mut spool = job.spool.lock().map_err(|_| Error::Unavailable)?;
+                    (spool.frozen_sources(revision)?, spool.flags.len())
+                };
                 let mut db = crate::library::profile_db::open_database(&scope.path)
                     .await
                     .map_err(|_| Error::Unavailable)?;
@@ -380,6 +379,7 @@ impl Service {
                     id,
                     revision,
                     offer_to_storage,
+                    scan_total,
                     seeds,
                 )
                 .await?;

@@ -34,6 +34,8 @@ pub(crate) struct Work {
 #[derive(sqlx::FromRow, Serialize)]
 pub(crate) struct Status {
     id: String,
+    scan_id: String,
+    scan_total: Option<i64>,
     revision: i64,
     state: String,
     offer_to_storage: bool,
@@ -66,9 +68,10 @@ pub(crate) async fn enqueue(
     scan: Uuid,
     revision: u32,
     offer_to_storage: bool,
+    scan_total: usize,
     rows: Vec<Seed>,
 ) -> Result<String, Error> {
-    if rows.is_empty() || rows.len() > 25_000 {
+    if rows.is_empty() || rows.len() > scan_total || scan_total > 25_000 {
         return Err(Error::Invalid);
     }
     let id = Uuid::new_v4().to_string();
@@ -77,14 +80,15 @@ pub(crate) async fn enqueue(
         .await
         .map_err(unavailable)?;
     let inserted = sqlx::query(
-        "INSERT INTO local_audio_import_jobs(id,device_id,scan_id,scan_revision,offer_to_storage)
-         VALUES(?,?,?,?,?) ON CONFLICT(device_id,scan_id,scan_revision) DO NOTHING",
+        "INSERT INTO local_audio_import_jobs(id,device_id,scan_id,scan_revision,offer_to_storage,scan_total)
+         VALUES(?,?,?,?,?,?) ON CONFLICT(device_id,scan_id,scan_revision) DO NOTHING",
     )
     .bind(&id)
     .bind(device.to_string())
     .bind(scan.to_string())
     .bind(i64::from(revision))
     .bind(offer_to_storage)
+    .bind(scan_total as i64)
     .execute(&mut *tx)
     .await
     .map_err(unavailable)?;
@@ -138,7 +142,7 @@ pub(crate) async fn status(
     id: Option<&str>,
 ) -> Result<Option<Status>, Error> {
     sqlx::query_as(
-        "SELECT j.id,j.revision,j.state,j.offer_to_storage,COUNT(*) AS total,
+        "SELECT j.id,j.scan_id,j.scan_total,j.revision,j.state,j.offer_to_storage,COUNT(*) AS total,
                 SUM(f.size_bytes) AS total_bytes,SUM(f.state='done') AS imported,
                 SUM(f.bytes_committed) AS imported_bytes,SUM(f.state='failed') AS failed,
                 SUM(f.state='canceled') AS canceled,

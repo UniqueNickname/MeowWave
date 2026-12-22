@@ -49,7 +49,7 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
   async function run() {
     const id = selection.value
     const initial = inventory.value
-    if (!id || !initial?.end || !initial.total || matching.value) return
+    if (!id || !initial?.end || !initial.total || matching.value) return false
     const run = new AbortController()
     controller = run
     matching.value = true
@@ -79,6 +79,7 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
           if (!needsAudioLookup(old)) continue
           const assets: AudioCandidate[] = evidence.items.filter(item => item.index === rowIndex)
             .map(item => ({ ...item, kind: 'canonical', evidence: 'digest', version: item.version ?? undefined }))
+          active.value = { stage: 'track', name: row.tags?.title || row.name }
           const next = await matchLocalAudio(row, assets, { signal: run.signal, cooldowns, borrowExternal, cache, albums, ai: row => matchAi(row, rowIndex) })
           if (!current()) break
           // A failed retry must not erase the earlier answer from a working source.
@@ -92,8 +93,10 @@ export function useLocalAudioMatching(selection: Ref<string | undefined>, invent
           try { await saveAiDraft(id, prepared, current) } catch { if (current()) error.value = true }
         }
       }
+      return current() && !error.value
     } catch {
       if (current()) error.value = true
+      return false
     } finally {
       if (controller === run) {
         matching.value = false

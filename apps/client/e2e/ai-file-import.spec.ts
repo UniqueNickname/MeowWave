@@ -76,11 +76,16 @@ test(`${fixture.source} file starts an ordered progressive playlist with one art
 })
 }
 
-test('folder matching preselects AI-resolved recordings but never copies without confirmation', async ({ page }, info) => {
-  await page.setViewportSize({ width: 530, height: 1000 })
-  await page.addInitScript(() => {
+for (const { automatic, width, theme } of [
+  { automatic: false, width: 530, theme: 'light' },
+  { automatic: true, width: 390, theme: 'light' },
+  { automatic: true, width: 1360, theme: 'dark' },
+]) {
+test(automatic ? `folder AI import starts after one confirmation and reports partial completion (${theme}, ${width}px)` : 'folder matching preselects AI-resolved recordings but never copies without confirmation', async ({ page }, info) => {
+  await page.setViewportSize({ width, height: 1000 })
+  await page.addInitScript(({ automatic, theme }) => {
     localStorage.setItem('meowwave.locale','ru')
-    localStorage.setItem('meowwave.theme','light')
+    localStorage.setItem('meowwave.theme',theme)
     Reflect.set(window,'isTauri',true)
     const calls: {name:string; args?:Record<string,unknown>}[] = []
     Reflect.set(window,'fileCalls',calls)
@@ -88,7 +93,14 @@ test('folder matching preselects AI-resolved recordings but never copies without
     const row = (title: string) => ({ name:'private.flac',file:{bytes:25,sha256:'a'.repeat(64)},modified_ms:1,
       tags:{title,album:'Album',artists:['Artist'],album_artists:[],composers:[],disc:1,track:1,duration_ms:125000,mbid:null,isrc:null,cover:null},sidecars:[],issues:[] })
     const rows = [row('First'),row('Second')]
-    const draft = {revision:0,origin:null,confirmed:null,decisions:{} as Record<string,unknown>}
+    if (automatic) rows.push({ ...row('Duplicate'), issues: ['duplicate'] as never[] })
+    const flags = rows.map((_, i) => i === 2 ? 'duplicate' : 'ready')
+    const draft = {revision:0,origin:null,confirmed:null as unknown[] | null,decisions:{} as Record<string,unknown>}
+    let copyComplete = false
+    Reflect.set(window,'finishFileCopy', () => { copyComplete = true })
+    const jobKey = 'fixture-local-ai-job'
+    const readJob = () => JSON.parse(sessionStorage.getItem(jobKey) ?? 'null')
+    const review = () => ({kind:'review',draft,rows:flags})
     let finish!: () => void
     const gate = new Promise<void>(resolve=>{finish=resolve})
     Reflect.set(window,'finishFileAi',finish)
@@ -105,14 +117,32 @@ test('folder matching preselects AI-resolved recordings but never copies without
           if(input.operation==='pick')return {kind:'started',id:'scan'}
           if(input.operation==='page')return {kind:'page',items:rows,offset:0,total:rows.length,end:'completed'}
           if(input.operation==='evidence')return {kind:'evidence',items:[]}
-          if(input.operation==='review')return {kind:'review',draft,rows:['ready','ready']}
+          if(input.operation==='review')return review()
           if(input.operation==='review_rows')return {kind:'review_rows',items:input.indices!.map(i=>rows[i])}
           if(input.operation==='review_edit'&&input.edit?.kind==='accept'){
             for(const {index,choice} of input.edit.choices) draft.decisions[index]={choice,origin:{kind:'batch'},excluded:false}
             draft.revision++
-            return {kind:'review',draft,rows:['ready','ready']}
+            return review()
           }
-          if(input.operation==='import_status')return {kind:'import_status',job:null}
+          if(input.operation==='review_edit'&&input.edit?.kind==='confirm'){
+            draft.confirmed=Object.entries(draft.decisions).map(([index,item])=>({index:Number(index),recording_id:(item as {choice:{recording_id:string}}).choice.recording_id,declared_origin:null}))
+            draft.revision++
+            return review()
+          }
+          if(input.operation==='start_import'){
+            if(!draft.confirmed?.length) throw new Error('Expected confirmed draft')
+            const job={id:'job',scan_id:'scan',scan_total:rows.length,revision:1,state:'active',offer_to_storage:false,total:draft.confirmed.length,total_bytes:50,imported:1,imported_bytes:25,failed:0,canceled:0,stage:'copying',last_error:null}
+            sessionStorage.setItem(jobKey,JSON.stringify(job))
+            return {kind:'import_status',job}
+          }
+          if(input.operation==='import_status'){
+            const job=readJob()
+            if (job && copyComplete) {
+              job.state='finished'; job.stage=null; job.imported=2; job.imported_bytes=50
+              sessionStorage.setItem(jobKey,JSON.stringify(job))
+            }
+            return {kind:'import_status',job}
+          }
           return {kind:'cancelled'}
         }
         if(name==='import_preview')return {preview:{id:'preview'}}
@@ -122,7 +152,7 @@ test('folder matching preselects AI-resolved recordings but never copies without
           if(input.track.title==='Second')await gate
           return {choice:{id:input.track.title==='First'?'mc-t-1':'mc-t-2',title:input.track.title,artists:['Artist'],album:'Album',source:'monochrome',duration_ms:125000}}
         }
-        if(name==='import_metadata_lookup')return {providers:['monochrome']}
+        if(name==='import_metadata_lookup')return {providers:['monochrome'],ai_enabled:automatic}
         if(name==='discovery_track_states')return Object.fromEntries(rows.map((r,i)=>[`mc-t-${i+1}`,{kind:'known',recording:{id:ids[i],title:r.tags.title,artists:[{id:'artist',name:'Artist'}],duration_ms:125000,version_kind:'original',metadata:{album_title:'Album'}}}]))
         if(name==='catalog_page'||name==='playlist_page'||name==='recommendations')return {items:[],next_cursor:null}
         if(name==='download_list'||name==='download_queue'||name==='followed_artists'||name==='saved_albums')return []
@@ -130,18 +160,46 @@ test('folder matching preselects AI-resolved recordings but never copies without
       },
       transformCallback(){return 0},
     })
-  })
+  }, { automatic, theme })
   await page.goto('/#/settings/transfer')
   await page.getByRole('button',{name:'Локальное аудио',exact:true}).click()
   await page.getByRole('button',{name:'Выбрать папки'}).click()
-  await page.getByRole('button',{name:'Сопоставить треки'}).click()
+  if (automatic) {
+    await expect(page.getByRole('heading',{name:'Найдено файлов: 3'})).toBeVisible()
+    await expect(page.getByRole('button',{name:'Начать импорт',exact:true})).toBeEnabled()
+    expect(await page.evaluate(()=>Reflect.get(window,'fileCalls').some((c:{args?:{request?:{operation?:string}}})=>c.args?.request?.operation==='start_import'))).toBe(false)
+    await page.getByRole('heading',{name:'Найдено файлов: 3'}).scrollIntoViewIfNeeded()
+    await page.screenshot({path:info.outputPath('local-ai-ready.png')})
+    await page.getByRole('button',{name:'Начать импорт',exact:true}).click()
+  } else await page.getByRole('button',{name:'Сопоставить треки'}).click()
   await expect(page.getByText('Ищу трек: Second',{exact:true})).toBeVisible()
   await page.screenshot({path:info.outputPath('local-ai-progress.png'),fullPage:true})
   await page.evaluate(()=>Reflect.get(window,'finishFileAi')())
-  await page.getByRole('button',{name:'Предпросмотр массового импорта',exact:true}).click()
-  await expect(page.getByText('Выбрано для импорта: 2',{exact:true})).toBeVisible()
-  await page.screenshot({path:info.outputPath('local-ai-review.png'),fullPage:true})
-  const calls=await page.evaluate(()=>Reflect.get(window,'fileCalls'))
-  expect(calls.filter((c:{name:string;args?:{input?:{track?:unknown}}})=>c.name==='import_yandex_analyze'&&!c.args?.input?.track)).toHaveLength(1)
-  expect(calls.some((c:{name:string;args?:{request?:{operation?:string}}})=>c.name==='import_confirm'||c.args?.request?.operation==='start_import')).toBe(false)
+  if (automatic) {
+    await expect(page.getByText('Импортировано 1 из 3',{exact:true})).toBeVisible()
+    await expect(page.getByText('Предпросмотр массового импорта',{exact:true})).toHaveCount(0)
+    await expect(page.getByText('Не сопоставлено или пропущено до копирования: 1',{exact:true})).toBeVisible()
+    await page.screenshot({path:info.outputPath('local-ai-copying.png')})
+    await page.evaluate(()=>Reflect.get(window,'finishFileCopy')())
+    await expect(page.getByText('Завершено с пропущенными файлами',{exact:true})).toBeVisible()
+    await expect(page.getByText('Импортировано 2 из 3',{exact:true})).toBeVisible()
+    await page.screenshot({path:info.outputPath('local-ai-finished.png')})
+    const calls = await page.evaluate(()=>Reflect.get(window,'fileCalls'))
+    expect(calls.filter((c:{args?:{request?:{operation?:string}}})=>c.args?.request?.operation==='start_import')).toHaveLength(1)
+    expect(calls.filter((c:{name:string;args?:{input?:{track?:unknown}}})=>c.name==='import_yandex_analyze'&&!c.args?.input?.track)).toHaveLength(1)
+    await page.reload()
+    await page.getByRole('button',{name:'Локальное аудио',exact:true}).click()
+    await expect(page.getByText('Импортировано 2 из 3',{exact:true})).toBeVisible()
+    await expect(page.getByRole('button',{name:'Начать импорт',exact:true})).toHaveCount(0)
+  } else {
+    await page.getByRole('button',{name:'Предпросмотр массового импорта',exact:true}).click()
+    await expect(page.getByText('Выбрано для импорта: 2',{exact:true})).toBeVisible()
+    await page.screenshot({path:info.outputPath('local-ai-review.png'),fullPage:true})
+  }
+  if (!automatic) {
+    const calls=await page.evaluate(()=>Reflect.get(window,'fileCalls'))
+    expect(calls.filter((c:{name:string;args?:{input?:{track?:unknown}}})=>c.name==='import_yandex_analyze'&&!c.args?.input?.track)).toHaveLength(1)
+    expect(calls.some((c:{name:string;args?:{request?:{operation?:string}}})=>c.name==='import_confirm'||c.args?.request?.operation==='start_import')).toBe(false)
+  }
 })
+}

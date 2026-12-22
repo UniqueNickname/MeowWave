@@ -57,6 +57,8 @@ export type AudioReviewEdit =
 export type AudioImportAction = 'pause' | 'resume' | 'cancel' | 'retry'
 export interface AudioImportJob {
   id: string
+  scan_id?: string
+  scan_total?: number | null
   revision: number
   offer_to_storage: boolean
   state: 'queued' | 'active' | 'paused' | 'canceled' | 'finished'
