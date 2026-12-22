@@ -31,3 +31,8 @@ pub fn valid_bytes(digest: &str, size: u64) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
+
+pub const BACKGROUND_SOURCE_SCOPE: &str = "background:source-upload";
+pub const BACKGROUND_RESULT_SCOPE: &str = "background:result-upload";
+pub const BACKGROUND_READ_SCOPE: &str = "background:read";
+pub const BACKGROUND_MAX_SIDE: i64 = 2048;

@@ -1,6 +1,9 @@
 use super::*;
 use axum::body::to_bytes;
-use meowwave_native_music::artwork_upload::{valid_bytes, UploadGrant, GRANT_TTL_MS, SCOPE};
+use meowwave_native_music::artwork_upload::{
+    valid_bytes, UploadGrant, BACKGROUND_MAX_SIDE, BACKGROUND_RESULT_SCOPE,
+    BACKGROUND_SOURCE_SCOPE, GRANT_TTL_MS, SCOPE,
+};
 use sha2::{Digest, Sha256};
 use std::{io::Write as _, time::Duration};
 
@@ -22,8 +25,10 @@ fn verify_upload(ticket: &str, credentials: &Credentials) -> Option<UploadGrant>
             .as_millis(),
     )
     .ok()?;
-    (grant.scope == SCOPE
-        && grant.node_id == credentials.node_id
+    (matches!(
+        grant.scope.as_str(),
+        SCOPE | BACKGROUND_SOURCE_SCOPE | BACKGROUND_RESULT_SCOPE
+    ) && grant.node_id == credentials.node_id
         && grant.generation == credentials.generation
         && grant.expires_at_ms > now
         && grant.expires_at_ms <= now + GRANT_TTL_MS
@@ -67,7 +72,13 @@ async fn apply(state: &ReadState, headers: HeaderMap, body: Body, budget: u64) -
         return StatusCode::TOO_MANY_REQUESTS;
     };
     let claim = json!({"generation":grant.generation,"ticket":ticket});
-    let allowed = callback(state, "/v1/storage/artwork-override/authorize", &claim).await;
+    let background = grant.scope != SCOPE;
+    let authorize_path = if background {
+        "/v1/storage/background-artwork/authorize"
+    } else {
+        "/v1/storage/artwork-override/authorize"
+    };
+    let allowed = callback(state, authorize_path, &claim).await;
     if !allowed.is_success() {
         return allowed;
     }
@@ -95,6 +106,17 @@ async fn apply(state: &ReadState, headers: HeaderMap, body: Body, budget: u64) -
     let Ok(Ok((file, media))) = decoded else {
         return StatusCode::UNPROCESSABLE_ENTITY;
     };
+    if background
+        && (media["width"]
+            .as_i64()
+            .is_none_or(|size| size > BACKGROUND_MAX_SIDE)
+            || media["height"]
+                .as_i64()
+                .is_none_or(|size| size > BACKGROUND_MAX_SIDE)
+            || (grant.scope == BACKGROUND_RESULT_SCOPE && media["mime_type"] != "image/webp"))
+    {
+        return StatusCode::UNPROCESSABLE_ENTITY;
+    }
     if let Err(error) = state
         .storage
         .stage_with_budget(
@@ -111,7 +133,12 @@ async fn apply(state: &ReadState, headers: HeaderMap, body: Body, budget: u64) -
             StatusCode::SERVICE_UNAVAILABLE
         };
     }
-    callback(state, "/v1/storage/artwork-override/complete", &json!({
+    let complete_path = if background {
+        "/v1/storage/background-artwork/complete"
+    } else {
+        "/v1/storage/artwork-override/complete"
+    };
+    callback(state, complete_path, &json!({
         "claim":claim, "mime_type":media["mime_type"], "width":media["width"], "height":media["height"]
     })).await
 }

@@ -15,7 +15,7 @@ use crate::{
 pub(crate) mod discovery;
 pub(crate) mod files;
 pub(crate) mod manual;
-mod shared;
+pub(crate) mod shared;
 
 const LIMIT: usize = 262_144;
 const MAX_STALE: i64 = 30 * 86_400_000;
@@ -226,7 +226,7 @@ async fn get(
     Ok(output)
 }
 
-async fn local_image(
+pub(crate) async fn local_image(
     state: &AuthClient,
     scope: &crate::library::local_profile::ProfileScope,
     key: &str,

@@ -170,7 +170,7 @@ async fn reconcile(
                    SELECT 1 FROM storage_audio_objects a WHERE a.node_id = ?4 AND a.object_key = ?5
                ) OR EXISTS (
                    SELECT 1 FROM storage_artwork_objects a WHERE a.node_id = ?4 AND a.object_key = ?5
-               ))
+               ) OR EXISTS (SELECT 1 FROM background_artwork_objects a WHERE a.node_id = ?4 AND a.object_key = ?5))
                AND (status <> ?1 OR generation <> ?2)",
         )
         .bind(&item.status)
@@ -191,8 +191,9 @@ async fn reconcile(
         "SELECT o.object_key, o.size_bytes,
              EXISTS(SELECT 1 FROM storage_audio_objects a
                  WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS audio,
-             EXISTS(SELECT 1 FROM storage_artwork_objects a
-                 WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS artwork,
+             (EXISTS(SELECT 1 FROM storage_artwork_objects a
+                 WHERE a.node_id = o.node_id AND a.object_key = o.object_key) OR EXISTS(SELECT 1 FROM background_artwork_objects a
+                 WHERE a.node_id = o.node_id AND a.object_key = o.object_key)) AS artwork,
              o.verified_at
          FROM storage_objects o WHERE o.node_id = ?1 AND o.object_key > ?2
            AND NOT EXISTS (SELECT 1 FROM storage_deletions d

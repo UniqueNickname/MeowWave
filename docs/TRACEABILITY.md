@@ -149,3 +149,9 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 - Library Import 09: [разрешение и метка точного файла на двух устройствах](../apps/server/tests/admin_jobs/storage_fallback.rs), [явный выбор Storage](../apps/client/e2e/local-audio-bulk-review.spec.ts), [сведения о локальной и Storage-копии](../apps/client/tests/download-file-details.test.ts). Ручная проверка реального Storage и Windows описана в [TESTING](TESTING.md).
 
 - AC-FILE-AI: [общий импорт файлов плейлистов и локального аудио](IMPORT.md), [повтор в CSV, JSON и M3U/M3U8](../apps/server/tests/imports/retry.rs), [общий индекс](../apps/server/src/catalog/metadata_api/yandex_import/tests.rs), [подготовка локальных совпадений](../apps/client/tests/local-audio-ai.test.ts), [переход сохранённой задачи](../apps/client/tests/file-import-upgrade.test.ts), [Chromium](../apps/client/e2e/ai-file-import.spec.ts). Проверка физического копирования — Windows; аудио и пути не передаются модели.
+
+### Фоновые обложки Ambient Glass
+
+| Требование | Спецификация | Реализация | Проверки |
+|---|---|---|---|
+| Апскейл по необходимости, общий Storage, отдельный фон и офлайн | [ARTWORK](ARTWORK.md#общая-улучшенная-обложка-фона-ambient-glass), [SHARED_STORAGE](SHARED_STORAGE.md#фоновые-обложки) | background_artwork, ambient_background_variant, useSharedBackgroundVariant | admin_jobs/background_artwork.rs, ambient-background.test.ts, ambient-background.spec.ts |

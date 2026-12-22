@@ -5,6 +5,7 @@ mod ambient_background;
 mod audio;
 mod auth;
 mod background;
+mod background_artwork;
 mod downloads;
 mod library;
 mod lyrics;
@@ -107,6 +108,7 @@ pub fn run() {
             ambient_background::ambient_background_read,
             ambient_background::ambient_background_save,
             ambient_background::ambient_background_clear,
+            background_artwork::ambient_background_variant,
             library::local_audio_scan::local_audio_scan,
             auth::auth_connect,
             auth::auth_profile,

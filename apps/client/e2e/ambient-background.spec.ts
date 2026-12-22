@@ -2,21 +2,28 @@ import { Buffer } from 'node:buffer'
 import { expect, test } from '@playwright/test'
 
 const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGN8fOA/AwMDEwMDAwMDAwAfpgKmXOGySgAAAABJRU5ErkJggg=='
+const enhancedPng = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR4nGNgYPgPRmAKABf2A/1+6zfzAAAAAElFTkSuQmCC'
 for (const fixture of [
   { width: 1360, locale: 'en', choose: 'Choose image', reset: 'Restore default', track: 'Track artwork while playing', collection: 'Playlist or album artwork' },
   { width: 530, locale: 'ru', choose: 'Выбрать изображение', reset: 'Вернуть стандартный фон', track: 'Обложка трека при воспроизведении', collection: 'Обложка плейлиста или альбома' },
 ]) {
   test(`device background settings ${fixture.locale}`, async ({ page }, info) => {
     await page.setViewportSize({ width: fixture.width, height: 900 })
-    await page.addInitScript(({ locale, tinyPng }) => {
+    await page.addInitScript(({ locale, tinyPng, enhancedPng }) => {
       localStorage.setItem('meowwave.theme', 'dark')
       localStorage.setItem('meowwave.locale', locale)
       Reflect.set(window, 'isTauri', true)
+      Reflect.set(window, 'backgroundVariantCalls', 0)
+      Reflect.set(window, 'backgroundVariantReady', false)
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: { image?: string }) {
           if (name === 'native_runtime') return { platform: 'windows', version: '0.1.0' }
           if (name === 'auth_profile') return { id: 'fixture-user', username: 'Listener', status: 'active', role: 'user', version: 1 }
           if (name === 'catalog_artwork') return `data:image/png;base64,${tinyPng}`
+          if (name === 'ambient_background_variant') {
+            Reflect.set(window, 'backgroundVariantCalls', Reflect.get(window, 'backgroundVariantCalls') + 1)
+            return Reflect.get(window, 'backgroundVariantReady') ? `data:image/png;base64,${enhancedPng}` : null
+          }
           if (name === 'ambient_background_read') return sessionStorage.getItem('fixture-image')
           if (name === 'ambient_background_save') {
             const image = `data:image/png;base64,${args?.image}`
@@ -33,7 +40,7 @@ for (const fixture of [
         },
         transformCallback() { return 0 },
       })
-    }, { ...fixture, tinyPng })
+    }, { ...fixture, tinyPng, enhancedPng })
     async function general() {
       await page.locator('#open-settings').click()
       await page.locator('#open-general-settings').click()
@@ -83,12 +90,15 @@ for (const fixture of [
     await panel.getByRole('button', { name: fixture.reset }).click()
     await expect(panel.locator('img')).toHaveCount(0)
     expect(await page.locator('main').first().evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    expect(await page.evaluate(() => Reflect.get(window, 'backgroundVariantCalls'))).toBe(0)
     await collection.click()
     await page.evaluate(() => { location.hash = '#/album/00000000-0000-4000-8000-000000000013?title=Album' })
     await expect(page.locator('[data-ambient-background] img').last()).toHaveAttribute('src', `data:image/png;base64,${tinyPng}`)
     await expectDarkBottom()
     await expect(page.locator('[data-ambient-background] img')).toHaveCount(1)
     await page.screenshot({ path: info.outputPath(`collection-gradient-${fixture.locale}.png`) })
+    await page.evaluate(() => Reflect.set(window, 'backgroundVariantReady', true))
+    await expect(page.locator('[data-ambient-background] img').last()).toHaveAttribute('src', `data:image/png;base64,${enhancedPng}`, { timeout: 12000 })
     await page.evaluate(() => { location.hash = '#/' })
     await expect(page.locator('[data-ambient-background] img').last()).toHaveAttribute('src', /ambient-aurora/)
   })

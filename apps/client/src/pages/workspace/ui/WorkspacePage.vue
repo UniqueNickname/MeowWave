@@ -113,6 +113,7 @@ watchEffect(() => emit('backgroundContext', {
     ? workspaceHeading.value?.displayedArtwork : undefined,
   trackArtwork: player.value?.presentation.controller.artwork.value,
   isPlaying: player.value?.playing,
+  trackDownloaded: Boolean(player.value?.activeRecordingId && inventory.downloadedIds.value.has(player.value.activeRecordingId)),
 }))
 watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
   updateCollectionSubtitle('')

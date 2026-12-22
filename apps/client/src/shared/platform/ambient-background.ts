@@ -25,3 +25,8 @@ export async function saveAmbientBackground(file: File): Promise<string> {
   })
   return invoke('ambient_background_save', { image: encoded })
 }
+
+/** The enhanced version is a separate, shared backdrop; original artwork is never replaced. */
+export function readBackgroundVariant(artwork: string, pin: boolean): Promise<string | null> {
+  return isTauri() ? invoke('ambient_background_variant', { artwork, pin }) : Promise.resolve(null)
+}

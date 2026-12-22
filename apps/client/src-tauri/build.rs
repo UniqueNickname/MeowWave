@@ -6,6 +6,7 @@ fn main() {
             "ambient_background_read",
             "ambient_background_save",
             "ambient_background_clear",
+            "ambient_background_variant",
             "local_audio_scan",
             "auth_connect",
             "auth_profile",

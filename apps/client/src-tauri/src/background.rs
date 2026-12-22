@@ -23,9 +23,14 @@ pub(crate) struct Background {
 impl Background {
     pub(crate) fn start(app: &AppHandle, root: std::path::PathBuf) -> Self {
         let (stop, exit) = watch::channel(false);
-        let tasks = vec![tauri::async_runtime::spawn(artwork(root, exit))];
+        let mut tasks = vec![tauri::async_runtime::spawn(artwork(root, exit))];
+        tasks.push(tauri::async_runtime::spawn(
+            crate::background_artwork::synchronize(app.clone(), stop.subscribe()),
+        ));
         #[cfg(windows)]
-        let mut tasks = tasks;
+        tasks.push(tauri::async_runtime::spawn(
+            crate::background_artwork::generate(app.clone(), stop.subscribe()),
+        ));
         #[cfg(windows)]
         for lane in crate::profile_work::wake::Lane::ALL {
             tasks.push(tauri::async_runtime::spawn(profile::run(

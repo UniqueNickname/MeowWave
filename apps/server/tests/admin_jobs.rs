@@ -365,5 +365,7 @@ mod source_policy;
 
 #[path = "admin_jobs/artwork_override.rs"]
 mod artwork_override;
+#[path = "admin_jobs/background_artwork.rs"]
+mod background_artwork;
 #[path = "admin_jobs/recording_metadata.rs"]
 mod recording_metadata;

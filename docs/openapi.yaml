@@ -3085,6 +3085,75 @@
         "403": {$ref: "#/components/responses/Error403"}
         "409": {$ref: "#/components/responses/Error409"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/background-artwork/request":
+    post:
+      operationId: requestBackgroundArtwork
+      summary: "Запросить общий фон по SHA-256 исходной обложки"
+      security: [{deviceToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/BackgroundArtworkDemand"}}}
+      responses:
+        "200": {description: "Готовая версия или билет отправки оригинала", content: {application/json: {schema: {$ref: "#/components/schemas/BackgroundArtworkDemandResult"}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/background-artwork/claim":
+    post:
+      operationId: claimBackgroundArtwork
+      summary: "Взять одну востребованную обложку на Windows-устройстве администратора"
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Задача с временным lease и билетом чтения оригинала либо null", content: {application/json: {schema: {type: object, required: [job], properties: {job: {oneOf: [{$ref: "#/components/schemas/BackgroundArtworkJob"}, {type: "null"}]}}}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/background-artwork/result-ticket":
+    post:
+      operationId: issueBackgroundArtworkResultTicket
+      summary: "Выдать билет на загрузку вычисленной версии для активного lease"
+      security: [{deviceToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/BackgroundArtworkResultInput"}}}
+      responses:
+        "200": {description: "Билет загрузки результата", content: {application/json: {schema: {type: object, required: [upload], properties: {upload: {oneOf: [{$ref: "#/components/schemas/BackgroundArtworkUploadGrant"}, {type: "null"}]}}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/background-artwork/authorize":
+    post:
+      operationId: authorizeBackgroundArtworkUpload
+      summary: "Узел Storage проверяет билет фоновой обложки и активную сессию"
+      security: [{storageNodeToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkRedeem"}}}
+      responses:
+        "200": {description: "Разрешено", content: {application/json: {schema: {type: object, required: [authorized], properties: {authorized: {type: boolean}}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/background-artwork/complete":
+    post:
+      operationId: completeBackgroundArtworkUpload
+      summary: "Узел регистрирует проверенный оригинальный или улучшенный объект"
+      security: [{storageNodeToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkCompletion"}}}
+      responses:
+        "200": {description: "Объект зарегистрирован", content: {application/json: {schema: {type: object, required: [stored], properties: {stored: {type: boolean}}}}}}
+        "400": {$ref: "#/components/responses/Error400"}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "409": {$ref: "#/components/responses/Error409"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/storage/artwork-override-ticket":
     post:
       operationId: readCatalogArtworkOverride
@@ -7561,6 +7630,37 @@
     "StorageDeletion": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"audio":{"type":"boolean"},"artwork":{"type":"boolean"}},"required":["id","object_key","size_bytes","audio","artwork"]}
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
+    BackgroundArtworkDemand:
+      type: object
+      additionalProperties: false
+      required: [source_digest, size_bytes]
+      properties: {source_digest: {type: string, pattern: "^[0-9a-f]{64}$"}, size_bytes: {type: integer, minimum: 1, maximum: 8388608}, lookup_only: {type: boolean, default: false}}
+    BackgroundArtworkUploadGrant:
+      type: object
+      required: [endpoint, ticket]
+      properties: {endpoint: {type: string}, ticket: {type: string}}
+    BackgroundArtworkDemandResult:
+      type: object
+      required: [grant, upload]
+      properties:
+        grant: {oneOf: [{$ref: "#/components/schemas/StorageReadGrant"}, {type: "null"}]}
+        upload: {oneOf: [{$ref: "#/components/schemas/BackgroundArtworkUploadGrant"}, {type: "null"}]}
+    BackgroundArtworkJob:
+      type: object
+      required: [source_digest, lease_until, grant]
+      properties:
+        source_digest: {type: string, pattern: "^[0-9a-f]{64}$"}
+        lease_until: {type: integer}
+        grant: {$ref: "#/components/schemas/StorageReadGrant"}
+    BackgroundArtworkResultInput:
+      type: object
+      additionalProperties: false
+      required: [source_digest, digest, size_bytes, lease_until]
+      properties:
+        source_digest: {type: string, pattern: "^[0-9a-f]{64}$"}
+        digest: {type: string, pattern: "^[0-9a-f]{64}$"}
+        size_bytes: {type: integer, minimum: 1, maximum: 8388608}
+        lease_until: {type: integer}
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
     "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider","vk_music"]},"external_key":{"type":"string","maxLength":213},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
     "MeasuredAudio": {"type":"object","additionalProperties":false,"properties":{"container":{"type":"string","maxLength":32},"codec":{"type":"string","maxLength":32},"bitrate":{"type":["integer","null"],"minimum":1},"sample_rate":{"type":["integer","null"],"minimum":1}},"required":["container","codec"]}
