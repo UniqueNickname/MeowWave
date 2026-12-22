@@ -316,7 +316,7 @@ button.position:disabled {
 
 @container track-list (width <= 20rem) {
   .row:has(:global([data-track-download-row])) {
-    --track-download-row-size: 3.5rem;
+    --track-download-row-size: 4rem;
   }
 }
 

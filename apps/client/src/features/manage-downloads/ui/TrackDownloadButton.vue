@@ -72,6 +72,7 @@ const downloadedTooltip = computed(() => props.row
 }
 
 .quality {
+  padding: 0.125rem 0.375rem;
   white-space: nowrap;
 
   @include type.text-style(compact);
@@ -106,7 +107,6 @@ const downloadedTooltip = computed(() => props.row
   // A fixed backing ensures the same light colors remain readable on Light.
   background-color: #08080a;
   border-radius: var(--radius-control);
-  padding-inline: 0.125rem;
 }
 
 .row:focus-visible .quality[data-quality-tone] {

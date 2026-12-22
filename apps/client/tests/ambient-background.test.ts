@@ -55,6 +55,17 @@ describe('ambient background', () => {
     await prefs.reset()
     expect(clearAmbientBackground).toHaveBeenCalledOnce()
     expect(prefs.customImage.value).toBeNull()
+    expect(prefs.settings.value).toEqual({ onTrack: false, onCollection: false })
+    expect(createBackgroundPreferences().settings.value).toEqual(prefs.settings.value)
+    expect(resolveBackgroundCandidates(context, prefs.settings.value, null, 'default')).toEqual(['default'])
+  })
+
+  it('returns the built-in wallpaper even without a custom file', async () => {
+    const prefs = createBackgroundPreferences()
+    await prefs.load()
+    await prefs.reset()
+    expect(prefs.settings.value).toEqual({ onTrack: false, onCollection: false })
+    expect(resolveBackgroundCandidates(context, prefs.settings.value, null, 'default')).toEqual(['default'])
   })
 
   it('uses default settings on invalid stored data or inaccessible image storage', async () => {

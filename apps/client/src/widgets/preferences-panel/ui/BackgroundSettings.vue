@@ -58,7 +58,7 @@ function update(name: keyof BackgroundSettings, value: boolean) {
         <UiButton :disabled="!nativeApp || busy" @click="input?.click()">
           <ImagePlus :size="18" aria-hidden="true" />{{ t('background.choose') }}
         </UiButton>
-        <UiButton v-if="customImage" :disabled="busy" @click="reset">
+        <UiButton variant="soft" :disabled="busy || (!customImage && !settings.onTrack && !settings.onCollection)" @click="reset">
           <RotateCcw :size="16" aria-hidden="true" />{{ t('background.reset') }}
         </UiButton>
         <p :class="$style.description" role="status">
@@ -73,7 +73,7 @@ function update(name: keyof BackgroundSettings, value: boolean) {
           {{ t('background.trackHint') }}
         </p>
       </div>
-      <UiSwitch id="background-track" :label="t('background.track')" :model-value="settings.onTrack" @update:model-value="update('onTrack', $event)" />
+      <UiSwitch id="background-track" :label="t('background.track')" :model-value="settings.onTrack" :disabled="busy" @update:model-value="update('onTrack', $event)" />
     </div>
     <div :class="$style.setting">
       <div>
@@ -82,7 +82,7 @@ function update(name: keyof BackgroundSettings, value: boolean) {
           {{ t('background.collectionHint') }}
         </p>
       </div>
-      <UiSwitch id="background-collection" :label="t('background.collection')" :model-value="settings.onCollection" @update:model-value="update('onCollection', $event)" />
+      <UiSwitch id="background-collection" :label="t('background.collection')" :model-value="settings.onCollection" :disabled="busy" @update:model-value="update('onCollection', $event)" />
     </div>
     <p v-if="error" :class="$style.error" role="alert">
       {{ error === 'invalid' ? t('background.invalid') : t('background.saveError') }}

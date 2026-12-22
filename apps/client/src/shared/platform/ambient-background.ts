@@ -8,7 +8,7 @@ export function readAmbientBackground(): Promise<string | null> {
 }
 
 export function clearAmbientBackground(): Promise<void> {
-  return invoke('ambient_background_clear')
+  return isTauri() ? invoke('ambient_background_clear') : Promise.resolve()
 }
 
 export async function saveAmbientBackground(file: File): Promise<string> {

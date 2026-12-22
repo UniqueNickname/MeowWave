@@ -101,6 +101,9 @@ export function createBackgroundPreferences() {
       await clearAmbientBackground()
       customImage.value = null
       loaded = true
+      const next = { onTrack: false, onCollection: false }
+      if (!writePreference(key, JSON.stringify(next))) throw new Error('BACKGROUND_PREFERENCE_SAVE')
+      settings.value = next
     } finally {
       busy.value = false
     }
