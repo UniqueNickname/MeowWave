@@ -83,7 +83,7 @@ const actions = computed(() => [
     disabled: !state.value || state.value.cached || props.offline || updating.value,
   }] : []),
   ...(sourceId.value ? [{ id: 'copy-source-id', label: t('artistSourceId.copy') }] : []),
-  ...(props.editArtist ? [{ id: 'artist', label: t('artistEditor.edit') }] : []),
+  ...(props.editArtist ? [{ id: 'artist', divider: true, label: t('artistEditor.edit') }] : []),
   ...(props.editReleases ? [{ id: 'release-edit', label: t('releaseMergeEditMode') }] : []),
   ...(props.createRecording ? [{ id: 'recording', label: t('recordingEditor.create') }] : []),
   ...(props.editAlbum ? [{ id: 'album', label: t('albumEditor.edit') }] : []),
@@ -108,10 +108,10 @@ watch(() => [props.artistId, props.discovery, props.offline], () => { void read(
 <template>
   <UiDropdownMenu
     v-if="actions.length" full-size align-start :label="t('trackActions', { title })"
-    :actions="actions" @select="select"
+    :actions="actions" :context="artistId ? { title, subtitle: t('catalogArtist'), circle: true, closeLabel: t('close') } : undefined" @select="select"
   >
     <template #action="{ action }">
-      <component :is="icons[action.id as keyof typeof icons]" :size="18" aria-hidden="true" />
+      <component :is="icons[action.id as keyof typeof icons]" :size="20" aria-hidden="true" />
       {{ action.label }}
     </template>
   </UiDropdownMenu>

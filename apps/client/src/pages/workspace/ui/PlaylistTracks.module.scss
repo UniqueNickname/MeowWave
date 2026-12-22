@@ -47,3 +47,21 @@
     padding: 0 13px 12px;
   }
 }
+
+.contextual {
+  gap: 0;
+}
+
+.contextual button:not([data-ui-icon-button]) {
+  color: var(--color-text-primary);
+  justify-content: flex-start;
+  min-block-size: 42px;
+  padding-inline: 14px;
+  gap: 16px;
+  border-radius: 13px;
+}
+
+.contextual button[id='playlist-delete'] {
+  margin-block-start: 6px;
+  border-block-start: 1px solid var(--glass-border);
+}

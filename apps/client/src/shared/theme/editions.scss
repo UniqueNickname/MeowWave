@@ -85,6 +85,10 @@
     --ag-focus-ring: inset 0 0 0 2px var(--color-focus);
     --ag-popup-fill: linear-gradient(to bottom right, rgb(65 72 115 / 85%), rgb(13 17 38 / 98%));
     --ag-popup-radius: 20px;
+    --ag-context-menu-width: 334px;
+    --ag-context-menu-radius: 24px;
+    --ag-context-menu-fill: linear-gradient(180deg, #313858, #1b2341 75%);
+    --ag-context-menu-scrim: rgb(9 13 33 / 22%);
     --ag-checkbox-size: 24px;
     --ag-checkbox-radius: 7px;
     --ag-switch-width: 42px;

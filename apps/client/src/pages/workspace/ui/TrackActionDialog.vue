@@ -11,13 +11,15 @@ import { DownloadFileDetails } from '../../../features/manage-downloads'
 import { discoverCatalog } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
-import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
+import { contextMenuArtwork, desktopContextMenu, notify, UiContextMenuHeader, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 import { useRecordingFeedback } from '../model/useRecordingFeedback'
 
 const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; feedbackEnabled?: boolean; canEditRecording?: boolean; canManualDownload?: (track: PlaybackTrack) => boolean }>()
 const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack | DiscoveryTrack, savedId?: string]; radio: [seed: string | PlaybackTrack]; manualDownload: [track: PlaybackTrack]; editRecording: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
+const contextual = desktopContextMenu() && props.mode === 'actions'
+const menuArtwork = contextMenuArtwork(document.activeElement)
 const ready = ref(false)
 const resolved = ref<CatalogTrack>()
 const contributors = ref<TrackDestination[]>()
@@ -200,8 +202,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <UiModal ref="modal" :open="ready" :dismissible="!busy" size="wide" flush :aria-label="label" @close="$emit('close')">
-    <header :class="$style.header">
+  <UiModal ref="modal" :open="ready" :dismissible="!busy" size="wide" flush :placement="contextual && !choosing ? 'side' : undefined" :aria-label="label" @close="$emit('close')">
+    <UiContextMenuHeader v-if="contextual && !choosing" :title="target.title" :subtitle="artists.map(artist => artist.title).join(', ') || target.artistText || localDownload?.artist || undefined" :artwork="menuArtwork" :close-label="t('close')" :disabled="busy" @close="close" />
+    <header v-else :class="$style.header">
       <strong :title="heading">{{ heading }}</strong>
       <UiIconButton compact :label="t('close')" :disabled="busy" @click="close">
         <X :size="20" aria-hidden="true" />
@@ -215,19 +218,13 @@ onUnmounted(() => {
         @submit="submitPlaylist" @cancel="choosing = false"
       />
     </div>
-    <div v-else :class="$style.menu" role="menu" :aria-label="label">
+    <div v-else :class="[$style.menu, { [$style.contextual]: contextual }]" role="menu" :aria-label="label">
       <template v-if="mode === 'actions'">
         <button v-for="action in target.queueActions ?? []" :key="action.kind" type="button" role="menuitem" :aria-label="action.label" :disabled="busy || action.disabled" @click="action.run(); close()">
           <component :is="{ open: FolderOpen, up: ChevronUp, down: ChevronDown, remove: X }[action.kind]" :size="20" aria-hidden="true" /> {{ action.label }}
         </button>
         <button v-if="canEditRecording && !localOnly && recordingId && (track?.kind === 'catalog' || resolved)" type="button" role="menuitem" :disabled="busy" @click="$emit('editRecording', recordingId)">
           <Pencil :size="20" aria-hidden="true" /> {{ t('recordingEditor.edit') }}
-        </button>
-        <button v-if="!localOnly && radioEnabled && (recordingId || track)" type="button" role="menuitem" :disabled="busy" @click="radio">
-          <Radio :size="20" aria-hidden="true" /> {{ t('recommendationOpenRadio') }}
-        </button>
-        <button v-if="feedbackTarget" type="button" role="menuitem" :disabled="busy || feedback.pending.value" @click="feedback.toggle">
-          <Ban :size="20" aria-hidden="true" /> {{ t(feedback.label.value) }}
         </button>
         <button v-if="track && canQueue" type="button" role="menuitem" :aria-label="t('trackPlayNext')" :disabled="busy" @click="$emit('queue', track, true)">
           <ListStart :size="20" aria-hidden="true" /> {{ t('trackPlayNext') }}
@@ -238,18 +235,24 @@ onUnmounted(() => {
         <button v-if="track && playlists.length && (track.kind === 'external' && !resolved || catalogPlaylistAvailable)" type="button" role="menuitem" :aria-label="t('playlistAddTrack', { title: target.title })" :disabled="busy" @click="addToPlaylist">
           <ListPlus :size="20" aria-hidden="true" /> {{ t('trackAddPlaylist') }}
         </button>
-        <button v-if="target.playlistRemove" type="button" role="menuitem" :disabled="busy || target.playlistRemove.disabled()" @click="target.playlistRemove.run(); close()">
-          <Trash2 :size="20" aria-hidden="true" /> {{ t('playlistRemoveTrack') }}
+        <button v-if="!localOnly && radioEnabled && (recordingId || track)" data-context-divider type="button" role="menuitem" :disabled="busy" @click="radio">
+          <Radio :size="20" aria-hidden="true" /> {{ t('recommendationOpenRadio') }}
+        </button>
+        <button v-if="feedbackTarget" type="button" role="menuitem" :disabled="busy || feedback.pending.value" @click="feedback.toggle">
+          <Ban :size="20" aria-hidden="true" /> {{ t(feedback.label.value) }}
         </button>
         <button v-if="!localOnly && track && canManualDownload?.(track)" type="button" role="menuitem" :disabled="busy" @click="$emit('manualDownload', track)">
           <Link2 :size="20" aria-hidden="true" /> {{ t('downloadManualSource') }}
         </button>
-        <button v-if="album || (!localOnly && track?.kind === 'catalog')" type="button" role="menuitem" :disabled="busy" @click="openAlbum">
+        <button v-if="album || (!localOnly && track?.kind === 'catalog')" data-context-divider type="button" role="menuitem" :disabled="busy" @click="openAlbum">
           <Disc3 :size="20" aria-hidden="true" /> {{ t('trackGoAlbum') }}
         </button>
         <button v-if="artists.length" type="button" role="menuitem" :aria-expanded="artists.length > 1 ? expanded : undefined" :disabled="busy" @click="openArtists">
           <UserRound :size="20" aria-hidden="true" /> {{ t(artists.length > 1 ? 'trackGoArtists' : 'trackGoArtist') }}
           <component :is="expanded ? ChevronUp : ChevronDown" v-if="artists.length > 1" :class="$style.chevron" :size="16" aria-hidden="true" />
+        </button>
+        <button v-if="target.playlistRemove" data-context-divider type="button" role="menuitem" :disabled="busy || target.playlistRemove.disabled()" @click="target.playlistRemove.run(); close()">
+          <Trash2 :size="20" aria-hidden="true" /> {{ t('playlistRemoveTrack') }}
         </button>
       </template>
       <template v-if="expanded">
@@ -310,6 +313,25 @@ onUnmounted(() => {
   @include type.text-align-start;
 
   cursor: pointer;
+}
+
+.menu.contextual {
+  padding: 0;
+}
+
+.menu.contextual button {
+  min-block-size: 42px;
+  padding: 8px 14px;
+  gap: 16px;
+  border-radius: 13px;
+
+  @include type.text-style(action);
+  @include type.text-weight(medium);
+}
+
+.menu.contextual button[data-context-divider] {
+  border-block-start: 1px solid var(--glass-border);
+  margin-block-start: 2px;
 }
 
 .menu button:hover:enabled, .menu button:focus-visible {
