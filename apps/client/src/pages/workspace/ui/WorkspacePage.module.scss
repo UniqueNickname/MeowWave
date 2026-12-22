@@ -13,3 +13,13 @@
 .wide-content {
   inline-size: 100%;
 }
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] [data-workspace-section='settings'] .page-content {
+    padding: 11px 15px 20px;
+  }
+
+  :root[data-ambient-desktop] [data-workspace-section='source-settings'] .wide-content {
+    padding: 0;
+  }
+}

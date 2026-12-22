@@ -1521,6 +1521,10 @@
     "unsaved": "You have unsaved changes",
     "openDiagnostics": "Diagnostics",
     "backToPriority": "Back to search order",
+    "tipProfile": "Changes apply only to the current profile on this device.",
+    "tipLocalFirst": "Local files and available Shared Storage are checked first.",
+    "tipReorder": "Drag the handle on the right or use the arrow keys to change the search order.",
+    "tipDiagnostics": "Check connections and view download statistics for this device.",
     "priorityTips": "Search order tips",
     "selectProvider": "Select a source",
     "providerTitle": "Sources and diagnostics",
@@ -1720,6 +1724,7 @@
     }
   },
   "centralSources": {
+    "generalRules": "General rules",
     "title": "Data sources",
     "directory": "Set which sources the server, clients, and Storage may use.",
     "description": "Set the allowed sources and their priority for each operation. Existing downloads and cached data stay on the device.",

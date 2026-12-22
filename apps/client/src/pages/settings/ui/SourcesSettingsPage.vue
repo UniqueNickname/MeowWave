@@ -11,6 +11,7 @@ type Scope = 'device' | 'global'
 const props = defineProps<{ canDevice: boolean; canGlobal: boolean; canStorage: boolean; scope: Scope }>()
 const emit = defineEmits<{ selectScope: [scope: Scope]; openStorage: []; expired: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const desktop = document.documentElement.hasAttribute('data-ambient-desktop')
 const blocked = ref(false)
 const globalAvailable = computed(() => props.canGlobal && !blocked.value)
 const scopes = computed<Scope[]>(() => [
@@ -48,15 +49,17 @@ function expire() {
 
 <template>
   <div :class="$style.page">
-    <div v-if="scopes.length > 1" :class="$style.tabs" role="tablist" :aria-label="t('sources.title')" @keydown="navigateTabs">
-      <UiButton
-        v-for="item in scopes" :id="`sources-${item}-tab`" :key="item" role="tab" :aria-controls="`sources-${item}-panel`"
-        :aria-selected="active === item" :tabindex="active === item ? 0 : -1"
-        :class="$style.tab" :variant="active === item ? 'primary' : 'soft'" @click="emit('selectScope', item)"
-      >
-        {{ t(item === 'device' ? 'sources.deviceTab' : 'sources.globalTab') }}
-      </UiButton>
-    </div>
+    <Teleport to="#source-scope-tabs" :disabled="!desktop" defer>
+      <div v-if="scopes.length > 1" data-source-scope :class="$style.tabs" role="tablist" :aria-label="t('sources.title')" @keydown="navigateTabs">
+        <UiButton
+          v-for="item in scopes" :id="`sources-${item}-tab`" :key="item" role="tab" :aria-controls="`sources-${item}-panel`"
+          :aria-selected="active === item" :tabindex="active === item ? 0 : -1"
+          :class="$style.tab" :variant="active === item ? 'primary' : 'soft'" @click="emit('selectScope', item)"
+        >
+          {{ t(item === 'device' ? 'sources.deviceTab' : 'sources.globalTab') }}
+        </UiButton>
+      </div>
+    </Teleport>
     <div
       v-if="canDevice" v-show="active === 'device'" id="sources-device-panel"
       :role="scopes.length > 1 ? 'tabpanel' : undefined" :aria-labelledby="scopes.length > 1 ? 'sources-device-tab' : undefined"
@@ -96,5 +99,22 @@ function expire() {
 .notice {
   margin: 0;
   color: var(--color-error);
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .tabs {
+    grid-template-columns: minmax(0, 206px) minmax(0, 144px);
+    gap: 8px;
+    padding: 7px;
+    border: 1px solid var(--glass-border);
+    border-radius: 29px;
+    background: var(--ag-account-fill);
+  }
+
+  :global(:root[data-ambient-desktop]) .tabs .tab {
+    min-block-size: 42px;
+    border-radius: 21px;
+    white-space: nowrap;
+  }
 }
 </style>

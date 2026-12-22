@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const variant of [
-  { width: 1360, locale: 'en', theme: 'dark', role: 'admin', title: 'Sources', device: 'On this device', global: 'For everyone', policyTitle: 'Data sources', saved: 'Settings saved' },
+  { width: 1866, locale: 'en', theme: 'dark', role: 'admin', title: 'Sources', device: 'On this device', global: 'For everyone', policyTitle: 'Data sources', saved: 'Settings saved' },
   { width: 750, locale: 'ru', theme: 'light', role: 'admin', title: 'Источники', device: 'На этом устройстве', global: 'Для всех', policyTitle: 'Источники данных', saved: 'Настройки источников сохранены' },
   { width: 750, locale: 'en', theme: 'light', role: 'user', title: 'Sources', device: 'On this device', global: 'For everyone', policyTitle: 'Data sources', saved: '' },
 ]) {
@@ -15,6 +15,11 @@ for (const variant of [
         { operation: 'metadata', source: 'musicbrainz', enabled: true, priority: 100 },
         { operation: 'metadata', source: 'deezer', enabled: false, priority: 100 },
         { operation: 'artwork', source: 'cover_art_archive', enabled: true, priority: 100 },
+        ...['youtube', 'soundcloud', 'bandcamp', 'netease', 'hitmos_fm'].flatMap((source, i) => [
+          { operation: 'playback', source, enabled: true, priority: 100 + i },
+          { operation: 'download', source, enabled: true, priority: 100 + i },
+        ]),
+        { operation: 'lyrics', source: 'lrclib', enabled: true, priority: 100 },
       ]
       const registry = effective.map(rule => ({
         id: rule.source,
@@ -72,7 +77,15 @@ for (const variant of [
     }, variant)
     await page.setViewportSize({ width: variant.width, height: 900 })
     await page.goto('/')
+    if (variant.width === 1866) {
+      const expand = page.getByRole('button', { name: 'Expand your library' })
+      if (await expand.isVisible()) await expand.click()
+    }
     await page.locator('#open-settings').click()
+    if (variant.width === 1866) {
+      await expect(page.locator('#open-source-settings')).toBeVisible()
+      await page.screenshot({ path: info.outputPath('settings-directory.png') })
+    }
     await expect(page.locator('#open-central-source-settings')).toHaveCount(0)
     await page.locator('#open-source-settings').click()
     await expect(page).toHaveURL(/#\/settings\/sources$/)
@@ -158,7 +171,8 @@ for (const variant of [
     await expect(page.getByText('musicbrainz.example')).toBeVisible()
     expect(await page.locator('main').first().evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     await page.locator("#workspace-heading").scrollIntoViewIfNeeded()
-    await page.screenshot({ path: info.outputPath('central-source-policy.png'), fullPage: true })
+    await page.locator('main').first().evaluate(el => { el.scrollTop = 0 })
+    await page.screenshot({ path: info.outputPath('central-source-policy.png'), fullPage: true, animations: 'disabled' })
     await device.click()
     await expect(localToggle).toBeVisible()
     await page.screenshot({ path: info.outputPath('device-source-policy.png'), fullPage: true })

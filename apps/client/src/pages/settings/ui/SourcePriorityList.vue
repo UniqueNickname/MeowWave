@@ -89,7 +89,7 @@ function onKey(event: KeyboardEvent, source: Source, index: number) {
 </script>
 
 <template>
-  <section :class="$style.list" :aria-labelledby="`${prefix === 'source' ? 'sources' : prefix}-${action}-title`">
+  <section :data-priority-operation="action" :class="$style.list" :aria-labelledby="`${prefix === 'source' ? 'sources' : prefix}-${action}-title`">
     <component :is="heading ?? 'h3'" :id="`${prefix === 'source' ? 'sources' : prefix}-${action}-title`">
       <slot name="icon" />
       {{ label }}
@@ -124,7 +124,7 @@ function onKey(event: KeyboardEvent, source: Source, index: number) {
           @pointercancel="cancel" @lostpointercapture="cancel" @blur="cancel"
           @keydown="onKey($event, source, index)"
         >
-          <GripVertical :size="18" aria-hidden="true" />
+          <GripVertical :size="22" aria-hidden="true" />
         </UiIconButton>
       </li>
     </ol>
@@ -224,5 +224,58 @@ function onKey(event: KeyboardEvent, source: Source, index: number) {
 
 .drop-after {
   box-shadow: inset 0 -2px var(--color-focus);
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .list {
+    padding: 15px;
+    border-radius: 24px;
+    background: var(--ag-field-fill);
+    border-color: var(--glass-border);
+  }
+
+  :global(:root[data-ambient-desktop]) .list[aria-labelledby^='central-source-'] {
+    border-radius: var(--radius-panel);
+    background: var(--glass-fill);
+  }
+
+  :global(:root[data-ambient-desktop]) .list :is(h2, h3) {
+    min-block-size: 46px;
+    padding: 4px 8px 12px;
+    gap: 14px;
+
+    @include type.text-weight(extra-bold);
+  }
+
+  :global(:root[data-ambient-desktop]) .list :is(h2, h3) svg {
+    inline-size: 22px;
+    block-size: 22px;
+    color: var(--color-text-secondary);
+  }
+
+  :global(:root[data-ambient-desktop]) .list li {
+    min-block-size: 44px;
+    padding: 0 10px;
+    gap: 16px;
+    border-block-start-color: var(--glass-border);
+
+    @include type.text-style(body);
+  }
+
+  :global(:root[data-ambient-desktop]) .rank {
+    inline-size: 22px;
+    background: transparent;
+
+    @include type.text-style(secondary);
+  }
+
+  :global(:root[data-ambient-desktop]) .name {
+    min-inline-size: 0;
+  }
+
+  :global(:root[data-ambient-desktop]) .handle {
+    inline-size: 24px;
+    block-size: 32px;
+  }
 }
 </style>

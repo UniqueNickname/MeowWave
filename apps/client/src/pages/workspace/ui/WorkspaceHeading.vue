@@ -16,6 +16,7 @@ const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playli
 defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
+const sourceHeader = computed(() => props.section === 'source-settings' && document.documentElement.hasAttribute('data-ambient-desktop'))
 const greeting = ref(homeGreetingKey(new Date()))
 let greetingTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
@@ -139,7 +140,14 @@ watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => prop
 </script>
 
 <template>
-  <UiCollectionHeader v-if="!hideHeading" :featured="featured" :variant="artist && featured ? 'compact' : 'ambient'" :artwork="displayedArtwork" :label="label" :subtitle="albumArtists.length ? undefined : subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
+  <header v-if="sourceHeader" :class="$style['source-header']" data-source-settings-header>
+    <div id="source-breadcrumb" :class="$style.breadcrumb" />
+    <h1 id="workspace-heading" ref="heading" tabindex="-1">
+      {{ title }}
+    </h1>
+    <div id="source-scope-tabs" :class="$style['source-scope']" />
+  </header>
+  <UiCollectionHeader v-else-if="!hideHeading" :featured="featured" :variant="artist && featured ? 'compact' : 'ambient'" :artwork="displayedArtwork" :label="label" :subtitle="albumArtists.length ? undefined : subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
     <template #fallback>
       <component :is="fallback" :size="48" />
     </template>
@@ -219,4 +227,30 @@ watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => prop
 .artist-link:hover, .artist-link:focus-visible {
   @include type.text-underline;
 }
+
+.source-header {
+  display: flex;
+  flex: 0 0 auto;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  min-block-size: 58px;
+}
+
+.source-header h1 {
+  margin: 0;
+
+  @include type.text-style(title);
+}
+
+.source-scope {
+  margin-inline-start: auto;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+}
+
 </style>

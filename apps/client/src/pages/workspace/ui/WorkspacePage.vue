@@ -291,7 +291,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     :profile="JSON.stringify([session.serverUrl.value, account.id])" :queue-items="queueItems" :library-revision="libraryRevision"
     @available="localPlayer = $event" @model="player = $event"
   />
-  <WorkspaceLayout :compact="libraryCompact" :split="route.path === '/' || (section === 'catalog' && (Boolean(selectedPlaylist) || view.kind === 'artist' || view.kind === 'release' || view.kind === 'discovery'))" :centered="section === 'settings'" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
+  <WorkspaceLayout :data-workspace-section="section" :compact="libraryCompact" :split="route.path === '/' || (section === 'catalog' && (Boolean(selectedPlaylist) || view.kind === 'artist' || view.kind === 'release' || view.kind === 'discovery'))" :centered="section === 'settings'" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
     <template #topbar>
       <WorkspaceTopbar
         ref="topbar" v-model="query" :active="account.status === 'active'" :downloads-supported="downloadsSupported" :section="section" :home-active="route.path === '/'" :library-active="route.path.startsWith('/library/')"
