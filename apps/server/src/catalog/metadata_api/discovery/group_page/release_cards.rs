@@ -154,6 +154,11 @@ pub(super) fn cards_with_choices(
             .unwrap_or_else(|| album.id.clone());
         if let Some(&row) = positions.get(&identity) {
             let selected = &mut output[row];
+            if crate::metadata::debug_enabled() {
+                eprintln!("Artist release card: preferred={:?} id={} title={:?} alternate={:?} id={} title={:?}",
+                    saved::album_source(&selected.id), selected.id, selected.title,
+                    saved::album_source(&album.id), album.id, album.title);
+            }
             aliases.insert(album.id, selected.id.clone());
             super::super::release_presentation::prefer_title(&mut selected.title, &album.title);
             if selected.artwork.is_none() {
@@ -183,6 +188,7 @@ pub(super) async fn verify_variants(
     sources: &Sources<'_>,
     known: &BTreeMap<String, String>,
     tracks: &[crate::metadata::deezer::DiscoveryTrack],
+    verification_budget: Duration,
 ) -> Vec<(String, String)> {
     use super::super::artist_groups::proof::{collect, RequestCache};
 
@@ -235,7 +241,7 @@ pub(super) async fn verify_variants(
     // Slower/blocked services never turn a displayed release into an error.
     planned.sort_by_key(|(kind_diff, day, _, _)| (!kind_diff, std::cmp::Reverse(*day)));
     let cache = RequestCache::for_release_cards();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + verification_budget;
     let matching_labels = collect(planned.into_iter().take(12).map(|(_, _, a, b)| {
         let cache = &cache;
         async move {

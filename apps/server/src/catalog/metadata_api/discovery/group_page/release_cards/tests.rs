@@ -94,3 +94,29 @@ fn display_title_does_not_choose_another_route_or_replace_current_artwork() {
 }
 
 mod page_replay;
+
+#[test]
+fn joint_release_keeps_priority_provider_route_and_does_not_replace_it_with_other_duration() {
+    let mono = release(
+        "mc-a-55",
+        "mc-b-22",
+        "Genshin Impact - Jade Moon Upon a Sea of Clouds",
+        "album",
+        "2020-11-06",
+    );
+    let deezer = release(
+        "56",
+        "10",
+        "Genshin Impact - Jade Moon Upon a Sea of Clouds",
+        "album",
+        "2020-11-06",
+    );
+    let (out, aliases) = cards(vec![mono.clone(), deezer.clone()], &BTreeMap::new());
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].id, "mc-a-55");
+    assert_eq!(aliases.get("56").map(String::as_str), Some("mc-a-55"));
+    let (out, aliases) = cards(vec![deezer, mono], &BTreeMap::new());
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].id, "56");
+    assert_eq!(aliases.get("mc-a-55").map(String::as_str), Some("56"));
+}

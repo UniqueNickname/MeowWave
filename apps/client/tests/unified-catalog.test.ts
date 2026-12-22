@@ -208,3 +208,14 @@ it('prefers the saved release card when the server groups its online counterpart
   expect(local).toEqual([saved])
   expect(unmatchedDiscoveryAlbums([album, deluxe], local.map(entry => entry.release), aliases)).toEqual([deluxe])
 })
+
+
+it('uses the artist page preferred metadata route even if another source is saved locally', () => {
+  const preferred = { ...album, id: 'mc-a-41' }
+  const saved = { kind: 'release' as const, release: { id: 'saved-deezer', discovery_id: album.id, title: album.title, artists: [] } }
+  const aliases = { [album.id]: preferred.id }
+  const local = uniqueLocalReleaseCards([saved], aliases, [preferred])
+  expect(local).toEqual([])
+  expect(unmatchedDiscoveryAlbums([preferred], local.map(entry => entry.release), aliases)).toEqual([preferred])
+  expect(uniqueLocalReleaseCards([saved], aliases, [])).toEqual([saved])
+})

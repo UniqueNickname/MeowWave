@@ -99,6 +99,60 @@ async fn verified_catalog_preserves_ids_order_credits_and_separate_artwork_rules
     task.abort();
 }
 
+#[tokio::test]
+async fn artist_page_scopes_joint_release_to_exact_credited_artist_without_changing_global_credits()
+{
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("joint.sqlite"))
+        .await
+        .unwrap();
+    let mut joint = album();
+    joint["artists"] =
+        json!([{"artistId":"10","name":"Composer"},{"artistId":"22","name":"Studio"}]);
+    let fixture = std::sync::Arc::new(move |path: &str| match path {
+        "/artists/22" => Ok(
+            json!({"artistId":"22","name":"Studio","albums":[joint.clone(),{
+                "releaseId":"56","title":"Unrelated","releaseType":"ALBUM","releaseDate":"2024-03-02",
+                "artists":[{"artistId":"33","name":"Studio"}]
+            }]}),
+        ),
+        "/releases/55" => Ok(joint.clone()),
+        _ => Err(MetadataError::Unavailable),
+    });
+    let provider = Monochrome::for_json_fixture(db, fixture);
+    let page = provider
+        .discover(&DiscoveryQuery {
+            q: None,
+            id: Some("mc-b-22".into()),
+            offset: 0,
+            scope: Scope::Artist,
+        })
+        .await
+        .unwrap();
+    assert_eq!(page.albums[0].artist.as_ref().unwrap().id, "mc-b-22");
+    assert_eq!(page.albums[1].artist.as_ref().unwrap().id, "mc-b-33");
+    let exact = provider
+        .discover(&DiscoveryQuery {
+            q: None,
+            id: Some("mc-a-55".into()),
+            offset: 0,
+            scope: Scope::Release,
+        })
+        .await
+        .unwrap();
+    assert_eq!(exact.albums[0].artist.as_ref().unwrap().id, "mc-b-10");
+    assert!(provider
+        .artist_release_evidence("mc-a-55", &page.artists[0], true, 100)
+        .await
+        .unwrap()
+        .is_some());
+    assert!(provider
+        .artist_release_evidence("mc-a-55", &page.artists[0], false, 100)
+        .await
+        .unwrap()
+        .is_none());
+}
+
 #[test]
 fn route_builder_cannot_address_audio_or_change_the_origin() {
     let origin = Url::parse("https://apiv2.monochrome.st/default/").unwrap();

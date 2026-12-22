@@ -30,13 +30,13 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
       const guestAlbum = { id: '88', title: 'Fixture guest release', artist: featured, release_type: 'album', release_date: '2025' }
       const guestTrack = { ...recording, album: guestAlbum }
       const albums = ['W', 'X', 'Y', 'Z'].map((title, index) => ({
-        id: String(index + 50), title: `Fixture release ${title}`, artist, release_type: title === 'W' ? 'ep' : title === 'Y' ? 'single' : 'album', release_date: `202${index}`,
+        id: index === 1 ? 'mc-a-51' : String(index + 50), title: `Fixture release ${title}`, artist, release_type: title === 'W' ? 'ep' : title === 'Y' ? 'single' : 'album', release_date: `202${index}`,
       }))
       const savedX = {
-        kind: 'release', release: { id: 'saved-x', discovery_id: 'mc-a-51', title: 'Fixture release X',
+        kind: 'release', release: { id: 'saved-x', discovery_id: '51', title: 'Fixture release X',
           artists: [], type: 'album', release_date: '2021' },
       }
-      const cardAliases = { 'mc-a-51': '51' }
+      const cardAliases = { '51': 'mc-a-51' }
       const empty = { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {

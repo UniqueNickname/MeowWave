@@ -317,7 +317,14 @@ impl RequestCache {
         artist: &DiscoveryArtist,
         release: &str,
     ) -> Option<artist_evidence::Release> {
-        self.observed_card(catalog, artist, release, false).await
+        // Artist-page Monochrome cards may be scoped to an explicitly credited
+        // co-artist instead of the first performer. Verify the exact credited
+        // ID in the release response, without widening artist-identity proof.
+        let credited = matches!(
+            Provider::for_artist(catalog, artist),
+            Some(Provider::Monochrome(_))
+        );
+        self.observed_card(catalog, artist, release, credited).await
     }
 
     pub(in crate::catalog::metadata_api::discovery) async fn credited_release(

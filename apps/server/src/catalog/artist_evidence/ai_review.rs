@@ -1,6 +1,8 @@
 use super::*;
 use search_cards::{label, version_input, MAX_TRACKS};
 
+pub(crate) const SEMANTIC_DURATION_TOLERANCE_MS: u64 = 2_500;
+
 pub(crate) fn card_versions_compatible(a: &str, b: &str) -> bool {
     !label(a).is_empty()
         && !label(b).is_empty()
@@ -62,7 +64,7 @@ fn review_rejection(
         gap <= 1
             || (gap <= 7
                 && x.year() == y.year()
-                && ((semantic && n >= 3)
+                && (semantic
                     || (same_title
                         && a.tracks
                             .iter()
@@ -111,7 +113,12 @@ fn review_rejection(
         }
         if x.duration_ms == 0
             || y.duration_ms == 0
-            || x.duration_ms.abs_diff(y.duration_ms) > if semantic { 1500 } else { 1000 }
+            || x.duration_ms.abs_diff(y.duration_ms)
+                > if semantic {
+                    SEMANTIC_DURATION_TOLERANCE_MS
+                } else {
+                    1000
+                }
         {
             return Some("track_duration");
         }
@@ -237,5 +244,45 @@ mod tests {
         b.tracks[0].duration_ms -= 1001;
         b.tracks.push(b.tracks[0].clone());
         assert!(!eligible(&a, &b, "Mori Calliope", "森カリオペ"));
+    }
+    #[test]
+    fn model_card_accepts_realistic_storefront_duration_drift_but_not_other_versions() {
+        for (title, translated, short, long) in [
+            ("Episode X", "Episode X", 202_000, 203_817),
+            ("MIRROR", "MIRROR", 178_000, 180_000),
+            ("Kura Kura", "クラクラ", 191_000, 193_352),
+        ] {
+            let mut a = single(title, "Ado");
+            let mut b = single(translated, "Ado");
+            a.tracks[0].duration_ms = short;
+            b.tracks[0].duration_ms = long;
+            assert_eq!(semantic_rejection(&a, &b, "Ado", "Ado"), None);
+            assert!(!eligible(&a, &b, "Ado", "Ado"));
+            b.tracks[0].duration_ms = short + SEMANTIC_DURATION_TOLERANCE_MS + 1;
+            assert_eq!(
+                semantic_rejection(&a, &b, "Ado", "Ado"),
+                Some("track_duration")
+            );
+            b.tracks[0].duration_ms = long;
+            b.tracks[0].title.push_str(" (Live)");
+            assert_eq!(
+                semantic_rejection(&a, &b, "Ado", "Ado"),
+                Some("track_version")
+            );
+        }
+    }
+    #[test]
+    fn translated_single_date_drift_is_only_accepted_by_semantic_review() {
+        let mut a = single("Ashura-chan", "Ado");
+        let mut b = single("阿修羅ちゃん", "Ado");
+        a.date = Some("2021-10-26".into());
+        b.date = Some("2021-10-28".into());
+        assert_eq!(semantic_rejection(&a, &b, "Ado", "Ado"), None);
+        assert!(!eligible(&a, &b, "Ado", "Ado"));
+        b.date = Some("2021-11-15".into());
+        assert_eq!(
+            semantic_rejection(&a, &b, "Ado", "Ado"),
+            Some("release_date")
+        );
     }
 }

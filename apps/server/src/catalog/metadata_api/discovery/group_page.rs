@@ -33,6 +33,14 @@ pub(super) async fn page(
     catalog: &Catalog,
     id: &str,
 ) -> Result<Option<DiscoveryResult>, MetadataError> {
+    page_with_verification_budget(catalog, id, Duration::from_secs(10)).await
+}
+
+async fn page_with_verification_budget(
+    catalog: &Catalog,
+    id: &str,
+    verification_budget: Duration,
+) -> Result<Option<DiscoveryResult>, MetadataError> {
     let Some((profile, keys)) = related_ids(catalog, id)
         .await
         .map_err(|_| MetadataError::Unavailable)?
@@ -164,9 +172,15 @@ pub(super) async fn page(
             result.tracks.push(track);
         }
     }
-    let extra_pairs =
-        release_cards::verify_variants(catalog, &releases, &sources, &editions, &result.tracks)
-            .await;
+    let extra_pairs = release_cards::verify_variants(
+        catalog,
+        &releases,
+        &sources,
+        &editions,
+        &result.tracks,
+        verification_budget,
+    )
+    .await;
     let (pairs, decisions) = if extra_pairs.is_empty() {
         (original, decisions)
     } else {

@@ -80,7 +80,7 @@ fn plan<'a>(
                     let same = search_cards::label(&a.title) == search_cards::label(&b.title);
                     if gap > 1
                         && (date.year() != near.year()
-                            || (!same && (ka == "single" || kb == "single")))
+                            || (!same && !localized && (ka == "single" || kb == "single")))
                     {
                         continue;
                     }
@@ -171,10 +171,21 @@ async fn accepts_card(
             log_pair(pair, "model_accepted_card_tracklist_unavailable");
             return true;
         };
-        if let Some(reason) = ai_review::semantic_rejection(&x, &y, &left.name, &right.name) {
-            if crate::metadata::debug_enabled() {
-                eprintln!("ai album-page: pair {}/{} rejected={reason}", a.id, b.id);
+        if crate::metadata::debug_enabled() {
+            for (l, r) in x
+                .tracks
+                .iter()
+                .zip(&y.tracks)
+                .filter(|(l, r)| l.duration_ms.abs_diff(r.duration_ms) > 1_500)
+                .take(5)
+            {
+                eprintln!("ai album-page: track duration left_album={:?} left_track={:?} left_ms={} right_album={:?} right_track={:?} right_ms={} delta_ms={} limit_ms={}",
+                    a.title, l.title, l.duration_ms, b.title, r.title, r.duration_ms,
+                    l.duration_ms.abs_diff(r.duration_ms), ai_review::SEMANTIC_DURATION_TOLERANCE_MS);
             }
+        }
+        if let Some(reason) = ai_review::semantic_rejection(&x, &y, &left.name, &right.name) {
+            log_pair(pair, &format!("rejected={reason}"));
             return false;
         }
         log_pair(
@@ -196,9 +207,12 @@ async fn accepts_card(
     }
 }
 
-fn log_pair((a, b, _, _): Pair<'_>, outcome: &str) {
+fn log_pair((a, b, left, right): Pair<'_>, outcome: &str) {
     if crate::metadata::debug_enabled() {
-        eprintln!("ai album-page: pair {}/{} outcome={outcome}", a.id, b.id);
+        eprintln!(
+            "ai album-page: left={left:?} id={} title={:?} date={:?} right={right:?} id={} title={:?} date={:?} outcome={outcome}",
+            a.id, a.title, a.release_date, b.id, b.title, b.release_date
+        );
     }
 }
 
@@ -248,6 +262,17 @@ pub(super) async fn verify(
         .iter()
         .map(|(a, b, _, _)| pair_key(&a.id, &b.id))
         .collect();
+    let selected_indices: HashSet<_> = yes.iter().copied().collect();
+    for (index, &pair) in candidates.iter().enumerate() {
+        log_pair(
+            pair,
+            if selected_indices.contains(&index) {
+                "model_selected"
+            } else {
+                "model_not_selected"
+            },
+        );
+    }
     let accepted: Vec<_> = yes.into_iter().map(|i| candidates[i]).collect();
     if crate::metadata::debug_enabled() {
         eprintln!("ai album-page: model_accepted={}", accepted.len());
@@ -333,6 +358,24 @@ mod tests {
             .any(|(a, b, _, _)| a.id == "102" && b.id == "ne-a-22"));
         assert!(plan(&rows, &HashSet::from(["11"]), &BTreeMap::new()).is_empty());
     }
+    #[test]
+    fn translated_single_can_have_two_regionally_different_release_days() {
+        let rows = vec![
+            row("267121032", "11", "Ashura-chan", "2021-10-26"),
+            row("ne-a-135367182", "ne-b-22", "阿修羅ちゃん", "2021-10-28"),
+            row(
+                "ne-a-245701043",
+                "ne-b-22",
+                "阿修羅ちゃん (Cover)",
+                "2021-10-28",
+            ),
+            row("ne-a-135367183", "ne-b-22", "阿修羅ちゃん", "2021-11-15"),
+        ];
+        let pairs = plan(&rows, &HashSet::from(["11", "ne-b-22"]), &BTreeMap::new());
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].1.id, "ne-a-135367182");
+    }
+
     #[test]
     fn long_discography_is_not_truncated_to_the_first_48_pairs() {
         let mut rows = Vec::new();
