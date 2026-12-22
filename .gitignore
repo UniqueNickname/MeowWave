@@ -27,4 +27,3 @@ tasks.*.json
 .env.*
 !.env.example
 *.tmp
-/.design/
