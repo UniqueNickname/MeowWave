@@ -290,7 +290,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     :profile="JSON.stringify([session.serverUrl.value, account.id])" :queue-items="queueItems" :library-revision="libraryRevision"
     @available="localPlayer = $event" @model="player = $event"
   />
-  <WorkspaceLayout :compact="libraryCompact" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
+  <WorkspaceLayout :compact="libraryCompact" :split="route.path === '/' || (section === 'catalog' && !selectedPlaylist && (view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')))" :centered="section === 'settings'" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
     <template #topbar>
       <WorkspaceTopbar
         ref="topbar" v-model="query" :active="account.status === 'active'" :downloads-supported="downloadsSupported" :section="section" :home-active="route.path === '/'" :library-active="route.path.startsWith('/library/')"
@@ -311,7 +311,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
       />
     </template>
-    <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio' && section !== 'catalog-editor'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" :edit-artwork="manualDownloadEnabled" :artist-revision="artistRevision" :artwork-profile="`${session.serverUrl.value}:${account.id}`" :artwork-offline="account.network_reauth_required" @open-artist="openCatalog" />
+    <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio' && section !== 'catalog-editor'" ref="workspaceHeading" :hide-heading="route.path === '/'" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" :edit-artwork="manualDownloadEnabled" :artist-revision="artistRevision" :artwork-profile="`${session.serverUrl.value}:${account.id}`" :artwork-offline="account.network_reauth_required" @open-artist="openCatalog" />
     <WorkspaceReauthNotice v-if="account.network_reauth_required" @open-account="emit('navigate', 'account')" />
     <UiModal ref="playlistPickerModal" :open="Boolean(pendingTrack && (!cachedPlaylists || cachedCatalog))" :dismissible="!adding" size="wide" :aria-label="t('trackAddPlaylist')" @close="closePlaylistPicker">
       <UiMediaPicker
@@ -414,7 +414,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :playing="player?.playing" @retry-album="albumDownloads.retry" @cancel-collection="albumDownloads.cancelCollection" @play="item => player?.openManagedTrack(item)"
       @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
     />
-    <div v-else-if="section !== 'catalog'" v-show="section !== 'catalog-editor'" :class="$style['page-content']">
+    <div v-else-if="section !== 'catalog'" v-show="section !== 'catalog-editor'" :class="[$style['page-content'], { [$style['wide-content']]: section === 'source-settings' }]">
       <slot />
     </div>
     <WorkspaceCatalogEditors v-if="section === 'catalog-editor' && manualDownloadEnabled" @artist-changed="artistChanged" />

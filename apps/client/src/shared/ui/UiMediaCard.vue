@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   playLabel?: string
   pressed?: boolean
-  fallbackGradient?: boolean
+  fallbackGradient?: boolean; fallbackTone?: 'favorite'
 }>(), { shape: 'square', interactive: true, pressed: undefined })
 defineEmits<{ open: []; play: [] }>()
 const failed = ref(false)
@@ -29,7 +29,7 @@ watch(() => props.artwork, () => { failed.value = false })
       :class="$style.content"
       @click="interactive && $emit('open')"
     >
-      <span :class="[$style.artwork, { [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
+      <span :class="[$style.artwork, { [$style.gradient]: fallbackGradient && (!artwork || failed), [$style.favorite]: fallbackTone === 'favorite' && (!artwork || failed) }]" aria-hidden="true">
         <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
         <slot v-else name="fallback">
           <UserRound v-if="shape === 'circle'" :size="40" />
@@ -109,6 +109,11 @@ button.content:disabled {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
+}
+
+.artwork.favorite {
+  background: var(--fill-favorite);
+  color: var(--color-text-primary);
 }
 
 .circle .artwork {

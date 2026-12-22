@@ -73,11 +73,11 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
     </div>
     <div id="library-content" :class="[$style.content, { [$style.rail]: compact }]">
       <UiMediaListItem
-        v-if="active" id="library-liked-tracks" :class="{ [$style.liked]: !compact }" :title="t('libraryLikedTracks')" :active="selectedLiked" :compact="compact" fallback-gradient
+        v-if="active" id="library-liked-tracks" :class="{ [$style.liked]: !compact }" :title="t('libraryLikedTracks')" :active="selectedLiked" :compact="compact" fallback-gradient fallback-tone="favorite"
         @open="emit('openLikedTracks')"
       >
         <template #fallback>
-          <Heart :size="19" aria-hidden="true" />
+          <Heart :size="19" fill="currentColor" aria-hidden="true" />
         </template>
       </UiMediaListItem>
       <template v-if="active">

@@ -13,6 +13,7 @@
   padding: var(--workspace-padding);
   position: relative;
   isolation: isolate;
+  transition: grid-template-columns var(--motion-duration) var(--motion-ease);
 }
 
 .workspace[data-library-layout='compact'] {
@@ -37,6 +38,24 @@
   background: var(--workspace-surface, var(--color-elevated));
   background-image: var(--fill-canvas);
   box-shadow: var(--panel-shadow);
+}
+
+.main.split {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  gap: var(--workspace-gap);
+}
+
+.main.centered {
+  inline-size: min(100%, 68rem);
+  justify-self: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace {
+    transition: none;
+  }
 }
 
 @media (width <= 77rem) and (width > 46rem) {

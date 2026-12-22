@@ -3,6 +3,8 @@ import type { ComponentPublicInstance } from 'vue'
 
 const props = defineProps<{
   compact: boolean
+  split?: boolean
+  centered?: boolean
   withQueue: boolean
   withPlayer: boolean
   setMain: (element?: HTMLElement) => void
@@ -17,7 +19,7 @@ function attachMain(element: Element | ComponentPublicInstance | null) {
   <div :class="[$style.workspace, { [$style['with-queue']]: withQueue, [$style['with-player']]: withPlayer }]" :data-library-layout="compact ? 'compact' : 'expanded'">
     <slot name="topbar" />
     <slot name="library" />
-    <main :ref="attachMain" :class="$style.main">
+    <main :ref="attachMain" :class="[$style.main, { [$style.split]: split, [$style.centered]: centered }]">
       <slot />
     </main>
     <slot name="queue" />

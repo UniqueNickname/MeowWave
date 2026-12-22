@@ -5,11 +5,13 @@ import type { CatalogTrack, CatalogView, CollectionListeningContext, Playlist } 
 import type { ListeningCollectionView } from '../../../shared/platform/listening'
 import type { RecommendationCollection, RecommendationSeed } from '../../../shared/platform/recommendations'
 import type { ThematicCollection } from '../model/thematicCollections'
+import { Play } from '@lucide/vue'
 import { computed, onActivated, onDeactivated, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { collectionListeningContext, isNativeApp } from '../../../shared/platform'
-import { UiButton, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
+import { UiButton, UiMediaGrid, UiMediaSlider, UiPanel, UiSkeleton } from '../../../shared/ui'
+import waveCrystal from '../assets/wave-crystal.png'
 import { distinctRadioStations, interleaveRadioStations } from '../model/homeStations'
 import { recommendationTracks } from '../model/tracks'
 import { useRecommendationHome, weeklyHomeLimit } from '../model/useRecommendationHome'
@@ -82,17 +84,24 @@ function canPlayTheme(theme: ThematicCollection) {
       {{ t('recommendationEmptyCollection') }}
     </p>
   </div>
-  <div v-show="!thematicOnly">
-    <div v-if="visible && native && sourcePlayback && !offline" :class="$style.wave">
-      <UiButton @click="$emit('wave')">
-        {{ t('recommendationWave') }}
-      </UiButton>
+  <div v-show="!thematicOnly" :class="$style.home">
+    <div v-if="visible && native && ((sourcePlayback && !offline) || loading || daily)" :class="$style.hero">
+      <button v-if="sourcePlayback && !offline" type="button" :class="$style.wave" :aria-label="t('recommendationWave')" :disabled="busy" @click="$emit('wave')">
+        <span :class="$style.crystal">
+          <img :src="waveCrystal" alt="">
+          <span :class="$style['wave-play']"><Play :size="20" fill="currentColor" aria-hidden="true" /></span>
+        </span>
+        <span :class="$style['wave-copy']">
+          <strong>{{ t('recommendationWave') }}</strong>
+          <span>{{ t('recommendationWaveDescription') }}</span>
+        </span>
+      </button>
+      <section v-if="loading || daily" :class="$style.mix" :aria-busy="loading">
+        <UiSkeleton v-if="loading && !daily" />
+        <DailyMixCard v-else-if="daily" :collection="daily" :tracks="recordings" @open="$emit('daily', daily.id)" />
+      </section>
     </div>
-    <section v-if="visible && native && (loading || daily)" :class="$style.mix" :aria-busy="loading">
-      <UiSkeleton v-if="loading && !daily" />
-      <DailyMixCard v-else-if="daily" :collection="daily" :tracks="recordings" @open="$emit('daily', daily.id)" />
-    </section>
-    <template v-if="visible && native">
+    <UiPanel v-if="visible && native" :class="$style.shelves">
       <CollectionHistoryShelf
         :class="$style.shelf" view="collections" :profile="profile" :username="username" :playlist-artwork="playlistArtwork"
         :offline="offline" :source-playback="sourcePlayback" :busy="busy" :downloaded="downloaded"
@@ -142,23 +151,126 @@ function canPlayTheme(theme: ThematicCollection) {
       <UiMediaSlider v-if="thematic.length" :class="$style.shelf" :title="t('recommendationThematic')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <ThematicCard v-for="theme in thematic" :key="theme.collection.id" :theme="theme" :playable="canPlayTheme(theme)" @open="$emit('collection', theme.collection)" @play="playTheme(theme)" />
       </UiMediaSlider>
-    </template>
+    </UiPanel>
     <slot />
   </div>
 </template>
 
 <style module lang="scss">
-.shelf {
-  padding-inline: var(--space-md);
+@use '../../../shared/styles/typography' as type;
+
+.home {
+  display: grid;
+  gap: var(--workspace-gap);
+  min-inline-size: 0;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr);
+  gap: var(--workspace-gap);
+}
+
+.hero > :only-child {
+  grid-column: 1 / -1;
 }
 
 .wave {
-  padding-inline: var(--space-md);
-  margin-block: var(--space-md);
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-inline-size: 0;
+  min-block-size: 6rem;
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width) solid var(--glass-border);
+  border-radius: var(--radius-panel);
+  background: var(--glass-fill);
+  color: var(--color-text-primary);
+  cursor: pointer;
+
+  @include type.text-inherit;
+  @include type.text-align-start;
+}
+
+.wave:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.crystal {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 5rem;
+  block-size: 5rem;
+}
+
+.crystal img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.wave-play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: var(--control-size);
+  block-size: var(--control-size);
+  border-radius: 50%;
+  background: var(--fill-accent);
+  color: var(--color-on-accent);
+  transition: transform var(--motion-duration-fast) var(--motion-ease);
+}
+
+.wave:hover:enabled .wave-play {
+  transform: scale(1.08);
+}
+
+.wave-copy {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-xs);
+}
+
+.wave-copy strong {
+  @include type.text-style(lead);
+  @include type.text-weight(extra-bold);
+}
+
+.wave-copy span {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
 }
 
 .mix {
-  padding: var(--space-md);
-  margin-block-end: var(--space-sm);
+  display: grid;
+  min-inline-size: 0;
+}
+
+.shelves {
+  min-inline-size: 0;
+  padding: var(--space-lg);
+}
+
+.shelf {
+  min-inline-size: 0;
+}
+
+@media (width <= 64rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave-play {
+    transition: none;
+  }
 }
 </style>

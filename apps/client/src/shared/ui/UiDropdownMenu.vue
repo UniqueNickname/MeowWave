@@ -178,6 +178,7 @@ onBeforeUnmount(detach)
   border-radius: var(--radius-control);
   background: var(--color-elevated);
   box-shadow: var(--panel-shadow);
+  animation: floating-enter var(--motion-duration-fast) var(--motion-ease) both;
 }
 
 .header {
@@ -220,6 +221,24 @@ onBeforeUnmount(detach)
   .trigger {
     inline-size: var(--control-size);
     block-size: var(--control-size);
+  }
+}
+
+@keyframes floating-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
   }
 }
 </style>

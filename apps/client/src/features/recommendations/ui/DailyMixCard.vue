@@ -47,10 +47,10 @@ const title = computed(() => {
   align-items: center;
   gap: var(--space-sm);
   inline-size: 100%;
-  padding: var(--space-sm);
-  border: 1px solid var(--color-panel-border);
+  padding: var(--space-md);
+  border: var(--border-width) solid var(--glass-border);
   border-radius: var(--radius-panel);
-  background: var(--color-elevated);
+  background: var(--glass-fill);
   color: var(--color-text-primary);
 
   @include type.text-inherit;
