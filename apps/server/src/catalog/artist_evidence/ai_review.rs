@@ -53,7 +53,7 @@ fn review_rejection(
     };
     let kinds = (a.kind.as_str(), b.kind.as_str());
     let same_kind = kinds.0 == kinds.1 && matches!(kinds.0, "album" | "single" | "ep");
-    let kind_variant = (n >= 2 && matches!(kinds, ("single", "ep") | ("ep", "single")))
+    let kind_variant = matches!(kinds, ("single", "ep") | ("ep", "single"))
         || (n >= 5 && matches!(kinds, ("album", "ep") | ("ep", "album")));
     if !(1..=MAX_TRACKS).contains(&n) || n != b.tracks.len() {
         return Some("track_count");
@@ -62,6 +62,7 @@ fn review_rejection(
     if !day(a).zip(day(b)).is_some_and(|(x, y)| {
         let gap = (x - y).whole_days().abs();
         gap <= 1
+            || (semantic && kind_variant && n >= 2 && gap <= 31 && x.year() == y.year())
             || (gap <= 7
                 && x.year() == y.year()
                 && (semantic
@@ -283,6 +284,95 @@ mod tests {
         assert_eq!(
             semantic_rejection(&a, &b, "Ado", "Ado"),
             Some("release_date")
+        );
+    }
+    #[test]
+    fn harmonic_accompaniment_and_instrumental_are_distinct_but_translated() {
+        let mut a = single("Flares of the Blazing Sun", "HOYO-MiX");
+        let mut b = single("耀斑", "HOYO-MiX");
+        let left = [
+            "Flares of the Blazing Sun",
+            "Flares of the Blazing Sun (Instrumental)",
+            "Flares of the Blazing Sun (Harmonic Accompaniment)",
+        ];
+        let right = ["耀斑", "耀斑（伴奏）", "耀斑（和声伴奏）"];
+        a.tracks = left
+            .iter()
+            .enumerate()
+            .map(|(i, t)| Track {
+                title: (*t).into(),
+                position: (1, i as u16 + 1),
+                duration_ms: 213_000,
+                credits: vec!["HOYO-MiX".into()],
+                isrc: None,
+            })
+            .collect();
+        b.tracks = right
+            .iter()
+            .enumerate()
+            .map(|(i, t)| Track {
+                title: (*t).into(),
+                position: (1, i as u16 + 1),
+                duration_ms: 213_691,
+                credits: vec!["HOYO-MiX".into()],
+                isrc: None,
+            })
+            .collect();
+        assert_eq!(semantic_rejection(&a, &b, "HOYO-MiX", "HOYO-MiX"), None);
+        b.tracks[2].title = "耀斑（伴奏）".into();
+        assert_eq!(
+            semantic_rejection(&a, &b, "HOYO-MiX", "HOYO-MiX"),
+            Some("track_version")
+        );
+    }
+
+    #[test]
+    fn one_track_ep_and_single_are_the_same_card_when_other_evidence_matches() {
+        let mut a = single("Fleeting Colors in Flight", "HOYO-MiX");
+        let mut b = a.clone();
+        a.kind = "ep".into();
+        assert_eq!(semantic_rejection(&a, &b, "HOYO-MiX", "HOYO-MiX"), None);
+        b.tracks.push(b.tracks[0].clone());
+        assert_eq!(
+            semantic_rejection(&a, &b, "HOYO-MiX", "HOYO-MiX"),
+            Some("track_count")
+        );
+    }
+    #[test]
+    fn real_regional_ep_single_with_same_full_tracklist_can_be_reviewed() {
+        let mut a = single("Fleeting Colors in Flight EP", "HOYO-MiX");
+        let mut b = single("「飞彩镌流年」游戏原声EP专辑", "HOYO-MiX");
+        a.kind = "ep".into();
+        a.date = Some("2022-01-31".into());
+        b.date = Some("2022-01-15".into());
+        let left = [
+            "Devastation and Redemption",
+            "Myriad of Lights",
+            "Devastation and Redemption (Instrumental Original Soundtrack)",
+        ];
+        let right = [
+            "神女劈观·唤情 Devastation and Redemption",
+            "华灯星聚 Myriad of Lights",
+            "神女劈观·唤情 Devastation and Redemption (无人声纯器乐版)",
+        ];
+        for (list, release) in [(left, &mut a), (right, &mut b)] {
+            release.tracks = list
+                .iter()
+                .enumerate()
+                .map(|(i, t)| Track {
+                    title: (*t).into(),
+                    position: (1, i as u16 + 1),
+                    duration_ms: [160_940, 248_021, 160_940][i],
+                    credits: vec!["HOYO-MiX".into()],
+                    isrc: None,
+                })
+                .collect();
+        }
+        assert_eq!(semantic_rejection(&a, &b, "HOYO-MiX", "HOYO-MiX"), None);
+        b.tracks.truncate(2);
+        assert_eq!(
+            semantic_rejection(&a, &b, "HOYO-MiX", "HOYO-MiX"),
+            Some("track_count")
         );
     }
 }

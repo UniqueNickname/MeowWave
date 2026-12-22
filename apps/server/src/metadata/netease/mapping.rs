@@ -80,6 +80,19 @@ pub(super) fn album(value: &Value) -> Option<DiscoveryAlbum> {
     })
 }
 
+/// The requested artist can be a credited co-artist, not only the first
+/// listed performer. Use that exact ID on this artist's page only.
+pub(super) fn album_for_artist(value: &Value, owner: &DiscoveryArtist) -> Option<DiscoveryAlbum> {
+    let mut edition = album(value)?;
+    if let Some(credit) = rows(value, "artists")
+        .filter_map(artist)
+        .find(|credit| credit.id == owner.id)
+    {
+        edition.artist = Some(credit);
+    }
+    Some(edition)
+}
+
 pub(super) fn track(value: &Value) -> Option<DiscoveryTrack> {
     let duration_ms = value["duration"]
         .as_u64()

@@ -10,6 +10,7 @@ fn plan<'a>(
     albums: &'a [(DiscoveryAlbum, String)],
     enabled: &HashSet<&str>,
     known: &BTreeMap<String, String>,
+    tracks: &[crate::metadata::deezer::DiscoveryTrack],
 ) -> Vec<Pair<'a>> {
     let mut seen = HashSet::new();
     let mut days = BTreeMap::<time::Date, Vec<_>>::new();
@@ -19,7 +20,10 @@ fn plan<'a>(
         else {
             continue;
         };
-        let Some((label, date, kind)) = key(album, primary) else {
+        if !page_credit(album, primary, tracks) {
+            continue;
+        }
+        let Some((label, date, kind)) = display_key(album) else {
             continue;
         };
         if seen.insert(album.id.as_str()) {
@@ -42,7 +46,7 @@ fn plan<'a>(
     }
     let mut pairs = Vec::new();
     for (&date, rows) in &days {
-        for gap in 0..=7 {
+        for gap in 0..=31 {
             let Some(near) = date.checked_add(time::Duration::days(gap)) else {
                 continue;
             };
@@ -78,9 +82,14 @@ fn plan<'a>(
                     let localized = search_cards::japanese_or_chinese(&a.title)
                         != search_cards::japanese_or_chinese(&b.title);
                     let same = search_cards::label(&a.title) == search_cards::label(&b.title);
-                    if gap > 1
-                        && (date.year() != near.year()
-                            || (!same && !localized && (ka == "single" || kb == "single")))
+                    let ep_variant = matches!(
+                        (ka.as_str(), kb.as_str()),
+                        ("ep", "single") | ("single", "ep")
+                    );
+                    if (gap > 7 && !(ep_variant && localized))
+                        || (gap > 1
+                            && (date.year() != near.year()
+                                || (!same && !localized && (ka == "single" || kb == "single"))))
                     {
                         continue;
                     }
@@ -103,6 +112,12 @@ fn plan<'a>(
                             == 1
                         && !known.contains_key(&a.id)
                         && !known.contains_key(&b.id)
+                        && albums
+                            .iter()
+                            .any(|(card, profile)| card.id == a.id && key(card, profile).is_some())
+                        && albums
+                            .iter()
+                            .any(|(card, profile)| card.id == b.id && key(card, profile).is_some())
                     {
                         // The existing same-day title projection covers these.
                         continue;
@@ -156,18 +171,59 @@ async fn accepts_card(
     catalog: &Catalog,
     cache: &RequestCache,
     pair: Pair<'_>,
+    profiles: &BTreeMap<&str, &str>,
     deadline: tokio::time::Instant,
 ) -> bool {
     let (a, b, _, _) = pair;
+    let Some((&left_profile, &right_profile)) =
+        profiles.get(a.id.as_str()).zip(profiles.get(b.id.as_str()))
+    else {
+        return false;
+    };
+    let guest = |album: &DiscoveryAlbum, profile: &str| {
+        !album
+            .artist
+            .as_ref()
+            .is_some_and(|artist| artist.id == profile)
+    };
+    let left_guest = guest(a, left_profile);
+    let right_guest = guest(b, right_profile);
+    let is_guest = left_guest || right_guest;
+    let long_regional_gap = display_key(a)
+        .zip(display_key(b))
+        .is_some_and(|((_, x, _), (_, y, _))| (x - y).whole_days().abs() > 7);
+    let requires_tracklist = is_guest || long_regional_gap;
     let load = async {
         let (Some(left), Some(right)) = (a.artist.as_ref(), b.artist.as_ref()) else {
             return false;
         };
         let (x, y) = tokio::join!(
-            cache.observed_release(catalog, left, &a.id),
-            cache.observed_release(catalog, right, &b.id)
+            async {
+                if left_guest {
+                    if let Some(release) =
+                        cache.credited_release(catalog, left_profile, &a.id).await
+                    {
+                        return Some(release);
+                    }
+                }
+                cache.observed_release(catalog, left, &a.id).await
+            },
+            async {
+                if right_guest {
+                    if let Some(release) =
+                        cache.credited_release(catalog, right_profile, &b.id).await
+                    {
+                        return Some(release);
+                    }
+                }
+                cache.observed_release(catalog, right, &b.id).await
+            }
         );
         let (Some(x), Some(y)) = (x, y) else {
+            if requires_tracklist {
+                log_pair(pair, "required_tracklist_unavailable");
+                return false;
+            }
             log_pair(pair, "model_accepted_card_tracklist_unavailable");
             return true;
         };
@@ -201,8 +257,13 @@ async fn accepts_card(
     match tokio::time::timeout_at(deadline, load).await {
         Ok(allowed) => allowed,
         Err(_) => {
-            log_pair(pair, "model_accepted_card_metadata_deadline");
-            true
+            if requires_tracklist {
+                log_pair(pair, "required_tracklist_metadata_deadline");
+                false
+            } else {
+                log_pair(pair, "model_accepted_card_metadata_deadline");
+                true
+            }
         }
     }
 }
@@ -241,7 +302,12 @@ pub(super) async fn verify(
     let Some(settings) = catalog.ai_settings().await else {
         return Review::default();
     };
-    let mut candidates = plan(albums, enabled, known);
+    let profiles: BTreeMap<_, _> = albums
+        .iter()
+        .filter(|(album, profile)| page_credit(album, profile, tracks))
+        .map(|(album, profile)| (album.id.as_str(), profile.as_str()))
+        .collect();
+    let mut candidates = plan(albums, enabled, known, tracks);
     let total = candidates.len();
     candidates.truncate(PAIR_LIMIT);
     if crate::metadata::debug_enabled() {
@@ -290,12 +356,12 @@ pub(super) async fn verify(
         eprintln!("ai album-page: structurally_selected={}", selected.len());
     }
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    let checked = collect(
-        selected
-            .iter()
-            .map(|&pair| async move { accepts_card(catalog, cache, pair, deadline).await }),
-    )
-    .await;
+    let profiles = &profiles;
+    let checked =
+        collect(selected.iter().map(|&pair| async move {
+            accepts_card(catalog, cache, pair, profiles, deadline).await
+        }))
+        .await;
     let accepted = selected
         .into_iter()
         .zip(checked)
@@ -306,120 +372,4 @@ pub(super) async fn verify(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::metadata::deezer::DiscoveryArtist;
-    fn row(id: &str, owner: &str, title: &str, day: &str) -> (DiscoveryAlbum, String) {
-        (
-            DiscoveryAlbum {
-                id: id.into(),
-                title: title.into(),
-                artist: Some(DiscoveryArtist {
-                    id: owner.into(),
-                    name: "Artist".into(),
-                    artwork: None,
-                    release_count: None,
-                }),
-                artwork: None,
-                release_date: Some(day.into()),
-                release_type: Some("single".into()),
-            },
-            owner.into(),
-        )
-    }
-    #[test]
-    fn exact_titles_with_regional_date_drift_are_nominated_but_not_other_reissues() {
-        let rows = vec![
-            row("101", "11", "MOSTRO", "2026-02-04"),
-            row("ne-a-21", "ne-b-22", "MOSTRO", "2026-02-10"),
-            row("ne-a-22", "ne-b-22", "MOSTRO", "2026-02-20"),
-        ];
-        let enabled = HashSet::from(["11", "ne-b-22"]);
-        let pairs = plan(&rows, &enabled, &BTreeMap::new());
-        assert_eq!(pairs.len(), 1);
-        assert_eq!(pairs[0].1.id, "ne-a-21");
-    }
-
-    #[test]
-    fn a_busy_day_and_next_day_do_not_exclude_translated_candidates() {
-        let rows = vec![
-            row("101", "11", "Reimei Compass", "2026-02-04"),
-            row("102", "11", "Nightbreak", "2026-02-04"),
-            row("ne-a-21", "ne-b-22", "黎明Compass", "2026-02-05"),
-            row("ne-a-22", "ne-b-22", "Nightbreak", "2026-02-05"),
-        ];
-        let enabled = HashSet::from(["11", "ne-b-22"]);
-        let pairs = plan(&rows, &enabled, &BTreeMap::new());
-        assert!(pairs
-            .iter()
-            .any(|(a, b, _, _)| a.id == "101" && b.id == "ne-a-21"));
-        assert!(pairs
-            .iter()
-            .any(|(a, b, _, _)| a.id == "102" && b.id == "ne-a-22"));
-        assert!(plan(&rows, &HashSet::from(["11"]), &BTreeMap::new()).is_empty());
-    }
-    #[test]
-    fn translated_single_can_have_two_regionally_different_release_days() {
-        let rows = vec![
-            row("267121032", "11", "Ashura-chan", "2021-10-26"),
-            row("ne-a-135367182", "ne-b-22", "阿修羅ちゃん", "2021-10-28"),
-            row(
-                "ne-a-245701043",
-                "ne-b-22",
-                "阿修羅ちゃん (Cover)",
-                "2021-10-28",
-            ),
-            row("ne-a-135367183", "ne-b-22", "阿修羅ちゃん", "2021-11-15"),
-        ];
-        let pairs = plan(&rows, &HashSet::from(["11", "ne-b-22"]), &BTreeMap::new());
-        assert_eq!(pairs.len(), 1);
-        assert_eq!(pairs[0].1.id, "ne-a-135367182");
-    }
-
-    #[test]
-    fn long_discography_is_not_truncated_to_the_first_48_pairs() {
-        let mut rows = Vec::new();
-        let start = time::Date::from_calendar_date(2010, time::Month::January, 1).unwrap();
-        for i in 0..80 {
-            let day = (start + time::Duration::days(i * 14)).to_string();
-            rows.push(row(
-                &format!("{}", 1000 + i),
-                "11",
-                &format!("Soundtrack {i}"),
-                &day,
-            ));
-            rows.push(row(
-                &format!("ne-a-{}", 2000 + i),
-                "ne-b-22",
-                &format!("原声音乐 {i}"),
-                &day,
-            ));
-        }
-        let enabled = HashSet::from(["11", "ne-b-22"]);
-        let pairs = plan(&rows, &enabled, &BTreeMap::new());
-        assert_eq!(pairs.len(), 80);
-        assert!(pairs.len() <= PAIR_LIMIT);
-    }
-
-    #[test]
-    fn established_editions_do_not_waste_review_slots_on_occupied_sources() {
-        let rows = vec![
-            row("101", "11", "Soundtrack", "2026-02-04"),
-            row("mc-a-21", "mc-b-22", "Soundtrack", "2026-02-04"),
-            row("ne-a-31", "ne-b-33", "原声音乐", "2026-02-04"),
-            row("ne-a-32", "ne-b-33", "原声音乐", "2026-02-04"),
-        ];
-        let enabled = HashSet::from(["11", "mc-b-22", "ne-b-33"]);
-        let known = BTreeMap::from([
-            ("101".into(), "101".into()),
-            ("ne-a-31".into(), "101".into()),
-        ]);
-        let pairs = plan(&rows, &enabled, &known);
-        assert!(!pairs
-            .iter()
-            .any(|(a, b, _, _)| pair_key(&a.id, &b.id) == pair_key("101", "ne-a-32")));
-        assert!(pairs
-            .iter()
-            .any(|(a, b, _, _)| pair_key(&a.id, &b.id) == pair_key("mc-a-21", "ne-a-31")));
-    }
-}
+mod tests;

@@ -2,6 +2,7 @@ use super::*;
 use crate::metadata::deezer::DiscoveryAlbum;
 
 mod ai_page;
+pub(super) mod audit;
 mod localized;
 
 fn label(title: &str, kind: Option<&str>) -> String {
@@ -19,6 +20,36 @@ fn label(title: &str, kind: Option<&str>) -> String {
         }
     }
     normalized
+}
+
+/// An artist's release list can contain a guest card sourced from one of
+/// its credited tracks. Require the exact artist and provider-scoped IDs.
+pub(super) fn page_credit(
+    album: &DiscoveryAlbum,
+    profile: &str,
+    tracks: &[crate::metadata::deezer::DiscoveryTrack],
+) -> bool {
+    let Some(source) = groups::artist_source(profile) else {
+        return false;
+    };
+    if saved::album_source(&album.id) != Some(source) {
+        return false;
+    }
+    if album
+        .artist
+        .as_ref()
+        .is_some_and(|artist| artist.id == profile)
+    {
+        return true;
+    }
+    tracks.iter().any(|track| {
+        track.album.as_ref().is_some_and(|a| a.id == album.id)
+            && DiscoveryEntity::Track.valid(&track.id)
+            && DiscoveryEntity::Track.scoped(&track.id) == DiscoveryEntity::Album.scoped(&album.id)
+            && std::iter::once(&track.artist)
+                .chain(track.contributors.iter().flatten())
+                .any(|credit| credit.id == profile)
+    })
 }
 
 type Key = (String, time::Date, String);

@@ -27,6 +27,10 @@ pub(crate) enum Match {
 // only for the version-marker comparison, not for title identity.
 pub(super) fn version_input(value: &str) -> String {
     [
+        "游戏原声",
+        "遊戲原聲",
+        "原声EP",
+        "原聲EP",
         "原声带",
         "原聲帶",
         "原声集",

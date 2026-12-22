@@ -317,12 +317,12 @@ impl RequestCache {
         artist: &DiscoveryArtist,
         release: &str,
     ) -> Option<artist_evidence::Release> {
-        // Artist-page Monochrome cards may be scoped to an explicitly credited
+        // Artist-page Monochrome/NetEase cards may be scoped to an explicitly credited
         // co-artist instead of the first performer. Verify the exact credited
         // ID in the release response, without widening artist-identity proof.
         let credited = matches!(
             Provider::for_artist(catalog, artist),
-            Some(Provider::Monochrome(_))
+            Some(Provider::Monochrome(_) | Provider::Netease(_))
         );
         self.observed_card(catalog, artist, release, credited).await
     }

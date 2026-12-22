@@ -193,6 +193,59 @@ pub(super) async fn room(
     Ok(())
 }
 
+/// Revoke only an automatic edge whose complete source tracklists have
+/// disproved it. Explicit admin decisions (including another edge in the
+/// component) are protected. The negative proof prevents an unavailable
+/// provider from causing the same automatic edge to reappear.
+pub(super) async fn reject_auto_track_count(
+    catalog: &Catalog,
+    root: &str,
+    verified: Vec<Pair>,
+) -> Result<bool, AuthFailure> {
+    if verified.is_empty() {
+        return Ok(false);
+    }
+    let now = crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?;
+    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    if !crate::ai::Settings::read(&mut *tx).await?.usable() {
+        return Ok(false);
+    }
+    let policy = crate::source_policy::in_transaction(&mut tx).await?;
+    let rows = decisions(&mut tx, root).await?;
+    let current = projection(legacy(&mut tx, root).await?, &rows);
+    let mut changed = false;
+    for (a, b) in verified {
+        let ids = pair([a, b])?;
+        if !ids.iter().all(|id| {
+            album_source(id).is_some_and(|source| policy.allows(SourceOperation::Metadata, source))
+        }) {
+            continue;
+        }
+        let members = component(&ids[0], &current);
+        if rows.iter().any(|r| {
+            r.revision > 0
+                && (members.contains(&r.first_release_id) || members.contains(&r.second_release_id))
+        }) {
+            continue;
+        }
+        let removed = sqlx::query("DELETE FROM artist_release_decisions WHERE artist_id=? AND first_release_id=? AND second_release_id=? AND provenance='verified' AND active=1 AND revision=0")
+            .bind(root).bind(&ids[0]).bind(&ids[1]).execute(&mut *tx).await?;
+        if removed.rows_affected() == 1 {
+            sqlx::query("INSERT OR IGNORE INTO artist_release_auto_rejections VALUES(?,?,?,'track_count',?)")
+                .bind(root).bind(&ids[0]).bind(&ids[1]).bind(now).execute(&mut *tx).await?;
+            if crate::metadata::debug_enabled() {
+                eprintln!(
+                    "Artist release auto-rejection: pair {:?} reason=track_count",
+                    ids
+                );
+            }
+            changed = true;
+        }
+    }
+    tx.commit().await?;
+    Ok(changed)
+}
+
 pub(super) async fn save_verified(
     catalog: &Catalog,
     root: &str,
@@ -207,6 +260,8 @@ pub(super) async fn save_verified(
     room(&mut tx, root, verified.len()).await?;
     let rows = decisions(&mut tx, root).await?;
     let mut all = edges(&legacy(&mut tx, root).await?, &rows);
+    let auto_rejected: Vec<Pair> = sqlx::query_as("SELECT first_release_id,second_release_id FROM artist_release_auto_rejections WHERE artist_id=?")
+        .bind(root).fetch_all(&mut *tx).await?;
     for (a, b) in verified {
         let ids = pair([a, b])?;
         let Some((first, second)) = keys.get(ids[0].as_str()).zip(keys.get(ids[1].as_str())) else {
@@ -216,6 +271,20 @@ pub(super) async fn save_verified(
             releases: ids,
             keys: [(*first).into(), (*second).into()],
         };
+        let left = component(&input.releases[0], &all);
+        let right = component(&input.releases[1], &all);
+        let rejected = auto_rejected.iter().any(|(a, b)| {
+            (left.contains(a) && right.contains(b)) || (left.contains(b) && right.contains(a))
+        });
+        if rejected {
+            if crate::metadata::debug_enabled() {
+                eprintln!(
+                    "Artist release identity: pair {:?} skipped=disproved_track_count",
+                    input.releases
+                );
+            }
+            continue;
+        }
         if check_edge(&input.releases, &all, &rows, false).is_err() {
             if crate::metadata::debug_enabled() {
                 eprintln!(

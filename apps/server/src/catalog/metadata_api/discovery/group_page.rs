@@ -172,6 +172,18 @@ async fn page_with_verification_budget(
             result.tracks.push(track);
         }
     }
+    let contradicted =
+        release_cards::audit::contradicted(catalog, &releases, &sources, &decisions).await;
+    let (original, decisions) =
+        if saved::reject_auto_track_count(catalog, &profile.id, contradicted)
+            .await
+            .unwrap_or(false)
+        {
+            load_decisions(catalog, &profile.id).await?
+        } else {
+            (original, decisions)
+        };
+    let editions = edition_groups(original.clone());
     let extra_pairs = release_cards::verify_variants(
         catalog,
         &releases,
@@ -186,12 +198,7 @@ async fn page_with_verification_budget(
     } else {
         let keys = releases
             .iter()
-            .filter(|(album, primary)| {
-                album
-                    .artist
-                    .as_ref()
-                    .is_some_and(|artist| artist.id == *primary)
-            })
+            .filter(|(album, primary)| release_cards::page_credit(album, primary, &result.tracks))
             .map(|(album, primary)| (album.id.as_str(), primary.as_str()))
             .collect();
         if let Err(error) = saved::save_verified(catalog, &profile.id, extra_pairs, &keys).await {
