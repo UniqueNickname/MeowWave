@@ -2,7 +2,7 @@
 import { Check, ChevronDown } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
-const props = defineProps<{ id: string; label: string; options: { value: T; label: string; disabled?: boolean }[]; disabled?: boolean }>()
+const props = defineProps<{ id: string; label: string; options: { value: T; label: string; disabled?: boolean }[]; disabled?: boolean; variant?: 'pill' }>()
 const model = defineModel<T>({ required: true })
 const listId = useId()
 const trigger = ref<HTMLButtonElement>()
@@ -116,7 +116,7 @@ onBeforeUnmount(close)
 <template>
   <div :class="$style.select">
     <button
-      :id="id" ref="trigger" type="button" role="combobox" :class="$style.trigger"
+      :id="id" ref="trigger" type="button" role="combobox" :class="[$style.trigger, { [$style.pill]: variant === 'pill' }]"
       :aria-label="label" aria-haspopup="listbox" :aria-expanded="open" :aria-controls="open ? listId : undefined"
       :aria-activedescendant="open && active >= 0 ? `${listId}-${active}` : undefined"
       :disabled="disabled" @click="show" @keydown="keyboard" @blur="close"
@@ -165,6 +165,24 @@ onBeforeUnmount(close)
 
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
+}
+
+.pill {
+  min-block-size: var(--control-size-compact);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--color-field);
+
+  @include type.text-style(secondary);
+}
+
+.trigger.pill span {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.pill svg {
+  inline-size: 1rem;
 }
 
 .trigger:hover:enabled {

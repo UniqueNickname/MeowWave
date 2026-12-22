@@ -1,0 +1,97 @@
+<script setup lang="ts">
+import { Search, X } from '@lucide/vue'
+import { nextTick, ref, watch } from 'vue'
+import UiField from './UiField.vue'
+import UiIconButton from './UiIconButton.vue'
+
+const props = defineProps<{ id: string; label: string; submitLabel: string; closeLabel: string }>()
+const query = defineModel<string>({ required: true })
+const expanded = defineModel<boolean>('expanded', { required: true })
+const draft = ref('')
+const field = ref<InstanceType<typeof UiField>>()
+const toggle = ref<InstanceType<typeof UiIconButton>>()
+
+watch(expanded, async (open) => {
+  if (!open) return
+  draft.value = query.value
+  await nextTick()
+  if (expanded.value) field.value?.focus()
+})
+
+async function close(submit = false) {
+  if (submit) query.value = draft.value.trim()
+  expanded.value = false
+  await nextTick()
+  if (!expanded.value) toggle.value?.$el.focus()
+}
+</script>
+
+<template>
+  <div :class="[$style.search, { [$style.expanded]: expanded }]">
+    <UiIconButton
+      v-if="!expanded" :id="`${props.id}-toggle`" ref="toggle" compact
+      :class="$style.toggle" :label="query ? `${label}: ${query}` : label"
+      :pressed="Boolean(query)" :aria-expanded="false" @click="expanded = true"
+    >
+      <Search :size="18" aria-hidden="true" />
+    </UiIconButton>
+    <form v-else :class="$style.form" role="search" :aria-label="label" @submit.prevent="close(true)" @keydown.esc.stop.prevent="close()">
+      <UiField :id="id" ref="field" v-model="draft" :label="label" :icon-submit-label="submitLabel" type="search" inline-label>
+        <template #icon>
+          <Search :size="18" aria-hidden="true" />
+        </template>
+      </UiField>
+      <UiIconButton compact :label="closeLabel" @click="close()">
+        <X :size="18" aria-hidden="true" />
+      </UiIconButton>
+    </form>
+  </div>
+</template>
+
+<style module lang="scss">
+.search {
+  display: flex;
+  justify-content: end;
+  align-items: center;
+  inline-size: var(--control-size-compact);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  transition: inline-size var(--motion-duration, 240ms) var(--motion-ease);
+}
+
+.expanded {
+  inline-size: 100%;
+}
+
+.toggle {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-field);
+}
+
+.form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.form > :first-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+@media (pointer: coarse) {
+  .search:not(.expanded) {
+    inline-size: var(--control-size);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search {
+    transition: none;
+  }
+}
+</style>

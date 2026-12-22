@@ -29,6 +29,8 @@ const props = defineProps<{
   result: DiscoveryResult
   artistId?: string
   artistKey?: string
+  toolbarTarget?: HTMLElement
+  toolbarVisible?: boolean
   visibilityScope?: ArtistVisibilityScope
   visibility: ArtistReleaseVisibility
   downloadedCount?: number
@@ -43,6 +45,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const editMode = ref(false)
 const filter = ref<DiscographyFilter>('all')
 const query = ref('')
+const searchExpanded = defineModel<boolean>('searchExpanded', { default: false })
 const order = ref<DiscographyOrder>('newest')
 const root = ref<HTMLElement>()
 let returnFocus: HTMLElement | undefined
@@ -138,6 +141,7 @@ const { columns, page, size, totalPages, start } = useDiscographyPagination(root
 watch([() => props.artistId, () => props.artistKey, () => props.visibilityScope?.artistId, () => props.visibilityScope?.profile], () => {
   filter.value = 'all'
   query.value = ''
+  searchExpanded.value = false
   order.value = 'newest'
   page.value = 1
   editMode.value = false
@@ -177,6 +181,7 @@ const canEditReleases = computed(() => !visibilityWaiting.value && !editMode.val
 function openReleaseEdit() {
   if (!canEditReleases.value) return
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+  searchExpanded.value = false
   editMode.value = true
   if (available.value) toggle()
   void nextTick(() => exitEdit.value?.$el.focus())
@@ -233,7 +238,9 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
     <UiButton v-if="problem && !ready" variant="ghost" @click="visibility.load">
       {{ t('releaseVisibilityFailed') }}
     </UiButton>
-    <DiscographyFilters v-if="!editMode" v-model:filter="filter" v-model:query="query" v-model:order="order" :filters="filters" />
+    <Teleport v-if="!editMode && toolbarVisible" :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget">
+      <DiscographyFilters v-model:filter="filter" v-model:query="query" v-model:order="order" v-model:expanded="searchExpanded" :filters="filters" />
+    </Teleport>
     <div
       :class="$style.grid" :style="{ '--discography-columns': columns }"
       role="region" :aria-label="t(filter === 'all' || editMode ? 'artistDiscography' : filter)" data-discography-grid

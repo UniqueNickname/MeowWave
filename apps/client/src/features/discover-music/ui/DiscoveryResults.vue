@@ -80,7 +80,10 @@ defineSlots<{
 }>()
 const releaseActions = ref<InstanceType<typeof ArtistDiscography>>()
 const artistTab = ref<'discography' | 'popular'>('discography')
-watch(() => props.artistKey, () => { artistTab.value = 'discography' })
+const toolbarTarget = ref<HTMLElement>()
+const searchExpanded = ref(false)
+watch(() => props.artistKey, () => { artistTab.value = 'discography'; searchExpanded.value = false })
+watch(artistTab, () => { searchExpanded.value = false })
 async function focusArtistTab(value: 'discography' | 'popular') {
   artistTab.value = value
   await nextTick()
@@ -356,7 +359,7 @@ async function like(track: DiscoveryTrack) {
 </script>
 
 <template>
-  <section id="catalog-discovery" ref="discoveryRoot" :class="[$style.section, { [$style['artist-mode']]: discography, [$style['discography-active']]: discography && artistTab === 'discography' && !releaseActions?.editMode }]" :aria-busy="loading">
+  <section id="catalog-discovery" ref="discoveryRoot" :class="[$style.section, { [$style['artist-mode']]: discography }]" :aria-busy="loading">
     <UiMediaSlider
       v-if="search && (!filter || filter === 'artist') && (localArtists.length || extraArtists.length || artistLabels.length)"
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
@@ -401,13 +404,16 @@ async function like(track: DiscoveryTrack) {
         :download="() => albumAction('download')" :cancel="() => albumDownloads?.cancelCollection(`discovery-album:${destination?.id}`)"
       />
     </UiCollectionActions>
-    <div v-if="discography" :class="$style.tabs" role="tablist" :aria-label="t('artistDiscography')">
-      <UiButton id="artist-discography-tab" role="tab" variant="ghost" :aria-selected="artistTab === 'discography'" aria-controls="artist-discography-panel" :tabindex="artistTab === 'discography' ? 0 : -1" @click="artistTab = 'discography'" @keydown.home.prevent="focusArtistTab('discography')" @keydown.end.prevent="focusArtistTab('popular')" @keydown.left.prevent="focusArtistTab('popular')" @keydown.right.prevent="focusArtistTab('popular')">
-        {{ t('artistDiscography') }}
-      </UiButton>
-      <UiButton id="artist-popular-tab" role="tab" variant="ghost" :aria-selected="artistTab === 'popular'" aria-controls="artist-popular-panel" :tabindex="artistTab === 'popular' ? 0 : -1" @click="artistTab = 'popular'" @keydown.home.prevent="focusArtistTab('discography')" @keydown.end.prevent="focusArtistTab('popular')" @keydown.left.prevent="focusArtistTab('discography')" @keydown.right.prevent="focusArtistTab('discography')">
-        {{ t('artistPopularTracks') }}
-      </UiButton>
+    <div v-if="discography" :class="$style['discography-header']" data-discography-header>
+      <div v-show="!searchExpanded" :class="$style.tabs" role="tablist" :aria-label="t('artistDiscography')">
+        <UiButton id="artist-discography-tab" role="tab" variant="ghost" :aria-selected="artistTab === 'discography'" aria-controls="artist-discography-panel" :tabindex="artistTab === 'discography' ? 0 : -1" @click="artistTab = 'discography'" @keydown.home.prevent="focusArtistTab('discography')" @keydown.end.prevent="focusArtistTab('popular')" @keydown.left.prevent="focusArtistTab('popular')" @keydown.right.prevent="focusArtistTab('popular')">
+          {{ t('artistDiscography') }}
+        </UiButton>
+        <UiButton id="artist-popular-tab" role="tab" variant="ghost" :aria-selected="artistTab === 'popular'" aria-controls="artist-popular-panel" :tabindex="artistTab === 'popular' ? 0 : -1" @click="artistTab = 'popular'" @keydown.home.prevent="focusArtistTab('discography')" @keydown.end.prevent="focusArtistTab('popular')" @keydown.left.prevent="focusArtistTab('discography')" @keydown.right.prevent="focusArtistTab('discography')">
+          {{ t('artistPopularTracks') }}
+        </UiButton>
+      </div>
+      <div v-show="artistTab === 'discography' && !releaseActions?.editMode" ref="toolbarTarget" :class="$style['toolbar-target']" />
     </div>
     <div v-show="!discography || artistTab === 'popular'" :id="discography ? 'artist-popular-panel' : undefined" :class="!discography ? $style.regular : $style.popular" :role="discography ? 'tabpanel' : undefined" :aria-labelledby="discography ? 'artist-popular-tab' : undefined">
       <slot name="artist-popular" />
@@ -473,7 +479,8 @@ async function like(track: DiscoveryTrack) {
       </p>
     </div>
     <ArtistDiscography
-      v-if="discography && visibility" v-show="artistTab === 'discography'" id="artist-discography-panel" ref="releaseActions" role="tabpanel" aria-labelledby="artist-discography-tab" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :artist-key="artistKey" :more="artistMore" :visibility-scope="visibilityScope" :visibility="visibility" :downloaded-count="artistDownloadedCount"
+      v-if="discography && visibility" v-show="artistTab === 'discography'" id="artist-discography-panel" ref="releaseActions" role="tabpanel" aria-labelledby="artist-discography-tab" v-model:search-expanded="searchExpanded" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :artist-key="artistKey" :more="artistMore" :visibility-scope="visibilityScope" :visibility="visibility" :downloaded-count="artistDownloadedCount"
+      :toolbar-target="toolbarTarget" :toolbar-visible="artistTab === 'discography'"
       :guest-root="result.artists[0]?.id" :loading="loading || Boolean(releasesLoading)"
       :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"
       @open="$emit('open', $event)" @open-metadata="openRelease" @merged="$emit('releasesMerged')" @downloaded="$emit('artistDownloaded')" @more="$emit('more')"
