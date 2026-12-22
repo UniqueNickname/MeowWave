@@ -186,6 +186,14 @@ pub(super) async fn page(
         load_decisions(catalog, &profile.id).await?
     };
     let card_editions = edition_groups(pairs);
+    if crate::metadata::debug_enabled() {
+        eprintln!(
+            "Artist discography: profiles={} input_albums={} verified_release_ids={}",
+            keys.len(),
+            releases.len(),
+            card_editions.len()
+        );
+    }
     let mut vetoes = Vec::new();
     let mut titles = BTreeMap::new();
     for entry in decisions {
@@ -226,6 +234,13 @@ pub(super) async fn page(
     }
     (result.albums, result.release_card_aliases) =
         release_cards::cards_with_choices(releases, &card_editions, &titles, &vetoes);
+    if crate::metadata::debug_enabled() {
+        eprintln!(
+            "Artist discography: output_albums={} release_aliases={}",
+            result.albums.len(),
+            result.release_card_aliases.len()
+        );
+    }
     let public_ids: HashSet<_> = result
         .albums
         .iter()

@@ -68,7 +68,7 @@ async fn key(catalog: &Catalog, id: &str) -> Result<Option<Key>, MetadataError> 
                 name,
                 edits,
                 ai_revision,
-                "ai-page-v2",
+                "ai-page-v3",
             ))
             .map_err(|_| MetadataError::Unavailable)?,
         }));
@@ -208,6 +208,13 @@ where
     F: Future<Output = Result<(DiscoveryResult, bool), MetadataError>> + Send + 'static,
 {
     if let Some((saved, next)) = lookup(&database, &key).await {
+        if crate::metadata::debug_enabled() {
+            eprintln!(
+                "ai artist-page: snapshot hit albums={} refresh_due={}",
+                saved.albums.len(),
+                now_ms().is_some_and(|now| now >= next)
+            );
+        }
         if now_ms().is_some_and(|now| now >= next) {
             if let Ok(slot) = BACKGROUND.try_acquire() {
                 if let Some(guard) = FLIGHT.try_enter(&key.artist) {

@@ -34,14 +34,13 @@ fn plan<'a>(
     }
     let mut pairs = Vec::new();
     for (&date, rows) in &days {
-        for (near, others) in [
-            (date, Some(rows)),
-            (
-                date.next_day().unwrap_or(date),
-                date.next_day().and_then(|d| days.get(&d)),
-            ),
-        ] {
-            let Some(others) = others else { continue };
+        for gap in 0..=7 {
+            let Some(near) = date.checked_add(time::Duration::days(gap)) else {
+                continue;
+            };
+            let Some(others) = days.get(&near) else {
+                continue;
+            };
             for (i, (a, sa, la, ka)) in rows.iter().enumerate() {
                 for (b, sb, lb, kb) in others.iter().skip(if date == near { i + 1 } else { 0 }) {
                     if sa == sb
@@ -61,8 +60,11 @@ fn plan<'a>(
                         );
                     let localized = search_cards::japanese_or_chinese(&a.title)
                         != search_cards::japanese_or_chinese(&b.title);
-                    let same = la == lb;
-                    if same
+                    let same = search_cards::label(&a.title) == search_cards::label(&b.title);
+                    if gap > 1 && (!same || date.year() != near.year()) {
+                        continue;
+                    }
+                    if la == lb
                         && ka == kb
                         && date == near
                         && rows
@@ -95,19 +97,20 @@ fn plan<'a>(
             }
         }
     }
-    pairs.sort_by(|(a, _), (b, _)| a.cmp(b));
+    pairs.sort_by_key(|(rank, _)| *rank);
     let (exact, translated): (Vec<_>, Vec<_>) = pairs.into_iter().partition(|(rank, _)| !rank.0);
     let mut exact = exact.into_iter();
     let mut translated = translated.into_iter();
     let mut result = Vec::new();
     while result.len() < PAIR_LIMIT {
-        for next in [translated.next(), exact.next()].into_iter().flatten() {
+        let next = [translated.next(), exact.next()];
+        if next.iter().all(Option::is_none) {
+            break;
+        }
+        for next in next.into_iter().flatten() {
             if result.len() < PAIR_LIMIT {
                 result.push(next.1);
             }
-        }
-        if exact.len() == 0 && translated.len() == 0 {
-            break;
         }
     }
     result
@@ -125,18 +128,53 @@ async fn observed(
         cache.observed_release(catalog, left, &a.id),
         cache.observed_release(catalog, right, &b.id)
     );
-    let (x, y) = (x?, y?);
-    if !ai_review::eligible(&x, &y, &left.name, &right.name) {
+    let (Some(x), Some(y)) = (x, y) else {
+        log_pair(pair, "tracklist_unavailable");
+        return None;
+    };
+    if let Some(reason) = ai_review::rejection(&x, &y, &left.name, &right.name) {
+        if crate::metadata::debug_enabled() {
+            eprintln!(
+                "ai album-page: pair {}/{} rejected={} tracks={}/{} dates={:?}/{:?}",
+                a.id,
+                b.id,
+                reason,
+                x.tracks.len(),
+                y.tracks.len(),
+                x.date,
+                y.date
+            );
+        }
         return None;
     }
+    if ai_review::strong_track_list(&x, &y) {
+        log_pair(pair, "strong_track_list");
+        return Some((x, y));
+    }
     let (art_a, art_b) = tokio::join!(
-        release_cover::read(catalog, sa, a.artwork.as_deref()?),
-        release_cover::read(catalog, sb, b.artwork.as_deref()?)
+        async { release_cover::read(catalog, sa, a.artwork.as_deref()?).await },
+        async { release_cover::read(catalog, sb, b.artwork.as_deref()?).await }
     );
-    art_a
-        .zip(art_b)
-        .is_some_and(|(a, b)| a.matches(&b))
-        .then_some((x, y))
+    let Some((art_a, art_b)) = art_a.zip(art_b) else {
+        log_pair(pair, "cover_unavailable");
+        return None;
+    };
+    let matches = art_a.matches(&art_b);
+    log_pair(
+        pair,
+        if matches {
+            "matching_cover"
+        } else {
+            "cover_mismatch"
+        },
+    );
+    matches.then_some((x, y))
+}
+
+fn log_pair((a, b, _, _): Pair<'_>, outcome: &str) {
+    if crate::metadata::debug_enabled() {
+        eprintln!("ai album-page: pair {}/{} outcome={outcome}", a.id, b.id);
+    }
 }
 
 pub(super) async fn verify(
@@ -148,15 +186,39 @@ pub(super) async fn verify(
     deadline: tokio::time::Instant,
 ) -> Vec<(String, String)> {
     let Some(settings) = catalog.ai_settings().await else {
+        if crate::metadata::debug_enabled() {
+            eprintln!("ai album-page: skipped disabled_or_unavailable");
+        }
         return vec![];
     };
     let candidates = plan(albums, enabled, known);
+    if crate::metadata::debug_enabled() {
+        let primary = albums
+            .iter()
+            .filter(|(album, owner)| {
+                album
+                    .artist
+                    .as_ref()
+                    .is_some_and(|artist| artist.id == *owner)
+            })
+            .count();
+        let dated = albums
+            .iter()
+            .filter(|(album, owner)| key(album, owner).is_some())
+            .count();
+        eprintln!(
+            "ai album-page: albums={} primary={} dated_primary={} enabled_profiles={} known={} candidates={}",
+            albums.len(),primary,dated,enabled.len(),known.len(),candidates.len()
+        );
+    }
     let proofs = collect(candidates.iter().map(|&pair| async move {
-        tokio::time::timeout_at(deadline, observed(catalog, cache, pair))
-            .await
-            .ok()
-            .flatten()
-            .map(|(x, y)| (pair, x, y))
+        match tokio::time::timeout_at(deadline, observed(catalog, cache, pair)).await {
+            Ok(result) => result.map(|(x, y)| (pair, x, y)),
+            Err(_) => {
+                log_pair(pair, "metadata_deadline");
+                None
+            }
+        }
     }))
     .await;
     let proofs: Vec<_> = proofs.into_iter().flatten().collect();
@@ -172,10 +234,20 @@ pub(super) async fn verify(
         })
         .map(|((a, b, _, _), x, y)| (*a, *b, x, y))
         .collect();
+    if crate::metadata::debug_enabled() {
+        eprintln!(
+            "ai album-page: hydrated={} submitted={}",
+            proofs.len(),
+            review.len()
+        );
+    }
     let Some(yes) = crate::ai::decisions::album_page(&catalog.database, &settings, &review).await
     else {
         return vec![];
     };
+    if crate::metadata::debug_enabled() {
+        eprintln!("ai album-page: model_accepted={}", yes.len());
+    }
     let accepted: Vec<_> = yes.into_iter().map(|i| proofs[i].0).collect();
     // A model may incorrectly vote for two competing editions from the same
     // source. Do not choose the first; leave both for a later/manual decision.
@@ -213,6 +285,19 @@ mod tests {
             owner.into(),
         )
     }
+    #[test]
+    fn exact_titles_with_regional_date_drift_are_nominated_but_not_other_reissues() {
+        let rows = vec![
+            row("101", "11", "MOSTRO", "2026-02-04"),
+            row("ne-a-21", "ne-b-22", "MOSTRO", "2026-02-10"),
+            row("ne-a-22", "ne-b-22", "MOSTRO", "2026-02-20"),
+        ];
+        let enabled = HashSet::from(["11", "ne-b-22"]);
+        let pairs = plan(&rows, &enabled, &BTreeMap::new());
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].1.id, "ne-a-21");
+    }
+
     #[test]
     fn a_busy_day_and_next_day_do_not_exclude_translated_candidates() {
         let rows = vec![

@@ -1,9 +1,18 @@
 use super::*;
 use search_cards::{label, version_input, MAX_TRACKS};
 
-/// The caller must establish a common primary artist and matching artwork.
+/// The caller must establish a common primary artist and independent edition evidence.
 /// The model cannot override a known edition, track or version conflict.
 pub(crate) fn eligible(a: &Release, b: &Release, left_artist: &str, right_artist: &str) -> bool {
+    rejection(a, b, left_artist, right_artist).is_none()
+}
+
+pub(crate) fn rejection(
+    a: &Release,
+    b: &Release,
+    left_artist: &str,
+    right_artist: &str,
+) -> Option<&'static str> {
     let n = a.tracks.len();
     let day = |r: &Release| {
         time::Date::parse(
@@ -16,26 +25,41 @@ pub(crate) fn eligible(a: &Release, b: &Release, left_artist: &str, right_artist
     let same_kind = kinds.0 == kinds.1 && matches!(kinds.0, "album" | "single" | "ep");
     let kind_variant = (n >= 2 && matches!(kinds, ("single", "ep") | ("ep", "single")))
         || (n >= 5 && matches!(kinds, ("album", "ep") | ("ep", "album")));
-    if !(1..=MAX_TRACKS).contains(&n)
-        || n != b.tracks.len()
-        || !day(a)
-            .zip(day(b))
-            .is_some_and(|(x, y)| (x - y).whole_days().abs() <= 1)
-        || label(&a.title).is_empty()
-        || label(&b.title).is_empty()
-        || !(same_kind || kind_variant)
-        || localized::version_markers(&version_input(&a.title))
-            .ne(localized::version_markers(&version_input(&b.title)))
-        || a.standard_id
-            .as_deref()
-            .and_then(gtin)
-            .zip(b.standard_id.as_deref().and_then(gtin))
-            .is_some_and(|(x, y)| x != y)
+    if !(1..=MAX_TRACKS).contains(&n) || n != b.tracks.len() {
+        return Some("track_count");
+    }
+    let same_title = label(&a.title) == label(&b.title);
+    if !day(a).zip(day(b)).is_some_and(|(x, y)| {
+        let gap = (x - y).whole_days().abs();
+        gap <= 1
+            || (gap <= 7
+                && same_title
+                && x.year() == y.year()
+                && a.tracks
+                    .iter()
+                    .zip(&b.tracks)
+                    .all(|(x, y)| label(&x.title) == label(&y.title)))
+    }) {
+        return Some("release_date");
+    }
+    if label(&a.title).is_empty() || label(&b.title).is_empty() || !(same_kind || kind_variant) {
+        return Some("edition_kind");
+    }
+    if localized::version_markers(&version_input(&a.title))
+        .ne(localized::version_markers(&version_input(&b.title)))
     {
-        return false;
+        return Some("release_version");
+    }
+    if a.standard_id
+        .as_deref()
+        .and_then(gtin)
+        .zip(b.standard_id.as_deref().and_then(gtin))
+        .is_some_and(|(x, y)| x != y)
+    {
+        return Some("barcode_conflict");
     }
     let mut previous = (0, 0);
-    a.tracks.iter().zip(&b.tracks).all(|(x, y)| {
+    for (x, y) in a.tracks.iter().zip(&b.tracks) {
         let mut alias = y.clone();
         // Only the already-proved primary profile can supply a translated
         // credit alias. Different guest credits cannot be voted away.
@@ -49,26 +73,59 @@ pub(crate) fn eligible(a: &Release, b: &Release, left_artist: &str, right_artist
         {
             alias.credits[0].clone_from(&x.credits[0]);
         }
-        let valid = x.position > previous
-            && x.position == y.position
-            && x.position.0 > 0
-            && x.position.1 > 0
-            && x.duration_ms > 0
-            && y.duration_ms > 0
-            && x.duration_ms.abs_diff(y.duration_ms) <= 1000
-            && !label(&x.title).is_empty()
-            && !label(&y.title).is_empty()
-            && compatible_credits(x, &alias)
-            && localized::version_markers(&x.title).eq(localized::version_markers(&y.title))
-            && !x
-                .isrc
-                .as_deref()
-                .filter(|s| valid_isrc(s))
-                .zip(y.isrc.as_deref().filter(|s| valid_isrc(s)))
-                .is_some_and(|(x, y)| x != y);
+        if x.position <= previous
+            || x.position != y.position
+            || x.position.0 == 0
+            || x.position.1 == 0
+        {
+            return Some("track_order");
+        }
+        if x.duration_ms == 0 || y.duration_ms == 0 || x.duration_ms.abs_diff(y.duration_ms) > 1000
+        {
+            return Some("track_duration");
+        }
+        if label(&x.title).is_empty() || label(&y.title).is_empty() {
+            return Some("track_title");
+        }
+        if !compatible_credits(x, &alias) {
+            return Some("track_credits");
+        }
+        if localized::version_markers(&version_input(&x.title))
+            .ne(localized::version_markers(&version_input(&y.title)))
+        {
+            return Some("track_version");
+        }
+        if x.isrc
+            .as_deref()
+            .filter(|s| valid_isrc(s))
+            .zip(y.isrc.as_deref().filter(|s| valid_isrc(s)))
+            .is_some_and(|(x, y)| x != y)
+        {
+            return Some("isrc_conflict");
+        }
         previous = x.position;
-        valid
-    })
+    }
+    None
+}
+
+/// Additional proof for editions with translated cover art, after every
+/// hard check above. One track does not supply a distinctive fingerprint.
+pub(crate) fn strong_track_list(a: &Release, b: &Release) -> bool {
+    let n = a.tracks.len();
+    if n < 5 || n != b.tracks.len() {
+        return false;
+    }
+    let names: HashSet<_> = a
+        .tracks
+        .iter()
+        .zip(&b.tracks)
+        .filter_map(|(x, y)| {
+            let name = label(&x.title);
+            (!name.is_empty() && name == label(&y.title)).then_some(name)
+        })
+        .collect();
+    let distinct: HashSet<_> = a.tracks.iter().map(|t| t.duration_ms / 1000).collect();
+    names.len() >= 4 && names.len() * 5 >= n * 4 && distinct.len() >= 4
 }
 
 #[cfg(test)]
@@ -89,6 +146,40 @@ mod tests {
             }],
         }
     }
+    #[test]
+    fn a_distinct_full_tracklist_can_support_localized_artwork_but_not_an_ep_variant() {
+        let mut a = single("Original Soundtrack", "Artist");
+        a.kind = "album".into();
+        a.tracks = (1..=5)
+            .map(|i| Track {
+                title: format!("Movement {i}"),
+                position: (1, i),
+                duration_ms: 180_000 + 1000 * u64::from(i),
+                credits: vec!["Artist".into()],
+                isrc: None,
+            })
+            .collect();
+        let mut b = a.clone();
+        b.title = "游戏原声带".into();
+        assert!(eligible(&a, &b, "Artist", "Artist"));
+        assert!(strong_track_list(&a, &b));
+        b.tracks[0].title = "Movement 1 Live".into();
+        assert!(!eligible(&a, &b, "Artist", "Artist"));
+        b.tracks.truncate(4);
+        assert!(!strong_track_list(&a, &b));
+    }
+
+    #[test]
+    fn a_week_of_storefront_date_drift_requires_exact_titles() {
+        let a = single("MOSTRO", "Artist");
+        let mut b = a.clone();
+        b.date = Some("2026-09-15".into());
+        assert!(eligible(&a, &b, "Artist", "Artist"));
+        b.tracks[0].title = "Different song".into();
+        assert_eq!(rejection(&a, &b, "Artist", "Artist"), Some("release_date"));
+        assert!(!strong_track_list(&a, &b));
+    }
+
     #[test]
     fn translated_single_is_eligible_but_wrong_version_credit_or_edition_is_not() {
         let a = single("Reimei Compass", "Mori Calliope");

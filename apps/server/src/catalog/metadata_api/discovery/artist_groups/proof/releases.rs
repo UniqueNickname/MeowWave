@@ -22,6 +22,14 @@ async fn confirm<'a>(
     pairs: Vec<ObservedPair<'a>>,
 ) -> Option<(String, String)> {
     let settings = catalog.ai_settings().await?;
+    if crate::metadata::debug_enabled() {
+        eprintln!(
+            "ai artist-identity: profiles={}/{} hydrated_pairs={}",
+            a.id,
+            b.id,
+            pairs.len()
+        );
+    }
     for (x, y, card_a, card_b) in pairs {
         let translated = matches!(x.kind.as_str(), "album" | "ep")
             && matches!(y.kind.as_str(), "album" | "ep")
@@ -51,6 +59,12 @@ async fn confirm<'a>(
         return (crate::ai::decisions::artist(&catalog.database, &settings, a, x, b, y).await
             == Some(true))
         .then(|| (card_a.id.clone(), card_b.id.clone()));
+    }
+    if crate::metadata::debug_enabled() {
+        eprintln!(
+            "ai artist-identity: profiles={}/{} no_eligible_album",
+            a.id, b.id
+        );
     }
     None
 }
