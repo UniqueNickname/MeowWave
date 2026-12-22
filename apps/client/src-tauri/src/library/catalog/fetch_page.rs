@@ -87,7 +87,9 @@ pub(super) fn page_url(
                 return Err(AuthError::ValidationFailed);
             }
             let mut url = endpoint(base, "v1/catalog/search")?;
-            url.query_pairs_mut().append_pair("q", query);
+            url.query_pairs_mut()
+                .append_pair("q", query)
+                .append_pair("exact", "true");
             if let Some(filter) = filter {
                 let kind = match filter {
                     CatalogFilter::Recording => "recording",

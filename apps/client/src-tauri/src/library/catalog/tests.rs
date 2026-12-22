@@ -309,6 +309,7 @@ fn keeps_search_terms_and_cursors_inside_their_query_parameters() {
         url.query_pairs().collect::<Vec<_>>(),
         [
             ("q".into(), "Луна & kind=recording#".into()),
+            ("exact".into(), "true".into()),
             ("kind".into(), "artist".into()),
             ("limit".into(), "10".into()),
             ("cursor".into(), "cursor&limit=250".into())

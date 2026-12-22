@@ -635,9 +635,9 @@
     "get":
       "operationId": "searchCatalog"
       "summary": "Поиск в каталоге и разрешённых метаданных"
-      "description": "Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. Формат q=mbid:<UUID> ищет только подтверждённый MusicBrainz ID записи, без подбора по тексту. Сервер не обращается к внешним провайдерам."
+      "description": "Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. Обычный текстовый поиск не обходит индекс. Параметр exact=true включает точный поиск канонического UUID, ISRC или подтверждённого внешнего идентификатора. Формат q=mbid:<UUID> ищет только подтверждённый MusicBrainz ID записи, без подбора по тексту. Сервер не обращается к внешним провайдерам."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"q","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["recording","artist","release"]}},{"name":"external","in":"query","required":false,"schema":{"type":"boolean"}}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"q","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["recording","artist","release"]}},{"name":"external","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"exact","in":"query","required":false,"schema":{"type":"boolean","default":false}}]
       "responses":
         "200":
           "description": "Успешно"

@@ -52,8 +52,11 @@ pub(super) struct SearchQuery {
     cursor: Option<String>,
     limit: Option<u16>,
     external: Option<bool>,
+    exact: Option<bool>,
+    // Older clients requested the optional external catalog. The flag now
+    // opts into exact canonical lookup only; it never opens an external DB.
     #[serde(rename = "local")]
-    _legacy_local: Option<bool>,
+    legacy_local: Option<bool>,
 }
 
 #[derive(Clone, Deserialize, Serialize, sqlx::FromRow)]
@@ -95,7 +98,11 @@ pub(super) async fn search_catalog(
     let kind = query.kind.as_ref().map(SearchKind::as_str);
     let mut transaction = catalog.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    if local::is_exact(&query.q) {
+    // Preserve the ordinary full-text contract. Only opt-in exact lookup
+    // (or the explicit MBID namespace) may bypass the published search index.
+    let wants_exact =
+        query.exact.or(query.legacy_local).unwrap_or(false) || query.q.trim().starts_with("mbid:");
+    if wants_exact && local::is_exact(&query.q) {
         let page = local::search(
             &catalog,
             &mut transaction,

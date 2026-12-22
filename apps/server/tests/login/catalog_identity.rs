@@ -13,8 +13,10 @@ use uuid::Uuid;
 use super::support::{login, set_like, setup, PASSWORD};
 
 async fn search(router: &Router, token: Option<&str>, query: &str) -> (StatusCode, Value) {
-    let mut req = Request::get(format!("/v1/catalog/search?q={query}&kind=recording"))
-        .extension(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()));
+    let mut req = Request::get(format!(
+        "/v1/catalog/search?q={query}&kind=recording&exact=true"
+    ))
+    .extension(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()));
     if let Some(token) = token {
         req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
     }
