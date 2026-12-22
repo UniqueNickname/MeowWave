@@ -40,7 +40,7 @@ pub(super) fn version_input(value: &str) -> String {
 
 pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
     let n = a.tracks.len();
-    if !(2..=MAX_TRACKS).contains(&n) || n != b.tracks.len() {
+    if !(1..=MAX_TRACKS).contains(&n) || n != b.tracks.len() {
         return None;
     }
     let da = a.date.as_deref()?;
@@ -105,6 +105,18 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
         distinct_durations.insert(x.duration_ms / 1_000);
     }
     let same_kind = a.kind == b.kind && matches!(a.kind.as_str(), "album" | "ep" | "single");
+    // Singles cannot provide multiple independent title anchors. For an exact
+    // single, require the complete one-track proof and matching artwork.
+    if n == 1
+        && a.kind == "single"
+        && same_kind
+        && same_name
+        && all_titles
+        && matching_positions == 1
+        && credited_tracks == 1
+    {
+        return Some(Match::CoverRequired);
+    }
     // Store classifications can disagree even for an identical EP. Bandcamp
     // also omits the album/EP distinction. Neither substitutes for the
     // full ordered track list, exact credits and same day.
@@ -194,6 +206,17 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn same_single_requires_full_matching_track_and_cover() {
+        let mut a = score();
+        a.kind = "single".into();
+        a.tracks.truncate(1);
+        let mut b = a.clone();
+        assert!(compare(&a, &b) == Some(Match::CoverRequired));
+        b.tracks[0].title = "A different song".into();
+        assert!(compare(&a, &b).is_none());
     }
 
     #[test]

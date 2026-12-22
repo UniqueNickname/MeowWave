@@ -1,5 +1,6 @@
 //! Conservative comparison of server-observed, primary-artist release evidence.
 use std::collections::HashSet;
+pub(crate) mod ai_review;
 pub(crate) mod bilingual_profile;
 pub(super) mod dates;
 pub(super) mod localized;

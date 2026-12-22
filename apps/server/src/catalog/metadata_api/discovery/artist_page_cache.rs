@@ -32,6 +32,11 @@ async fn key(catalog: &Catalog, id: &str) -> Result<Option<Key>, MetadataError> 
     let Some(policy) = crate::source_policy::server_rules(&catalog.database).await else {
         return Err(MetadataError::Unavailable);
     };
+    let ai_revision = crate::ai::Settings::read(&catalog.database)
+        .await
+        .ok()
+        .filter(|settings| settings.usable())
+        .map(|settings| settings.version);
     let configured = (
         catalog.discovery.is_some(),
         catalog.bandcamp.is_some(),
@@ -55,8 +60,17 @@ async fn key(catalog: &Catalog, id: &str) -> Result<Option<Key>, MetadataError> 
         return Ok(Some(Key {
             artist: profile.id,
             direct_artwork: None,
-            context: serde_json::to_string(&(policy, configured, keys, profile.name, name, edits))
-                .map_err(|_| MetadataError::Unavailable)?,
+            context: serde_json::to_string(&(
+                policy,
+                configured,
+                keys,
+                profile.name,
+                name,
+                edits,
+                ai_revision,
+                "ai-page-v2",
+            ))
+            .map_err(|_| MetadataError::Unavailable)?,
         }));
     }
     // A provider-only page may not yet have been linked. Cache it under the

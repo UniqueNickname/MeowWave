@@ -374,3 +374,5 @@ mod global;
 mod deezer_duration;
 
 mod vivarium;
+
+mod ai_assisted;

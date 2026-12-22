@@ -1,6 +1,7 @@
 use super::*;
 use crate::metadata::deezer::DiscoveryAlbum;
 
+mod ai_page;
 mod localized;
 
 fn label(title: &str, kind: Option<&str>) -> String {
@@ -253,9 +254,17 @@ pub(super) async fn verify_variants(
             .flatten()
         }
     }));
-    let (labels, translations) = tokio::join!(
+    let (labels, translations, ai) = tokio::join!(
         matching_labels,
-        localized::verify(catalog, albums, &enabled, known, &cache, deadline)
+        localized::verify(catalog, albums, &enabled, known, &cache, deadline),
+        Box::pin(ai_page::verify(
+            catalog, albums, &enabled, known, &cache, deadline
+        ))
     );
-    labels.into_iter().flatten().chain(translations).collect()
+    labels
+        .into_iter()
+        .flatten()
+        .chain(translations)
+        .chain(ai)
+        .collect()
 }

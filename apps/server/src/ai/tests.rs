@@ -178,9 +178,17 @@ async fn invalid_votes_are_not_cached_or_promoted() {
     let calls = count.clone();
     let app = Router::new().route(
         "/v1/chat/completions",
-        post(move || {
+        post(move |Json(body): Json<serde_json::Value>| {
             let n = calls.fetch_add(1, Ordering::SeqCst);
             async move {
+                if n >= 4 {
+                    let input: serde_json::Value =
+                        serde_json::from_str(body["messages"][1]["content"].as_str().unwrap())
+                            .unwrap();
+                    assert_eq!(input["pairs"][0]["tracks"].as_array().unwrap().len(), 1);
+                    let reply = json!({"duplicates": if n == 4 { vec![7] } else { vec![0] }});
+                    return Json(json!({"choices":[{"message":{"content":reply.to_string()}}]}));
+                }
                 let (mbid, confidence) = match n {
                     0 => (Uuid::new_v4(), 1.0),
                     1 => (live, 1.0),
@@ -208,5 +216,38 @@ async fn invalid_votes_are_not_cached_or_promoted() {
         );
     }
     assert_eq!(count.load(Ordering::SeqCst), 4);
+    let release = crate::catalog::artist_evidence::Release {
+        title: "Title".into(),
+        kind: "single".into(),
+        date: Some("2026-09-09".into()),
+        standard_id: None,
+        tracks: vec![crate::catalog::artist_evidence::Track {
+            title: "Title".into(),
+            position: (1, 1),
+            duration_ms: 180_000,
+            credits: vec!["Artist".into()],
+            isrc: None,
+        }],
+    };
+    let card = |id: &str| crate::metadata::deezer::DiscoveryAlbum {
+        id: id.into(),
+        title: release.title.clone(),
+        artist: None,
+        artwork: None,
+        release_date: release.date.clone(),
+        release_type: Some(release.kind.clone()),
+    };
+    let (a, b) = (card("101"), card("ne-a-21"));
+    let pairs = [(&a, &b, &release, &release)];
+    assert_eq!(decisions::album_page(&db, &settings, &pairs).await, None);
+    assert_eq!(
+        decisions::album_page(&db, &settings, &pairs).await,
+        Some(vec![0])
+    );
+    assert_eq!(
+        decisions::album_page(&db, &settings, &pairs).await,
+        Some(vec![0])
+    );
+    assert_eq!(count.load(Ordering::SeqCst), 6);
     task.abort();
 }

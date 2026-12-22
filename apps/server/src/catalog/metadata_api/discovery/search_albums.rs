@@ -116,16 +116,16 @@ pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult)
                     )
                 };
                 let (x, y) = (x?, y?);
-                let confirmed = match proof::compare(&x, &y)? {
-                    proof::Match::Confirmed => true,
-                    proof::Match::CoverRequired => {
+                let confirmed = match proof::compare(&x, &y) {
+                    Some(proof::Match::Confirmed) => true,
+                    Some(proof::Match::CoverRequired) => {
                         let (left, right) = tokio::join!(
                             release_cover::read(catalog, source(a)?, a.artwork.as_deref()?),
                             release_cover::read(catalog, source(b)?, b.artwork.as_deref()?),
                         );
                         left.zip(right).is_some_and(|(x, y)| x.matches(&y))
                     }
-                    proof::Match::TranslationReview => {
+                    Some(proof::Match::TranslationReview) => {
                         if !known {
                             return None;
                         }
@@ -139,6 +139,26 @@ pub(super) async fn deduplicate(catalog: &Catalog, result: &mut DiscoveryResult)
                         )
                         .await?
                     }
+                    None if known
+                        && crate::catalog::artist_evidence::ai_review::eligible(
+                            &x,
+                            &y,
+                            &first.name,
+                            &second.name,
+                        ) =>
+                    {
+                        let settings = settings.as_ref()?;
+                        let (left, right) = tokio::join!(
+                            release_cover::read(catalog, source(a)?, a.artwork.as_deref()?),
+                            release_cover::read(catalog, source(b)?, b.artwork.as_deref()?),
+                        );
+                        if !left.zip(right).is_some_and(|(x, y)| x.matches(&y)) {
+                            return None;
+                        }
+                        crate::ai::decisions::album(&catalog.database, settings, a, b, &x, &y)
+                            .await?
+                    }
+                    None => false,
                 };
                 confirmed.then_some((i, j))
             })

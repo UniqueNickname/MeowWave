@@ -2,27 +2,57 @@ use super::*;
 use crate::catalog::artist_evidence::{search_cards, Release};
 
 fn corroborates(left: &Release, right: &Release) -> bool {
-    left.kind == "album"
-        && right.kind == "album"
+    matches!(left.kind.as_str(), "album" | "ep")
+        && matches!(right.kind.as_str(), "album" | "ep")
         && left.tracks.len() >= 5
-        && artist_evidence::same_edition(left, right)
         && search_cards::compare(left, right) == Some(search_cards::Match::Confirmed)
 }
 
-async fn confirm(
+type ObservedPair<'a> = (
+    &'a Release,
+    &'a Release,
+    &'a DiscoveryAlbum,
+    &'a DiscoveryAlbum,
+);
+
+async fn confirm<'a>(
     catalog: &Catalog,
     a: &DiscoveryArtist,
     b: &DiscoveryArtist,
-    left: &[Release],
-    right: &[Release],
-) -> bool {
-    let Some((x, y)) = left.iter().zip(right).find(|(x, y)| corroborates(x, y)) else {
-        return false;
-    };
-    let Some(settings) = catalog.ai_settings().await else {
-        return false;
-    };
-    crate::ai::decisions::artist(&catalog.database, &settings, a, x, b, y).await == Some(true)
+    pairs: Vec<ObservedPair<'a>>,
+) -> Option<(String, String)> {
+    let settings = catalog.ai_settings().await?;
+    for (x, y, card_a, card_b) in pairs {
+        let translated = matches!(x.kind.as_str(), "album" | "ep")
+            && matches!(y.kind.as_str(), "album" | "ep")
+            && search_cards::compare(x, y) == Some(search_cards::Match::TranslationReview);
+        if !corroborates(x, y) {
+            if !translated {
+                continue;
+            }
+            // A translated album alone needs an independently matching cover.
+            let (Some(sa), Some(sb), Some(art_a), Some(art_b)) = (
+                groups::artist_source(&a.id),
+                groups::artist_source(&b.id),
+                card_a.artwork.as_deref(),
+                card_b.artwork.as_deref(),
+            ) else {
+                continue;
+            };
+            use crate::catalog::artwork::discovery::release_cover;
+            let (pa, pb) = tokio::join!(
+                release_cover::read(catalog, sa, art_a),
+                release_cover::read(catalog, sb, art_b)
+            );
+            if !pa.zip(pb).is_some_and(|(a, b)| a.matches(&b)) {
+                continue;
+            }
+        }
+        return (crate::ai::decisions::artist(&catalog.database, &settings, a, x, b, y).await
+            == Some(true))
+        .then(|| (card_a.id.clone(), card_b.id.clone()));
+    }
+    None
 }
 
 impl RequestCache {
@@ -111,7 +141,7 @@ impl RequestCache {
         let pair = left_evidence
             .iter_mut()
             .zip(&mut right_evidence)
-            .zip(corresponding)
+            .zip(corresponding.iter().copied())
             .find_map(|((dx, my), (x, y))| match (left, right) {
                 (Provider::Deezer(provider), _)
                     if artist_evidence::can_corroborate_isrc(dx, my) =>
@@ -145,7 +175,22 @@ impl RequestCache {
                 }));
             }
         }
-        if failure.is_none() && confirm(catalog, a, b, &left_evidence, &right_evidence).await {
+        // An unavailable unrelated release cannot erase positive, independently
+        // verified evidence. Rival profiles are still reconciled separately.
+        let observed = left_evidence
+            .iter()
+            .zip(&right_evidence)
+            .zip(corresponding)
+            .filter_map(|((left, right), (x, y))| {
+                let card_a = lx.albums.iter().find(|album| album.id == x)?;
+                let card_b = rx.albums.iter().find(|album| album.id == y)?;
+                Some((left, right, card_a, card_b))
+            })
+            .collect();
+        if let Some(pair) = Box::pin(confirm(catalog, a, b, observed)).await {
+            if !editions.contains(&pair) {
+                editions.push(pair);
+            }
             return Ok(Some(Proof {
                 method: artist_evidence::Evidence::AiJudged,
                 support: Support::FullAlbum,
@@ -174,6 +219,10 @@ fn namesakes_need_their_own_matching_album_before_an_ai_vote() {
             .collect(),
     };
     let mut right = left.clone();
+    assert!(corroborates(&left, &right));
+    right.kind = "ep".into();
+    assert!(corroborates(&left, &right));
+    right.title = "Original: Soundtrack".into();
     assert!(corroborates(&left, &right));
     right.tracks[1].duration_ms += 5000;
     assert!(!corroborates(&left, &right));
