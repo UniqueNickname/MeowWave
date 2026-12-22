@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 for (const locale of ['en', 'ru']) {
-  test(`artist discography paginates both panel widths and filters all loaded releases (${locale})`, async ({ page }, info) => {
+  test(`artist discography shows all releases at both panel widths and filters loaded releases (${locale})`, async ({ page }, info) => {
     await page.setViewportSize({ width: 1866, height: 900 })
     await page.addInitScript(locale => {
       localStorage.setItem('meowwave.locale', locale)
@@ -45,7 +45,7 @@ for (const locale of ['en', 'ru']) {
     const grid = page.locator('[data-discography-grid]')
     const cards = grid.locator('[data-release-group]')
     await expect(page.locator('#artist-discography-tab')).toHaveAttribute('aria-selected', 'true')
-    await expect(cards).toHaveCount(18)
+    await expect(cards).toHaveCount(80)
     await expect(cards.first()).toContainText('Release 001')
     async function verifyToolbar() {
       const tabs = page.locator('#artist-discography-tab, #artist-popular-tab')
@@ -60,16 +60,18 @@ for (const locale of ['en', 'ru']) {
     }
     await verifyToolbar()
     await page.screenshot({ path: info.outputPath('discography-wide.png') })
-    await page.locator('[data-discography-page="2"]').click()
-    await expect(cards.first()).toContainText('Release 019')
+    await expect(cards.last()).toContainText('Release 080')
+    await expect(page.locator('[data-discography-page]')).toHaveCount(0)
     await page.locator('#toggle-playback-panel').click()
     await expect(page.locator('#playback-panel')).toBeVisible()
-    await expect(cards).toHaveCount(12)
+    await expect(cards).toHaveCount(80)
     await verifyToolbar()
     await page.screenshot({ path: info.outputPath('discography-queue.png') })
     await page.locator('#discography-more').click()
     await expect(page.locator('#discography-more')).toHaveCount(0)
-    await expect(page.getByRole('status').filter({ hasText: locale === 'ru' ? '126 загруженных релизов' : '126 loaded releases' })).toBeVisible()
+    await expect(cards).toHaveCount(126)
+    await expect(cards.last()).toContainText('Release 126')
+    await expect(page.locator('[data-discography-page]')).toHaveCount(0)
     await page.locator('[data-discography-filter="artistSingles"]').click()
     await expect(cards.first()).toContainText('Release 002')
     await expect(grid.locator('[data-release-group="artistAlbums"]')).toHaveCount(0)
@@ -81,7 +83,8 @@ for (const locale of ['en', 'ru']) {
     await expect(page.locator('#discography-search')).toBeFocused()
     await page.locator('#discography-search').fill('126')
     await page.screenshot({ path: info.outputPath('discography-search-expanded.png') })
-    await page.locator('#discography-search').press('Enter')
+    if (locale === 'ru') await page.locator('[data-discography-header] form button[type=submit]').click()
+    else await page.locator('#discography-search').press('Enter')
     await expect(searchToggle).toBeFocused()
     await expect(page.locator('#artist-popular-tab')).toBeVisible()
     await expect(page.locator('#discography-sort')).toBeVisible()

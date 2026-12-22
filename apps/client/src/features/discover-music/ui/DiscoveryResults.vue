@@ -479,7 +479,7 @@ async function like(track: DiscoveryTrack) {
       </p>
     </div>
     <ArtistDiscography
-      v-if="discography && visibility" v-show="artistTab === 'discography'" id="artist-discography-panel" ref="releaseActions" role="tabpanel" aria-labelledby="artist-discography-tab" v-model:search-expanded="searchExpanded" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :artist-key="artistKey" :more="artistMore" :visibility-scope="visibilityScope" :visibility="visibility" :downloaded-count="artistDownloadedCount"
+      v-if="discography && visibility" v-show="artistTab === 'discography'" id="artist-discography-panel" ref="releaseActions" v-model:search-expanded="searchExpanded" role="tabpanel" aria-labelledby="artist-discography-tab" :entries="unifiedAlbums" :result="result" :artist-id="mergeArtistId" :artist-key="artistKey" :more="artistMore" :visibility-scope="visibilityScope" :visibility="visibility" :downloaded-count="artistDownloadedCount"
       :toolbar-target="toolbarTarget" :toolbar-visible="artistTab === 'discography'"
       :guest-root="result.artists[0]?.id" :loading="loading || Boolean(releasesLoading)"
       :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork"

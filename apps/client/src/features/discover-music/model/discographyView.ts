@@ -28,18 +28,3 @@ export function selectDiscography<T extends DiscographyEntry>(
       return dates || title(a.entry).localeCompare(title(b.entry))
     })
 }
-
-export function discographyColumns(width: number, minimum: number, gap: number) {
-  return Math.max(1, Math.floor((width + gap) / (minimum + gap)))
-}
-
-export function discographyPageCount(items: number, size: number) {
-  return Math.max(1, Math.ceil(items / Math.max(1, size)))
-}
-
-export function discographyPageLinks(page: number, total: number) {
-  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
-  const numbers = [...new Set([1, 2, page - 1, page, page + 1, total - 1, total])]
-    .filter(value => value >= 1 && value <= total).sort((a, b) => a - b)
-  return numbers.flatMap((value, index) => index && value - numbers[index - 1]! > 1 ? ['gap' as const, value] : [value])
-}

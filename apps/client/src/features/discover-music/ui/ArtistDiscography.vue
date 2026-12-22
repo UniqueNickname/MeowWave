@@ -14,10 +14,8 @@ import { artistReleaseGroups, guestReleaseIds } from '../model/artistReleaseGrou
 import { selectDiscography } from '../model/discographyView'
 import { releaseSource } from '../model/releaseSource'
 import { useArtistReleaseMerge } from '../model/useArtistReleaseMerge'
-import { useDiscographyPagination } from '../model/useDiscographyPagination'
 import ArtistReleaseMergeDialog from './ArtistReleaseMergeDialog.vue'
 import DiscographyFilters from './DiscographyFilters.vue'
-import DiscographyPager from './DiscographyPager.vue'
 
 type Release = { id: string; title: string; type?: string | null; date?: string | null }
   & ({ kind: 'local'; entry: Extract<CatalogEntry, { kind: 'release' }> }
@@ -47,7 +45,6 @@ const filter = ref<DiscographyFilter>('all')
 const query = ref('')
 const searchExpanded = defineModel<boolean>('searchExpanded', { default: false })
 const order = ref<DiscographyOrder>('newest')
-const root = ref<HTMLElement>()
 let returnFocus: HTMLElement | undefined
 const exitEdit = ref<InstanceType<typeof UiButton>>()
 const { visibility } = props
@@ -136,23 +133,14 @@ watch(filters, values => { if (!values.includes(filter.value)) filter.value = 'a
 const selected = computed(() => selectDiscography(groups.value, editMode.value ? 'all' : filter.value,
   editMode.value ? '' : query.value, order.value, titleFor))
 const includeDownloaded = computed(() => showDownloaded.value && !query.value.trim() && ['all', 'artistAlbums'].includes(filter.value))
-const extra = computed(() => Number(includeDownloaded.value))
-const { columns, page, size, totalPages, start } = useDiscographyPagination(root, () => selected.value.length + extra.value)
 watch([() => props.artistId, () => props.artistKey, () => props.visibilityScope?.artistId, () => props.visibilityScope?.profile], () => {
   filter.value = 'all'
   query.value = ''
   searchExpanded.value = false
   order.value = 'newest'
-  page.value = 1
   editMode.value = false
   if (editing.value) toggle()
 })
-watch([filter, query, order], () => { page.value = 1 })
-const pageReleases = computed(() => editMode.value ? selected.value : selected.value.slice(
-  Math.max(0, start.value - extra.value), Math.max(0, start.value + size.value - extra.value),
-))
-const rangeStart = computed(() => pageReleases.value.length ? Math.max(0, start.value - extra.value) + 1 : 0)
-const rangeEnd = computed(() => pageReleases.value.length ? rangeStart.value + pageReleases.value.length - 1 : 0)
 function localCard(entry: Extract<Release, { kind: 'local' }>) {
   const title = titleFor(entry)
   return title === entry.title ? entry.entry : { ...entry.entry, release: { ...entry.entry.release, title } }
@@ -222,8 +210,8 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
 </script>
 
 <template>
-  <div ref="root">
-    <UiMediaGridSkeleton v-if="(visibilityWaiting && !problem) || (loading && !entries.length)" :title="t('artistDiscography')" :cards="size" />
+  <div>
+    <UiMediaGridSkeleton v-if="(visibilityWaiting && !problem) || (loading && !entries.length)" :title="t('artistDiscography')" :cards="12" />
     <div v-if="editMode" :class="$style.controls">
       <UiButton ref="exitEdit" variant="ghost" :disabled="Boolean(pending)" @click="closeReleaseEdit">
         {{ t('releaseMergeExitMode') }}
@@ -242,15 +230,15 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
       <DiscographyFilters v-model:filter="filter" v-model:query="query" v-model:order="order" v-model:expanded="searchExpanded" :filters="filters" />
     </Teleport>
     <div
-      :class="$style.grid" :style="{ '--discography-columns': columns }"
+      :class="$style.grid"
       role="region" :aria-label="t(filter === 'all' || editMode ? 'artistDiscography' : filter)" data-discography-grid
     >
-      <UiAlbumCard v-if="includeDownloaded && page === 1" id="artist-downloaded-card" :title="t('artistDownloaded')" fallback-gradient @open="$emit('downloaded')">
+      <UiAlbumCard v-if="includeDownloaded" id="artist-downloaded-card" :title="t('artistDownloaded')" fallback-gradient @open="$emit('downloaded')">
         <template #fallback>
           <Download :size="36" aria-hidden="true" />
         </template>
       </UiAlbumCard>
-      <div v-for="{ entry, group } in visibilityWaiting && !showDownloaded ? [] : pageReleases" :key="`${entry.kind}:${entry.id}`" :data-release-group="group">
+      <div v-for="{ entry, group } in visibilityWaiting && !showDownloaded ? [] : selected" :key="`${entry.kind}:${entry.id}`" :data-release-group="group">
         <template v-if="editMode">
           <div v-for="action in [visibilityAction(entry)]" :key="action ? 'visibility' : 'card'" :class="$style['edit-slot']">
             <div
@@ -292,10 +280,9 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
     <p v-if="!loading && !visibilityWaiting && !selected.length && !includeDownloaded" :class="$style.empty" role="status">
       {{ t('discographyEmpty') }}
     </p>
-    <DiscographyPager
-      v-if="!editMode && (selected.length || more)" v-model="page" :pages="totalPages" :start="rangeStart" :end="rangeEnd"
-      :total="selected.length" :more="more" :loading="loading" @more="$emit('more')"
-    />
+    <UiButton v-if="!editMode && more" id="discography-more" :class="$style.more" variant="ghost" :disabled="loading" @click="$emit('more')">
+      {{ t('discographyLoadMore') }}
+    </UiButton>
     <ArtistReleaseMergeDialog :merge="merge" :artwork="artwork" :personal-available="personalAvailable" />
   </div>
 </template>
@@ -320,13 +307,18 @@ function pickByKey(event: KeyboardEvent, option?: MergeRelease) {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(var(--discography-columns), minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--media-card-width)), 1fr));
   gap: var(--space-sm) var(--media-card-gap);
 
   --media-card-padding: 0;
   --media-card-vertical-gap: 0.125rem;
 
   align-items: start;
+}
+
+.more {
+  display: flex;
+  margin: var(--space-md) auto 0;
 }
 
 .grid > div {

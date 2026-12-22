@@ -1,6 +1,6 @@
 import type { DiscographyFilter } from '../src/features/discover-music/model/discographyView'
 import { describe, expect, it } from 'vitest'
-import { discographyColumns, discographyPageCount, discographyPageLinks, selectDiscography } from '../src/features/discover-music/model/discographyView'
+import { selectDiscography } from '../src/features/discover-music/model/discographyView'
 
 const album = { title: 'Mori Album', date: '2023-01-01' }
 const single = { title: 'Mori Single', date: '2025-01-01' }
@@ -28,12 +28,10 @@ describe('discography view', () => {
     expect(selectDiscography(groups, 'all', 'alternate', 'newest', titleFor).map(item => item.entry)).toEqual([album])
   })
 
-  it('uses two rows based on actual available width and compresses long page navigation', () => {
-    expect(discographyColumns(1500, 150, 18)).toBe(9)
-    expect(discographyColumns(1070, 150, 18)).toBe(6)
-    expect(discographyColumns(90, 150, 18)).toBe(1)
-    expect(discographyPageCount(126, 18)).toBe(7)
-    expect(discographyPageCount(0, 12)).toBe(1)
-    expect(discographyPageLinks(6, 12)).toEqual([1, 2, 'gap', 5, 6, 7, 'gap', 11, 12])
+  it('keeps every loaded release when there is no filter', () => {
+    const entries = Array.from({ length: 126 }, (_, i) => ({ title: `Release ${i}`, date: '2026-01-01' }))
+    const results = selectDiscography([{ label: 'artistAlbums', items: entries }], 'all', '', 'newest', entry => entry.title)
+    expect(results).toHaveLength(126)
+    expect(new Set(results.map(result => result.entry))).toEqual(new Set(entries))
   })
 })
