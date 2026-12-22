@@ -229,6 +229,7 @@ async fn discover(
     ticket: &crate::auth::collection_reads::ReadTicket<'_>,
 ) -> Result<Value, AuthError> {
     let (origin, account, device, access) = credentials(state).await?;
+    let release_search = kind == "release" && request.id.is_none();
     let mut url = endpoint(&origin, "v1/catalog/discovery")?;
     {
         let mut pairs = url.query_pairs_mut();
@@ -262,7 +263,7 @@ async fn discover(
         return serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable);
     }
     let mut call = state.http.get(url.clone()).bearer_auth(access.as_str());
-    if matches!(kind, "all" | "artist") {
+    if matches!(kind, "all" | "artist") || release_search {
         // Provider search and bounded artist-identity verification can run
         // in sequence. Keep the transport cancelable by the collection ticket.
         call = call.timeout(std::time::Duration::from_secs(40));

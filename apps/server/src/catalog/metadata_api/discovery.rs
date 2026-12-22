@@ -216,6 +216,7 @@ async fn resolve_search(
     query: DiscoveryQuery,
 ) -> Result<DiscoveryResult, MetadataError> {
     query.validate()?;
+    let search_deadline = tokio::time::Instant::now() + Duration::from_secs(36);
     let url = query
         .q
         .as_deref()
@@ -366,7 +367,12 @@ async fn resolve_search(
     ))
     .await;
     if matches!(query.scope, Scope::All | Scope::Release) && !url {
-        Box::pin(search_albums::deduplicate(catalog, &mut result)).await;
+        Box::pin(search_albums::deduplicate_until(
+            catalog,
+            &mut result,
+            search_deadline,
+        ))
+        .await;
     }
     Ok(result)
 }

@@ -4,7 +4,7 @@ use super::{super::release_decisions as saved, *};
 use crate::catalog::{artist_identity, artist_identity_groups as groups};
 use meowwave_native_music::provider_registry::central::SourceOperation;
 
-mod release_cards;
+pub(super) mod release_cards;
 mod snapshots;
 
 pub(super) async fn related_ids(

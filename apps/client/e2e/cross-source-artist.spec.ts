@@ -52,13 +52,13 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
           if (name === 'artist_release_visibility') return { hidden_releases: [], release_visibility_ids: {} }
           if (name === 'catalog_discovery') {
             const request = args?.request as { q?: string; id?: string } | undefined
-            if (request?.q === 'aikko') return { ...empty, artists: hits, tracks: [recording], canonical_artists: canonical }
+            if (request?.q === 'aikko') return { ...empty, artists: hits, albums: [albums[1]], tracks: [recording], canonical_artists: canonical, release_card_aliases: cardAliases }
             if (request?.id) return { ...empty, artists: [canonicalArtist], albums: [...albums, guestAlbum], tracks: [guestTrack, coCredit], canonical_artists: canonical, release_card_aliases: cardAliases, manual_release_merge_ids: { 51: '51' } }
             return empty
           }
           if (name === 'catalog_page') {
             const view = args?.view as { kind?: string; id?: string } | undefined
-            return { items: view?.kind === 'artist' && view.id === root ? [savedX, savedPreferredX] : [], next_cursor: null, cached: false }
+            return { items: (view?.kind === 'artist' && view.id === root) || view?.kind === 'search' ? [savedX, savedPreferredX] : [], next_cursor: null, cached: false }
           }
           if (name === 'playlist_page') return { items: [], next_cursor: null, cached: false }
           if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
@@ -78,6 +78,8 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
     await expect(card).toHaveCount(1)
     await expect(page.getByText('Aiko', { exact: true })).toBeVisible()
     await expect(page.getByText('Deezer · Monochrome', { exact: true })).toBeVisible()
+    await expect(page.getByText('Fixture release X', { exact: true })).toHaveCount(1)
+    await expect(page.getByText('旧中文名称', { exact: true })).toHaveCount(0)
     await page.screenshot({ path: info.outputPath('search-artist.png') })
     const actions = page.getByRole('button', { name: scenario.locale === 'ru'
       ? 'Действия для «Fixture collaboration»' : 'More actions for Fixture collaboration' })

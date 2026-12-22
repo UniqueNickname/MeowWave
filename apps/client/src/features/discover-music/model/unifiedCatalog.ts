@@ -205,18 +205,25 @@ export function uniqueLocalReleaseCards(
   aliases: Readonly<Record<string, string>> = {},
   preferredOnline: readonly DiscoveryAlbum[] = [],
 ) {
-  const preferred = new Set(preferredOnline.map(album => album.id))
+  const preferred = new Map(preferredOnline.map(album => [album.id, album.title]))
+  const representatives = new Set(Object.values(aliases))
   const seen = new Set<string>()
   return entries.filter(({ release }) => {
     const raw = release.discovery_id ?? release.id
     const id = releaseCardKey(raw, aliases)
-    // On an artist page use the server's chosen metadata route, even when
+    // In search and on artist pages use the server's chosen metadata route, even when
     // the lower-priority alias is already saved locally. No saved file or
     // catalog row is changed. When offline, retain the available local card.
     if (raw !== id && preferred.has(id)) return false
     if (seen.has(id)) return false
     seen.add(id)
     return true
+  }).map((entry) => {
+    const raw = entry.release.discovery_id ?? entry.release.id
+    const title = representatives.has(raw) ? preferred.get(raw) : undefined
+    return title && title !== entry.release.title
+      ? { ...entry, release: { ...entry.release, title } }
+      : entry
   })
 }
 

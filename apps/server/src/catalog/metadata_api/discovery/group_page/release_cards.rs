@@ -1,7 +1,7 @@
 use super::*;
 use crate::metadata::deezer::DiscoveryAlbum;
 
-mod ai_page;
+pub(in crate::catalog::metadata_api::discovery) mod ai_page;
 pub(super) mod audit;
 mod localized;
 

@@ -207,3 +207,18 @@ fn embedded_full_title_handles_subtitle_and_regional_year_boundary() {
         "中文 原声 Original Game Soundtrack"
     ));
 }
+
+#[test]
+fn search_considers_same_day_exact_releases_only_within_the_allowed_artist_group() {
+    let rows = vec![
+        row("101", "11", "Mirror", "2026-02-04"),
+        row("ne-a-21", "ne-b-22", "Mirror", "2026-02-04"),
+        row("ne-a-22", "ne-b-23", "Mirror", "2026-02-04"),
+    ];
+    let enabled = HashSet::from(["11", "ne-b-22", "ne-b-23"]);
+    let pairs = plan_scoped(&rows, &enabled, &BTreeMap::new(), &[], true, |a, b| {
+        a == "101" && b == "ne-a-21"
+    });
+    assert_eq!(pairs.len(), 1);
+    assert_eq!(pairs[0].1.id, "ne-a-21");
+}

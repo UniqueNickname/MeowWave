@@ -219,3 +219,15 @@ it('uses the artist page preferred metadata route even if another source is save
   expect(unmatchedDiscoveryAlbums([preferred], local.map(entry => entry.release), aliases)).toEqual([preferred])
   expect(uniqueLocalReleaseCards([saved], aliases, [])).toEqual([saved])
 })
+
+it('renders the server-chosen title for a saved merged representative in search', () => {
+  const preferred = { ...album, id: 'mc-a-41', title: 'English title' }
+  const saved = { kind: 'release' as const, release: { id: 'saved', discovery_id: preferred.id, title: '中文标题', artists: [] } }
+  const other = { ...saved, release: { ...saved.release, id: 'separate', discovery_id: 'mc-a-99' } }
+  const aliases = { [album.id]: preferred.id }
+  const local = uniqueLocalReleaseCards([saved, other], aliases, [preferred])
+  expect(local[0]?.release.title).toBe('English title')
+  expect(local[1]).toEqual(other)
+  expect(saved.release.title).toBe('中文标题')
+  expect(unmatchedDiscoveryAlbums([preferred], local.map(entry => entry.release), aliases)).toEqual([])
+})
