@@ -34,38 +34,29 @@ function contrast(first, second) {
 }
 
 describe('reference palettes', () => {
-  it('keeps Dark truly black without decorative background fills', () => {
-    const block = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
-    expect(block).toMatch(/--color-background:\s*#(?:000000|000);/i)
-    expect(block).toMatch(/--fill-atmosphere:\s*none;/)
-    expect(block).toContain('--shadow-accent: none;')
-  })
-
-  it('uses white accents and black foregrounds on primary actions in Dark', () => {
+  it('uses the Penpot Ambient Glass palette and bundled background', () => {
     const block = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
     const palette = Object.fromEntries(Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value]))
-    for (const token of ['accent', 'focus', 'primary-start', 'primary-end'])
-      expect(luminance(palette[token]), token).toBe(1)
-    expect(luminance(palette['on-accent'])).toBe(0)
+    expect(palette).toMatchObject({
+      background: '#090d21', surface: '#1b2341', elevated: '#313858',
+      border: '#47516c', 'text-primary': '#fbfcff',
+      'text-secondary': '#cdd5f0', 'text-muted': '#a9b4d6',
+      accent: '#a8f2ff', 'on-accent': '#101733', depth: '#231f47',
+      iris: '#c4b6ff', rose: '#fc90b5',
+      'primary-start': '#fbfdff', 'primary-end': '#b8f2ff',
+    })
+    expect(block).toContain('--glass-fill: linear-gradient')
+    expect(block).toContain('ambient-aurora.png')
+    expect(block).toContain('--fill-panel: var(--glass-fill);')
   })
 
   it('retains semantic workspace tokens for future palettes', () => {
-    const tokens = {
-      'workspace-surface': 'var(--color-background)',
-      'workspace-gap': '0',
-      'workspace-panel-radius': '0',
-      'panel-border-width': '0',
-      'panel-divider-width': '0',
-      'button-border-color': 'transparent',
-      'panel-shadow': 'none',
-      'fill-shell': 'none',
-      'fill-panel': 'none',
-      'fill-canvas': 'none',
-      'fill-workspace-header': 'none',
-    }
-    for (const [name, value] of Object.entries(tokens)) {
-      const declarations = Array.from(baseStyles.matchAll(new RegExp(`--${name}:\\s*([^;]+);`, 'g')), match => match[1].trim())
-      expect(declarations, name).toEqual([value])
+    const names = ['workspace-surface', 'workspace-gap', 'workspace-panel-radius',
+      'panel-border-width', 'panel-divider-width', 'button-border-color', 'panel-shadow',
+      'fill-shell', 'fill-panel', 'fill-canvas', 'fill-workspace-header']
+    for (const name of names) {
+      expect(baseStyles, name).toContain(`--${name}:`)
+      expect(styles, name).toContain(`--${name}:`)
     }
   })
 

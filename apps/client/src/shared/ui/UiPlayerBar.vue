@@ -27,11 +27,12 @@ defineProps<{ expanded?: boolean }>()
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) minmax(0, 1fr);
   align-items: center;
   gap: 0 var(--space-sm);
-  padding: 0.375rem var(--space-sm);
-  min-block-size: 4rem;
+  padding: var(--space-sm) var(--space-md);
+  min-block-size: 6rem;
   background: var(--workspace-surface, var(--color-surface));
-  border: 0;
-  border-block-start: var(--panel-border-width) solid var(--color-panel-border);
+  background-image: var(--fill-panel);
+  border: var(--panel-border-width) solid var(--glass-border, var(--color-panel-border));
+  box-shadow: var(--panel-shadow);
   border-radius: var(--workspace-panel-radius, var(--radius-control));
 }
 

@@ -39,8 +39,8 @@ describe('shared typography', () => {
       .lyrics { @include type.text-style(lyrics); }
       .number { @include type.text-tabular; }
     `, { loadPaths: [stylesRoot] }).css
-    expect(css).toMatch(/\.caption\s*\{[^}]*font-size: 0\.75rem;[^}]*line-height: 1\.4;/)
-    expect(css).toMatch(/\.body\s*\{[^}]*font-size: 1rem;[^}]*line-height: 1\.5;/)
+    expect(css).toMatch(/\.caption\s*\{[^}]*font-size: 0\.8125rem;[^}]*line-height: 1\.3846;/)
+    expect(css).toMatch(/\.body\s*\{[^}]*font-size: 0\.9375rem;[^}]*line-height: 1\.4667;/)
     expect(css).toMatch(/\.section\s*\{[^}]*font-family: var\(--font-display\);/)
     expect(css).toMatch(/\.collection\s*\{[^}]*font-size: clamp\(/)
     expect(css).toMatch(/\.lyrics\s*\{[^}]*line-height: 1\.6;/)

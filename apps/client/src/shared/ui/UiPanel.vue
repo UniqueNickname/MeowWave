@@ -8,7 +8,7 @@
 .panel {
   min-inline-size: 0;
   padding: var(--space-lg);
-  border: var(--panel-border-width) solid var(--color-panel-border);
+  border: var(--panel-border-width) solid var(--glass-border, var(--color-panel-border));
   border-radius: var(--workspace-panel-radius, var(--radius-panel));
   background: var(--workspace-surface, var(--color-surface));
   background-image: var(--fill-panel);

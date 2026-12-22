@@ -35,8 +35,8 @@ defineProps<{ title: string; count?: number }>()
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--space-md) var(--space-sm);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--media-card-width)), 1fr));
+  gap: var(--space-md) var(--media-card-gap);
   align-items: start;
 }
 </style>

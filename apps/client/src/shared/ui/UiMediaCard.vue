@@ -52,6 +52,7 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .card {
   position: relative;
+  container-type: inline-size;
   min-inline-size: 0;
   padding: var(--space-xs);
   border-radius: var(--radius-control);
@@ -94,7 +95,7 @@ button.content:disabled {
   inline-size: 100%;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-artwork);
   background: var(--color-field);
   color: var(--color-text-muted);
 }
@@ -126,7 +127,7 @@ button.content:disabled {
 
 .content strong {
   @include type.text-style(secondary);
-  @include type.text-weight(semibold);
+  @include type.text-weight(bold);
 }
 
 .subtitle {
@@ -145,16 +146,17 @@ button.content:disabled {
 
 .play {
   position: absolute;
-  inset-block-start: var(--space-sm);
   inset-inline-end: var(--space-sm);
+  inset-block-start: var(--space-sm);
+  inset-block-start: calc(100cqi - 2.5rem);
   display: grid;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
   border: 0;
   border-radius: 50%;
-  background: var(--fill-accent);
-  color: var(--color-on-accent);
+  background: var(--color-elevated);
+  color: var(--color-text-primary);
   cursor: pointer;
 }
 </style>

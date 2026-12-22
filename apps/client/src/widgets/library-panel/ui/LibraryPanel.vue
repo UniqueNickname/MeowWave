@@ -130,8 +130,8 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   flex-direction: column;
   min-block-size: 0;
   overflow: hidden;
-  padding: var(--space-sm);
-  border: var(--panel-border-width) solid var(--color-panel-border);
+  padding: var(--space-md);
+  border: var(--panel-border-width) solid var(--glass-border, var(--color-panel-border));
   border-radius: var(--workspace-panel-radius, var(--radius-panel));
   background: var(--workspace-surface, var(--color-surface));
   background-image: var(--fill-panel);
@@ -155,7 +155,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 }
 
 .library button {
-  color: var(--color-accent);
+  color: var(--color-text-secondary);
 }
 
 :where(.library) header, :where(.library) h3 {
@@ -188,6 +188,10 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   inline-size: 2.5rem;
   min-block-size: 2.5rem;
   flex: none;
+}
+
+.library.compact {
+  padding: var(--space-xs);
 }
 
 .compact header {
@@ -234,7 +238,8 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 }
 
 .filters [aria-pressed='true'] {
-  background: var(--color-selected);
+  background: var(--fill-accent);
+  color: var(--color-on-accent);
 }
 
 :where(.library) section {

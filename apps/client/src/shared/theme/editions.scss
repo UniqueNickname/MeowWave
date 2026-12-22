@@ -14,18 +14,44 @@
 
 @mixin dark-edition {
   @include edition(dark, (
-    background: #000000, surface: #050505, elevated: #101010, field: #111111,
-    hover: #181818, selected: #202020, border: #666666, panel-border: #252525,
-    text-primary: #ffffff, text-secondary: #cccccc, text-muted: #999999,
-    accent: #ffffff, on-accent: #000000, focus: #ffffff, error: #ff9a9a,
-    primary-start: #ffffff, primary-end: #ffffff,
+    background: #090d21, surface: #1b2341, elevated: #313858, field: #1b2341,
+    hover: #313858, selected: #313858, border: #47516c, panel-border: #47516c,
+    text-primary: #fbfcff, text-secondary: #cdd5f0, text-muted: #a9b4d6,
+    accent: #a8f2ff, on-accent: #101733, focus: #a8f2ff, error: #fc90b5,
+    primary-start: #fbfdff, primary-end: #b8f2ff,
+    depth: #231f47, iris: #c4b6ff, rose: #fc90b5,
   ));
 
-  --radius-panel: 0.65rem;
-  --radius-control: 0.45rem;
-  --fill-accent: var(--color-primary-start);
-  --shadow-accent: none;
-  --fill-atmosphere: none;
+  --radius-panel: 2rem;
+  --radius-control: 1.3125rem;
+  --radius-artwork: 1rem;
+  --workspace-panel-radius: var(--radius-panel);
+  --workspace-gap: 1.25rem;
+  --workspace-padding: 1.25rem;
+  --panel-border-width: 1px;
+  --panel-divider-width: 1px;
+  --button-border-color: rgb(242 250 255 / 12%);
+  --glass-border: rgb(242 250 255 / 18%);
+  --workspace-surface: rgb(9 13 33 / 28%);
+  --glass-fill: linear-gradient(135deg, rgb(65 72 115 / 58%), rgb(13 17 38 / 71%));
+  --fill-panel: var(--glass-fill);
+  --fill-canvas: var(--glass-fill);
+  --fill-workspace-header: var(--glass-fill);
+  --panel-shadow: inset 0 1px 0 rgb(242 250 255 / 7%);
+  --ambient-background-scrim: linear-gradient(180deg, rgb(5 9 29 / 46%), rgb(8 9 37 / 9%));
+  --ambient-default-image: url('../background/assets/ambient-aurora.png');
+  --fill-shell: var(--ambient-background-scrim), var(--ambient-default-image);
+  --fill-atmosphere: var(--fill-shell);
+  --control-size: 2.625rem;
+  --control-size-compact: 2rem;
+  --motion-duration-fast: 140ms;
+  --motion-duration: 220ms;
+  --motion-duration-exit: 160ms;
+  --motion-background-duration: 450ms;
+  --motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --media-card-width: 9.375rem;
+  --media-card-gap: 1.125rem;
+
 }
 
 :root, :root[data-theme='dark'] {
