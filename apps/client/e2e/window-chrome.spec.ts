@@ -120,6 +120,10 @@ test('empty workspace and access-header surfaces invoke native drag without inte
   const search = page.locator('#catalog-search')
   const controls = page.getByRole('group', { name: 'Window controls' })
   await expect(search).toBeVisible()
+  await expect.poll(async () => {
+    const box = (await controls.boundingBox())!
+    return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
+  }).toEqual({ x: 24, y: 25, width: 140, height: 50 })
   const history = (await controls.boundingBox())!
   const searchBox = (await search.boundingBox())!
   const account = (await header.locator('nav').boundingBox())!

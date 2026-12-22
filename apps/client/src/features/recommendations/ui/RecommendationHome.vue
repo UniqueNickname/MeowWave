@@ -275,4 +275,29 @@ function canPlayTheme(theme: ThematicCollection) {
     transition: none;
   }
 }
+
+@media (width > 64rem) {
+  :global(:root[data-ambient-desktop]) .home {
+    min-block-size: 100%;
+    grid-template-rows: auto minmax(min-content, 1fr);
+  }
+
+  :global(:root[data-ambient-desktop]) .hero {
+    grid-template-columns: minmax(0, 1fr) clamp(400px, 30.48%, 470px);
+    grid-template-rows: 96px;
+    align-items: start;
+  }
+
+  :global(:root[data-ambient-desktop]) .shelves {
+    --ag-shelf-heading-size: 26px;
+    --ag-shelf-heading-line: 34px;
+    --ag-shelf-header-gap: 10px;
+    --ag-shelf-viewport-padding: 0;
+    --ag-card-title-offset: 4px;
+
+    padding: 17px 23px 24px;
+    background-color: transparent;
+    background-image: var(--ag-shelf-fill);
+  }
+}
 </style>

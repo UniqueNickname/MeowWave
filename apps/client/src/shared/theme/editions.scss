@@ -64,6 +64,18 @@
 // preserve the older mobile layout and the compact My Wave block.
 @media (width > 46rem) {
   :root[data-ambient-desktop] {
+    --ag-player-artwork: 62px;
+    --ag-player-artwork-radius: 16px;
+    --ag-player-play-size: 44px;
+    --ag-player-title-size: 17px;
+    --ag-player-title-line: 24px;
+    --ag-library-artwork: 44px;
+    --ag-library-gap: 14px;
+    --ag-library-row-padding: 6px;
+    --ag-library-inline-padding: 9px;
+    --ag-library-artist-radius: 50%;
+    --ambient-background-scrim: linear-gradient(180deg, rgb(5 9 29 / 46%), rgb(8 9 37 / 9%));
+    --ambient-context-scrim: linear-gradient(90deg, rgb(8 12 42 / 62%), rgb(8 33 67 / 3%)), linear-gradient(180deg, rgb(17 29 71 / 22%), rgb(6 14 32 / 95%) 65%);
     --ag-control-fill: rgb(255 255 255 / 12%);
     --ag-control-hover: rgb(168 242 255 / 22%);
     --ag-control-border: rgb(242 250 255 / 18%);
@@ -85,6 +97,7 @@
     --ag-card-gap: 2px;
     --ag-card-title-offset: 6px;
     --ag-card-play-inset: 10px;
+    --ag-card-play-fill: currentcolor;
     --ag-card-play-top: calc(100cqi - 46px);
     --ag-card-max-width: var(--media-card-width);
     --ag-item-title-size: 15px;

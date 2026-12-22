@@ -465,7 +465,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <PlaybackPanel
         v-if="account.status === 'active' && !(player?.expanded && rightPanel === 'lyrics')"
         v-show="rightPanel !== null" v-model="queueTab" :mode="rightPanel"
-        :lyrics-workspace="player?.lyricsWorkspace" :items="player?.displayedManual ?? queueItems" :context-items="player?.displayedContext ?? []" :recent-items="player?.recentTracks ?? []" :active-track-key="player?.activeTrackKey"
+        :lyrics-workspace="player?.lyricsWorkspace" :lyrics-track="{ title: player?.presentation.controller.snapshot.value?.title, artist: player?.presentation.controller.artistLabel.value, artwork: player?.presentation.controller.artwork.value }" :items="player?.displayedManual ?? queueItems" :context-items="player?.displayedContext ?? []" :recent-items="player?.recentTracks ?? []" :active-track-key="player?.activeTrackKey"
         :save-failed="saveFailed"
         :local-audio="localPlayer"
         :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"

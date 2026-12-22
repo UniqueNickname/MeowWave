@@ -32,8 +32,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 <style module lang="scss">
 :where(.play).play {
-  inline-size: 2.375rem;
-  block-size: 2.375rem;
+  inline-size: var(--ag-player-play-size, 2.375rem);
+  block-size: var(--ag-player-play-size, 2.375rem);
   border-radius: var(--radius-control);
   background: var(--color-accent);
   box-shadow: none;

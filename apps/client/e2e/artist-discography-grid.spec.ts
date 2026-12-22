@@ -48,6 +48,22 @@ for (const locale of ['en', 'ru']) {
     const expandLibrary = page.getByRole('button', { name: locale === 'ru' ? 'Развернуть медиатеку' : 'Expand your library' })
     if (await expandLibrary.isVisible()) await expandLibrary.click()
     const library = page.locator('#media-library')
+    const shellBounds = async () => {
+      const bounds = async (selector: string) => {
+        const box = (await page.locator(selector).boundingBox())!
+        return Object.fromEntries(Object.entries(box).map(([key, value]) => [key, Math.round(value)]))
+      }
+      return {
+        library: await bounds('#media-library'),
+        main: await bounds('[data-library-layout] > main'),
+        player: await bounds('[data-player-bar]'),
+      }
+    }
+    await expect.poll(shellBounds).toEqual({
+      library: { x: 20, y: 100, width: 264, height: 668 },
+      main: { x: 304, y: 100, width: 1542, height: 668 },
+      player: { x: 20, y: 788, width: 1826, height: 96 },
+    })
     const filters = library.getByRole('group').getByRole('button')
     await expect(filters).toHaveCount(4)
     const filterBoxes = await filters.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()))
@@ -94,6 +110,15 @@ for (const locale of ['en', 'ru']) {
     await expect(page.locator('[data-discography-page]')).toHaveCount(0)
     await page.locator('#toggle-playback-panel').click()
     await expect(page.locator('#playback-panel')).toBeVisible()
+    await expect.poll(shellBounds).toEqual({
+      library: { x: 20, y: 100, width: 264, height: 668 },
+      main: { x: 304, y: 100, width: 1088, height: 668 },
+      player: { x: 20, y: 788, width: 1826, height: 96 },
+    })
+    await expect.poll(async () => {
+      const box = (await page.locator('#playback-panel').boundingBox())!
+      return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
+    }).toEqual({ x: 1412, y: 100, width: 434, height: 668 })
     await expect(cards).toHaveCount(80)
     await verifyToolbar()
     await page.screenshot({ path: info.outputPath('discography-queue.png') })

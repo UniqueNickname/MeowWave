@@ -165,4 +165,8 @@ button.content:disabled {
   color: var(--color-text-primary);
   cursor: pointer;
 }
+
+.play svg {
+  fill: var(--ag-card-play-fill, none);
+}
 </style>

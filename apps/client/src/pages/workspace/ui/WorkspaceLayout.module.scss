@@ -79,3 +79,27 @@
   }
 
 }
+
+// Penpot desktop frame: 16 + 68 + 16 + flexible + 20 + 96 + 16.
+// The last track reserves 4 px of extra separation without resizing the player.
+@media (width > 77rem) {
+  :root[data-ambient-desktop] .workspace {
+    padding-block: 16px;
+    row-gap: 16px;
+    grid-template-rows: 68px minmax(0, 1fr);
+  }
+
+  :root[data-ambient-desktop] .workspace.with-player {
+    grid-template-rows: 68px minmax(0, 1fr) 100px;
+  }
+}
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] .workspace.with-queue {
+    --media-card-gap: 28px;
+  }
+
+  :root[data-ambient-desktop] .workspace[data-library-layout='compact'] {
+    --library-width: 84px;
+  }
+}

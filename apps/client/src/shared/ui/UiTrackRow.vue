@@ -333,11 +333,11 @@ button.position:disabled {
 
 .compact .track {
   grid-column: 2;
-  gap: var(--space-xs);
+  gap: var(--ag-queue-gap, var(--space-xs));
 }
 
 .compact .artwork {
-  inline-size: 2rem;
-  block-size: 2rem;
+  inline-size: var(--ag-queue-artwork, 2rem);
+  block-size: var(--ag-queue-artwork, 2rem);
 }
 </style>

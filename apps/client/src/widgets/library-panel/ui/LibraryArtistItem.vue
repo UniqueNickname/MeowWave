@@ -34,9 +34,15 @@ function open() {
 
 <template>
   <UiArtistCard v-if="grid" :title="artist.name" :artwork="artwork" @open="open" />
-  <UiMediaListItem v-else :title="artist.name" :subtitle="t('catalogArtist')" :artwork="artwork" :active="active" :compact="compact" @open="open">
+  <UiMediaListItem v-else :class="$style.artist" :title="artist.name" :subtitle="t('catalogArtist')" :artwork="artwork" :active="active" :compact="compact" @open="open">
     <template #fallback>
       <UserRound :size="18" aria-hidden="true" />
     </template>
   </UiMediaListItem>
 </template>
+
+<style module lang="scss">
+.artist {
+  --library-item-artwork-radius: var(--ag-library-artist-radius, calc(var(--radius-artwork) * 0.65));
+}
+</style>

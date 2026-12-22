@@ -11,6 +11,8 @@ const props = defineProps<{
   tracks?: CatalogTrack[]
   fetchMissing?: boolean
   compact?: boolean
+  header?: boolean
+  large?: boolean
 }>()
 const store = useDailyMixArtwork()
 const images = computed(() => store.entries.get(props.id)?.images.value ?? [])
@@ -22,5 +24,5 @@ watch(() => [props.id, props.collection, props.tracks, props.fetchMissing] as co
 </script>
 
 <template>
-  <RecommendationCollage :seed="id" :images="images" :compact="compact" @image-error="(index, image) => store.discardImage(id, index, image)" />
+  <RecommendationCollage :seed="id" :images="images" :compact="compact" :cascade="compact ? 'compact' : header ? 'header' : large ? 'large' : 'shelf'" @image-error="(index, image) => store.discardImage(id, index, image)" />
 </template>
