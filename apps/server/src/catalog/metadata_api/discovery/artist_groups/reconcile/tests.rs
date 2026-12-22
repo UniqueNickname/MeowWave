@@ -290,6 +290,7 @@ async fn primary_model_groups_the_available_artist_profiles_without_an_unavailab
         .unwrap();
     let catalog = Catalog {
         database: database.clone(),
+        smart_search_cache: Default::default(),
         artist_evidence_flight: Default::default(),
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         discovery: None,
