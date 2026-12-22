@@ -22,38 +22,24 @@ struct Move {
     new_path: String,
 }
 
-fn has_sidecars(path: &Path) -> Result<bool> {
-    let parent = path.parent().ok_or("invalid audio path")?;
-    let stem = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .ok_or("invalid audio name")?;
-    let prefix = format!("{stem}.").to_lowercase();
-    for entry in fs::read_dir(parent)? {
-        let entry = entry?;
-        if entry.path() != path
-            && entry
-                .file_name()
-                .to_string_lossy()
-                .to_lowercase()
-                .starts_with(&prefix)
-        {
-            // Includes owned lyric manifests, LRC/TXT and any unknown
-            // similarly named companion. Do not separate them from audio.
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
+mod companions;
+use companions::{adjacent, Companion};
 
 impl Storage {
     /// Run only as a separate offline command while holding the Storage root lock.
-    /// A file with a companion sidecar or unsafe/corrupt data is left untouched.
+    /// Recognized lyric companions travel with the audio; unsafe data is left untouched.
     pub async fn repair_unknown_albums(&mut self) -> Result<RepairSummary> {
         sqlx::query(
             "CREATE TABLE IF NOT EXISTS layout_repair_journal (
                 digest TEXT PRIMARY KEY, size_bytes INTEGER NOT NULL,
                 old_path TEXT NOT NULL, new_path TEXT NOT NULL COLLATE NOCASE UNIQUE
+             ) STRICT",
+        )
+        .execute(&self.database)
+        .await?;
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS layout_repair_companions (
+                audio_digest TEXT PRIMARY KEY, entries TEXT NOT NULL
              ) STRICT",
         )
         .execute(&self.database)
@@ -102,8 +88,14 @@ impl Storage {
                         summary.errors += 1;
                     }
                 }
-                Ok(None) => summary.skipped += 1,
-                Err(_) => summary.errors += 1,
+                Ok(None) => {
+                    summary.skipped += 1;
+                    eprintln!("Skipped layout repair: {path} (missing album, unverified audio, or unsafe companion/collision)");
+                }
+                Err(error) => {
+                    summary.errors += 1;
+                    eprintln!("Layout repair error: {path}: {error}");
+                }
             }
         }
         Ok(summary)
@@ -118,9 +110,7 @@ impl Storage {
         filename: &str,
     ) -> Result<Option<Move>> {
         let old = resolve(&self.root, old_path)?;
-        if Self::inspect_object(&old, digest, u64::try_from(size)?).await? != "verified_bytes"
-            || has_sidecars(&old)?
-        {
+        if Self::inspect_object(&old, digest, u64::try_from(size)?).await? != "verified_bytes" {
             return Ok(None);
         }
         let mut placement = Placement {
@@ -142,13 +132,31 @@ impl Storage {
                 return Ok(None);
             }
         }
+        let mut companions = self.plan_companions(&old, old_path, &new_path).await?;
+        if companions.is_none() && new_path == base {
+            new_path = collision_path(&base, digest).ok_or("missing extension")?;
+            if self.repair_destination_occupied(&new_path).await? {
+                return Ok(None);
+            }
+            companions = self.plan_companions(&old, old_path, &new_path).await?;
+        }
+        let Some(companions) = companions else {
+            return Ok(None);
+        };
+        let mut tx = self.database.begin().await?;
         sqlx::query("INSERT INTO layout_repair_journal VALUES(?,?,?,?)")
             .bind(digest)
             .bind(size)
             .bind(old_path)
             .bind(&new_path)
-            .execute(&self.database)
+            .execute(&mut *tx)
             .await?;
+        sqlx::query("INSERT INTO layout_repair_companions VALUES(?,?)")
+            .bind(digest)
+            .bind(serde_json::to_string(&companions)?)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
         Ok(Some(Move {
             digest: digest.to_owned(),
             size_bytes: size,
@@ -191,38 +199,43 @@ impl Storage {
         let old = resolve(&self.root, &row.old_path)?;
         let new = resolve(&self.root, &row.new_path)?;
         let size = u64::try_from(row.size_bytes)?;
-        let source = Self::inspect_object(&old, &row.digest, size).await?;
-        let destination = Self::inspect_object(&new, &row.digest, size).await?;
-        if current == row.old_path && source == "verified_bytes" && has_sidecars(&old)? {
-            return Err("source has companion files".into());
+        let entries: Option<String> =
+            sqlx::query_scalar("SELECT entries FROM layout_repair_companions WHERE audio_digest=?")
+                .bind(&row.digest)
+                .fetch_optional(&self.database)
+                .await?;
+        let companions: Vec<Companion> = entries
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default();
+        let companions = companions
+            .iter()
+            .map(|item| {
+                Ok((
+                    item,
+                    resolve(&self.root, &item.old_path)?,
+                    resolve(&self.root, &item.new_path)?,
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        // A new or unknown sidecar cannot be separated from the old audio.
+        if adjacent(&old)?
+            .iter()
+            .any(|path| !companions.iter().any(|(_, source, _)| source == path))
+        {
+            return Err("unplanned companion file".into());
         }
-        if destination == "missing" {
-            if source != "verified_bytes" || has_sidecars(&old)? {
-                return Err("source cannot safely be moved".into());
+        for (item, source, destination) in &companions {
+            if current == row.old_path
+                && Self::inspect_object(source, &item.digest, item.size).await? != "verified_bytes"
+            {
+                return Err("companion changed before relocation".into());
             }
-            if fs::hard_link(&old, &new).is_err() {
-                // Filesystems without hard links can still use a verified,
-                // non-clobbering copy, provided the temporary space is available.
-                if fs2::available_space(&self.root)? < size.saturating_add(self.reserve) {
-                    return Err("not enough temporary space for repair".into());
-                }
-                let mut temp =
-                    tempfile::NamedTempFile::new_in(new.parent().ok_or("invalid path")?)?;
-                io::copy(&mut fs::File::open(&old)?.take(size + 1), &mut temp)?;
-                temp.as_file().sync_all()?;
-                if Storage::inspect_object(temp.path(), &row.digest, size).await?
-                    != "verified_bytes"
-                {
-                    return Err("repair copy verification failed".into());
-                }
-                temp.persist_noclobber(&new)?;
-            }
-            #[cfg(unix)]
-            fs::File::open(new.parent().ok_or("invalid path")?)?.sync_all()?;
+            self.copy_repair_file(source, destination, &item.digest, item.size)
+                .await?;
         }
-        if Self::inspect_object(&new, &row.digest, size).await? != "verified_bytes" {
-            return Err("destination does not contain original bytes".into());
-        }
+        self.copy_repair_file(&old, &new, &row.digest, size).await?;
         let mut tx = self.database.begin().await?;
         sqlx::query("UPDATE object_paths SET relative_path=? WHERE kind='audio' AND digest=? AND relative_path IN (?,?)")
             .bind(&row.new_path).bind(&row.digest).bind(&row.old_path).bind(&row.new_path)
@@ -234,19 +247,69 @@ impl Storage {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        // After the registry commits, remove only the still-verified previous
-        // managed file; never delete a changed or newly unrelated file.
-        if Self::inspect_object(&old, &row.digest, size).await? == "verified_bytes"
-            && !has_sidecars(&old)?
-        {
-            fs::remove_file(&old)?;
-            #[cfg(unix)]
-            fs::File::open(old.parent().ok_or("invalid path")?)?.sync_all()?;
+        // After the registry commits, remove only the verified originals.
+        // If interrupted, the journal keeps all old and new paths available.
+        for (item, source, _) in &companions {
+            Self::remove_repair_original(source, &item.digest, item.size).await?;
         }
+        Self::remove_repair_original(&old, &row.digest, size).await?;
+        let mut tx = self.database.begin().await?;
+        sqlx::query("DELETE FROM layout_repair_companions WHERE audio_digest=?")
+            .bind(&row.digest)
+            .execute(&mut *tx)
+            .await?;
         sqlx::query("DELETE FROM layout_repair_journal WHERE digest=?")
             .bind(&row.digest)
-            .execute(&self.database)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn copy_repair_file(
+        &self,
+        old: &Path,
+        new: &Path,
+        digest: &str,
+        size: u64,
+    ) -> Result<()> {
+        let destination = Self::inspect_object(new, digest, size).await?;
+        if destination == "missing" {
+            if Self::inspect_object(old, digest, size).await? != "verified_bytes" {
+                return Err("source cannot safely be moved".into());
+            }
+            if fs::hard_link(old, new).is_err() {
+                if fs2::available_space(&self.root)? < size.saturating_add(self.reserve) {
+                    return Err("not enough temporary space for repair".into());
+                }
+                let mut temp =
+                    tempfile::NamedTempFile::new_in(new.parent().ok_or("invalid path")?)?;
+                io::copy(&mut fs::File::open(old)?.take(size + 1), &mut temp)?;
+                temp.as_file().sync_all()?;
+                if Storage::inspect_object(temp.path(), digest, size).await? != "verified_bytes" {
+                    return Err("repair copy verification failed".into());
+                }
+                temp.persist_noclobber(new)?;
+            }
+            #[cfg(unix)]
+            fs::File::open(new.parent().ok_or("invalid path")?)?.sync_all()?;
+        }
+        if Self::inspect_object(new, digest, size).await? != "verified_bytes" {
+            return Err("destination does not contain original bytes".into());
+        }
+        Ok(())
+    }
+
+    async fn remove_repair_original(path: &Path, digest: &str, size: u64) -> Result<()> {
+        match Self::inspect_object(path, digest, size).await? {
+            "missing" => (),
+            "verified_bytes" => {
+                fs::remove_file(path)?;
+                #[cfg(unix)]
+                fs::File::open(path.parent().ok_or("invalid path")?)?.sync_all()?;
+            }
+            _ => return Err("original changed during relocation".into()),
+        }
         Ok(())
     }
 }
@@ -293,9 +356,12 @@ mod tests {
         let old = storage.object_path("audio", &digest).await.unwrap();
         let cover = old.with_file_name("cover.png");
         fs::write(&cover, b"unregistered").unwrap();
+        let lyrics = old.with_extension("meowwave-11111111-1111-4111-8111-111111111111.lyrics.lrc");
+        fs::write(&lyrics, b"[00:02.00] test").unwrap();
         // Simulate interruption after the copy has been made but before its
         // path has been committed. Normal reconciliation still sees old.
         sqlx::query("CREATE TABLE layout_repair_journal(digest TEXT PRIMARY KEY,size_bytes INTEGER NOT NULL,old_path TEXT NOT NULL,new_path TEXT NOT NULL COLLATE NOCASE UNIQUE) STRICT").execute(&storage.database).await.unwrap();
+        sqlx::query("CREATE TABLE IF NOT EXISTS layout_repair_companions (audio_digest TEXT PRIMARY KEY, entries TEXT NOT NULL) STRICT").execute(&storage.database).await.unwrap();
         let row = storage
             .plan_album_repair(
                 &digest,
@@ -309,6 +375,11 @@ mod tests {
             .unwrap();
         let destination = resolve(root, &row.new_path).unwrap();
         fs::copy(&old, &destination).unwrap();
+        fs::copy(
+            &lyrics,
+            destination.with_extension("meowwave-11111111-1111-4111-8111-111111111111.lyrics.lrc"),
+        )
+        .unwrap();
         storage.close().await;
         let mut storage = Storage::open(root, 100_000, 0).await.unwrap();
         let report = storage.repair_unknown_albums().await.unwrap();
@@ -317,35 +388,74 @@ mod tests {
             storage.object_path("audio", &digest).await.unwrap(),
             root.join("9Lana/2024 - TURN OVER/Fixture Track.flac")
         );
-        assert_eq!(fs::read(destination).unwrap(), bytes);
+        assert_eq!(fs::read(&destination).unwrap(), bytes);
+        assert_eq!(
+            fs::read(
+                destination
+                    .with_extension("meowwave-11111111-1111-4111-8111-111111111111.lyrics.lrc")
+            )
+            .unwrap(),
+            b"[00:02.00] test"
+        );
+        assert!(!lyrics.exists());
         assert!(!old.exists());
         assert_eq!(fs::read(cover).unwrap(), b"unregistered");
         assert_eq!(storage.repair_unknown_albums().await.unwrap().moved, 0);
     }
 
     #[tokio::test]
-    async fn repair_skips_companion_lyrics_and_never_overwrites_collision() {
+    async fn repair_moves_companion_lyrics_and_never_overwrites_collision() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
         let mut storage = Storage::open(root, 100_000, 0).await.unwrap();
         let (digest, bytes) = seed(&mut storage, root).await;
         let old = storage.object_path("audio", &digest).await.unwrap();
         let lyrics = old.with_extension("lrc");
+        let manifest =
+            old.with_extension("meowwave-11111111-1111-4111-8111-111111111111.lyrics.json");
+        let synchronized = manifest.with_extension("lrc");
         fs::write(&lyrics, b"manual lyrics").unwrap();
-        let first = storage.repair_unknown_albums().await.unwrap();
-        assert_eq!((first.moved, first.skipped, first.errors), (0, 1, 0));
-        assert_eq!(fs::read(&old).unwrap(), bytes);
-        assert_eq!(fs::read(&lyrics).unwrap(), b"manual lyrics");
-        fs::remove_file(lyrics).unwrap();
-        let occupied = resolve(root, "9Lana/2024 - TURN OVER/Fixture Track.flac").unwrap();
-        fs::write(&occupied, b"another file").unwrap();
+        fs::write(&manifest, b"original manifest").unwrap();
+        fs::write(&synchronized, b"[00:01.00] words").unwrap();
+        let unknown = old.with_extension("mp3");
+        fs::write(&unknown, b"another version").unwrap();
+        let skipped = storage.repair_unknown_albums().await.unwrap();
+        assert_eq!((skipped.moved, skipped.skipped, skipped.errors), (0, 1, 0));
+        assert!(old.exists());
+        assert!(lyrics.exists());
+        fs::remove_file(&unknown).unwrap();
+        let occupied = resolve(root, "9Lana/2024 - TURN OVER/Fixture Track.lrc").unwrap();
+        fs::write(&occupied, b"another lyrics file").unwrap();
         let second = storage.repair_unknown_albums().await.unwrap();
         assert_eq!((second.moved, second.skipped, second.errors), (1, 0, 0));
-        assert_eq!(fs::read(occupied).unwrap(), b"another file");
+        assert_eq!(fs::read(occupied).unwrap(), b"another lyrics file");
         assert_eq!(
             fs::read(storage.object_path("audio", &digest).await.unwrap()).unwrap(),
             bytes
         );
+        let new = storage.object_path("audio", &digest).await.unwrap();
+        assert_eq!(
+            fs::read(new.with_extension("lrc")).unwrap(),
+            b"manual lyrics"
+        );
+        assert_eq!(
+            fs::read(
+                new.with_extension("meowwave-11111111-1111-4111-8111-111111111111.lyrics.json")
+            )
+            .unwrap(),
+            b"original manifest"
+        );
+        assert_eq!(
+            fs::read(
+                new.with_extension("meowwave-11111111-1111-4111-8111-111111111111.lyrics.lrc")
+            )
+            .unwrap(),
+            b"[00:01.00] words"
+        );
         assert!(!old.exists());
+        assert!(!lyrics.exists());
+        assert!(!manifest.exists());
+        assert!(!synchronized.exists());
+        assert_eq!(storage.repair_unknown_albums().await.unwrap().moved, 0);
     }
 }
