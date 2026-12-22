@@ -190,10 +190,8 @@ async fn resolve(
             let path = scope.path.clone();
             let key = key.clone();
             let output = tauri::async_runtime::spawn_blocking(move || {
-                let image = bitmap(&output)?;
-                if image::guess_format(&output).ok() != Some(ImageFormat::WebP)
-                    || image.width().max(image.height()) < 512
-                {
+                bitmap(&output)?;
+                if image::guess_format(&output).ok() != Some(ImageFormat::WebP) {
                     return None;
                 }
                 cache::save(&path, &key, &output, pin);

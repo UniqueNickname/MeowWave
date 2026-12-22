@@ -3146,7 +3146,7 @@
       security: [{storageNodeToken: []}]
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: "#/components/schemas/CatalogArtworkCompletion"}}}
+        content: {application/json: {schema: {$ref: "#/components/schemas/BackgroundArtworkCompletion"}}}
       responses:
         "200": {description: "Объект зарегистрирован", content: {application/json: {schema: {type: object, required: [stored], properties: {stored: {type: boolean}}}}}}
         "400": {$ref: "#/components/responses/Error400"}
@@ -7630,6 +7630,15 @@
     "StorageDeletion": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"audio":{"type":"boolean"},"artwork":{"type":"boolean"}},"required":["id","object_key","size_bytes","audio","artwork"]}
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
+    BackgroundArtworkCompletion:
+      type: object
+      additionalProperties: false
+      required: [claim, mime_type, width, height]
+      properties:
+        claim: {$ref: "#/components/schemas/CatalogArtworkRedeem"}
+        mime_type: {type: string, enum: [image/jpeg, image/png, image/webp]}
+        width: {type: integer, minimum: 1, maximum: 2048}
+        height: {type: integer, minimum: 1, maximum: 2048}
     BackgroundArtworkDemand:
       type: object
       additionalProperties: false

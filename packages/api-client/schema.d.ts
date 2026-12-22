@@ -5174,6 +5174,13 @@ export interface components {
             /** Format: uuid */
             recording_id: string;
         };
+        BackgroundArtworkCompletion: {
+            claim: components["schemas"]["CatalogArtworkRedeem"];
+            /** @enum {string} */
+            mime_type: "image/jpeg" | "image/png" | "image/webp";
+            width: number;
+            height: number;
+        };
         BackgroundArtworkDemand: {
             source_digest: string;
             size_bytes: number;
@@ -9236,7 +9243,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CatalogArtworkCompletion"];
+                "application/json": components["schemas"]["BackgroundArtworkCompletion"];
             };
         };
         responses: {
