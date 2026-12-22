@@ -22,18 +22,29 @@ pub(crate) fn rejection(
     left_artist: &str,
     right_artist: &str,
 ) -> Option<&'static str> {
-    review_rejection(a, b, left_artist, right_artist, false)
+    review_rejection(a, b, left_artist, right_artist, false, false)
 }
 
 /// Semantic differences in names, guest credits, artwork and localized titles
 /// are questions for the selected model. Preserve factual conflicts.
+#[cfg(test)]
 pub(crate) fn semantic_rejection(
     a: &Release,
     b: &Release,
     left_artist: &str,
     right_artist: &str,
 ) -> Option<&'static str> {
-    review_rejection(a, b, left_artist, right_artist, true)
+    semantic_rejection_with_regional_date(a, b, left_artist, right_artist, false)
+}
+
+pub(crate) fn semantic_rejection_with_regional_date(
+    a: &Release,
+    b: &Release,
+    left_artist: &str,
+    right_artist: &str,
+    corroborated_title: bool,
+) -> Option<&'static str> {
+    review_rejection(a, b, left_artist, right_artist, true, corroborated_title)
 }
 
 fn review_rejection(
@@ -42,6 +53,7 @@ fn review_rejection(
     left_artist: &str,
     right_artist: &str,
     semantic: bool,
+    corroborated_title: bool,
 ) -> Option<&'static str> {
     let n = a.tracks.len();
     let day = |r: &Release| {
@@ -62,6 +74,7 @@ fn review_rejection(
     if !day(a).zip(day(b)).is_some_and(|(x, y)| {
         let gap = (x - y).whole_days().abs();
         gap <= 1
+            || (semantic && corroborated_title && gap <= 31)
             || (semantic && kind_variant && n >= 2 && gap <= 31 && x.year() == y.year())
             || (gap <= 7
                 && x.year() == y.year()

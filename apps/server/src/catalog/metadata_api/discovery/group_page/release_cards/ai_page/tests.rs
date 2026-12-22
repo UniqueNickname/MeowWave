@@ -176,3 +176,34 @@ fn regional_ep_single_can_be_nominated_across_two_weeks() {
     );
     assert_eq!(pairs.len(), 1);
 }
+
+#[test]
+fn focused_review_nominates_actual_link_up_bilingual_title_but_not_unrelated_cards() {
+    assert!(embedded_title("Link Up", "绝区零-Link Up 血火相连"));
+    assert!(embedded_title("Reimei Compass", "黎明Compass"));
+    assert!(embedded_title(
+        "ReDreaming Angel",
+        "绝区零-ReDreaming Angel 复梦天使"
+    ));
+    assert!(!embedded_title(
+        "Link Up",
+        "原神-风的来信 A Letter From the Wind"
+    ));
+    assert!(!embedded_title("Up", "绝区零-Link Up 血火相连"));
+}
+
+#[test]
+fn embedded_full_title_handles_subtitle_and_regional_year_boundary() {
+    assert!(embedded_title(
+        "Honkai: Star Rail - Experience the Paths Vol. 1 (Original Game Soundtrack)",
+        "崩坏星穹铁道-行于命途1 Experience the Paths Vol.1"
+    ));
+    assert!(!embedded_title(
+        "Honkai: Star Rail - Experience the Paths Vol. 2 (Original Game Soundtrack)",
+        "崩坏星穹铁道-行于命途1 Experience the Paths Vol.1"
+    ));
+    assert!(!embedded_title(
+        "Honkai: Star Rail - Experience the Paths Vol. 1 (Original Game Soundtrack)",
+        "中文 原声 Original Game Soundtrack"
+    ));
+}

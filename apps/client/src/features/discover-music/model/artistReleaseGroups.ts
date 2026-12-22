@@ -10,7 +10,9 @@ export function guestReleaseIds(result: DiscoveryResult, artistRoot?: string) {
   // A primary release can be hidden behind the preferred online alias.
   // The server lists exact primary release IDs even when the representative
   // uses a different provider's guest credit.
-  for (const id of Object.keys(result.manual_release_merge_ids ?? {})) own.add(edition(id))
+  for (const id of Object.keys(result.manual_release_merge_ids ?? {})) {
+    if (edition(id) !== id) own.add(edition(id))
+  }
   for (const track of result.tracks) {
     const album = track.album
     if (album?.artist && root(album.artist.id) !== artistRoot

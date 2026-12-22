@@ -3,6 +3,9 @@ use super::super::super::artist_groups::proof::{collect, RequestCache};
 use super::*;
 use crate::catalog::artist_evidence::{ai_review, search_cards};
 
+mod embedded;
+use embedded::embedded_title;
+
 type Pair<'a> = (&'a DiscoveryAlbum, &'a DiscoveryAlbum, SourceId, SourceId);
 const PAIR_LIMIT: usize = crate::ai::decisions::PAGE_PAIR_LIMIT;
 
@@ -86,9 +89,10 @@ fn plan<'a>(
                         (ka.as_str(), kb.as_str()),
                         ("ep", "single") | ("single", "ep")
                     );
-                    if (gap > 7 && !(ep_variant && localized))
+                    let embedded = embedded_title(&a.title, &b.title);
+                    if (gap > 7 && !(ep_variant && localized) && !embedded)
                         || (gap > 1
-                            && (date.year() != near.year()
+                            && ((date.year() != near.year() && !embedded)
                                 || (!same && !localized && (ka == "single" || kb == "single"))))
                     {
                         continue;
@@ -165,6 +169,25 @@ fn plan<'a>(
     result
 }
 
+fn requires_full_tracklist(pair: Pair<'_>, profiles: &BTreeMap<&str, &str>) -> bool {
+    let (a, b, _, _) = pair;
+    let guest = |album: &DiscoveryAlbum| {
+        profiles.get(album.id.as_str()).is_some_and(|profile| {
+            !album
+                .artist
+                .as_ref()
+                .is_some_and(|artist| artist.id == *profile)
+        })
+    };
+    guest(a)
+        || guest(b)
+        || display_key(a)
+            .zip(display_key(b))
+            .is_some_and(|((_, x, _), (_, y, _))| {
+                (x - y).whole_days().abs() > 7 || x.year() != y.year()
+            })
+}
+
 /// An unavailable detailed list is not a negative vote. If both lists are
 /// present, a concrete conflicting recording/version/duration is a veto.
 async fn accepts_card(
@@ -172,6 +195,7 @@ async fn accepts_card(
     cache: &RequestCache,
     pair: Pair<'_>,
     profiles: &BTreeMap<&str, &str>,
+    focused: bool,
     deadline: tokio::time::Instant,
 ) -> bool {
     let (a, b, _, _) = pair;
@@ -188,11 +212,7 @@ async fn accepts_card(
     };
     let left_guest = guest(a, left_profile);
     let right_guest = guest(b, right_profile);
-    let is_guest = left_guest || right_guest;
-    let long_regional_gap = display_key(a)
-        .zip(display_key(b))
-        .is_some_and(|((_, x, _), (_, y, _))| (x - y).whole_days().abs() > 7);
-    let requires_tracklist = is_guest || long_regional_gap;
+    let requires_tracklist = focused || requires_full_tracklist(pair, profiles);
     let load = async {
         let (Some(left), Some(right)) = (a.artist.as_ref(), b.artist.as_ref()) else {
             return false;
@@ -240,7 +260,13 @@ async fn accepts_card(
                     l.duration_ms.abs_diff(r.duration_ms), ai_review::SEMANTIC_DURATION_TOLERANCE_MS);
             }
         }
-        if let Some(reason) = ai_review::semantic_rejection(&x, &y, &left.name, &right.name) {
+        if let Some(reason) = ai_review::semantic_rejection_with_regional_date(
+            &x,
+            &y,
+            &left.name,
+            &right.name,
+            embedded_title(&a.title, &b.title),
+        ) {
             log_pair(pair, &format!("rejected={reason}"));
             return false;
         }
@@ -319,7 +345,7 @@ pub(super) async fn verify(
         );
     }
     let reviews: Vec<_> = candidates.iter().map(|(a, b, _, _)| (*a, *b)).collect();
-    let Some(yes) =
+    let Some(mut yes) =
         crate::ai::decisions::album_page(&catalog.database, &settings, &reviews, tracks).await
     else {
         return Review::default();
@@ -328,6 +354,48 @@ pub(super) async fn verify(
         .iter()
         .map(|(a, b, _, _)| pair_key(&a.id, &b.id))
         .collect();
+    let selected_indices: HashSet<_> = yes.iter().copied().collect();
+    let mut occupied = std::collections::BTreeSet::new();
+    for &index in &yes {
+        let (a, b, sa, sb) = candidates[index];
+        occupied.insert((a.id.as_str(), sb));
+        occupied.insert((b.id.as_str(), sa));
+    }
+    let focused: Vec<_> = candidates
+        .iter()
+        .enumerate()
+        .filter(|(i, (a, b, sa, sb))| {
+            !selected_indices.contains(i)
+                && !occupied.contains(&(a.id.as_str(), *sb))
+                && !occupied.contains(&(b.id.as_str(), *sa))
+                && embedded_title(&a.title, &b.title)
+        })
+        .map(|(i, _)| i)
+        .take(8)
+        .collect();
+    let mut focused_accepted = HashSet::new();
+    if !focused.is_empty() {
+        let retry: Vec<_> = focused
+            .iter()
+            .map(|&i| {
+                let (a, b, _, _) = candidates[i];
+                (a, b)
+            })
+            .collect();
+        if let Ok(Some(accepted)) = tokio::time::timeout(
+            Duration::from_secs(5),
+            crate::ai::decisions::album_page_focused(&catalog.database, &settings, &retry, tracks),
+        )
+        .await
+        {
+            for index in accepted {
+                let original = focused[index];
+                focused_accepted.insert(original);
+                yes.push(original);
+                log_pair(candidates[original], "model_selected_on_focused_review");
+            }
+        }
+    }
     let selected_indices: HashSet<_> = yes.iter().copied().collect();
     for (index, &pair) in candidates.iter().enumerate() {
         log_pair(
@@ -339,34 +407,38 @@ pub(super) async fn verify(
             },
         );
     }
-    let accepted: Vec<_> = yes.into_iter().map(|i| candidates[i]).collect();
+    let accepted: Vec<_> = yes
+        .into_iter()
+        .map(|i| (candidates[i], focused_accepted.contains(&i)))
+        .collect();
     if crate::metadata::debug_enabled() {
         eprintln!("ai album-page: model_accepted={}", accepted.len());
     }
     let mut counts = BTreeMap::new();
-    for (a, b, sa, sb) in &accepted {
+    for ((a, b, sa, sb), _) in &accepted {
         *counts.entry((&a.id, *sb)).or_insert(0usize) += 1;
         *counts.entry((&b.id, *sa)).or_insert(0usize) += 1;
     }
-    let selected: Vec<_> = accepted
+    let mut selected: Vec<_> = accepted
         .into_iter()
-        .filter(|(a, b, sa, sb)| counts[&(&a.id, *sb)] == 1 && counts[&(&b.id, *sa)] == 1)
+        .filter(|((a, b, sa, sb), _)| counts[&(&a.id, *sb)] == 1 && counts[&(&b.id, *sa)] == 1)
         .collect();
+    selected
+        .sort_by_key(|(pair, focused)| !(*focused || requires_full_tracklist(*pair, &profiles)));
     if crate::metadata::debug_enabled() {
         eprintln!("ai album-page: structurally_selected={}", selected.len());
     }
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     let profiles = &profiles;
-    let checked =
-        collect(selected.iter().map(|&pair| async move {
-            accepts_card(catalog, cache, pair, profiles, deadline).await
-        }))
-        .await;
+    let checked = collect(selected.iter().map(|&(pair, focused)| async move {
+        accepts_card(catalog, cache, pair, profiles, focused, deadline).await
+    }))
+    .await;
     let accepted = selected
         .into_iter()
         .zip(checked)
         .filter(|(_, ok)| *ok)
-        .map(|((a, b, _, _), _)| (a.id.clone(), b.id.clone()))
+        .map(|(((a, b, _, _), _), _)| (a.id.clone(), b.id.clone()))
         .collect();
     Review { reviewed, accepted }
 }

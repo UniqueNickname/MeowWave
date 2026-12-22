@@ -36,6 +36,7 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
         kind: 'release', release: { id: 'saved-x', discovery_id: '51', title: 'Fixture release X',
           artists: [], type: 'album', release_date: '2021' },
       }
+      const savedPreferredX = { ...savedX, release: { ...savedX.release, id: 'saved-preferred-x', discovery_id: 'mc-a-51', title: '旧中文名称' } }
       const cardAliases = { '51': 'mc-a-51' }
       const coCredit = { ...recording, id: 'mc-t-222', title: 'Fixture album credit', album: albums[1] }
       const empty = { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
@@ -57,7 +58,7 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
           }
           if (name === 'catalog_page') {
             const view = args?.view as { kind?: string; id?: string } | undefined
-            return { items: view?.kind === 'artist' && view.id === root ? [savedX] : [], next_cursor: null, cached: false }
+            return { items: view?.kind === 'artist' && view.id === root ? [savedX, savedPreferredX] : [], next_cursor: null, cached: false }
           }
           if (name === 'playlist_page') return { items: [], next_cursor: null, cached: false }
           if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
@@ -96,6 +97,7 @@ for (const scenario of [{ theme: 'dark', locale: 'en', width: 1360 }, { theme: '
     await expect(guestSection).toContainText('Fixture guest release')
     await expect(albumSection).not.toContainText('Fixture guest release')
     await expect(albumSection.getByText('Fixture release X', { exact: true })).toHaveCount(1)
+    await expect(albumSection.getByText('旧中文名称', { exact: true })).toHaveCount(0)
     await expect(guestSection).not.toContainText('Fixture release X')
     await expect(albumSection).toContainText('Fixture release Z')
     await expect(singleSection).toContainText('Fixture release Y')

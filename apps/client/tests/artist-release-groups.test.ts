@@ -11,7 +11,7 @@ it('keeps an own release in the main section even when the preferred card has a 
     artists: [own], albums: [preferred, actualGuest], partial: false, next_offset: null,
     canonical_artists: { '11': 'root', 'ne-b-22': 'root' },
     release_card_aliases: { '123': preferred.id },
-    manual_release_merge_ids: { '123': '123' },
+    manual_release_merge_ids: { '123': '123', [actualGuest.id]: actualGuest.id },
     tracks: [preferred, actualGuest].map((album, index) => ({
       id: `ne-t-${index + 100}`, title: album.title, artist: guest,
       contributors: [{ id: 'ne-b-22', name: 'HOYO-MiX', artwork: null }], album, duration_ms: 180000, explicit: false,

@@ -68,7 +68,7 @@ async fn key(catalog: &Catalog, id: &str) -> Result<Option<Key>, MetadataError> 
                 name,
                 edits,
                 ai_revision,
-                "ai-page-v7",
+                "ai-page-v8",
             ))
             .map_err(|_| MetadataError::Unavailable)?,
         }));

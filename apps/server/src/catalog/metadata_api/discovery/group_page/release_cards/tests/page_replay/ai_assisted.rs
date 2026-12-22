@@ -32,15 +32,20 @@ fn ne() -> Value {
 
 #[tokio::test]
 async fn artist_page_ai_accepts_a_proved_translated_single_and_replays_the_saved_pair() {
-    run_case(false).await;
+    run_case(false, false).await;
 }
 
 #[tokio::test]
 async fn artist_page_ai_can_choose_a_card_before_unavailable_tracklists() {
-    run_case(true).await;
+    run_case(true, false).await;
 }
 
-async fn run_case(unavailable: bool) {
+#[tokio::test]
+async fn focused_model_rechecks_omitted_embedded_title_with_full_tracklists() {
+    run_case(false, true).await;
+}
+
+async fn run_case(unavailable: bool, focused: bool) {
     let _gate = crate::ai::TEST_MODEL_GATE.lock().await;
     let (_folder, database, root) = fixture_database().await;
     let blocked = Arc::new(AtomicBool::new(false));
@@ -82,12 +87,17 @@ async fn run_case(unavailable: bool) {
         axum::routing::post(move |Json(request): Json<Value>| {
             let counted = counted.clone();
             async move {
-                counted.fetch_add(1, Ordering::SeqCst);
+                let call = counted.fetch_add(1, Ordering::SeqCst);
                 let input: Value =
                     serde_json::from_str(request["messages"][1]["content"].as_str().unwrap())
                         .unwrap();
                 assert_eq!(input["pairs"].as_array().unwrap().len(), 1);
-                Json(json!({"choices":[{"message":{"content":"{\"duplicates\":[0]}"}}]}))
+                let reply = if focused && call == 0 {
+                    json!({"duplicates":[]})
+                } else {
+                    json!({"duplicates":[0]})
+                };
+                Json(json!({"choices":[{"message":{"content":reply.to_string()}}]}))
             }
         }),
     );
@@ -103,7 +113,7 @@ async fn run_case(unavailable: bool) {
     let with = fetch().await.unwrap().unwrap();
     assert_eq!(with.albums.len(), 1);
     assert_eq!(with.release_card_aliases.len(), 1);
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load(Ordering::SeqCst), if focused { 2 } else { 1 });
     task.abort();
     sqlx::query("UPDATE ai_settings SET enabled=0 WHERE id=1")
         .execute(&database)

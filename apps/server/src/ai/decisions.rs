@@ -240,6 +240,25 @@ pub(crate) async fn album_page(
     pairs: &[AlbumReview<'_>],
     tracks: &[crate::metadata::deezer::DiscoveryTrack],
 ) -> Option<Vec<usize>> {
+    album_page_with_focus(db, settings, pairs, tracks, false).await
+}
+
+pub(crate) async fn album_page_focused(
+    db: &SqlitePool,
+    settings: &Settings,
+    pairs: &[AlbumReview<'_>],
+    tracks: &[crate::metadata::deezer::DiscoveryTrack],
+) -> Option<Vec<usize>> {
+    album_page_with_focus(db, settings, pairs, tracks, true).await
+}
+
+async fn album_page_with_focus(
+    db: &SqlitePool,
+    settings: &Settings,
+    pairs: &[AlbumReview<'_>],
+    tracks: &[crate::metadata::deezer::DiscoveryTrack],
+    focused: bool,
+) -> Option<Vec<usize>> {
     if pairs.is_empty() || pairs.len() > PAGE_PAIR_LIMIT {
         return None;
     }
@@ -267,13 +286,22 @@ pub(crate) async fn album_page(
         .map(|(index, (a, b))| json!({"index":index,"left":index_of(a),"right":index_of(b)}))
         .collect();
     let request = json!({"cards":cards,"pairs":pairs_json});
+    let system = if focused {
+        format!("{PAGE_ALBUM_SYSTEM} This smaller second review contains potentially equivalent titles embedded in a bilingual storefront label. Examine every pair independently; an extra regional brand or translated subtitle is not by itself a different release. Do not merge distinct versions.")
+    } else {
+        PAGE_ALBUM_SYSTEM.to_owned()
+    };
     let decision: PageDecision = decide(
         db,
         settings,
-        "album-card-primary",
-        PAGE_ALBUM_SYSTEM,
+        if focused {
+            "album-card-focused"
+        } else {
+            "album-card-primary"
+        },
+        &system,
         request,
-        Duration::from_secs(18),
+        Duration::from_secs(if focused { 5 } else { 18 }),
         |d| valid_page(d, pairs.len()),
     )
     .await?;
