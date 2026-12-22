@@ -11,6 +11,7 @@ use sqlx::SqlitePool;
 use crate::auth::{OfflineGrant, PasswordChecks};
 
 mod accounts;
+mod ai_settings;
 mod artist_identity;
 mod artwork;
 mod catalog_mutations;
@@ -26,6 +27,7 @@ pub(crate) use jobs::job_json_by_id;
 struct AdminState {
     database: SqlitePool,
     password_checks: Arc<PasswordChecks>,
+    catalog_cipher: XChaCha20Poly1305,
     admin_users_cursor: XChaCha20Poly1305,
     admin_devices_cursor: XChaCha20Poly1305,
     admin_jobs_cursor: XChaCha20Poly1305,
@@ -41,6 +43,7 @@ pub(crate) fn router(
     let state = AdminState {
         database,
         password_checks,
+        catalog_cipher: grant.receipt_cipher(b"meowwave/catalog-cursor/v1")?,
         admin_users_cursor: grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?,
         admin_devices_cursor: grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?,
         admin_jobs_cursor: grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?,
@@ -141,6 +144,14 @@ pub(crate) fn router(
         .route(
             "/v1/admin/recommendation-settings",
             get(recommendation_settings::get).put(recommendation_settings::put),
+        )
+        .route(
+            "/v1/admin/ai-settings",
+            get(ai_settings::get).put(ai_settings::put),
+        )
+        .route(
+            "/v1/admin/ai-settings/connection-check",
+            post(ai_settings::check),
         )
         .route(
             "/v1/admin/recommendation-diagnostics/history",

@@ -90,6 +90,7 @@ const groups = computed(() => artistReleaseGroups(
 ))
 const albumsById = computed(() => new Map(props.result.albums.map(album => [album.id, album])))
 const aliases = computed(() => props.result.release_card_aliases ?? {})
+const mergedRepresentatives = computed(() => new Set(Object.values(aliases.value)))
 const exactMergeIds = computed(() => props.result.manual_release_merge_ids ?? {})
 const manualTitles = computed(() => {
   const names = new Map<string, string>()
@@ -111,7 +112,11 @@ function sourceFor(entry: Release) {
 }
 function titleFor(entry: Release) {
   const raw = providerId(entry)
-  return (raw && manualTitles.value.get(aliases.value[raw] ?? raw)) || entry.title
+  if (!raw) return entry.title
+  const representative = aliases.value[raw] ?? raw
+  return manualTitles.value.get(representative)
+    ?? (mergedRepresentatives.value.has(representative) ? albumsById.value.get(representative)?.title : undefined)
+    ?? entry.title
 }
 function localCard(entry: Extract<Release, { kind: 'local' }>) {
   const title = titleFor(entry)

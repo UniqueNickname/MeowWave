@@ -123,7 +123,11 @@ const seedTracks = computed(() => seedRows.value.filter(entry => entry.entity ==
 const seedArtists = computed(() => seedRows.value.filter(entry => entry.entity === 'artist'))
 const seedAlbums = computed(() => seedRows.value.filter(entry => entry.entity === 'release'))
 const localArtists = computed(() => canonicalLocalArtists((props.localEntries ?? []).filter(entry => entry.kind === 'artist'), props.result.canonical_artists))
-const localAlbums = computed(() => uniqueLocalReleaseCards((props.localEntries ?? []).filter(entry => entry.kind === 'release'), props.result.release_card_aliases))
+const localAlbums = computed(() => uniqueLocalReleaseCards(
+  (props.localEntries ?? []).filter(entry => entry.kind === 'release'),
+  props.result.release_card_aliases,
+  discography.value || props.search ? props.result.albums : [],
+))
 const extraArtists = computed(() => unmatchedDiscoveryArtists(props.result.artists, localArtists.value.map(entry => entry.artist), props.result.canonical_artists))
 const extraAlbums = computed(() => unmatchedDiscoveryAlbums(props.result.albums, localAlbums.value.map(entry => entry.release), props.result.release_card_aliases))
 const releaseTracks = useDiscographyEvidence(

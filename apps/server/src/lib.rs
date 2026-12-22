@@ -12,6 +12,7 @@ use sqlx::SqlitePool;
 use uuid::Uuid;
 
 mod admin;
+mod ai;
 mod app;
 pub mod auth;
 mod backups;

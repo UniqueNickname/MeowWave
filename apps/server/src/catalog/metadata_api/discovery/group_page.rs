@@ -4,7 +4,7 @@ use super::{super::release_decisions as saved, *};
 use crate::catalog::{artist_identity, artist_identity_groups as groups};
 use meowwave_native_music::provider_registry::central::SourceOperation;
 
-mod release_cards;
+pub(super) mod release_cards;
 mod snapshots;
 
 pub(super) async fn related_ids(
@@ -32,6 +32,14 @@ pub(super) async fn related_ids(
 pub(super) async fn page(
     catalog: &Catalog,
     id: &str,
+) -> Result<Option<DiscoveryResult>, MetadataError> {
+    page_with_verification_budget(catalog, id, Duration::from_secs(10)).await
+}
+
+async fn page_with_verification_budget(
+    catalog: &Catalog,
+    id: &str,
+    verification_budget: Duration,
 ) -> Result<Option<DiscoveryResult>, MetadataError> {
     let Some((profile, keys)) = related_ids(catalog, id)
         .await
@@ -164,18 +172,33 @@ pub(super) async fn page(
             result.tracks.push(track);
         }
     }
-    let extra_pairs = release_cards::verify_variants(catalog, &releases, &sources, &editions).await;
+    let contradicted =
+        release_cards::audit::contradicted(catalog, &releases, &sources, &decisions).await;
+    let (original, decisions) =
+        if saved::reject_auto_track_count(catalog, &profile.id, contradicted)
+            .await
+            .unwrap_or(false)
+        {
+            load_decisions(catalog, &profile.id).await?
+        } else {
+            (original, decisions)
+        };
+    let editions = edition_groups(original.clone());
+    let extra_pairs = release_cards::verify_variants(
+        catalog,
+        &releases,
+        &sources,
+        &editions,
+        &result.tracks,
+        verification_budget,
+    )
+    .await;
     let (pairs, decisions) = if extra_pairs.is_empty() {
         (original, decisions)
     } else {
         let keys = releases
             .iter()
-            .filter(|(album, primary)| {
-                album
-                    .artist
-                    .as_ref()
-                    .is_some_and(|artist| artist.id == *primary)
-            })
+            .filter(|(album, primary)| release_cards::page_credit(album, primary, &result.tracks))
             .map(|(album, primary)| (album.id.as_str(), primary.as_str()))
             .collect();
         if let Err(error) = saved::save_verified(catalog, &profile.id, extra_pairs, &keys).await {
@@ -186,6 +209,14 @@ pub(super) async fn page(
         load_decisions(catalog, &profile.id).await?
     };
     let card_editions = edition_groups(pairs);
+    if crate::metadata::debug_enabled() {
+        eprintln!(
+            "Artist discography: profiles={} input_albums={} verified_release_ids={}",
+            keys.len(),
+            releases.len(),
+            card_editions.len()
+        );
+    }
     let mut vetoes = Vec::new();
     let mut titles = BTreeMap::new();
     for entry in decisions {
@@ -226,6 +257,13 @@ pub(super) async fn page(
     }
     (result.albums, result.release_card_aliases) =
         release_cards::cards_with_choices(releases, &card_editions, &titles, &vetoes);
+    if crate::metadata::debug_enabled() {
+        eprintln!(
+            "Artist discography: output_albums={} release_aliases={}",
+            result.albums.len(),
+            result.release_card_aliases.len()
+        );
+    }
     let public_ids: HashSet<_> = result
         .albums
         .iter()
