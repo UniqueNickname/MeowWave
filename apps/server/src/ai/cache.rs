@@ -44,8 +44,7 @@ pub(crate) async fn put(db: &SqlitePool, key: &str, value: &Value, now: i64) {
     {
         return;
     }
-    let _ = sqlx::query("DELETE FROM ai_decisions WHERE expires_at<? OR observed_at>?")
-        .bind(now)
+    let _ = sqlx::query("DELETE FROM ai_decisions WHERE expires_at<?")
         .bind(now)
         .execute(&mut *tx)
         .await;

@@ -9759,7 +9759,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Модель ответила корректной структурой. */
+            /** @description Результат проверки модели. При ok=false поле reason содержит причину ошибки. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9771,15 +9771,6 @@ export interface operations {
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
-            /** @description Соединение не установлено или ответ не подошёл по структуре. */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiConnectionCheck"];
-                };
-            };
             503: components["responses"]["Error503"];
         };
     };

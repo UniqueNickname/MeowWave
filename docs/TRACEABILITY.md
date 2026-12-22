@@ -141,7 +141,7 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 
 Администрирование рекомендаций: [ADMIN](ADMIN.md#настройки-рекомендаций), [SCHEDULER](SCHEDULER.md), [OpenAPI](openapi.yaml), [RBAC/сходимость/аудит](../apps/server/tests/admin_jobs.rs), [доступность и форма](../apps/client/e2e/recommendation-settings.spec.ts).
 
-Администрирование ИИ-сопоставления: [ADMIN](ADMIN.md#ии-сопоставление-метаданных), [OpenAPI](openapi.yaml), [настройки и проверка соединения](../apps/server/tests/admin_ai_settings.rs), [модуль ИИ и кэш решений](../apps/server/src/ai/tests.rs), [приоритет ИИ в записи](../apps/server/src/catalog/enrichment.rs), [идентичность исполнителя](../apps/server/src/catalog/metadata_api/discovery/artist_groups/reconcile.rs).
+Настройки ИИ-помощника и результат проверки соединения (HTTP 200, ok и причина при ошибке) — [ADMIN](ADMIN.md#ии-помощник), [OpenAPI](openapi.yaml), [настройки и проверка соединения](../apps/server/tests/admin_ai_settings.rs), [модуль ИИ и кэш решений](../apps/server/src/ai/tests.rs), [порядок кандидатов для проверки](../apps/server/src/catalog/enrichment.rs), [идентичность исполнителя](../apps/server/src/catalog/metadata_api/discovery/artist_groups/reconcile.rs).
 
 ### Межпровайдерная идентичность исполнителя
 

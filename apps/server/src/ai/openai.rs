@@ -67,6 +67,10 @@ pub(crate) async fn chat<T: DeserializeOwned>(
     user: Value,
     timeout: Duration,
 ) -> Result<T, AiError> {
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let _slot = SLOTS
+        .try_acquire()
+        .map_err(|_| AiError::Transport("busy"))?;
     let model = settings
         .model
         .as_deref()
@@ -99,14 +103,21 @@ pub(crate) async fn chat<T: DeserializeOwned>(
         request = request.bearer_auth(key);
     }
     let decision = tokio::time::timeout(timeout, async {
-        let response = request
+        let mut response = request
             .send()
             .await
             .map_err(|error| AiError::Transport(transport_reason(&error)))?;
         if !response.status().is_success() {
             return Err(AiError::Http(response.status().as_u16()));
         }
-        let value: Value = response.json().await.map_err(|_| AiError::Invalid)?;
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| AiError::Invalid)? {
+            if body.len() + chunk.len() > 65536 {
+                return Err(AiError::Invalid);
+            }
+            body.extend_from_slice(&chunk);
+        }
+        let value: Value = serde_json::from_slice(&body).map_err(|_| AiError::Invalid)?;
         let content = value
             .pointer("/choices/0/message/content")
             .and_then(Value::as_str)

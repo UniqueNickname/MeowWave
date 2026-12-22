@@ -1,6 +1,4 @@
-//! AI-assisted metadata decisions. When enabled, AI is the priority
-//! decision-maker; the program only validates identifiers, bounds every call
-//! and caches decisions. The API key never leaves this module unmasked.
+//! Optional metadata assistant. The catalog owns identity checks and writes.
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -11,7 +9,8 @@ pub(crate) mod cache;
 pub(crate) mod decisions;
 pub(crate) mod openai;
 
-pub(crate) use decisions::RecordingVerdict;
+mod secret;
+pub(crate) use secret::seal_key;
 
 const DAY: i64 = 86_400_000;
 pub(super) const CACHE_TTL_MS: i64 = 7 * DAY;
@@ -19,9 +18,9 @@ pub(super) const CACHE_TTL_MS: i64 = 7 * DAY;
 /// Fallback endpoint for OpenAI-compatible cloud models.
 pub(crate) const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
 /// Record matching runs inside the bounded maintenance worker.
-pub(crate) const RECORD_TIMEOUT: Duration = Duration::from_secs(8);
+pub(crate) const RECORD_TIMEOUT: Duration = Duration::from_secs(15);
 /// Album and artist decisions stay inside the caller's discovery deadline.
-pub(crate) const TASK_TIMEOUT: Duration = Duration::from_secs(8);
+pub(crate) const TASK_TIMEOUT: Duration = Duration::from_secs(4);
 /// The connection check gives a slow local model time to load.
 pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -69,6 +68,9 @@ impl Settings {
 /// The key is never logged or returned in full: only its last characters show.
 pub(crate) fn mask(key: Option<&str>) -> Option<String> {
     let key = key?;
+    if key.chars().count() <= 4 {
+        return Some("••••".into());
+    }
     let tail: String = key
         .chars()
         .rev()
@@ -80,8 +82,8 @@ pub(crate) fn mask(key: Option<&str>) -> Option<String> {
     Some(format!("••••{tail}"))
 }
 
-pub(crate) fn cache_key(model: &str, task: &str, request: &Value) -> String {
-    let canonical = json!({ "model": model, "task": task, "request": request });
+pub(crate) fn cache_key(settings: &Settings, task: &str, system: &str, request: &Value) -> String {
+    let canonical = json!({ "model": settings.model, "endpoint":settings.endpoint(), "version":settings.version, "system":system, "task": task, "request": request });
     Sha256::digest(canonical.to_string().as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))

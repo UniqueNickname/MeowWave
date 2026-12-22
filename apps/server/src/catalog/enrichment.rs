@@ -165,9 +165,7 @@ async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
         Ok(result) if !result.stale => {
             let recordings: Vec<crate::metadata::Recording> =
                 result.data.map(|page| page.recordings).unwrap_or_default();
-            // AI is the priority decision-maker over the full candidate set,
-            // including the candidates the conservative algorithm excludes.
-            let verdict = match crate::ai::Settings::read(&catalog.database).await.ok() {
+            let preferred = match catalog.ai_settings().await {
                 Some(settings) => {
                     crate::ai::decisions::recording(
                         &catalog.database,
@@ -179,9 +177,6 @@ async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
                 }
                 None => None,
             };
-            if let Some(verdict) = verdict {
-                return ai_finish(catalog, &pending, lease, &evidence, &recordings, verdict).await;
-            }
             let mut candidates = recordings
                 .into_iter()
                 .filter_map(|recording| {
@@ -190,6 +185,10 @@ async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
                 .collect::<Vec<_>>();
             candidates.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.id.cmp(&b.1.id)));
             candidates.dedup_by_key(|entry| entry.1.id);
+            // An AI preference can reorder review candidates, never write a verified MBID.
+            if let Some(id) = preferred {
+                candidates.sort_by_key(|(_, value)| value.id != id);
+            }
             let candidates = candidates
                 .into_iter()
                 .take(5)
@@ -211,74 +210,6 @@ async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
         Err(error) => return failure(catalog, &pending, lease, error).await,
     };
     finish(catalog, &pending, lease, status, candidates, None, true).await
-}
-
-/// The AI decision is executed after the program validated the identifier:
-/// a match links the verified MBID, a review keeps the human in the loop.
-async fn ai_finish(
-    catalog: &Catalog,
-    pending: &Pending,
-    lease: i64,
-    evidence: &Evidence<'_>,
-    recordings: &[crate::metadata::Recording],
-    verdict: crate::ai::RecordingVerdict,
-) -> Result<(), AuthFailure> {
-    use crate::ai::RecordingVerdict::{Review, Unmatched, Verified};
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    match verdict {
-        Verified {
-            mbid,
-            confidence: _,
-        } => {
-            let exact = recordings
-                .iter()
-                .find(|recording| recording.id == mbid)
-                .cloned();
-            finish(catalog, pending, lease, "verified", None, exact, true).await
-        }
-        Review { mbid, confidence } => {
-            // The AI-selected candidate leads the review list; the algorithm's
-            // remaining scored candidates fill the rest of the budget.
-            let mut candidates = recordings
-                .iter()
-                .find(|recording| recording.id == mbid)
-                .map(|recording| {
-                    vec![crate::metadata::candidate::ReviewCandidate::new(
-                        recording.clone(),
-                        confidence,
-                        now,
-                    )]
-                })
-                .unwrap_or_default();
-            let mut rest = recordings
-                .iter()
-                .filter(|recording| recording.id != mbid)
-                .filter_map(|recording| {
-                    resolver::score(evidence, recording).map(|score| (score, recording))
-                })
-                .collect::<Vec<_>>();
-            rest.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.id.cmp(&b.1.id)));
-            rest.dedup_by_key(|entry| entry.1.id);
-            candidates.extend(rest.into_iter().take(4).map(|(score, value)| {
-                crate::metadata::candidate::ReviewCandidate::new(value.clone(), score, now)
-            }));
-            let payload =
-                serde_json::to_string(&candidates).map_err(|_| AuthFailure::Unavailable)?;
-            finish(catalog, pending, lease, "review", Some(payload), None, true).await
-        }
-        Unmatched => {
-            finish(
-                catalog,
-                pending,
-                lease,
-                "unmatched",
-                Some("[]".to_owned()),
-                None,
-                true,
-            )
-            .await
-        }
-    }
 }
 
 async fn failure(

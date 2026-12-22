@@ -3523,12 +3523,7 @@
             schema: {"$ref":"#/components/schemas/AiSettingsConfig"}
       responses:
         "200":
-          description: "Модель ответила корректной структурой."
-          content:
-            application/json:
-              schema: {"$ref":"#/components/schemas/AiConnectionCheck"}
-        "502":
-          description: "Соединение не установлено или ответ не подошёл по структуре."
+          description: "Результат проверки модели. При ok=false поле reason содержит причину ошибки."
           content:
             application/json:
               schema: {"$ref":"#/components/schemas/AiConnectionCheck"}

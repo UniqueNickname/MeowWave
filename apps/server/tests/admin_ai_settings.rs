@@ -237,6 +237,34 @@ async fn ai_settings_validate_mask_persist_and_reset() {
         })
     );
     assert!(!overview.to_string().contains("sk-secret-9999"));
+    let db = open_database(&home.path().join("server.sqlite"))
+        .await
+        .unwrap();
+    let key: String = sqlx::query_scalar("SELECT api_key FROM ai_settings")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert!(key.starts_with("sealed:v1:") && !key.contains("sk-secret"));
+    let moved = json!({"enabled":true,"model":"qwen3","api_key":"••••9999","base_url":"http://127.0.0.1:3273/v1"});
+    for (method, path, body) in [
+        (Method::POST, CONNECTION_CHECK, moved.clone()),
+        (
+            Method::PUT,
+            AI_SETTINGS,
+            json!({"action":"save","version":2,"config":moved}),
+        ),
+    ] {
+        let (status, _) = call_key(
+            &router,
+            method,
+            path,
+            Some(&owner),
+            Some(Uuid::new_v4()),
+            Some(&body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
     // The masked key is echoed back unchanged: the stored key survives.
     let echo = json!({"action":"save","version":2,"config":{
         "enabled": true, "base_url": "http://127.0.0.1:9/v1",
@@ -370,7 +398,7 @@ async fn connection_check_proves_a_real_structured_generation() {
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(
         checked,
         json!({ "ok": false, "reason": "invalid response" })

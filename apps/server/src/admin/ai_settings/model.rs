@@ -5,7 +5,7 @@ use crate::auth::AuthFailure;
 /// Admin chooses an OpenAI-compatible endpoint: local or cloud model. The
 /// API key is optional (local models often ignore it) and never leaves the
 /// server unmasked.
-#[derive(Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(in crate::admin) struct Config {
     pub(super) enabled: bool,
@@ -27,11 +27,18 @@ impl Config {
     pub(super) fn valid(&self) -> bool {
         self.base_url.as_deref().is_none_or(|url| {
             (1..=2048).contains(&url.chars().count())
-                && (url.starts_with("http://") || url.starts_with("https://"))
+                && reqwest::Url::parse(url).is_ok_and(|u| {
+                    matches!(u.scheme(), "http" | "https")
+                        && u.host().is_some()
+                        && u.username().is_empty()
+                        && u.password().is_none()
+                        && u.query().is_none()
+                        && u.fragment().is_none()
+                })
                 && !url.chars().any(|c| c.is_whitespace() || c.is_control())
         }) && self.api_key.as_deref().is_none_or(|key| {
             (1..=512).contains(&key.chars().count())
-                && key != "••••"
+                && !key.chars().any(char::is_control)
                 && !key.chars().any(char::is_whitespace)
         }) && self
             .model
@@ -60,11 +67,31 @@ impl Change {
     }
 }
 
-/// A masked key is echoed back unchanged: the client shows it and sends the
-/// stored value untouched.
-pub(super) fn keep_stored_key(incoming: Option<String>, stored: Option<String>) -> Option<String> {
-    match incoming {
-        Some(key) if key.starts_with('•') => stored,
-        incoming => incoming,
+pub(super) fn keep_stored_key(
+    config: Config,
+    stored: super::Settings,
+    cipher: &chacha20poly1305::XChaCha20Poly1305,
+) -> Result<super::Settings, AuthFailure> {
+    let mut next = super::Settings {
+        version: stored.version,
+        enabled: config.enabled,
+        base_url: config.base_url,
+        model: config.model,
+        api_key: config.api_key,
+    };
+    if next
+        .api_key
+        .as_deref()
+        .is_some_and(|key| key.starts_with('•'))
+    {
+        if next.endpoint() != stored.endpoint() {
+            return Err(AuthFailure::Validation);
+        }
+        let stored = stored.unlock(cipher)?;
+        if next.api_key != stored.masked_key() {
+            return Err(AuthFailure::Validation);
+        }
+        next.api_key = stored.api_key;
     }
+    Ok(next)
 }

@@ -13,7 +13,7 @@ use sqlx::SqliteConnection;
 
 use super::AdminState;
 use crate::{
-    ai::{openai, Settings, CHECK_TIMEOUT, DEFAULT_BASE_URL},
+    ai::{openai, seal_key, Settings, CHECK_TIMEOUT},
     auth::{idempotency_key, local_peer, now_ms, require_admin, AuthFailure},
     operations::{audit, digest_of, replay_guard, respond, save_receipt},
 };
@@ -29,10 +29,9 @@ pub(super) async fn get(
     local_peer(source)?;
     let mut tx = state.database.begin().await?;
     require_admin(&mut *tx, &headers).await?;
-    let settings: Settings =
-        sqlx::query_as("SELECT version,enabled,base_url,api_key,model FROM ai_settings WHERE id=1")
-            .fetch_one(&mut *tx)
-            .await?;
+    let settings = Settings::read(&mut *tx)
+        .await?
+        .unlock(&state.catalog_cipher)?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
@@ -81,7 +80,7 @@ pub(super) async fn put(
         tx.commit().await?;
         return Ok(respond(status, value));
     }
-    let next = update(&mut tx, version, config, reset, now).await?;
+    let next = update(&mut tx, version, config, reset, &state.catalog_cipher).await?;
     audit(
         &mut tx,
         &actor,
@@ -131,24 +130,16 @@ pub(super) async fn check(
     if !config.valid() {
         return Err(AuthFailure::Validation);
     }
-    let stored: Option<String> = sqlx::query_scalar("SELECT api_key FROM ai_settings WHERE id=1")
-        .fetch_one(&mut *tx)
-        .await?;
+    let stored = Settings::read(&mut *tx).await?;
     tx.commit().await?;
-    let settings = Settings {
-        version: 1,
-        enabled: config.enabled,
-        base_url: Some(config.base_url.unwrap_or_else(|| DEFAULT_BASE_URL.into())),
-        api_key: keep_stored_key(config.api_key, stored),
-        model: config.model,
-    };
+    let settings = keep_stored_key(config, stored, &state.catalog_cipher)?;
     match openai::connection_check(&settings, CHECK_TIMEOUT).await {
         Ok(latency_ms) => Ok(respond(
             StatusCode::OK,
             Some(json!({ "ok": true, "latency_ms": latency_ms })),
         )),
         Err(error) => Ok(respond(
-            StatusCode::BAD_GATEWAY,
+            StatusCode::OK,
             Some(json!({ "ok": false, "reason": error.reason() })),
         )),
     }
@@ -159,26 +150,22 @@ async fn update(
     version: i64,
     config: Config,
     reset: bool,
-    _now: i64,
+    cipher: &chacha20poly1305::XChaCha20Poly1305,
 ) -> Result<i64, AuthFailure> {
-    let stored: Option<String> = sqlx::query_scalar("SELECT api_key FROM ai_settings WHERE id=1")
-        .fetch_one(&mut *db)
-        .await?;
-    let config = if reset {
-        Config::defaults()
-    } else {
-        Config {
-            api_key: keep_stored_key(config.api_key, stored),
-            ..config
-        }
-    };
+    let stored = Settings::read(&mut *db).await?;
+    let config = keep_stored_key(
+        if reset { Config::defaults() } else { config },
+        stored,
+        cipher,
+    )?;
+    let sealed = seal_key(cipher, &config)?;
     let next: Option<i64> = sqlx::query_scalar(
         "UPDATE ai_settings SET version=version+1,enabled=?,base_url=?,api_key=?,model=?
          WHERE id=1 AND version=? RETURNING version",
     )
     .bind(config.enabled)
     .bind(config.base_url)
-    .bind(config.api_key)
+    .bind(sealed)
     .bind(config.model)
     .bind(version)
     .fetch_optional(&mut *db)

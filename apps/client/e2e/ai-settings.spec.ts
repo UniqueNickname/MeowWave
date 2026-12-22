@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
 
 for (const variant of [
-  { width: 1360, locale: 'en', theme: 'dark', role: 'admin', title: 'AI matching', enabled: 'Use AI for matching', saved: 'Settings saved', checkOk: 'Connection established, answered in 42 ms.' },
-  { width: 750, locale: 'ru', theme: 'light', role: 'admin', title: 'ИИ-сопоставление', enabled: 'Использовать ИИ для сопоставления', saved: 'Настройки сохранены', checkOk: 'Соединение установлено, ответ за 42 мс.' },
-  { width: 750, locale: 'en', theme: 'light', role: 'user', title: 'AI matching', enabled: '', saved: '', checkOk: '' },
+  { width: 1360, locale: 'en', theme: 'dark', role: 'admin', title: 'AI assistant', enabled: 'Use AI for matching', saved: 'Settings saved', checkOk: 'Connection established, answered in 42 ms.' },
+  { width: 750, locale: 'ru', theme: 'light', role: 'admin', title: 'ИИ-помощник', enabled: 'Использовать ИИ для сопоставления', saved: 'Настройки сохранены', checkOk: 'Соединение установлено, ответ за 42 мс.' },
+  { width: 750, locale: 'en', theme: 'light', role: 'user', title: 'AI assistant', enabled: '', saved: '', checkOk: '' },
 ]) {
   test(`ai settings: ${variant.role}, ${variant.locale}, ${variant.theme}`, async ({ page }, info) => {
     test.setTimeout(30_000)
@@ -87,6 +87,9 @@ for (const variant of [
     await expect(section.locator('#ai-model')).toHaveValue('llama3.1:14b')
     await expect(section.locator('#ai-api-key')).toHaveValue('••••4f2a')
     await expect(section.locator('#ai-enabled')).toHaveAttribute('aria-checked', 'false')
+    await section.locator('#ai-base-url').fill('http://127.0.0.1:3273/v1')
+    await expect(section.locator('#ai-api-key')).toHaveValue('')
+    await expect(section.getByRole('status').filter({ hasText: variant.checkOk })).toHaveCount(0)
     await page.screenshot({ path: info.outputPath(`ai-settings-${variant.locale}-${variant.theme}.png`), fullPage: true })
     expect(await page.locator('main').first().evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   })

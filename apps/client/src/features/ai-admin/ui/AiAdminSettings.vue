@@ -61,6 +61,7 @@ async function load() {
 
 async function submit(change: AiSettingsChange | undefined) {
   if (!change || busy.value) return
+  check.value = undefined
   confirmReset.value = false
   busy.value = true
   saved.value = false
@@ -95,6 +96,8 @@ async function submit(change: AiSettingsChange | undefined) {
 }
 
 function edit<K extends keyof Draft>(key: K, value: Draft[K]) {
+  if (key === 'base_url' && value !== draft.value.base_url && draft.value.api_key.startsWith('•'))
+    draft.value.api_key = ''
   draft.value[key] = value
   check.value = undefined
 }
@@ -111,7 +114,7 @@ async function runCheck() {
   error.value = undefined
   try {
     const response = await checkAiConnection(config)
-    if (alive) check.value = response
+    if (alive && JSON.stringify(config) === JSON.stringify(checkConfig(draft.value))) check.value = response
   } catch (reason) {
     if (alive) handle(reason, false)
   } finally {
@@ -131,10 +134,10 @@ async function runCheck() {
     <template v-if="source">
       <form :class="$style.form" @submit.prevent="submit(proposed || undefined)">
         <div :class="[$style.actions, $style['save-bar']]">
-          <UiButton id="ai-save" type="submit" variant="primary" :disabled="busy || !dirty || !proposed || error === 'conflict'">
+          <UiButton id="ai-save" type="submit" variant="primary" :disabled="busy || checking || !dirty || !proposed || error === 'conflict'">
             {{ busy ? t('aiAdmin.saving') : t('aiAdmin.save') }}
           </UiButton>
-          <UiButton :disabled="busy || error === 'conflict'" @click="confirmReset = true">
+          <UiButton :disabled="busy || checking || error === 'conflict'" @click="confirmReset = true">
             {{ t('aiAdmin.reset') }}
           </UiButton>
           <UiButton v-if="error === 'conflict'" id="ai-reload" @click="load">
@@ -168,7 +171,7 @@ async function runCheck() {
             />
           </div>
           <div :class="$style.actions">
-            <UiButton id="ai-check" :disabled="busy || checking || !proposed" @click="runCheck">
+            <UiButton id="ai-check" :disabled="busy || checking || !proposed || !draft.model.trim()" @click="runCheck">
               {{ checking ? t('aiAdmin.checking') : t('aiAdmin.check') }}
             </UiButton>
             <span v-if="check?.ok" role="status">{{ t('aiAdmin.checkOk', { ms: check.latency_ms }) }}</span>

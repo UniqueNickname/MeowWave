@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 
 use super::*;
-mod ai;
 mod debug;
 
 struct Node {
@@ -375,7 +374,6 @@ async fn prove_edge(
     cache: &proof::RequestCache,
 ) -> Result<Assessment, AuthFailure> {
     let mut evidence = Vec::new();
-    let mut unavailable = false;
     for left in &a.profiles {
         for right in &b.profiles {
             {
@@ -390,23 +388,10 @@ async fn prove_edge(
                 Ok(None) => return Ok(Assessment::Separate),
                 Err(error) => {
                     debug::profile(left, right, debug::error_code(&error));
-                    unavailable = true;
+                    return Ok(Assessment::Unavailable);
                 }
             }
         }
-    }
-    if unavailable {
-        // AI is the priority decision-maker for pairs the programmatic proof
-        // could not settle: it confirms or separates, the invariants and the
-        // audit trail stay with the program.
-        return match ai::decide(catalog, a, b).await {
-            Some(true) => {
-                ai::judged(&mut evidence, a, b);
-                Ok(Assessment::Proven(evidence))
-            }
-            Some(false) => Ok(Assessment::Separate),
-            None => Ok(Assessment::Unavailable),
-        };
     }
     Ok(Assessment::Proven(evidence))
 }

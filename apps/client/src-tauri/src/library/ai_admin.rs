@@ -46,9 +46,17 @@ pub(crate) async fn ai_admin_check(
     state: State<'_, AuthClient>,
     config: Value,
 ) -> Result<Value, AuthError> {
-    let mut current = state.lock_session().await;
-    let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-    session
-        .request_json(&state, CHECK, LIMIT, |url| state.http.post(url).json(&config))
+    let current = state.lock_session().await;
+    let mut profile =
+        super::api::ReadProfile::new(current.as_ref().ok_or(AuthError::AuthSessionExpired)?);
+    drop(current);
+    profile
+        .request(&state, CHECK, LIMIT, |url| {
+            state
+                .http
+                .post(url)
+                .timeout(std::time::Duration::from_secs(35))
+                .json(&config)
+        })
         .await
 }
