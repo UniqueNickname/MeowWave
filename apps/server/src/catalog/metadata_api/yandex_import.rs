@@ -62,14 +62,19 @@ async fn preview_owner(
     catalog: &Catalog,
     user: &str,
     input: &Input,
-) -> Result<String, AuthFailure> {
+) -> Result<(String, bool), AuthFailure> {
     let title = input.track.as_ref().map(|track| track.title.as_str());
-    let source: Option<String> = sqlx::query_scalar(
-        "SELECT p.source FROM import_previews p
+    // Spotify's account-library JSON carries only artistName rather than
+    // the full credits. Derive permission to use incomplete credits from the
+    // stored source row, not a new claim in the analysis request.
+    let source: Option<(String, bool)> = sqlx::query_as(
+        "SELECT p.source, max(CASE WHEN p.source='json' AND json_array_length(i.payload,'$.artists')=1
+          AND length(i.provider_ref)=36 AND i.provider_ref LIKE 'spotify:track:%'
+          THEN 1 ELSE 0 END) FROM import_previews p
          JOIN import_preview_items i ON i.preview_id=p.id
          WHERE p.id=?1 AND p.user_id=?2 AND p.source IN ('yandex','csv','json','m3u','m3u8','local_files') AND p.state IN ('open','applied')
            AND EXISTS(SELECT 1 FROM json_each(i.payload,'$.artists') WHERE value=?3)
-           AND (?4 IS NULL OR json_extract(i.payload,'$.title')=?4) LIMIT 1",
+           AND (?4 IS NULL OR json_extract(i.payload,'$.title')=?4) GROUP BY p.source LIMIT 1",
     )
     .bind(input.preview_id.to_string())
     .bind(user)
@@ -105,7 +110,7 @@ pub(super) async fn analyze(
         return Err(AuthFailure::Validation);
     }
     let user = authenticate(&catalog, peer, &headers).await?;
-    let preview_source = preview_owner(&catalog, &user, &input).await?;
+    let (preview_source, primary_only) = preview_owner(&catalog, &user, &input).await?;
     let requested = name_key(&input.artist);
     // Different imports may encounter aliases of the same artist concurrently.
     let lock = format!("yandex/{user}");
@@ -127,8 +132,16 @@ pub(super) async fn analyze(
         } else {
             HashSet::new()
         };
-        let chosen =
-            choice::select(&catalog, &track, &index, &order, file_edition, &unindexed).await;
+        let chosen = choice::select(
+            &catalog,
+            &track,
+            &index,
+            &order,
+            file_edition,
+            &unindexed,
+            primary_only,
+        )
+        .await;
         if policy(&catalog).await?.1 != signature {
             return Ok(no_store(serde_json::json!({"needs_analysis":true})));
         }

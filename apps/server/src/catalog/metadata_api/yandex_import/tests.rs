@@ -348,6 +348,36 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
         .await
         .unwrap()
         .is_none());
+    // Incomplete Spotify credits are authorized only by the stored source row.
+    let spotify_input = Input {
+        _job_id: Uuid::new_v4(),
+        preview_id: json_preview,
+        artist: "Artist".into(),
+        track: Some(
+            serde_json::from_value(
+                json!({"title":"Tune","artists":["Artist"],"duration_ms":125000}),
+            )
+            .unwrap(),
+        ),
+    };
+    assert!(
+        !preview_owner(&catalog, &user, &spotify_input)
+            .await
+            .unwrap()
+            .1
+    );
+    sqlx::query("UPDATE import_preview_items SET provider_ref=? WHERE preview_id=?")
+        .bind("spotify:track:AAAAAAAAAAAAAAAAAAAAAA")
+        .bind(json_preview.to_string())
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(
+        preview_owner(&catalog, &user, &spotify_input)
+            .await
+            .unwrap()
+            .1
+    );
     // A JSON collaboration may have two credits without artist profiles.
     // The already-indexed artist's track is still valid.
     let collab =

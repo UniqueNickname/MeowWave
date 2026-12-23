@@ -1,6 +1,8 @@
 use super::*;
 use crate::metadata::deezer::DiscoveryTrack;
 
+mod spotify_credit;
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct TrackChoice {
     pub id: String,
@@ -139,14 +141,17 @@ fn plausible(
     track: &TrackChoice,
     index: &cache::Index,
     unindexed: &HashSet<String>,
+    primary_only: bool,
 ) -> bool {
+    let spotify_match = primary_only && spotify_credit::eligible(input, track, index);
     if !crate::catalog::artist_evidence::localized::compatible_import_versions(
         &input.title,
         input.album.as_deref(),
         &track.title,
         track.album.as_deref(),
     ) || !(name_matches(input, track, index)
-        || partial_credit_match(input, track, index, unindexed))
+        || partial_credit_match(input, track, index, unindexed)
+        || spotify_match)
         || track.duration_ms == 0
         || input
             .duration_ms
@@ -156,6 +161,7 @@ fn plausible(
     }
     // A localized title may be a candidate only with sufficient corroboration.
     exact_title(input, track)
+        || spotify_match
         || (input.duration_ms.is_some() && script(&input.title) != script(&track.title))
         || (input.duration_ms.is_some()
             && input
@@ -171,6 +177,7 @@ pub(super) fn rank<'a>(
     order: &[SourceId],
     prefer_file_edition: bool,
     unindexed: &HashSet<String>,
+    primary_only: bool,
 ) -> Vec<&'a TrackChoice> {
     let empty = HashSet::new();
     let unindexed = if prefer_file_edition {
@@ -183,11 +190,21 @@ pub(super) fn rank<'a>(
         .values()
         .flatten()
         .chain(&index.tracks)
-        .filter(|track| order.contains(&track.source) && plausible(input, track, index, unindexed))
+        .filter(|track| {
+            order.contains(&track.source)
+                && plausible(
+                    input,
+                    track,
+                    index,
+                    unindexed,
+                    primary_only && !prefer_file_edition,
+                )
+        })
         .collect();
-    if candidates
-        .iter()
-        .any(|track| name_matches(input, track, index))
+    if !primary_only
+        && candidates
+            .iter()
+            .any(|track| name_matches(input, track, index))
     {
         candidates.retain(|track| name_matches(input, track, index));
     }
@@ -205,6 +222,7 @@ pub(super) fn rank<'a>(
     }
     candidates.sort_by_key(|track| {
         (
+            primary_only && !spotify_credit::matches(input, track, index),
             !exact_title(input, track),
             album_rank(track.release_type.as_deref()),
             !input
@@ -231,15 +249,23 @@ pub(super) async fn select(
     order: &[SourceId],
     prefer_file_edition: bool,
     unindexed: &HashSet<String>,
+    primary_only: bool,
 ) -> Option<TrackChoice> {
-    let ranked = rank(input, index, order, prefer_file_edition, unindexed);
+    let ranked = rank(
+        input,
+        index,
+        order,
+        prefer_file_edition,
+        unindexed,
+        primary_only,
+    );
     // Keep a deterministic bounded set; source and album preference are
     // represented in both ordering and prompt facts.
     let candidates: Vec<_> = ranked.into_iter().take(32).collect();
     let first = candidates.first()?;
-    if candidates.len() > 1 || !exact_title(input, first) {
+    if candidates.len() > 1 || !exact_title(input, first) || !name_matches(input, first, index) {
         if let Some(settings) = catalog.ai_settings().await {
-            let request = serde_json::json!({"input": input, "unindexed_credits": unindexed.iter().collect::<std::collections::BTreeSet<_>>(), "candidates": candidates.iter().enumerate()
+            let request = serde_json::json!({"input": input, "spotify_primary_only": primary_only, "unindexed_credits": unindexed.iter().collect::<std::collections::BTreeSet<_>>(), "candidates": candidates.iter().enumerate()
                 .map(|(i,track)| serde_json::json!({"index":i,"track":track})).collect::<Vec<_>>()});
             match crate::ai::import_choice::choose(
                 &catalog.database,
@@ -272,7 +298,18 @@ pub(super) async fn select(
             }
         }
     }
-    exact_title(input, first).then(|| (*first).clone())
+    let same_spotify_track = primary_only
+        && !prefer_file_edition
+        && spotify_credit::matches(input, first, index)
+        && candidates.iter().all(|other| {
+            other.root == first.root
+                && other.duration_ms.abs_diff(first.duration_ms) <= 2500
+                && spotify_credit::title_matches(&other.title, &first.title)
+        });
+    (exact_title(input, first) && name_matches(input, first, index)
+        || exact_title(input, first) && partial_credit_match(input, first, index, unindexed)
+        || same_spotify_track)
+        .then(|| (*first).clone())
 }
 
 #[cfg(test)]
@@ -311,6 +348,7 @@ mod tests {
             &[SourceId::Monochrome],
             false,
             &HashSet::new(),
+            false,
         );
         assert_eq!(
             ranked
@@ -319,7 +357,15 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["mc-t-2", "mc-t-1"]
         );
-        assert!(rank(&input, &index, &[SourceId::Deezer], false, &HashSet::new()).is_empty());
+        assert!(rank(
+            &input,
+            &index,
+            &[SourceId::Deezer],
+            false,
+            &HashSet::new(),
+            false
+        )
+        .is_empty());
     }
 
     #[test]
@@ -350,7 +396,7 @@ mod tests {
         ];
         let order = [SourceId::Monochrome];
         let unindexed = HashSet::from(["unknown a".into(), "unknown b".into()]);
-        let ranked = rank(&input, &index, &order, false, &unindexed);
+        let ranked = rank(&input, &index, &order, false, &unindexed, false);
         assert_eq!(
             ranked
                 .iter()
@@ -363,11 +409,12 @@ mod tests {
             &index,
             &order,
             false,
-            &HashSet::from(["unknown a".into()])
+            &HashSet::from(["unknown a".into()]),
+            false,
         )
         .is_empty());
         assert!(
-            rank(&input, &index, &order, true, &unindexed).is_empty(),
+            rank(&input, &index, &order, true, &unindexed, false).is_empty(),
             "physical file credit checks remain strict"
         );
         index.tracks.push(create(
@@ -376,7 +423,7 @@ mod tests {
             "Full album",
             &["Artist", "Unknown A", "Unknown B"],
         ));
-        let ranked = rank(&input, &index, &order, false, &unindexed);
+        let ranked = rank(&input, &index, &order, false, &unindexed, false);
         assert_eq!(
             ranked
                 .iter()

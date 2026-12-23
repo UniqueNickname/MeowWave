@@ -2,6 +2,7 @@ import type { DiscoveryTrack, ImportItemInput, ImportMetadataSource  } from '../
 import { importMetadataPlan, queryImportMetadata } from '../../../shared/platform'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { diagnosticCode } from './importDiagnostics'
+import { playlistTitleMatches, spotifyPrimaryCredit } from './importTitleIdentity'
 import { artistKey } from './yandexTiming'
 
 export interface MissingChoice {
@@ -41,14 +42,19 @@ export function sameRecording(item: ImportItemInput, title: string, artists: str
 /** Playlist-only fallback for credits whose artist lookup completed without a page. */
 export function compatiblePlaylistRecording(item: ImportItemInput, title: string, artists: string[], length?: number | null, album?: string | null, sourceAlbum?: string, unindexed?: ReadonlySet<string>) {
   if (sameRecording(item, title, artists, length)) return true
-  if (!unindexed?.size || !item.title || normalize(title) !== normalize(item.title) || !artists.length) return false
+  if (!item.title || !artists.length) return false
+  const spotify = unindexed !== undefined && spotifyPrimaryCredit(item)
+  if (!spotify && (!unindexed?.size || normalize(title) !== normalize(item.title))) return false
+  if (spotify && !playlistTitleMatches(item.title, title)) return false
   if (item.duration_ms && (!length || Math.abs(item.duration_ms - length) > 5000)) return false
-  if (!item.duration_ms && (!sourceAlbum || !album || normalize(sourceAlbum) !== normalize(album))) return false
+  if (!item.duration_ms && (!sourceAlbum || !album || !(spotify ? playlistTitleMatches(sourceAlbum, album) : normalize(sourceAlbum) === normalize(album)))) return false
   const signature = (value: string) => [...new Set(Array.from(value.matchAll(partialVersionWords), match => match[0]!.toLowerCase()))].sort().join('|')
   if (signature(`${item.title} ${sourceAlbum ?? ''}`) !== signature(`${title} ${album ?? ''}`)) return false
   const requested = item.artists ?? []
   const returned = new Set(artists.map(normalize))
   const names = new Set(requested.map(normalize))
+  if (spotify && returned.has(normalize(requested[0]!))) return true
+  if (!unindexed?.size) return false
   return artists.every(artist => names.has(normalize(artist)))
     && requested.some(artist => !unindexed.has(artistKey(artist)) && returned.has(normalize(artist)))
     && requested.every(artist => returned.has(normalize(artist)) || unindexed.has(artistKey(artist)))

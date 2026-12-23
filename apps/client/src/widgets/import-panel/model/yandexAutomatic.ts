@@ -6,6 +6,7 @@ import { waitForForegroundPlayback } from '../../../shared/platform/playbackPrio
 import { analyzeArtistSteps } from './artistImportAnalysis'
 import { diagnosticCode, logImport } from './importDiagnostics'
 import { publishChoice } from './importJobChoices'
+import { playlistTitleMatches, spotifyPrimaryCredit } from './importTitleIdentity'
 import { compatiblePlaylistRecording, lookupMissingTrack, sameRecording } from './missingLookup'
 import { artistKey, recordYandexTiming } from './yandexTiming'
 
@@ -86,7 +87,7 @@ function localChoice(item: PreviewItem, chosen?: MissingChoice, album?: string, 
   const options = [...(item.recording ? [item.recording] : []), ...(item.candidates ?? [])]
   return options.filter(candidate => compatiblePlaylistRecording(item.payload, candidate.title, candidate.artists.map(artist => artist.name), candidate.duration_ms, candidate.metadata?.album_title, album, unindexed)
     && versions(candidate.title) === versions(item.payload.title ?? '')
-    && (!chosen || (chosen.album && nameKey(candidate.metadata?.album_title ?? '') === nameKey(chosen.album))))
+    && (!chosen || (chosen.album && (spotifyPrimaryCredit(item.payload) ? playlistTitleMatches(candidate.metadata?.album_title ?? '', chosen.album) : nameKey(candidate.metadata?.album_title ?? '') === nameKey(chosen.album)))))
     .sort((a, b) => Number(sameRecording(item.payload, b.title, b.artists.map(artist => artist.name), b.duration_ms))
       - Number(sameRecording(item.payload, a.title, a.artists.map(artist => artist.name), a.duration_ms)))[0]
 }
@@ -150,7 +151,7 @@ async function processRow(job: ImportJob, item: PreviewItem, worker: Worker): Pr
         return partial ? 'unavailable' : 'missing'
       }
     }
-    if (choice.artists.length < (item.payload.artists?.length ?? 0)) logImport(job, 'track', 'PARTIAL_CREDITS_MATCH', line)
+    if (choice.artists.length !== (item.payload.artists?.length ?? 0)) logImport(job, 'track', 'PARTIAL_CREDITS_MATCH', line)
     row = { choices: [choice], partial, automatic: true, pending: { choice, operationId: crypto.randomUUID() } }
     job.rows = { ...job.rows, [line]: row }
   }

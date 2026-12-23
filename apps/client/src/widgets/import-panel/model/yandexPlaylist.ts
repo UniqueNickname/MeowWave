@@ -55,8 +55,10 @@ export async function ensureYandexPlaylist(job: ImportJob, writer: Writer) {
 /** Replay a pending request first; append only rows not already in the playlist. */
 export async function appendYandexPlaylist(job: ImportJob, writer: Writer): Promise<boolean> {
   if (!job.result) return false
+  let rekeyed = false
   while (writer.current()) {
     if (!job.yandexRetryRequest) {
+      rekeyed = false
       const already = new Set(job.result.imported.map(item => item.line_id))
       const resolutions = Object.entries(job.rows).flatMap(([line, row]) =>
         !already.has(line) && row.recordingId ? [{ line_id: line, recording_id: row.recordingId }] : []).slice(0, 1)
@@ -77,8 +79,19 @@ export async function appendYandexPlaylist(job: ImportJob, writer: Writer): Prom
       if (!writer.current()) return false
       for (const item of request.resolutions) logImport(job, 'append_playlist', 'ADDED_TO_PLAYLIST', item.line_id)
       if (!await saveResult(job, result, writer)) return false
+      rekeyed = false
     } catch (reason) {
       if (!writer.current()) return false
+      // A genuine mismatch means the saved key belongs to a different
+      // request. The server validates already-imported line identity and
+      // current playlist content, so a single new key cannot duplicate rows.
+      if (diagnosticCode(reason) === 'IDEMPOTENCY_MISMATCH' && !rekeyed) {
+        rekeyed = true
+        logImport(job, 'append_playlist', 'IDEMPOTENCY_REKEY', line)
+        job.yandexRetryRequest = { ...request, operation_id: crypto.randomUUID() }
+        if (!await writer.checkpoint()) return false
+        continue
+      }
       // TRACK_NOT_FOUND is a server-side transactional rejection: nothing
       // was appended. Never discard a receipt after uncertain network failure.
       if (diagnosticCode(reason) === 'TRACK_NOT_FOUND' && line) {
