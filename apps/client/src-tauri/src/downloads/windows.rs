@@ -312,6 +312,18 @@ pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> 
     inspect_with_duration(path, Some(expected_ms))
 }
 
+fn inspect_download_task(
+    path: std::path::PathBuf,
+    trace: Option<&meowwave_native_music::search_trace::SearchTrace>,
+) -> impl FnOnce() -> Result<i64, AudioError> + Send + 'static {
+    let trace = trace.cloned();
+    move || {
+        meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
+            inspect_with_duration(&path, None)
+        })
+    }
+}
+
 pub(crate) fn inspect_with_duration(
     path: &Path,
     expected_ms: Option<u64>,
@@ -324,8 +336,16 @@ pub(crate) fn inspect_with_duration(
         Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED},
     };
 
-    unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
-        .map_err(|_| AudioError::AudioFormatUnsupported)?;
+    let failure = |stage: &'static str| {
+        move |error: windows::core::Error| {
+            meowwave_native_music::search_trace::event(
+                "winrt_audio_inspection_failed",
+                || serde_json::json!({"stage":stage,"hresult":format!("0x{:08X}",error.code().0 as u32)}),
+            );
+            AudioError::AudioFormatUnsupported
+        }
+    };
+    unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(failure("initialize"))?;
     struct Apartment;
     impl Drop for Apartment {
         fn drop(&mut self) {
@@ -336,15 +356,18 @@ pub(crate) fn inspect_with_duration(
     let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from_wide(&wide))
         .and_then(|pending| pending.join())
-        .map_err(|_| AudioError::AudioFormatUnsupported)?;
-    let source = MediaSource::CreateFromStorageFile(&file)
-        .map_err(|_| AudioError::AudioFormatUnsupported)?;
+        .map_err(failure("storage_file"))?;
+    let source = MediaSource::CreateFromStorageFile(&file).map_err(failure("media_source"))?;
     let result = source
         .OpenAsync()
         .and_then(|pending| pending.join())
-        .and_then(|_| source.Duration())
-        .and_then(|duration| duration.Value())
-        .map_err(|_| AudioError::AudioFormatUnsupported);
+        .map_err(failure("open_source"))
+        .and_then(|_| {
+            source
+                .Duration()
+                .and_then(|duration| duration.Value())
+                .map_err(failure("duration"))
+        });
     let _ = source.Close();
     let actual = result?.Duration / 10_000;
     validate_duration(actual, expected_ms)

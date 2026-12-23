@@ -333,7 +333,21 @@ fn selected_file(output: &Path, events: &[Value]) -> Result<PathBuf, MusicError>
     {
         return Err(MusicError::ProviderFailed);
     }
-    Ok(canonical)
+    // canonicalize() returns a verbatim \\?\ path on Windows. Keep it
+    // for the confinement check, but hand the player a normal path rooted
+    // at our own output directory, not an extension-supplied path.
+    let relative = canonical
+        .strip_prefix(&root)
+        .map_err(|_| MusicError::ProviderFailed)?;
+    let selected = output.join(relative);
+    if selected
+        .canonicalize()
+        .map_err(|_| MusicError::ProviderFailed)?
+        != canonical
+    {
+        return Err(MusicError::ProviderFailed);
+    }
+    Ok(selected)
 }
 fn verify(path: &Path, c: &Candidate) -> Result<(), MusicError> {
     let open = || std::fs::File::open(path).map_err(|_| MusicError::ProviderFailed);

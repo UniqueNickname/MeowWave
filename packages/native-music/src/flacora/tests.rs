@@ -156,6 +156,20 @@ fn accepts_only_verified_tagged_flac_inside_private_output() {
     let events = vec![json!({"event":"saved","path":path.to_str().unwrap()})];
     let selected = selected_file(&out, &events).unwrap();
     verify(&selected, &c).unwrap();
+    assert_eq!(selected, path);
+    #[cfg(windows)]
+    assert!(matches!(selected.components().next(),
+        Some(std::path::Component::Prefix(prefix))
+            if matches!(prefix.kind(), std::path::Prefix::Disk(_))));
+    // The executable may report a canonical/extended path or a relative
+    // path. Both must return the trusted output directory's path spelling.
+    let canonical = path.canonicalize().unwrap();
+    for saved in [canonical.to_str().unwrap(), "audio.flac"] {
+        assert_eq!(
+            selected_file(&out, &[json!({"event":"saved","path":saved})]).unwrap(),
+            path
+        );
+    }
     let mut bad = c.clone();
     bad.track.title = "A different song".into();
     assert!(verify(&selected, &bad).is_err());
