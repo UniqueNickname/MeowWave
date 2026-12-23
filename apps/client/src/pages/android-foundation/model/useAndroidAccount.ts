@@ -1,4 +1,4 @@
-import type { AndroidAccountView, RuntimeInfo } from '../../../shared/platform'
+import type { AndroidAccountView, AndroidSyncView, RuntimeInfo } from '../../../shared/platform'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { androidAccount, getNativeRuntime } from '../../../shared/platform'
 
@@ -23,6 +23,8 @@ const errors: Record<string, string> = {
   AUTH_ALREADY_CONNECTED: 'authAlreadyConnected',
   CREDENTIAL_STORAGE_UNAVAILABLE: 'authCredentialStorageUnavailable',
   RATE_LIMIT_EXCEEDED: 'authRateLimit',
+  SYNC_STORAGE_UNAVAILABLE: 'syncSnapshotFailed',
+  SNAPSHOT_TOO_LARGE: 'syncSnapshotFailed',
 }
 
 export function accountError(code: string | null) {
@@ -39,6 +41,10 @@ export function useAndroidAccount() {
   const account = ref<AndroidAccountView>()
   const busy = ref(false)
   const error = ref('')
+  const syncStatus = ref<AndroidSyncView>()
+  const syncError = ref('')
+  let syncTimer: ReturnType<typeof setTimeout> | undefined
+  let syncing = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let alive = true
 
@@ -54,6 +60,37 @@ export function useAndroidAccount() {
     }
   }
 
+  function scheduleSync(delay = 0) {
+    clearTimeout(syncTimer)
+    if (!alive || document.hidden || account.value?.state !== 'signed_in' || account.value.must_change_password) return
+    syncTimer = setTimeout(() => { void syncStep() }, delay)
+  }
+
+  async function syncStep() {
+    const current = account.value
+    if (busy.value || syncing || current?.state !== 'signed_in' || current.must_change_password) return
+    syncing = true
+    try {
+      const result = await androidAccount.syncStep()
+      if (account.value === current) {
+        syncStatus.value = result
+        syncError.value = ''
+      }
+    } catch (reason) {
+      if (account.value === current) {
+        const code = typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : 'UNEXPECTED_RESPONSE'
+        if (signedOutErrors.has(code)) {
+          account.value = { state: 'signed_out' }
+          error.value = accountError(code)
+        }
+        else syncError.value = accountError(code)
+      }
+    } finally {
+      syncing = false
+      scheduleSync(syncError.value || syncStatus.value?.state !== 'syncing' ? 30_000 : 100)
+    }
+  }
+
   async function run(action: () => Promise<AndroidAccountView>) {
     if (busy.value || !alive) return
     stopPolling()
@@ -61,7 +98,14 @@ export function useAndroidAccount() {
     error.value = ''
     try {
       const result = await action()
-      if (alive) account.value = result
+      if (alive) {
+        const previous = account.value
+        account.value = result
+        if (result.state !== 'signed_in' || previous?.state !== 'signed_in' || previous.account_id !== result.account_id) {
+          syncStatus.value = undefined
+          syncError.value = ''
+        }
+      }
     } catch (reason) {
       if (!alive) return
       const code = typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : 'UNEXPECTED_RESPONSE'
@@ -70,6 +114,7 @@ export function useAndroidAccount() {
     } finally {
       busy.value = false
       schedulePoll()
+      scheduleSync()
     }
   }
 
@@ -89,7 +134,10 @@ export function useAndroidAccount() {
   }
 
   function visibilityChanged() {
-    if (document.hidden) stopPolling()
+    if (document.hidden) {
+      stopPolling()
+      clearTimeout(syncTimer)
+    }
     else if (account.value?.state === 'signed_in' && !busy.value) void run(androidAccount.status)
     else schedulePoll()
   }
@@ -101,7 +149,8 @@ export function useAndroidAccount() {
   onUnmounted(() => {
     alive = false
     stopPolling()
+    clearTimeout(syncTimer)
     document.removeEventListener('visibilitychange', visibilityChanged)
   })
-  return { runtime, account, busy, error, checkRuntime, run }
+  return { runtime, account, busy, error, syncStatus, syncError, checkRuntime, run, syncStep }
 }

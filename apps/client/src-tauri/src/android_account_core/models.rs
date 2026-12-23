@@ -151,6 +151,8 @@ pub(super) struct AccountFile {
     pub installation: Uuid,
     pub session: Option<Session>,
     pub pairing: Option<PendingPairing>,
+    #[serde(default)]
+    pub pending_purge: Option<(Uuid, Uuid)>,
 }
 
 impl AccountFile {
@@ -160,6 +162,7 @@ impl AccountFile {
             installation: Uuid::new_v4(),
             session: None,
             pairing: None,
+            pending_purge: None,
         }
     }
 

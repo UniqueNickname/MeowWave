@@ -19,6 +19,9 @@ pub(super) fn run() {
             android_account::android_auth_cancel,
             android_account::android_auth_logout,
             android_account::android_auth_change_password,
+            android_account::android_sync_step,
+            android_account::android_sync_set_like,
+            android_account::android_sync_like_state,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave Android");

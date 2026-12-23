@@ -24,7 +24,7 @@ internal object AccountTransport {
     fun request(args: JSObject): JSObject {
         val uri = URI(args.getString("url"))
         require(uri.scheme == "https" && !uri.host.isNullOrBlank())
-        require(uri.userInfo == null && uri.fragment == null && uri.query == null)
+        require(uri.userInfo == null && uri.fragment == null)
         val host = uri.host.lowercase().trimEnd('.')
         require(host != "localhost" && !host.endsWith(".localhost"))
         // Rust validates all IPv4/IPv6 loopback and unspecified forms too.
@@ -44,6 +44,12 @@ internal object AccountTransport {
                 require(it.matches(Regex("[A-Za-z0-9_-]{43}")))
                 connection.setRequestProperty("Authorization", "Bearer $it")
             }
+            args.getString("idempotency_key", null)?.let {
+                require(java.util.UUID.fromString(it).toString() == it)
+                connection.setRequestProperty("Idempotency-Key", it)
+            }
+            val limit = args.getInteger("limit", 64 * 1024)
+            require(limit in 1..(2 * 1024 * 1024))
             if (method == "POST") {
                 val data = args.getString("body", null)?.toByteArray(Charsets.UTF_8) ?: byteArrayOf()
                 require(data.size <= 64 * 1024)
@@ -59,7 +65,7 @@ internal object AccountTransport {
             val status = connection.responseCode
             if (status in 300..399) return failure("UNEXPECTED_RESPONSE")
             val input = if (status >= 400) connection.errorStream else connection.inputStream
-            val body = input?.use { readBounded(it, 64 * 1024).toString(Charsets.UTF_8) } ?: ""
+            val body = input?.use { readBounded(it, limit).toString(Charsets.UTF_8) } ?: ""
             return JSObject().apply { put("status", status); put("body", body) }
         } catch (_: SSLException) {
             return failure("SERVER_TLS_INVALID")

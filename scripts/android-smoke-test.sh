@@ -12,7 +12,7 @@ while IFS= read -r -d '' candidate; do
     apk="$candidate"
     break
   fi
-done < <(find "$root" -name '*.apk' -print0)
+done < <(find "$root" -name '*.apk' -not -path '*/androidTest/*' -print0)
 [[ -n "$apk" ]]
 # avdmanager and emulator must use the same explicit preferences/AVD
 # directories. Hosted runners can have differing Java and native HOME paths.
@@ -114,8 +114,13 @@ assert_account_ready
 # Debug APK run-as may inspect only its own encrypted file. The native
 # Keystore probe and persisted installation must survive process restart.
 vault_hash() {
-  "$adb" shell run-as app.meowwave.client test -s no_backup/account-v1.bin
-  "$adb" exec-out run-as app.meowwave.client cat no_backup/account-v1.bin | sha256sum | cut -d' ' -f1
+  local encrypted="$test_root/account.cipher"
+  "$adb" exec-out run-as app.meowwave.client cat no_backup/account-v1.bin > "$encrypted" || return 1
+  [[ -s "$encrypted" && "$(wc -c < "$encrypted")" -gt 29 ]] || return 1
+  # The vault contains version + IV + ciphertext/tag, never plaintext JSON.
+  [[ "$(od -An -tu1 -N1 "$encrypted" | tr -d '[:space:]')" == 1 ]] || return 1
+  if grep -a '"installation"' "$encrypted" >/dev/null; then return 1; fi
+  sha256sum "$encrypted" | cut -d' ' -f1
 }
 initial_hash=$(vault_hash)
 [[ "${#initial_hash}" == 64 ]]
@@ -125,3 +130,10 @@ assert_account_ready
 [[ "$(vault_hash)" == "$initial_hash" ]]
 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime chromium
 "$adb" shell pidof app.meowwave.client
+# Real Android SQLite transactions, process-independent profile isolation and outbox.
+test_apk=$(find "$root/androidTest" -name '*.apk' -print -quit)
+[[ -n "$test_apk" ]]
+"$adb" install -r "$test_apk"
+instrument=$("$adb" shell am instrument -w -e class app.meowwave.client.AccountProjectionTest app.meowwave.client.test/androidx.test.runner.AndroidJUnitRunner)
+printf '%s\n' "$instrument"
+grep -Fq 'OK (2 tests)' <<<"$instrument"

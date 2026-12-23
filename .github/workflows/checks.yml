@@ -316,7 +316,12 @@ jobs:
           path: apps/client/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7
-      - name: Verify API 29 launch
+      - name: Compile native Android projection tests
+        working-directory: apps/client/src-tauri/gen/android
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: bash ./gradlew :app:assembleDebugAndroidTest
+      - name: Verify API 29 launch and SQLite projection
         run: |
           sdkmanager --install "emulator" "system-images;android-29;google_apis;x86_64"
           sudo chown "$USER" /dev/kvm

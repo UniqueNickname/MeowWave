@@ -124,9 +124,12 @@ fn android_capability_cannot_call_desktop_commands() {
         .collect();
     let handlers = android_handlers();
     assert_eq!(permissions, handlers);
-    assert!(handlers
-        .iter()
-        .all(|command| command == "native_runtime" || command.starts_with("android_auth_")));
+    assert!(handlers.iter().all(|command| command == "native_runtime"
+        || command.starts_with("android_auth_")
+        || matches!(
+            command.as_str(),
+            "android_sync_step" | "android_sync_set_like" | "android_sync_like_state"
+        )));
     let android: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.android.conf.json")).unwrap();
     assert_eq!(

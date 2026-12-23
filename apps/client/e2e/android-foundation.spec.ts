@@ -22,6 +22,7 @@ for (const fixture of [
           if (name === 'android_auth_status' || name === 'android_auth_logout') return { state: 'signed_out' }
           if (name === 'android_auth_scan') return pairing
           if (name === 'android_auth_claim') return { ...pairing, code: '012345', expires_at: '2026-12-23T12:00:00Z' }
+          if (name === 'android_sync_step') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
           if (name === 'android_auth_poll') return ++polls === 1 ? { ...pairing, code: '012345' } : account
           throw new Error(`unimplemented ${name}`)
         },
@@ -48,12 +49,13 @@ for (const fixture of [
     await page.screenshot({ path: info.outputPath('android-account-code.png'), fullPage: true })
     await expect(page.getByText(fixture.signedIn, { exact: true })).toBeVisible({ timeout: 8000 })
     await expect(page.getByText('Listener', { exact: true })).toBeVisible()
+    await expect(page.getByText('42', { exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('android-account-connected.png'), fullPage: true })
     await page.getByRole('button', { name: fixture.signOut }).click()
     await expect(page.getByRole('button', { name: fixture.scan })).toBeVisible()
     expect(await page.evaluate(() => Reflect.get(window, 'androidCalls'))).toEqual([
       'native_runtime', 'native_runtime', 'android_auth_status', 'android_auth_scan',
-      'android_auth_claim', 'android_auth_poll', 'android_auth_poll', 'android_auth_logout',
+      'android_auth_claim', 'android_auth_poll', 'android_auth_poll', 'android_sync_step', 'android_auth_logout',
     ])
   })
 }
@@ -67,6 +69,7 @@ test('Android manual login and expired QR show real error states and keep creden
       async invoke(name: string, args?: Record<string, string>) {
         if (name === 'native_runtime') return { platform: 'android', architecture: 'aarch64', version: '0.1.0', capabilities: {} }
         if (name === 'android_auth_status') return { state: 'signed_out' }
+        if (name === 'android_sync_step') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
         if (name === 'android_auth_login') {
           if (args?.password === 'IncorrectPassword') throw new Error('AUTH_INVALID_CREDENTIALS')
           return { state: 'signed_in', username: 'Listener', server_url: args?.serverUrl, account_id: 'account', server_id: 'server', device_id: 'device', offline: false, notice: null, must_change_password: false }

@@ -14,6 +14,8 @@ struct NativeIo(PluginHandle<Wry>);
 
 #[derive(Deserialize)]
 struct NativeReply {
+    #[serde(flatten)]
+    other: serde_json::Map<String, Value>,
     error: Option<String>,
     value: Option<String>,
     device_name: Option<String>,
@@ -35,6 +37,11 @@ impl NativeIo {
 }
 
 impl AccountIo for NativeIo {
+    fn purge_profile(&self, server: uuid::Uuid, account: uuid::Uuid) -> Result<()> {
+        use crate::android_account_core::sync::SyncIo;
+        self.project(server, account, "purge", json!({}))?;
+        Ok(())
+    }
     fn read(&self) -> Result<VaultRead> {
         let result = self.call("readAccount", json!({}))?;
         Ok(VaultRead {
@@ -165,5 +172,65 @@ pub(super) async fn android_auth_change_password(
     let new_password = Zeroizing::new(new_password);
     state
         .run(move |io| AccountCore(io).change_password(&current_password, &new_password))
+        .await
+}
+
+impl crate::android_account_core::sync::SyncIo for NativeIo {
+    fn sync_request(
+        &self,
+        method: &str,
+        url: &Url,
+        token: &str,
+        idempotency: Option<uuid::Uuid>,
+        body: Option<&Value>,
+        limit: usize,
+    ) -> Result<HttpReply> {
+        let response=self.call("requestAccount",json!({"method":method,"url":url.as_str(),"bearer":token,"idempotency_key":idempotency,"body":body.map(Value::to_string),"limit":limit}))?;
+        Ok(HttpReply {
+            status: response.status.ok_or(AccountError::UNEXPECTED)?,
+            body: response.body.ok_or(AccountError::UNEXPECTED)?,
+        })
+    }
+
+    fn project(
+        &self,
+        server: uuid::Uuid,
+        account: uuid::Uuid,
+        action: &str,
+        mut args: Value,
+    ) -> Result<Value> {
+        args["server"] = json!(server);
+        args["account"] = json!(account);
+        args["action"] = json!(action);
+        let response = self.call("projectAccount", args)?;
+        Ok(Value::Object(response.other))
+    }
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_step(
+    state: State<'_, AndroidAccount>,
+) -> Result<crate::android_account_core::sync::SyncView> {
+    state.run(|io| AccountCore(io).sync_step()).await
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_set_like(
+    state: State<'_, AndroidAccount>,
+    recording_id: uuid::Uuid,
+    active: bool,
+) -> Result<crate::android_account_core::sync::LikeView> {
+    state
+        .run(move |io| AccountCore(io).set_like(recording_id, active))
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_like_state(
+    state: State<'_, AndroidAccount>,
+    recording_id: uuid::Uuid,
+) -> Result<crate::android_account_core::sync::LikeView> {
+    state
+        .run(move |io| AccountCore(io).like_state(recording_id))
         .await
 }

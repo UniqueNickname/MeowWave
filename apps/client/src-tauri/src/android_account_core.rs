@@ -8,6 +8,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod models;
+pub(crate) mod sync;
 pub(crate) use models::AccountView;
 use models::{server_url, AccountFile, PairQr, PendingPairing, Session, User};
 
@@ -46,6 +47,12 @@ impl AccountError {
             "PAIRING_UNAVAILABLE" => "PAIRING_UNAVAILABLE",
             "RATE_LIMIT_EXCEEDED" => "RATE_LIMIT_EXCEEDED",
             "SERVICE_UNAVAILABLE" => "SERVICE_UNAVAILABLE",
+            "CURSOR_EXPIRED" => "CURSOR_EXPIRED",
+            "SNAPSHOT_NOT_FOUND" => "SNAPSHOT_NOT_FOUND",
+            "SNAPSHOT_TOO_LARGE" => "SNAPSHOT_TOO_LARGE",
+            "SYNC_CONFLICT" => "SYNC_CONFLICT",
+            "PLAYLIST_NOT_FOUND" => "PLAYLIST_NOT_FOUND",
+            "SYNC_STORAGE_UNAVAILABLE" => "SYNC_STORAGE_UNAVAILABLE",
             _ => "UNEXPECTED_RESPONSE",
         })
     }
@@ -84,6 +91,7 @@ pub(crate) struct HttpReply {
 }
 
 pub(crate) trait AccountIo {
+    fn purge_profile(&self, server: Uuid, account: Uuid) -> Result<()>;
     fn read(&self) -> Result<VaultRead>;
     fn write(&self, value: &str) -> Result<()>;
     fn request(
@@ -100,7 +108,7 @@ pub(crate) struct AccountCore<'a, I: AccountIo>(pub &'a I);
 impl<I: AccountIo> AccountCore<'_, I> {
     fn load(&self) -> Result<(AccountFile, String)> {
         let read = self.0.read()?;
-        let file = match read.value.map(Zeroizing::new) {
+        let mut file = match read.value.map(Zeroizing::new) {
             Some(value) => AccountFile::parse(&value)?,
             None => {
                 let file = AccountFile::new();
@@ -108,6 +116,11 @@ impl<I: AccountIo> AccountCore<'_, I> {
                 file
             }
         };
+        if let Some((server, account)) = file.pending_purge {
+            self.0.purge_profile(server, account)?;
+            file.pending_purge = None;
+            self.save(&file)?;
+        }
         let name: String = read
             .device_name
             .chars()
@@ -162,6 +175,22 @@ impl<I: AccountIo> AccountCore<'_, I> {
         Ok(info.server_id)
     }
 
+    fn end_session(&self, file: &mut AccountFile, error: AccountError) -> Result<()> {
+        if error.0 == "ACCOUNT_DELETED" {
+            if let Some(session) = file.session.as_ref() {
+                file.pending_purge = Some((session.server, session.user.id));
+            }
+        }
+        file.session = None;
+        self.save(file)?;
+        if let Some((server, account)) = file.pending_purge {
+            self.0.purge_profile(server, account)?;
+            file.pending_purge = None;
+            self.save(file)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn status(&self) -> Result<AccountView> {
         let (mut file, _) = self.load()?;
         if file.session.is_none() {
@@ -170,8 +199,7 @@ impl<I: AccountIo> AccountCore<'_, I> {
         match self.check_profile(&mut file) {
             Ok(()) => Ok(file.view(false, None)),
             Err(error) if error.terminal() => {
-                file.session = None;
-                self.save(&file)?;
+                self.end_session(&mut file, error)?;
                 Err(error)
             }
             Err(error)

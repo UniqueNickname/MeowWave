@@ -9,7 +9,7 @@ import { BrandMark, UiAmbientBackground, UiButton, UiField, UiPanel } from '../.
 import { accountError, useAndroidAccount } from '../model/useAndroidAccount'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { runtime, account, busy, error, checkRuntime, run } = useAndroidAccount()
+const { runtime, account, busy, error, syncStatus, syncError, checkRuntime, run, syncStep } = useAndroidAccount()
 const serverUrl = ref('')
 const username = ref('')
 const password = ref('')
@@ -144,9 +144,37 @@ async function changePassword() {
               </UiButton>
             </form>
           </template>
-          <p v-else>
-            {{ t('androidAccount.libraryNext') }}
-          </p>
+          <template v-else>
+            <p v-if="syncError" role="alert" :class="$style.error">
+              {{ t(syncError) }}
+            </p>
+            <p v-else-if="!syncStatus || syncStatus.state === 'syncing'" role="status">
+              {{ t('syncSnapshotLoading') }} {{ syncStatus?.staged || '' }}
+            </p>
+            <p v-else role="status">
+              {{ t(syncStatus.state === 'offline' ? 'androidAccount.syncOffline' : syncStatus.state === 'offline_empty' ? 'androidAccount.syncOfflineEmpty' : 'syncSnapshotUpdated') }}
+            </p>
+            <dl v-if="syncStatus">
+              <dt>{{ t('androidAccount.catalogCount') }}</dt>
+              <dd>{{ syncStatus.recordings }}</dd>
+              <dt>{{ t('androidAccount.playlistCount') }}</dt>
+              <dd>{{ syncStatus.playlists }}</dd>
+              <dt>{{ t('androidAccount.likeCount') }}</dt>
+              <dd>{{ syncStatus.likes }}</dd>
+              <dt v-if="syncStatus.pending">
+                {{ t('androidAccount.pendingCount') }}
+              </dt>
+              <dd v-if="syncStatus.pending">
+                {{ syncStatus.pending }}
+              </dd>
+            </dl>
+            <p v-if="syncStatus?.conflicts" :class="$style.error">
+              {{ t('syncChangesConflict') }}
+            </p>
+            <UiButton v-if="syncError" @click="syncStep">
+              {{ t('authRetry') }}
+            </UiButton>
+          </template>
           <p v-if="account.notice" :class="$style.error">
             {{ t(accountError(account.notice)) }}
           </p>

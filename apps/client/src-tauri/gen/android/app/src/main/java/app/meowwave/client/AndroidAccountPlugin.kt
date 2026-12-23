@@ -19,6 +19,7 @@ import java.util.concurrent.Executors
 class AndroidAccountPlugin(private val activity: Activity) : Plugin(activity) {
     private val executor = Executors.newSingleThreadExecutor()
     private val vault = AccountVault(activity.applicationContext)
+    private val projection = AccountProjection(activity.applicationContext)
 
     @Command
     fun readAccount(invoke: Invoke) {
@@ -55,6 +56,17 @@ class AndroidAccountPlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.resolve(AccountTransport.request(invoke.getArgs()))
             } catch (_: Exception) {
                 invoke.resolve(AccountTransport.failure("UNEXPECTED_RESPONSE"))
+            }
+        }
+    }
+
+    @Command
+    fun projectAccount(invoke: Invoke) {
+        executor.execute {
+            try {
+                invoke.resolve(projection.run(invoke.getArgs()))
+            } catch (_: Exception) {
+                invoke.resolve(AccountTransport.failure("SYNC_STORAGE_UNAVAILABLE"))
             }
         }
     }

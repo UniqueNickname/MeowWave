@@ -5,38 +5,38 @@ use crate::offline_access::tests::signed_grant;
 
 type RecordedCall = (String, Option<String>, Option<Value>);
 
-struct FakeIo {
+pub(super) struct FakeIo {
     stored: RefCell<Option<String>>,
     calls: RefCell<Vec<RecordedCall>>,
     replies: RefCell<VecDeque<Result<HttpReply>>>,
 }
 
 impl FakeIo {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             stored: RefCell::new(None),
             calls: RefCell::new(Vec::new()),
             replies: RefCell::new(VecDeque::new()),
         }
     }
-    fn reply(&self, status: u16, body: Value) {
+    pub(super) fn reply(&self, status: u16, body: Value) {
         self.replies.borrow_mut().push_back(Ok(HttpReply {
             status,
             body: body.to_string(),
         }));
     }
-    fn error(&self, code: AccountError) {
+    pub(super) fn error(&self, code: AccountError) {
         self.replies.borrow_mut().push_back(Err(code));
     }
-    fn identity(&self, server: Uuid) {
+    pub(super) fn identity(&self, server: Uuid) {
         self.reply(200, json!({"server_id":server}));
     }
-    fn installation(&self) -> Uuid {
+    pub(super) fn installation(&self) -> Uuid {
         AccountFile::parse(self.stored.borrow().as_ref().unwrap())
             .unwrap()
             .installation
     }
-    fn session(&self, account: Uuid, desktop: bool, key: u8, access: char) -> Value {
+    pub(super) fn session(&self, account: Uuid, desktop: bool, key: u8, access: char) -> Value {
         let device = Uuid::new_v5(
             &self.installation(),
             format!("meowwave/android\0{account}").as_bytes(),
@@ -50,6 +50,9 @@ impl FakeIo {
     }
 }
 impl AccountIo for FakeIo {
+    fn purge_profile(&self, _: Uuid, _: Uuid) -> Result<()> {
+        Ok(())
+    }
     fn read(&self) -> Result<VaultRead> {
         Ok(VaultRead {
             value: self.stored.borrow().clone(),

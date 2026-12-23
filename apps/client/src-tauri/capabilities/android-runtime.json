@@ -16,6 +16,9 @@
     "allow-android-auth-poll",
     "allow-android-auth-cancel",
     "allow-android-auth-logout",
-    "allow-android-auth-change-password"
+    "allow-android-auth-change-password",
+    "allow-android-sync-step",
+    "allow-android-sync-set-like",
+    "allow-android-sync-like-state"
   ]
 }

@@ -1,0 +1,267 @@
+use std::cell::RefCell;
+
+use super::*;
+use crate::android_account_core::{tests::FakeIo, VaultRead};
+
+type RequestRecord = (String, Option<Uuid>, Option<Value>);
+
+struct StoreTest {
+    auth: FakeIo,
+    state: RefCell<Value>,
+    calls: RefCell<Vec<RequestRecord>>,
+    pending: RefCell<Vec<Value>>,
+    liked: RefCell<bool>,
+    actions: RefCell<Vec<String>>,
+}
+impl StoreTest {
+    fn new() -> Self {
+        Self {
+            auth: FakeIo::new(),
+            state: RefCell::new(json!({})),
+            calls: RefCell::new(vec![]),
+            pending: RefCell::new(vec![]),
+            liked: RefCell::new(false),
+            actions: RefCell::new(vec![]),
+        }
+    }
+    fn login(&self, server: Uuid, account: Uuid) {
+        let core = AccountCore(self);
+        core.status().unwrap();
+        self.auth.identity(server);
+        self.auth
+            .reply(200, self.auth.session(account, false, 1, 'A'));
+        core.login(
+            "https://music.example.test/",
+            "Listener",
+            "PasswordValid123",
+        )
+        .unwrap();
+    }
+    fn profile(&self, server: Uuid, account: Uuid) {
+        self.auth.identity(server);
+        self.auth.reply(
+            200,
+            json!({"id":account,"username":"Listener","status":"active"}),
+        );
+    }
+}
+impl AccountIo for StoreTest {
+    fn purge_profile(&self, _: Uuid, _: Uuid) -> Result<()> {
+        self.actions.borrow_mut().push("purge".into());
+        self.state.replace(json!({}));
+        Ok(())
+    }
+    fn read(&self) -> Result<VaultRead> {
+        self.auth.read()
+    }
+    fn write(&self, value: &str) -> Result<()> {
+        self.auth.write(value)
+    }
+    fn request(
+        &self,
+        method: &str,
+        url: &Url,
+        bearer: Option<&str>,
+        body: Option<&Value>,
+    ) -> Result<HttpReply> {
+        self.auth.request(method, url, bearer, body)
+    }
+}
+impl SyncIo for StoreTest {
+    fn sync_request(
+        &self,
+        method: &str,
+        url: &Url,
+        token: &str,
+        id: Option<Uuid>,
+        body: Option<&Value>,
+        _: usize,
+    ) -> Result<HttpReply> {
+        self.calls
+            .borrow_mut()
+            .push((url.to_string(), id, body.cloned()));
+        self.auth.request(method, url, Some(token), body)
+    }
+    fn project(&self, _server: Uuid, _account: Uuid, action: &str, args: Value) -> Result<Value> {
+        self.actions.borrow_mut().push(action.into());
+        let mut state = self.state.borrow_mut();
+        match action {
+            "state" => {}
+            "begin" => {
+                state["request_id"] = args["request_id"].clone();
+            }
+            "opened" => {
+                state["snapshot_id"] = args["snapshot_id"].clone();
+                state["snapshot_cursor"] = args["snapshot_cursor"].clone();
+            }
+            "stage" => {
+                let count = args["rows"].as_array().unwrap().len() as u64;
+                let count = state["staged_count"].as_u64().unwrap_or(0) + count;
+                if args["next_page"].is_null() {
+                    state["recording_count"] = json!(count);
+                    state["cursor"] = state["snapshot_cursor"].clone();
+                    for k in [
+                        "request_id",
+                        "snapshot_id",
+                        "snapshot_cursor",
+                        "page_cursor",
+                    ] {
+                        state[k] = Value::Null;
+                    }
+                    state["staged_count"] = json!(0);
+                } else {
+                    state["staged_count"] = json!(count);
+                    state["page_cursor"] = args["next_page"].clone();
+                }
+            }
+            "pull" => {
+                state["cursor"] = args["next_cursor"].clone();
+            }
+            "enqueue_like" => {
+                let op = json!({"op_id":args["op_id"],"local_seq":1,"kind":"like","entity_id":args["entity_id"],"base_version":0,"payload":{"active":args["active"]}});
+                self.pending.borrow_mut().push(op);
+                state["pending_count"] = json!(1);
+                self.liked.replace(args["active"].as_bool().unwrap());
+                return Ok(
+                    json!({"active":*self.liked.borrow(),"version":0,"pending":true,"conflict":false}),
+                );
+            }
+            "like_state" => {
+                return Ok(
+                    json!({"active":*self.liked.borrow(),"version":0,"pending":!self.pending.borrow().is_empty(),"conflict":false}),
+                )
+            }
+            "pending" => return Ok(json!({"operations":*self.pending.borrow()})),
+            "receipts" => {
+                self.pending.borrow_mut().clear();
+                state["pending_count"] = json!(0);
+            }
+            "discard" => {
+                for k in [
+                    "request_id",
+                    "snapshot_id",
+                    "snapshot_cursor",
+                    "page_cursor",
+                ] {
+                    state[k] = Value::Null;
+                }
+                state["staged_count"] = json!(0);
+            }
+            _ => panic!("unexpected projection action {action}"),
+        }
+        Ok(state.clone())
+    }
+}
+fn recording(seq: u64) -> Value {
+    let id = Uuid::new_v4();
+    json!({"seq":seq,"scope":"catalog","kind":"recording","version":1,"entity_id":id,"action":"upsert","payload":{"id":id}})
+}
+#[test]
+fn snapshot_resumes_staging_after_restart_and_pulls_after_atomic_publish() {
+    let io = StoreTest::new();
+    let (server, account, snapshot) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    io.login(server, account);
+    io.profile(server, account);
+    io.auth
+        .reply(201, json!({"id":snapshot,"snapshot_cursor":"watermark"}));
+    io.auth.reply(
+        200,
+        json!({"items":[recording(1)],"has_more":true,"next_page_cursor":"page2"}),
+    );
+    let first = AccountCore(&io).sync_step().unwrap();
+    assert_eq!(first.state, "syncing");
+    assert_eq!(first.staged, 1);
+    assert_eq!(first.recordings, 0);
+    assert_eq!(
+        io.calls.borrow()[0].1,
+        Some(serde_json::from_value(io.state.borrow()["request_id"].clone()).unwrap())
+    );
+    assert!(io.calls.borrow()[0].0.contains("include_likes=true"));
+    io.profile(server, account);
+    io.auth.reply(
+        200,
+        json!({"items":[recording(2)],"has_more":false,"next_page_cursor":null}),
+    );
+    let second = AccountCore(&io).sync_step().unwrap();
+    assert_eq!(second.recordings, 2);
+    assert_eq!(second.staged, 0);
+    assert_eq!(second.state, "syncing");
+    assert!(io.calls.borrow().last().unwrap().0.contains("cursor=page2"));
+    io.profile(server, account);
+    io.auth.reply(
+        200,
+        json!({"items":[],"next_cursor":"new_watermark","has_more":false}),
+    );
+    let end = AccountCore(&io).sync_step().unwrap();
+    assert_eq!(end.state, "ready");
+    assert_eq!(io.state.borrow()["cursor"], "new_watermark");
+}
+
+#[test]
+fn rejects_bad_snapshot_rows_and_preserves_previous_projection() {
+    let io = StoreTest::new();
+    let (server, account) = (Uuid::new_v4(), Uuid::new_v4());
+    io.login(server, account);
+    io.state.replace(json!({"recording_count":8,"request_id":Uuid::new_v4(),"snapshot_id":Uuid::new_v4(),"snapshot_cursor":"watermark"}));
+    io.profile(server, account);
+    io.auth.reply(
+        200,
+        json!({"items":[recording(2)],"has_more":false,"next_page_cursor":null}),
+    );
+    assert!(matches!(
+        AccountCore(&io).sync_step(),
+        Err(AccountError::UNEXPECTED)
+    ));
+    assert_eq!(io.state.borrow()["recording_count"], 8);
+    assert!(!io.actions.borrow().contains(&"stage".into()));
+}
+#[test]
+fn outbox_keeps_uuid_after_lost_reply_and_retires_after_receipt_and_pull() {
+    let io = StoreTest::new();
+    let (server, account, recording) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    io.login(server, account);
+    io.state.replace(json!({"cursor":"before"}));
+    let liked = AccountCore(&io).set_like(recording, true).unwrap();
+    assert_eq!(serde_json::to_value(liked).unwrap()["active"], true);
+    assert_eq!(
+        serde_json::to_value(AccountCore(&io).like_state(recording).unwrap()).unwrap()["pending"],
+        true
+    );
+    io.profile(server, account);
+    io.auth.error(AccountError("SERVER_UNREACHABLE"));
+    assert!(matches!(
+        AccountCore(&io).sync_step(),
+        Err(AccountError("SERVER_UNREACHABLE"))
+    ));
+    let first = io.calls.borrow().last().unwrap().2.clone().unwrap();
+    let op_id = first["operations"][0]["op_id"].clone();
+    io.profile(server, account);
+    io.auth.reply(
+        200,
+        json!({"receipts":[{"op_id":op_id,"status":"duplicate","version":1}]}),
+    );
+    io.auth.reply(
+        200,
+        json!({"items":[],"next_cursor":"after","has_more":false}),
+    );
+    assert_eq!(AccountCore(&io).sync_step().unwrap().state, "ready");
+    assert_eq!(io.calls.borrow()[1].2.as_ref(), Some(&first));
+    assert!(io.pending.borrow().is_empty());
+}
+#[test]
+fn deleted_account_purges_profile_before_any_new_login() {
+    let io = StoreTest::new();
+    let (server, account) = (Uuid::new_v4(), Uuid::new_v4());
+    io.login(server, account);
+    io.auth.identity(server);
+    io.auth.reply(401, json!({"code":"ACCOUNT_DELETED"}));
+    assert!(matches!(
+        AccountCore(&io).status(),
+        Err(AccountError("ACCOUNT_DELETED"))
+    ));
+    assert!(io.actions.borrow().contains(&"purge".into()));
+    assert!(matches!(
+        AccountCore(&io).status().unwrap(),
+        super::super::AccountView::SignedOut
+    ));
+}
