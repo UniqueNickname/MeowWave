@@ -13,6 +13,7 @@ use std::{
 };
 
 mod manifest;
+mod metadata;
 mod process;
 #[cfg(test)]
 mod tests;
@@ -166,13 +167,20 @@ fn search_with(
     query: &str,
     titles: &[String],
     current: &impl Fn() -> bool,
+    lookup: impl Fn(&Url, Duration) -> Option<Vec<Value>>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     let started = Instant::now();
     let budget = || current() && started.elapsed() < SEARCH_LIMIT;
     let mut candidates = vec![];
     let output = tempfile::tempdir().map_err(|_| MusicError::ProviderFailed)?;
     let mut answered = false;
-    for catalog in config.catalog.iter().take(3) {
+    // Give catalogs with direct duration evidence a chance before slow
+    // cross-service resolution. Final audio ordering is still by quality.
+    let mut catalogs: Vec<_> = config.catalog.iter().collect();
+    let deezer =
+        Url::parse("https://www.deezer.com/track/1").map_err(|_| MusicError::ProviderFailed)?;
+    catalogs.sort_by_key(|catalog| !catalog.accepts(&deezer));
+    for catalog in catalogs.into_iter().take(3) {
         if !budget() {
             break;
         }
@@ -192,15 +200,20 @@ fn search_with(
             continue;
         };
         answered = true;
+        crate::search_trace::event(
+            "flacora_catalog_answered",
+            || serde_json::json!({"items":items.len(),"tracks":items.iter().filter(|i|i["kind"]=="track").count()}),
+        );
         for item in items
             .iter()
             .filter(|item| {
                 item["kind"] == "track"
                     && (titles.is_empty()
                         || item["title"].as_str().is_some_and(|title| {
-                            titles
-                                .iter()
-                                .any(|expected| crate::matching::equivalent(expected, title))
+                            titles.iter().any(|expected| {
+                                crate::matching::equivalent(expected, title)
+                                    && crate::matching::versions_compatible(expected, title)
+                            })
                         }))
             })
             .take(12)
@@ -214,10 +227,18 @@ fn search_with(
             if !catalog.accepts(&url) {
                 continue;
             }
+            let direct = config.downloaders.iter().any(|ext| ext.accepts(&url));
             let mut evidence = vec![];
-            if duration(&item["duration_ms"]).is_none()
-                || !config.downloaders.iter().any(|ext| ext.accepts(&url))
-            {
+            if direct && duration(&item["duration_ms"]).is_none() {
+                if let Some(result) = lookup(&url, SEARCH_LIMIT.saturating_sub(started.elapsed())) {
+                    evidence = result;
+                    crate::search_trace::event(
+                        "flacora_metadata_confirmed",
+                        || serde_json::json!({"source":"deezer","title":crate::search_trace::label(item["title"].as_str().unwrap_or_default(),300),"duration_ms":evidence.first().and_then(|e|duration(&e["duration_ms"]))}),
+                    );
+                }
+            }
+            if !direct || (duration(&item["duration_ms"]).is_none() && evidence.is_empty()) {
                 for resolver in config.resolvers.iter().take(2) {
                     if !budget() {
                         break;
@@ -239,6 +260,15 @@ fn search_with(
             }
             if let Some(c) = build_candidate(item, &evidence, config, output.path()) {
                 candidates.push(c);
+            } else {
+                let has_duration = duration(&item["duration_ms"]).is_some()
+                    || evidence.iter().any(|e| {
+                        e["event"] == "recording" && duration(&e["duration_ms"]).is_some()
+                    });
+                crate::search_trace::event(
+                    "flacora_candidate_rejected",
+                    || serde_json::json!({"title":crate::search_trace::label(item["title"].as_str().unwrap_or_default(),300),"service":manifest::service_name(&url),"reason":if has_duration {"identity_or_downloader_unavailable"}else{"missing_duration"}}),
+                );
             }
         }
     }
@@ -266,7 +296,7 @@ pub(super) fn search(
         return Err(MusicError::InvalidQuery);
     }
     let _guard = lock()?;
-    search_with(&Config::read()?, query, titles, current)
+    search_with(&Config::read()?, query, titles, current, metadata::fetch)
 }
 
 fn selected_file(output: &Path, events: &[Value]) -> Result<PathBuf, MusicError> {

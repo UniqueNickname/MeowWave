@@ -216,7 +216,14 @@ printf '@flacora {"event":"saved","path":"%s/audio.flac"}\n' "$3"
         .decode(include_str!("../../tests/fixtures/audio-quality/flacora-tagged.flac.b64").trim())
         .unwrap();
     std::fs::write(config.downloaders[0].data.join("fixture.flac"), &bytes).unwrap();
-    let tracks = search_with(&config, "Artist Song", &["Song".into()], &|| true).unwrap();
+    let tracks = search_with(
+        &config,
+        "Artist Song",
+        &["Song".into()],
+        &|| true,
+        |_, _| None,
+    )
+    .unwrap();
     assert_eq!(tracks.len(), 1);
     let c = candidate(&tracks[0].external_id).unwrap();
     let dest = tempfile::tempdir().unwrap();
@@ -224,4 +231,54 @@ printf '@flacora {"event":"saved","path":"%s/audio.flac"}\n' "$3"
     assert_eq!(std::fs::read(&result.path).unwrap(), bytes);
     drop(result);
     assert_eq!(std::fs::read_dir(dest.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn public_deezer_evidence_requires_exact_recording_id_and_real_duration() {
+    let url = track_url("https://www.deezer.com/track/2411439855").unwrap();
+    assert_eq!(metadata::deezer_id(&url), Some(2411439855));
+    assert!(metadata::deezer_id(
+        &Url::parse("https://deezer.com.evil.test/track/2411439855").unwrap()
+    )
+    .is_none());
+    let raw = json!({"id":2411439855_u64,"title":"more than words","artist":{"name":"Hitsujibungaku"},"duration":289,"isrc":"JPU902303487"});
+    let evidence = metadata::parse_deezer(2411439855, &raw).unwrap();
+    assert_eq!(evidence[0]["duration_ms"], 289000);
+    assert!(metadata::parse_deezer(42, &raw).is_none());
+    let mut invalid = raw;
+    invalid["duration"] = json!(0);
+    assert!(metadata::parse_deezer(2411439855, &invalid).is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn catalog_without_duration_uses_exact_public_metadata_before_resolver() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    fake(root.path(), "catalog", "metadata", true);
+    fake(root.path(), "downloader", "downloader", false);
+    let config = Config::load(root.path().into(), "catalog,downloader").unwrap();
+    let program = &config.catalog[0].program;
+    std::fs::write(program, r#"#!/bin/sh
+printf '%s\n' '@flacora {"event":"catalog","page":{"items":[{"kind":"track","title":"more than words","detail":"Hitsujibungaku","url":"https://www.deezer.com/track/2411439855"}]}}'
+"#).unwrap();
+    std::fs::set_permissions(program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let tracks = search_with(&config, "Hitsujibungaku more than words", &["more than words".into()], &|| true, |url, _| {
+        let id = metadata::deezer_id(url)?;
+        metadata::parse_deezer(id, &json!({"id":2411439855_u64,"title":"more than words","artist":{"name":"Hitsujibungaku"},"duration":289}))
+    }).unwrap();
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].duration_ms, Some(289000));
+    assert!(crate::matching::matches_track(
+        "Hitsujibungaku",
+        "more than words",
+        289173,
+        &tracks[0]
+    ));
+    assert!(!crate::matching::matches_track(
+        "Hitsujibungaku",
+        "more than words",
+        200000,
+        &tracks[0]
+    ));
 }
