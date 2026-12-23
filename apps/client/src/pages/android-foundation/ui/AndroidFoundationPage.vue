@@ -73,15 +73,28 @@ onMounted(checkRuntime)
 .screen {
   position: relative;
   isolation: isolate;
-  min-block-size: 100dvh;
+  min-block-size: 100vh;
   display: grid;
   place-items: center;
   padding: var(--space-lg);
+
+  @supports (height: 100dvh) {
+    min-block-size: 100dvh;
+  }
+
+  // Older system WebViews can render the variable font with broken tracking.
+  @supports not (height: 100dvh) {
+    --font-ui: system-ui, sans-serif;
+    --font-display: system-ui, sans-serif;
+
+    @include type.text-family-ui;
+  }
 }
 
 .content {
   z-index: 1;
-  inline-size: min(100%, 28rem);
+  inline-size: 100%;
+  max-inline-size: 28rem;
 }
 
 .brand {

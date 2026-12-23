@@ -30,7 +30,8 @@ cleanup() {
     if [[ -f "$emulator_log" ]]; then tail -n 200 "$emulator_log"; fi
     "$adb" devices -l || true
     if [[ "${ANDROID_SERIAL:-}" == emulator-5554 ]]; then
-      timeout 15 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime || true
+      timeout 15 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime chromium || true
+      timeout 10 "$adb" shell cat /sdcard/meowwave-window.xml || true
     fi
   fi
   if [[ -n "$emu" ]]; then
@@ -87,11 +88,15 @@ timeout 60 "$adb" shell cmd package list packages >/dev/null
 "$adb" shell am start -W -n app.meowwave.client/.MainActivity
 ready=0
 for _ in $(seq 1 20); do
-  "$adb" shell uiautomator dump /sdcard/meowwave-window.xml >/dev/null 2>&1 || true
+  "$adb" shell rm -f /sdcard/meowwave-window.xml
+  if ! "$adb" shell uiautomator dump /sdcard/meowwave-window.xml >/dev/null 2>&1; then
+    sleep 3
+    continue
+  fi
   xml=$("$adb" shell cat /sdcard/meowwave-window.xml 2>/dev/null || true)
   if [[ "$xml" == *"Native client started."* ]]; then ready=1; break; fi
   sleep 3
 done
-"$adb" logcat -d -s MeowWaveRuntime AndroidRuntime
+"$adb" logcat -d -s MeowWaveRuntime AndroidRuntime chromium
 [[ "$ready" == 1 ]]
 "$adb" shell pidof app.meowwave.client
