@@ -28,7 +28,7 @@ const explanations: Record<string, keyof Messages> = {
   PROVIDER_COOLDOWN: 'importDiagProviderCooldown', PROVIDER_MATCHES: 'importDiagProviderMatches',
   NO_ENABLED_PROVIDERS: 'importDiagNoProviders', CANDIDATES_REJECTED: 'importDiagRejected',
   MISSING_METADATA: 'importDiagMissingMetadata', INDEX_NO_MATCH: 'importDiagIndexNoMatch',
-  INDEX_PARTIAL: 'importDiagProviderPartial', ARTIST_ANALYSIS_STALLED: 'importDiagArtistStalled',
+  INDEX_PARTIAL: 'importDiagProviderPartial', ARTIST_ANALYSIS_STALLED: 'importDiagArtistStalled', ARTIST_NO_PAGE: 'importDiagArtistNoPage', INDEX_PARTIAL_CREDITS: 'importDiagPartialCredits', PARTIAL_CREDITS_MATCH: 'importDiagPartialCredits',
   TRACK_NOT_FOUND: 'importDiagTrackNotFound', CATALOG_NO_RECORDING: 'importDiagTrackNotFound',
   SERVICE_UNAVAILABLE: 'importDiagServerUnavailable', SERVER_UNREACHABLE: 'importDiagServerUnavailable',
 }
@@ -145,6 +145,7 @@ const logPath = computed(() => props.directory ? `${props.directory}\\${props.jo
 
 .state {
   max-inline-size: 12rem;
+
   @include type.text-align-end;
 }
 
@@ -160,6 +161,7 @@ const logPath = computed(() => props.directory ? `${props.directory}\\${props.jo
 
   .state {
     grid-column: 2;
+
     @include type.text-align-start;
   }
 }

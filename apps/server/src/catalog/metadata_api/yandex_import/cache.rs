@@ -197,6 +197,40 @@ pub(super) async fn load(
     .transpose()
 }
 
+/// A completed lookup that found no profiles is evidence that a credit
+/// cannot participate in album indexing. Do not treat uncached or stale
+/// artists as absent. This uses only the requesting account's active policy.
+pub(super) async fn unindexed_credits(
+    db: &sqlx::SqlitePool,
+    user: &str,
+    policy: &str,
+    artists: &[String],
+) -> Result<HashSet<String>, AuthFailure> {
+    let cutoff = crate::auth::now_ms().ok_or(AuthFailure::Unavailable)? - REFRESH_INTERVAL;
+    let mut missing = HashSet::new();
+    for artist in artists {
+        let key = name_key(artist);
+        let absent: Option<i64> = sqlx::query_scalar(
+            "SELECT CASE WHEN json_array_length(payload,'$.groups')=0
+                 AND json_extract(payload,'$.provider_card_labels')=1
+                 AND completed_at>=?4 THEN 1 ELSE 0 END
+             FROM yandex_import_artist_cache WHERE user_id=?1 AND policy=?2
+               AND (artist_key=?3 OR EXISTS(SELECT 1 FROM json_each(aliases) WHERE value=?3))
+             ORDER BY (artist_key=?3) DESC,updated_at DESC LIMIT 1",
+        )
+        .bind(user)
+        .bind(policy)
+        .bind(&key)
+        .bind(cutoff)
+        .fetch_optional(db)
+        .await?;
+        if absent == Some(1) {
+            missing.insert(key);
+        }
+    }
+    Ok(missing)
+}
+
 pub(super) async fn save(
     db: &sqlx::SqlitePool,
     user: &str,

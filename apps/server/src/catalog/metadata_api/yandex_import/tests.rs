@@ -348,6 +348,33 @@ async fn yandex_artist_analysis_is_checkpointed_and_reused_before_model_track_se
         .await
         .unwrap()
         .is_none());
+    // A JSON collaboration may have two credits without artist profiles.
+    // The already-indexed artist's track is still valid.
+    let collab =
+        json!({"title":"Tune","artists":["Unknown A","Artist","Unknown B"],"duration_ms":125000});
+    sqlx::query("UPDATE import_preview_items SET payload=? WHERE preview_id=?")
+        .bind(json!({"line_id":"line","title":"Tune","artists":["Unknown A","Artist","Unknown B"],"duration_ms":125000}).to_string())
+        .bind(json_preview.to_string()).execute(&db).await.unwrap();
+    assert!(request(second_job, json_preview, Some(collab.clone())).await["choice"].is_null());
+    for name in ["unknown a", "unknown b"] {
+        cache::save(
+            &db,
+            &user,
+            name,
+            &signature,
+            &cache::Index::new(name.into(), vec![], false),
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(
+        request(second_job, json_preview, Some(collab.clone())).await["choice"]["id"],
+        "mc-t-42"
+    );
+    assert!(request(second_job, files_preview, Some(collab.clone())).await["choice"].is_null());
+    sqlx::query("UPDATE yandex_import_artist_cache SET completed_at=completed_at-? WHERE artist_key='unknown b'")
+        .bind(2 * cache::REFRESH_INTERVAL).execute(&db).await.unwrap();
+    assert!(request(second_job, json_preview, Some(collab)).await["choice"].is_null());
     // One week later the index persists. A listing refresh with identical cards
     // must not fetch any release tracklists or redo release-pair verification.
     let age = || async {

@@ -2,6 +2,7 @@ import type { DiscoveryTrack, ImportItemInput, ImportMetadataSource  } from '../
 import { importMetadataPlan, queryImportMetadata } from '../../../shared/platform'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { diagnosticCode } from './importDiagnostics'
+import { artistKey } from './yandexTiming'
 
 export interface MissingChoice {
   kind: 'release' | 'discovery'
@@ -20,6 +21,7 @@ export type ProviderCooldowns = Map<ImportMetadataSource, number>
 
 const whitespace = /\s+/g
 const deezerId = /^[1-9]\d*$/
+const partialVersionWords = /\b(?:live|remix|cover|karaoke|acoustic|instrumental|demo|edit|remaster(?:ed)?|extended|nightcore|slowed|sped)\b/giu
 
 function normalize(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(whitespace, ' ')
@@ -34,6 +36,22 @@ export function sameRecording(item: ImportItemInput, title: string, artists: str
     && normalize(item.title!) === normalize(title)
     && uniqueNames(item.artists ?? []) === uniqueNames(artists)
     && (!item.duration_ms || (!!length && Math.abs(item.duration_ms - length) <= 5000))
+}
+
+/** Playlist-only fallback for credits whose artist lookup completed without a page. */
+export function compatiblePlaylistRecording(item: ImportItemInput, title: string, artists: string[], length?: number | null, album?: string | null, sourceAlbum?: string, unindexed?: ReadonlySet<string>) {
+  if (sameRecording(item, title, artists, length)) return true
+  if (!unindexed?.size || !item.title || normalize(title) !== normalize(item.title) || !artists.length) return false
+  if (item.duration_ms && (!length || Math.abs(item.duration_ms - length) > 5000)) return false
+  if (!item.duration_ms && (!sourceAlbum || !album || normalize(sourceAlbum) !== normalize(album))) return false
+  const signature = (value: string) => [...new Set(Array.from(value.matchAll(partialVersionWords), match => match[0]!.toLowerCase()))].sort().join('|')
+  if (signature(`${item.title} ${sourceAlbum ?? ''}`) !== signature(`${title} ${album ?? ''}`)) return false
+  const requested = item.artists ?? []
+  const returned = new Set(artists.map(normalize))
+  const names = new Set(requested.map(normalize))
+  return artists.every(artist => names.has(normalize(artist)))
+    && requested.some(artist => !unindexed.has(artistKey(artist)) && returned.has(normalize(artist)))
+    && requested.every(artist => returned.has(normalize(artist)) || unindexed.has(artistKey(artist)))
 }
 
 export interface MissingChoiceGroup {
@@ -98,6 +116,7 @@ function retrySeconds(error: unknown) {
 export async function lookupMissingTrack(
   item: ImportItemInput, album: string | undefined, cooldowns: ProviderCooldowns, current: () => boolean, exhaustive = false,
   diagnostic?: (code: string, provider?: ImportMetadataSource, count?: number) => void,
+  unindexed?: ReadonlySet<string>,
 ) {
   const choices: MissingChoice[] = []
   const answered = new Set<ImportMetadataSource>()
@@ -108,7 +127,10 @@ export async function lookupMissingTrack(
   try {
     if (!await waitForForegroundPlayback(current)) return { choices, partial, answered: false }
     const plan = await importMetadataPlan()
+    const known = unindexed ? [...new Set(item.artists ?? [])].filter(name => !unindexed.has(artistKey(name))) : []
+    const queryArtists = known.length ? known : [artist]
     if (!plan.length) diagnostic?.('NO_ENABLED_PROVIDERS')
+    let stop = false
     for (const provider of plan) {
       if (!current()) break
       if ((cooldowns.get(provider) ?? 0) > Date.now()) {
@@ -116,49 +138,57 @@ export async function lookupMissingTrack(
         diagnostic?.('PROVIDER_COOLDOWN', provider)
         continue
       }
-      try {
-        if (!await waitForForegroundPlayback(current)) break
-        const result = await queryImportMetadata(provider, title, artist)
-        if (!current()) break
-        if (result.disabled) { diagnostic?.('PROVIDER_DISABLED', provider); continue }
-        partial ||= !!result.partial
-        const matches: MissingChoice[] = []
-        for (const track of result.tracks ?? []) {
-          const artists = discoveryArtists(track)
-          if (sameRecording(item, track.title, artists, track.duration_ms))
-            matches.push({ kind: 'discovery', provider, id: track.id, title: track.title, artists, album: track.album?.title, releaseType: track.album?.release_type, length: track.duration_ms, artwork: track.album?.artwork })
+      for (const searchArtist of queryArtists) {
+        try {
+          if (!await waitForForegroundPlayback(current)) { stop = true; break }
+          const result = await queryImportMetadata(provider, title, searchArtist)
+          if (!current()) break
+          if (result.disabled) { diagnostic?.('PROVIDER_DISABLED', provider); break }
+          partial ||= !!result.partial
+          const matches: MissingChoice[] = []
+          for (const track of result.tracks ?? []) {
+            const artists = discoveryArtists(track)
+            if (compatiblePlaylistRecording(item, track.title, artists, track.duration_ms, track.album?.title, album, unindexed))
+              matches.push({ kind: 'discovery', provider, id: track.id, title: track.title, artists, album: track.album?.title, releaseType: track.album?.release_type, length: track.duration_ms, artwork: track.album?.artwork })
+          }
+          for (const track of result.recordings ?? []) {
+            const artists = track['artist-credit'].map(credit => credit.name)
+            const canonical = track['artist-credit'].map(credit => credit.artist?.name ?? credit.name)
+            for (const release of track.releases.filter(release => !release.status || release.status === 'Official')) {
+              if (!compatiblePlaylistRecording(item, track.title, artists, track.length, release.title, album, unindexed)
+                && !compatiblePlaylistRecording(item, track.title, canonical, track.length, release.title, album, unindexed)) continue
+              matches.push({ kind: 'release', provider, id: release.id, title: track.title, artists, album: release.title, releaseType: release['release-group']?.['primary-type']?.toLowerCase(), length: track.length, versionHint: track.disambiguation || undefined })
+            }
+          }
+          if (album) matches.sort((a, b) => Number(normalize(b.album ?? '') === normalize(album)) - Number(normalize(a.album ?? '') === normalize(album)))
+          for (const choice of matches) {
+            if (metadataChoiceSource(choice) === provider && !choices.some(previous => previous.kind === choice.kind && previous.id === choice.id))
+              choices.push(choice)
+          }
+          const returned = (result.tracks?.length ?? 0) + (result.recordings?.length ?? 0)
+          diagnostic?.(result.partial ? 'PROVIDER_PARTIAL' : matches.length ? 'PROVIDER_MATCHES' : returned ? 'PROVIDER_METADATA_MISMATCH' : 'PROVIDER_NO_MATCH', provider, matches.length || returned)
+          if (!result.partial) answered.add(provider)
+          // Once the highest-priority usable provider supplies one unambiguous
+          // eligible edition, further upstream calls cannot improve its rank.
+          const groups = groupMissingChoices(choices, album).filter(group => !album || group.matchesAlbum)
+          if (!exhaustive && !partial && groups.length === 1 && groups[0]?.choice.length && !groups[0].choice.versionHint) { stop = true; break }
+          if (!result.partial && matches.some(choice => sameRecording(item, choice.title, choice.artists, choice.length))) break
+        } catch (error) {
+          diagnostic?.(diagnosticCode(error), provider)
+          partial = true
+          const seconds = retrySeconds(error)
+          if (seconds) { cooldowns.set(provider, Date.now() + seconds * 1000); break }
         }
-        for (const track of result.recordings ?? []) {
-          const artists = track['artist-credit'].map(credit => credit.name)
-          const canonical = track['artist-credit'].map(credit => credit.artist?.name ?? credit.name)
-          if (!sameRecording(item, track.title, artists, track.length) && !sameRecording(item, track.title, canonical, track.length)) continue
-          for (const release of track.releases.filter(release => !release.status || release.status === 'Official'))
-            matches.push({ kind: 'release', provider, id: release.id, title: track.title, artists, album: release.title, releaseType: release['release-group']?.['primary-type']?.toLowerCase(), length: track.length, versionHint: track.disambiguation || undefined })
-        }
-        if (album) matches.sort((a, b) => Number(normalize(b.album ?? '') === normalize(album)) - Number(normalize(a.album ?? '') === normalize(album)))
-        for (const choice of matches) {
-          if (metadataChoiceSource(choice) === provider && !choices.some(previous => previous.kind === choice.kind && previous.id === choice.id))
-            choices.push(choice)
-        }
-        const returned = (result.tracks?.length ?? 0) + (result.recordings?.length ?? 0)
-        diagnostic?.(result.partial ? 'PROVIDER_PARTIAL' : matches.length ? 'PROVIDER_MATCHES' : returned ? 'PROVIDER_METADATA_MISMATCH' : 'PROVIDER_NO_MATCH', provider, matches.length || returned)
-        if (!result.partial) answered.add(provider)
-        // Once the highest-priority usable provider supplies one unambiguous
-        // eligible edition, further upstream calls cannot improve its rank.
-        const groups = groupMissingChoices(choices, album).filter(group => !album || group.matchesAlbum)
-        if (!exhaustive && !partial && groups.length === 1 && groups[0]?.choice.length && !groups[0].choice.versionHint) break
-      } catch (error) {
-        diagnostic?.(diagnosticCode(error), provider)
-        partial = true
-        const seconds = retrySeconds(error)
-        if (seconds) cooldowns.set(provider, Date.now() + seconds * 1000)
       }
+      if (stop) break
     }
     // A provider could have been disabled or reprioritized while another
     // provider was answering. Before exposing candidates fetch fresh rules.
     const latest = choices.length && current() ? await importMetadataPlan() : plan
+    const allowed = allowedChoices(choices, latest)
+    if (unindexed?.size) allowed.sort((a, b) => Number(sameRecording(item, b.title, b.artists, b.length)) - Number(sameRecording(item, a.title, a.artists, a.length)))
     return {
-      choices: allowedChoices(choices, latest).slice(0, 12),
+      choices: allowed.slice(0, 12),
       partial: latest.length > 0 && partial,
       answered: latest.some(provider => answered.has(provider)),
       disabled: !latest.length,

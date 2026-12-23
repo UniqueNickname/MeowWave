@@ -13,7 +13,7 @@ export async function analyzeArtistSteps(input: YandexAnalysisInput, current: ()
     try {
       const result = await analyzeYandexImport(input)
       if (!current()) return false
-      if (result.done) { diagnostic?.('ARTIST_READY'); return true }
+      if (result.done) { diagnostic?.(result.artists_total === 0 ? 'ARTIST_NO_PAGE' : 'ARTIST_READY'); return true }
       const next = JSON.stringify([result.artists_checked, result.releases_checked, result.needs_analysis])
       attempts = next === state ? attempts + 1 : 0
       state = next

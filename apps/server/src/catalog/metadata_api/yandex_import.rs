@@ -121,14 +121,14 @@ pub(super) async fn analyze(
         let Some((_, index, _)) = saved.filter(|(_, index, due)| index.done() && !due) else {
             return Ok(no_store(serde_json::json!({"needs_analysis":true})));
         };
-        let chosen = choice::select(
-            &catalog,
-            &track,
-            &index,
-            &order,
-            preview_source == "local_files",
-        )
-        .await;
+        let file_edition = preview_source == "local_files";
+        let unindexed = if !file_edition && track.artists.len() > 1 {
+            cache::unindexed_credits(&catalog.database, &user, &signature, &track.artists).await?
+        } else {
+            HashSet::new()
+        };
+        let chosen =
+            choice::select(&catalog, &track, &index, &order, file_edition, &unindexed).await;
         if policy(&catalog).await?.1 != signature {
             return Ok(no_store(serde_json::json!({"needs_analysis":true})));
         }
