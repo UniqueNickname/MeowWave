@@ -641,6 +641,7 @@
   "trackManageDownload": "Manage downloaded file for {title}",
   "downloadRemoveTitle": "Remove song from this device?",
   "downloadManageTitle": "What to do with the downloaded file?",
+  "downloadManageBusy": "Wait for the current download or playback operation to finish. Actions will become available automatically.",
   "downloadManageDescription": "“{title}”: remove the file from this device only, or search for a better version. The current file is kept until a verified improvement is found.",
   "downloadUpgrade": "Find better quality",
   "downloadUpgraded": "“{title}” replaced with a higher-quality file",

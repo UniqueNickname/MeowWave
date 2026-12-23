@@ -15,6 +15,8 @@ const props = defineProps<{
   downloaded?: boolean
   downloading?: boolean
   disabled?: boolean
+  // Opening the management dialog is not a download operation.
+  manageDisabled?: boolean
   compact?: boolean
   tooltip?: string
   row?: boolean
@@ -46,7 +48,7 @@ const downloadedTooltip = computed(() => props.row
   <UiIconButton
     v-if="downloaded"
     :compact="compact" :label="downloadedLabel" :title="downloadedTooltip"
-    :data-track-download-row="row || undefined" :disabled="disabled"
+    :data-track-download-row="row || undefined" :disabled="manageDisabled"
     :class="[$style.downloaded, { [$style.row]: row }]" @click="$emit('download')"
   >
     <span v-if="badge" data-track-download-quality :data-quality-tone="rating?.tone" :class="$style.quality" aria-hidden="true">{{ badge }}</span>

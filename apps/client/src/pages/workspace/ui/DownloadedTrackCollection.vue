@@ -92,7 +92,7 @@ function play(index: number, shuffled?: boolean) {
             <template #actions>
               <TrackDownloadButton
                 :title="row.entry.recording.title" :recording-id="row.item.recording_id" :audio="row.item.file_details?.audio" row compact downloaded
-                :disabled="!sourcePlayback || audioBusy || downloadBusy" @download="$emit('removeDownload', row.item)"
+                :manage-disabled="!sourcePlayback" @download="$emit('removeDownload', row.item)"
               />
               <PlaybackLikeButton :track="{ kind: 'catalog', recording: row.entry.recording, localOnly: true }" show-unavailable />
             </template>

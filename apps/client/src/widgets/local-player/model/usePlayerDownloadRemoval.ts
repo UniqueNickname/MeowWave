@@ -16,13 +16,17 @@ export function usePlayerDownloadRemoval(
   const removalTarget = ref<{ id: string; title: string }>()
 
   function requestRemove(recording: { id: string; title: string }) {
-    if (busy.value || inventory.downloading.value || removing.value) return
+    if (removing.value) return
     removalTarget.value = recording
   }
 
   async function confirmRemove() {
     const target = removalTarget.value
     if (!target || removing.value) return
+    if (busy.value || inventory.downloading.value) {
+      failed('downloadManageBusy')
+      return
+    }
     removing.value = true
     try {
       await removeDownload(target.id)
@@ -46,7 +50,11 @@ export function usePlayerDownloadRemoval(
 
   async function confirmUpgrade() {
     const target = removalTarget.value
-    if (!target || removing.value || busy.value || inventory.downloading.value) return
+    if (!target || removing.value) return
+    if (busy.value || inventory.downloading.value) {
+      failed('downloadManageBusy')
+      return
+    }
     removalTarget.value = undefined
     removing.value = true
     inventory.manualId.value = target.id

@@ -45,6 +45,7 @@ for (const { withDownloads, width, theme } of [
       const removeCalls: unknown[] = []
       const upgradeCalls: unknown[] = []
       Reflect.set(window, 'artistDownloadedCalls', { likeCalls, removeCalls, upgradeCalls })
+      Reflect.set(window, 'artistBackgroundTransfer', withDownloads)
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: Record<string, unknown>) {
@@ -78,6 +79,8 @@ for (const { withDownloads, width, theme } of [
           if (name === 'artist_release_visibility') return { release_visibility_ids: { '3214': '3214' }, hidden_releases: [] }
           if (name === 'download_inventory_snapshot') return args?.reconcile
             ? { revision: 'one', unavailable_ids: [unavailable] } : { revision: 'one', items: files, preview_total: files.length }
+          if (name === 'download_status') return Reflect.get(window, 'artistBackgroundTransfer')
+            ? { recording_id: unavailable, phase: 'downloading', bytes: 1024, error: null } : null
           if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
           if (name === 'import_jobs') return { scope: 'fixture', jobs: [] }
           return null
@@ -145,7 +148,14 @@ for (const { withDownloads, width, theme } of [
     await firstRow.getByRole('button', { name: /^First downloaded track downloaded/ }).click()
     const confirmation = page.getByRole('dialog', { name: 'What to do with the downloaded file?' })
     await expect(confirmation).toBeVisible()
-    await expect(confirmation.getByRole('button', { name: 'Find better quality' })).toBeVisible()
+    await expect(confirmation.getByRole('button', { name: 'Find better quality' })).toBeDisabled()
+    await expect(confirmation.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled()
+    await expect(confirmation.getByRole('button', { name: 'Keep' })).toBeEnabled()
+    await expect(confirmation.getByRole('status')).toContainText('Wait for the current download')
+    await page.screenshot({ path: info.outputPath('download-quality-busy-dialog.png'), animations: 'disabled' })
+    await page.evaluate(() => Reflect.set(window, 'artistBackgroundTransfer', false))
+    await expect(confirmation.getByRole('button', { name: 'Find better quality' })).toBeEnabled()
+    await expect(confirmation.getByRole('button', { name: 'Remove', exact: true })).toBeEnabled()
     await page.screenshot({ path: info.outputPath('download-quality-dialog.png'), animations: 'disabled' })
     await confirmation.getByRole('button', { name: 'Keep' }).click()
     expect(await page.evaluate(() => Reflect.get(window, 'artistDownloadedCalls').removeCalls)).toEqual([])
