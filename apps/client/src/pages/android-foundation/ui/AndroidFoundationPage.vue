@@ -8,7 +8,7 @@ import { androidAccount } from '../../../shared/platform'
 import { BrandMark, UiAmbientBackground, UiButton, UiField, UiPanel } from '../../../shared/ui'
 import { accountError, useAndroidAccount } from '../model/useAndroidAccount'
 import AndroidAccountSettings from './AndroidAccountSettings.vue'
-import AndroidLibrarySurface from './AndroidLibrarySurface.vue'
+import AndroidMobileShell from './AndroidMobileShell.vue'
 import AndroidSyncConflicts from './AndroidSyncConflicts.vue'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -43,17 +43,65 @@ async function changePassword() {
 </script>
 
 <template>
-  <div :class="$style.screen">
+  <AndroidMobileShell
+    v-if="account?.state === 'signed_in' && !account.must_change_password"
+    :key="account.server_id + account.account_id" :username="account.username"
+    :recordings="syncStatus?.recordings ?? 0" :likes="syncStatus?.likes ?? 0"
+    :playlist-count="syncStatus?.playlists ?? 0"
+  >
+    <template #settings>
+      <UiPanel :class="$style.panel" :aria-busy="busy">
+        <h2>{{ account.username }}</h2>
+        <p role="status">
+          {{ t(account.offline ? 'androidAccount.offline' : 'androidAccount.connected') }}
+        </p>
+        <p>{{ account.server_url }}</p>
+        <p v-if="syncError" role="alert">
+          {{ t(syncError) }}
+        </p>
+        <p v-else-if="!syncStatus || syncStatus.state === 'syncing'" role="status">
+          {{ t('syncSnapshotLoading') }} {{ syncStatus?.staged || '' }}
+        </p>
+        <p v-else role="status">
+          {{ t(syncStatus.state === 'offline' ? 'androidAccount.syncOffline' : syncStatus.state === 'offline_empty' ? 'androidAccount.syncOfflineEmpty' : 'syncSnapshotUpdated') }}
+        </p>
+        <dl v-if="syncStatus">
+          <dt>{{ t('androidAccount.catalogCount') }}</dt><dd>{{ syncStatus.recordings }}</dd>
+          <dt>{{ t('androidAccount.playlistCount') }}</dt><dd>{{ syncStatus.playlists }}</dd>
+          <dt>{{ t('androidAccount.likeCount') }}</dt><dd>{{ syncStatus.likes }}</dd>
+          <dt v-if="syncStatus.pending">
+            {{ t('androidAccount.pendingCount') }}
+          </dt><dd v-if="syncStatus.pending">
+            {{ syncStatus.pending }}
+          </dd>
+        </dl>
+        <p v-if="account.notice" :class="$style.error">
+          {{ t(accountError(account.notice)) }}
+        </p>
+        <p v-if="error" role="alert" :class="$style.error">
+          {{ t(error) }}
+        </p>
+        <UiButton v-if="syncError" @click="requestSync">
+          {{ t('authRetry') }}
+        </UiButton>
+        <AndroidSyncConflicts v-if="syncStatus?.conflicts" :refresh="requestSync" />
+        <AndroidAccountSettings :server-url="account.server_url" :device-id="account.device_id" :busy="busy" :change-server="(url, secret) => run(() => androidAccount.changeServer(url, secret))" />
+        <UiButton :disabled="busy" @click="run(androidAccount.status)">
+          {{ t('androidAccount.checkConnection') }}
+        </UiButton>
+        <UiButton variant="ghost" :disabled="busy" @click="run(androidAccount.logout)">
+          {{ t('authSignOut') }}
+        </UiButton>
+      </UiPanel>
+    </template>
+  </AndroidMobileShell>
+  <div v-else :class="$style.screen">
     <UiAmbientBackground :candidates="[defaultBackground]" :default-image="defaultBackground" />
     <main :class="$style.content">
       <header :class="$style.brand">
         <BrandMark />
         <h1>MeowWave</h1>
       </header>
-      <AndroidLibrarySurface
-        v-if="account?.state === 'signed_in' && !account.must_change_password && syncStatus && syncStatus.recordings > 0"
-        :recordings="syncStatus.recordings" :likes="syncStatus.likes"
-      />
       <UiPanel :class="$style.panel" :aria-busy="busy">
         <template v-if="runtime === null">
           <h2>{{ t('androidFoundation.title') }}</h2>
@@ -151,51 +199,12 @@ async function changePassword() {
               </UiButton>
             </form>
           </template>
-          <template v-else>
-            <p v-if="syncError" role="alert" :class="$style.error">
-              {{ t(syncError) }}
-            </p>
-            <p v-else-if="!syncStatus || syncStatus.state === 'syncing'" role="status">
-              {{ t('syncSnapshotLoading') }} {{ syncStatus?.staged || '' }}
-            </p>
-            <p v-else role="status">
-              {{ t(syncStatus.state === 'offline' ? 'androidAccount.syncOffline' : syncStatus.state === 'offline_empty' ? 'androidAccount.syncOfflineEmpty' : 'syncSnapshotUpdated') }}
-            </p>
-            <dl v-if="syncStatus">
-              <dt>{{ t('androidAccount.catalogCount') }}</dt>
-              <dd>{{ syncStatus.recordings }}</dd>
-              <dt>{{ t('androidAccount.playlistCount') }}</dt>
-              <dd>{{ syncStatus.playlists }}</dd>
-              <dt>{{ t('androidAccount.likeCount') }}</dt>
-              <dd>{{ syncStatus.likes }}</dd>
-              <dt v-if="syncStatus.pending">
-                {{ t('androidAccount.pendingCount') }}
-              </dt>
-              <dd v-if="syncStatus.pending">
-                {{ syncStatus.pending }}
-              </dd>
-            </dl>
-            <p v-if="syncStatus?.conflicts" :class="$style.error">
-              {{ t('syncChangesConflict') }}
-            </p>
-            <UiButton v-if="syncError" @click="requestSync">
-              {{ t('authRetry') }}
-            </UiButton>
-          </template>
           <p v-if="account.notice" :class="$style.error">
             {{ t(accountError(account.notice)) }}
           </p>
           <p v-if="error" role="alert" :class="$style.error">
             {{ t(error) }}
           </p>
-          <AndroidSyncConflicts v-if="syncStatus?.conflicts && !account.must_change_password" :refresh="requestSync" />
-          <AndroidAccountSettings
-            v-if="!account.must_change_password"
-            :server-url="account.server_url"
-            :device-id="account.device_id"
-            :busy="busy"
-            :change-server="(url, secret) => run(() => androidAccount.changeServer(url, secret))"
-          />
           <UiButton :disabled="busy" @click="run(androidAccount.status)">
             {{ t('androidAccount.checkConnection') }}
           </UiButton>

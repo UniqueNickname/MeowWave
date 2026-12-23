@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidDownloadControl, AndroidDownloadSnapshot, AndroidUpgrade } from '../../../shared/platform'
+import type { AndroidDownloadControl, AndroidDownloadSnapshot, AndroidPlaybackSource, AndroidUpgrade } from '../../../shared/platform'
 import { Download, Play, RotateCw, Shuffle, Trash2, X } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { androidPlayback } from '../../../shared/platform'
 import { UiButton, UiDisclosure, UiField, UiIconButton, UiPanel, UiSwitch } from '../../../shared/ui'
 import { downloadError } from '../model/useAndroidDownloads'
 
@@ -15,6 +14,7 @@ const props = defineProps<{
   moreBusy: boolean
   command: (action: AndroidDownloadControl) => Promise<void>
   more: () => Promise<void>
+  queue: (source: AndroidPlaybackSource, shuffle?: boolean) => Promise<void>
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const autoLiked = ref(false)
@@ -50,7 +50,7 @@ async function save() {
 async function play(shuffle: boolean) {
   queueing.value = true
   playError.value = ''
-  try { await androidPlayback.queue({ source: 'downloaded' }, shuffle) }
+  try { await props.queue({ source: 'downloaded' }, shuffle) }
   catch (reason) { playError.value = downloadError(reason) }
   finally { queueing.value = false }
 }

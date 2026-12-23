@@ -1,35 +1,26 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidDownloadControl, AndroidDownloadSnapshot } from '../../../shared/platform'
-import { Check, Download, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '@lucide/vue'
+import type { AndroidDownloadControl, AndroidDownloadSnapshot, AndroidPlaybackSource } from '../../../shared/platform'
+import { Check, Download, Heart, Music2, Play, Shuffle } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
-import { UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
-import { playbackError, useAndroidPlayback } from '../model/useAndroidPlayback'
+import { UiButton, UiIconButton } from '../../../shared/ui'
 
-const props = defineProps<{ recordings: number, likes: number, downloads?: AndroidDownloadSnapshot, download: (command: AndroidDownloadControl) => Promise<void>, downloadBusy: boolean }>()
+const props = defineProps<{ recordings: number, likes: number, downloads?: AndroidDownloadSnapshot, download: (command: AndroidDownloadControl) => Promise<void>, downloadBusy: boolean, source: 'catalog' | 'liked', playerReady: boolean, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void> }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { snapshot, error, busy, queue, control } = useAndroidPlayback()
-const source = ref<'catalog' | 'liked'>(props.likes > 0 ? 'liked' : 'catalog')
+const source = computed(() => props.source)
 const rows = ref<Array<{ id: string, title: string, artist: string }>>([])
 const listBusy = ref(false)
 const listError = ref('')
 const next = ref<string | number | null>(null)
 const downloaded = computed(() => new Set(props.downloads?.items.filter(row => row.state === 'ready').map(row => row.recording_id) ?? []))
-const positionPreview = ref<number | null>(null)
 const sentinel = ref<HTMLElement>()
 let observer: IntersectionObserver | undefined
 let listGeneration = 0
 
-const unavailable = computed(() => busy.value || !snapshot.value?.loaded)
-const canControl = computed(() => !unavailable.value && !!snapshot.value?.current)
-const playerError = computed(() => error.value || (snapshot.value?.error ? playbackError(snapshot.value.error) : ''))
+const unavailable = computed(() => !props.playerReady)
 const sourceEmpty = computed(() => source.value === 'liked' ? props.likes === 0 : props.recordings === 0)
-function time(milliseconds: number) {
-  const seconds = Math.max(0, Math.floor(milliseconds / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}
 function track(value: Record<string, unknown> | null) {
   if (!value || typeof value.id !== 'string' || typeof value.title !== 'string') return []
   const artists = Array.isArray(value.artists) ? value.artists : []
@@ -74,22 +65,13 @@ async function load(reset = false) {
     if (generation === listGeneration) listBusy.value = false
   }
 }
-function changeSource(value: 'catalog' | 'liked') {
-  if (value === source.value) return
-  source.value = value
-  void load(true)
-}
-function seek(event: Event) {
-  const value = Number((event.target as HTMLInputElement).value)
-  positionPreview.value = null
-  void control({ action: 'seek', position_ms: value })
-}
 onMounted(() => {
   observer = new IntersectionObserver((records) => {
     if (records.some(record => record.isIntersecting) && next.value !== null) void load()
   }, { rootMargin: '120px' })
   void load(true)
 })
+watch([source, () => props.likes, () => props.recordings], () => { void load(true) })
 watch(sentinel, (current, previous) => {
   if (previous) observer?.unobserve(previous)
   if (current) observer?.observe(current)
@@ -98,69 +80,21 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
 </script>
 
 <template>
-  <UiPanel :class="$style.panel" :aria-busy="busy">
-    <h2>{{ t('androidPlayer.title') }}</h2>
-    <div v-if="snapshot?.current" :class="$style.now">
-      <strong>{{ snapshot.current.title }}</strong>
-      <span>{{ snapshot.current.artist }}</span>
-    </div>
-    <p v-else>
-      {{ t('androidPlayer.chooseTrack') }}
-    </p>
-    <p v-if="snapshot?.buffering" role="status">
-      {{ t('androidPlayer.buffering') }}
-    </p>
-    <p v-if="playerError" :class="$style.error" role="alert">
-      {{ t(playerError) }}
-    </p>
-    <div :class="$style.controls">
-      <UiIconButton :label="t('androidPlayer.shuffle')" :pressed="snapshot?.shuffle" :disabled="!canControl" @click="control({ action: 'shuffle', enabled: !snapshot?.shuffle })">
-        <Shuffle :size="20" />
-      </UiIconButton>
-      <UiIconButton :label="t('androidPlayer.previous')" :disabled="!canControl" @click="control({ action: 'previous' })">
-        <SkipBack :size="20" />
-      </UiIconButton>
-      <UiIconButton variant="primary" :label="t(snapshot?.play_when_ready ? 'androidPlayer.pause' : 'androidPlayer.play')" :disabled="!canControl" @click="control({ action: snapshot?.play_when_ready ? 'pause' : 'play' })">
-        <Pause v-if="snapshot?.play_when_ready" :size="22" /><Play v-else :size="22" />
-      </UiIconButton>
-      <UiIconButton :label="t('androidPlayer.next')" :disabled="!canControl" @click="control({ action: 'next' })">
-        <SkipForward :size="20" />
-      </UiIconButton>
-      <UiIconButton :label="t(snapshot?.repeat === 2 ? 'androidPlayer.repeatOne' : 'androidPlayer.repeat')" :pressed="!!snapshot?.repeat" :disabled="!canControl" @click="control({ action: 'repeat', mode: snapshot?.repeat === 0 ? 1 : snapshot?.repeat === 1 ? 2 : 0 })">
-        <Repeat1 v-if="snapshot?.repeat === 2" :size="20" /><Repeat v-else :size="20" />
-      </UiIconButton>
-    </div>
-    <div v-if="snapshot?.current" :class="$style.progress">
-      <input :value="positionPreview ?? snapshot.position_ms" type="range" min="0" :max="Math.max(snapshot.duration_ms, 1)" :disabled="!canControl || !snapshot.duration_ms" :aria-label="t('androidPlayer.seek')" @input="positionPreview = Number(($event.target as HTMLInputElement).value)" @change="seek">
-      <div :class="$style.times">
-        <span>{{ time(positionPreview ?? snapshot.position_ms) }}</span><span>{{ time(snapshot.duration_ms) }}</span>
+  <section :class="$style.panel" :aria-busy="listBusy">
+    <div :class="$style.hero">
+      <span v-if="source === 'liked'" :class="$style.favorite"><Heart :size="48" fill="currentColor" /></span>
+      <div :class="$style.heading">
+        <span>{{ t('androidMobile.library') }}</span><h2>{{ t(source === 'liked' ? 'androidPlayer.liked' : 'androidPlayer.catalog') }}</h2><span>{{ source === 'liked' ? likes : recordings }}</span>
+      </div>
+      <div :class="$style.tabs">
+        <UiButton variant="primary" :disabled="unavailable || sourceEmpty" @click="queue({ source })">
+          <Play :size="16" />{{ t('androidPlayer.playAll') }}
+        </UiButton>
+        <UiIconButton :label="t('androidPlayer.shuffleAll')" :disabled="unavailable || sourceEmpty" @click="queue({ source }, true)">
+          <Shuffle :size="22" />
+        </UiIconButton>
       </div>
     </div>
-    <details v-if="snapshot?.size" :class="$style.queue">
-      <summary>{{ t('androidPlayer.queueCount', { count: snapshot.size }) }}</summary>
-      <button v-for="item in snapshot.items" :key="item.id" type="button" :class="$style.track" :disabled="busy" @click="control({ action: 'select', entry_id: item.id })">
-        <strong>{{ item.title }}</strong><span>{{ item.artist }}</span>
-      </button>
-    </details>
-    <div :class="$style.tabs">
-      <UiButton :variant="source === 'liked' ? 'primary' : 'soft'" @click="changeSource('liked')">
-        {{ t('androidPlayer.liked') }}
-      </UiButton>
-      <UiButton :variant="source === 'catalog' ? 'primary' : 'soft'" @click="changeSource('catalog')">
-        {{ t('androidPlayer.catalog') }}
-      </UiButton>
-    </div>
-    <div :class="$style.tabs">
-      <UiButton :disabled="unavailable || sourceEmpty" @click="queue({ source })">
-        <Play :size="16" />{{ t('androidPlayer.playAll') }}
-      </UiButton>
-      <UiButton :disabled="unavailable || sourceEmpty" @click="queue({ source }, true)">
-        <Shuffle :size="16" />{{ t('androidPlayer.shuffleAll') }}
-      </UiButton>
-    </div>
-    <p :class="$style.hint">
-      {{ t('androidPlayer.storageOnly') }}
-    </p>
     <p v-if="listError" role="alert" :class="$style.error">
       {{ t(listError) }}
     </p>
@@ -172,7 +106,8 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
     </p>
     <div v-for="row in rows" :key="row.id" :class="$style['track-row']">
       <button type="button" :class="$style.track" :disabled="unavailable" @click="queue({ source }, false, row.id)">
-        <strong>{{ row.title }}</strong><span>{{ row.artist }}</span>
+        <span :class="$style.cover"><Music2 :size="20" /></span>
+        <span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artist }}</span></span>
       </button>
       <UiIconButton :label="t(downloaded.has(row.id) ? 'androidDownloads.saved' : 'androidDownloads.download')" :disabled="downloadBusy || downloaded.has(row.id)" @click="download({ action: 'enqueue', recording_id: row.id, allow_metered: false })">
         <Check v-if="downloaded.has(row.id)" :size="20" /><Download v-else :size="20" />
@@ -182,7 +117,7 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
     <UiButton v-if="listError" :disabled="listBusy" @click="load(true)">
       {{ t('authRetry') }}
     </UiButton>
-  </UiPanel>
+  </section>
 </template>
 
 <style module lang="scss">
@@ -211,31 +146,45 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
   color: var(--color-negative);
 }
 
-.panel .hint {
-  @include type.text-style(secondary);
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0,132px) minmax(0,1fr);
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+  background: var(--fill-panel);
 }
 
-.now, .progress {
+.favorite {
   display: grid;
-  gap: var(--space-xs);
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  background: var(--fill-favorite);
+  color: var(--color-text-primary);
+}
+
+.heading {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
-.now strong {
-  @include type.text-style(section);
+.heading span {
+  @include type.text-style(secondary);
 }
 
-.controls, .tabs {
+.tabs {
+  grid-column: 1 / -1;
+}
+
+.tabs {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
   gap: var(--space-xs);
-}
-
-.controls button {
-  min-block-size: 48px;
-  min-inline-size: 48px;
 }
 
 .tabs button {
@@ -243,35 +192,17 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
   min-block-size: 48px;
 }
 
-.progress input {
-  inline-size: 100%;
-  min-block-size: 48px;
-  accent-color: var(--color-accent);
-  margin: 0;
-}
-
-.times {
-  display: flex;
-  justify-content: space-between;
-
-  @include type.text-tabular;
-}
-
-.queue summary {
-  padding-block: var(--space-sm);
-  min-block-size: 48px;
-  cursor: pointer;
-}
-
 .track {
   display: grid;
-  gap: var(--space-xs);
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
   inline-size: 100%;
   min-block-size: 48px;
   padding: var(--space-sm);
-  border: var(--border-width) solid var(--color-border);
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--color-field);
+  background: transparent;
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
 
@@ -290,41 +221,28 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
   @include type.text-style(secondary);
 }
 
-.sentinel {
-  block-size: 1px;
+.cover {
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+  border-radius: var(--space-sm);
+  background: var(--color-field);
 }
 
-@media (width <= 360px) {
-  .controls {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    justify-items: center;
-  }
+.text {
+  display: grid;
+  min-inline-size: 0;
+}
 
-  .controls button:nth-child(1) {
-    grid-row: 2;
-    grid-column: 2 / span 2;
-  }
+.text strong, .text span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 
-  .controls button:nth-child(2) {
-    grid-row: 1;
-    grid-column: 1 / span 2;
-  }
-
-  .controls button:nth-child(3) {
-    grid-row: 1;
-    grid-column: 3 / span 2;
-  }
-
-  .controls button:nth-child(4) {
-    grid-row: 1;
-    grid-column: 5 / span 2;
-  }
-
-  .controls button:nth-child(5) {
-    grid-row: 2;
-    grid-column: 4 / span 2;
-  }
+.sentinel {
+  block-size: 1px;
 }
 
 .track-row {

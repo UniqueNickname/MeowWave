@@ -26,7 +26,8 @@ for (const fixture of [
         if (name === 'android_playback_snapshot') return { loaded: true, queue_id: 'empty', revision: 0, sequence: 0, size: 0, current: null, position_ms: 0, duration_ms: 0, playing: false, play_when_ready: false, buffering: false, shuffle: false, repeat: 0, error: null, items: [], next_offset: null }
         if (name === 'android_sync_collection_page') return { items: [], next_offset: null }
         if (name === 'android_sync_catalog_page') return { items: [], next_key: null }
-        if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
+        if (name === 'android_sync_playlist_list') return { items: [], next_offset: null }
+          if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
           if (name === 'android_auth_poll') return ++polls === 1 ? { ...pairing, code: '012345' } : account
           throw new Error(`unimplemented ${name}`)
         },
@@ -51,13 +52,14 @@ for (const fixture of [
     await page.getByRole('button', { name: fixture.connect, exact: true }).click()
     await expect(page.getByText('012345')).toBeVisible()
     await page.screenshot({ path: info.outputPath('android-account-code.png'), fullPage: true })
-    await expect(page.getByText(fixture.signedIn, { exact: true })).toBeVisible({ timeout: 8000 })
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Настройки' : 'Settings', exact: true }).click({ timeout: 8000 })
+    await expect(page.getByText(fixture.signedIn, { exact: true })).toBeVisible()
     await expect(page.getByText('Listener', { exact: true })).toBeVisible()
     await expect(page.getByText('42', { exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('android-account-connected.png'), fullPage: true })
     await page.getByRole('button', { name: fixture.signOut }).click()
     await expect(page.getByRole('button', { name: fixture.scan })).toBeVisible()
-    expect(await page.evaluate(() => Reflect.get(window, 'androidCalls').filter((name: string) => !['android_playback_snapshot', 'android_sync_collection_page', 'android_sync_catalog_page', 'android_download_control'].includes(name)))).toEqual([
+    expect(await page.evaluate(() => Reflect.get(window, 'androidCalls').filter((name: string) => !['android_playback_snapshot', 'android_sync_collection_page', 'android_sync_catalog_page', 'android_download_control', 'android_sync_playlist_list'].includes(name)))).toEqual([
       'native_runtime', 'native_runtime', 'android_auth_status', 'android_auth_scan',
       'android_auth_claim', 'android_auth_poll', 'android_auth_poll', 'android_sync_status', 'android_auth_logout',
     ])
@@ -77,7 +79,8 @@ test('Android manual login and expired QR show real error states and keep creden
         if (name === 'android_playback_snapshot') return { loaded: true, queue_id: 'empty', revision: 0, sequence: 0, size: 0, current: null, position_ms: 0, duration_ms: 0, playing: false, play_when_ready: false, buffering: false, shuffle: false, repeat: 0, error: null, items: [], next_offset: null }
         if (name === 'android_sync_collection_page') return { items: [], next_offset: null }
         if (name === 'android_sync_catalog_page') return { items: [], next_key: null }
-        if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
+        if (name === 'android_sync_playlist_list') return { items: [], next_offset: null }
+          if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
         if (name === 'android_auth_login') {
           if (args?.password === 'IncorrectPassword') throw new Error('AUTH_INVALID_CREDENTIALS')
           return { state: 'signed_in', username: 'Listener', server_url: args?.serverUrl, account_id: 'account', server_id: 'server', device_id: 'device', offline: false, notice: null, must_change_password: false }
@@ -100,6 +103,7 @@ test('Android manual login and expired QR show real error states and keep creden
   await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
   await page.getByLabel('Password', { exact: true }).fill('CorrectPassword123')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(page.getByText('Account connected', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('CorrectPassword123')
 })
@@ -121,7 +125,8 @@ test('Android account can change the address of the same server and revoke anoth
         if (name === 'android_playback_snapshot') return { loaded: true, queue_id: 'empty', revision: 0, sequence: 0, size: 0, current: null, position_ms: 0, duration_ms: 0, playing: false, play_when_ready: false, buffering: false, shuffle: false, repeat: 0, error: null, items: [], next_offset: null }
         if (name === 'android_sync_collection_page') return { items: [], next_offset: null }
         if (name === 'android_sync_catalog_page') return { items: [], next_key: null }
-        if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
+        if (name === 'android_sync_playlist_list') return { items: [], next_offset: null }
+          if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
         if (name === 'android_auth_change_server') return { ...profile, server_url: args?.serverUrl }
         if (name === 'android_auth_devices') return { current_device_id: 'phone', next_cursor: null, items: [
           { id: 'phone', name: 'Galaxy A51', platform: 'android', last_seen_at: '2026-12-23', revoked_at: null },
@@ -137,6 +142,7 @@ test('Android account can change the address of the same server and revoke anoth
     })
   })
   await page.goto('/')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(page.getByText('Local library updated.', { exact: true })).toBeVisible()
   await page.locator('summary').filter({ hasText: 'Change server address' }).click()
   await page.getByLabel('Server address').fill('https://new.example.test/')
@@ -173,7 +179,8 @@ test('Android conflicts only retry after confirmation and use native queue statu
         if (name === 'android_playback_snapshot') return { loaded: true, queue_id: 'empty', revision: 0, sequence: 0, size: 0, current: null, position_ms: 0, duration_ms: 0, playing: false, play_when_ready: false, buffering: false, shuffle: false, repeat: 0, error: null, items: [], next_offset: null }
         if (name === 'android_sync_collection_page') return { items: [], next_offset: null }
         if (name === 'android_sync_catalog_page') return { items: [], next_key: null }
-        if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: resolved ? 0 : 1, staged: 0 }
+        if (name === 'android_sync_playlist_list') return { items: [], next_offset: null }
+          if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: resolved ? 0 : 1, staged: 0 }
         if (name === 'android_sync_conflicts') return { items: resolved ? [] : [{
           kind: 'playlist_create', stream: 'playlist:old', entity_id: 'old', operation: { op_id: 'op', payload: { title: 'Draft' } }, receipt: { status: 'conflict', code: 'SYNC_CONFLICT' },
         }] }
@@ -184,6 +191,7 @@ test('Android conflicts only retry after confirmation and use native queue statu
     })
   })
   await page.goto('/')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByText('Sync conflicts', { exact: true }).click()
   await page.getByRole('button', { name: 'Review changes' }).click()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
