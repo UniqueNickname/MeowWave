@@ -302,3 +302,84 @@ fn cancel_and_logout_preserve_installation_and_password_reset_requires_new_login
     assert!(matches!(core.logout().unwrap(), AccountView::SignedOut));
     assert_eq!(io.installation(), installation);
 }
+
+#[test]
+fn server_address_change_requires_same_logical_server_and_account_and_sends_no_old_token() {
+    let io = FakeIo::new();
+    let core = AccountCore(&io);
+    core.status().unwrap();
+    let (server, account) = (Uuid::new_v4(), Uuid::new_v4());
+    io.identity(server);
+    io.reply(200, io.session(account, false, 1, 'A'));
+    core.login("https://old.example.test/", "Listener", "ValidPassword123")
+        .unwrap();
+    io.identity(Uuid::new_v4());
+    let before = io.calls.borrow().len();
+    assert_eq!(
+        core.change_server("https://new.example.test/", "ValidPassword123")
+            .err(),
+        Some(AccountError("PAIRING_SERVER_MISMATCH"))
+    );
+    assert_eq!(io.calls.borrow().len(), before + 1);
+    assert!(io.calls.borrow().last().unwrap().1.is_none());
+    io.identity(server);
+    io.reply(200, io.session(account, false, 1, 'B'));
+    let next = core
+        .change_server("https://new.example.test/", "ValidPassword123")
+        .unwrap();
+    let view = serde_json::to_value(next).unwrap();
+    assert_eq!(view["server_url"], "https://new.example.test/");
+    assert_eq!(view["account_id"], json!(account));
+    let calls = io.calls.borrow();
+    let login = calls.last().unwrap();
+    assert!(login.1.is_none());
+    assert_eq!(login.2.as_ref().unwrap()["password"], "ValidPassword123");
+    assert!(login.2.as_ref().unwrap().get("refresh_token").is_none());
+}
+
+#[test]
+fn device_view_and_revocation_use_only_current_account_and_never_revoke_self() {
+    let io = FakeIo::new();
+    let core = AccountCore(&io);
+    core.status().unwrap();
+    let (server, account, other) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    io.identity(server);
+    io.reply(200, io.session(account, false, 1, 'A'));
+    let result = serde_json::to_value(
+        core.login(
+            "https://music.example.test/",
+            "Listener",
+            "ValidPassword123",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let device = serde_json::from_value(result["device_id"].clone()).unwrap();
+    assert_eq!(
+        core.revoke_device(device).err(),
+        Some(AccountError("VALIDATION_FAILED"))
+    );
+    io.identity(server);
+    io.reply(
+        200,
+        json!({"id":account,"username":"Listener","status":"active"}),
+    );
+    io.reply(200,json!({"items":[{"id":other,"name":"Desktop","platform":"windows","last_seen_at":"2026-12-23"}],"next_cursor":null}));
+    let list = serde_json::to_value(core.devices(None).unwrap()).unwrap();
+    assert_eq!(list["current_device_id"], json!(device));
+    assert_eq!(list["items"][0]["id"], json!(other));
+    io.identity(server);
+    io.reply(
+        200,
+        json!({"id":account,"username":"Listener","status":"active"}),
+    );
+    io.reply(204, Value::Null);
+    core.revoke_device(other).unwrap();
+    assert!(io
+        .calls
+        .borrow()
+        .last()
+        .unwrap()
+        .0
+        .ends_with(&format!("v1/me/devices/{other}")));
+}

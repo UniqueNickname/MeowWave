@@ -30,7 +30,9 @@ internal class AccountProjection(private val context: Context) {
             db.execSQL("CREATE TABLE IF NOT EXISTS staging(kind TEXT NOT NULL, entity_key TEXT NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL, playlist_id TEXT, PRIMARY KEY(kind,entity_key))")
             db.execSQL("CREATE TABLE IF NOT EXISTS checkpoint(singleton INTEGER PRIMARY KEY CHECK(singleton=1), cursor TEXT, request_id TEXT, snapshot_id TEXT, snapshot_cursor TEXT, page_cursor TEXT, staged_count INTEGER NOT NULL DEFAULT 0, staged_bytes INTEGER NOT NULL DEFAULT 0)")
             db.execSQL("INSERT OR IGNORE INTO checkpoint(singleton) VALUES(1)")
-            db.execSQL("CREATE TABLE IF NOT EXISTS outbox(local_seq INTEGER PRIMARY KEY AUTOINCREMENT, op_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, entity_id TEXT NOT NULL, operation TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', receipt TEXT)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS entities_by_playlist ON entities(kind,playlist_id)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS staging_by_playlist ON staging(kind,playlist_id)")
+            ProjectionOutbox.initialize(db)
             return db
         } catch (error: Exception) {
             db.close()
@@ -87,6 +89,25 @@ internal class AccountProjection(private val context: Context) {
         if (!row.isNull("playlist_id")) put("playlist_id", row.getString("playlist_id"))
     }
 
+    private fun validateStaging(db: SQLiteDatabase) {
+        check(!db.rawQuery("SELECT 1 FROM staging i LEFT JOIN staging p ON p.kind='playlist' AND p.entity_key=i.playlist_id WHERE i.kind='playlist_item' AND p.entity_key IS NULL LIMIT 1",null).use { it.moveToFirst() })
+        db.rawQuery("SELECT entity_key,version,payload FROM staging WHERE kind='playlist'",null).use { playlists ->
+            while (playlists.moveToNext()) {
+                val id=playlists.getString(0)
+                val version=playlists.getLong(1)
+                val count=JSONObject(playlists.getString(2)).getInt("item_count")
+                val positions=mutableSetOf<Int>()
+                db.rawQuery("SELECT version,payload FROM staging WHERE kind='playlist_item' AND playlist_id=?",arrayOf(id)).use { rows ->
+                    while (rows.moveToNext()) {
+                        val position=JSONObject(rows.getString(1)).getInt("position")
+                        check(rows.getLong(0)==version && position in 0 until count && positions.add(position))
+                    }
+                }
+                check(positions.size==count)
+            }
+        }
+    }
+
     private fun stagePage(db: SQLiteDatabase, args: JSONObject) {
         val current = state(db)
         check(current.getString("snapshot_id") == args.getString("snapshot_id"))
@@ -101,6 +122,7 @@ internal class AccountProjection(private val context: Context) {
         }
         if (args.isNull("next_page")) {
             // Previous published library and cursor remain together until commit.
+            validateStaging(db)
             db.delete("entities", null, null)
             db.execSQL("INSERT INTO entities SELECT * FROM staging")
             db.execSQL("UPDATE checkpoint SET cursor=snapshot_cursor WHERE singleton=1")
@@ -134,92 +156,6 @@ internal class AccountProjection(private val context: Context) {
         }
     }
 
-    private fun likeState(db: SQLiteDatabase, entity: String): JSObject {
-        var active = false
-        var version = 0L
-        db.rawQuery("SELECT version,payload FROM entities WHERE kind='like' AND entity_key=?", arrayOf(entity)).use { row ->
-            if (row.moveToFirst()) {
-                version = row.getLong(0)
-                active = JSONObject(row.getString(1)).getBoolean("active")
-            }
-        }
-        val conflict = db.rawQuery("SELECT 1 FROM outbox WHERE kind='like' AND entity_id=? AND status='conflict' LIMIT 1", arrayOf(entity)).use { it.moveToFirst() }
-        var pending = false
-        if (!conflict) {
-            db.rawQuery("SELECT operation FROM outbox WHERE kind='like' AND entity_id=? AND status IN ('pending','acked') ORDER BY local_seq DESC LIMIT 1", arrayOf(entity)).use { row ->
-                if (row.moveToFirst()) {
-                    active = JSONObject(row.getString(0)).getJSONObject("payload").getBoolean("active")
-                    pending = true
-                }
-            }
-        }
-        return JSObject().apply { put("active", active); put("version", version); put("pending", pending); put("conflict", conflict) }
-    }
-
-    private fun enqueue(db: SQLiteDatabase, args: JSONObject): JSObject {
-        val entity = args.getString("entity_id")
-        check(db.rawQuery("SELECT 1 FROM entities WHERE kind='recording' AND entity_key=?", arrayOf(entity)).use { it.moveToFirst() })
-        val desired = args.getBoolean("active")
-        val current = likeState(db, entity)
-        if (current.getBoolean("conflict")) return current
-        if (current.getBoolean("active") == desired) return current
-        var baseVersion = current.getLong("version")
-        // A receipt may be ahead of the published pull; pending successors
-        // are rebased only after their predecessor receives its receipt.
-        db.rawQuery("SELECT receipt FROM outbox WHERE kind='like' AND entity_id=? AND status='acked' ORDER BY local_seq DESC LIMIT 1", arrayOf(entity)).use { row ->
-            if (row.moveToFirst()) baseVersion = maxOf(baseVersion, JSONObject(row.getString(0)).getLong("version"))
-        }
-        val opId = args.getString("op_id")
-        val operation = JSONObject().put("op_id", opId).put("kind", "like").put("entity_id", entity)
-            .put("base_version", baseVersion).put("payload", JSONObject().put("active", desired))
-        val values = ContentValues().apply {
-            put("op_id", opId)
-            put("kind", "like")
-            put("entity_id", entity)
-            put("operation", operation.toString())
-        }
-        db.insertOrThrow("outbox", null, values)
-        return likeState(db, entity)
-    }
-
-    private fun pending(db: SQLiteDatabase): JSObject {
-        val operations = JSONArray()
-        db.rawQuery("SELECT o.local_seq,o.operation FROM outbox o WHERE o.status='pending' AND NOT EXISTS(SELECT 1 FROM outbox p WHERE p.kind=o.kind AND p.entity_id=o.entity_id AND p.local_seq<o.local_seq AND p.status IN ('pending','conflict')) ORDER BY o.local_seq LIMIT 25", null).use { rows ->
-            while (rows.moveToNext()) {
-                operations.put(JSONObject(rows.getString(1)).put("local_seq", rows.getLong(0)))
-            }
-        }
-        return JSObject().apply { put("operations", operations) }
-    }
-
-    private fun receipts(db: SQLiteDatabase, args: JSONObject) {
-        val records = args.getJSONArray("receipts")
-        for (i in 0 until records.length()) {
-            val receipt = records.getJSONObject(i)
-            val opId = receipt.getString("op_id")
-            val status = when (receipt.getString("status")) {
-                "applied", "duplicate" -> "acked"
-                "conflict", "rejected", "blocked" -> "conflict"
-                else -> error("invalid receipt")
-            }
-            val values = ContentValues().apply {
-                put("status", status)
-                put("receipt", receipt.toString())
-            }
-            check(db.update("outbox", values, "op_id=? AND status='pending'", arrayOf(opId)) == 1)
-            if (status == "acked") {
-                val version = receipt.getLong("version")
-                db.rawQuery("SELECT q.op_id,q.operation FROM outbox q JOIN outbox p ON p.kind=q.kind AND p.entity_id=q.entity_id AND q.local_seq>p.local_seq WHERE p.op_id=? AND q.status='pending' ORDER BY q.local_seq LIMIT 1",arrayOf(opId)).use { row ->
-                    if (row.moveToFirst()) {
-                        val operation = JSONObject(row.getString(1)).put("base_version", version)
-                        val updated = ContentValues().apply { put("operation", operation.toString()) }
-                        check(db.update("outbox", updated, "op_id=? AND status='pending'", arrayOf(row.getString(0))) == 1)
-                    }
-                }
-            }
-        }
-    }
-
     fun run(args: JSObject): JSObject {
         val directory = profile(args.getString("server"), args.getString("account"))
         val action = args.getString("action")
@@ -244,10 +180,27 @@ internal class AccountProjection(private val context: Context) {
                     "discard" -> { resetStage(db); state(db) }
                     "stage" -> { stagePage(db, args); state(db) }
                     "pull" -> { pullPage(db, args); state(db) }
-                    "pending" -> pending(db)
-                    "receipts" -> { receipts(db, args); state(db) }
-                    "enqueue_like" -> enqueue(db, args)
-                    "like_state" -> likeState(db, args.getString("entity_id"))
+                    "pending" -> ProjectionOutbox.pending(db)
+                    "receipts" -> { ProjectionOutbox.receipts(db, args.getJSONArray("receipts")); state(db) }
+                    "enqueue_like" -> ProjectionOutbox.enqueueBoolean(db, "like", args)
+                    "like_state" -> ProjectionOutbox.booleanState(db, "like", args.getString("entity_id"))
+                    "enqueue_collection" -> ProjectionOutbox.enqueueBoolean(db, args.getString("kind"), args)
+                    "collection_state" -> ProjectionOutbox.booleanState(db, args.getString("kind"), args.getString("entity_id"))
+                    "recording" -> ProjectionReader.recording(db,args.getString("entity_id"))
+                    "catalog_page" -> ProjectionReader.catalog(db,args.getString("kind"),args.getString("after",null),args.getInteger("limit",50))
+                    "collection_page" -> ProjectionReader.collection(db,args.getString("kind"),args.getInteger("offset",0),args.getInteger("limit",50))
+                    "playlist_read" -> ProjectionPlaylist.read(db, args)
+                    "playlist_mutate" -> ProjectionPlaylist.mutate(db, args)
+                    "playlist_list" -> ProjectionPlaylist.list(db, args.getInteger("offset",0), args.getInteger("limit",50))
+                    "conflicts" -> ProjectionOutbox.conflicts(db)
+                    "discard_conflict" -> { ProjectionOutbox.discardConflict(db,args.getString("kind"),args.getString("entity_id"));state(db) }
+                    "retry_conflict" -> {
+                        val kind = args.getString("kind")
+                        val entity = args.getString("entity_id")
+                        if (kind == "playlist_item") ProjectionPlaylist.retry(db, entity)
+                        else ProjectionOutbox.retryBoolean(db, kind, entity)
+                        state(db)
+                    }
                     else -> error("unknown projection command")
                 }
             }

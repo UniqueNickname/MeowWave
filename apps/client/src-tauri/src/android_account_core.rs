@@ -8,6 +8,9 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod models;
+mod settings;
+#[cfg(target_os = "android")]
+pub(crate) use settings::AccountDevices;
 pub(crate) mod sync;
 pub(crate) use models::AccountView;
 use models::{server_url, AccountFile, PairQr, PendingPairing, Session, User};
@@ -40,6 +43,7 @@ impl AccountError {
             "ACCOUNT_BLOCKED" => "ACCOUNT_BLOCKED",
             "ACCOUNT_DELETED" => "ACCOUNT_DELETED",
             "DEVICE_REVOKED" => "DEVICE_REVOKED",
+            "DEVICE_NOT_FOUND" => "DEVICE_NOT_FOUND",
             "AUTH_SESSION_REVOKED" => "AUTH_SESSION_REVOKED",
             "AUTH_FORBIDDEN" => "AUTH_FORBIDDEN",
             "VALIDATION_FAILED" => "VALIDATION_FAILED",

@@ -3,6 +3,8 @@ package app.meowwave.client
 import android.app.Activity
 import android.os.Build
 import androidx.activity.result.ActivityResult
+import androidx.appcompat.app.AppCompatActivity
+import java.util.concurrent.atomic.AtomicBoolean
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
@@ -20,6 +22,20 @@ class AndroidAccountPlugin(private val activity: Activity) : Plugin(activity) {
     private val executor = Executors.newSingleThreadExecutor()
     private val vault = AccountVault(activity.applicationContext)
     private val projection = AccountProjection(activity.applicationContext)
+    private val foreground = AtomicBoolean(true)
+
+    override fun onPause(activity: AppCompatActivity) {
+        foreground.set(false)
+    }
+
+    override fun onResume(activity: AppCompatActivity) {
+        foreground.set(true)
+    }
+
+    @Command
+    fun accountForeground(invoke: Invoke) {
+        invoke.resolve(JSObject().apply { put("foreground", foreground.get()) })
+    }
 
     @Command
     fun readAccount(invoke: Invoke) {

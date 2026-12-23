@@ -12,7 +12,7 @@ while IFS= read -r -d '' candidate; do
     apk="$candidate"
     break
   fi
-done < <(find "$root" -name '*.apk' -not -path '*/androidTest/*' -print0)
+done < <(find "$root/x86_64/debug" -name '*.apk' -print0)
 [[ -n "$apk" ]]
 # avdmanager and emulator must use the same explicit preferences/AVD
 # directories. Hosted runners can have differing Java and native HOME paths.
@@ -136,4 +136,4 @@ test_apk=$(find "$root/androidTest" -name '*.apk' -print -quit)
 "$adb" install -r "$test_apk"
 instrument=$("$adb" shell am instrument -w -e class app.meowwave.client.AccountProjectionTest app.meowwave.client.test/androidx.test.runner.AndroidJUnitRunner)
 printf '%s\n' "$instrument"
-grep -Fq 'OK (2 tests)' <<<"$instrument"
+grep -Fq 'OK (5 tests)' <<<"$instrument"

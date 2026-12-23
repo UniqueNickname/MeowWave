@@ -22,7 +22,7 @@ for (const fixture of [
           if (name === 'android_auth_status' || name === 'android_auth_logout') return { state: 'signed_out' }
           if (name === 'android_auth_scan') return pairing
           if (name === 'android_auth_claim') return { ...pairing, code: '012345', expires_at: '2026-12-23T12:00:00Z' }
-          if (name === 'android_sync_step') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
+          if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
           if (name === 'android_auth_poll') return ++polls === 1 ? { ...pairing, code: '012345' } : account
           throw new Error(`unimplemented ${name}`)
         },
@@ -55,7 +55,7 @@ for (const fixture of [
     await expect(page.getByRole('button', { name: fixture.scan })).toBeVisible()
     expect(await page.evaluate(() => Reflect.get(window, 'androidCalls'))).toEqual([
       'native_runtime', 'native_runtime', 'android_auth_status', 'android_auth_scan',
-      'android_auth_claim', 'android_auth_poll', 'android_auth_poll', 'android_sync_step', 'android_auth_logout',
+      'android_auth_claim', 'android_auth_poll', 'android_auth_poll', 'android_sync_status', 'android_auth_logout',
     ])
   })
 }
@@ -69,7 +69,7 @@ test('Android manual login and expired QR show real error states and keep creden
       async invoke(name: string, args?: Record<string, string>) {
         if (name === 'native_runtime') return { platform: 'android', architecture: 'aarch64', version: '0.1.0', capabilities: {} }
         if (name === 'android_auth_status') return { state: 'signed_out' }
-        if (name === 'android_sync_step') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
+        if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
         if (name === 'android_auth_login') {
           if (args?.password === 'IncorrectPassword') throw new Error('AUTH_INVALID_CREDENTIALS')
           return { state: 'signed_in', username: 'Listener', server_url: args?.serverUrl, account_id: 'account', server_id: 'server', device_id: 'device', offline: false, notice: null, must_change_password: false }
@@ -94,4 +94,89 @@ test('Android manual login and expired QR show real error states and keep creden
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page.getByText('Account connected', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('CorrectPassword123')
+})
+
+test('Android account can change the address of the same server and revoke another device explicitly', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    localStorage.setItem('meowwave.locale', 'en')
+    Reflect.set(window, 'isTauri', true)
+    Reflect.set(window, 'settingsCalls', [])
+    const profile = { state: 'signed_in', username: 'Listener', server_url: 'https://old.example.test/', account_id: 'account', server_id: 'server', device_id: 'phone', offline: false, notice: null, must_change_password: false }
+    let revoked = false
+    Reflect.set(window, '__TAURI_INTERNALS__', {
+      async invoke(name: string, args?: Record<string, string>) {
+        Reflect.get(window, 'settingsCalls').push({ name, args })
+        if (name === 'native_runtime') return { platform: 'android', architecture: 'aarch64', version: '0.1.0', capabilities: {} }
+        if (name === 'android_auth_status') return profile
+        if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
+        if (name === 'android_auth_change_server') return { ...profile, server_url: args?.serverUrl }
+        if (name === 'android_auth_devices') return { current_device_id: 'phone', next_cursor: null, items: [
+          { id: 'phone', name: 'Galaxy A51', platform: 'android', last_seen_at: '2026-12-23', revoked_at: null },
+          { id: 'desktop', name: 'Desktop', platform: 'windows', last_seen_at: '2026-12-23', revoked_at: revoked ? '2026-12-23' : null },
+        ] }
+        if (name === 'android_auth_revoke_device') {
+          if (args?.deviceId !== 'desktop') throw new Error('wrong device')
+          revoked = true
+          return null
+        }
+        throw new Error(`unexpected invoke ${name}`)
+      },
+    })
+  })
+  await page.goto('/')
+  await expect(page.getByText('Local library updated.', { exact: true })).toBeVisible()
+  await page.locator('summary').filter({ hasText: 'Change server address' }).click()
+  await page.getByLabel('Server address').fill('https://new.example.test/')
+  await page.screenshot({path:info.outputPath('android-change-server.png'),fullPage:true})
+  await page.getByLabel('Password', { exact: true }).fill('ExplicitPassphrase123')
+  await page.getByRole('button', { name: 'Change server address', exact: true }).click()
+  await expect(page.getByText('https://new.example.test/', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('ExplicitPassphrase123')
+  await page.getByText('Devices', { exact: true }).click()
+  await page.getByRole('button', { name: 'Show devices' }).click()
+  await expect(page.getByText('Galaxy A51')).toBeVisible()
+  await expect(page.getByText('Current device', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Revoke access', exact: true }).click()
+  expect(await page.evaluate(() => Reflect.get(window, 'settingsCalls').some((call: { name: string }) => call.name === 'android_auth_revoke_device'))).toBe(false)
+  await expect(page.getByText('Revoke access for Desktop?', { exact: true })).toBeVisible()
+  await page.screenshot({path:info.outputPath('android-revoke-device.png'),fullPage:true})
+  await page.getByRole('button', { name: 'Revoke access', exact: true }).click()
+  await expect(page.getByText('Access revoked', { exact: false })).toBeVisible()
+})
+
+test('Android conflicts only retry after confirmation and use native queue status', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    localStorage.setItem('meowwave.locale', 'en')
+    Reflect.set(window, 'isTauri', true)
+    Reflect.set(window, 'conflictCalls', [])
+    let resolved = false
+    Reflect.set(window, '__TAURI_INTERNALS__', {
+      async invoke(name: string, args?: Record<string, string>) {
+        Reflect.get(window, 'conflictCalls').push({ name, args })
+        if (name === 'native_runtime') return { platform: 'android', architecture: 'aarch64', version: '0.1.0', capabilities: {} }
+        if (name === 'android_auth_status') return { state: 'signed_in', username: 'Listener', server_url: 'https://music.example.test/', account_id: 'a', server_id: 's', device_id: 'd', offline: false, notice: null, must_change_password: false }
+        if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: resolved ? 0 : 1, staged: 0 }
+        if (name === 'android_sync_conflicts') return { items: resolved ? [] : [{
+          kind: 'playlist_create', stream: 'playlist:old', entity_id: 'old', operation: { op_id: 'op', payload: { title: 'Draft' } }, receipt: { status: 'conflict', code: 'SYNC_CONFLICT' },
+        }] }
+        if (name === 'android_sync_retry_conflict') { resolved = true; return { state: 'ready', conflicts: 0 } }
+        if (name === 'android_sync_wake') return null
+        throw new Error(`unexpected invoke ${name}`)
+      },
+    })
+  })
+  await page.goto('/')
+  await page.getByText('Sync conflicts', { exact: true }).click()
+  await page.getByRole('button', { name: 'Review changes' }).click()
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Retry as new playlist' }).click()
+  await expect(page.getByText('The existing playlist will not be changed.', { exact: false })).toBeVisible()
+  await page.screenshot({path:info.outputPath('android-conflict-retry.png'),fullPage:true})
+  expect(await page.evaluate(() => Reflect.get(window, 'conflictCalls').some((call: { name: string }) => call.name === 'android_sync_retry_conflict'))).toBe(false)
+  await page.getByRole('button', { name: 'Retry', exact: true }).click()
+  await expect(page.getByText('Sync conflicts', { exact: true })).toHaveCount(0)
+  const calls = await page.evaluate(() => Reflect.get(window, 'conflictCalls'))
+  expect(calls.find((call: { name: string }) => call.name === 'android_sync_retry_conflict').args).toEqual({ stream: 'playlist', entityId: 'old' })
 })

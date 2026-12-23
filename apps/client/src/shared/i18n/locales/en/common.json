@@ -1,5 +1,23 @@
 {
   "androidAccount": {
+    "changeServer": "Change server address",
+    "changeServerHint": "The new address must point to the same server. Confirm your password; your local files and library are preserved.",
+    "loadDevices": "Show devices",
+    "conflicts": "Sync conflicts",
+    "reviewConflicts": "Review changes",
+    "noConflicts": "No unresolved conflicts.",
+    "conflictFailed": "Could not apply the action. Check the connection and refresh your library copy.",
+    "confirmDiscard": "Discard all unconfirmed operations for this item?",
+    "confirmRetry": "Apply the local changes to the current server version?",
+    "confirmRecreate": "Create a new playlist with the unconfirmed changes? The existing playlist will not be changed.",
+    "discardChanges": "Discard changes",
+    "retryAsNew": "Retry as new playlist",
+    "conflictKind": {
+      "like": "Like",
+      "save_album": "Saved album",
+      "follow_artist": "Followed artist",
+      "playlist": "Playlist"
+    },
     "scan": "Scan QR code",
     "scanHint": "Open Account → Devices → Add device on your computer.",
     "scanPrompt": "Scan the MeowWave account QR code",

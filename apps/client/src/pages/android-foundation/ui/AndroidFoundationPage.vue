@@ -7,9 +7,11 @@ import defaultBackground from '../../../shared/background/assets/ambient-aurora.
 import { androidAccount } from '../../../shared/platform'
 import { BrandMark, UiAmbientBackground, UiButton, UiField, UiPanel } from '../../../shared/ui'
 import { accountError, useAndroidAccount } from '../model/useAndroidAccount'
+import AndroidAccountSettings from './AndroidAccountSettings.vue'
+import AndroidSyncConflicts from './AndroidSyncConflicts.vue'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { runtime, account, busy, error, syncStatus, syncError, checkRuntime, run, syncStep } = useAndroidAccount()
+const { runtime, account, busy, error, syncStatus, syncError, checkRuntime, run, requestSync } = useAndroidAccount()
 const serverUrl = ref('')
 const username = ref('')
 const password = ref('')
@@ -171,7 +173,7 @@ async function changePassword() {
             <p v-if="syncStatus?.conflicts" :class="$style.error">
               {{ t('syncChangesConflict') }}
             </p>
-            <UiButton v-if="syncError" @click="syncStep">
+            <UiButton v-if="syncError" @click="requestSync">
               {{ t('authRetry') }}
             </UiButton>
           </template>
@@ -181,6 +183,14 @@ async function changePassword() {
           <p v-if="error" role="alert" :class="$style.error">
             {{ t(error) }}
           </p>
+          <AndroidSyncConflicts v-if="syncStatus?.conflicts && !account.must_change_password" :refresh="requestSync" />
+          <AndroidAccountSettings
+            v-if="!account.must_change_password"
+            :server-url="account.server_url"
+            :device-id="account.device_id"
+            :busy="busy"
+            :change-server="(url, secret) => run(() => androidAccount.changeServer(url, secret))"
+          />
           <UiButton :disabled="busy" @click="run(androidAccount.status)">
             {{ t('androidAccount.checkConnection') }}
           </UiButton>

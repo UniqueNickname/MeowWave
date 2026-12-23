@@ -320,7 +320,12 @@ jobs:
         working-directory: apps/client/src-tauri/gen/android
         env:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
-        run: bash ./gradlew :app:assembleDebugAndroidTest
+        run: |
+          # The real APK build already produced x86_64 native libraries.
+          # AGP exposes assembleUniversalDebugAndroidTest (the unqualified
+          # assembleDebugAndroidTest is ambiguous with ABI product flavors).
+          # Restrict the harness ABI and avoid a redundant native build.
+          bash ./gradlew :app:assembleUniversalDebugAndroidTest -PabiList=x86_64 -ParchList=x86_64 -PtargetList=x86_64 -x :app:rustBuildUniversalDebug
       - name: Verify API 29 launch and SQLite projection
         run: |
           sdkmanager --install "emulator" "system-images;android-29;google_apis;x86_64"

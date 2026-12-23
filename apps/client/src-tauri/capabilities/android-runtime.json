@@ -17,8 +17,23 @@
     "allow-android-auth-cancel",
     "allow-android-auth-logout",
     "allow-android-auth-change-password",
-    "allow-android-sync-step",
+    "allow-android-auth-change-server",
+    "allow-android-auth-devices",
+    "allow-android-auth-revoke-device",
+    "allow-android-sync-status",
+    "allow-android-sync-wake",
     "allow-android-sync-set-like",
-    "allow-android-sync-like-state"
+    "allow-android-sync-like-state",
+    "allow-android-sync-collection-state",
+    "allow-android-sync-set-collection",
+    "allow-android-sync-playlist-mutate",
+    "allow-android-sync-playlist-read",
+    "allow-android-sync-playlist-list",
+    "allow-android-sync-conflicts",
+    "allow-android-sync-discard-conflict",
+    "allow-android-sync-retry-conflict",
+    "allow-android-sync-recording",
+    "allow-android-sync-catalog-page",
+    "allow-android-sync-collection-page"
   ]
 }

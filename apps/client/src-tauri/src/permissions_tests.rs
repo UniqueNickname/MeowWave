@@ -128,7 +128,21 @@ fn android_capability_cannot_call_desktop_commands() {
         || command.starts_with("android_auth_")
         || matches!(
             command.as_str(),
-            "android_sync_step" | "android_sync_set_like" | "android_sync_like_state"
+            "android_sync_status"
+                | "android_sync_wake"
+                | "android_sync_set_like"
+                | "android_sync_like_state"
+                | "android_sync_collection_state"
+                | "android_sync_set_collection"
+                | "android_sync_playlist_mutate"
+                | "android_sync_playlist_read"
+                | "android_sync_playlist_list"
+                | "android_sync_conflicts"
+                | "android_sync_discard_conflict"
+                | "android_sync_retry_conflict"
+                | "android_sync_recording"
+                | "android_sync_catalog_page"
+                | "android_sync_collection_page"
         )));
     let android: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.android.conf.json")).unwrap();

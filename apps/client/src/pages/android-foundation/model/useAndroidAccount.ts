@@ -18,6 +18,7 @@ const errors: Record<string, string> = {
   ACCOUNT_BLOCKED: 'authAccountBlocked',
   ACCOUNT_DELETED: 'authAccountDeleted',
   DEVICE_REVOKED: 'authDeviceRevoked',
+  DEVICE_NOT_FOUND: 'deviceNotFound',
   AUTH_SESSION_REVOKED: 'authSessionRevoked',
   AUTH_FORBIDDEN: 'authForbidden',
   AUTH_ALREADY_CONNECTED: 'authAlreadyConnected',
@@ -71,9 +72,9 @@ export function useAndroidAccount() {
     if (busy.value || syncing || current?.state !== 'signed_in' || current.must_change_password) return
     syncing = true
     try {
-      const result = await androidAccount.syncStep()
+      const result = await androidAccount.syncStatus()
       if (account.value === current) {
-        syncStatus.value = result
+        syncStatus.value = result ?? undefined
         syncError.value = ''
       }
     } catch (reason) {
@@ -87,7 +88,16 @@ export function useAndroidAccount() {
       }
     } finally {
       syncing = false
-      scheduleSync(syncError.value || syncStatus.value?.state !== 'syncing' ? 30_000 : 100)
+      scheduleSync(syncError.value || syncStatus.value && syncStatus.value.state !== 'syncing' ? 3000 : 350)
+    }
+  }
+
+  async function requestSync() {
+    try {
+      await androidAccount.wakeSync()
+      scheduleSync()
+    } catch {
+      syncError.value = 'syncSnapshotFailed'
     }
   }
 
@@ -152,5 +162,5 @@ export function useAndroidAccount() {
     clearTimeout(syncTimer)
     document.removeEventListener('visibilitychange', visibilityChanged)
   })
-  return { runtime, account, busy, error, syncStatus, syncError, checkRuntime, run, syncStep }
+  return { runtime, account, busy, error, syncStatus, syncError, checkRuntime, run, requestSync }
 }

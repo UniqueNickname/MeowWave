@@ -36,6 +36,7 @@ zeroize = { version = "1", features = ["serde"] }
 base64 = "0.22"
 ed25519-dalek = "3"
 getrandom = "0.4"
+tokio = { version = "1", features = ["sync", "time", "macros"] }
 url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4", "v5"] }
 zeroize = { version = "1", features = ["serde"] }

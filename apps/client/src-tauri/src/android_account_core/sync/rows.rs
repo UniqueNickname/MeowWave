@@ -67,10 +67,41 @@ impl Row {
                         uuid(&value["recording_id"])?;
                     }
                     "release" => {
-                        if uuid(&value["release"]["id"])? != change.entity_id
-                            || !value["tracks"].is_array()
+                        let release = &value["release"];
+                        let artists = release["artists"]
+                            .as_array()
+                            .ok_or(AccountError::UNEXPECTED)?;
+                        let tracks = value["tracks"].as_array().ok_or(AccountError::UNEXPECTED)?;
+                        if uuid(&release["id"])? != change.entity_id
+                            || uuid(&release["group_id"]).is_err()
+                            || release["title"]
+                                .as_str()
+                                .is_none_or(|title| title.trim().is_empty())
+                            || artists.iter().any(|artist| {
+                                uuid(&artist["id"]).is_err()
+                                    || artist["name"]
+                                        .as_str()
+                                        .is_none_or(|name| name.trim().is_empty())
+                            })
+                            || tracks.len() > 500
                         {
                             return Err(AccountError::UNEXPECTED);
+                        }
+                        let mut positions = std::collections::HashSet::new();
+                        for track in tracks {
+                            let disc = track["disc"]
+                                .as_u64()
+                                .filter(|v| *v > 0)
+                                .ok_or(AccountError::UNEXPECTED)?;
+                            let position = track["position"]
+                                .as_u64()
+                                .filter(|v| *v > 0)
+                                .ok_or(AccountError::UNEXPECTED)?;
+                            if !positions.insert((disc, position))
+                                || uuid(&track["recording_id"]).is_err()
+                            {
+                                return Err(AccountError::UNEXPECTED);
+                            }
                         }
                     }
                     "playlist" => {
@@ -94,12 +125,15 @@ impl Row {
                         if uuid(&value["entity_id"])? != change.entity_id
                             || value["version"].as_i64() != Some(change.version)
                             || value["active"].as_bool().is_none()
+                            || value["changed_at"].as_str().is_none_or(str::is_empty)
                         {
                             return Err(AccountError::UNEXPECTED);
                         }
                     }
                     "availability" => {
                         if uuid(&value["recording_id"])? != change.entity_id
+                            || value.as_object().is_none_or(|payload| payload.len() != 4)
+                            || value["updated_at"].as_str().is_none_or(str::is_empty)
                             || !matches!(
                                 value["state"].as_str(),
                                 Some("available" | "missing" | "removed")

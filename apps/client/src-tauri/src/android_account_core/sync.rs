@@ -9,10 +9,20 @@ use url::Url;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+mod mutations;
 mod outbox;
+#[cfg(target_os = "android")]
+pub(crate) use mutations::{
+    CollectionKind, ConflictStream, Conflicts, PlaylistList, PlaylistMutation, PlaylistView,
+};
+mod reads;
 mod rows;
 #[cfg(target_os = "android")]
 pub(crate) use outbox::LikeView;
+#[cfg(target_os = "android")]
+pub(crate) use reads::{
+    CatalogKind, CatalogPage, CollectionPage, LibraryCollection, RecordingView,
+};
 use rows::{valid_cursor, Change, Row};
 
 const MAX_ROWS: u64 = 25_000;
@@ -50,7 +60,7 @@ struct Stored {
     conflict_count: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct SyncView {
     state: &'static str,
     recordings: u64,
@@ -59,6 +69,13 @@ pub(crate) struct SyncView {
     pending: u64,
     conflicts: u64,
     staged: u64,
+}
+
+impl SyncView {
+    #[cfg(target_os = "android")]
+    pub(crate) fn is_syncing(&self) -> bool {
+        self.state == "syncing"
+    }
 }
 
 impl Stored {
@@ -331,6 +348,7 @@ impl<I: SyncIo> AccountCore<'_, I> {
     fn positions(&self, file: &mut AccountFile, row: &Row) -> Result<Vec<Row>> {
         let expected = row.count_positions();
         let mut rows = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         let mut cursor: Option<String> = None;
         let id = Uuid::parse_str(&row.key).unwrap_or_default();
         while (rows.len() as u64) < expected {
@@ -353,6 +371,7 @@ impl<I: SyncIo> AccountCore<'_, I> {
             }
             for item in page.items {
                 if item.id.is_nil()
+                    || !seen.insert(item.id)
                     || item.recording_id.is_nil()
                     || item.position != rows.len() as u64
                 {

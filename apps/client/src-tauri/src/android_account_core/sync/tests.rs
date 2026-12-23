@@ -12,6 +12,7 @@ struct StoreTest {
     pending: RefCell<Vec<Value>>,
     liked: RefCell<bool>,
     actions: RefCell<Vec<String>>,
+    args: RefCell<Value>,
 }
 impl StoreTest {
     fn new() -> Self {
@@ -22,6 +23,7 @@ impl StoreTest {
             pending: RefCell::new(vec![]),
             liked: RefCell::new(false),
             actions: RefCell::new(vec![]),
+            args: RefCell::new(Value::Null),
         }
     }
     fn login(&self, server: Uuid, account: Uuid) {
@@ -84,6 +86,7 @@ impl SyncIo for StoreTest {
     }
     fn project(&self, _server: Uuid, _account: Uuid, action: &str, args: Value) -> Result<Value> {
         self.actions.borrow_mut().push(action.into());
+        self.args.replace(args.clone());
         let mut state = self.state.borrow_mut();
         match action {
             "state" => {}
@@ -136,6 +139,26 @@ impl SyncIo for StoreTest {
                 self.pending.borrow_mut().clear();
                 state["pending_count"] = json!(0);
             }
+            "collection_state" | "enqueue_collection" => {
+                return Ok(
+                    json!({"active":args["active"].as_bool().unwrap_or(false),"version":0,"pending":true,"conflict":false}),
+                )
+            }
+            "playlist_mutate" | "playlist_read" => {
+                return Ok(
+                    json!({"playlist_id":args["entity_id"],"playlist":{"title":"List"},"items":[],"next_offset":null,"pending":true,"conflict":false}),
+                )
+            }
+            "recording" => {
+                return Ok(
+                    json!({"requested_id":args["entity_id"],"canonical_id":args["entity_id"],"recording":null}),
+                )
+            }
+            "catalog_page" => return Ok(json!({"items":[],"next_key":null})),
+            "collection_page" | "playlist_list" | "conflicts" => {
+                return Ok(json!({"items":[],"next_offset":null}))
+            }
+            "discard_conflict" | "retry_conflict" => {}
             "discard" => {
                 for k in [
                     "request_id",
@@ -265,3 +288,86 @@ fn deleted_account_purges_profile_before_any_new_login() {
         super::super::AccountView::SignedOut
     ));
 }
+
+#[test]
+fn typed_personal_mutations_validate_and_never_expose_raw_operation_api() {
+    use super::mutations::{CollectionKind, ConflictStream, PlaylistMutation};
+    let io = StoreTest::new();
+    let (server, account, entity) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    io.login(server, account);
+    let core = AccountCore(&io);
+    core.collection_state(CollectionKind::SaveAlbum, entity)
+        .unwrap();
+    core.set_collection(CollectionKind::FollowArtist, entity, true)
+        .unwrap();
+    assert_eq!(io.args.borrow()["kind"], "follow_artist");
+    let view = core
+        .playlist_mutate(
+            None,
+            PlaylistMutation::Create {
+                title: "Offline playlist".into(),
+                description: None,
+            },
+        )
+        .unwrap();
+    let id: Uuid =
+        serde_json::from_value(serde_json::to_value(view).unwrap()["playlist_id"].clone()).unwrap();
+    assert_eq!(io.args.borrow()["kind"], "playlist_create");
+    assert!(matches!(
+        core.playlist_mutate(
+            Some(id),
+            PlaylistMutation::Edit {
+                title: Some("  ".into()),
+                description: None,
+                cover: None
+            }
+        ),
+        Err(AccountError("VALIDATION_FAILED"))
+    ));
+    core.playlist_mutate(
+        Some(id),
+        PlaylistMutation::Insert {
+            recording_id: entity,
+            after_item_id: None,
+        },
+    )
+    .unwrap();
+    let item: Uuid =
+        serde_json::from_value(io.args.borrow()["payload"]["item_id"].clone()).unwrap();
+    assert!(matches!(
+        core.playlist_mutate(
+            Some(id),
+            PlaylistMutation::Move {
+                item_id: item,
+                after_item_id: Some(item)
+            }
+        ),
+        Err(AccountError("VALIDATION_FAILED"))
+    ));
+    core.playlist_mutate(
+        Some(id),
+        PlaylistMutation::Move {
+            item_id: item,
+            after_item_id: None,
+        },
+    )
+    .unwrap();
+    core.playlist_mutate(Some(id), PlaylistMutation::Remove { item_id: item })
+        .unwrap();
+    core.playlist_mutate(Some(id), PlaylistMutation::Delete)
+        .unwrap();
+    use super::reads::{CatalogKind, LibraryCollection};
+    core.recording(entity).unwrap();
+    core.catalog_page(CatalogKind::Recording, None, 20).unwrap();
+    core.collection_page(LibraryCollection::Like, 0, 20)
+        .unwrap();
+    core.playlist_read(id, 0, 20).unwrap();
+    core.playlist_list(0, 20).unwrap();
+    core.conflicts().unwrap();
+    core.discard_conflict(ConflictStream::Like, entity).unwrap();
+    core.retry_conflict(ConflictStream::Playlist, id).unwrap();
+    assert_eq!(io.args.borrow()["kind"], "playlist_item");
+}
+
+#[cfg(windows)]
+mod integration;

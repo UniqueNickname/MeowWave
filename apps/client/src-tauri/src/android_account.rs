@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc, Mutex,
+};
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -10,7 +13,7 @@ use crate::android_account_core::{
     AccountCore, AccountError, AccountIo, AccountView, HttpReply, Result, VaultRead,
 };
 
-struct NativeIo(PluginHandle<Wry>);
+struct NativeIo(PluginHandle<Wry>, AtomicU64);
 
 #[derive(Deserialize)]
 struct NativeReply {
@@ -21,6 +24,7 @@ struct NativeReply {
     device_name: Option<String>,
     status: Option<u16>,
     body: Option<String>,
+    retry_after: Option<u64>,
 }
 
 impl NativeIo {
@@ -29,6 +33,9 @@ impl NativeIo {
             .0
             .run_mobile_plugin(command, payload)
             .map_err(|_| AccountError::UNEXPECTED)?;
+        if let Some(seconds) = reply.retry_after {
+            self.1.store(seconds.clamp(1, 3600), Ordering::Relaxed);
+        }
         if let Some(error) = reply.error {
             return Err(AccountError::from_code(&error));
         }
@@ -76,14 +83,23 @@ impl AccountIo for NativeIo {
     }
 }
 
-pub(super) struct AndroidAccount(Arc<Mutex<NativeIo>>);
+mod worker;
+use worker::SyncWorker;
+
+pub(super) struct AndroidAccount {
+    io: Arc<Mutex<NativeIo>>,
+    sync: Arc<SyncWorker>,
+}
 
 pub(super) fn plugin() -> tauri::plugin::TauriPlugin<Wry> {
     tauri::plugin::Builder::new("android-account")
         .setup(|app, api| {
             let handle =
                 api.register_android_plugin("app.meowwave.client", "AndroidAccountPlugin")?;
-            app.manage(AndroidAccount(Arc::new(Mutex::new(NativeIo(handle)))));
+            let io = Arc::new(Mutex::new(NativeIo(handle, AtomicU64::new(0))));
+            let sync = Arc::new(SyncWorker::default());
+            SyncWorker::start(sync.clone(), io.clone());
+            app.manage(AndroidAccount { io, sync });
             Ok(())
         })
         .build()
@@ -94,7 +110,7 @@ impl AndroidAccount {
         &self,
         operation: impl FnOnce(&NativeIo) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let io = self.0.clone();
+        let io = self.io.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let guard = io.lock().map_err(|_| AccountError::VAULT)?;
             operation(&guard)
@@ -106,7 +122,11 @@ impl AndroidAccount {
 
 #[tauri::command]
 pub(super) async fn android_auth_status(state: State<'_, AndroidAccount>) -> Result<AccountView> {
-    state.run(|io| AccountCore(io).status()).await
+    let result = state.run(|io| AccountCore(io).status()).await;
+    if matches!(&result, Ok(AccountView::SignedIn { .. })) {
+        state.sync.wake();
+    }
+    result
 }
 
 #[tauri::command]
@@ -117,9 +137,13 @@ pub(super) async fn android_auth_login(
     password: String,
 ) -> Result<AccountView> {
     let password = Zeroizing::new(password);
-    state
+    let result = state
         .run(move |io| AccountCore(io).login(&server_url, &username, &password))
-        .await
+        .await;
+    if result.is_ok() {
+        state.sync.reset();
+    }
+    result
 }
 
 #[tauri::command]
@@ -149,7 +173,11 @@ pub(super) async fn android_auth_claim(state: State<'_, AndroidAccount>) -> Resu
 
 #[tauri::command]
 pub(super) async fn android_auth_poll(state: State<'_, AndroidAccount>) -> Result<AccountView> {
-    state.run(|io| AccountCore(io).poll()).await
+    let result = state.run(|io| AccountCore(io).poll()).await;
+    if matches!(&result, Ok(AccountView::SignedIn { .. })) {
+        state.sync.reset();
+    }
+    result
 }
 
 #[tauri::command]
@@ -159,7 +187,11 @@ pub(super) async fn android_auth_cancel(state: State<'_, AndroidAccount>) -> Res
 
 #[tauri::command]
 pub(super) async fn android_auth_logout(state: State<'_, AndroidAccount>) -> Result<AccountView> {
-    state.run(|io| AccountCore(io).logout()).await
+    let result = state.run(|io| AccountCore(io).logout()).await;
+    if result.is_ok() {
+        state.sync.reset();
+    }
+    result
 }
 
 #[tauri::command]
@@ -170,9 +202,13 @@ pub(super) async fn android_auth_change_password(
 ) -> Result<AccountView> {
     let current_password = Zeroizing::new(current_password);
     let new_password = Zeroizing::new(new_password);
-    state
+    let result = state
         .run(move |io| AccountCore(io).change_password(&current_password, &new_password))
-        .await
+        .await;
+    if result.is_ok() {
+        state.sync.reset();
+    }
+    result
 }
 
 impl crate::android_account_core::sync::SyncIo for NativeIo {
@@ -208,10 +244,15 @@ impl crate::android_account_core::sync::SyncIo for NativeIo {
 }
 
 #[tauri::command]
-pub(super) async fn android_sync_step(
+pub(super) fn android_sync_status(
     state: State<'_, AndroidAccount>,
-) -> Result<crate::android_account_core::sync::SyncView> {
-    state.run(|io| AccountCore(io).sync_step()).await
+) -> Result<Option<crate::android_account_core::sync::SyncView>> {
+    state.sync.status()
+}
+
+#[tauri::command]
+pub(super) fn android_sync_wake(state: State<'_, AndroidAccount>) {
+    state.sync.wake();
 }
 
 #[tauri::command]
@@ -220,9 +261,13 @@ pub(super) async fn android_sync_set_like(
     recording_id: uuid::Uuid,
     active: bool,
 ) -> Result<crate::android_account_core::sync::LikeView> {
-    state
+    let result = state
         .run(move |io| AccountCore(io).set_like(recording_id, active))
-        .await
+        .await;
+    if result.is_ok() {
+        state.sync.wake();
+    }
+    result
 }
 
 #[tauri::command]
@@ -232,5 +277,177 @@ pub(super) async fn android_sync_like_state(
 ) -> Result<crate::android_account_core::sync::LikeView> {
     state
         .run(move |io| AccountCore(io).like_state(recording_id))
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn android_auth_change_server(
+    state: State<'_, AndroidAccount>,
+    server_url: String,
+    password: String,
+) -> Result<AccountView> {
+    let password = Zeroizing::new(password);
+    let result = state
+        .run(move |io| AccountCore(io).change_server(&server_url, &password))
+        .await;
+    if result.is_ok() {
+        state.sync.reset();
+    }
+    result
+}
+
+#[tauri::command]
+pub(super) async fn android_auth_devices(
+    state: State<'_, AndroidAccount>,
+    cursor: Option<String>,
+) -> Result<crate::android_account_core::AccountDevices> {
+    state
+        .run(move |io| AccountCore(io).devices(cursor.as_deref()))
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn android_auth_revoke_device(
+    state: State<'_, AndroidAccount>,
+    device_id: uuid::Uuid,
+) -> Result<()> {
+    state
+        .run(move |io| AccountCore(io).revoke_device(device_id))
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_collection_state(
+    state: State<'_, AndroidAccount>,
+    kind: crate::android_account_core::sync::CollectionKind,
+    entity_id: uuid::Uuid,
+) -> Result<crate::android_account_core::sync::LikeView> {
+    state
+        .run(move |io| AccountCore(io).collection_state(kind, entity_id))
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_set_collection(
+    state: State<'_, AndroidAccount>,
+    kind: crate::android_account_core::sync::CollectionKind,
+    entity_id: uuid::Uuid,
+    active: bool,
+) -> Result<crate::android_account_core::sync::LikeView> {
+    let result = state
+        .run(move |io| AccountCore(io).set_collection(kind, entity_id, active))
+        .await;
+    if result.is_ok() {
+        state.sync.wake();
+    }
+    result
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_playlist_mutate(
+    state: State<'_, AndroidAccount>,
+    playlist_id: Option<uuid::Uuid>,
+    mutation: crate::android_account_core::sync::PlaylistMutation,
+) -> Result<crate::android_account_core::sync::PlaylistView> {
+    let result = state
+        .run(move |io| AccountCore(io).playlist_mutate(playlist_id, mutation))
+        .await;
+    if result.is_ok() {
+        state.sync.wake();
+    }
+    result
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_playlist_read(
+    state: State<'_, AndroidAccount>,
+    playlist_id: uuid::Uuid,
+    offset: u32,
+    limit: u32,
+) -> Result<crate::android_account_core::sync::PlaylistView> {
+    state
+        .run(move |io| AccountCore(io).playlist_read(playlist_id, offset, limit))
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_playlist_list(
+    state: State<'_, AndroidAccount>,
+    offset: u32,
+    limit: u32,
+) -> Result<crate::android_account_core::sync::PlaylistList> {
+    state
+        .run(move |io| AccountCore(io).playlist_list(offset, limit))
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_conflicts(
+    state: State<'_, AndroidAccount>,
+) -> Result<crate::android_account_core::sync::Conflicts> {
+    state.run(|io| AccountCore(io).conflicts()).await
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_discard_conflict(
+    state: State<'_, AndroidAccount>,
+    stream: crate::android_account_core::sync::ConflictStream,
+    entity_id: uuid::Uuid,
+) -> Result<crate::android_account_core::sync::SyncView> {
+    let result = state
+        .run(move |io| AccountCore(io).discard_conflict(stream, entity_id))
+        .await;
+    if result.is_ok() {
+        state.sync.wake();
+    }
+    result
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_retry_conflict(
+    state: State<'_, AndroidAccount>,
+    stream: crate::android_account_core::sync::ConflictStream,
+    entity_id: uuid::Uuid,
+) -> Result<crate::android_account_core::sync::SyncView> {
+    let result = state
+        .run(move |io| AccountCore(io).retry_conflict(stream, entity_id))
+        .await;
+    if result.is_ok() {
+        state.sync.wake();
+    }
+    result
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_recording(
+    state: State<'_, AndroidAccount>,
+    recording_id: uuid::Uuid,
+) -> Result<crate::android_account_core::sync::RecordingView> {
+    state
+        .run(move |io| AccountCore(io).recording(recording_id))
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_catalog_page(
+    state: State<'_, AndroidAccount>,
+    kind: crate::android_account_core::sync::CatalogKind,
+    after: Option<uuid::Uuid>,
+    limit: u32,
+) -> Result<crate::android_account_core::sync::CatalogPage> {
+    state
+        .run(move |io| AccountCore(io).catalog_page(kind, after, limit))
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn android_sync_collection_page(
+    state: State<'_, AndroidAccount>,
+    kind: crate::android_account_core::sync::LibraryCollection,
+    offset: u32,
+    limit: u32,
+) -> Result<crate::android_account_core::sync::CollectionPage> {
+    state
+        .run(move |io| AccountCore(io).collection_page(kind, offset, limit))
         .await
 }

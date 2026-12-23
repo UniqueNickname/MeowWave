@@ -29,7 +29,7 @@ internal object AccountTransport {
         require(host != "localhost" && !host.endsWith(".localhost"))
         // Rust validates all IPv4/IPv6 loopback and unspecified forms too.
         val method = args.getString("method")
-        require(method == "GET" || method == "POST")
+        require(method in setOf("GET", "POST", "DELETE"))
         val connection = uri.toURL().openConnection() as HttpsURLConnection
         try {
             // Platform hostname verification and trust store, never a custom trust
@@ -52,7 +52,7 @@ internal object AccountTransport {
             require(limit in 1..(2 * 1024 * 1024))
             if (method == "POST") {
                 val data = args.getString("body", null)?.toByteArray(Charsets.UTF_8) ?: byteArrayOf()
-                require(data.size <= 64 * 1024)
+                require(data.size <= if (uri.path.endsWith("/v1/sync/push")) 512 * 1024 else 64 * 1024)
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.doOutput = true
                 connection.setFixedLengthStreamingMode(data.size)
@@ -66,7 +66,11 @@ internal object AccountTransport {
             if (status in 300..399) return failure("UNEXPECTED_RESPONSE")
             val input = if (status >= 400) connection.errorStream else connection.inputStream
             val body = input?.use { readBounded(it, limit).toString(Charsets.UTF_8) } ?: ""
-            return JSObject().apply { put("status", status); put("body", body) }
+            return JSObject().apply {
+                put("status", status)
+                put("body", body)
+                connection.getHeaderField("Retry-After")?.toLongOrNull()?.let { put("retry_after", it.coerceIn(1, 3600)) }
+            }
         } catch (_: SSLException) {
             return failure("SERVER_TLS_INVALID")
         } catch (_: java.io.IOException) {
