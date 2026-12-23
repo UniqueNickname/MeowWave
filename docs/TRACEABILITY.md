@@ -162,3 +162,12 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 | Явное улучшение качества | [Загрузки](DOWNLOADS.md#ручное-улучшение-качества-скачанного-файла), [Storage](SHARED_STORAGE.md) | `download_start(upgrade=true)`, `storage_audio/quality_upgrade` | сравнение `audio_quality/upgrade.rs`, Windows managed/tests.rs, server admin_jobs/storage_local_import.rs, artist-downloaded.spec.ts |
 
 - Storage: диагностика задач локальной передачи и источников — [SHARED_STORAGE](SHARED_STORAGE.md#диагностика-очереди-и-прямой-передачи), [регрессии прямого upload](../apps/server/tests/admin_jobs/storage_diagnostics.rs), [история задач RU/EN](../apps/client/e2e/storage-local-import.spec.ts). Проверяет AC-24/26, не заменяет проверку реального Storage.
+
+## Android v1 (ADR-32, план)
+
+| Требование | Спецификация | Этап / критерий |
+| --- | --- | --- |
+| QR аккаунта, device/session, admin desktop-only | [AUTH](AUTH.md), [ADMIN](ADMIN.md) | ANDROID-02, AC-30 (предстоит проверить) |
+| Storage-only, offline cache и очередь | [MOBILE](MOBILE.md), [DOWNLOADS](DOWNLOADS.md) | ANDROID-03/04, AC-05/06/07/28/31 |
+| Ambient Glass и функциональные исключения | [UI_MOBILE](UI_MOBILE.md) | ANDROID-05/06, AC-15/31 |
+| Подписанный APK и реальное устройство | [ANDROID_PLAN](ANDROID_PLAN.md), [TESTING](TESTING.md) | ANDROID-01/07, T-10, AC-14/30/31 |

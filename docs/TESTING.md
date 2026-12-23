@@ -282,3 +282,7 @@ Storage быть не должно. Дополнительно проверьт�
 ### Разбор стилей Vue и аудит зависимостей
 
 Для dev-зависимости postcss-html закреплён совместимый htmlparser2 11.0.0 через ограниченный npm override: он разрешает domutils 4.1.2, содержащий исправления [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf) и связанных advisory. При обновлении postcss-html проверь, можно ли убрать override. Проверка безопасности остаётся полной; тест typography подтверждает, что Stylelint по-прежнему обнаруживает запрещённые свойства как в inline style, так и в SCSS-блоке Vue с исходными координатами.
+
+## План Android v1 (не результаты тестов)
+
+ANDROID-01…07: тесты API/состояний QR (конкурентный claim, TTL, replay, отмена, refresh/отзыв, изоляция аккаунтов), отрицательные проверки всех admin-only endpoint из Android-сессии, транспортные фикстуры только Storage, прерывание WorkManager, digest, офлайн и восстановление MediaSession. На API 29 и Galaxy A51 зафиксировать версии OS/WebView, lock, Bluetooth, audio focus, процесс/Activity, сеть/Wi-Fi, батарею, обновление APK, доступность, визуальное сравнение мобильных фреймов Ambient Glass. Chromium и синтетика — дополнительные проверки, не замена устройства. [ANDROID_PLAN](ANDROID_PLAN.md), AC-30/31.
