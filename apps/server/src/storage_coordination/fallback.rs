@@ -30,6 +30,7 @@ pub(super) fn router() -> Router<Arc<StorageState>> {
 struct NextInput {
     after_job: String,
     unavailable_job: Option<String>,
+    unavailable_reason: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -157,6 +158,9 @@ async fn next(
             .unavailable_job
             .as_deref()
             .is_some_and(|id| id.is_empty() || !valid_job(id))
+        || input.unavailable_reason.as_deref().is_some_and(|reason| {
+            input.unavailable_job.is_none() || !super::client_priority::valid_reason(reason)
+        })
     {
         return Err(AuthFailure::Validation);
     }
@@ -171,6 +175,7 @@ async fn next(
         &session.device_id,
         now,
         input.unavailable_job.as_deref(),
+        input.unavailable_reason.as_deref(),
     )
     .await?;
     let candidate: Option<Candidate> = sqlx::query_as(CANDIDATES)

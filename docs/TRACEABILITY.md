@@ -160,3 +160,5 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 
 
 | Явное улучшение качества | [Загрузки](DOWNLOADS.md#ручное-улучшение-качества-скачанного-файла), [Storage](SHARED_STORAGE.md) | `download_start(upgrade=true)`, `storage_audio/quality_upgrade` | сравнение `audio_quality/upgrade.rs`, Windows managed/tests.rs, server admin_jobs/storage_local_import.rs, artist-downloaded.spec.ts |
+
+- Storage: диагностика задач локальной передачи и источников — [SHARED_STORAGE](SHARED_STORAGE.md#диагностика-очереди-и-прямой-передачи), [регрессии прямого upload](../apps/server/tests/admin_jobs/storage_diagnostics.rs), [история задач RU/EN](../apps/client/e2e/storage-local-import.spec.ts). Проверяет AC-24/26, не заменяет проверку реального Storage.

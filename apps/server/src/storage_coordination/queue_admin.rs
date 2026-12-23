@@ -13,6 +13,10 @@ use serde_json::{json, Value};
 use sqlx::{Sqlite, Transaction};
 use uuid::Uuid;
 
+mod diagnostics;
+mod rows;
+use rows::{BatchRow, DeleteCandidate, InventoryRow};
+
 use super::{admin::require_owner, StorageState};
 use crate::auth::{idempotency_key, local_peer, now_ms, AuthFailure};
 use crate::operations::{audit, digest_of, replay_guard, respond, save_receipt};
@@ -40,34 +44,11 @@ struct JobRow {
     batch_id: Option<String>,
     title: Option<String>,
     local_import: bool,
-}
-
-#[derive(Serialize, sqlx::FromRow)]
-struct BatchRow {
-    id: String,
-    scope: String,
-    created_at: i64,
-    cancelled_at: Option<i64>,
-    active_jobs: i64,
-}
-
-#[derive(Serialize, sqlx::FromRow)]
-struct InventoryRow {
-    node_id: String,
-    ready: i64,
-    pending: i64,
-    missing: i64,
-    corrupt: i64,
-    ready_bytes: i64,
-}
-
-#[derive(Serialize, sqlx::FromRow)]
-struct DeleteCandidate {
-    node_id: String,
-    object_key: String,
-    size_bytes: i64,
-    references: i64,
-    status: String,
+    #[serde(skip)]
+    fence: i64,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    diagnostics: Option<diagnostics::Diagnostics>,
 }
 
 async fn queue(
@@ -83,9 +64,9 @@ async fn queue(
     )
     .fetch_all(&mut *tx)
     .await?;
-    let items: Vec<JobRow> = sqlx::query_as(
+    let mut items: Vec<JobRow> = sqlx::query_as(
         "SELECT id, recording_id, release_id, kind, status, attempt, next_attempt_at,
-                error_code, batch_id,
+                error_code, batch_id, fence,
                 (kind IN ('resolve','audio') AND status IN ('queued','retry','running','failed')
                   AND EXISTS (SELECT 1 FROM storage_local_import_targets t
                               WHERE t.recording_id=storage_jobs.recording_id)) AS local_import,
@@ -143,6 +124,12 @@ async fn queue(
          ORDER BY o.size_bytes DESC, o.node_id, o.object_key LIMIT 50",
     )
     .fetch_all(&mut *tx)
+    .await?;
+    diagnostics::attach(
+        &mut tx,
+        &mut items,
+        now_ms().ok_or(AuthFailure::Unavailable)?,
+    )
     .await?;
     tx.commit().await?;
     let mut totals = json!({

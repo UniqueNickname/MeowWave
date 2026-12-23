@@ -128,7 +128,13 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     let source_stats = "/v1/storage/jobs/source-statistics";
     let mut sample = json!({
         "job_id": id, "generation": 1, "fence": 1,
-        "samples": [{"provider":"youtube","outcome":"timeout","elapsed_ms":50}],
+        "samples": [
+            {"provider":"youtube","outcome":"timeout","elapsed_ms":50},
+            {"provider":"soundcloud","outcome":"unavailable","elapsed_ms":60},
+            {"provider":"hitmos_fm","outcome":"disabled","elapsed_ms":0},
+            {"provider":"bandcamp","outcome":"mismatch","elapsed_ms":70},
+            {"provider":"netease","outcome":"authentication","elapsed_ms":80}
+        ],
     });
     for _ in 0..2 {
         let (status, _) = call_key(
@@ -142,6 +148,31 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
         .await;
         assert_eq!(status, StatusCode::OK);
     }
+    let (status, queue) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/queue",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let job = queue["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == id)
+        .unwrap();
+    assert_eq!(
+        job["diagnostics"]["source_attempts"]
+            .as_array()
+            .unwrap()
+            .len(),
+        5
+    );
+    assert_eq!(job["diagnostics"]["local_state"], "no_reported_copy");
+    assert!(job["diagnostics"]["local_reason"].is_null());
     sample["fence"] = json!(2);
     let (status, _) = call_key(
         &router,

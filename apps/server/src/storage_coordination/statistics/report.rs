@@ -27,11 +27,11 @@ pub(in crate::storage_coordination) async fn record(
     local_peer(peer)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
     if !super::super::queue::valid_lease(&input.job_id, input.fence)
-        || !(1..=4).contains(&input.samples.len())
-        || input
-            .samples
-            .iter()
-            .any(|sample| sample.elapsed_ms > MAX_STORAGE_SAMPLE_MS)
+        || !(1..=5).contains(&input.samples.len())
+        || input.samples.iter().any(|sample| {
+            sample.elapsed_ms > MAX_STORAGE_SAMPLE_MS
+                || sample.provider == meowwave_native_music::MusicProvider::Flacora
+        })
         || !input.samples.iter().enumerate().all(|(index, sample)| {
             !input.samples[..index]
                 .iter()

@@ -31,11 +31,29 @@ pub(super) async fn expected(
     .await?)
 }
 
+pub(super) fn valid_reason(reason: &str) -> bool {
+    matches!(
+        reason,
+        "copy_unavailable"
+            | "invalid_endpoint"
+            | "invalid_offer"
+            | "network_connect"
+            | "network_timeout"
+            | "network_error"
+            | "invalid_media"
+            | "upload_rejected"
+            | "storage_unavailable"
+            | "claim_conflict"
+            | "storage_disk_full"
+    )
+}
+
 pub(super) async fn observe(
     tx: &mut Transaction<'_, Sqlite>,
     device: &str,
     now: i64,
     unavailable: Option<&str>,
+    reason: Option<&str>,
 ) -> Result<(), AuthFailure> {
     sqlx::query(
         "INSERT INTO storage_client_upload_presence VALUES (?,?)
@@ -45,18 +63,31 @@ pub(super) async fn observe(
     .bind(now)
     .execute(&mut **tx)
     .await?;
-    sqlx::query("DELETE FROM storage_client_upload_skips WHERE until_ms<=?")
-        .bind(now)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query(
+        "DELETE FROM storage_client_upload_skips WHERE until_ms<=?1 AND diagnostic_until_ms<=?1",
+    )
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
     if let Some(job) = unavailable {
+        // A transient response is evidence, not a five-minute exclusion.
+        // Preserve the uploader's priority while exposing the last response.
+        let transient = reason.is_some_and(|reason| {
+            matches!(
+                reason,
+                "storage_unavailable" | "claim_conflict" | "storage_disk_full"
+            )
+        });
         sqlx::query(
-            "INSERT INTO storage_client_upload_skips (job_id,device_id,until_ms)
-             SELECT id,?2,?3 FROM storage_jobs WHERE id=?1
-             ON CONFLICT(job_id,device_id) DO UPDATE SET until_ms=excluded.until_ms",
+            "INSERT INTO storage_client_upload_skips (job_id,device_id,until_ms,reason,diagnostic_until_ms)
+             SELECT id,?2,?3,?4,?5 FROM storage_jobs WHERE id=?1
+             ON CONFLICT(job_id,device_id) DO UPDATE SET until_ms=excluded.until_ms,reason=excluded.reason,
+             diagnostic_until_ms=excluded.diagnostic_until_ms",
         )
         .bind(job)
         .bind(device)
+        .bind(if transient { now } else { now + 300_000 })
+        .bind(reason)
         .bind(now + 300_000)
         .execute(&mut **tx)
         .await?;
