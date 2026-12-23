@@ -88,6 +88,16 @@ fn component(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
         && !matches!(value, "." | "..")
 }
+// Flacora packages may place platform binaries under bin/<platform>.
+// Validate every forward-slash component before joining, then canonicalize
+// below to reject symlinks that escape the explicitly selected extension.
+fn executable_path(value: &str) -> bool {
+    value.len() <= 512
+        && value
+            .split('/')
+            .all(|part| component(part) && !part.ends_with('.'))
+        && (!cfg!(windows) || value.to_ascii_lowercase().ends_with(".exe"))
+}
 fn checked_path(root: &Path, path: &Path) -> Result<PathBuf, MusicError> {
     let canonical = path.canonicalize().map_err(|_| bad())?;
     if !canonical.starts_with(root) {
@@ -127,7 +137,7 @@ impl Extension {
             return Err(bad());
         }
         let exe = manifest.executable.get(platform()).ok_or_else(bad)?;
-        if !component(exe) || (cfg!(windows) && !exe.to_ascii_lowercase().ends_with(".exe")) {
+        if !executable_path(exe) {
             return Err(bad());
         }
         let program = checked_path(&folder, &folder.join(exe))?;

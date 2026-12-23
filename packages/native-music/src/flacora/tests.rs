@@ -5,9 +5,20 @@ use serde_json::json;
 fn fake(root: &Path, id: &str, kind: &str, catalog: bool) {
     let dir = root.join("extensions").join(id);
     std::fs::create_dir_all(&dir).unwrap();
-    let exe = if cfg!(windows) { "stub.exe" } else { "stub" };
-    std::fs::write(dir.join(exe), b"fixture").unwrap();
-    let manifest = json!({"id":id,"package_format":3,"kind":kind,"catalog":catalog,"hosts":["deezer.com","tidal.com"],"executable":{"windows-x64":exe,"windows-arm64":exe,"linux-x64":exe,"linux-arm64":exe,"macos-x64":exe,"macos-arm64":exe},"args":if kind=="downloader"{vec!["{url}","--output","{output}"]}else{vec!["{url}"]},"options":if kind=="downloader"{json!([{"choices":[{"value":"cd","audio_quality":"cd"},{"value":"hires","audio_quality":"hires"},{"value":"best","audio_quality":"best"}],"args":["--quality","{value}"],"default":"cd"}])}else{json!([])}});
+    let executables = json!({
+        "windows-x64": "bin/windows-x64/stub.exe",
+        "windows-arm64": "bin/windows-arm64/stub.exe",
+        "linux-x64": "bin/linux-x64/stub",
+        "linux-arm64": "bin/linux-arm64/stub",
+        "macos-x64": "bin/macos-x64/stub",
+        "macos-arm64": "bin/macos-arm64/stub"
+    });
+    for exe in executables.as_object().unwrap().values() {
+        let path = dir.join(exe.as_str().unwrap());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"fixture").unwrap();
+    }
+    let manifest = json!({"id":id,"package_format":3,"kind":kind,"catalog":catalog,"hosts":["deezer.com","tidal.com"],"executable":executables,"args":if kind=="downloader"{vec!["{url}","--output","{output}"]}else{vec!["{url}"]},"options":if kind=="downloader"{json!([{"choices":[{"value":"cd","audio_quality":"cd"},{"value":"hires","audio_quality":"hires"},{"value":"best","audio_quality":"best"}],"args":["--quality","{value}"],"default":"cd"}])}else{json!([])}});
     std::fs::write(dir.join("extension.json"), manifest.to_string()).unwrap();
 }
 #[test]
@@ -49,6 +60,42 @@ fn extension_contract_is_explicit_and_quality_is_maximum() {
         assert!(track_url(url).is_none());
     }
 }
+#[test]
+fn rejects_unsafe_nested_executable_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    fake(dir.path(), "catalog", "metadata", true);
+    fake(dir.path(), "downloader", "downloader", false);
+    let manifest = dir.path().join("extensions/downloader/extension.json");
+    let original: Value = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    for bad in [
+        "/bin/stub.exe",
+        "bin/../stub.exe",
+        "bin//stub.exe",
+        "C:/bin/stub.exe",
+        "bin\\stub.exe",
+        "bin/stub.exe:stream",
+    ] {
+        let mut invalid = original.clone();
+        for value in invalid["executable"].as_object_mut().unwrap().values_mut() {
+            *value = json!(bad);
+        }
+        std::fs::write(&manifest, invalid.to_string()).unwrap();
+        assert!(Config::load(dir.path().into(), "catalog,downloader").is_err());
+    }
+    // These variants would resolve to the existing fixture binary. Reject
+    // them lexically, not merely because the target file is missing.
+    for prefix in ["bin/./", "bin/../bin/", "bin//"] {
+        let mut invalid = original.clone();
+        for value in invalid["executable"].as_object_mut().unwrap().values_mut() {
+            *value = json!(value.as_str().unwrap().replacen("bin/", prefix, 1));
+        }
+        std::fs::write(&manifest, invalid.to_string()).unwrap();
+        assert!(Config::load(dir.path().into(), "catalog,downloader").is_err());
+    }
+    std::fs::write(manifest, original.to_string()).unwrap();
+    assert!(Config::load(dir.path().into(), "catalog,downloader").is_ok());
+}
+
 #[test]
 fn catalog_and_resolver_require_duration_and_identity_and_produce_opaque_id() {
     let dir = tempfile::tempdir().unwrap();
@@ -132,7 +179,13 @@ fn actual_cli_search_resolve_and_download_accepts_only_its_verified_file() {
     fake(root.path(), "resolver", "resolver", false);
     fake(root.path(), "downloader", "downloader", false);
     let install = |id: &str, script: &str| {
-        let exe = root.path().join("extensions").join(id).join("stub");
+        let config = Config::load(root.path().into(), "catalog,resolver,downloader").unwrap();
+        let ext = match id {
+            "catalog" => &config.catalog[0],
+            "resolver" => &config.resolvers[0],
+            _ => &config.downloaders[0],
+        };
+        let exe = ext.program.clone();
         std::fs::write(&exe, script).unwrap();
         std::fs::set_permissions(exe, std::fs::Permissions::from_mode(0o700)).unwrap();
     };
