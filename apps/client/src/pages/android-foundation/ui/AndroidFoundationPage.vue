@@ -82,13 +82,7 @@ onMounted(checkRuntime)
     min-block-size: 100dvh;
   }
 
-  // Older system WebViews can render the variable font with broken tracking.
-  @supports not (height: 100dvh) {
-    --font-ui: system-ui, sans-serif;
-    --font-display: system-ui, sans-serif;
-
-    @include type.text-family-ui;
-  }
+  @include type.text-legacy-webview-fallback;
 }
 
 .content {

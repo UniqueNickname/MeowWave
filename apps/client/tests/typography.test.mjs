@@ -66,6 +66,20 @@ describe('shared typography', () => {
     expect(css).toMatch(/\.number\s*\{[^}]*font-variant-numeric: tabular-nums;/)
   })
 
+  it('scopes the legacy WebView font fallback to its opt-in shell', () => {
+    const css = compileString(`
+      @use 'typography' as type;
+      @include type.global-typography;
+      .android-shell { @include type.text-legacy-webview-fallback; }
+    `, { loadPaths: [stylesRoot] }).css
+    const fallback = '@supports not (height: 100dvh)'
+    expect(css.indexOf(fallback)).toBeGreaterThan(0)
+    expect(css.slice(0, css.indexOf(fallback))).not.toContain('system-ui')
+    expect(css.slice(css.indexOf(fallback))).toMatch(
+      /\.android-shell\s*\{[^}]*--font-ui: system-ui, sans-serif;[^}]*--font-display: system-ui, sans-serif;[^}]*font-family: var\(--font-ui\);/,
+    )
+  })
+
   it('rejects unknown typography roles', () => {
     expect(() => compileString(
       "@use 'typography' as type; .invalid { @include type.text-style(unknown); }",
