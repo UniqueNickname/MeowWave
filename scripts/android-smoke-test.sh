@@ -14,31 +14,54 @@ while IFS= read -r -d '' candidate; do
   fi
 done < <(find "$root" -name '*.apk' -print0)
 [[ -n "$apk" ]]
-printf 'no\n' | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name "$avd" --package "system-images;android-29;google_apis;x86_64"
+# avdmanager and emulator must use the same explicit preferences/AVD
+# directories. Hosted runners can have differing Java and native HOME paths.
+test_root=$(mktemp -d "${RUNNER_TEMP:-/tmp}/meowwave-android-smoke.XXXXXX")
+export ANDROID_USER_HOME="$test_root/preferences"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+emu=""
+emulator_log="$test_root/emulator.log"
+cleanup() {
+  result=$?
+  if (( result != 0 )); then
+    echo "Android launch failed (exit $result); emulator diagnostics:"
+    if [[ -f "$emulator_log" ]]; then tail -n 200 "$emulator_log"; fi
+    "$adb" devices -l || true
+    if [[ "${ANDROID_SERIAL:-}" == emulator-5554 ]]; then
+      timeout 15 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime || true
+    fi
+  fi
+  if [[ -n "$emu" ]]; then
+    kill "$emu" 2>/dev/null || true
+    wait "$emu" 2>/dev/null || true
+  fi
+  rm -rf -- "$test_root"
+  exit "$result"
+}
+trap cleanup EXIT
+printf 'no\n' | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force \
+  --name "$avd" --path "$ANDROID_AVD_HOME/$avd.avd" \
+  --package "system-images;android-29;google_apis;x86_64"
 emulator="$sdk/emulator/emulator"
+# Validate the actual generated profile and its registration before launching.
+[[ -s "$ANDROID_AVD_HOME/$avd.ini" && -s "$ANDROID_AVD_HOME/$avd.avd/config.ini" ]] || {
+  echo "AVD manager did not create the expected profile" >&2
+  "$sdk/cmdline-tools/latest/bin/avdmanager" list avd
+  exit 1
+}
+avds=$("$emulator" -list-avds)
+grep -Fxq "$avd" <<<"$avds" || { echo "Emulator cannot find AVD: $avds" >&2; exit 1; }
 "$emulator" -accel-check
 # Start ADB first and address the emulator by a known serial, rather than
 # waiting indefinitely for an arbitrary device.
 "$adb" start-server
 export ANDROID_SERIAL=emulator-5554
-emulator_log=$(mktemp)
 "$emulator" -avd "$avd" -port 5554 -accel on -cores 2 -memory 2048 \
   -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader \
   -feature -Vulkan -camera-back none -camera-front none > "$emulator_log" 2>&1 &
 emu=$!
-cleanup() {
-  result=$?
-  if (( result != 0 )); then
-    echo "Android launch failed (exit $result); emulator diagnostics:"
-    tail -n 200 "$emulator_log" || true
-    "$adb" devices -l || true
-    timeout 15 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime || true
-  fi
-  kill "$emu" 2>/dev/null || true
-  rm -f "$emulator_log"
-  exit "$result"
-}
-trap cleanup EXIT
 # A cold boot may take several minutes. Detect emulator process failure
 # immediately and check the actual boot property before installing the APK.
 deadline=$((SECONDS + 600))
