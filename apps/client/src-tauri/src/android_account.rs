@@ -3,29 +3,17 @@ use std::sync::{
     Arc, Mutex,
 };
 
-use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{plugin::PluginHandle, Manager, State, Wry};
 use url::Url;
 use zeroize::Zeroizing;
 
 use crate::android_account_core::{
-    AccountCore, AccountError, AccountIo, AccountView, HttpReply, Result, VaultRead,
+    native_reply::NativeReply, AccountCore, AccountError, AccountIo, AccountView, HttpReply,
+    Result, VaultRead,
 };
 
 struct NativeIo(PluginHandle<Wry>, AtomicU64);
-
-#[derive(Deserialize)]
-struct NativeReply {
-    #[serde(flatten)]
-    other: serde_json::Map<String, Value>,
-    error: Option<String>,
-    value: Option<String>,
-    device_name: Option<String>,
-    status: Option<u16>,
-    body: Option<String>,
-    retry_after: Option<u64>,
-}
 
 impl NativeIo {
     fn call(&self, command: &str, payload: Value) -> Result<NativeReply> {
@@ -50,9 +38,9 @@ impl AccountIo for NativeIo {
         Ok(())
     }
     fn read(&self) -> Result<VaultRead> {
-        let result = self.call("readAccount", json!({}))?;
+        let mut result = self.call("readAccount", json!({}))?;
         Ok(VaultRead {
-            value: result.value,
+            value: result.take_text()?,
             device_name: result.device_name.ok_or(AccountError::VAULT)?,
         })
     }
@@ -164,7 +152,7 @@ pub(super) async fn android_auth_scan(
             }
             let scanned = io
                 .call("scanAccount", json!({"prompt":prompt}))?
-                .value
+                .take_text()?
                 .map(Zeroizing::new);
             core.scan(scanned.as_deref().map(String::as_str))
         })
@@ -244,7 +232,7 @@ impl crate::android_account_core::sync::SyncIo for NativeIo {
         args["account"] = json!(account);
         args["action"] = json!(action);
         let response = self.call("projectAccount", args)?;
-        Ok(Value::Object(response.other))
+        Ok(response.into_projection())
     }
 }
 

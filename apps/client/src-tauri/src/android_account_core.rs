@@ -11,6 +11,8 @@ use zeroize::Zeroizing;
 pub(crate) mod downloads;
 mod models;
 #[cfg(any(target_os = "android", test))]
+pub(crate) mod native_reply;
+#[cfg(any(target_os = "android", test))]
 pub(crate) mod playback;
 mod settings;
 #[cfg(target_os = "android")]

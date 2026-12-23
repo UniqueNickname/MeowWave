@@ -77,9 +77,9 @@ impl AccountIo for ServiceIo<'_, '_> {
         Ok(())
     }
     fn read(&self) -> Result<VaultRead> {
-        let reply = self.call("readAccount", json!({}))?;
+        let mut reply = self.call("readAccount", json!({}))?;
         Ok(VaultRead {
-            value: reply.value,
+            value: reply.take_text()?,
             device_name: reply.device_name.ok_or(AccountError::VAULT)?,
         })
     }
@@ -134,7 +134,7 @@ impl SyncIo for ServiceIo<'_, '_> {
         args["server"] = json!(server);
         args["account"] = json!(account);
         args["action"] = json!(action);
-        Ok(Value::Object(self.call("projectAccount", args)?.other))
+        Ok(self.call("projectAccount", args)?.into_projection())
     }
 }
 

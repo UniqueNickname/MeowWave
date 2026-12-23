@@ -128,6 +128,16 @@ class AmbientNativeUiTest {
             if(node!=null)return if(clickable)checkNotNull(button(node)) else node
             SystemClock.sleep(250)
         }
+        // Preserve the actual rendered screen before the finally block closes
+        // the Activity. This fixture contains no real account data.
+        runCatching { screenshot("failure-await") }
+        val visible = mutableListOf<String>()
+        scan(automation.rootInActiveWindow) { node ->
+            node.text?.toString()?.takeIf{it.isNotBlank()}?.let{visible.add(it)}
+            node.contentDescription?.toString()?.takeIf{it.isNotBlank()}?.let{visible.add(it)}
+            false
+        }
+        android.util.Log.e("MeowWaveRuntime","Visible fixture labels: "+visible.distinct().take(40).joinToString(" | "))
         throw AssertionError("Native WebView never rendered: $text")
     }
     private fun tap(text:String) {
