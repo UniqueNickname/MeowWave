@@ -46,6 +46,7 @@ impl DownloadService {
             false,
             false,
             Some(QualityUpgrade {
+                recording,
                 asset_id: asset.asset_id,
                 quality,
             }),

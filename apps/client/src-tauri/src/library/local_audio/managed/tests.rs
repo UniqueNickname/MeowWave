@@ -142,6 +142,7 @@ async fn publishes_new_download_quality_from_real_file_without_preseeded_metadat
     let mut profile = LocalAudioProfile::open(&auth, None).await.unwrap();
     let (_, old_path) = profile.verified_managed(recording).await.unwrap().unwrap();
     let baseline = QualityUpgrade {
+        recording,
         asset_id: repaired.asset_id.clone(),
         quality: audio,
     };

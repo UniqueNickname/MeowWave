@@ -638,6 +638,7 @@
   },
   "trackDownloading": "Downloading {title}",
   "trackRemoveDownload": "Remove downloaded file for {title}",
+  "trackManageDownload": "Manage downloaded file for {title}",
   "downloadRemoveTitle": "Remove song from this device?",
   "downloadManageTitle": "What to do with the downloaded file?",
   "downloadManageDescription": "“{title}”: remove the file from this device only, or search for a better version. The current file is kept until a verified improvement is found.",

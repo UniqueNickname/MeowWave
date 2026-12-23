@@ -443,7 +443,9 @@ pub(super) async fn download(
         job.advance(Phase::Committing)?;
         let committed = profile
             .commit_managed(
-                resolved.recording,
+                job.upgrade
+                    .as_ref()
+                    .map_or(resolved.recording, |target| target.recording),
                 resolved.title.clone(),
                 &prepared.path,
                 duration,

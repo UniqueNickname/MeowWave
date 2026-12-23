@@ -26,6 +26,7 @@ use crate::library::{availability::FileState, catalog::external::SourceInput};
 
 #[derive(Clone)]
 pub(crate) struct QualityUpgrade {
+    pub(crate) recording: Uuid,
     pub(crate) asset_id: String,
     pub(crate) quality: meowwave_native_music::audio_provenance::MeasuredAudio,
 }

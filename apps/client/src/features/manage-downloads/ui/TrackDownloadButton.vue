@@ -39,7 +39,7 @@ const downloadedLabel = computed(() => t('trackDownloaded', { title: props.title
   + (spokenQuality.value ? `: ${spokenQuality.value}` : ''))
 const downloadedTooltip = computed(() => props.row
   ? rating.value ? t(`downloadQuality.${rating.value.rating}`) : ''
-  : t('trackRemoveDownload', { title: props.title }))
+  : t('trackManageDownload', { title: props.title }))
 </script>
 
 <template>
