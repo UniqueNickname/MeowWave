@@ -5,8 +5,8 @@ export { type AiConnectionCheck, type AiSettings, type AiSettingsChange, type Ai
 export { type BackgroundArtworkQueue, backgroundFileLimit, clearAmbientBackground, readAmbientBackground, readBackgroundArtworkQueue, readBackgroundVariant, saveAmbientBackground } from './ambient-background'
 export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'
 export {
-  type Account, type AccountDevice, changeAccountUsername, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
-  readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
+  type Account, type AccountDevice, type AccountPairingQr, type AccountPairingStatus, approveAccountPairing, canAdminister, cancelAccountPairing, changeAccountUsername, connectAccount, createAccountPairing, isSessionInvalidated, logoutAccount, readAccount,
+  readAccountDevices, readAccountPairing, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
 export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogNavigationDestination, type CatalogSearchEntry, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, type LocalCatalogView, type MetadataCandidate, readCatalogPage, readCatalogSearchPage, readDiscoveryAlbum, readFollowedArtist, readFollowedArtists, readSavedAlbum, releaseDestination, type SavedAlbumState, searchMetadata, setDiscoveryAlbum, setFollowedArtist, setSavedAlbum } from './catalog'
 export type { AlbumCredit, AlbumDraft, AlbumEdition, AlbumGroup, AlbumState, AlbumTrackPlacement } from './catalog-album-admin'

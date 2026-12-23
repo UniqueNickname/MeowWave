@@ -20,6 +20,7 @@ mod password;
 mod refresh;
 mod registration;
 mod sealed_response;
+pub(crate) mod server_info;
 mod session;
 mod username;
 

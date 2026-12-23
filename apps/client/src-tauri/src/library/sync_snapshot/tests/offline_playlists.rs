@@ -22,6 +22,7 @@ fn offline_deletion_hides_playlist_until_pull_applies_tombstone() {
         let session = || {
             SessionReply {
                 device_id: None,
+                desktop_authorized: None,
                 user: User {
                     id: account,
                     username: "test".into(),
@@ -199,6 +200,7 @@ fn offline_creation_survives_restart_and_lost_ack_until_snapshot() {
         let session = || {
             SessionReply {
                 device_id: None,
+                desktop_authorized: None,
                 user: User {
                     id: account,
                     username: "test".into(),

@@ -39,6 +39,8 @@ mod playlists;
 mod preferences;
 #[path = "login/refresh.rs"]
 mod refresh;
+#[path = "login/server_identity.rs"]
+mod server_identity;
 #[path = "login/sessions.rs"]
 mod sessions;
 #[path = "login/snapshots.rs"]

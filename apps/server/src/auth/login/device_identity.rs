@@ -4,12 +4,27 @@
 use super::*;
 
 impl Device {
+    pub(crate) fn android_identity(installation: Uuid, user_id: &str) -> Uuid {
+        Uuid::new_v5(
+            &installation,
+            format!("meowwave/android\0{user_id}").as_bytes(),
+        )
+    }
+
     pub(crate) async fn resolve_identity(
         &mut self,
         connection: &mut SqliteConnection,
         user: &User,
         username_key: &str,
     ) -> Result<(), AuthFailure> {
+        // New Android clients identify the installation, never an address or
+        // username. Pairing and manual login derive exactly the same device.
+        if !self.is_windows() && self.origin.is_none() {
+            if let Some(installation) = self.installation_id {
+                self.id = Self::android_identity(installation, &user.id);
+            }
+            return Ok(());
+        }
         let (Some(install), Some(origin)) = (self.installation_id, self.origin.as_deref()) else {
             return Ok(()); // Existing client protocol.
         };

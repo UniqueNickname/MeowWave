@@ -94,10 +94,7 @@ impl Pairing {
     fn device_id(&self, installation: Uuid) -> Uuid {
         // Same installation/account pair is stable across restart and rename;
         // the credential, not this public UUID, authorizes the operation.
-        Uuid::new_v5(
-            &installation,
-            format!("meowwave/android\0{}", self.user.id).as_bytes(),
-        )
+        Device::android_identity(installation, &self.user.id)
     }
 }
 

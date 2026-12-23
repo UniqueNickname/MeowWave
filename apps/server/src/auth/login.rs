@@ -36,6 +36,7 @@ use super::{
     password::change_password,
     refresh::refresh,
     registration::register,
+    server_info,
     session::{current_user, logout},
     username::change_username,
     valid_password, User,
@@ -111,6 +112,7 @@ pub(super) async fn router(
     .map_err(|_| io::Error::other("could not initialize password verification"))?;
 
     Ok(Router::new()
+        .route("/v1/server/info", get(server_info::info))
         .route("/v1/auth/login", post(login))
         .route("/v1/auth/register", post(register))
         .route("/v1/auth/refresh", post(refresh))
@@ -180,6 +182,7 @@ impl Device {
             && !self.name.chars().any(char::is_control)
             && match (&self.installation_id, &self.origin) {
                 (None, None) => true,
+                (Some(installation), None) => !self.is_windows() && !installation.is_nil(),
                 (Some(_), Some(origin)) => {
                     (1..=2048).contains(&origin.len()) && !origin.chars().any(char::is_control)
                 }

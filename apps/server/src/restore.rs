@@ -240,7 +240,11 @@ async fn guard_snapshot(
 // Переносит файлы текущей базы в .pre-restore, ставит на место снимок и
 // возвращает открытое соединение, если база прошла миграцию и проверки.
 // При любой неудаче файлы возвращаются на место.
-async fn swap_database(database_path: &Path, snapshot: &Path) -> Result<SqlitePool, String> {
+async fn swap_database(
+    database_path: &Path,
+    snapshot: &Path,
+    legacy_identity: Option<Uuid>,
+) -> Result<SqlitePool, String> {
     let pre = pre_restore_path(database_path);
     for side in ["", "-wal", "-shm"] {
         let source = side_path(database_path, side);
@@ -258,6 +262,18 @@ async fn swap_database(database_path: &Path, snapshot: &Path) -> Result<SqlitePo
         let pool = crate::open_database(database_path)
             .await
             .map_err(|e| format!("restored database did not open: {e}"))?;
+        // Pre-identity backups preserve the current logical server identity.
+        if let Some(id) = legacy_identity {
+            if let Err(error) =
+                sqlx::query("UPDATE server_identity SET server_id=? WHERE singleton=1")
+                    .bind(id.to_string())
+                    .execute(&pool)
+                    .await
+            {
+                pool.close().await;
+                return Err(error.to_string());
+            }
+        }
         let checks: Vec<String> = sqlx::query_scalar("PRAGMA quick_check")
             .fetch_all(&pool)
             .await
@@ -404,10 +420,19 @@ pub async fn apply_pending_restore(database_path: &Path) -> Result<bool, String>
         }
     };
 
+    let legacy_identity = if candidate.schema_version < 156 {
+        Some(
+            crate::auth::server_info::identity(&database)
+                .await
+                .map_err(|_| "could not read server identity")?,
+        )
+    } else {
+        None
+    };
     // Пул закрывается перед заменой файла: это окно maintenance.
     database.close().await;
     let snapshot = snapshot_file(database_path, &candidate.backup_id);
-    let reopened = match swap_database(database_path, &snapshot).await {
+    let reopened = match swap_database(database_path, &snapshot, legacy_identity).await {
         Ok(pool) => pool,
         Err(reason) => {
             eprintln!("Restore apply failed, the previous database is back in place: {reason}");
@@ -465,3 +490,7 @@ pub async fn apply_pending_restore(database_path: &Path) -> Result<bool, String>
 
 mod journal;
 use journal::{audit_restore, mark_job, record_restore_result};
+
+#[cfg(test)]
+#[path = "restore/identity_tests.rs"]
+mod identity_tests;

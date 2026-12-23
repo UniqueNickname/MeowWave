@@ -207,6 +207,7 @@ mod tests {
             let session = |account, issued_at, expires_at| {
                 SessionReply {
                     device_id: None,
+                    desktop_authorized: None,
                     user: User {
                         id: account,
                         username: "test".into(),

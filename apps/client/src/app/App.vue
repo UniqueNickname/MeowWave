@@ -17,7 +17,7 @@ import { routeSection, sectionLocation, WorkspacePage } from '../pages/workspace
 import { resolveBackgroundCandidates, useBackgroundPreferences, useSharedBackgroundVariant } from '../shared/background'
 import defaultBackground from '../shared/background/assets/ambient-aurora.png'
 import { applyLocale } from '../shared/i18n'
-import { createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter, provideWindowChrome } from '../shared/platform'
+import { canAdminister, createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter, provideWindowChrome } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
 import { UiAmbientBackground, UiButton, UiNotifications, UiWindowControls, useWindowDragRegion } from '../shared/ui'
 import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
@@ -68,7 +68,7 @@ watch(() => nativeApp && account.value?.status === 'active' ? JSON.stringify([se
 const router = useRouter()
 const route = useRoute()
 const section = computed(() => routeSection(route))
-const canManageStorage = computed(() => account.value?.status === 'active' && account.value.role === 'admin')
+const canManageStorage = computed(() => canAdminister(account.value))
 const canManageRecommendations = computed(() => canManageStorage.value && desktopAdmin.value === true)
 const canManageSources = computed(() => account.value?.status === 'active' && supportsSourceSettings.value === true)
 const canOpenSources = computed(() => canManageSources.value || canManageRecommendations.value)
@@ -123,7 +123,7 @@ watch(section, async () => {
   await nextTick()
   document.querySelector<HTMLElement>('#workspace-heading, #standalone-settings-heading')?.focus({ preventScroll: true })
 })
-watch([supportsSourceSettings, desktopAdmin, () => route.query.scope], enforceSection)
+watch([supportsSourceSettings, desktopAdmin, canManageStorage, () => route.query.scope], enforceSection)
 watch(account, (current, previous) => {
   if (!current || current.id !== previous?.id) backgroundContext.value = {}
   if (!current && previous) navigate('catalog', true)

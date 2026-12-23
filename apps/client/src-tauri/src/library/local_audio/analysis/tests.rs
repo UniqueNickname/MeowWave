@@ -1,6 +1,3 @@
-#[path = "../../../../../../server/tests/support/desktop_fixture.rs"]
-mod desktop_fixture;
-
 use std::{fs, net::SocketAddr};
 
 use meowwave_server::{
@@ -30,7 +27,9 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
     let router = auth_router(database.clone(), &directory.path().join("signing-key"))
         .await
         .unwrap();
-    let router = desktop_fixture::with_operator(router, database.clone());
+    let enrollment = meowwave_server::auth::issue_desktop_enrollment(&database, "Owner")
+        .await
+        .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let server_url = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move {
@@ -49,6 +48,7 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
             username: "Owner".into(),
             password: password.into(),
             invite: None,
+            desktop_enrollment: Some(enrollment.to_string()),
         })
         .await
         .unwrap();

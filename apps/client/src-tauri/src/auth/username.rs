@@ -2,7 +2,7 @@ use serde::Serialize;
 use tauri::State;
 use zeroize::Zeroizing;
 
-use super::{endpoint, send_json, vault, AuthClient, AuthError, Status, User};
+use super::{endpoint, send_json, vault, AuthClient, AuthError, ProfileView, Status, User};
 
 #[derive(Serialize)]
 struct Request<'a> {
@@ -15,7 +15,7 @@ pub(crate) async fn auth_change_username(
     state: State<'_, AuthClient>,
     username: String,
     current_password: String,
-) -> Result<User, AuthError> {
+) -> Result<ProfileView, AuthError> {
     let password = Zeroizing::new(current_password);
     if !(1..=128).contains(&username.chars().count())
         || username.trim() != username
@@ -52,5 +52,7 @@ pub(crate) async fn auth_change_username(
     }
     session.user = user;
     vault::save(&state.data_root, session)?;
-    Ok(session.user.clone())
+    let user = session.user.clone();
+    drop(current);
+    Ok(state.profile_view(user).await)
 }

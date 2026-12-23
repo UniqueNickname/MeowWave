@@ -203,6 +203,11 @@ async fn committed_restore_is_applied_on_restart_and_rotates_epoch() {
     let db_path = directory.path().join("server.sqlite");
     let (database, backup_id, plan_id) = committed_plan(directory.path()).await;
     assert!(username_exists(&database, "После снимка").await);
+    let server_id_before: String =
+        sqlx::query_scalar("SELECT server_id FROM server_identity WHERE singleton=1")
+            .fetch_one(&database)
+            .await
+            .unwrap();
     let epoch_before: String =
         sqlx::query_scalar("SELECT epoch FROM sync_state WHERE singleton = 1")
             .fetch_one(&database)
@@ -283,6 +288,12 @@ async fn committed_restore_is_applied_on_restart_and_rotates_epoch() {
             .await
             .unwrap();
     assert_ne!(epoch_before, epoch_after);
+    let server_id_after: String =
+        sqlx::query_scalar("SELECT server_id FROM server_identity WHERE singleton=1")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(server_id_before, server_id_after);
 
     let restored_router = auth_router(database.clone(), &directory.path().join("test-signing-key"))
         .await

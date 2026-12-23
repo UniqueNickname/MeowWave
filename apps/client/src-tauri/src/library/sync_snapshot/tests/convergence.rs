@@ -83,6 +83,7 @@ async fn offline_playlist_converges_on_two_devices_after_a_lost_receipt() {
         username: username.into(),
         password: password.into(),
         invite: None,
+        desktop_enrollment: None,
     };
     let first_user = first.connect(credentials()).await.unwrap();
     let second_user = second.connect(credentials()).await.unwrap();
@@ -216,6 +217,7 @@ async fn listening_journal_replays_after_lost_receipt_and_keeps_other_device_pen
             username: username.into(),
             password: password.into(),
             invite: None,
+            desktop_enrollment: None,
         })
         .await
         .unwrap();

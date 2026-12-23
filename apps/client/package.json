@@ -29,6 +29,7 @@
     "@lucide/vue": "^1.87.0",
     "@meowwave/api-client": "file:../../packages/api-client",
     "@tauri-apps/api": "^2.0.0",
+    "qrcode-generator": "2.0.4",
     "vue": "^3.5.0",
     "vue-i18n": "^11.0.0",
     "vue-router": "4.5.1",

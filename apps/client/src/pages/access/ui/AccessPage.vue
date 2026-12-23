@@ -17,13 +17,22 @@ const confirmation = ref('')
 const invite = ref('')
 const registering = ref(false)
 const showServer = ref(false)
+const showDesktopEnrollment = ref(false)
+const desktopEnrollment = ref('')
 
 function toggleMode() {
   registering.value = !registering.value
   password.value = ''
   confirmation.value = ''
   invite.value = ''
+  desktopEnrollment.value = ''
+  showDesktopEnrollment.value = false
   errorKey.value = undefined
+}
+
+function toggleDesktopEnrollment() {
+  showDesktopEnrollment.value = !showDesktopEnrollment.value
+  if (!showDesktopEnrollment.value) desktopEnrollment.value = ''
 }
 
 async function submit() {
@@ -32,7 +41,9 @@ async function submit() {
     errorKey.value = 'authPasswordMismatch'
     return
   }
-  await session.connect(username.value, password.value, registering.value ? invite.value.trim() : undefined)
+  await session.connect(username.value, password.value, registering.value ? invite.value.trim() : undefined, !registering.value && showDesktopEnrollment.value ? desktopEnrollment.value.trim() : undefined)
+  if (errorKey.value === 'authDesktopEnrollmentRequired') showDesktopEnrollment.value = true
+  desktopEnrollment.value = ''
   if (errorKey.value === 'authInvalidUrl' || errorKey.value === 'authUnreachable') showServer.value = true
   password.value = ''
   confirmation.value = ''
@@ -95,18 +106,37 @@ async function submit() {
             <LockKeyhole :size="21" />
           </template>
         </UiField>
+        <div v-if="!registering" v-show="showDesktopEnrollment" id="desktop-enrollment-field" :class="$style.server">
+          <UiField
+            id="auth-desktop-enrollment" v-model="desktopEnrollment" type="password"
+            :label="t('authDesktopEnrollmentCode')" autocomplete="off" :disabled="busy"
+            :reveal-label="t('authShowPassword')" :conceal-label="t('authHidePassword')"
+          />
+          <p :class="$style.note">
+            {{ t('authDesktopEnrollmentHint') }}
+          </p>
+        </div>
         <UiButton type="submit" variant="primary" :class="$style.submit" :disabled="busy">
           {{ busy ? t('authChecking') : t(registering ? 'authRegister' : 'authSignIn') }}
         </UiButton>
         <UiButton id="auth-toggle-mode" :class="$style.mode" variant="ghost" :disabled="busy" @click="toggleMode">
           {{ t(registering ? 'authUsePassword' : 'authUseInvite') }}
         </UiButton>
-        <UiButton
-          :class="$style['server-toggle']" variant="ghost" :aria-expanded="showServer" aria-controls="server-field"
-          :disabled="busy" @click="showServer = !showServer"
-        >
-          <Server :size="16" aria-hidden="true" /> {{ t('authServer') }}
-        </UiButton>
+        <div :class="$style['access-options']">
+          <UiButton
+            v-if="!registering" id="auth-desktop-toggle" :class="$style['server-toggle']" variant="ghost"
+            :aria-expanded="showDesktopEnrollment" aria-controls="desktop-enrollment-field" :disabled="busy"
+            @click="toggleDesktopEnrollment"
+          >
+            <KeyRound :size="16" aria-hidden="true" /> {{ t('authDesktopEnrollmentToggle') }}
+          </UiButton>
+          <UiButton
+            :class="$style['server-toggle']" variant="ghost" :aria-expanded="showServer" aria-controls="server-field"
+            :disabled="busy" @click="showServer = !showServer"
+          >
+            <Server :size="16" aria-hidden="true" /> {{ t('authServer') }}
+          </UiButton>
+        </div>
         <div v-show="showServer" id="server-field" :class="$style.server">
           <UiField
             id="auth-server" v-model="serverUrl" :label="t('authServer')"
@@ -183,6 +213,13 @@ async function submit() {
 
 .mode {
   justify-self: center;
+}
+
+.access-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-xs);
 }
 
 .server-toggle {

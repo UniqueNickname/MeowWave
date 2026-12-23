@@ -44,6 +44,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/server/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Стабильный идентификатор сервера */
+        get: operations["getServerInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/login": {
         parameters: {
             query?: never;
@@ -4020,6 +4037,8 @@ export interface components {
         AccountPairingCreated: {
             /** Format: uuid */
             id: string;
+            /** Format: uuid */
+            server_id: string;
             challenge: string;
             /** Format: date-time */
             expires_at: string;
@@ -4057,6 +4076,11 @@ export interface components {
             /** Format: uuid */
             request_id: string;
         };
+        ServerInfo: {
+            /** Format: uuid */
+            server_id: string;
+            api_version: string;
+        };
         DesktopAuthorization: {
             desktop_authorized: boolean;
         };
@@ -4078,7 +4102,7 @@ export interface components {
             platform: "windows" | "android";
             /**
              * Format: uuid
-             * @description Стабильный ID установки; при наличии также нужен origin.
+             * @description Стабильный ID установки. Для Windows нужен origin; новый Android передаёт installation_id без origin, сервер вычисляет UUID устройства по аккаунту.
              */
             installation_id?: string;
             /** @description Канонический адрес Server, используемый клиентом для детерминированной идентичности устройства. */
@@ -5846,6 +5870,27 @@ export interface operations {
             };
             400: components["responses"]["Error400"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getServerInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
             503: components["responses"]["Error503"];
         };
     };

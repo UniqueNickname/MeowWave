@@ -342,3 +342,61 @@ async fn unrelated_account_cannot_approve_and_issuer_logout_invalidates_request(
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn manual_android_login_after_pairing_reuses_the_same_account_bound_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, router) = setup(dir.path()).await;
+    let (_, desktop) = trusted_login(&db, &router, "Владелец").await;
+    let access = desktop["access_token"].as_str().unwrap();
+    let (_, pair) = post(&router, ROOT, Some(access), Value::Null).await;
+    let (_, info) = protected(&router, Method::GET, "/v1/server/info", None).await;
+    assert_eq!(pair["server_id"], info["server_id"]);
+    let installation = Uuid::new_v4();
+    let claimant = claim(&pair["challenge"], installation, &"A".repeat(43));
+    let (_, status) = post(&router, CLAIM, None, claimant.clone()).await;
+    assert_eq!(
+        post(
+            &router,
+            &format!("{}/approve", owner_path(&pair)),
+            Some(access),
+            json!({"code":status["code"]})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, phone) = post(&router, REDEEM, None, redeem(&claimant, Uuid::new_v4())).await;
+    let input = json!({"username":"Владелец","password":PASSWORD,"device":{"id":Uuid::new_v4(),"name":"Galaxy A51","platform":"android","installation_id":installation}});
+    let (status, manual) = post(&router, "/v1/auth/login", None, input.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(manual["device_id"], phone["device_id"]);
+    assert_eq!(manual["desktop_authorized"], false);
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            "/v1/me",
+            phone["access_token"].as_str()
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM devices WHERE platform='android'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+    let path = format!("/v1/me/devices/{}", phone["device_id"].as_str().unwrap());
+    assert_eq!(
+        protected(&router, Method::DELETE, &path, Some(access))
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        post(&router, "/v1/auth/login", None, input).await.0,
+        StatusCode::FORBIDDEN
+    );
+}

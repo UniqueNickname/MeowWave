@@ -100,13 +100,14 @@ async fn create(
     let id = Uuid::new_v4();
     let challenge = fresh_token()?;
     let expires = now + TTL_MS;
+    let server_id = super::server_info::identity(&mut *tx).await?;
     sqlx::query("INSERT INTO account_pairings (id,challenge_hash,issuer_session_id,user_version,expires_at,state) VALUES (?,?,?,?,?,'pending')")
         .bind(id.to_string()).bind(token_hash(&challenge)).bind(&issuer.session_id).bind(issuer.user.version).bind(expires)
         .execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(response(
         StatusCode::CREATED,
-        json!({"id":id,"challenge": &*challenge,"expires_at":iso_time(expires)?}),
+        json!({"id":id,"server_id":server_id,"challenge": &*challenge,"expires_at":iso_time(expires)?}),
     ))
 }
 
