@@ -30,8 +30,16 @@ cleanup() {
     if [[ -f "$emulator_log" ]]; then tail -n 200 "$emulator_log"; fi
     "$adb" devices -l || true
     if [[ "${ANDROID_SERIAL:-}" == emulator-5554 ]]; then
-      timeout 15 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime chromium || true
+      timeout 15 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime chromium art libc DEBUG || true
+      timeout 15 "$adb" logcat -b crash -d || true
+      timeout 10 "$adb" shell dumpsys activity exit-info app.meowwave.client || true
       timeout 10 "$adb" shell cat /sdcard/meowwave-window.xml || true
+      mkdir -p "${RUNNER_TEMP:-/tmp}/meowwave-android-ui"
+      while IFS= read -r name; do
+        [[ "$name" == meowwave-ui-*.png ]] || continue
+        timeout 10 "$adb" exec-out run-as app.meowwave.client cat "files/$name" > "${RUNNER_TEMP:-/tmp}/meowwave-android-ui/failure-$name" || true
+      done < <(timeout 10 "$adb" shell run-as app.meowwave.client ls files | tr -d '\r' || true)
+      timeout 10 "$adb" exec-out screencap -p > "${RUNNER_TEMP:-/tmp}/meowwave-android-ui/failure-current.png" || true
     fi
   fi
   if [[ -n "$emu" ]]; then
@@ -157,8 +165,10 @@ grep -Fq 'OK (1 test)' <<<"$scheduler"
 "$adb" shell am force-stop app.meowwave.client
 "$adb" shell wm density 160
 "$adb" shell wm size 390x844
-ui=$(timeout 180 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner")
+ui_status=0
+ui=$(timeout 180 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner") || ui_status=$?
 printf '%s\n' "$ui"
+[[ "$ui_status" -eq 0 ]]
 grep -Fq 'OK (1 test)' <<<"$ui"
 ui_output="${RUNNER_TEMP:-/tmp}/meowwave-android-ui"
 mkdir -p "$ui_output"
@@ -168,8 +178,10 @@ for screen in home library playlist; do
 done
 "$adb" shell am force-stop app.meowwave.client
 "$adb" shell wm size 320x640
-ui=$(timeout 180 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner")
+ui_status=0
+ui=$(timeout 180 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner") || ui_status=$?
 printf '%s\n' "$ui"
+[[ "$ui_status" -eq 0 ]]
 grep -Fq 'OK (1 test)' <<<"$ui"
 for screen in home library playlist; do
   "$adb" exec-out run-as app.meowwave.client cat "files/meowwave-ui-$screen.png" > "$ui_output/320-$screen.png"
