@@ -4685,6 +4685,10 @@ export interface components {
                 digest: string;
             } | {
                 /** @constant */
+                action: "quality_upgrade";
+                digest: string;
+            } | {
+                /** @constant */
                 action: "liked";
                 generation: number;
             } | {
@@ -5079,6 +5083,7 @@ export interface components {
             codec: string;
             bitrate: number;
             sample_rate: number;
+            bit_depth?: number;
             duration_ms: number;
         };
         StorageCompletedArtwork: {

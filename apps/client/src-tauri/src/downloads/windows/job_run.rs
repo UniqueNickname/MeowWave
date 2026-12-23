@@ -117,6 +117,7 @@ mod tests {
             byte_budget: 100,
             automatic: false,
             ignore_duration: false,
+            upgrade: None,
         });
         let worker = job.clone();
         drop(JobRun(job.clone()));

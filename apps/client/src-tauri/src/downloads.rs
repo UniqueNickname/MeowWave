@@ -18,8 +18,10 @@ pub(crate) mod local_file;
 mod models;
 pub(crate) mod storage_request;
 #[cfg(windows)]
+pub(crate) use models::AnalysisTrack;
+#[cfg(windows)]
 use models::Phase;
-pub(crate) use models::{DownloadItem, DownloadStatus};
+pub(crate) use models::{AnalysisStatus, DownloadItem, DownloadStatus};
 #[cfg(windows)]
 mod windows;
 
@@ -37,9 +39,16 @@ pub(crate) async fn download_start(
     recording_id: Uuid,
     youtube_id: Option<String>,
     ignore_duration: Option<bool>,
+    upgrade: Option<bool>,
 ) -> Result<(), AudioError> {
     #[cfg(windows)]
     {
+        if upgrade.unwrap_or(false) {
+            if youtube_id.is_some() || ignore_duration.unwrap_or(false) {
+                return Err(AudioError::DownloadIdentityMismatch);
+            }
+            return service.upgrade(&auth, recording_id).await;
+        }
         let ignore_duration = ignore_duration.unwrap_or(false);
         service
             .start(&auth, recording_id, youtube_id.as_deref(), ignore_duration)
@@ -47,7 +56,14 @@ pub(crate) async fn download_start(
     }
     #[cfg(not(windows))]
     {
-        let _ = (service, auth, recording_id, youtube_id, ignore_duration);
+        let _ = (
+            service,
+            auth,
+            recording_id,
+            youtube_id,
+            ignore_duration,
+            upgrade,
+        );
         Err(AudioError::AudioUnavailable)
     }
 }
@@ -424,31 +440,6 @@ pub(crate) async fn request_external_playlist(
         let _ = (auth, input);
         Err(AuthError::ServiceUnavailable)
     }
-}
-
-#[derive(Serialize)]
-#[cfg_attr(windows, derive(sqlx::FromRow))]
-pub(crate) struct AnalysisTrack {
-    pub recording_id: String,
-    pub phase: String,
-}
-
-#[derive(Serialize)]
-pub(crate) struct AnalysisStatus {
-    pub phase: &'static str,
-    pub recording_id: Option<Uuid>,
-    pub total: i64,
-    pub complete: i64,
-    pub retry: i64,
-    pub model_known: bool,
-    pub parallelism: u8,
-    pub active_count: u8,
-    pub analyzing_count: u8,
-    pub server_limit: Option<u8>,
-    pub timing_samples: i64,
-    pub average_analysis_ms: Option<i64>,
-    pub estimated_remaining_ms: Option<i64>,
-    pub tracks: Vec<AnalysisTrack>,
 }
 
 #[tauri::command]

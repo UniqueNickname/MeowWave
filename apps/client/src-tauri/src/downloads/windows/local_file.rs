@@ -21,6 +21,7 @@ pub(super) fn begin_job(
     byte_budget: u64,
     automatic: bool,
     ignore_duration: bool,
+    upgrade: Option<crate::library::local_audio::managed::QualityUpgrade>,
 ) -> Result<super::JobRun, AudioError> {
     let job = Arc::new(Job {
         statistics_id: uuid::Uuid::new_v4(),
@@ -28,6 +29,7 @@ pub(super) fn begin_job(
         byte_budget,
         automatic,
         ignore_duration,
+        upgrade,
         state: Mutex::new(DownloadStatus {
             recording_id: recording,
             phase: Phase::Resolving,
@@ -125,7 +127,15 @@ pub(super) async fn process_next(
                 crate::library::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2;
             (directory, budget)
         };
-        let job = begin_job(service, scope.clone(), target.id, budget, false, false)?;
+        let job = begin_job(
+            service,
+            scope.clone(),
+            target.id,
+            budget,
+            false,
+            false,
+            None,
+        )?;
         let result = if selection.source_kind == "vk" {
             vk_audio::run(auth, &job, &target, &directory, &selection.source_path).await
         } else if let Some(mode) = selection.review_mode.as_deref() {

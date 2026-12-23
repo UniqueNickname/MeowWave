@@ -23,7 +23,7 @@ const {
   apply, seekLyrics, previousTrack, nextTrack, toggleShuffle, cycleRepeat,
 } = props.controller
 const volume = playerVolume.value
-const { removing, removalTarget, confirmRemove, queuedCurrent, downloading, playerDownload } = props.downloads
+const { removing, removalTarget, confirmRemove, confirmUpgrade, queuedCurrent, downloading, playerDownload } = props.downloads
 const openTrackMenu = useTrackMenu()
 const seekPreview = ref<number>()
 watch([activeTrackKey, phase], () => { seekPreview.value = undefined }, { flush: 'sync' })
@@ -142,7 +142,7 @@ function changeVolume(event: Event, immediate = false) {
     </PlayerPresentation>
     <RemoveDownloadDialog
       v-if="removalTarget" :title="removalTarget.title" :busy="removing"
-      @keep="removalTarget = undefined" @remove="confirmRemove"
+      @keep="removalTarget = undefined" @remove="confirmRemove" @upgrade="confirmUpgrade"
     />
   </footer>
 </template>

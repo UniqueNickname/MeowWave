@@ -2,13 +2,14 @@ import type { Ref } from 'vue'
 import type { useDownloadInventory } from '../../../features/manage-downloads'
 import type { Messages } from '../../../shared/i18n'
 import { ref } from 'vue'
-import { removeDownload } from '../../../shared/platform'
+import { removeDownload, upgradeDownload } from '../../../shared/platform'
 
 export function usePlayerDownloadRemoval(
   inventory: ReturnType<typeof useDownloadInventory>,
   busy: Ref<boolean>,
   current: () => boolean,
   complete: (title: string) => void,
+  upgraded: (title: string) => void,
   failed: (key: keyof Messages) => void,
 ) {
   const removing = ref(false)
@@ -43,5 +44,35 @@ export function usePlayerDownloadRemoval(
     }
   }
 
-  return { removing, removalTarget, requestRemove, confirmRemove }
+  async function confirmUpgrade() {
+    const target = removalTarget.value
+    if (!target || removing.value || busy.value || inventory.downloading.value) return
+    removalTarget.value = undefined
+    removing.value = true
+    inventory.manualId.value = target.id
+    try {
+      await upgradeDownload(target.id)
+      if (current()) {
+        await inventory.complete(target.id)
+        upgraded(target.title)
+      }
+    } catch (reason) {
+      if (current()) {
+        const error = reason instanceof Error ? reason.message : reason
+        failed(error === 'DOWNLOAD_NO_BETTER_QUALITY' ? 'downloadNoBetterQuality'
+          : error === 'DOWNLOAD_QUALITY_UNKNOWN' ? 'downloadQualityUnknown'
+            : error === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
+              : error === 'DOWNLOAD_BUSY' ? 'downloadBusy' : 'downloadUpgradeFailed')
+        void inventory.refresh()
+      }
+    } finally {
+      if (current()) {
+        if (inventory.manualId.value === target.id) inventory.manualId.value = undefined
+        removing.value = false
+        void inventory.refreshJobs()
+      }
+    }
+  }
+
+  return { removing, removalTarget, requestRemove, confirmRemove, confirmUpgrade }
 }

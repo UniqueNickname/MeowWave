@@ -8,6 +8,7 @@ use meowwave_native_music::{
 };
 
 use super::*;
+mod diagnostics;
 use crate::{
     library::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput},
     library::local_audio::managed::CommitOrigin,
@@ -16,6 +17,8 @@ use crate::{
         MusicError,
     },
 };
+pub(super) use diagnostics::retry_source;
+use diagnostics::source_trace;
 
 pub(super) async fn acquire(
     auth: &AuthClient,
@@ -232,29 +235,6 @@ pub(super) async fn acquire(
     Err(error)
 }
 
-fn retry_source(error: AudioError) -> bool {
-    matches!(
-        error,
-        AudioError::ExternalSourceMissing
-            | AudioError::ExternalAudioUnavailable
-            | AudioError::ExternalProviderUnavailable
-            | AudioError::ExternalYtDlpMissing
-            | AudioError::ExternalProviderAuthenticationRequired
-            | AudioError::DownloadIdentityMismatch
-            | AudioError::DownloadSourceReviewRequired
-            | AudioError::AudioFormatUnsupported
-    )
-}
-
-fn source_trace(resolved: &ResolvedSource) -> Option<SearchTrace> {
-    SearchTrace::new(
-        &resolved.scope.path,
-        &resolved.title,
-        resolved.artist.as_deref().unwrap_or_default(),
-        resolved.duration_ms,
-    )
-}
-
 pub(super) async fn download(
     auth: &AuthClient,
     job: &Arc<Job>,
@@ -291,12 +271,14 @@ pub(super) async fn download(
             if profile.device != job.scope.device {
                 return Err(AudioError::AudioProfileUnavailable);
             }
-            if let Some((asset, _)) = profile.verified_managed(resolved.recording).await? {
-                if !job.progress(asset.size_bytes as u64) {
-                    return Err(AudioError::DownloadCanceled);
+            if job.upgrade.is_none() {
+                if let Some((asset, _)) = profile.verified_managed(resolved.recording).await? {
+                    if !job.progress(asset.size_bytes as u64) {
+                        return Err(AudioError::DownloadCanceled);
+                    }
+                    job.advance(Phase::Committing)?;
+                    return Ok(());
                 }
-                job.advance(Phase::Committing)?;
-                return Ok(());
             }
             let observed = profile
                 .observed_duration(resolved.source.provider, &resolved.source.external_key)
@@ -418,6 +400,20 @@ pub(super) async fn download(
                 continue;
             }
         };
+        let measured = match upgrade::compare(job, &prepared.path).await {
+            Ok(measured) => measured,
+            Err(error) => {
+                record(Outcome::NoMatch);
+                if let Some(trace) = &trace {
+                    trace.record(
+                        "download_quality_rejected",
+                        serde_json::json!({"error":error}),
+                    );
+                }
+                last_error = error;
+                continue;
+            }
+        };
         let metadata = Metadata::prepare(
             auth,
             &job.scope,
@@ -454,6 +450,7 @@ pub(super) async fn download(
                 &metadata,
                 CommitOrigin {
                     local_import: None,
+                    upgrade: job.upgrade.clone(),
                     source_report: registered.then_some(resolved.source.clone()),
                     provenance: AudioProvenance::new(
                         if manual {
@@ -471,7 +468,8 @@ pub(super) async fn download(
                             },
                             None,
                         ),
-                    ),
+                    )
+                    .with_measured_audio(measured),
                 },
             )
             .await;

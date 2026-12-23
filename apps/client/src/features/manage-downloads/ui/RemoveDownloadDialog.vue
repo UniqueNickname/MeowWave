@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { UiButton, UiModal } from '../../../shared/ui'
 
 const props = defineProps<{ title: string; busy: boolean }>()
-const emit = defineEmits<{ keep: []; remove: [] }>()
+const emit = defineEmits<{ keep: []; remove: []; upgrade: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
 
@@ -20,17 +20,20 @@ function keep() {
     aria-describedby="remove-download-description" @close="keep"
   >
     <h2 id="remove-download-title">
-      {{ t('downloadRemoveTitle') }}
+      {{ t('downloadManageTitle') }}
     </h2>
     <p id="remove-download-description">
-      {{ t('downloadRemoveDescription', { title }) }}
+      {{ t('downloadManageDescription', { title }) }}
     </p>
     <div :class="$style.actions">
       <UiButton id="keep-download" autofocus :disabled="busy" @click="modal?.dismiss()">
         {{ t('downloadKeep') }}
       </UiButton>
-      <UiButton id="confirm-remove-download" variant="primary" :disabled="busy" @click="$emit('remove')">
+      <UiButton id="confirm-remove-download" :disabled="busy" @click="$emit('remove')">
         {{ t('downloadRemove') }}
+      </UiButton>
+      <UiButton id="confirm-upgrade-download" variant="primary" :disabled="busy" @click="$emit('upgrade')">
+        {{ t('downloadUpgrade') }}
       </UiButton>
     </div>
   </UiModal>

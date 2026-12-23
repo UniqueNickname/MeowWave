@@ -23,7 +23,7 @@ export {
 } from './catalog-recording-admin'
 export * from './central-source-policy'
 export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack, readDiscoverySource, rememberDiscoverySource } from './discovery'
-export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
+export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload, upgradeDownload } from './downloads'
 export { pickCollectionFile, type PickedCollectionFile } from './files'
 export { importMetadataPlan, type ImportMetadataSource, queryImportMetadata, readImportMetadataConfig } from './importMetadata'
 export { cancelYandexLogin, confirmImport, connectYandex, disconnectYandex, type ImportConfirmResult, type ImportItemInput, type ImportPreviewResult, type ImportSource, openYandexDevicePage, pollYandexLogin, previewImport, readYandexCollections, readYandexPlaylist, readYandexSaved, readYandexTracks, startYandexLogin, type YandexCode, type YandexCollection, type YandexSavedItem, type YandexSnapshot, type YandexStatus, yandexStatus, type YandexTrack } from './imports'

@@ -10,6 +10,7 @@ interface Options {
   failed: (key: keyof Messages) => void
   removed: (title: string) => void
   completed: (title: string) => void
+  upgraded: (title: string) => void
 }
 
 /** Download jobs and registry have their own lifecycle; playback consumes the inventory. */
@@ -26,8 +27,8 @@ export function useWorkspaceDownloads(
     || actions.entry.value?.kind === 'discovery' && albumDownloads?.pending({ kind: 'discovery', track: actions.entry.value.track }))
   let disposed = false
   onScopeDispose(() => { disposed = true })
-  const { removing, removalTarget, requestRemove, confirmRemove } = usePlayerDownloadRemoval(
-    inventory, busy, () => !disposed, options.removed, options.failed,
+  const { removing, removalTarget, requestRemove, confirmRemove, confirmUpgrade } = usePlayerDownloadRemoval(
+    inventory, busy, () => !disposed, options.removed, options.upgraded, options.failed,
   )
   async function playerDownload() {
     const title = snapshot.value?.title
@@ -71,7 +72,7 @@ export function useWorkspaceDownloads(
 
   return {
     downloadedIds, downloadItems, queuedDownloads, pendingIds, downloading,
-    removing, removalTarget, requestRemove, confirmRemove, playerDownload, downloadRecording, completeDownload, queuedCurrent,
+    removing, removalTarget, requestRemove, confirmRemove, confirmUpgrade, playerDownload, downloadRecording, completeDownload, queuedCurrent,
   }
 }
 

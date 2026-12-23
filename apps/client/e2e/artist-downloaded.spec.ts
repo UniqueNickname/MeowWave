@@ -43,7 +43,8 @@ for (const { withDownloads, width, theme } of [
       const liked = new Set([first])
       const likeCalls: unknown[] = []
       const removeCalls: unknown[] = []
-      Reflect.set(window, 'artistDownloadedCalls', { likeCalls, removeCalls })
+      const upgradeCalls: unknown[] = []
+      Reflect.set(window, 'artistDownloadedCalls', { likeCalls, removeCalls, upgradeCalls })
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args?: Record<string, unknown>) {
@@ -59,6 +60,10 @@ for (const { withDownloads, width, theme } of [
             likeCalls.push(args)
             if (args?.active) liked.add(String(args.recordingId))
             else liked.delete(String(args?.recordingId))
+            return null
+          }
+          if (name === 'download_start' && args?.upgrade) {
+            upgradeCalls.push(args)
             return null
           }
           if (name === 'download_remove') {
@@ -138,9 +143,17 @@ for (const { withDownloads, width, theme } of [
     ])
     await page.screenshot({ path: info.outputPath('artist-downloaded-playlist.png'), animations: 'disabled' })
     await firstRow.getByRole('button', { name: /^First downloaded track downloaded/ }).click()
-    const confirmation = page.getByRole('dialog', { name: 'Remove song from this device?' })
+    const confirmation = page.getByRole('dialog', { name: 'What to do with the downloaded file?' })
     await expect(confirmation).toBeVisible()
+    await expect(confirmation.getByRole('button', { name: 'Find better quality' })).toBeVisible()
+    await page.screenshot({ path: info.outputPath('download-quality-dialog.png'), animations: 'disabled' })
     await confirmation.getByRole('button', { name: 'Keep' }).click()
+    expect(await page.evaluate(() => Reflect.get(window, 'artistDownloadedCalls').removeCalls)).toEqual([])
+    await secondRow.getByRole('button', { name: /^Second downloaded track downloaded/ }).click()
+    await confirmation.getByRole('button', { name: 'Find better quality' }).click()
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'artistDownloadedCalls').upgradeCalls)).toEqual([{ recordingId: second, upgrade: true }])
+    await expect(confirmation).toHaveCount(0)
+    await expect(secondRow).toBeVisible()
     expect(await page.evaluate(() => Reflect.get(window, 'artistDownloadedCalls').removeCalls)).toEqual([])
     await firstRow.getByRole('button', { name: /^First downloaded track downloaded/ }).click()
     await confirmation.getByRole('button', { name: 'Remove', exact: true }).click()

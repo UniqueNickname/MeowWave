@@ -65,7 +65,7 @@ pub(super) async fn audio(
             "-select_streams",
             "a:0",
             "-show_entries",
-            "stream=codec_name,sample_rate,bit_rate,duration:format=format_name,duration,bit_rate",
+            "stream=codec_name,sample_rate,bit_rate,duration,bits_per_raw_sample,bits_per_sample:format=format_name,duration,bit_rate",
             "-of",
             "json",
             "-i",
@@ -108,11 +108,24 @@ pub(super) async fn audio(
     if !(8000..=384000).contains(&sample_rate) || !(1..=20_000_000).contains(&bitrate) {
         return Err("invalid audio properties".into());
     }
-    Ok(json!({
+    let bit_depth = ["bits_per_raw_sample", "bits_per_sample"]
+        .iter()
+        .find_map(|key| {
+            let value = &stream[*key];
+            value
+                .as_u64()
+                .or_else(|| value.as_str()?.parse().ok())
+                .filter(|n| (1..=64).contains(n))
+        });
+    let mut media = json!({
         "kind": "audio", "source_id": source_id, "container": container,
         "codec": codec, "sample_rate": sample_rate, "bitrate": bitrate,
         "duration_ms": duration_ms,
-    }))
+    });
+    if let Some(depth) = bit_depth {
+        media["bit_depth"] = json!(depth);
+    }
+    Ok(media)
 }
 
 #[cfg(test)]

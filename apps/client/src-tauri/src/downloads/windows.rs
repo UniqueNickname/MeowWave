@@ -1,6 +1,7 @@
 mod bulk_import;
 pub(super) mod inventory;
 mod job_run;
+mod upgrade;
 use job_run::JobRun;
 
 use crate::library::local_profile::{profile_scope, ProfileScope};
@@ -36,6 +37,7 @@ struct Job {
     byte_budget: u64,
     automatic: bool,
     ignore_duration: bool,
+    upgrade: Option<crate::library::local_audio::managed::QualityUpgrade>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, AudioError> {
@@ -184,6 +186,7 @@ impl DownloadService {
             byte_budget,
             automatic,
             youtube_id.is_some() && ignore_duration,
+            None,
         )?;
         let result = if let Some(size) = ready_size {
             if job.progress(size) {

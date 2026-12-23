@@ -135,4 +135,83 @@ async fn publishes_new_download_quality_from_real_file_without_preseeded_metadat
     let inventory = inventory::read_priority(&auth, &[recording]).await.unwrap();
     let available = &inventory.registry.unwrap()[0].0;
     assert_eq!(available.audio_quality, repaired.audio_quality);
+
+    // Replacing a verified MP3 with the same/worse bytes must keep the old
+    // asset and avoid enqueueing Storage. Actual FLAC bytes commit together
+    // with an exact-digest upgrade offer.
+    let mut profile = LocalAudioProfile::open(&auth, None).await.unwrap();
+    let (_, old_path) = profile.verified_managed(recording).await.unwrap().unwrap();
+    let baseline = QualityUpgrade {
+        asset_id: repaired.asset_id.clone(),
+        quality: audio,
+    };
+    let make_origin = || CommitOrigin {
+        upgrade: Some(baseline.clone()),
+        ..CommitOrigin::default()
+    };
+    let same = profile
+        .commit_managed(
+            recording,
+            "Fixture".into(),
+            &source,
+            280,
+            &layout::Metadata::default(),
+            make_origin(),
+        )
+        .await;
+    assert!(matches!(same, Err(AudioError::DownloadNoBetterQuality)));
+    assert!(old_path.is_file());
+    assert_eq!(
+        profile
+            .verified_managed(recording)
+            .await
+            .unwrap()
+            .unwrap()
+            .0
+            .asset_id,
+        repaired.asset_id
+    );
+    let offers: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE kind='storage_audio' AND json_extract(payload,'$.action')='quality_upgrade'")
+        .fetch_one(&mut profile.database).await.unwrap();
+    assert_eq!(offers, 0);
+    let flac = directory.path().join("fixture.flac");
+    fs::write(
+        &flac,
+        STANDARD
+            .decode(
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../../packages/native-music/tests/fixtures/audio-quality/silence.flac.b64"
+                ))
+                .trim(),
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    let replaced = profile
+        .commit_managed(
+            recording,
+            "Fixture".into(),
+            &flac,
+            280,
+            &layout::Metadata::default(),
+            make_origin(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(replaced.sha256, repaired.sha256);
+    let (actual, new_path) = profile.verified_managed(recording).await.unwrap().unwrap();
+    assert_eq!(actual.asset_id, replaced.asset_id);
+    assert_eq!(fs::read(new_path).unwrap(), fs::read(flac).unwrap());
+    assert!(!old_path.exists());
+    let digest: String = sqlx::query_scalar("SELECT json_extract(payload,'$.digest') FROM outbox WHERE kind='storage_audio' AND json_extract(payload,'$.action')='quality_upgrade'")
+        .fetch_one(&mut profile.database).await.unwrap();
+    assert_eq!(
+        digest,
+        replaced
+            .sha256
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
 }

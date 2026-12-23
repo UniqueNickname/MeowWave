@@ -135,7 +135,7 @@ pub(crate) async fn request_local_import(
         sqlx::query(
             "UPDATE storage_jobs SET status='queued',attempt=0,fence=fence+1,
                  node_id=NULL,lease_generation=NULL,lease_until=NULL,next_attempt_at=0,error_code=NULL
-             WHERE recording_id=? AND kind IN ('resolve','audio') AND status IN ('queued','retry','running')
+             WHERE recording_id=? AND kind IN ('resolve','audio') AND quality_profile='original' AND status IN ('queued','retry','running')
                AND NOT EXISTS (SELECT 1 FROM storage_client_upload_leases l
                                WHERE l.job_id=storage_jobs.id AND l.fence=storage_jobs.fence
                                  AND EXISTS (SELECT 1 FROM storage_local_import_targets t
@@ -147,4 +147,39 @@ pub(crate) async fn request_local_import(
     }
     request(db, account, &canonical, None).await?;
     Ok(changed)
+}
+
+/// An explicit upgrade preserves the old ready copy while the exact newly
+/// verified client bytes are delivered as a distinct content-addressed asset.
+pub(crate) async fn request_quality_upgrade(
+    db: &mut SqliteConnection,
+    account: &ActiveAccount,
+    recording: &str,
+    digest: &str,
+) -> Result<bool, AuthFailure> {
+    let canonical = canonical_recording(db, recording).await?;
+    let changed = request_local_import(db, account, &canonical, digest).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    plan::fence_unpermitted(db).await?;
+    // When no ready copy exists, the normal exact-digest local import job
+    // already carries this intent. A ready copy must not suppress an upgrade.
+    let queued = sqlx::query(concat!(
+        "INSERT INTO storage_jobs(id,recording_id,kind,quality_profile,priority,created_at)
+         SELECT lower(hex(randomblob(16))),?1,'audio','upgrade:'||?2,20,?3
+         WHERE NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id=?1
+             AND j.status='cancelled' AND j.error_code='OWNER_CANCELLED')
+         AND NOT EXISTS (SELECT 1 FROM storage_deletions d JOIN audio_assets aa ON aa.sha256=d.object_key
+             WHERE aa.recording_id=?1 AND d.completed_at IS NULL)
+         AND EXISTS (SELECT 1 FROM audio_assets a JOIN storage_audio_objects x ON x.asset_id=a.id
+             JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
+             JOIN storage_nodes n ON n.id=o.node_id WHERE a.recording_id=?1 AND ",
+        include_str!("ready_audio.sql"),
+        ") AND NOT EXISTS (SELECT 1 FROM audio_assets a JOIN storage_audio_objects x ON x.asset_id=a.id
+             JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
+             JOIN storage_nodes n ON n.id=o.node_id WHERE a.recording_id=?1 AND a.sha256=?2 AND ",
+        include_str!("ready_audio.sql"),
+        ") ON CONFLICT DO NOTHING"
+    ))
+    .bind(&canonical).bind(digest).bind(now).execute(db).await?.rows_affected();
+    Ok(changed || queued != 0)
 }

@@ -190,4 +190,119 @@ async fn local_import_fences_external_work_and_accepts_only_original_digest() {
         .await
         .unwrap();
     assert_eq!(saved, digest);
+
+    // An explicit upgrade queues the exact new digest even while the old
+    // copy remains ready and readable. Ordinary local import stays unchanged.
+    let upgraded = "c".repeat(64);
+    let (_, response) = call_key(
+        &router,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&owner),
+        None,
+        Some(&operation(
+            3,
+            json!({"action":"quality_upgrade","digest":upgraded}),
+        )),
+    )
+    .await;
+    assert_eq!(response["receipts"][0]["status"], "applied");
+    let (_, before) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/read-ticket",
+        Some(&owner),
+        None,
+        Some(&json!({"recording_id":recording})),
+    )
+    .await;
+    assert_eq!(before["grant"]["object_key"], digest);
+    let (_, unavailable) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/fallback/next",
+        Some(&other),
+        None,
+        Some(&next),
+    )
+    .await;
+    assert!(unavailable["grant"].is_null());
+    let (_, offered) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/fallback/next",
+        Some(&owner),
+        None,
+        Some(&next),
+    )
+    .await;
+    assert_eq!(offered["grant"]["recording_id"], recording);
+    let claim = |digest| json!({"generation":1,"ticket":offered["grant"]["ticket"],"digest":digest,"size_bytes":4,"duration_ms":1000});
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/fallback-claim",
+        Some(credential),
+        None,
+        Some(&claim("d".repeat(64))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, lease) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/fallback-claim",
+        Some(credential),
+        None,
+        Some(&claim(upgraded.clone())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status,_) = call_key(&router,Method::POST,"/v1/storage/jobs/complete",Some(credential),None,
+        Some(&json!({"lease":{"generation":1,"policy_revision":lease["policy_revision"],"job_id":lease["job_id"],"fence":lease["fence"]},
+        "digest":upgraded,"size_bytes":4,"provenance":"configured authorized library; verified managed client copy",
+        "media":{"kind":"audio","source_id":null,"container":"flac","codec":"flac","bitrate":1500000,"sample_rate":96000,"duration_ms":1000}}))).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, after) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/read-ticket",
+        Some(&owner),
+        None,
+        Some(&json!({"recording_id":recording})),
+    )
+    .await;
+    assert_eq!(after["grant"]["object_key"], upgraded);
+    let ready: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM storage_objects WHERE status='ready' AND object_key IN (?,?)",
+    )
+    .bind(&digest)
+    .bind(&upgraded)
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(ready, 2);
+    let (_, replay) = call_key(
+        &router,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&owner),
+        None,
+        Some(&operation(
+            4,
+            json!({"action":"quality_upgrade","digest":upgraded}),
+        )),
+    )
+    .await;
+    assert_eq!(replay["receipts"][0]["status"], "duplicate");
+    let (_, no_more) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/fallback/next",
+        Some(&owner),
+        None,
+        Some(&next),
+    )
+    .await;
+    assert!(no_more["grant"].is_null());
 }
