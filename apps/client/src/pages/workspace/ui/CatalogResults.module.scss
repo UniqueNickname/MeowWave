@@ -79,7 +79,7 @@
     clip-path: inset(50%);
   }
 
-  :root[data-ambient-desktop] .catalog[data-catalog-layout='release'] {
+  :root[data-ambient-desktop] .catalog:is([data-catalog-layout='release'], [data-catalog-layout='liked']) {
     --ag-list-header-padding: 15px 12px;
     --ag-list-header-height: 50px;
     --ag-list-title-offset: 58px;

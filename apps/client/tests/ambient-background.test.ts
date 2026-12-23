@@ -50,19 +50,102 @@ describe('ambient background', () => {
   it('uses one default when no artwork qualifies and allows disabling contextual replacement', () => {
     const prefs = createBackgroundPreferences()
     expect(prefs.settings.value).toEqual({ onTrack: true, onCollection: true })
-    expect(resolveBackgroundCandidates({}, prefs.settings.value, null, 'default')).toEqual(['default'])
+    expect(resolveBackgroundCandidates(undefined, null, 'default')).toEqual(['default'])
     expect(prefs.updateSetting('onCollection', false)).toBe(true)
     expect(prefs.updateSetting('onTrack', true)).toBe(true)
-    expect(resolveBackgroundCandidates(context, prefs.settings.value, 'custom', 'default')).toEqual(['track', 'custom', 'default'])
+    expect(resolveBackgroundCandidates(undefined, 'custom', 'default')).toEqual(['custom', 'default'])
     expect(createBackgroundPreferences().settings.value).toEqual({ onTrack: true, onCollection: false })
   })
 
-  it('prioritizes an open collection, then a playing track and static fallbacks', () => {
-    expect(resolveBackgroundCandidates(context, both, 'custom', 'default')).toEqual(['album', 'track', 'custom', 'default'])
-    expect(resolveBackgroundCandidates({ ...context, collectionArtwork: undefined }, both, null, 'default')).toEqual(['track', 'default'])
-    expect(resolveBackgroundCandidates({ ...context, isPlaying: false }, both, 'custom', 'default')).toEqual(['album', 'custom', 'default'])
-    expect(resolveBackgroundCandidates({ ...context, isPlaying: false, collectionArtwork: null }, both, 'custom', 'default')).toEqual(['custom', 'default'])
-    expect(resolveBackgroundCandidates({ collectionArtwork: 'default' }, both, 'default', 'default')).toEqual(['default'])
+  it('keeps the static wallpaper while the preferred artwork is pending, then displays the ready variant', async () => {
+    vi.useFakeTimers()
+    const ctx = ref({ collectionArtwork: 'data:image/png;base64,album', trackArtwork: 'data:image/png;base64,track', isPlaying: true })
+    const settings = ref({ ...both })
+    vi.mocked(readBackgroundVariant).mockResolvedValueOnce(null).mockResolvedValueOnce('enhanced-album').mockResolvedValueOnce('enhanced-track')
+    const scope = effectScope()
+    try {
+      const variant = scope.run(() => useSharedBackgroundVariant(() => ctx.value, () => settings.value, () => 'profile'))!
+      await nextTick()
+      expect(readBackgroundVariant).toHaveBeenCalledWith(ctx.value.collectionArtwork, false)
+      expect(resolveBackgroundCandidates(variant.improved.value, 'custom', 'default')).toEqual(['custom', 'default'])
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(resolveBackgroundCandidates(variant.improved.value, 'custom', 'default')).toEqual(['enhanced-album', 'custom', 'default'])
+      settings.value.onCollection = false
+      await nextTick()
+      expect(resolveBackgroundCandidates(variant.improved.value, null, 'default')).toEqual(['default'])
+      await nextTick()
+      expect(readBackgroundVariant).toHaveBeenLastCalledWith(ctx.value.trackArtwork, false)
+      expect(resolveBackgroundCandidates(variant.improved.value, null, 'default')).toEqual(['enhanced-track', 'default'])
+      expect(resolveBackgroundCandidates('default', 'default', 'default')).toEqual(['default'])
+    } finally {
+      scope.stop()
+      vi.useRealTimers()
+    }
+  })
+
+  it('retains only a ready variant for the same refreshing playlist', async () => {
+    const ctx = ref({
+      collectionKey: 'playlist-a:auto',
+      collectionArtwork: 'data:image/png;base64,first' as string | undefined,
+      collectionArtworkPending: false,
+      trackArtwork: 'data:image/png;base64,playing',
+      isPlaying: true,
+    })
+    const settings = ref({ ...both })
+    const owner = ref('profile')
+    let finish: (value: string) => void = () => {}
+    vi.mocked(readBackgroundVariant).mockResolvedValueOnce('ready-a')
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce('ready-b')
+    const scope = effectScope()
+    try {
+      const variant = scope.run(() => useSharedBackgroundVariant(() => ctx.value, () => settings.value, () => owner.value))!
+      await vi.waitFor(() => expect(variant.improved.value).toBe('ready-a'))
+      ctx.value = { ...ctx.value, collectionArtwork: undefined, collectionArtworkPending: true }
+      await nextTick()
+      expect(variant.improved.value).toBe('ready-a')
+      expect(readBackgroundVariant).toHaveBeenCalledTimes(1)
+      ctx.value = { ...ctx.value, collectionArtwork: 'data:image/png;base64,refreshed', collectionArtworkPending: false }
+      await nextTick()
+      expect(variant.improved.value).toBe('ready-a')
+      // Navigation to a different playlist invalidates the old ready result,
+      // and the prior asynchronously resolved request cannot overwrite it.
+      ctx.value = { ...ctx.value, collectionKey: 'playlist-b:auto', collectionArtwork: 'data:image/png;base64,b' }
+      expect(variant.improved.value).toBeUndefined()
+      await nextTick()
+      finish('late-a')
+      await vi.waitFor(() => expect(variant.improved.value).toBe('ready-b'))
+      settings.value.onCollection = false
+      settings.value.onTrack = false
+      await nextTick()
+      expect(variant.improved.value).toBeUndefined()
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('does not flash static wallpaper when an already ready track becomes pinned', async () => {
+    const ctx = ref({ trackArtwork: 'data:image/png;base64,track', isPlaying: true, trackDownloaded: false })
+    const owner = ref('profile')
+    let finish: (value: string) => void = () => {}
+    vi.mocked(readBackgroundVariant).mockResolvedValue(null).mockResolvedValueOnce('ready-track')
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const scope = effectScope()
+    try {
+      const variant = scope.run(() => useSharedBackgroundVariant(() => ctx.value, () => both, () => owner.value))!
+      await vi.waitFor(() => expect(variant.improved.value).toBe('ready-track'))
+      ctx.value.trackDownloaded = true
+      await nextTick()
+      expect(variant.improved.value).toBe('ready-track')
+      expect(readBackgroundVariant).toHaveBeenLastCalledWith(ctx.value.trackArtwork, true)
+      owner.value = 'other-profile'
+      await nextTick()
+      finish('old-profile')
+      await nextTick()
+      expect(variant.improved.value).toBeUndefined()
+    } finally {
+      scope.stop()
+    }
   })
 
   it('restores image using device storage without storing its bytes in web preferences', async () => {
@@ -86,7 +169,7 @@ describe('ambient background', () => {
     expect(prefs.customImage.value).toBeNull()
     expect(prefs.settings.value).toEqual({ onTrack: false, onCollection: false })
     expect(createBackgroundPreferences().settings.value).toEqual(prefs.settings.value)
-    expect(resolveBackgroundCandidates(context, prefs.settings.value, null, 'default')).toEqual(['default'])
+    expect(resolveBackgroundCandidates(undefined, null, 'default')).toEqual(['default'])
   })
 
   it('returns the built-in wallpaper even without a custom file', async () => {
@@ -94,7 +177,7 @@ describe('ambient background', () => {
     await prefs.load()
     await prefs.reset()
     expect(prefs.settings.value).toEqual({ onTrack: false, onCollection: false })
-    expect(resolveBackgroundCandidates(context, prefs.settings.value, null, 'default')).toEqual(['default'])
+    expect(resolveBackgroundCandidates(undefined, null, 'default')).toEqual(['default'])
   })
 
   it('uses default settings on invalid stored data or inaccessible image storage', async () => {

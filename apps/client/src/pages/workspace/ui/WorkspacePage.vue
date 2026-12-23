@@ -101,7 +101,7 @@ function updateCollectionSubtitle(subtitle: string, artists: (CatalogDestination
 }
 const {
   libraryCompact, artistRevision, albumRevision, playlistSnapshots, discoverySnapshots,
-  libraryPlaylistArtwork, playlistArtwork, albumChanged, artistChanged,
+  libraryPlaylistArtwork, playlistArtwork, playlistBackground, albumChanged, artistChanged,
 } = useWorkspaceLibrary({
   profile: () => JSON.stringify([session.serverUrl.value, account.id, account.status]),
   artworkProfile: () => JSON.stringify([session.serverUrl.value, account.id]),
@@ -110,8 +110,7 @@ const {
   updateLibrary,
 })
 watchEffect(() => emit('backgroundContext', {
-  collectionArtwork: section === 'catalog' && (selectedPlaylist.value || view.value.kind === 'release' || (view.value.kind === 'discovery' && view.value.scope === 'release'))
-    ? workspaceHeading.value?.displayedArtwork : undefined,
+  ...(section === 'catalog' && selectedPlaylist.value ? playlistBackground.value : { collectionArtwork: section === 'catalog' && (view.value.kind === 'release' || (view.value.kind === 'discovery' && view.value.scope === 'release')) ? workspaceHeading.value?.displayedArtwork : undefined }),
   trackArtwork: player.value?.presentation.controller.artwork.value,
   isPlaying: player.value?.playing,
   trackDownloaded: Boolean(player.value?.activeRecordingId && inventory.downloadedIds.value.has(player.value.activeRecordingId)),
@@ -292,7 +291,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     :profile="JSON.stringify([session.serverUrl.value, account.id])" :queue-items="queueItems" :library-revision="libraryRevision"
     @available="localPlayer = $event" @model="player = $event"
   />
-  <WorkspaceLayout :data-workspace-section="section" :data-recommendation-layout="documentDesktop && (section === 'radio' && route.name !== 'wave' || recommendationRoute?.kind === 'daily_mix') ? 'ambient' : undefined" :compact="libraryCompact" :split="route.path === '/' || (section === 'radio' && route.name !== 'wave' && documentDesktop) || (recommendationRoute?.kind === 'daily_mix' && documentDesktop) || (section === 'catalog' && (Boolean(selectedPlaylist) || view.kind === 'artist' || view.kind === 'release' || view.kind === 'discovery'))" :centered="section === 'settings'" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
+  <WorkspaceLayout :data-workspace-section="section" :data-recommendation-layout="documentDesktop && (section === 'radio' && route.name !== 'wave' || recommendationRoute?.kind === 'daily_mix') ? 'ambient' : undefined" :compact="libraryCompact" :split="route.path === '/' || (section === 'radio' && route.name !== 'wave' && documentDesktop) || (recommendationRoute?.kind === 'daily_mix' && documentDesktop) || (section === 'catalog' && (Boolean(selectedPlaylist) || view.kind === 'artist' || view.kind === 'release' || view.kind === 'discovery' || view.kind === 'liked'))" :centered="section === 'settings'" :with-queue="rightPanel !== null && account.status === 'active'" :with-player="account.status === 'active'" :set-main="setMainScroll">
     <template #topbar>
       <WorkspaceTopbar
         ref="topbar" v-model="query" :active="account.status === 'active'" :downloads-supported="downloadsSupported" :section="section" :home-active="route.path === '/'" :library-active="route.path.startsWith('/library/')"

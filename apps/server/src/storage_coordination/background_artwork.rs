@@ -9,7 +9,7 @@ use axum::{
     extract::{rejection::JsonRejection, ConnectInfo, DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode},
     response::Response,
-    routing::post,
+    routing::{get, post},
     Json, Router,
 };
 use meowwave_native_music::artwork_upload::{
@@ -22,12 +22,15 @@ use sqlx::{Sqlite, Transaction};
 use std::{net::SocketAddr, sync::Arc};
 use uuid::Uuid;
 
+mod queue;
+
 const LEASE_MS: i64 = 120_000;
 const MAX_PENDING_PER_USER: i64 = 256;
 
 pub(super) fn router() -> Router<Arc<StorageState>> {
     Router::new()
         .route("/v1/storage/background-artwork/request", post(request))
+        .route("/v1/storage/background-artwork/queue", get(queue::list))
         .route("/v1/storage/background-artwork/claim", post(claim))
         .route(
             "/v1/storage/background-artwork/result-ticket",

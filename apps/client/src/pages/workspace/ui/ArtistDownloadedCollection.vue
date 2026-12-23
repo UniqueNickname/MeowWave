@@ -27,10 +27,12 @@ function play(index: number, shuffled = false) {
 </script>
 
 <template>
-  <section :aria-label="t('artistDownloaded')">
-    <h2>{{ t('artistDownloaded') }}</h2>
+  <section data-catalog-layout="artist" :aria-label="t('artistDownloaded')">
+    <h2 :class="$style.heading">
+      {{ t('artistDownloaded') }}
+    </h2>
     <template v-if="rows.length">
-      <UiCollectionActions :playable="sourcePlayback" :busy="audioBusy" @play="play(0, $event)" />
+      <UiCollectionActions header-target="artist-header-actions" :playable="sourcePlayback" :busy="audioBusy" @play="play(0, $event)" />
       <UiTrackList>
         <li v-for="(row, index) in rows" :key="row.item.recording_id">
           <CatalogRow
@@ -58,3 +60,23 @@ function play(index: number, shuffled = false) {
     </p>
   </section>
 </template>
+
+<style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
+.heading {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-size-compact);
+  margin-block: 0 var(--space-sm);
+
+  @include type.text-style(lead);
+  @include type.text-weight(bold);
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .heading {
+    min-block-size: 44px;
+  }
+}
+</style>

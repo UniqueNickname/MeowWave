@@ -128,6 +128,15 @@ impl LocalAudioProfile<'_> {
                 .map_err(|_| ERROR)?;
             }
         }
+        // The intent is committed with the new managed audio but the cover
+        // is read and sent to Storage only by the background worker.
+        crate::background_artwork::download_intents::enqueue(
+            &mut transaction,
+            &asset.recording_id,
+            &asset.asset_id,
+        )
+        .await
+        .map_err(|_| ERROR)?;
         enqueue_report(
             &mut transaction,
             self.device,

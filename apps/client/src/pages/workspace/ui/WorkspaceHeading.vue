@@ -49,15 +49,15 @@ const title = computed(() => {
 })
 const label = computed(() => {
   if (!featured.value) return undefined
-  if (props.playlist) return t('collectionPlaylist')
+  if (props.playlist || props.view.kind === 'liked') return t('collectionPlaylist')
   if (artist.value) return t('catalogArtist')
   if (props.view.kind === 'release' || props.view.kind === 'discovery') return t('trackListAlbum')
   return t('library')
 })
 const subtitle = computed(() => {
   if (props.section !== 'catalog') return undefined
-  if (!props.playlist) return props.collectionSubtitle
-  return [props.username, props.collectionSubtitle || t('playlistItemCount', { count: props.playlist.item_count })].filter(Boolean).join(' · ')
+  if (!props.playlist && props.view.kind !== 'liked') return props.collectionSubtitle
+  return [props.username, props.collectionSubtitle || (props.playlist ? t('playlistItemCount', { count: props.playlist.item_count }) : undefined)].filter(Boolean).join(' · ')
 })
 const albumArtists = computed(() => props.section === 'catalog' && !props.playlist
   && (props.view.kind === 'release' || (props.view.kind === 'discovery' && props.view.scope === 'release'))
@@ -177,7 +177,7 @@ watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => prop
         {{ artistProfile.biography }}
       </p>
     </UiDisclosure>
-    <template v-if="featured && !artist && (playlist || view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release'))" #collection-actions>
+    <template v-if="featured && !artist && (playlist || view.kind === 'liked' || view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release'))" #collection-actions>
       <div id="collection-header-actions" />
     </template>
     <template v-if="artist && featured" #actions>

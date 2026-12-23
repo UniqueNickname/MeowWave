@@ -12,6 +12,7 @@ import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import { useProvidedDownloadInventory } from '../model/useDownloadInventory'
 import { useDownloadPages } from '../model/useDownloadPages'
+import DownloadArtworkPanel from './DownloadArtworkPanel.vue'
 import DownloadPageControls from './DownloadPageControls.vue'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
@@ -20,7 +21,7 @@ import ManualYoutubeDownloadDialog from './ManualYoutubeDownloadDialog.vue'
 const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; canRetryYoutube?: (item: QueuedDownload) => boolean; retryYoutube?: (item: QueuedDownload, id: string, ignoreDuration: boolean) => boolean; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string]; cancelCollection: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const tabs = ['audio', 'lyrics', 'embeddings'] as const
+const tabs = ['audio', 'lyrics', 'embeddings', 'artwork'] as const
 const tab = ref<typeof tabs[number]>('audio')
 function selectTab(name: typeof tabs[number]) {
   tab.value = name
@@ -196,7 +197,8 @@ onScopeDispose(() => { disposed = true })
         {{ t(`downloadsTab_${name}`) }}
       </UiButton>
     </nav>
-    <DownloadWorkPanel v-if="tab !== 'audio'" :key="`${historyProfile}:${tab}`" :kind="tab" :profile="historyProfile" :items="items" />
+    <DownloadArtworkPanel v-if="tab === 'artwork'" :key="`${historyProfile}:artwork`" />
+    <DownloadWorkPanel v-else-if="tab !== 'audio'" :key="`${historyProfile}:${tab}`" :kind="tab" :profile="historyProfile" :items="items" />
     <template v-else>
       <div v-if="error" :class="$style.notice" role="alert">
         <span>{{ t('downloadListFailed') }}</span>

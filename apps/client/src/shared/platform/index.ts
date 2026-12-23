@@ -2,7 +2,7 @@ import { isTauri } from '@tauri-apps/api/core'
 
 export { isTauri as isNativeApp }
 export { type AiConnectionCheck, type AiSettings, type AiSettingsChange, type AiSettingsConfig, checkAiConnection, readAiSettings, saveAiSettings } from './ai-admin'
-export { backgroundFileLimit, clearAmbientBackground, readAmbientBackground, readBackgroundVariant, saveAmbientBackground } from './ambient-background'
+export { type BackgroundArtworkQueue, backgroundFileLimit, clearAmbientBackground, readAmbientBackground, readBackgroundArtworkQueue, readBackgroundVariant, saveAmbientBackground } from './ambient-background'
 export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'
 export {
   type Account, type AccountDevice, changeAccountUsername, connectAccount, isSessionInvalidated, logoutAccount, readAccount,

@@ -3,7 +3,7 @@ import type { PlaylistCollection } from './playlistCollection'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { CollectionCache, collectionWeight } from '../../../shared/collections'
 import { readPreference, writePreference } from '../../../shared/preferences'
-import { usePlaylistArtwork } from './usePlaylistArtwork'
+import { playlistCoverIds, usePlaylistArtwork } from './usePlaylistArtwork'
 
 interface Options {
   profile: () => string
@@ -38,6 +38,19 @@ export function useWorkspaceLibrary(options: Options) {
     const id = options.selectedPlaylist()?.id
     return id ? libraryPlaylistArtwork(id) : null
   })
+  const playlistBackground = computed(() => {
+    const selected = options.selectedPlaylist()
+    if (!selected) return {}
+    const artwork = playlistArtwork.value
+    // List, local snapshot and refreshed playlist cards can expose different
+    // fallback lists. Keep the selected collection's identity stable across
+    // these reads; an explicit cover change intentionally changes the scope.
+    return {
+      collectionKey: JSON.stringify(['playlist', selected.id, selected.cover || 'auto']),
+      collectionArtwork: artwork,
+      collectionArtworkPending: !artwork && (selected.revision === 0 || playlistCoverIds(selected).length > 0),
+    }
+  })
 
   function albumChanged() {
     albumRevision.value++
@@ -51,6 +64,6 @@ export function useWorkspaceLibrary(options: Options) {
 
   return {
     libraryCompact, artistRevision, albumRevision, playlistSnapshots, discoverySnapshots,
-    libraryPlaylistArtwork, playlistArtwork, albumChanged, artistChanged,
+    libraryPlaylistArtwork, playlistArtwork, playlistBackground, albumChanged, artistChanged,
   }
 }

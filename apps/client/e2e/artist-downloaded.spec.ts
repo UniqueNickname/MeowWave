@@ -97,11 +97,24 @@ for (const { withDownloads, width, theme } of [
     }
     await expect(albums.getByRole('button').first()).toHaveAccessibleName('Downloaded')
     await page.screenshot({ path: info.outputPath('artist-downloaded-card.png'), animations: 'disabled' })
+    const discographyType = await page.locator('#artist-discography-tab').evaluate(el => {
+      const style = getComputedStyle(el)
+      return [style.fontSize, style.fontWeight, style.lineHeight]
+    })
     await shortcut.click()
     await expect(page).toHaveURL(/artistDownloads=1/)
     const collection = page.getByRole('region', { name: 'Downloaded', exact: true })
     await expect(collection.getByText('First downloaded track', { exact: true })).toBeVisible()
     await expect(collection.getByText('Second downloaded track', { exact: true })).toBeVisible()
+    const downloadedType = await collection.getByRole('heading', { name: 'Downloaded' }).evaluate(el => {
+      const style = getComputedStyle(el)
+      return [style.fontSize, style.fontWeight, style.lineHeight]
+    })
+    expect(downloadedType).toEqual(discographyType)
+    const header = page.locator('#artist-header-actions')
+    await expect(header.getByRole('button', { name: 'Play in order' })).toBeVisible()
+    await expect(header.getByRole('button', { name: 'Shuffle play' })).toBeVisible()
+    await expect(collection.locator('[data-collection-actions]')).toHaveCount(0)
     await expect(collection.getByRole('button', { name: 'More actions for First downloaded track' })).toBeVisible()
     await expect(collection.getByText('Same name, different artist')).toHaveCount(0)
     await expect(collection.getByText('Missing file')).toHaveCount(0)

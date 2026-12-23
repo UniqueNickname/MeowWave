@@ -1889,6 +1889,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/background-artwork/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Очередь востребованных фоновых обложек
+         * @description Администратор видит общую очередь, обычный пользователь — запросы, впервые созданные его аккаунтом. Счётчики охватывают все доступные задачи; до 100 строк, сначала активные и ожидающие. Не выдаёт билеты чтения/записи, данные владельца и пути.
+         */
+        get: operations["readBackgroundArtworkQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/background-artwork/claim": {
         parameters: {
             query?: never;
@@ -5176,6 +5196,18 @@ export interface components {
         StorageReadInput: {
             /** Format: uuid */
             recording_id: string;
+        };
+        BackgroundArtworkQueue: {
+            total: number;
+            ready: number;
+            active: number;
+            items: components["schemas"]["BackgroundArtworkQueueItem"][];
+        };
+        BackgroundArtworkQueueItem: {
+            source_digest: string;
+            requested_at: number;
+            /** @enum {string} */
+            phase: "waiting_original" | "queued" | "processing" | "storage_unavailable" | "ready";
         };
         BackgroundArtworkCompletion: {
             claim: components["schemas"]["CatalogArtworkRedeem"];
@@ -9147,6 +9179,29 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readBackgroundArtworkQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Текущее состояние очереди */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundArtworkQueue"];
+                };
+            };
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];

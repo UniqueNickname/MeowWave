@@ -109,6 +109,7 @@ pub fn run() {
             ambient_background::ambient_background_save,
             ambient_background::ambient_background_clear,
             background_artwork::ambient_background_variant,
+            background_artwork::queue::ambient_background_queue,
             library::local_audio_scan::local_audio_scan,
             auth::auth_connect,
             auth::auth_profile,

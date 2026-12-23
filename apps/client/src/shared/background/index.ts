@@ -8,7 +8,9 @@ export interface BackgroundSettings {
 }
 
 export interface BackgroundContext {
+  collectionKey?: string
   collectionArtwork?: string | null
+  collectionArtworkPending?: boolean
   trackArtwork?: string | null
   isPlaying?: boolean
   trackDownloaded?: boolean
@@ -35,24 +37,19 @@ function readSettings(): BackgroundSettings {
 export function requestedBackgroundArtwork(context: BackgroundContext, settings: BackgroundSettings) {
   if (settings.onCollection && context.collectionArtwork)
     return { artwork: context.collectionArtwork, pin: false }
+  // An eligible open playlist takes precedence even while its cover is read.
+  if (settings.onCollection && context.collectionArtworkPending) return
   if (settings.onTrack && context.isPlaying && context.trackArtwork)
     return { artwork: context.trackArtwork, pin: Boolean(context.trackDownloaded) }
 }
 
-/** Ordered fallback chain, with an open collection taking precedence over a playing track. */
+/** Only authoritative ready background variants may replace the static wallpaper. */
 export function resolveBackgroundCandidates(
-  context: BackgroundContext,
-  settings: BackgroundSettings,
+  improved: string | undefined,
   customImage: string | null,
   defaultImage: string,
 ): string[] {
-  const candidates = [
-    settings.onCollection ? context.collectionArtwork : null,
-    settings.onTrack && context.isPlaying ? context.trackArtwork : null,
-    customImage,
-    defaultImage,
-  ]
-  return [...new Set(candidates.filter((value): value is string => !!value))]
+  return [...new Set([improved, customImage, defaultImage].filter((value): value is string => !!value))]
 }
 
 export function createBackgroundPreferences() {
@@ -129,15 +126,22 @@ export function useBackgroundPreferences() {
 
 export function useSharedBackgroundVariant(context: () => BackgroundContext, settings: () => BackgroundSettings, profile: () => string | undefined) {
   const request = computed(() => requestedBackgroundArtwork(context(), settings()))
-  const ready = ref<{ source: string, image: string, profile: string }>()
+  const ready = ref<{ source: string, image: string, profile: string, collection?: string }>()
   const source = computed(() => request.value?.artwork)
+  const collection = computed(() => {
+    const value = context()
+    return settings().onCollection && (value.collectionArtwork || value.collectionArtworkPending) ? value.collectionKey : undefined
+  })
   const improved = computed(() => {
     const current = ready.value
-    return current && current.source === source.value && current.profile === profile() ? current.image : undefined
+    if (!current || current.profile !== profile() || current.collection !== collection.value) return
+    // A ready backdrop must not disappear just because the same playlist's
+    // cover metadata is being refreshed. Actual navigation, explicit cover
+    // change, disabling contextual backgrounds and profile changes invalidate it.
+    if (collection.value || current.source === source.value) return current.image
   })
-  const fallback = computed(() => source.value && !improved.value ? source.value : undefined)
-  watch([source, () => request.value?.pin, profile], ([artwork, pin, owner], _, onCleanup) => {
-    ready.value = undefined
+  watch([source, () => request.value?.pin, profile, collection], ([artwork, pin, owner, key], _, onCleanup) => {
+    if (!improved.value) ready.value = undefined
     if (!owner || !artwork?.startsWith('data:image/')) return
     let active = true
     let timeout: ReturnType<typeof setTimeout> | undefined
@@ -145,10 +149,10 @@ export function useSharedBackgroundVariant(context: () => BackgroundContext, set
     async function attempt() {
       const image = await readBackgroundVariant(artwork!, Boolean(pin)).catch(() => null)
       if (!active) return
-      if (image) { ready.value = { source: artwork!, image, profile: owner! }; return }
+      if (image) { ready.value = { source: artwork!, image, profile: owner!, collection: key }; return }
       timeout = setTimeout(() => { void attempt() }, 5000)
     }
     void attempt()
   }, { immediate: true })
-  return { improved, fallback }
+  return { improved }
 }

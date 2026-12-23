@@ -18,6 +18,7 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
     let demand = json!({"source_digest":source,"size_bytes":120});
     let request = "/v1/storage/background-artwork/request";
     let claim = "/v1/storage/background-artwork/claim";
+    let queue = "/v1/storage/background-artwork/queue";
     let complete = "/v1/storage/background-artwork/complete";
     let lookup = json!({"source_digest":"0".repeat(64),"size_bytes":120,"lookup_only":true});
     let (status, response) = call_key(
@@ -38,6 +39,26 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
             .unwrap(),
         0
     );
+    assert_eq!(
+        call_key(&app, Method::GET, queue, None, None, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (_, empty) = call_key(&app, Method::GET, queue, Some(listener), None, None).await;
+    assert_eq!(empty, json!({"total":0,"ready":0,"active":0,"items":[]}));
+    let owner_demand = json!({"source_digest":"3".repeat(64),"size_bytes":120});
+    assert_eq!(
+        call_key(
+            &app,
+            Method::POST,
+            request,
+            Some(&owner),
+            None,
+            Some(&owner_demand)
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
     let (status, missing) = call_key(
         &app,
         Method::POST,
@@ -50,6 +71,17 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
     assert_eq!(status, StatusCode::OK, "{missing}");
     assert!(missing["grant"].is_null() && missing["upload"].is_null());
     assert_eq!(missing["state"], "storage_unavailable");
+    let (_, current) = call_key(&app, Method::GET, queue, Some(listener), None, None).await;
+    assert_eq!(current["total"], 1);
+    assert_eq!(current["items"][0]["phase"], "waiting_original");
+    assert_eq!(current["items"][0]["source_digest"], source);
+    assert_eq!(current["items"][0].as_object().unwrap().len(), 3);
+    assert_eq!(
+        call_key(&app, Method::GET, queue, Some(&owner), None, None)
+            .await
+            .1["total"],
+        2
+    );
     assert_eq!(
         call_key(&app, Method::POST, claim, Some(listener), None, None)
             .await
@@ -113,10 +145,15 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
+    let (_, current) = call_key(&app, Method::GET, queue, Some(listener), None, None).await;
+    assert_eq!(current["items"][0]["phase"], "queued");
     let (status, claimed) = call_key(&app, Method::POST, claim, Some(&owner), None, None).await;
     assert_eq!(status, StatusCode::OK, "{claimed}");
     assert_eq!(claimed["job"]["source_digest"], source);
     assert_eq!(claimed["job"]["grant"]["object_key"], source);
+    let (_, current) = call_key(&app, Method::GET, queue, Some(listener), None, None).await;
+    assert_eq!(current["active"], 1);
+    assert_eq!(current["items"][0]["phase"], "processing");
     let original_read =
         json!({"generation":1,"object_key":source,"ticket":claimed["job"]["grant"]["ticket"]});
     assert_eq!(
@@ -188,6 +225,10 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
     assert_eq!(available["grant"]["object_key"], result);
     assert_eq!(available["state"], "ready");
     assert!(available["upload"].is_null());
+    let (_, current) = call_key(&app, Method::GET, queue, Some(listener), None, None).await;
+    assert_eq!(current["ready"], 1);
+    assert_eq!(current["active"], 0);
+    assert_eq!(current["items"][0]["phase"], "ready");
     let read = json!({"generation":1,"object_key":result,"ticket":available["grant"]["ticket"]});
     assert_eq!(
         call_key(
