@@ -4,6 +4,7 @@ export type NativeCommand =
   | 'ai_admin_read'
   | 'ai_admin_save'
   | 'ambient_background_clear'
+  | 'ambient_background_queue'
   | 'ambient_background_read'
   | 'ambient_background_save'
   | 'ambient_background_variant'

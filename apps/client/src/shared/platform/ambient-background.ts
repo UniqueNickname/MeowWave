@@ -1,3 +1,4 @@
+import type { components } from '@meowwave/api-client'
 import { isTauri } from '@tauri-apps/api/core'
 import { invoke } from './invoke'
 
@@ -29,4 +30,15 @@ export async function saveAmbientBackground(file: File): Promise<string> {
 /** The enhanced version is a separate, shared backdrop; original artwork is never replaced. */
 export function readBackgroundVariant(artwork: string, pin: boolean): Promise<string | null> {
   return isTauri() ? invoke('ambient_background_variant', { artwork, pin }) : Promise.resolve(null)
+}
+
+
+export interface BackgroundArtworkQueue {
+  server: components['schemas']['BackgroundArtworkQueue'] | null
+  local_total: number
+  local_items: { recording_id: string; title: string }[]
+}
+
+export function readBackgroundArtworkQueue(): Promise<BackgroundArtworkQueue> {
+  return invoke('ambient_background_queue')
 }

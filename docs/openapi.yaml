@@ -3099,6 +3099,17 @@
         "401": {$ref: "#/components/responses/Error401"}
         "403": {$ref: "#/components/responses/Error403"}
         "503": {$ref: "#/components/responses/Error503"}
+  "/v1/storage/background-artwork/queue":
+    get:
+      operationId: readBackgroundArtworkQueue
+      summary: "Очередь востребованных фоновых обложек"
+      description: "Администратор видит общую очередь, обычный пользователь — запросы, впервые созданные его аккаунтом. Счётчики охватывают все доступные задачи; до 100 строк, сначала активные и ожидающие. Не выдаёт билеты чтения/записи, данные владельца и пути."
+      security: [{deviceToken: []}]
+      responses:
+        "200": {description: "Текущее состояние очереди", content: {application/json: {schema: {$ref: "#/components/schemas/BackgroundArtworkQueue"}}}}
+        "401": {$ref: "#/components/responses/Error401"}
+        "403": {$ref: "#/components/responses/Error403"}
+        "503": {$ref: "#/components/responses/Error503"}
   "/v1/storage/background-artwork/claim":
     post:
       operationId: claimBackgroundArtwork
@@ -7630,6 +7641,26 @@
     "StorageDeletion": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"audio":{"type":"boolean"},"artwork":{"type":"boolean"}},"required":["id","object_key","size_bytes","audio","artwork"]}
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
+    BackgroundArtworkQueue:
+      type: object
+      additionalProperties: false
+      required: [total, ready, active, items]
+      properties:
+        total: {type: integer, minimum: 0}
+        ready: {type: integer, minimum: 0}
+        active: {type: integer, minimum: 0}
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: "#/components/schemas/BackgroundArtworkQueueItem"}
+    BackgroundArtworkQueueItem:
+      type: object
+      additionalProperties: false
+      required: [source_digest, requested_at, phase]
+      properties:
+        source_digest: {type: string, pattern: "^[0-9a-f]{64}$"}
+        requested_at: {type: integer}
+        phase: {type: string, enum: [waiting_original, queued, processing, storage_unavailable, ready]}
     BackgroundArtworkCompletion:
       type: object
       additionalProperties: false

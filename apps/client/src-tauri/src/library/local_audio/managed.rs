@@ -477,6 +477,7 @@ impl LocalAudioProfile<'_> {
             eprintln!("meowwave: could not save optional album artwork");
         }
         self.managed_committed();
+        crate::background_artwork::download_intents::notify();
         if acquisition
             .local_import
             .as_ref()

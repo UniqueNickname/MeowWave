@@ -12,6 +12,7 @@
     "allow-ambient-background-save",
     "allow-ambient-background-clear",
     "allow-ambient-background-variant",
+    "allow-ambient-background-queue",
     "allow-local-audio-scan",
     "allow-auth-connect",
     "allow-auth-profile",

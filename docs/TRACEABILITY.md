@@ -155,3 +155,5 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 | Требование | Спецификация | Реализация | Проверки |
 |---|---|---|---|
 | Апскейл по необходимости, общий Storage, отдельный фон и офлайн | [ARTWORK](ARTWORK.md#общая-улучшенная-обложка-фона-ambient-glass), [SHARED_STORAGE](SHARED_STORAGE.md#фоновые-обложки) | background_artwork, ambient_background_variant, useSharedBackgroundVariant | admin_jobs/background_artwork.rs, ambient-background.test.ts, ambient-background.spec.ts |
+
+| Очередь апскейла и автоматический запрос новой скачанной песни | [DOWNLOADS](DOWNLOADS.md#очередь-улучшения-обложек) | storage/background-artwork/queue, ambient_background_queue, background_artwork_download_intents | admin_jobs/background_artwork.rs, artwork-queue.spec.ts, download_intents.rs |

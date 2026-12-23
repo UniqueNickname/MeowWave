@@ -17,7 +17,9 @@ use tauri::{AppHandle, Manager, State};
 use tokio::sync::watch;
 use zeroize::Zeroizing;
 mod cache;
+pub(crate) mod download_intents;
 mod log;
+pub(crate) mod queue;
 #[cfg(windows)]
 mod worker;
 
@@ -186,8 +188,8 @@ async fn resolve(
         }
         return Ok(Some(data_url(&cached)));
     }
-    // Only a requested downloaded track gets a durable pending cache intent.
-    // Nothing is prefetched merely because an audio file was downloaded.
+    // Downloaded tracks retain a durable pending image when an actual
+    // background or newly committed audio file requests generation.
     if pin && !lookup_only {
         let path = scope.path.clone();
         let key = key.clone();
@@ -327,8 +329,8 @@ pub(crate) async fn ambient_background_variant(
     resolve(&state, &scope, bytes, pin, false).await
 }
 
-// Ready-only offline cache backfill: do not generate for downloads that were
-// never displayed. A bounded page from the local inventory is checked each
+// Ready-only offline cache backfill: do not generate for old downloads
+// without an explicit background or new-audio intent. A bounded page from the local inventory is checked each
 // pass; priority is given to explicit, persistent pending requests.
 async fn cache_downloaded(
     state: &AuthClient,
@@ -370,7 +372,7 @@ pub(crate) async fn synchronize(app: AppHandle, mut stop: watch::Receiver<bool>)
     let mut cursor = String::new();
     let mut next_scan = std::time::Instant::now();
     loop {
-        tokio::select! {biased; _=stop.changed()=>return, _=ticks.tick()=>{}}
+        let periodic = tokio::select! {biased; _=stop.changed()=>return, _=ticks.tick()=>true, _=download_intents::WAKE.notified()=>false};
         let auth = app.state::<AuthClient>();
         let Ok(scope) = profile_scope(&auth).await else {
             current_scope = None;
@@ -381,6 +383,16 @@ pub(crate) async fn synchronize(app: AppHandle, mut stop: watch::Receiver<bool>)
             log::note(&scope.path, "background cache synchronization started");
             cursor.clear();
             next_scan = std::time::Instant::now();
+        }
+        let intent = tokio::select! {biased; _=stop.changed()=>return, result=download_intents::process(&auth,&scope)=>result};
+        if let Err(error) = intent {
+            log::note(
+                &scope.path,
+                &format!("new download artwork request failed error={error:?}"),
+            );
+        }
+        if !periodic {
+            continue;
         }
         let path = scope.path.clone();
         let next = tauri::async_runtime::spawn_blocking(move || cache::next_pending(&path))
