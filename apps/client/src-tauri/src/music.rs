@@ -245,6 +245,9 @@ async fn check_admission(
         DeviceSourcePolicies::default().intersect(&snapshot)
     };
     let denied = match operation {
+        _ if provider == MusicProvider::Flacora && operation != Some(SourceOperation::Download) => {
+            Some(SkipReason::UnsupportedOperation)
+        }
         Some(SourceOperation::Playback) => policy
             .playback
             .search_skip(provider, SourceOperation::Playback),
@@ -329,8 +332,10 @@ pub(crate) async fn check_music_source(
         operation
     };
     check_admission(&auth, &scope, provider, operation, trace.as_ref()).await?;
-    let check_download = matches!(provider, MusicProvider::Bandcamp | MusicProvider::Netease)
-        && operation == Some(SourceOperation::Download);
+    let check_download = matches!(
+        provider,
+        MusicProvider::Bandcamp | MusicProvider::Netease | MusicProvider::Flacora
+    ) && operation == Some(SourceOperation::Download);
     if !check_download
         && discovery
             .cache

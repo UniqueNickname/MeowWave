@@ -1570,6 +1570,7 @@
     }
   },
   "sources": {
+    "flacoraSetup": "Требуются отдельно установленные расширения Flacora. Настройка в README. Только скачивание FLAC.",
     "title": "Источники",
     "directoryDescription": "Порядок поиска, доступ и диагностика источников",
     "deviceTab": "На этом устройстве",
@@ -1683,6 +1684,7 @@
       "hitmos_fm": "Hitmos FM",
       "bandcamp": "Bandcamp",
       "netease": "NetEase Cloud Music",
+      "flacora": "Flacora",
       "monochrome": "Monochrome",
       "khinsider": "KHInsider",
       "vk_music": "VK Music"

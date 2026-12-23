@@ -291,7 +291,10 @@ pub(crate) async fn match_discovery_candidates(
             .max()
             .unwrap_or(0)
             .max(rank(&candidate.artist, &candidate.title));
-        std::cmp::Reverse(best)
+        std::cmp::Reverse((
+            track.provider.download_quality_rank(&track.external_id),
+            best,
+        ))
     });
     Ok(matches)
 }

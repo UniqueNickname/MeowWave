@@ -23,7 +23,9 @@ pub(super) fn default_order(operation: SourceOperation) -> &'static [SourceId] {
             Khinsider,
         ],
         SourceOperation::Playback => &[HitmosFm, Netease, Youtube, Soundcloud, Bandcamp],
-        SourceOperation::Download => &[Bandcamp, Netease, HitmosFm, Soundcloud, Youtube, VkMusic],
+        SourceOperation::Download => &[
+            Flacora, Bandcamp, Netease, HitmosFm, Soundcloud, Youtube, VkMusic,
+        ],
         SourceOperation::Lyrics => &[],
     }
 }
@@ -79,7 +81,7 @@ mod tests {
         );
         assert_eq!(
             order(Download),
-            vec![Bandcamp, Netease, HitmosFm, Soundcloud, Youtube, VkMusic]
+            vec![Flacora, Bandcamp, Netease, HitmosFm, Soundcloud, Youtube, VkMusic]
         );
         let saved = [SourceRule {
             priority: 9,
@@ -90,6 +92,6 @@ mod tests {
         let custom = resolve(2, &saved, &registry, |_, _| true);
         assert_eq!(custom.rule(Playback, Soundcloud), Some(saved[0]));
         assert_eq!(custom.rule(Playback, HitmosFm).unwrap().priority, 100);
-        assert_eq!(custom.rule(Download, Bandcamp).unwrap().priority, 0);
+        assert_eq!(custom.rule(Download, Flacora).unwrap().priority, 0);
     }
 }

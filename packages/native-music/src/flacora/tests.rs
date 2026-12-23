@@ -1,0 +1,174 @@
+use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde_json::json;
+
+fn fake(root: &Path, id: &str, kind: &str, catalog: bool) {
+    let dir = root.join("extensions").join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = if cfg!(windows) { "stub.exe" } else { "stub" };
+    std::fs::write(dir.join(exe), b"fixture").unwrap();
+    let manifest = json!({"id":id,"package_format":3,"kind":kind,"catalog":catalog,"hosts":["deezer.com","tidal.com"],"executable":{"windows-x64":exe,"windows-arm64":exe,"linux-x64":exe,"linux-arm64":exe,"macos-x64":exe,"macos-arm64":exe},"args":if kind=="downloader"{vec!["{url}","--output","{output}"]}else{vec!["{url}"]},"options":if kind=="downloader"{json!([{"choices":[{"value":"cd","audio_quality":"cd"},{"value":"hires","audio_quality":"hires"},{"value":"best","audio_quality":"best"}],"args":["--quality","{value}"],"default":"cd"}])}else{json!([])}});
+    std::fs::write(dir.join("extension.json"), manifest.to_string()).unwrap();
+}
+#[test]
+fn extension_contract_is_explicit_and_quality_is_maximum() {
+    let dir = tempfile::tempdir().unwrap();
+    fake(dir.path(), "catalog", "metadata", true);
+    fake(dir.path(), "resolver", "resolver", false);
+    fake(dir.path(), "downloader", "downloader", false);
+    let config = Config::load(dir.path().into(), "catalog,resolver,downloader").unwrap();
+    let url = track_url("https://www.deezer.com/track/42").unwrap();
+    assert_eq!(
+        config.downloaders[0]
+            .download_args(&url, dir.path())
+            .unwrap()
+            .0,
+        3
+    );
+    assert_eq!(
+        config.downloaders[0]
+            .download_args(&url, dir.path())
+            .unwrap()
+            .1
+            .last()
+            .unwrap(),
+        "best"
+    );
+    assert!(Config::load(dir.path().into(), "catalog,../evil").is_err());
+    let spotify = track_url("https://open.spotify.com/track/abc123").unwrap();
+    assert!(config.downloaders[0]
+        .download_args(&spotify, dir.path())
+        .is_none());
+    for url in [
+        "http://deezer.com/track/42",
+        "https://deezer.com.evil.test/track/42",
+        "https://127.0.0.1/track/42",
+        "https://tidal.com/browse/album/2",
+        "https://someone@tidal.com/track/2",
+    ] {
+        assert!(track_url(url).is_none());
+    }
+}
+#[test]
+fn catalog_and_resolver_require_duration_and_identity_and_produce_opaque_id() {
+    let dir = tempfile::tempdir().unwrap();
+    fake(dir.path(), "catalog", "metadata", true);
+    fake(dir.path(), "downloader", "downloader", false);
+    let config = Config::load(dir.path().into(), "catalog,downloader").unwrap();
+    let item = json!({"kind":"track","title":"Song","detail":"Artist","url":"https://deezer.com/track/42"});
+    assert!(build_candidate(&item, &[], &config, dir.path()).is_none());
+    let evidence = vec![
+        json!({"event":"recording","duration_ms":2000}),
+        json!({"event":"track","artist":"Artist","title":"Song"}),
+        json!({"event":"links","links":{"Tidal":"https://tidal.com/track/99","Bad":"https://localhost/track/5"}}),
+    ];
+    let c = build_candidate(&item, &evidence, &config, dir.path()).unwrap();
+    assert_eq!(c.urls.len(), 2);
+    assert!(valid_id(&c.track.external_id));
+    assert_eq!(c.track.duration_ms, Some(2000));
+    assert_eq!(c.quality, 3);
+    assert!(build_candidate(
+        &item,
+        &[json!({"event":"recording","duration_ms":2000,"ambiguous":true})],
+        &config,
+        dir.path()
+    )
+    .is_none());
+    let mut wrong = evidence;
+    wrong[1]["title"] = json!("Another Song");
+    assert!(build_candidate(&item, &wrong, &config, dir.path()).is_none());
+}
+#[test]
+fn accepts_only_verified_tagged_flac_inside_private_output() {
+    let root = tempfile::tempdir().unwrap();
+    let out = root.path().join("out");
+    std::fs::create_dir(&out).unwrap();
+    let path = out.join("audio.flac");
+    std::fs::write(
+        &path,
+        STANDARD
+            .decode(
+                include_str!("../../tests/fixtures/audio-quality/flacora-tagged.flac.b64").trim(),
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    let c = Candidate {
+        track: ExternalTrack {
+            provider: MusicProvider::Flacora,
+            external_id: "a".repeat(64),
+            title: "Song".into(),
+            artists: vec!["Artist".into()],
+            channel: None,
+            duration_ms: Some(2000),
+        },
+        urls: vec![],
+        quality: 3,
+        isrc: None,
+    };
+    let events = vec![json!({"event":"saved","path":path.to_str().unwrap()})];
+    let selected = selected_file(&out, &events).unwrap();
+    verify(&selected, &c).unwrap();
+    let mut bad = c.clone();
+    bad.track.title = "A different song".into();
+    assert!(verify(&selected, &bad).is_err());
+    let outside = root.path().join("outside.flac");
+    std::fs::copy(&path, &outside).unwrap();
+    assert!(selected_file(
+        &out,
+        &[json!({"event":"saved","path":outside.to_str().unwrap()})]
+    )
+    .is_err());
+    std::fs::write(&path, b"fLaC not audio").unwrap();
+    assert!(verify(&path, &c).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn actual_cli_search_resolve_and_download_accepts_only_its_verified_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    fake(root.path(), "catalog", "metadata", true);
+    fake(root.path(), "resolver", "resolver", false);
+    fake(root.path(), "downloader", "downloader", false);
+    let install = |id: &str, script: &str| {
+        let exe = root.path().join("extensions").join(id).join("stub");
+        std::fs::write(&exe, script).unwrap();
+        std::fs::set_permissions(exe, std::fs::Permissions::from_mode(0o700)).unwrap();
+    };
+    install(
+        "catalog",
+        r#"#!/bin/sh
+[ "$1" = "--search" ] && [ "$2" = "Artist Song" ] || exit 2
+printf '%s\n' '@flacora {"event":"catalog","page":{"items":[{"kind":"track","title":"Song","detail":"Artist","url":"https://deezer.com/track/42"}]}}'
+"#,
+    );
+    install(
+        "resolver",
+        r#"#!/bin/sh
+[ "$1" = "https://deezer.com/track/42" ] || exit 2
+printf '%s\n' '@flacora {"event":"recording","duration_ms":2000}' '@flacora {"event":"track","title":"Song","artist":"Artist"}'
+"#,
+    );
+    install(
+        "downloader",
+        r#"#!/bin/sh
+[ "$1" = "https://deezer.com/track/42" ] && [ "$2" = "--output" ] && [ "$4" = "--quality" ] && [ "$5" = "best" ] || exit 2
+cp fixture.flac "$3/audio.flac" || exit 3
+printf '@flacora {"event":"saved","path":"%s/audio.flac"}\n' "$3"
+"#,
+    );
+    let config = Config::load(root.path().into(), "catalog,resolver,downloader").unwrap();
+    let bytes = STANDARD
+        .decode(include_str!("../../tests/fixtures/audio-quality/flacora-tagged.flac.b64").trim())
+        .unwrap();
+    std::fs::write(config.downloaders[0].data.join("fixture.flac"), &bytes).unwrap();
+    let tracks = search_with(&config, "Artist Song", &["Song".into()], &|| true).unwrap();
+    assert_eq!(tracks.len(), 1);
+    let c = candidate(&tracks[0].external_id).unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    let result = prepare_with(&config, &c, dest.path(), |_| true).unwrap();
+    assert_eq!(std::fs::read(&result.path).unwrap(), bytes);
+    drop(result);
+    assert_eq!(std::fs::read_dir(dest.path()).unwrap().count(), 0);
+}

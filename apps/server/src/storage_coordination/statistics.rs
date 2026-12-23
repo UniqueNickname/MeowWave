@@ -41,7 +41,7 @@ async fn inventory(db: &mut SqliteConnection) -> Result<Vec<InventoryRow>, sqlx:
                  WHERE l.asset_id=a.id
              )
          )
-         SELECT CASE WHEN provider IN ('youtube','soundcloud','hitmos_fm','bandcamp','netease','khinsider','vk_music') THEN provider
+         SELECT CASE WHEN provider IN ('youtube','soundcloud','hitmos_fm','bandcamp','netease','khinsider','vk_music','flacora') THEN provider
                      WHEN delivery='manual' THEN 'manual'
                      WHEN delivery='local_import' OR local_file=1 THEN 'import'
                      WHEN legacy_source_provider IS NOT NULL THEN legacy_source_provider

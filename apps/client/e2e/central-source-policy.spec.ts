@@ -19,6 +19,7 @@ for (const variant of [
           { operation: 'playback', source, enabled: true, priority: 100 + i },
           { operation: 'download', source, enabled: true, priority: 100 + i },
         ]),
+        { operation: 'download', source: 'flacora', enabled: true, priority: 0 },
         { operation: 'lyrics', source: 'lrclib', enabled: true, priority: 100 },
       ]
       const registry = effective.map(rule => ({
@@ -48,6 +49,13 @@ for (const variant of [
                 declared_domains: [], observation_coverage: 'unknown', default_automatic: true,
               },
               check_supported: true, last_check: null, last_search_error: null,
+            }, {
+              definition: {
+                id: 'flacora', source: 'flacora', display_key: 'flacora', runtime: 'native',
+                windows: ['search', 'download'], storage: [], android: [],
+                declared_domains: [], observation_coverage: 'unknown', default_automatic: true,
+              },
+              check_supported: false, last_check: null, last_search_error: null,
             }],
             observed_domains: [],
           }
@@ -92,6 +100,15 @@ for (const variant of [
     await expect(page.getByRole('heading', { name: variant.title, exact: true })).toBeVisible()
     const localToggle = page.locator('#source-youtube-playback')
     await expect(localToggle).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('#source-flacora-download')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('#source-flacora-playback')).toHaveCount(0)
+    if (variant.width === 1866) {
+      await page.locator('#open-source-diagnostics').click()
+      await page.getByRole('button', { name: 'Flacora', exact: true }).click()
+      await expect(page.getByText(/Flacora extensions.*FLAC/)).toBeVisible()
+      await page.screenshot({ path: info.outputPath('flacora-source.png'), fullPage: true })
+      await page.locator('#back-source-priority').click()
+    }
     expect(await page.evaluate(() => Reflect.get(window, 'sourceReadCount')())).toBe(0)
     const device = page.getByRole('tab', { name: variant.device })
     const global = page.getByRole('tab', { name: variant.global })

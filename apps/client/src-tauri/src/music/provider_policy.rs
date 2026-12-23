@@ -199,7 +199,8 @@ mod tests {
         assert!(!invalid);
         assert!(!path.exists());
         assert_eq!(fresh.playback.priority(MusicProvider::HitmosFm), 0);
-        assert_eq!(fresh.download.priority(MusicProvider::Bandcamp), 0);
+        assert_eq!(fresh.download.priority(MusicProvider::Flacora), 0);
+        assert_eq!(fresh.download.priority(MusicProvider::Bandcamp), 1);
         assert!(fresh.playback.enabled(MusicProvider::Youtube));
         fs::write(&path, r#"{"playback":{"youtube":{"enabled":false}}}"#).unwrap();
         assert!(!read(&path).0.playback.enabled(MusicProvider::Youtube));
