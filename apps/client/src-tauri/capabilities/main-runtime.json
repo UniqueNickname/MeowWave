@@ -1,6 +1,7 @@
 {
   "identifier": "main-runtime",
   "description": "Read build information and manage the local main window's server session.",
+  "platforms": ["windows", "linux", "macOS"],
   "windows": [
     "main"
   ],

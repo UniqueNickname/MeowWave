@@ -1,4 +1,10 @@
 {
+  "androidFoundation": {
+    "title": "Android test build",
+    "ready": "Native client started. App storage is available.",
+    "next": "Account sign-in, playback and downloads will be added in the next development stages.",
+    "unavailable": "Unable to verify the Android native client. Open the installed app and try again."
+  },
   "background": {
     "title": "Background",
     "description": "Saved only on this device. Choose one wallpaper for the whole app, with optional changes based on music.",

@@ -100,3 +100,24 @@ fn windows_chrome_permissions_are_limited_to_main_window() {
         serde_json::json!(["main-runtime", "windows-chrome"])
     );
 }
+
+#[test]
+fn android_capability_cannot_call_desktop_commands() {
+    let capability: serde_json::Value =
+        serde_json::from_str(include_str!("../capabilities/android-runtime.json")).unwrap();
+    assert_eq!(capability["platforms"], serde_json::json!(["android"]));
+    assert_eq!(capability["windows"], serde_json::json!(["main"]));
+    assert_eq!(
+        capability["permissions"],
+        serde_json::json!(["allow-native-runtime"])
+    );
+    let android: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.android.conf.json")).unwrap();
+    assert_eq!(
+        android["app"]["security"]["capabilities"],
+        serde_json::json!(["android-runtime"])
+    );
+    assert_eq!(android["bundle"]["android"]["minSdkVersion"], 29);
+    let source = include_str!("android.rs");
+    assert!(source.contains(".invoke_handler(tauri::generate_handler![super::native_runtime])"));
+}

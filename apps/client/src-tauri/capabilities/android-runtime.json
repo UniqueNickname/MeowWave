@@ -1,0 +1,7 @@
+{
+  "identifier": "android-runtime",
+  "description": "Android foundation: native runtime information only; no desktop or external source operations.",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "permissions": ["allow-native-runtime"]
+}

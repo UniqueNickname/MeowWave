@@ -1,15 +1,26 @@
 use serde::Serialize;
+#[cfg(not(target_os = "android"))]
 use tauri::Manager;
 
+#[cfg(not(target_os = "android"))]
 mod ambient_background;
+#[cfg(not(target_os = "android"))]
 mod audio;
+#[cfg(not(target_os = "android"))]
 mod auth;
+#[cfg(not(target_os = "android"))]
 mod background;
+#[cfg(not(target_os = "android"))]
 mod background_artwork;
+#[cfg(not(target_os = "android"))]
 mod downloads;
+#[cfg(not(target_os = "android"))]
 mod library;
+#[cfg(not(target_os = "android"))]
 mod lyrics;
+#[cfg(not(target_os = "android"))]
 mod music;
+#[cfg(not(target_os = "android"))]
 mod profile_work;
 
 #[derive(Serialize)]
@@ -53,6 +64,7 @@ fn native_runtime() -> RuntimeInfo {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -262,6 +274,23 @@ pub fn run() {
             }
         });
 }
+
+// Android starts with a deliberately narrow native boundary. Later mobile stages
+// add only implemented commands; desktop source search/admin/analysis workers are
+// not compiled or initialized in this target.
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(any(target_os = "android", test))]
+mod android_storage;
+
+#[cfg(target_os = "android")]
+#[tauri::mobile_entry_point]
+pub fn run() {
+    android::run();
+}
+
+#[cfg(test)]
+mod permissions_tests;
 
 #[cfg(test)]
 mod runtime_contract_tests {

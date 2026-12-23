@@ -1,0 +1,14 @@
+{
+  "build": {
+    "beforeDevCommand": "npm run dev:android",
+    "beforeBuildCommand": "npm run build:android"
+  },
+  "app": {
+    "security": {
+      "capabilities": ["android-runtime"]
+    }
+  },
+  "bundle": {
+    "android": { "minSdkVersion": 29 }
+  }
+}

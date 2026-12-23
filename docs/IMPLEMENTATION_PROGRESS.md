@@ -250,4 +250,6 @@ Windows: контекстные панели 334 px имеют общий мат
 
 ## План Android v1 (ADR-32)
 
-Согласованы новые целевые требования: [ANDROID_PLAN](ANDROID_PLAN.md), [UI_MOBILE](UI_MOBILE.md), [AUTH](AUTH.md). Android runtime/APK, QR pairing и новые платформенные ограничения admin не объявляются реализованными. Работы предстоят по ANDROID-01…07; проверки AC-30/31 и T-10 ещё не выполнены.
+Согласованы новые целевые требования: [ANDROID_PLAN](ANDROID_PLAN.md), [UI_MOBILE](UI_MOBILE.md), [AUTH](AUTH.md).
+
+- ANDROID-01 начат: отдельный Android Tauri target, Gradle-wrapper, ABI arm64/x86_64, minSdk 29, targetSdk 36, app-specific storage probe, минимальный Android ACL и Vue bootstrap. Десктопные адаптеры и команды не включены, возможностей не объявляется до реализации. ARM64 Rust native library собрана локально; APK job и запуск на API 29 добавлены в CI, фактическое их завершение и Galaxy A51 не подтверждены. Chromium RU 390×844 и EN 320×640 (мок native_runtime) прошёл. Подключение QR, серверные platform restrictions, sync, Media3, WorkManager и полноценный UI относятся к ANDROID-02…07; AC-30/31 и T-10 ещё не выполнены.
