@@ -1562,6 +1562,7 @@
     "post":
       "operationId": "retryYandexImport"
       "summary": "Добавить ранее не импортированные строки Яндекс Музыки или файла CSV, JSON, M3U/M3U8 в исходный плейлист по ходу анализа или при повторе"
+      "description": "При неизменной последовательности канонических записей новая ревизия или название плейлиста не блокируют добавление. Повтор уже импортированной строки с тем же каноническим recording_id возвращает текущий результат без дублей, в том числе с новым ключом. Отличающийся состав/порядок плейлиста или замена уже принятой записи дают 409 SYNC_CONFLICT. Повтор ключа другой операции даёт 409 IDEMPOTENCY_MISMATCH."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"preview_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
       "requestBody":

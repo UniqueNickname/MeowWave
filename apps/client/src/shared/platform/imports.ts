@@ -119,10 +119,10 @@ export function readYandexSaved(kind: 'albums' | 'artists'): Promise<{ items: Ya
   return invoke('yandex_music', { action: { kind: 'saved', collection_kind: kind } })
 }
 
-export function readImportJobs(): Promise<{ scope: string; jobs: unknown[] }> {
+export function readImportJobs(): Promise<{ scope: string; jobs: unknown[]; log_directory?: string; log_failed?: boolean }> {
   return invoke('import_jobs')
 }
 
-export async function saveImportJobs(scope: string, jobs: unknown[]): Promise<void> {
-  await invoke('import_jobs', { scope, jobs })
+export function saveImportJobs(scope: string, jobs: unknown[]): Promise<{ log_directory?: string; log_failed?: boolean }> {
+  return invoke('import_jobs', { scope, jobs })
 }

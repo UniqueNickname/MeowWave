@@ -5,6 +5,7 @@ import type { YandexStage } from './yandexAutomatic'
 import { computed, inject, provide, ref } from 'vue'
 import { confirmImport, importMetadataPlan, previewImport, readImportMetadataConfig, updateLibrarySnapshot } from '../../../shared/platform'
 import { readImportJobs, saveImportJobs } from '../../../shared/platform/imports'
+import { logFailure, logImport } from './importDiagnostics'
 import { publishChoice, suggestedChoice, suggestedLocalChoice } from './importJobChoices'
 import { automaticCollectionSource, canEditMatches, canUpgradeFileCollection, missingRows, readyCount, upgradeFileCollection } from './importJobTypes'
 import { allowedChoices, lookupMissingTrack } from './missingLookup'
@@ -12,8 +13,8 @@ import { runYandexAutomatic } from './yandexAutomatic'
 import { appendYandexPlaylist, ensureYandexPlaylist } from './yandexPlaylist'
 
 interface JobStorage {
-  load: () => Promise<{ scope: string; jobs: unknown[] }>
-  save: (scope: string, jobs: unknown[]) => Promise<void>
+  load: () => Promise<{ scope: string; jobs: unknown[]; log_directory?: string; log_failed?: boolean }>
+  save: (scope: string, jobs: unknown[]) => Promise<void | { log_directory?: string; log_failed?: boolean }>
 }
 
 const MAX_JOBS = 8
@@ -38,6 +39,8 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
   const activeJobId = ref<string | null>(null)
   const loading = ref(false)
   const storageFailed = ref(false)
+  const logDirectory = ref<string>()
+  const logFailed = ref(false)
   const available = ref(!storage)
   const openJob = computed(() => jobs.value.find(job => job.id === openId.value))
   let scope: string | null = null
@@ -56,7 +59,8 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     const result = writes.then(async () => {
       if (generation !== epoch) return false
       try {
-        await storage.save(expected, snapshot)
+        const saved = await storage.save(expected, snapshot)
+        if (generation === epoch && saved) { logDirectory.value = saved.log_directory; logFailed.value = !!saved.log_failed }
         return generation === epoch
       } catch {
         if (generation === epoch) storageFailed.value = true
@@ -101,6 +105,8 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     openId.value = null
     available.value = false
     storageFailed.value = false
+    logDirectory.value = undefined
+    logFailed.value = false
     lastCatalogImport = 0
     cooldowns.clear()
     loading.value = !!key
@@ -111,6 +117,8 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
       if (generation !== epoch) return
       if (!Array.isArray(saved.jobs) || !saved.jobs.every(validJob)) throw new Error('Invalid import checkpoint')
       scope = saved.scope
+      logDirectory.value = saved.log_directory
+      logFailed.value = !!saved.log_failed
       jobs.value = saved.jobs.map(job => ({ ...job, phase: job.phase === 'running' ? 'queued' : job.phase }))
       const legacy = jobs.value.filter(canUpgradeFileCollection)
       if (legacy.length) {
@@ -145,6 +153,7 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
       id: crypto.randomUUID(), title: title.trim(), alsoLike, phase: 'queued',
       report: null, result: null, rows: {}, selected: {}, ...(automaticCollectionSource(input.source, aiEnabled) ? { autoYandex: true } : {}), playlistId: crypto.randomUUID(),
     }
+    logImport(job, 'job', 'CREATED')
     jobs.value = [job, ...jobs.value]
     openId.value = job.id
     void checkpoint().then(kick)
@@ -184,6 +193,8 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     if (activeJobId.value === job.id || !available.value) return
     storageFailed.value = false
     job.error = false
+    job.lastFailure = undefined
+    logImport(job, 'job', 'RESUMED')
     if (retryMissing) {
       job.rows = Object.fromEntries(Object.entries(job.rows).filter(([line, row]) => job.selected[line] === '' || row.recordingId || row.pending || (row.choices.length && !row.failed && !row.partial)))
     }
@@ -201,6 +212,8 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     job.yandexRetry = true
     job.yandexRetryRequest = undefined
     job.error = false
+    job.lastFailure = undefined
+    logImport(job, 'job', 'RETRY_MISSING')
     job.phase = 'queued'
     void checkpoint().then(kick)
   }
@@ -270,7 +283,7 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     }
     if (!await refreshSavedChoices([job], current)) return
     if (!job.report) {
-      const report = await previewImport(job.source, job.items)
+      const report = await previewImport(job.source, job.items).catch(reason => { if (current()) logFailure(job, 'preview', reason); throw reason })
       if (!current()) return
       job.report = report
       if (!await checkpoint()) return
@@ -287,10 +300,11 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
       await runYandexAutomatic(job, {
         current, checkpoint, cooldowns, beforePublish: () => beforePublish(current),
         append: () => appendYandexPlaylist(job, writer),
-        status: (line, artist, stage) => { activeLine.value = line; activeArtist.value = artist; activeStage.value = stage },
+        status: (line, artist, stage) => { activeLine.value = line; activeArtist.value = artist; activeStage.value = stage; logImport(job, stage, 'STARTED', line) },
       })
       if (current() && await appendYandexPlaylist(job, writer)) {
         job.yandexRetry = false
+        logImport(job, 'job', 'COMPLETED')
         job.phase = 'completed'
         await checkpoint()
       }
@@ -307,7 +321,7 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
       activeLine.value = item.line_id
       const row = job.rows[item.line_id]
       if (!row?.pending) {
-        const result = await lookupMissingTrack(item.payload, job.sourceAlbums?.[item.line_id], cooldowns, current)
+        const result = await lookupMissingTrack(item.payload, job.sourceAlbums?.[item.line_id], cooldowns, current, false, (code, provider, count) => logImport(job, 'lookup', code, item.line_id, provider, count))
         if (!current()) return
         const lookedUp = result
         const choice = suggestedChoice(lookedUp, item.payload, job.sourceAlbums?.[item.line_id])
@@ -319,12 +333,13 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
       }
       if (!await checkpoint() || !current()) return
       if (!await beforePublish(current)) return
-      const result = await publishChoice(row, item.payload, current)
+      const result = await publishChoice(row, item.payload, current, code => logImport(job, 'publish', code, item.line_id))
       if (!current()) return
       job.rows = { ...job.rows, [item.line_id]: result }
       if (!await checkpoint()) return
     }
     if (current()) {
+      logImport(job, 'job', 'REVIEW_READY')
       job.phase = 'review'
       await checkpoint()
     }
@@ -363,7 +378,7 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     if (job.yandexRetry) return confirmYandexRetry(job, current)
     // Persist the exact request before sending it: a lost response can be replayed.
     if (!job.confirmation) {
-      const report = await previewImport(job.source, job.items)
+      const report = await previewImport(job.source, job.items).catch(reason => { if (current()) logFailure(job, 'preview', reason); throw reason })
       if (!current()) return
       job.report = report
       if (report.previously_applied) {
@@ -406,6 +421,7 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
       }
     } catch (reason) {
       if (!current()) return
+      logFailure(job, 'confirm', reason)
       if (reason === 'IMPORT_PREVIEW_EXPIRED' || reason === 'IMPORT_PREVIEW_NOT_FOUND') job.confirmation = undefined
       throw reason
     }
@@ -419,6 +435,8 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     activeJobId.value = job.id
     const generation = epoch
     const confirming = job.phase === 'confirming'
+    job.lastFailure = undefined
+    logImport(job, 'job', 'STARTED')
     if (!confirming) job.phase = 'running'
     const current = () => generation === epoch && !storageFailed.value && (job.phase === 'running' || job.phase === 'confirming')
     void (async () => {
@@ -426,8 +444,9 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
         if (!await checkpoint() || !current()) return
         if (confirming) await confirm(job, current)
         else await scan(job, current)
-      } catch {
+      } catch (reason) {
         if (current()) {
+          if (!job.lastFailure) logFailure(job, confirming ? 'confirm' : activeStage.value ?? 'job', reason, activeLine.value ?? undefined)
           job.error = true
           job.phase = 'error'
           await checkpoint()
@@ -449,7 +468,7 @@ export function createImportJobs(storage?: JobStorage, publishLibrary = () => up
     storageFailed.value = false
     if (await checkpoint()) kick()
   }
-  return { jobs, openId, openJob, activeLine, activeArtist, activeStage, activeJobId, loading, storageFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, pause, resume, retryYandex, choose, apply, remove }
+  return { jobs, openId, openJob, activeLine, activeArtist, activeStage, activeJobId, loading, storageFailed, logDirectory, logFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, pause, resume, retryYandex, choose, apply, remove }
 }
 
 const jobsKey: InjectionKey<ReturnType<typeof createImportJobs>> = Symbol('import-jobs')

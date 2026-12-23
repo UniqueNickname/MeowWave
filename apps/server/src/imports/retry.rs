@@ -28,11 +28,11 @@ pub(super) async fn apply(
     let digest = Sha256::digest(serde_json::to_vec(&input).map_err(|_| AuthFailure::Unavailable)?);
     let mut tx = imports.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = require_active(&mut *tx, &headers).await?;
-    let receipt: Option<(Vec<u8>, String)> = sqlx::query_as(
-        "SELECT digest,response FROM import_receipts WHERE user_id=? AND device_id=? AND request_id=?",
+    let receipt: Option<(Vec<u8>, String, String)> = sqlx::query_as(
+        "SELECT digest,response,preview_id FROM import_receipts WHERE user_id=? AND device_id=? AND request_id=?",
     ).bind(&account.user_id).bind(&account.device_id).bind(&request_id).fetch_optional(&mut *tx).await?;
-    if let Some((saved, body)) = receipt {
-        if saved != digest.as_slice() {
+    if let Some((saved, body, receipt_preview)) = receipt {
+        if saved != digest.as_slice() || receipt_preview != preview_id {
             return Err(AuthFailure::Conflict);
         }
         let reply: Value = serde_json::from_str(&body).map_err(|_| AuthFailure::Unavailable)?;
@@ -47,10 +47,7 @@ pub(super) async fn apply(
         serde_json::from_str(&saved).map_err(|_| AuthFailure::Unavailable)?;
     let playlist = get_playlist(&mut tx, &account.user_id, &result.playlist.id)
         .await?
-        .ok_or(AuthFailure::Conflict)?;
-    if playlist.revision != result.playlist.revision {
-        return Err(AuthFailure::Conflict);
-    }
+        .ok_or(AuthFailure::PlaylistNotFound)?;
     let existing: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT id,recording_id,order_key FROM playlist_items WHERE user_id=? AND playlist_id=?
          AND deleted_at IS NULL ORDER BY order_key",
@@ -59,13 +56,25 @@ pub(super) async fn apply(
     .bind(&playlist.id)
     .fetch_all(&mut *tx)
     .await?;
-    if existing.len() != result.imported.len()
-        || existing
-            .iter()
-            .zip(&result.imported)
-            .any(|((_, recording, order), item)| recording != &item.recording_id || *order <= 0)
-    {
-        return Err(AuthFailure::Conflict);
+    // A newer revision alone is not a content conflict (e.g. the user
+    // renamed the playlist). Verify the actual ordered recordings instead;
+    // never undo a removal, insertion or reorder by the user.
+    if existing.len() != result.imported.len() {
+        return Err(AuthFailure::SyncConflict);
+    }
+    for ((_, recording, order), item) in existing.iter().zip(&result.imported) {
+        if *order <= 0 {
+            return Err(AuthFailure::SyncConflict);
+        }
+        if recording != &item.recording_id {
+            // Canonical metadata merges can change the visible recording ID
+            // without changing the song in the playlist.
+            let current = resolve_track(&mut tx, recording).await?;
+            let previous = resolve_track(&mut tx, &item.recording_id).await?;
+            if !current.zip(previous).is_some_and(|(a, b)| a.id == b.id) {
+                return Err(AuthFailure::SyncConflict);
+            }
+        }
     }
     let rows: Vec<(String,i64,Option<String>)> = sqlx::query_as(
         "SELECT line_id,position,provider_ref FROM import_preview_items WHERE preview_id=? AND state<>'duplicate'",
@@ -77,10 +86,7 @@ pub(super) async fn apply(
     let mut seen = BTreeSet::new();
     let mut added = Vec::new();
     for resolution in input.resolutions {
-        if !seen.insert(resolution.line_id.clone())
-            || !result.skipped.contains(&resolution.line_id)
-                && !result.unresolved.contains(&resolution.line_id)
-        {
+        if !seen.insert(resolution.line_id.clone()) {
             return Err(AuthFailure::Validation);
         }
         let &(position, reference) = positions
@@ -89,12 +95,45 @@ pub(super) async fn apply(
         let track = resolve_track(&mut tx, &resolution.recording_id.to_string())
             .await?
             .ok_or(AuthFailure::TrackNotFound)?;
+        // The same already-imported line and canonical recording is a no-op
+        // even with a fresh operation ID. Never replace an existing recording.
+        if let Some(previous) = result
+            .imported
+            .iter()
+            .find(|line| line.line_id == resolution.line_id)
+        {
+            let previous = resolve_track(&mut tx, &previous.recording_id).await?;
+            if !previous.is_some_and(|item| item.id == track.id) {
+                return Err(AuthFailure::SyncConflict);
+            }
+            continue;
+        }
+        if !result.skipped.contains(&resolution.line_id)
+            && !result.unresolved.contains(&resolution.line_id)
+        {
+            return Err(AuthFailure::Validation);
+        }
         added.push((
             resolution.line_id,
             track.id.to_string(),
             position,
             reference.map(str::to_owned),
         ));
+    }
+    if added.is_empty() {
+        result.playlist = playlist;
+        persist_result(
+            &mut tx,
+            &account.user_id,
+            &account.device_id,
+            &request_id,
+            &preview_id,
+            digest.as_slice(),
+            &result,
+        )
+        .await?;
+        tx.commit().await?;
+        return Ok(response(StatusCode::OK, result));
     }
     // Sequential imports append in O(new rows) writes. Only an out-of-order
     // retry needs to move existing keys out of the positive range first.
@@ -181,16 +220,38 @@ pub(super) async fn apply(
         .await?
         .ok_or(AuthFailure::Unavailable)?;
     confirm::publish(&mut tx, &account.user_id, &result.playlist).await?;
-    let body = serde_json::to_string(&result).map_err(|_| AuthFailure::Unavailable)?;
-    sqlx::query("UPDATE import_previews SET result=? WHERE id=? AND user_id=?")
-        .bind(&body)
-        .bind(&preview_id)
-        .bind(&account.user_id)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("INSERT INTO import_receipts(user_id,device_id,request_id,preview_id,digest,response) VALUES(?,?,?,?,?,?)")
-        .bind(&account.user_id).bind(&account.device_id).bind(&request_id).bind(&preview_id)
-        .bind(digest.as_slice()).bind(&body).execute(&mut *tx).await?;
+    persist_result(
+        &mut tx,
+        &account.user_id,
+        &account.device_id,
+        &request_id,
+        &preview_id,
+        digest.as_slice(),
+        &result,
+    )
+    .await?;
     tx.commit().await?;
     Ok(response(StatusCode::OK, result))
+}
+
+async fn persist_result(
+    database: &mut SqliteConnection,
+    user: &str,
+    device: &str,
+    request: &str,
+    preview: &str,
+    digest: &[u8],
+    result: &ConfirmResult,
+) -> Result<(), AuthFailure> {
+    let body = serde_json::to_string(result).map_err(|_| AuthFailure::Unavailable)?;
+    sqlx::query("UPDATE import_previews SET result=? WHERE id=? AND user_id=?")
+        .bind(&body)
+        .bind(preview)
+        .bind(user)
+        .execute(&mut *database)
+        .await?;
+    sqlx::query("INSERT INTO import_receipts(user_id,device_id,request_id,preview_id,digest,response) VALUES(?,?,?,?,?,?)")
+        .bind(user).bind(device).bind(request).bind(preview)
+        .bind(digest).bind(body).execute(&mut *database).await?;
+    Ok(())
 }
