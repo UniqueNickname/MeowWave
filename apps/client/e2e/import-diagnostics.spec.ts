@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
 
-for (const scenario of [{ locale: 'ru', width: 1360 }, { locale: 'en', width: 480 }]) {
-  test(`JSON import diagnostics survive reload and show unresolved tracks (${scenario.locale})`, async ({ page }, info) => {
+for (const scenario of [{ locale: 'ru', width: 1360, debug: true }, { locale: 'en', width: 480, debug: true }, { locale: 'en', width: 1360, debug: false }]) {
+  test(`JSON import diagnostics survive reload and show unresolved tracks (${scenario.locale}, debug=${scenario.debug})`, async ({ page }, info) => {
     const ru = scenario.locale === 'ru'
     await page.setViewportSize({ width: scenario.width, height: 900 })
-    await page.addInitScript(({ locale }) => {
+    await page.addInitScript(({ locale, debug }) => {
       localStorage.setItem('meowwave.locale', locale)
       localStorage.setItem('meowwave.theme', 'dark')
       const items = ['Found song', 'Missing song', 'Unavailable song'].map((title, i) => ({ line_id: String(i + 1), title, artists: ['Fixture artist'] }))
@@ -31,7 +31,7 @@ for (const scenario of [{ locale: 'ru', width: 1360 }, { locale: 'en', width: 48
           if (name === 'auth_connect' || name === 'auth_profile') return { status: 'active', username: 'Listener', id: 'demo', role: 'user', version: 1 }
           if (name === 'import_jobs') {
             if (args?.jobs) { jobs = args.jobs; localStorage.setItem('fixture-import-jobs', JSON.stringify(jobs)) }
-            return { scope: 'fixture', jobs, log_directory: logDirectory, log_failed: false }
+            return { scope: 'fixture', jobs, ...(debug ? { log_directory: logDirectory, log_failed: false } : {}) }
           }
           // eslint-disable-next-line prefer-promise-reject-errors -- Tauri rejects with the serialized error code.
           if (name === 'import_confirm') return Promise.reject('IDEMPOTENCY_MISMATCH')
@@ -55,8 +55,11 @@ for (const scenario of [{ locale: 'ru', width: 1360 }, { locale: 'en', width: 48
     await expect(diagnostics.getByText('Found song', { exact: true })).toHaveCount(0)
     await diagnostics.getByText(ru ? 'Подробности поиска и импорта' : 'Search and import details', { exact: true }).click()
     await expect(diagnostics.getByText('PROVIDER_NO_MATCH')).toBeVisible()
-    await diagnostics.getByText(ru ? 'Файл журнала импорта' : 'Import log file', { exact: true }).click()
-    await expect(diagnostics.getByText(/import-logs.*3f7c9e71.*\.json/)).toBeVisible()
+    const log = diagnostics.getByText(ru ? 'Файл журнала импорта' : 'Import log file', { exact: true })
+    if (scenario.debug) {
+      await log.click()
+      await expect(diagnostics.getByText(/import-logs.*3f7c9e71.*\.json/)).toBeVisible()
+    } else await expect(log).toHaveCount(0)
     await page.screenshot({ path: info.outputPath('completed-import.png') })
     await jobArticle('Interrupted JSON').getByRole('button', { name: open }).click()
     await expect(diagnostics.getByText(ru ? /Причина прежней ошибки/ : /previous error was not recorded/)).toBeVisible()

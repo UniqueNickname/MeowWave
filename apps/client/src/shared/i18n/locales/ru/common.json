@@ -1492,7 +1492,7 @@
   "importDiagArtistStalled": "Анализ дискографии перестал продвигаться",
   "importDiagLog": "Файл журнала импорта",
   "importDiagLogFailed": "Не удалось сохранить файл журнала. Импорт и его прогресс не затронуты.",
-  "importDiagLogHint": "Журнал сохраняется автоматически на этом устройстве. Путь к JSON-файлу:",
+  "importDiagLogHint": "Режим отладки включён; журнал сохраняется на этом устройстве. Путь к JSON-файлу:",
   "importJobAll": "Все",
   "importJobChoices": "Требуют выбора ({count})",
   "importJobNoChoices": "Без совпадений ({count})",

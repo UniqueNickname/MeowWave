@@ -1492,7 +1492,7 @@
   "importDiagArtistStalled": "Discography analysis stopped making progress",
   "importDiagLog": "Import log file",
   "importDiagLogFailed": "Could not save the log file. Import and its progress are unaffected.",
-  "importDiagLogHint": "The log is saved automatically on this device. JSON file path:",
+  "importDiagLogHint": "Debug mode is enabled; the log is saved on this device. JSON file path:",
   "importJobAll": "All",
   "importJobChoices": "Needs choice ({count})",
   "importJobNoChoices": "No match ({count})",

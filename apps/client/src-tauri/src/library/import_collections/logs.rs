@@ -1,6 +1,11 @@
 //! Device/profile-local diagnostics; never serialize the full checkpoint or credentials.
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, fs, io::Write, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
 use uuid::Uuid;
 
 const MAX_EVENTS: usize = 24;
@@ -184,6 +189,20 @@ fn report(job: &Value, id: Uuid) -> Value {
     })
 }
 
+/// Reuse the audio-debug switch; disabled means no path is exposed,
+/// no directory is created and no existing journal is touched.
+pub(super) fn directory(profile_database: &Path, device: Uuid, enabled: bool) -> Option<PathBuf> {
+    if !enabled {
+        return None;
+    }
+    Some(
+        profile_database
+            .parent()?
+            .join("import-logs")
+            .join(device.to_string()),
+    )
+}
+
 pub(super) fn write(root: &Path, rows: &[Value]) -> std::io::Result<()> {
     fs::create_dir_all(root)?;
     for job in rows {
@@ -205,6 +224,42 @@ pub(super) fn write(root: &Path, rows: &[Value]) -> std::io::Result<()> {
     Ok(())
 }
 
+// A compact status-history summary remains in the existing checkpoint
+// even when file debugging is off. Full history lives only in the optional file.
+pub(super) fn compact_history(jobs: &mut Value) {
+    if let Some(rows) = jobs.as_array_mut() {
+        for job in rows {
+            if !job["diagnostics"].is_object() {
+                continue;
+            }
+            let lines: BTreeMap<String, Vec<Value>> = job["diagnostics"]["lines"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .take(1000)
+                .map(|(line, value)| (line.clone(), events(value, 6)))
+                .filter(|(_, entries)| !entries.is_empty())
+                .collect();
+            job["diagnostics"] = json!({
+                "job": events(&job["diagnostics"]["job"], 16), "lines": lines
+            });
+        }
+    }
+}
+
+fn merge_events(mut old: Vec<Value>, stored: Vec<Value>, limit: usize) -> Vec<Value> {
+    for item in stored {
+        if !old.contains(&item) {
+            old.push(item);
+        }
+    }
+    old.sort_by(|a, b| a["at"].as_str().cmp(&b["at"].as_str()));
+    if old.len() > limit {
+        old.drain(..old.len() - limit);
+    }
+    old
+}
+
 // Checkpoints may already approach the 16 MiB limit. Keep history in the
 // separate journal rather than enlarging the existing checkpoint budget.
 pub(super) fn strip_history(jobs: &mut Value) {
@@ -222,9 +277,6 @@ pub(super) fn restore_history(root: &Path, jobs: &mut Value) {
         return;
     };
     for job in rows {
-        if job["diagnostics"].is_object() {
-            continue;
-        }
         let Some(id) = job["id"].as_str().and_then(|id| Uuid::parse_str(id).ok()) else {
             continue;
         };
@@ -241,22 +293,79 @@ pub(super) fn restore_history(root: &Path, jobs: &mut Value) {
         }
         // Validate the log again when loading it from disk. Status/IDs
         // always come from the authoritative SQLite checkpoint, not this file.
-        let lines: BTreeMap<&str, Vec<Value>> = value["tracks"]
+        let mut lines: BTreeMap<String, Vec<Value>> = value["tracks"]
             .as_array()
             .into_iter()
             .flatten()
             .take(1000)
-            .filter_map(|row| Some((row["line"].as_str()?, events(&row["events"], MAX_EVENTS))))
+            .filter_map(|row| {
+                Some((
+                    row["line"].as_str()?.to_owned(),
+                    events(&row["events"], MAX_EVENTS),
+                ))
+            })
             .filter(|(_, events)| !events.is_empty())
             .collect();
-        job["diagnostics"] =
-            json!({ "job": events(&value["events"], MAX_JOB_EVENTS), "lines": lines });
+        if let Some(stored) = job["diagnostics"]["lines"].as_object() {
+            for (line, value) in stored {
+                let prior = lines.remove(line).unwrap_or_default();
+                lines.insert(
+                    line.clone(),
+                    merge_events(prior, events(value, MAX_EVENTS), MAX_EVENTS),
+                );
+            }
+        }
+        let job_events = merge_events(
+            events(&value["events"], MAX_JOB_EVENTS),
+            events(&job["diagnostics"]["job"], MAX_JOB_EVENTS),
+            MAX_JOB_EVENTS,
+        );
+        job["diagnostics"] = json!({ "job": job_events, "lines": lines });
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_disabled_does_not_create_or_touch_files_and_keeps_summary() {
+        let root = tempfile::tempdir().unwrap();
+        let db = root.path().join("sync.sqlite");
+        let device = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        assert!(directory(&db, device, false).is_none());
+        assert!(!root.path().join("import-logs").exists());
+        let path = directory(&db, device, true).unwrap();
+        let mut jobs = json!([{
+            "id": id, "title":"Fixture", "items":[{"line_id":"one","title":"Track"}],
+            "diagnostics":{"lines":{"one":[{"at":"2026-12-23T03:00:00Z","stage":"lookup","code":"PROVIDER_NO_MATCH"}]}},
+            "lastFailure":{"at":"2026-12-23T03:00:00Z","stage":"lookup","code":"SERVICE_UNAVAILABLE"}
+        }]);
+        compact_history(&mut jobs);
+        assert_eq!(
+            jobs[0]["diagnostics"]["lines"]["one"][0]["code"],
+            "PROVIDER_NO_MATCH"
+        );
+        assert_eq!(jobs[0]["lastFailure"]["code"], "SERVICE_UNAVAILABLE");
+        write(&path, jobs.as_array().unwrap()).unwrap();
+        let file = path.join(format!("{id}.json"));
+        let before = fs::read(&file).unwrap();
+        assert!(directory(&db, device, false).is_none());
+        assert_eq!(fs::read(&file).unwrap(), before);
+        jobs[0]["diagnostics"]["lines"]["one"] = json!([
+            {"at":"2026-12-23T03:01:00Z","stage":"track","code":"NO_MATCH"}
+        ]);
+        restore_history(&path, &mut jobs);
+        assert_eq!(
+            jobs[0]["diagnostics"]["lines"]["one"][0]["code"],
+            "PROVIDER_NO_MATCH"
+        );
+        assert_eq!(
+            jobs[0]["diagnostics"]["lines"]["one"][1]["code"],
+            "NO_MATCH"
+        );
+    }
 
     #[test]
     fn logs_only_allowed_fields_and_preserves_prior_file() {

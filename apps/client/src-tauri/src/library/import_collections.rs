@@ -176,8 +176,16 @@ pub(crate) async fn import_jobs(
         #[cfg(windows)]
         let payload = {
             let mut checkpoint = jobs.clone();
-            logs::strip_history(&mut checkpoint);
-            serde_json::to_string(&checkpoint).map_err(|_| AuthError::ValidationFailed)?
+            logs::compact_history(&mut checkpoint);
+            let mut payload =
+                serde_json::to_string(&checkpoint).map_err(|_| AuthError::ValidationFailed)?;
+            if payload.len() > JOBS_LIMIT {
+                // Diagnostic summaries must never exceed the original checkpoint budget.
+                logs::strip_history(&mut checkpoint);
+                payload =
+                    serde_json::to_string(&checkpoint).map_err(|_| AuthError::ValidationFailed)?;
+            }
+            payload
         };
         #[cfg(not(windows))]
         let payload = serde_json::to_string(&jobs).map_err(|_| AuthError::ValidationFailed)?;
@@ -221,12 +229,10 @@ pub(crate) async fn import_jobs(
 
 #[cfg(windows)]
 fn log_directory(profile: &super::local_profile::LocalProfile<'_>) -> Option<std::path::PathBuf> {
-    Some(
-        profile
-            .path
-            .parent()?
-            .join("import-logs")
-            .join(profile.scope.device.to_string()),
+    logs::directory(
+        &profile.path,
+        profile.scope.device,
+        meowwave_native_music::search_trace::enabled(),
     )
 }
 
