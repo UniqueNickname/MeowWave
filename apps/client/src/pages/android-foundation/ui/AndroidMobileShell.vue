@@ -14,11 +14,11 @@ import AndroidMobilePlayer from './AndroidMobilePlayer.vue'
 import AndroidMobileQueue from './AndroidMobileQueue.vue'
 import AndroidPersonalLibrary from './AndroidPersonalLibrary.vue'
 import AndroidPlayerPanel from './AndroidPlayerPanel.vue'
-import AndroidPlaylistPage from './AndroidPlaylistPage.vue'
 
 defineProps<{ username: string, recordings: number, likes: number, playlistCount: number }>()
 const AndroidCatalogCollection = defineAsyncComponent(() => import('./AndroidCatalogCollection.vue'))
 const AndroidMobileSearch = defineAsyncComponent(() => import('./AndroidMobileSearch.vue'))
+const AndroidPlaylistPage = defineAsyncComponent(() => import('./AndroidPlaylistPage.vue'))
 const AndroidTrackActions = defineAsyncComponent(() => import('./AndroidTrackActions.vue'))
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const tabs = [{ id: 'home', icon: House }, { id: 'search', icon: Search }, { id: 'library', icon: LibraryBig }, { id: 'radio', icon: Radio }, { id: 'downloads', icon: Download }] as const
@@ -96,7 +96,7 @@ onUnmounted(() => window.removeEventListener('popstate', pop))
         </button>
       </nav>
     </div>
-    <AndroidTrackActions v-if="selectedTrack" :key="selectedTrack.id" :track="selectedTrack" :download="command" @close="selectedTrack = undefined" @play="queue({source:'single',recording_id:selectedTrack.id}); selectedTrack = undefined" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" />
+    <AndroidTrackActions v-if="selectedTrack" :key="selectedTrack.id" :track="selectedTrack" :ready="files?.items.some(row => row.recording_id === selectedTrack?.id && row.state === 'ready')" :download="command" @close="selectedTrack = undefined" @play="queue({source:'single',recording_id:selectedTrack.id}); selectedTrack = undefined" @insert="action => { if (selectedTrack) control({action,recording_id:selectedTrack.id}); selectedTrack = undefined }" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" />
   </main>
 </template>
 

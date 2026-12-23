@@ -48,6 +48,24 @@ internal fun shuffleIndices(size: Int, current: Int, seed: Long): IntArray {
     return (listOf(current) + (0 until size).filter { it != current }.shuffled(Random(seed))).toIntArray()
 }
 
+/** Insert into the visible queue order without reshuffling the existing
+ * occurrences. In shuffle mode physical indices stay stable. */
+internal data class QueueInsertion(val index: Int, val order: IntArray)
+internal fun queueInsertion(size: Int, current: Int, shuffled: Boolean, existing: IntArray, playNext: Boolean): QueueInsertion {
+    require(size in 0 until MAX_PLAYBACK_ENTRIES)
+    if(size==0)return QueueInsertion(0,intArrayOf(0))
+    require(current in 0 until size)
+    if(!shuffled) {
+        val index=if(playNext)current+1 else size
+        return QueueInsertion(index,IntArray(size+1){it})
+    }
+    require(existing.size==size && existing.toSet()==(0 until size).toSet())
+    val visible=existing.toMutableList()
+    val position=if(playNext)visible.indexOf(current)+1 else size
+    visible.add(position,size)
+    return QueueInsertion(size,visible.toIntArray())
+}
+
 internal data class PlaybackCheckpoint(
     val profile: PlaybackProfile,
     val queueId: String,

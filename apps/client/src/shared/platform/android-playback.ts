@@ -42,6 +42,7 @@ export type AndroidPlaybackControl =
   | { action: 'shuffle', enabled: boolean }
   | { action: 'repeat', mode: 0 | 1 | 2 }
   | { action: 'select', entry_id: string }
+  | { action: 'play_next' | 'append', recording_id: string }
 
 /** Android only: native MediaController snapshots and typed commands. */
 export const androidPlayback = {

@@ -111,6 +111,11 @@ class PlaybackNativeTest {
             val entries = (1..4).map { PlaybackEntry.create(PlaybackTrack(UUID.randomUUID().toString(),"Track $it","Artist",1000)) }
             val order = shuffleIndices(entries.size,2,123)
             assertEquals(2,order.first())
+            val queued=queueInsertion(4,2,true,order,true)
+            assertEquals(4,queued.index)
+            assertEquals(listOf(2,4)+order.drop(1),queued.order.toList())
+            assertEquals(listOf(0,1,2,3,4),queueInsertion(4,1,false,intArrayOf(0,1,2,3),true).order.toList())
+            assertEquals(2,queueInsertion(4,1,false,intArrayOf(0,1,2,3),true).index)
             val checkpoint = PlaybackCheckpoint(profile,UUID.randomUUID().toString(),7,entries,2,123,true,order,1)
             val storage = PlaybackCheckpointStore(context)
             storage.save(checkpoint)
@@ -161,6 +166,15 @@ class PlaybackNativeTest {
             assertEquals(recording,snapshot.getJSONObject("current").getString("recording_id"))
             await { main { first.isPlaying && first.currentPosition > 300 } }
             val before = main { first.currentPosition }
+            val entryId=snapshot.getJSONObject("current").getString("id")
+            val next=command(first,JSONObject().put("kind","control").put("action","play_next").put("recording_id",recording))
+            assertEquals(2,next.getInt("size"))
+            assertEquals(entryId,next.getJSONObject("current").getString("id"))
+            assertTrue(next.getLong("position_ms")>=before)
+            val appended=command(first,JSONObject().put("kind","control").put("action","append").put("recording_id",recording))
+            assertEquals(3,appended.getInt("size"))
+            assertEquals(entryId,appended.getJSONObject("current").getString("id"))
+            assertTrue(appended.getBoolean("play_when_ready"))
             main { first.release() }
             controller = null
             Thread.sleep(1200)
@@ -180,6 +194,7 @@ class PlaybackNativeTest {
             val reopened = controller
             await { command(reopened,JSONObject().put("kind","snapshot")).getBoolean("loaded") }
             val saved = command(reopened,JSONObject().put("kind","snapshot"))
+            assertEquals(3,saved.getInt("size"))
             assertFalse(saved.getBoolean("playing"))
             assertFalse(saved.getBoolean("play_when_ready"))
             assertEquals(recording,saved.getJSONObject("current").getString("recording_id"))

@@ -1,21 +1,22 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidDownloadControl, AndroidTrack } from '../../../shared/platform'
-import { Disc3, Download, Heart, ListMusic, Play, UserRound, X } from '@lucide/vue'
+import { Disc3, Download, Heart, ListEnd, ListMusic, ListStart, Play, RefreshCw, Trash2, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
 import { UiButton, UiIconButton, UiModal } from '../../../shared/ui'
 import AndroidMobileCover from './AndroidMobileCover.vue'
 
-const props = defineProps<{ track: AndroidTrack, download: (value: AndroidDownloadControl) => Promise<void> }>()
-const emit = defineEmits<{ close: [], play: [], artist: [id: string, name: string], release: [id: string, title: string] }>()
+const props = defineProps<{ track: AndroidTrack, ready?: boolean, download: (value: AndroidDownloadControl) => Promise<void> }>()
+const emit = defineEmits<{ close: [], play: [], insert: [action: 'play_next' | 'append'], artist: [id: string, name: string], release: [id: string, title: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const busy = ref(false)
 const error = ref(false)
 const liked = ref(false)
 const likeKnown = ref(false)
 const choosing = ref(false)
+const removing = ref(false)
 const playlists = ref<Array<{ id: string, title: string }>>([])
 const next = ref<number | null>(null)
 const artistNames = computed(() => props.track.artists?.map(person => person.name).join(', ') ?? '')
@@ -80,7 +81,16 @@ onMounted(async () => {
       <p v-if="error" role="alert">
         {{ t('androidMobile.error') }}
       </p>
-      <template v-if="choosing">
+      <template v-if="removing">
+        <p>{{ t('androidDownloads.removeConfirm') }}</p>
+        <UiButton @click="download({action:'remove', recording_id:track.id}); $emit('close')">
+          {{ t('androidDownloads.remove') }}
+        </UiButton>
+        <UiButton variant="ghost" @click="removing = false">
+          {{ t('devicePairCancel') }}
+        </UiButton>
+      </template>
+      <template v-else-if="choosing">
         <h2>{{ t('androidMobile.choosePlaylist') }}</h2>
         <p v-if="!busy && !playlists.length">
           {{ t('androidMobile.noPlaylists') }}
@@ -102,7 +112,19 @@ onMounted(async () => {
         <button type="button" :class="$style.action" :disabled="busy || !likeKnown" @click="toggle">
           <Heart :fill="liked ? 'currentColor' : 'none'" :size="20" />{{ t(liked ? 'androidMobile.unlikeTrack' : 'androidMobile.likeTrack') }}
         </button>
-        <button type="button" :class="$style.action" @click="download({action:'enqueue',recording_id:track.id,allow_metered:false}); $emit('close')">
+        <button type="button" :class="$style.action" @click="$emit('insert','play_next')">
+          <ListStart :size="20" />{{ t('androidMobile.playNext') }}
+        </button>
+        <button type="button" :class="$style.action" @click="$emit('insert','append')">
+          <ListEnd :size="20" />{{ t('androidMobile.appendQueue') }}
+        </button>
+        <button v-if="ready" type="button" :class="$style.action" @click="download({action:'upgrade',recording_id:track.id,allow_metered:false}); $emit('close')">
+          <RefreshCw :size="20" />{{ t('androidDownloads.upgrade') }}
+        </button>
+        <button v-if="ready" type="button" :class="$style.action" @click="removing = true">
+          <Trash2 :size="20" />{{ t('androidDownloads.remove') }}
+        </button>
+        <button v-else type="button" :class="$style.action" @click="download({action:'enqueue',recording_id:track.id,allow_metered:false}); $emit('close')">
           <Download :size="20" />{{ t('androidDownloads.download') }}
         </button>
         <button type="button" :class="$style.action" @click="list()">

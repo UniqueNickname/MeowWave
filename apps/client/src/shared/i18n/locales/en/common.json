@@ -64,7 +64,9 @@
     "albumTracks": "Tracks",
     "filterSearch": "Find a release",
     "releaseFilter": "Filter releases",
-    "collectionControls": "Collection controls"
+    "collectionControls": "Collection controls",
+    "playNext": "Play next",
+    "appendQueue": "Add to queue"
   },
   "androidDownloads": {
     "title": "Downloads",

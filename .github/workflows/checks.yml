@@ -331,3 +331,11 @@ jobs:
           sdkmanager --install "emulator" "system-images;android-29;google_apis;x86_64"
           sudo chown "$USER" /dev/kvm
           bash scripts/android-smoke-test.sh
+      - name: Publish native Android visual captures
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: meowwave-android-ui-${{ github.sha }}
+          path: ${{ runner.temp }}/meowwave-android-ui/*.png
+          if-no-files-found: ignore
+          retention-days: 7

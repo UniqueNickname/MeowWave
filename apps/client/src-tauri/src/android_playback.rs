@@ -63,6 +63,8 @@ pub(super) enum Control {
     Shuffle { enabled: bool },
     Repeat { mode: u8 },
     Select { entry_id: Uuid },
+    PlayNext { recording_id: Uuid },
+    Append { recording_id: Uuid },
 }
 
 #[tauri::command]

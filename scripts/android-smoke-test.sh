@@ -151,3 +151,27 @@ grep -Fq 'OK (18 tests)' <<<"$instrument"
 scheduler=$(timeout 240 "$adb" shell am instrument -w -e class "$scheduler_case" "$runner")
 printf '%s\n' "$scheduler"
 grep -Fq 'OK (1 test)' <<<"$scheduler"
+
+# Native signed-in shell: use the actual UI on the API29 emulator, not a
+# Chromium/IPC mock. Separate process also prevents fixture ownership races.
+"$adb" shell am force-stop app.meowwave.client
+"$adb" shell wm density 160
+"$adb" shell wm size 390x844
+ui=$(timeout 180 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner")
+printf '%s\n' "$ui"
+grep -Fq 'OK (1 test)' <<<"$ui"
+ui_output="${RUNNER_TEMP:-/tmp}/meowwave-android-ui"
+mkdir -p "$ui_output"
+for screen in home library playlist; do
+  "$adb" exec-out run-as app.meowwave.client cat "files/meowwave-ui-$screen.png" > "$ui_output/390-$screen.png"
+  [[ -s "$ui_output/390-$screen.png" ]]
+done
+"$adb" shell am force-stop app.meowwave.client
+"$adb" shell wm size 320x640
+ui=$(timeout 180 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner")
+printf '%s\n' "$ui"
+grep -Fq 'OK (1 test)' <<<"$ui"
+for screen in home library playlist; do
+  "$adb" exec-out run-as app.meowwave.client cat "files/meowwave-ui-$screen.png" > "$ui_output/320-$screen.png"
+  [[ -s "$ui_output/320-$screen.png" ]]
+done

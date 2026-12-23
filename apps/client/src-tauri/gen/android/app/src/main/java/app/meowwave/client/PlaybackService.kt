@@ -287,6 +287,51 @@ class PlaybackService : MediaSessionService() {
         return future
     }
 
+    private fun insert(args: JSONObject): ListenableFuture<SessionResult> {
+        val profile = owner ?: return Futures.immediateFuture(failure("AUTH_SESSION_EXPIRED"))
+        if (profile != PlaybackOwnership.current()) return Futures.immediateFuture(failure("AUTH_SESSION_EXPIRED"))
+        if (entries.size >= MAX_PLAYBACK_ENTRIES) return Futures.immediateFuture(failure("VALIDATION_FAILED"))
+        val id=canonicalUuid(args.getString("recording_id"))
+        val next=args.getString("action")=="play_next"
+        val attempt=generation
+        val future=SettableFuture.create<SessionResult>()
+        worker.execute {
+            val result=runCatching {
+                val source=JSONObject().put("source","single").put("recording_id",id)
+                val response=account.request(JSONObject().put("action","queue").put("profile",profile.json()).put("source",source))
+                response.optString("error").takeIf{it.isNotBlank()}?.let{throw PlaybackFailure(it)}
+                val rows=response.getJSONObject("value").getJSONArray("entries")
+                require(rows.length()==1)
+                PlaybackEntry.fromJson(rows.getJSONObject(0))
+            }
+            main.post {
+                if(destroyed || attempt!=generation || owner!=profile || PlaybackOwnership.current()!=profile) {
+                    future.set(failure("AUTH_SESSION_EXPIRED"));return@post
+                }
+                val entry=result.getOrNull()
+                if(entry==null || entries.size>=MAX_PLAYBACK_ENTRIES) {
+                    future.set(failure((result.exceptionOrNull() as? PlaybackFailure)?.code ?: "AUDIO_QUEUE_EMPTY"));return@post
+                }
+                // Append/insert preserves current MediaItem and live playback.
+                // A new empty queue is paused until explicit Play.
+                val insertion=queueInsertion(entries.size,player.currentMediaItemIndex,player.shuffleModeEnabled,order,next)
+                restoring=true
+                try {
+                    if(entries.isEmpty()) player.pause()
+                    entries=entries.toMutableList().apply{add(insertion.index,entry)}
+                    order=insertion.order
+                    player.addMediaItem(insertion.index,entry.item(profile))
+                    player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order,0L))
+                    revision++
+                    sequence++
+                } finally { restoring=false }
+                checkpoint()
+                future.set(success(snapshot()))
+            }
+        }
+        return future
+    }
+
     private fun control(args: JSONObject): SessionResult {
         if (owner == null || owner != PlaybackOwnership.current()) return failure("AUTH_SESSION_EXPIRED")
         if (entries.isEmpty()) return failure("AUDIO_QUEUE_EMPTY")
@@ -358,7 +403,7 @@ class PlaybackService : MediaSessionService() {
                     "queue" -> queue(request)
                     "snapshot" -> Futures.immediateFuture(success(snapshot(request.optInt("offset",0).coerceIn(0, MAX_PLAYBACK_ENTRIES),
                         request.optInt("limit",50).coerceIn(1,100))))
-                    "control" -> Futures.immediateFuture(control(request))
+                    "control" -> if(request.getString("action") in setOf("play_next","append")) insert(request) else Futures.immediateFuture(control(request))
                     else -> Futures.immediateFuture(failure("VALIDATION_FAILED"))
                 }
             } catch (_: Exception) { Futures.immediateFuture(failure("VALIDATION_FAILED")) }

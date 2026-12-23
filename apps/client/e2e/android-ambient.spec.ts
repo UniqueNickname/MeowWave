@@ -83,6 +83,12 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Ещё действия' : 'More actions', exact: true }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-track-sheet.png') })
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Играть следующим' : 'Play next', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Ещё действия' : 'More actions', exact: true }).click()
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Добавить в очередь' : 'Add to queue', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Ещё действия' : 'More actions', exact: true }).click()
     await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Слушать трек' : 'Play track', exact: true }).click()
     expect(await page.evaluate(() => Reflect.get(window, 'ambientQueueCalls'))).toEqual([
       { source: { source: 'playlist', playlist_id: 'playlist' }, shuffle: false, startRecordingId: null },
@@ -90,6 +96,10 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
       { source: { source: 'single', recording_id: 'track' }, shuffle: false, startRecordingId: null },
     ])
     const commands = await page.evaluate(() => Reflect.get(window, 'ambientCommands') as Array<{name:string,args:unknown}>)
+    expect(commands.filter(row => row.name === 'android_playback_control').map(row => row.args)).toEqual([
+      {control:{action:'play_next',recording_id:'track'}},
+      {control:{action:'append',recording_id:'track'}},
+    ])
     expect(commands.filter(row => row.name === 'android_browse').some(row => JSON.stringify(row.args).includes('"action":"search"'))).toBe(true)
     expect(commands.every(row => /^(?:native_runtime|android_)/.test(row.name))).toBe(true)
     expect(JSON.stringify(commands)).not.toContain('storage_audio')

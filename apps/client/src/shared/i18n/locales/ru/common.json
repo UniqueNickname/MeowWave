@@ -64,7 +64,9 @@
     "albumTracks": "Треки",
     "filterSearch": "Найти релиз",
     "releaseFilter": "Фильтры релизов",
-    "collectionControls": "Действия с коллекцией"
+    "collectionControls": "Действия с коллекцией",
+    "playNext": "Играть следующим",
+    "appendQueue": "Добавить в очередь"
   },
   "androidDownloads": {
     "title": "Загрузки",
