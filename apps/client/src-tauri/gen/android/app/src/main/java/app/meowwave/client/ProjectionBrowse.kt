@@ -24,18 +24,32 @@ internal object ProjectionBrowse {
         return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
     }
 
-    private fun artist(db: SQLiteDatabase, id: String): JSONObject? =
-        db.rawQuery("""SELECT a.value FROM entities e, json_each(
-            CASE WHEN e.kind='release' THEN json_extract(e.payload,'$.release.artists')
-                 ELSE json_extract(e.payload,'$.artists') END) a
-            WHERE e.kind IN ('recording','release') AND json_extract(a.value,'$.id')=? LIMIT 1""",
-            arrayOf(id)).use { cursor -> if(cursor.moveToFirst()) JSONObject(cursor.getString(0)) else null }
+    // Android 10 system SQLite does not ship JSON1. Narrow on the canonical
+    // UUID using built-in instr(), then parse and compare the actual JSON
+    // field. The text predicate alone must never establish an identity.
+    private fun candidates(db: SQLiteDatabase, kind: String, id: String): List<JSONObject> =
+        db.rawQuery("SELECT payload FROM entities WHERE kind=? AND instr(payload,?)>0 ORDER BY entity_key",arrayOf(kind,id)).use { cursor ->
+            buildList { while(cursor.moveToNext()) add(JSONObject(cursor.getString(0))) }
+        }
 
-    private fun placements(db: SQLiteDatabase, id: String): List<JSONObject> {
-        val tracks = entity(db,"release",id)?.optJSONArray("tracks") ?: return emptyList()
+    private fun artist(db: SQLiteDatabase, id: String): JSONObject? {
+        for (row in candidates(db,"recording",id)) {
+            artists(row).firstOrNull { it.optString("id")==id }?.let { return it }
+        }
+        for (row in candidates(db,"release",id)) {
+            val release=row.optJSONObject("release") ?: continue
+            artists(release).firstOrNull { it.optString("id")==id }?.let { return it }
+        }
+        return null
+    }
+
+    private fun placements(row: JSONObject?): List<JSONObject> {
+        val tracks = row?.optJSONArray("tracks") ?: return emptyList()
         return (0 until tracks.length()).map { tracks.getJSONObject(it) }
             .sortedWith(compareBy<JSONObject> { it.optInt("disc") }.thenBy { it.optInt("position") })
     }
+
+    private fun placements(db: SQLiteDatabase, id: String): List<JSONObject> = placements(entity(db,"release",id))
 
     fun releaseTrackIds(db: SQLiteDatabase, id: String): List<String> =
         placements(db,id).map { it.getString("recording_id") }
@@ -49,17 +63,14 @@ internal object ProjectionBrowse {
         }
 
     fun artistTracks(db: SQLiteDatabase, id: String): List<JSONObject> =
-        db.rawQuery("""SELECT e.payload FROM entities e WHERE e.kind='recording'
-            AND EXISTS (SELECT 1 FROM json_each(e.payload,'$.artists') a WHERE json_extract(a.value,'$.id')=?)
-            ORDER BY e.entity_key""",arrayOf(id)).use { cursor ->
-            buildList { while(cursor.moveToNext()) add(JSONObject(cursor.getString(0))) }
-        }
+        candidates(db,"recording",id).filter { row -> artists(row).any { it.optString("id")==id } }
+
+    private fun groupReleases(db: SQLiteDatabase, group: String): List<JSONObject> =
+        candidates(db,"release",group).filter { it.optJSONObject("release")?.optString("group_id")==group }
 
     fun groupTrackIds(db: SQLiteDatabase, group: String): List<String>? =
-        db.rawQuery("SELECT entity_key FROM entities WHERE kind='release' AND json_extract(payload,'$.release.group_id')=?",arrayOf(group)).use { cursor ->
-            if(!cursor.moveToFirst()) null else buildList {
-                do { addAll(releaseTrackIds(db,cursor.getString(0))) } while(cursor.moveToNext())
-            }
+        groupReleases(db,group).takeIf { it.isNotEmpty() }?.flatMap { row ->
+            placements(row).map { it.getString("recording_id") }
         }
 
     private fun artistReleases(db: SQLiteDatabase, id: String): List<JSONObject> {
@@ -132,7 +143,6 @@ internal object ProjectionBrowse {
     }
 
     fun savedAlbum(db: SQLiteDatabase, group: String): JSONObject? =
-        db.rawQuery("SELECT json_extract(payload,'$.release') FROM entities WHERE kind='release' AND json_extract(payload,'$.release.group_id')=? ORDER BY entity_key LIMIT 1",
-            arrayOf(group)).use { cursor -> if(cursor.moveToFirst()) JSONObject(cursor.getString(0)) else null }
+        groupReleases(db,group).firstOrNull()?.optJSONObject("release")
     fun followedArtist(db: SQLiteDatabase, id: String): JSONObject? = artist(db,id)
 }

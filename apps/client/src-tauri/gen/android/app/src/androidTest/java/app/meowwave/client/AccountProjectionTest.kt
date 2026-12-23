@@ -212,12 +212,19 @@ class AccountProjectionTest {
             val snapshot=openSnapshot()
             stage(snapshot,track(second,"Вторая"),0,null,"2")
             stage(snapshot,track(first,"Первая"),1,"2","3")
+            // A UUID in unrelated text is not an artist identity.
+            val decoy=recording(UUID.randomUUID().toString()).apply {
+                getJSONObject("payload").put("title",artist).put("artists",JSONArray())
+            }
+            stage(snapshot,decoy,2,"3","4")
             val edition=JSONObject().put("id",release).put("group_id",group).put("title","音楽").put("artists",JSONArray().put(credit)).put("type","album")
             val placements=JSONArray().put(JSONObject().put("recording_id",second).put("disc",1).put("position",2))
                 .put(JSONObject().put("recording_id",first).put("disc",1).put("position",1))
             val row=JSONObject().put("kind","release").put("key",release).put("version",1)
                 .put("payload",JSONObject().put("release",edition).put("tracks",placements)).put("playlist_id",JSONObject.NULL)
-            stage(snapshot,row,2,"3",null)
+            stage(snapshot,row,3,"4",null)
+            val identity=browse(JSONObject().put("action","artist").put("id",artist))
+            assertEquals("Ёлка 音楽",identity.getString("name"))
             val hits=browse(JSONObject().put("action","search").put("query","ЁЛКА").put("limit",1))
             assertEquals("artist",hits.getJSONArray("items").getJSONObject(0).getString("kind"))
             assertTrue(hits.getString("next_cursor").startsWith("local:"))
@@ -236,6 +243,9 @@ class AccountProjectionTest {
             call("enqueue_collection",save)
             val saved=call("collection_page",JSONObject().put("kind","save_album").put("offset",0).put("limit",10)).getJSONArray("items")
             assertEquals(release,saved.getJSONObject(0).getJSONObject("metadata").getString("id"))
+            call("enqueue_collection",JSONObject().put("entity_id",artist).put("active",true).put("op_id",UUID.randomUUID().toString()).put("kind","follow_artist"))
+            val followed=call("collection_page",JSONObject().put("kind","follow_artist").put("offset",0).put("limit",10)).getJSONArray("items")
+            assertEquals(artist,followed.getJSONObject(0).getJSONObject("metadata").getString("id"))
             val operations=call("pending").getJSONArray("operations")
             assertTrue((0 until operations.length()).none{operations.getJSONObject(it).getString("kind")=="storage_audio"})
         } finally { call("purge") }
