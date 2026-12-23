@@ -12,8 +12,10 @@ test('playlist snapshot refresh never flashes the static wallpaper after its rea
     const listing = { id, title: 'Fixture Playlist', revision: 1, item_count: 1, cover: 'auto', cover_tracks: [recording.id] }
     const snapshot = { ...listing, revision: 2, cover_tracks: [recording.id, 'track-b'] }
     let detailRead = false
+    let releaseRefresh = () => {}
+    const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve })
     Reflect.set(window, 'backgroundRequests', 0)
-    Reflect.set(window, 'releasePlaylistRefresh', () => { detailRead = true })
+    Reflect.set(window, 'releasePlaylistRefresh', () => { detailRead = true; releaseRefresh() })
     Reflect.set(window, 'isTauri', true)
     Reflect.set(window, '__TAURI_INTERNALS__', {
       async invoke(command: string, args?: Record<string, unknown>) {
@@ -22,7 +24,7 @@ test('playlist snapshot refresh never flashes the static wallpaper after its rea
         if (command === 'playlist_page') return { items: [listing], next_cursor: null }
         if (command === 'playlist_items') {
           if (!args?.localOnly) {
-            while (!detailRead) await new Promise(resolve => setTimeout(resolve, 20))
+            await refreshGate
           }
           return { playlist: args?.localOnly ? listing : snapshot, items: [{ id: 'item', recording, recording_id: recording.id, position: 0 }], cached: Boolean(args?.localOnly), next_cursor: null }
         }
