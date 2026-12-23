@@ -14,3 +14,5 @@
 | UI | Windows и Android, Light/Dark/System, русский и английский | Дополнительные темы и языки |
 
 Критерии и цепочка модулей перечислены в [TRACEABILITY.md](TRACEABILITY.md). Подтверждённые наблюдения приведены в [служебном отчёте](research/OBSERVATIONS.md).
+
+**Границы Android v1 (ADR-32):** из общей таблицы не переносить «Мою волну», admin-only функции и внешний поиск/скачивание аудио. Внешний fallback — только Windows; телефон получает музыку локально или из Storage. Ambient Glass dark, пять вкладок; QR-подключение существующего аккаунта. [План Android](ANDROID_PLAN.md).

@@ -157,3 +157,12 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 | Апскейл по необходимости, общий Storage, отдельный фон и офлайн | [ARTWORK](ARTWORK.md#общая-улучшенная-обложка-фона-ambient-glass), [SHARED_STORAGE](SHARED_STORAGE.md#фоновые-обложки) | background_artwork, ambient_background_variant, useSharedBackgroundVariant | admin_jobs/background_artwork.rs, ambient-background.test.ts, ambient-background.spec.ts |
 
 | Очередь апскейла и автоматический запрос новой скачанной песни | [DOWNLOADS](DOWNLOADS.md#очередь-улучшения-обложек) | storage/background-artwork/queue, ambient_background_queue, background_artwork_download_intents | admin_jobs/background_artwork.rs, artwork-queue.spec.ts, download_intents.rs |
+
+## Android v1 (ADR-32, план)
+
+| Требование | Спецификация | Этап / критерий |
+| --- | --- | --- |
+| QR аккаунта, device/session, admin desktop-only | [AUTH](AUTH.md), [ADMIN](ADMIN.md) | ANDROID-02, AC-30 (предстоит проверить) |
+| Storage-only, offline cache и очередь | [MOBILE](MOBILE.md), [DOWNLOADS](DOWNLOADS.md) | ANDROID-03/04, AC-05/06/07/28/31 |
+| Ambient Glass и функциональные исключения | [UI_MOBILE](UI_MOBILE.md) | ANDROID-05/06, AC-15/31 |
+| Подписанный APK и реальное устройство | [ANDROID_PLAN](ANDROID_PLAN.md), [TESTING](TESTING.md) | ANDROID-01/07, T-10, AC-14/30/31 |
