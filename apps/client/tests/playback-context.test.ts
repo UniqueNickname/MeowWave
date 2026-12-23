@@ -2,7 +2,7 @@ import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { notify } from '../src/shared/ui'
-import { enter, mount, openCatalogLibrary, openTrackMenu, recording, signIn, submit } from './support/authHarness'
+import { enter, mount, openCatalogSearch, openTrackMenu, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -54,7 +54,7 @@ describe('playback from visible results', () => {
       return fallback(command, args)
     })
     await signIn()
-    await openCatalogLibrary()
+    await openCatalogSearch()
     await openTrackMenu(recording.recording.title)
     await click('main [aria-label="Add Moonlit Signal to queue"]')
     enter('#catalog-query', artist.name)

@@ -125,7 +125,13 @@ export async function signIn() {
 
 export async function openCatalogLibrary() {
   mount.querySelector<HTMLButtonElement>('#open-library')!.click()
-  await vi.waitFor(() => expect(mount.querySelector('main section[aria-label="Recently added to the catalog"]')).not.toBeNull())
+  await vi.waitFor(() => expect(mount.querySelector('#library-playlists-card')).not.toBeNull())
+}
+
+export async function openCatalogSearch(query = 'Moonlit Signal') {
+  enter('#catalog-query', query)
+  submit('#catalog-search')
+  await vi.waitFor(() => expect(location.hash).toContain('search'))
 }
 
 export function unmountApp() {

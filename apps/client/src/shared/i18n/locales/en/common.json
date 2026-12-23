@@ -979,6 +979,7 @@
   "catalogArtist": "Artist",
   "catalogRelease": "Release",
   "catalogReleases": "Albums and releases",
+  "libraryDownloaded": "Downloaded tracks",
   "artistDownloaded": "Downloaded",
   "artistDownloadedEmpty": "No tracks by this artist are downloaded on this device.",
   "artistDiscography": "Discography",

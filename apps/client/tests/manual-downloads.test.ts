@@ -1,7 +1,7 @@
 import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
-import { enter, mount, openCatalogLibrary, recording, signIn, submit } from './support/authHarness'
+import { enter, mount, openCatalogSearch, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -82,7 +82,7 @@ it('accepts a second catalog download and playback while the first native transf
   })
   try {
     await signIn()
-    await openCatalogLibrary()
+    await openCatalogSearch()
     await vi.waitFor(() => expect(button('Download Moonlit Signal')?.disabled).toBe(false))
     button('Download Moonlit Signal')!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: recording.recording.id }))
