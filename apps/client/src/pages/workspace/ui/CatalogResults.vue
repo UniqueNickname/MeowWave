@@ -199,7 +199,7 @@ const albumTracks = computed(() => trackEntries.value.map(item => item.recording
 const albumDownloadCount = computed(() => albumTracks.value.filter(track => props.downloadedIds?.has(track.id)).length)
 const albumTrackTotal = computed(() => props.cursor || props.loading || props.error ? undefined : albumTracks.value.length)
 const albumDownloaded = computed(() => albumDownloadCount.value > 0 && albumDownloadCount.value === albumTrackTotal.value)
-watch([() => props.view, trackEntries, releaseEntries, () => props.cursor, discovery, artistPending], () => {
+watch([() => props.view, trackEntries, releaseEntries, () => props.cursor, discovery, artistPending, () => props.loading, () => props.error], () => {
   if (props.view.kind === 'release') {
     const list = albumTracks.value
     const credits = props.view.artistCredits ?? []
@@ -215,6 +215,14 @@ watch([() => props.view, trackEntries, releaseEntries, () => props.cursor, disco
       }
     }
     emit('collectionSubtitle', parts.filter(Boolean).join(' · '), artists)
+  } else if (props.view.kind === 'liked') {
+    const list = albumTracks.value
+    const parts = props.loading || props.cursor || props.error ? [] : [t('playlistItemCount', { count: list.length })]
+    if (parts.length && list.length && list.every(track => track.duration_ms != null)) {
+      const ms = list.reduce((sum, track) => sum + (track.duration_ms ?? 0), 0)
+      parts.push(t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 }))
+    }
+    emit('collectionSubtitle', parts.join(' · '))
   } else if (props.view.kind === 'artist') {
     const known = new Set(releaseEntries.value.map(({ release }) => releaseCardKey(release.discovery_id ?? release.id, discovery.value?.release_card_aliases)))
     emit('collectionSubtitle', !artistPending.value && !props.cursor && !discovery.value?.partial ? t('collectionReleases', { count: new Set([...known, ...(discovery.value?.albums ?? []).map(album => album.id)]).size }) : '')
@@ -277,7 +285,7 @@ const filters = [
     :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy" :download-busy="downloadBusy" :offline="!online"
     @remove-download="$emit('removeDownload', $event)" @play="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @open="$emit('openCatalog', $event)"
   />
-  <section v-else :data-catalog-layout="artistView ? 'artist' : releaseView ? 'release' : undefined" :class="[$style.catalog, { [$style.artist]: artistView || releaseView }]" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
+  <section v-else :data-catalog-layout="artistView ? 'artist' : releaseView ? 'release' : view.kind === 'liked' ? 'liked' : undefined" :class="[$style.catalog, { [$style.artist]: artistView || releaseView || view.kind === 'liked' }]" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading || artistPending || initialSearchPending">
     <p v-if="!initialSearchPending && discoveryLimited" role="status">
       {{ t('collectionLimitReached') }}
     </p>
@@ -312,6 +320,7 @@ const filters = [
         />
       </UiCollectionActions>
     </Teleport>
+    <UiCollectionActions v-if="view.kind === 'liked'" header-target="collection-header-actions" :playable="sourcePlayback && !cursor && albumTracks.length > 0" :busy="audioBusy || loading || refreshing || Boolean(error)" @play="shuffled => $emit('playContext', catalogPlaybackTracks(albumTracks), 0, shuffled)" />
     <UiCollectionActions v-if="view.kind === 'release'" header-target="collection-header-actions" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
       <SavedAlbumButton
         v-if="view.groupId" :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"

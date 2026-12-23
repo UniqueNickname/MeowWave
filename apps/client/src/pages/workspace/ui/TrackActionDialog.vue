@@ -251,18 +251,18 @@ onUnmounted(() => {
           <UserRound :size="20" aria-hidden="true" /> {{ t(artists.length > 1 ? 'trackGoArtists' : 'trackGoArtist') }}
           <component :is="expanded ? ChevronUp : ChevronDown" v-if="artists.length > 1" :class="$style.chevron" :size="16" aria-hidden="true" />
         </button>
-        <button v-if="target.playlistRemove" data-context-divider type="button" role="menuitem" :disabled="busy || target.playlistRemove.disabled()" @click="target.playlistRemove.run(); close()">
-          <Trash2 :size="20" aria-hidden="true" /> {{ t('playlistRemoveTrack') }}
-        </button>
       </template>
-      <template v-if="expanded">
+      <div v-if="expanded" :class="$style['artist-group']" role="group" :aria-label="t('trackGoArtists')">
         <button v-for="artist in artists" :key="artist.id" type="button" role="menuitem" :class="$style.artist" @click="go(artist)">
           <UserRound :size="18" aria-hidden="true" /> {{ artist.title }}
         </button>
         <p v-if="!artists.length">
           {{ t('trackArtistUnavailable') }}
         </p>
-      </template>
+      </div>
+      <button v-if="mode === 'actions' && target.playlistRemove" data-context-divider type="button" role="menuitem" :disabled="busy || target.playlistRemove.disabled()" @click="target.playlistRemove.run(); close()">
+        <Trash2 :size="20" aria-hidden="true" /> {{ t('playlistRemoveTrack') }}
+      </button>
     </div>
     <div v-if="!choosing && mode === 'actions' && localDownload" :class="$style.file">
       <DownloadFileDetails :item="localDownload" />
@@ -348,7 +348,11 @@ onUnmounted(() => {
   color: var(--color-text-secondary);
 }
 
-.menu .artist {
+.artist-group {
+  display: grid;
+}
+
+.menu button.artist, .menu.contextual button.artist {
   padding-inline-start: 2rem;
 }
 
