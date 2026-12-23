@@ -185,7 +185,7 @@ async fn local_import_fences_external_work_and_accepts_only_original_digest() {
         "media":{"kind":"audio","source_id":null,"container":"flac","codec":"flac","bitrate":1000000,"sample_rate":44100,"duration_ms":1000}}))).await;
     assert_eq!(status, StatusCode::OK);
     let saved: String = sqlx::query_scalar("SELECT sha256 FROM audio_assets WHERE recording_id=?")
-        .bind(recording)
+        .bind(&recording)
         .fetch_one(&database)
         .await
         .unwrap();
@@ -261,7 +261,7 @@ async fn local_import_fences_external_work_and_accepts_only_original_digest() {
     let (status,_) = call_key(&router,Method::POST,"/v1/storage/jobs/complete",Some(credential),None,
         Some(&json!({"lease":{"generation":1,"policy_revision":lease["policy_revision"],"job_id":lease["job_id"],"fence":lease["fence"]},
         "digest":upgraded,"size_bytes":4,"provenance":"configured authorized library; verified managed client copy",
-        "media":{"kind":"audio","source_id":null,"container":"flac","codec":"flac","bitrate":1500000,"sample_rate":96000,"duration_ms":1000}}))).await;
+        "media":{"kind":"audio","source_id":null,"container":"flac","codec":"flac","bitrate":1500000,"sample_rate":96000,"bit_depth":24,"duration_ms":1000}}))).await;
     assert_eq!(status, StatusCode::OK);
     let (_, after) = call_key(
         &router,
@@ -273,6 +273,7 @@ async fn local_import_fences_external_work_and_accepts_only_original_digest() {
     )
     .await;
     assert_eq!(after["grant"]["object_key"], upgraded);
+    assert_eq!(after["grant"]["measured_audio"]["bit_depth"], 24);
     let ready: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM storage_objects WHERE status='ready' AND object_key IN (?,?)",
     )
