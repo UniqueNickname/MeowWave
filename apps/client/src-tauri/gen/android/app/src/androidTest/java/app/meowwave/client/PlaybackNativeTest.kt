@@ -173,15 +173,23 @@ class PlaybackNativeTest {
             assertEquals(recording,snapshot.getJSONObject("current").getString("recording_id"))
             await { main { first.isPlaying && first.currentPosition > 300 } }
             val before = main { first.currentPosition }
+            // MediaController extrapolates position using its own event clock;
+            // the custom command reports the service ExoPlayer position. Compare
+            // service snapshots to each other, not two different clocks.
+            val beforeInsert = command(first,JSONObject().put("kind","snapshot"))
+            val beforePosition = beforeInsert.getLong("position_ms")
+            assertTrue("Service must already be playing: $beforeInsert",beforePosition > 0 && beforeInsert.getBoolean("playing"))
             val entryId=snapshot.getJSONObject("current").getString("id")
             val next=command(first,JSONObject().put("kind","control").put("action","play_next").put("recording_id",recording))
             assertEquals(2,next.getInt("size"))
             assertEquals(entryId,next.getJSONObject("current").getString("id"))
-            assertTrue(next.getLong("position_ms")>=before)
+            assertTrue("Insertion moved the service position backwards: $beforePosition -> ${next.getLong("position_ms")}",next.getLong("position_ms")>=beforePosition)
+            assertTrue(next.getBoolean("play_when_ready"))
             val appended=command(first,JSONObject().put("kind","control").put("action","append").put("recording_id",recording))
             assertEquals(3,appended.getInt("size"))
             assertEquals(entryId,appended.getJSONObject("current").getString("id"))
             assertTrue(appended.getBoolean("play_when_ready"))
+            assertTrue("Append moved the service position backwards: ${next.getLong("position_ms")} -> ${appended.getLong("position_ms")}",appended.getLong("position_ms")>=next.getLong("position_ms"))
             main { first.release() }
             controller = null
             Thread.sleep(1200)
