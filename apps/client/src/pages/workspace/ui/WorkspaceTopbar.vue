@@ -253,7 +253,6 @@ function accountAction(id: string) {
   }
 
   :global(:root[data-ambient-desktop]) .navigation {
-    min-inline-size: 212px;
     min-block-size: 56px;
     padding: 6px 7px;
     gap: 6px;
