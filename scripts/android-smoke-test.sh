@@ -4,16 +4,10 @@ set -euo pipefail
 sdk="${ANDROID_HOME:?ANDROID_HOME is required}"
 adb="$sdk/platform-tools/adb"
 avd=meowwave-ci-api29
-root=apps/client/src-tauri/gen/android/app/build/outputs/apk
-apk=""
-while IFS= read -r -d '' candidate; do
-  info=$("$sdk/build-tools/36.0.0/aapt" dump badging "$candidate")
-  if grep -Fq "native-code: 'x86_64'" <<<"$info"; then
-    apk="$candidate"
-    break
-  fi
-done < <(find "$root/x86_64/debug" -name '*.apk' -print0)
-[[ -n "$apk" ]]
+release="${RUNNER_TEMP:?RUNNER_TEMP is required}/meowwave-release"
+apk="$release/emulator-debug.apk"
+test_apk="$release/emulator-instrumentation.apk"
+[[ -s "$apk" && -s "$test_apk" && -s "$release/emulator-upgrade.apk" ]]
 # avdmanager and emulator must use the same explicit preferences/AVD
 # directories. Hosted runners can have differing Java and native HOME paths.
 test_root=$(mktemp -d "${RUNNER_TEMP:-/tmp}/meowwave-android-smoke.XXXXXX")
@@ -139,8 +133,6 @@ assert_account_ready
 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime chromium
 "$adb" shell pidof app.meowwave.client
 # Real Android SQLite transactions, process-independent profile isolation and outbox.
-test_apk=$(find "$root/androidTest" -name '*.apk' -print -quit)
-[[ -n "$test_apk" ]]
 "$adb" install -r "$test_apk"
 # The WorkManager registration case starts real background work that can still
 # read/publish the vault after cancellation. Do not mix it with the synthetic
@@ -197,7 +189,7 @@ printf '%s\n' "$seed"
 grep -Fq 'OK (1 test)' <<<"$seed"
 "$adb" shell am force-stop app.meowwave.client
 "$adb" shell wm size 390x844
-"$adb" install -r "${RUNNER_TEMP:?RUNNER_TEMP is required}/meowwave-release/emulator-upgrade.apk"
+"$adb" install -r "$release/emulator-upgrade.apk"
 if "$adb" shell run-as app.meowwave.client id >/dev/null 2>&1; then
   echo "Release still permits run-as" >&2; exit 1
 fi
