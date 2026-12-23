@@ -101,7 +101,7 @@ function updateCollectionSubtitle(subtitle: string, artists: (CatalogDestination
 }
 const {
   libraryCompact, artistRevision, albumRevision, playlistSnapshots, discoverySnapshots,
-  libraryPlaylistArtwork, playlistArtwork, albumChanged, artistChanged,
+  libraryPlaylistArtwork, playlistArtwork, playlistBackground, albumChanged, artistChanged,
 } = useWorkspaceLibrary({
   profile: () => JSON.stringify([session.serverUrl.value, account.id, account.status]),
   artworkProfile: () => JSON.stringify([session.serverUrl.value, account.id]),
@@ -110,8 +110,7 @@ const {
   updateLibrary,
 })
 watchEffect(() => emit('backgroundContext', {
-  collectionArtwork: section === 'catalog' && (selectedPlaylist.value || view.value.kind === 'release' || (view.value.kind === 'discovery' && view.value.scope === 'release'))
-    ? workspaceHeading.value?.displayedArtwork : undefined,
+  ...(section === 'catalog' && selectedPlaylist.value ? playlistBackground.value : { collectionArtwork: section === 'catalog' && (view.value.kind === 'release' || (view.value.kind === 'discovery' && view.value.scope === 'release')) ? workspaceHeading.value?.displayedArtwork : undefined }),
   trackArtwork: player.value?.presentation.controller.artwork.value,
   isPlaying: player.value?.playing,
   trackDownloaded: Boolean(player.value?.activeRecordingId && inventory.downloadedIds.value.has(player.value.activeRecordingId)),

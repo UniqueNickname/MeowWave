@@ -83,6 +83,71 @@ describe('ambient background', () => {
     }
   })
 
+  it('retains only a ready variant for the same refreshing playlist', async () => {
+    const ctx = ref({
+      collectionKey: 'playlist-a:auto',
+      collectionArtwork: 'data:image/png;base64,first' as string | undefined,
+      collectionArtworkPending: false,
+      trackArtwork: 'data:image/png;base64,playing',
+      isPlaying: true,
+    })
+    const settings = ref({ ...both })
+    const owner = ref('profile')
+    let finish: (value: string) => void = () => {}
+    vi.mocked(readBackgroundVariant).mockResolvedValueOnce('ready-a')
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce('ready-b')
+    const scope = effectScope()
+    try {
+      const variant = scope.run(() => useSharedBackgroundVariant(() => ctx.value, () => settings.value, () => owner.value))!
+      await vi.waitFor(() => expect(variant.improved.value).toBe('ready-a'))
+      ctx.value = { ...ctx.value, collectionArtwork: undefined, collectionArtworkPending: true }
+      await nextTick()
+      expect(variant.improved.value).toBe('ready-a')
+      expect(readBackgroundVariant).toHaveBeenCalledTimes(1)
+      ctx.value = { ...ctx.value, collectionArtwork: 'data:image/png;base64,refreshed', collectionArtworkPending: false }
+      await nextTick()
+      expect(variant.improved.value).toBe('ready-a')
+      // Navigation to a different playlist invalidates the old ready result,
+      // and the prior asynchronously resolved request cannot overwrite it.
+      ctx.value = { ...ctx.value, collectionKey: 'playlist-b:auto', collectionArtwork: 'data:image/png;base64,b' }
+      expect(variant.improved.value).toBeUndefined()
+      await nextTick()
+      finish('late-a')
+      await vi.waitFor(() => expect(variant.improved.value).toBe('ready-b'))
+      settings.value.onCollection = false
+      settings.value.onTrack = false
+      await nextTick()
+      expect(variant.improved.value).toBeUndefined()
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('does not flash static wallpaper when an already ready track becomes pinned', async () => {
+    const ctx = ref({ trackArtwork: 'data:image/png;base64,track', isPlaying: true, trackDownloaded: false })
+    const owner = ref('profile')
+    let finish: (value: string) => void = () => {}
+    vi.mocked(readBackgroundVariant).mockResolvedValue(null).mockResolvedValueOnce('ready-track')
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const scope = effectScope()
+    try {
+      const variant = scope.run(() => useSharedBackgroundVariant(() => ctx.value, () => both, () => owner.value))!
+      await vi.waitFor(() => expect(variant.improved.value).toBe('ready-track'))
+      ctx.value.trackDownloaded = true
+      await nextTick()
+      expect(variant.improved.value).toBe('ready-track')
+      expect(readBackgroundVariant).toHaveBeenLastCalledWith(ctx.value.trackArtwork, true)
+      owner.value = 'other-profile'
+      await nextTick()
+      finish('old-profile')
+      await nextTick()
+      expect(variant.improved.value).toBeUndefined()
+    } finally {
+      scope.stop()
+    }
+  })
+
   it('restores image using device storage without storing its bytes in web preferences', async () => {
     const image = 'data:image/jpeg;base64,d2FsbHBhcGVy'
     vi.mocked(readAmbientBackground).mockResolvedValue(image)
