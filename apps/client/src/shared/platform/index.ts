@@ -3,6 +3,7 @@ import { isTauri } from '@tauri-apps/api/core'
 export { isTauri as isNativeApp }
 export { type AiConnectionCheck, type AiSettings, type AiSettingsChange, type AiSettingsConfig, checkAiConnection, readAiSettings, saveAiSettings } from './ai-admin'
 export { type BackgroundArtworkQueue, backgroundFileLimit, clearAmbientBackground, readAmbientBackground, readBackgroundArtworkQueue, readBackgroundVariant, saveAmbientBackground } from './ambient-background'
+export { androidAccount, type AndroidAccountView } from './android-account'
 export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'
 export {
   type Account, type AccountDevice, type AccountPairingQr, type AccountPairingStatus, approveAccountPairing, canAdminister, cancelAccountPairing, changeAccountUsername, connectAccount, createAccountPairing, isSessionInvalidated, logoutAccount, readAccount,
@@ -42,11 +43,12 @@ export {
   type RecommendationTuningChange, saveRecommendationSettings, saveRecommendationTuning,
 } from './recommendation-admin'
 export { createPlatformAdapter, getNativeRuntime, type PlatformAdapter, type PlatformCapabilities, platformCapabilities, providePlatformAdapter, type RuntimeInfo, usePlatformAdapter, usePlatformCapabilities } from './runtime'
-export { type PlatformServices, type PlaybackTransport, requirePlatformService } from './services'
 
+export { type PlatformServices, type PlaybackTransport, requirePlatformService } from './services'
 export { type AudioProviderId, type DomainRole, type ObservedSourceDomain, probeMusicProvider, readMusicSources, saveMusicSources, type SourceAction, type SourceChoice, type SourcePolicies, type SourceSettingsRow, type SourceSettingsSnapshot, type SourceSkipReason } from './source-settings'
 export { readSourceStatistics, readStorageSourceStatistics, type SourceInventory, type SourceOperationStats, type SourceOrigin, type SourceStatistics, type StatisticsOperation } from './source-statistics'
 export { cancelStorageBatch, cancelStorageJob, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, forgetStorageNode, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStoragePolicy } from './storage-admin'
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 export { type PlaylistRenameConflict, readPlaylistRenameConflicts, resolvePlaylistRename } from './sync'
+
 export { provideWindowChrome, useWindowChrome } from './windowChrome'

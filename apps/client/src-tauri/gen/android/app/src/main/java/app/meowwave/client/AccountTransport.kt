@@ -1,0 +1,76 @@
+package app.meowwave.client
+
+import app.tauri.plugin.JSObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.URI
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLException
+
+internal fun readBounded(input: InputStream, limit: Int): ByteArray {
+    val result = ByteArrayOutputStream()
+    val buffer = ByteArray(4096)
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        require(result.size() + count <= limit)
+        result.write(buffer, 0, count)
+    }
+    return result.toByteArray()
+}
+
+/** Called only by the native Rust account service. No generic WebView HTTP API. */
+internal object AccountTransport {
+    fun request(args: JSObject): JSObject {
+        val uri = URI(args.getString("url"))
+        require(uri.scheme == "https" && !uri.host.isNullOrBlank())
+        require(uri.userInfo == null && uri.fragment == null && uri.query == null)
+        val host = uri.host.lowercase().trimEnd('.')
+        require(host != "localhost" && !host.endsWith(".localhost"))
+        // Rust validates all IPv4/IPv6 loopback and unspecified forms too.
+        val method = args.getString("method")
+        require(method == "GET" || method == "POST")
+        val connection = uri.toURL().openConnection() as HttpsURLConnection
+        try {
+            // Platform hostname verification and trust store, never a custom trust
+            // manager. A redirect cannot forward a password or bearer token.
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.connectTimeout = 5000
+            connection.readTimeout = 10000
+            connection.requestMethod = method
+            connection.setRequestProperty("Accept", "application/json")
+            args.getString("bearer", null)?.let {
+                require(it.matches(Regex("[A-Za-z0-9_-]{43}")))
+                connection.setRequestProperty("Authorization", "Bearer $it")
+            }
+            if (method == "POST") {
+                val data = args.getString("body", null)?.toByteArray(Charsets.UTF_8) ?: byteArrayOf()
+                require(data.size <= 64 * 1024)
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(data.size)
+                try {
+                    connection.outputStream.use { it.write(data) }
+                } finally {
+                    data.fill(0)
+                }
+            }
+            val status = connection.responseCode
+            if (status in 300..399) return failure("UNEXPECTED_RESPONSE")
+            val input = if (status >= 400) connection.errorStream else connection.inputStream
+            val body = input?.use { readBounded(it, 64 * 1024).toString(Charsets.UTF_8) } ?: ""
+            return JSObject().apply { put("status", status); put("body", body) }
+        } catch (_: SSLException) {
+            return failure("SERVER_TLS_INVALID")
+        } catch (_: java.io.IOException) {
+            return failure("SERVER_UNREACHABLE")
+        } catch (_: IllegalArgumentException) {
+            return failure("UNEXPECTED_RESPONSE")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    fun failure(code: String): JSObject = JSObject().apply { put("error", code) }
+}

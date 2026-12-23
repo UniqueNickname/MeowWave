@@ -19,3 +19,5 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Registered by class name and Tauri command annotations.
+-keep class app.meowwave.client.AndroidAccountPlugin { *; }

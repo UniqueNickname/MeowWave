@@ -3,6 +3,14 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "native_runtime",
+            "android_auth_status",
+            "android_auth_login",
+            "android_auth_scan",
+            "android_auth_claim",
+            "android_auth_poll",
+            "android_auth_cancel",
+            "android_auth_logout",
+            "android_auth_change_password",
             "ambient_background_read",
             "ambient_background_save",
             "ambient_background_clear",

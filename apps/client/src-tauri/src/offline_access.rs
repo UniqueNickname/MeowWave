@@ -9,11 +9,14 @@ use zeroize::Zeroizing;
 const MAX_GRANT_BYTES: usize = 4096;
 const MAX_LIFETIME: u64 = 30 * 24 * 60 * 60;
 
-#[cfg_attr(windows, derive(serde::Serialize, Deserialize))]
+#[cfg_attr(
+    any(windows, target_os = "android", test),
+    derive(serde::Serialize, Deserialize)
+)]
 pub(crate) struct OfflineAccess {
     key: [u8; 32],
     grant: Option<Zeroizing<String>>,
-    #[cfg_attr(windows, serde(skip))]
+    #[cfg_attr(any(windows, target_os = "android", test), serde(skip))]
     verified: OnceLock<Option<(Uuid, Uuid)>>,
 }
 

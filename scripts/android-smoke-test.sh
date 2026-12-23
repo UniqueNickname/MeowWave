@@ -86,17 +86,42 @@ timeout 60 "$adb" shell cmd package list packages >/dev/null
 "$adb" install -r "$apk"
 "$adb" logcat -c
 "$adb" shell am start -W -n app.meowwave.client/.MainActivity
-ready=0
-for _ in $(seq 1 20); do
-  "$adb" shell rm -f /sdcard/meowwave-window.xml
-  if ! "$adb" shell uiautomator dump /sdcard/meowwave-window.xml >/dev/null 2>&1; then
+assert_account_ready() {
+  local ready=0 saw_scan=0 saw_vault=0 xml width height
+  read -r width height < <("$adb" shell wm size | tail -1 | tr -d '\r' | sed -E 's/.* ([0-9]+)x([0-9]+)/\1 \2/')
+  for _ in $(seq 1 20); do
+    "$adb" shell rm -f /sdcard/meowwave-window.xml
+    if ! "$adb" shell uiautomator dump /sdcard/meowwave-window.xml >/dev/null 2>&1; then
+      sleep 3
+      continue
+    fi
+    xml=$("$adb" shell cat /sdcard/meowwave-window.xml 2>/dev/null || true)
+    if [[ "$xml" == *"Scan QR code"* ]]; then saw_scan=1; fi
+    if [[ "$xml" == *"Native client started."* && "$xml" == *"Protected credentials ready"* ]]; then saw_vault=1; fi
+    if [[ "$saw_scan" == 1 && "$saw_vault" == 1 ]]; then
+      ready=1
+      break
+    fi
+    # The login form can scroll on a short emulator viewport.
+    if [[ "$saw_scan" == 1 && "$saw_vault" == 0 && "$width" =~ ^[0-9]+$ && "$height" =~ ^[0-9]+$ ]]; then
+      "$adb" shell input swipe $((width / 2)) $((height * 3 / 4)) $((width / 2)) $((height / 4)) 400
+    fi
     sleep 3
-    continue
-  fi
-  xml=$("$adb" shell cat /sdcard/meowwave-window.xml 2>/dev/null || true)
-  if [[ "$xml" == *"Native client started."* ]]; then ready=1; break; fi
-  sleep 3
-done
+  done
+  [[ "$ready" == 1 ]]
+}
+assert_account_ready
+# Debug APK run-as may inspect only its own encrypted file. The native
+# Keystore probe and persisted installation must survive process restart.
+vault_hash() {
+  "$adb" shell run-as app.meowwave.client test -s no_backup/account-v1.bin
+  "$adb" exec-out run-as app.meowwave.client cat no_backup/account-v1.bin | sha256sum | cut -d' ' -f1
+}
+initial_hash=$(vault_hash)
+[[ "${#initial_hash}" == 64 ]]
+"$adb" shell am force-stop app.meowwave.client
+"$adb" shell am start -W -n app.meowwave.client/.MainActivity
+assert_account_ready
+[[ "$(vault_hash)" == "$initial_hash" ]]
 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime chromium
-[[ "$ready" == 1 ]]
 "$adb" shell pidof app.meowwave.client

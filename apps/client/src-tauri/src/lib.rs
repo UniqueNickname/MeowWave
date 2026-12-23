@@ -284,8 +284,13 @@ pub fn run() {
 // not compiled or initialized in this target.
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "android")]
+mod android_account;
+#[cfg(any(target_os = "android", test))]
+mod android_account_core;
 #[cfg(any(target_os = "android", test))]
 mod android_storage;
+pub(crate) mod offline_access;
 
 #[cfg(target_os = "android")]
 #[tauri::mobile_entry_point]

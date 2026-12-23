@@ -35,9 +35,11 @@ fn registered_commands_have_explicit_main_window_permissions() {
         .filter(|item| !item.is_empty())
         .map(|item| item.trim_matches('"').to_owned())
         .collect();
+    let android = android_handlers();
     assert_eq!(
-        manifest, expected,
-        "app manifest differs from invoke handlers"
+        manifest,
+        expected.union(&android).cloned().collect(),
+        "app manifest differs from platform invoke handlers"
     );
 
     let capability: serde_json::Value =
@@ -107,10 +109,24 @@ fn android_capability_cannot_call_desktop_commands() {
         serde_json::from_str(include_str!("../capabilities/android-runtime.json")).unwrap();
     assert_eq!(capability["platforms"], serde_json::json!(["android"]));
     assert_eq!(capability["windows"], serde_json::json!(["main"]));
-    assert_eq!(
-        capability["permissions"],
-        serde_json::json!(["allow-native-runtime"])
-    );
+    let permissions: BTreeSet<_> = capability["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|permission| {
+            permission
+                .as_str()
+                .unwrap()
+                .strip_prefix("allow-")
+                .unwrap()
+                .replace('-', "_")
+        })
+        .collect();
+    let handlers = android_handlers();
+    assert_eq!(permissions, handlers);
+    assert!(handlers
+        .iter()
+        .all(|command| command == "native_runtime" || command.starts_with("android_auth_")));
     let android: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.android.conf.json")).unwrap();
     assert_eq!(
@@ -118,6 +134,30 @@ fn android_capability_cannot_call_desktop_commands() {
         serde_json::json!(["android-runtime"])
     );
     assert_eq!(android["bundle"]["android"]["minSdkVersion"], 29);
+    // Kotlin transport and vault have no raw plugin permissions in the WebView ACL.
+    assert!(!capability["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| entry.as_str().unwrap().contains(':')));
+}
+
+fn android_handlers() -> BTreeSet<String> {
     let source = include_str!("android.rs");
-    assert!(source.contains(".invoke_handler(tauri::generate_handler![super::native_runtime])"));
+    let handlers = source
+        .split_once(".invoke_handler(tauri::generate_handler![")
+        .unwrap()
+        .1
+        .split_once("])")
+        .unwrap()
+        .0;
+    let handlers: Vec<_> = handlers
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(|item| item.rsplit("::").next().unwrap().to_owned())
+        .collect();
+    let set: BTreeSet<_> = handlers.iter().cloned().collect();
+    assert_eq!(handlers.len(), set.len());
+    set
 }

@@ -1,7 +1,21 @@
 {
   "identifier": "android-runtime",
-  "description": "Android foundation: native runtime information only; no desktop or external source operations.",
-  "platforms": ["android"],
-  "windows": ["main"],
-  "permissions": ["allow-native-runtime"]
+  "description": "Android native account and runtime only; no desktop, external provider or raw network operations.",
+  "platforms": [
+    "android"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-native-runtime",
+    "allow-android-auth-status",
+    "allow-android-auth-login",
+    "allow-android-auth-scan",
+    "allow-android-auth-claim",
+    "allow-android-auth-poll",
+    "allow-android-auth-cancel",
+    "allow-android-auth-logout",
+    "allow-android-auth-change-password"
+  ]
 }

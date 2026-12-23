@@ -1,30 +1,42 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { RuntimeInfo } from '../../../shared/platform'
-import { onMounted, ref } from 'vue'
+import { QrCode } from '@lucide/vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import defaultBackground from '../../../shared/background/assets/ambient-aurora.png'
-import { getNativeRuntime } from '../../../shared/platform'
-import { BrandMark, UiAmbientBackground, UiButton, UiPanel } from '../../../shared/ui'
+import { androidAccount } from '../../../shared/platform'
+import { BrandMark, UiAmbientBackground, UiButton, UiField, UiPanel } from '../../../shared/ui'
+import { accountError, useAndroidAccount } from '../model/useAndroidAccount'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const runtime = ref<RuntimeInfo | null>()
-const checking = ref(false)
+const { runtime, account, busy, error, checkRuntime, run } = useAndroidAccount()
+const serverUrl = ref('')
+const username = ref('')
+const password = ref('')
+const newPassword = ref('')
+const repeatPassword = ref('')
 
-async function checkRuntime() {
-  checking.value = true
-  runtime.value = undefined
+async function signIn() {
   try {
-    const result = await getNativeRuntime()
-    runtime.value = result?.platform === 'android' ? result : null
-  } catch {
-    runtime.value = null
+    await run(() => androidAccount.login(serverUrl.value.trim(), username.value.trim(), password.value))
   } finally {
-    checking.value = false
+    password.value = ''
   }
 }
 
-onMounted(checkRuntime)
+async function changePassword() {
+  if (newPassword.value !== repeatPassword.value) {
+    error.value = 'authPasswordMismatch'
+    return
+  }
+  try {
+    await run(() => androidAccount.changePassword(password.value, newPassword.value))
+  } finally {
+    password.value = ''
+    newPassword.value = ''
+    repeatPassword.value = ''
+  }
+}
 </script>
 
 <template>
@@ -35,26 +47,9 @@ onMounted(checkRuntime)
         <BrandMark />
         <h1>MeowWave</h1>
       </header>
-      <UiPanel :class="$style.panel" :aria-busy="checking">
-        <h2>{{ t('androidFoundation.title') }}</h2>
-        <p v-if="checking" role="status">
-          {{ t('runtimeLoading') }}
-        </p>
-        <template v-else-if="runtime">
-          <p role="status" :class="$style.success">
-            {{ t('androidFoundation.ready') }}
-          </p>
-          <dl>
-            <dt>{{ t('platform') }}</dt>
-            <dd>{{ runtime.platform }}</dd>
-            <dt>{{ t('architecture') }}</dt>
-            <dd>{{ runtime.architecture }}</dd>
-            <dt>{{ t('version') }}</dt>
-            <dd>{{ runtime.version }}</dd>
-          </dl>
-          <p>{{ t('androidFoundation.next') }}</p>
-        </template>
-        <template v-else>
+      <UiPanel :class="$style.panel" :aria-busy="busy">
+        <template v-if="runtime === null">
+          <h2>{{ t('androidFoundation.title') }}</h2>
           <p role="alert">
             {{ t('androidFoundation.unavailable') }}
           </p>
@@ -62,7 +57,114 @@ onMounted(checkRuntime)
             {{ t('authRetry') }}
           </UiButton>
         </template>
+        <template v-else-if="!account">
+          <h2>{{ t('authAccount') }}</h2>
+          <p v-if="busy" role="status">
+            {{ t('runtimeLoading') }}
+          </p>
+          <p v-if="error" role="alert" :class="$style.error">
+            {{ t(error) }}
+          </p>
+          <UiButton v-if="error" :disabled="busy" @click="checkRuntime">
+            {{ t('authRetry') }}
+          </UiButton>
+          <UiButton v-if="error && runtime" variant="ghost" :disabled="busy" @click="run(androidAccount.logout)">
+            {{ t('authSignOut') }}
+          </UiButton>
+        </template>
+        <template v-else-if="account?.state === 'signed_out'">
+          <h2>{{ t('authConnectHeading') }}</h2>
+          <p>{{ t('androidAccount.scanHint') }}</p>
+          <UiButton variant="primary" :disabled="busy" @click="run(() => androidAccount.scan(t('androidAccount.scanPrompt')))">
+            <QrCode aria-hidden="true" :size="20" />
+            {{ t('androidAccount.scan') }}
+          </UiButton>
+          <div :class="$style.divider">
+            <span>{{ t('androidAccount.manual') }}</span>
+          </div>
+          <form :class="$style.form" @submit.prevent="signIn">
+            <UiField id="android-server" v-model="serverUrl" :label="t('authServer')" type="url" placeholder="https://music.example.com" :disabled="busy" :max-length="512" required />
+            <UiField id="android-username" v-model="username" :label="t('authUsername')" autocomplete="username" :disabled="busy" :max-length="128" required />
+            <UiField id="android-password" v-model="password" :label="t('authPassword')" type="password" autocomplete="current-password" :disabled="busy" :max-length="128" :reveal-label="t('authShowPassword')" :conceal-label="t('authHidePassword')" required />
+            <UiButton type="submit" :disabled="busy">
+              {{ busy ? t('authChecking') : t('authSignIn') }}
+            </UiButton>
+          </form>
+          <p v-if="error" role="alert" :class="$style.error">
+            {{ t(error) }}
+          </p>
+        </template>
+        <template v-else-if="account?.state === 'pairing'">
+          <h2>{{ t('androidAccount.connectDevice') }}</h2>
+          <dl>
+            <dt>{{ t('authServer') }}</dt>
+            <dd>{{ account.server_url }}</dd>
+            <dt>{{ t('androidAccount.device') }}</dt>
+            <dd>{{ account.device_name }}</dd>
+          </dl>
+          <template v-if="account.code">
+            <p>{{ t('androidAccount.compare') }}</p>
+            <output :class="$style.code">{{ account.code }}</output>
+            <p role="status">
+              {{ t('androidAccount.waiting') }}
+            </p>
+            <UiButton v-if="error" :disabled="busy" @click="run(androidAccount.poll)">
+              {{ t('authRetry') }}
+            </UiButton>
+          </template>
+          <template v-else>
+            <p>{{ t('androidAccount.verifyServer') }}</p>
+            <UiButton variant="primary" :disabled="busy" @click="run(androidAccount.claim)">
+              {{ busy ? t('authChecking') : t('androidAccount.connect') }}
+            </UiButton>
+          </template>
+          <p v-if="error" role="alert" :class="$style.error">
+            {{ t(error) }}
+          </p>
+          <UiButton variant="ghost" :disabled="busy" @click="run(androidAccount.cancel)">
+            {{ t('devicePairCancel') }}
+          </UiButton>
+        </template>
+        <template v-else-if="account?.state === 'signed_in'">
+          <h2>{{ account.username }}</h2>
+          <p :class="$style.success" role="status">
+            {{ t(account.offline ? 'androidAccount.offline' : 'androidAccount.connected') }}
+          </p>
+          <p :class="$style.address">
+            {{ account.server_url }}
+          </p>
+          <template v-if="account.must_change_password">
+            <p>{{ t('authPasswordRequired') }}</p>
+            <form :class="$style.form" @submit.prevent="changePassword">
+              <UiField id="android-old-password" v-model="password" type="password" :label="t('authCurrentPassword')" autocomplete="current-password" :disabled="busy" required />
+              <UiField id="android-new-password" v-model="newPassword" type="password" :label="t('androidAccount.newPassword')" autocomplete="new-password" :disabled="busy" required />
+              <UiField id="android-repeat-password" v-model="repeatPassword" type="password" :label="t('androidAccount.repeatPassword')" autocomplete="new-password" :disabled="busy" required />
+              <UiButton variant="primary" type="submit" :disabled="busy">
+                {{ t('androidAccount.changePassword') }}
+              </UiButton>
+            </form>
+          </template>
+          <p v-else>
+            {{ t('androidAccount.libraryNext') }}
+          </p>
+          <p v-if="account.notice" :class="$style.error">
+            {{ t(accountError(account.notice)) }}
+          </p>
+          <p v-if="error" role="alert" :class="$style.error">
+            {{ t(error) }}
+          </p>
+          <UiButton :disabled="busy" @click="run(androidAccount.status)">
+            {{ t('androidAccount.checkConnection') }}
+          </UiButton>
+          <UiButton variant="ghost" :disabled="busy" @click="run(androidAccount.logout)">
+            {{ t('authSignOut') }}
+          </UiButton>
+        </template>
       </UiPanel>
+      <footer v-if="runtime && account" :class="$style.runtime">
+        <span>{{ t('androidFoundation.ready') }}</span>
+        <span>{{ t('androidAccount.secureReady') }} · {{ runtime.architecture }}</span>
+      </footer>
     </main>
   </div>
 </template>
@@ -107,34 +209,80 @@ onMounted(checkRuntime)
   @include type.text-style(title);
 }
 
-.panel {
+.panel, .form {
   display: grid;
   gap: var(--space-md);
 }
 
-.panel h2,
-.panel p,
-.panel dl,
-.panel dd {
+.panel h2, .panel p, .panel dl, .panel dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .panel h2 {
   @include type.text-heading(section);
 }
 
-.panel p,
-.panel dt {
+.panel p, .panel dt {
   color: var(--color-text-secondary);
 }
 
 .panel dl {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
+}
+
+.panel dd {
+  margin-block-end: var(--space-sm);
+}
+
+.panel button, .panel input {
+  min-block-size: 48px;
 }
 
 .panel .success {
   color: var(--color-positive);
+}
+
+.panel .error {
+  color: var(--color-negative);
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.divider::before, .divider::after {
+  flex: 1;
+  block-size: var(--border-width);
+  background: var(--color-border);
+  content: '';
+}
+
+.code {
+  padding: var(--space-lg);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+  color: var(--color-accent);
+
+  @include type.text-align-center;
+  @include type.text-device-code-spacing;
+  @include type.text-tabular;
+  @include type.text-style(title);
+}
+
+.runtime {
+  display: grid;
+  gap: var(--space-xs);
+  margin-block-start: var(--space-md);
+  color: var(--color-text-secondary);
+
+  @include type.text-align-center;
+  @include type.text-style(secondary);
 }
 </style>

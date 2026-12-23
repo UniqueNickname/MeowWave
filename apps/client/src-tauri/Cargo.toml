@@ -32,6 +32,17 @@ url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4", "v5"] }
 zeroize = { version = "1", features = ["serde"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+base64 = "0.22"
+ed25519-dalek = "3"
+getrandom = "0.4"
+url = { version = "2", features = ["serde"] }
+uuid = { version = "1", features = ["serde", "v4", "v5"] }
+zeroize = { version = "1", features = ["serde"] }
+
+[dev-dependencies]
+getrandom = "0.4"
+
 [target.'cfg(windows)'.dev-dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 meowwave-server = { path = "../../server" }

@@ -17,7 +17,7 @@ mod device;
 pub(crate) mod devices;
 #[cfg(test)]
 mod fixtures;
-pub(crate) mod offline;
+pub(crate) use crate::offline_access as offline;
 pub(crate) mod pairing;
 mod server_info;
 mod session;

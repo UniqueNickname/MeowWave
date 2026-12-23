@@ -1,4 +1,27 @@
 {
+  "androidAccount": {
+    "scan": "Scan QR code",
+    "scanHint": "Open Account → Devices → Add device on your computer.",
+    "scanPrompt": "Scan the MeowWave account QR code",
+    "manual": "Or sign in manually",
+    "invalidQr": "This is not a valid MeowWave account QR code.",
+    "cameraUnavailable": "The camera is unavailable. You can still sign in manually.",
+    "tlsInvalid": "The server certificate is not trusted. Check the HTTPS address and certificate.",
+    "connectDevice": "Connect this phone",
+    "device": "Device",
+    "verifyServer": "Check the server address before connecting.",
+    "connect": "Connect",
+    "compare": "Compare this code with the one on your computer. Confirm only if the codes match.",
+    "waiting": "Waiting for approval on your computer…",
+    "connected": "Account connected",
+    "offline": "Offline session",
+    "checkConnection": "Check connection",
+    "libraryNext": "Your account is ready. Library synchronization is the next development step.",
+    "secureReady": "Protected credentials ready",
+    "newPassword": "New password",
+    "repeatPassword": "Repeat password",
+    "changePassword": "Change password"
+  },
   "androidFoundation": {
     "title": "Android test build",
     "ready": "Native client started. App storage is available.",
