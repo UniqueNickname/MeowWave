@@ -31,6 +31,7 @@ use super::{
     invites::create_invite,
     normalize_username, now_ms,
     offline_grant::OfflineGrant,
+    pairing::{self, PairingLimits},
     password::change_password,
     refresh::refresh,
     registration::register,
@@ -49,6 +50,8 @@ pub(super) struct AuthState {
     pub(super) refresh_cipher: XChaCha20Poly1305,
     pub(super) invite_cipher: XChaCha20Poly1305,
     pub(super) device_cursor: XChaCha20Poly1305,
+    pub(super) pairing_cipher: XChaCha20Poly1305,
+    pub(super) pairing_limits: Mutex<PairingLimits>,
     pub(super) password_checks: Arc<PasswordChecks>,
     dummy_hash: Arc<str>,
 }
@@ -96,6 +99,7 @@ pub(super) async fn router(
     let refresh_cipher = grant.receipt_cipher(b"meowwave/refresh-receipt/v1")?;
     let invite_cipher = grant.receipt_cipher(b"meowwave/invite-receipt/v1")?;
     let device_cursor = grant.receipt_cipher(b"meowwave/device-cursor/v1")?;
+    let pairing_cipher = grant.receipt_cipher(b"meowwave/account-pairing/v1")?;
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
             .hash_password(b"unused login timing placeholder")
@@ -116,12 +120,15 @@ pub(super) async fn router(
         .route("/v1/me/devices", get(list_devices))
         .route("/v1/me/devices/{device_id}", delete(revoke_device))
         .route("/v1/admin/invites", post(create_invite))
+        .merge(pairing::routes())
         .with_state(Arc::new(AuthState {
             database,
             grant,
             refresh_cipher,
             invite_cipher,
             device_cursor,
+            pairing_cipher,
+            pairing_limits: Mutex::new(PairingLimits::default()),
             password_checks,
             dummy_hash: dummy_hash.into(),
         })))
@@ -146,6 +153,16 @@ pub(super) struct Device {
 }
 
 impl Device {
+    pub(super) fn paired_android(id: Uuid, name: String) -> Self {
+        Self {
+            id,
+            name,
+            platform: Platform::Android,
+            installation_id: None,
+            origin: None,
+        }
+    }
+
     pub(super) fn is_valid(&self) -> bool {
         (1..=128).contains(&self.name.chars().count())
             && !self.name.trim().is_empty()

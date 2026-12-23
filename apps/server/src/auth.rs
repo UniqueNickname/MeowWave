@@ -14,6 +14,7 @@ mod devices;
 mod invites;
 mod login;
 mod offline_grant;
+mod pairing;
 mod password;
 mod refresh;
 mod registration;

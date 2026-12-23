@@ -253,3 +253,6 @@ Windows: контекстные панели 334 px имеют общий мат
 Согласованы новые целевые требования: [ANDROID_PLAN](ANDROID_PLAN.md), [UI_MOBILE](UI_MOBILE.md), [AUTH](AUTH.md).
 
 - ANDROID-01 начат: отдельный Android Tauri target, Gradle-wrapper, ABI arm64/x86_64, minSdk 29, targetSdk 36, app-specific storage probe, минимальный Android ACL и Vue bootstrap. Десктопные адаптеры и команды не включены, возможностей не объявляется до реализации. ARM64 Rust native library собрана локально; APK job и запуск на API 29 добавлены в CI, фактическое их завершение и Galaxy A51 не подтверждены. Chromium RU 390×844 и EN 320×640 (мок native_runtime) прошёл. Подключение QR, серверные platform restrictions, sync, Media3, WorkManager и полноценный UI относятся к ANDROID-02…07; AC-30/31 и T-10 ещё не выполнены.
+
+- ANDROID-01: на CI commit `ba2630c` прошли 11/11 jobs; APK arm64/x86_64 подписан и проверен, x86_64 установлен и фактический экран native runtime подтверждён на Android API 29 / WebView 74. Galaxy A51 не испытан.
+- ANDROID-02 в работе: серверная миграция и атомарные QR claim/approve/redeem с проверкой инициатора, срока, независимого секрета и повтора; Android login/Keystore, desktop capability, QR UI, sync и приёмка AC-30 ещё не завершены.

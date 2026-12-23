@@ -23,6 +23,8 @@ mod listening_stats;
 mod login_security;
 #[path = "login/offline_grant.rs"]
 mod offline_grant;
+#[path = "login/pairing.rs"]
+mod pairing;
 #[path = "login/playlist_cover.rs"]
 mod playlist_cover;
 #[path = "login/playlist_sync_items.rs"]
