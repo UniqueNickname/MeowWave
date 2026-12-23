@@ -34,17 +34,18 @@ internal class StorageAudioGrant private constructor(
     val duration: Long?
 ) {
     companion object {
-        fun parse(json: JSONObject, artwork:Boolean=false): StorageAudioGrant {
+        fun parse(json: JSONObject, artwork:Boolean=false, lyrics:Boolean=false): StorageAudioGrant {
+            require(!artwork || !lyrics)
             val digest = json.getString("object_key")
             require(digest.matches(Regex("[0-9a-f]{64}")))
             val size = json.getLong("size_bytes")
             require(size > 0)
             val mime = json.getString("mime_type")
-            require(if(artwork) size<=8*1024*1024 && mime in setOf("image/jpeg","image/png","image/webp") else mime in setOf("audio/flac", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/ogg"))
+            require(if(lyrics) size<=2*1024*1024 && mime=="application/json" else if(artwork) size<=8*1024*1024 && mime in setOf("image/jpeg","image/png","image/webp") else mime in setOf("audio/flac", "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav", "audio/ogg"))
             val uri = URI(json.getString("url"))
             require(uri.scheme == "https" && !uri.host.isNullOrBlank() &&
                 uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
-                uri.rawPath == "/v1/objects/${if(artwork)"artwork" else "audio"}/$digest")
+                uri.rawPath == "/v1/objects/${if(lyrics)"lyrics" else if(artwork)"artwork" else "audio"}/$digest")
             val ticket = json.getString("ticket")
             require(ticket.length <= 4096 &&
                 ticket.matches(Regex("mw-storage-v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{86}")))

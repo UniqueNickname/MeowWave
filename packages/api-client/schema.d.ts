@@ -2023,7 +2023,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Запросить общий фон по SHA-256 исходной обложки */
+        /**
+         * Запросить общий фон по SHA-256 исходной обложки
+         * @description Android получает только готовый объект либо lookup_miss независимо от lookup_only; мобильный запрос не создаёт задачу или билет отправки оригинала.
+         */
         post: operations["requestBackgroundArtwork"];
         delete?: never;
         options?: never;

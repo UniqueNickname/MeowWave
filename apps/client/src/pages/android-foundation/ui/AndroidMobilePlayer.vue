@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidPlaybackControl, AndroidPlaybackSnapshot } from '../../../shared/platform'
-import { ChevronDown, Heart, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '@lucide/vue'
+import { ChevronDown, Heart, ListMusic, MicVocal, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
@@ -11,7 +11,7 @@ import { playbackError } from '../model/useAndroidPlayback'
 import AndroidMobileCover from './AndroidMobileCover.vue'
 
 const props = defineProps<{ snapshot?: AndroidPlaybackSnapshot, busy: boolean, error: string, full: boolean, cover?: string | null, control: (command: AndroidPlaybackControl) => Promise<void> }>()
-defineEmits<{ open: [], close: [], queue: [] }>()
+defineEmits<{ open: [], close: [], queue: [], lyrics: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const liked = ref(false)
 const likeBusy = ref(false)
@@ -58,6 +58,9 @@ function seek(event: Event) {
         <ChevronDown />
       </UiIconButton>
       <strong>{{ t('androidPlayer.title') }}</strong>
+      <UiIconButton :label="t('androidPersonal.lyrics')" @click="$emit('lyrics')">
+        <MicVocal />
+      </UiIconButton>
       <UiIconButton :label="t('androidMobile.queue')" @click="$emit('queue')">
         <ListMusic />
       </UiIconButton>

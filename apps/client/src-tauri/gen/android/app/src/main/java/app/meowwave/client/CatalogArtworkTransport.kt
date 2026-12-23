@@ -26,7 +26,8 @@ internal object CatalogArtworkTransport {
             check(bitmap.compress(Bitmap.CompressFormat.JPEG,82,result))
             val bytes=result.toByteArray()
             require(bytes.size <= 256 * 1024)
-            JSONObject().put("artwork","data:image/jpeg;base64,"+Base64.encodeToString(bytes,Base64.NO_WRAP)).toString()
+            val digest=java.security.MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){"%02x".format(it.toInt() and 0xff)}
+            JSONObject().put("artwork","data:image/jpeg;base64,"+Base64.encodeToString(bytes,Base64.NO_WRAP)).put("source_digest",digest).put("source_size",data.size).toString()
         } finally { bitmap.recycle() }
     }
 }

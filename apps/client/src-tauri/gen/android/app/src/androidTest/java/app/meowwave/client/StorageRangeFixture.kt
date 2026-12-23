@@ -16,7 +16,9 @@ import javax.net.ssl.TrustManagerFactory
  * production transport still uses platform TLS verification/hostname checks;
  * tests scope the temporary trust anchor to this process and restore it. */
 internal class StorageRangeFixture(context:Context, private val data:ByteArray,
-                                   private val digest:String, private val first:Int):AutoCloseable {
+                                   private val digest:String, private val first:Int,
+                                   private val mime:String="audio/wav", private val kind:String="audio",
+                                   private val full:Boolean=false):AutoCloseable {
     private val password="fixture-only".toCharArray()
     private val keys=KeyStore.getInstance("PKCS12").apply{
         context.assets.open("storage-loopback-test.p12").use{load(it,password)}
@@ -37,15 +39,15 @@ internal class StorageRangeFixture(context:Context, private val data:ByteArray,
     private val original=HttpsURLConnection.getDefaultSSLSocketFactory()
     val ticket="mw-storage-v1.Zml4dHVyZQ."+"A".repeat(86)
     val grant=StorageAudioGrant.parse(JSONObject().put("object_key",digest).put("size_bytes",data.size)
-        .put("mime_type","audio/wav").put("duration_ms",2000)
-        .put("url","https://127.0.0.1:${listener.localPort}/v1/objects/audio/$digest").put("ticket",ticket))
+        .put("mime_type",mime).put("duration_ms",if(kind=="audio")2000 else JSONObject.NULL)
+        .put("url","https://127.0.0.1:${listener.localPort}/v1/objects/$kind/$digest").put("ticket",ticket),artwork=kind=="artwork",lyrics=kind=="lyrics")
     private val executor=Executors.newSingleThreadExecutor()
     private val served=executor.submit {
-        for(index in 0..3){
+        for(index in if(full)0..0 else 0..3){
             listener.accept().use{socket->
                 socket.soTimeout=15_000
                 val input=socket.getInputStream().bufferedReader(Charsets.US_ASCII)
-                check(input.readLine()=="GET /v1/objects/audio/$digest HTTP/1.1")
+                check(input.readLine()=="GET /v1/objects/$kind/$digest HTTP/1.1")
                 val headers=mutableMapOf<String,String>()
                 while(true){
                     val line=input.readLine()?:error("request closed")
@@ -55,6 +57,13 @@ internal class StorageRangeFixture(context:Context, private val data:ByteArray,
                 }
                 check(headers["authorization"]=="Bearer $ticket")
                 check(headers["accept-encoding"]=="identity")
+                if(full){
+                    check(headers["range"]==null)
+                    val output=socket.getOutputStream()
+                    output.write(("HTTP/1.1 200 OK\r\nContent-Type: $mime\r\nContent-Length: ${data.size}\r\nETag: \"$digest\"\r\nConnection: close\r\n\r\n").toByteArray(Charsets.US_ASCII))
+                    output.write(data);output.flush()
+                    return@use
+                }
                 val start=if(index<2)0 else first
                 val end=if(index<2)first-1 else data.lastIndex
                 check(headers["range"]=="bytes=$start-$end")

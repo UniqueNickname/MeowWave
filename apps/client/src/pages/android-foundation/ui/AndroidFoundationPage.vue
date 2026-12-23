@@ -47,7 +47,7 @@ async function changePassword() {
     v-if="account?.state === 'signed_in' && !account.must_change_password"
     :key="account.server_id + account.account_id" :username="account.username"
     :recordings="syncStatus?.recordings ?? 0" :likes="syncStatus?.likes ?? 0"
-    :playlist-count="syncStatus?.playlists ?? 0"
+    :playlist-count="syncStatus?.playlists ?? 0" :profile-identity="account.server_id + account.account_id" :offline="account.offline || syncStatus?.state === 'offline' || syncStatus?.state === 'offline_empty'" @sync="requestSync"
   >
     <template #settings>
       <UiPanel :class="$style.panel" :aria-busy="busy">

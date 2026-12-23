@@ -108,7 +108,12 @@ class PlaybackNativeTest {
     fun queueCheckpointRestoresActualShuffleOrderAndRejectsWrongOwner() {
         PlaybackOwnership.publish(PlaybackFixture.vault)
         try {
-            val entries = (1..4).map { PlaybackEntry.create(PlaybackTrack(UUID.randomUUID().toString(),"Track $it","Artist",1000)) }
+            val playbackContext=PlaybackContext("radio",UUID.randomUUID().toString())
+            val entries = (1..4).map { PlaybackEntry.create(PlaybackTrack(UUID.randomUUID().toString(),"Track $it","Artist",1000),playbackContext) }
+            assertEquals(1,nextPersonalIndex(listOf(2,0,1,3),2,false,setOf(2,0)))
+            assertNull(nextPersonalIndex(listOf(2,0,1,3),3,false,setOf(3)))
+            assertEquals(2,nextPersonalIndex(listOf(2,0,1,3),3,true,setOf(3)))
+            assertNull(nextPersonalIndex(listOf(2,0,1,3),3,true,setOf(0,1,2,3)))
             val order = shuffleIndices(entries.size,2,123)
             assertEquals(2,order.first())
             val queued=queueInsertion(4,2,true,order,true)
@@ -121,6 +126,8 @@ class PlaybackNativeTest {
             storage.save(checkpoint)
             val restored = checkNotNull(storage.load(profile))
             assertEquals(entries,restored.entries)
+            assertEquals("radio",restored.entries.first().context.kind)
+            assertEquals(playbackContext.source,restored.entries.first().context.source)
             assertArrayEquals(order,restored.order)
             assertEquals(123L,restored.position)
             assertThrows(PlaybackFailure::class.java) { storage.load(profile.copy(account=UUID.randomUUID().toString())) }

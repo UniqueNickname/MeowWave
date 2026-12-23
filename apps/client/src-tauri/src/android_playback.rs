@@ -43,13 +43,26 @@ impl AndroidPlayback {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum QueueSource {
-    Single { recording_id: Uuid },
+    Single {
+        recording_id: Uuid,
+    },
     Catalog,
     Liked,
     Downloaded,
-    Playlist { playlist_id: Uuid },
-    Release { release_id: Uuid },
-    Artist { artist_id: Uuid },
+    Playlist {
+        playlist_id: Uuid,
+    },
+    Release {
+        release_id: Uuid,
+    },
+    Artist {
+        artist_id: Uuid,
+    },
+    Personal {
+        recording_ids: Vec<Uuid>,
+        collection_id: Uuid,
+        context_kind: crate::android_account_core::playback::PersonalQueueKind,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -88,6 +101,20 @@ pub(super) async fn android_playback_queue(
     shuffle: bool,
     start_recording_id: Option<Uuid>,
 ) -> Result<Value> {
+    if let QueueSource::Personal {
+        recording_ids,
+        collection_id,
+        ..
+    } = &source
+    {
+        if recording_ids.is_empty()
+            || recording_ids.len() > 1000
+            || collection_id.is_nil()
+            || recording_ids.iter().any(Uuid::is_nil)
+        {
+            return Err("VALIDATION_FAILED".into());
+        }
+    }
     state.request(json!({"kind":"queue","source":source,"shuffle":shuffle,"start_recording_id":start_recording_id})).await
 }
 

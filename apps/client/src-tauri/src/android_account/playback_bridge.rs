@@ -165,6 +165,20 @@ enum Request {
         profile: PlaybackProfile,
         release_id: Uuid,
     },
+    BackgroundGrant {
+        profile: PlaybackProfile,
+        kind: crate::android_account_core::sync::ArtworkKind,
+        id: Uuid,
+    },
+    BackgroundLookup {
+        profile: PlaybackProfile,
+        digest: String,
+        size: u64,
+    },
+    LyricsGrant {
+        profile: PlaybackProfile,
+        recording_id: Uuid,
+    },
     StorageGrant {
         profile: PlaybackProfile,
         recording_id: Uuid,
@@ -174,13 +188,26 @@ enum Request {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
 enum QueueSource {
-    Single { recording_id: Uuid },
+    Single {
+        recording_id: Uuid,
+    },
     Catalog,
     Liked,
     Downloaded,
-    Playlist { playlist_id: Uuid },
-    Release { release_id: Uuid },
-    Artist { artist_id: Uuid },
+    Playlist {
+        playlist_id: Uuid,
+    },
+    Release {
+        release_id: Uuid,
+    },
+    Artist {
+        artist_id: Uuid,
+    },
+    Personal {
+        recording_ids: Vec<Uuid>,
+        collection_id: Uuid,
+        context_kind: crate::android_account_core::playback::PersonalQueueKind,
+    },
 }
 
 fn dispatch(io: &ServiceIo<'_, '_>, raw: &str) -> Result<Value> {
@@ -218,6 +245,9 @@ fn dispatch(io: &ServiceIo<'_, '_>, raw: &str) -> Result<Value> {
             return Ok(json!({}));
         }
         Request::Queue { profile, source } => {
+            if let QueueSource::Personal { recording_ids, collection_id, .. } = &source {
+                if recording_ids.is_empty() || recording_ids.len()>1000 || collection_id.is_nil() || recording_ids.iter().any(Uuid::is_nil) { return Err(AccountError("VALIDATION_FAILED")); }
+            }
             if core.playback_profile()? != profile {
                 return Err(AccountError("AUTH_FORBIDDEN"));
             }
@@ -229,6 +259,9 @@ fn dispatch(io: &ServiceIo<'_, '_>, raw: &str) -> Result<Value> {
             return Ok(Value::Object(io.call("projectAccount", args)?.other));
         }
         Request::ArtworkGrant { profile,release_id } => serde_json::to_value(core.artwork_grant(profile,release_id)?),
+        Request::BackgroundGrant {profile,kind,id}=>serde_json::to_value(core.background_for(profile,kind,id)?),
+        Request::BackgroundLookup {profile,digest,size}=>serde_json::to_value(core.background_lookup(profile,digest,size)?),
+        Request::LyricsGrant {profile,recording_id}=>serde_json::to_value(core.lyrics_grant(profile,recording_id)?),
         Request::StorageGrant {
             profile,
             recording_id,

@@ -150,10 +150,10 @@ runner=app.meowwave.client.test/androidx.test.runner.AndroidJUnitRunner
 scheduler_case=app.meowwave.client.DownloadNativeTest#actualWorkManagerProfileRegistrationIsUniqueAndCancelable
 "$adb" shell am force-stop app.meowwave.client
 instrument=$(timeout 240 "$adb" shell am instrument -w \
-  -e class app.meowwave.client.AccountProjectionTest,app.meowwave.client.PlaybackNativeTest,app.meowwave.client.DownloadNativeTest \
+  -e class app.meowwave.client.AccountProjectionTest,app.meowwave.client.PlaybackNativeTest,app.meowwave.client.DownloadNativeTest,app.meowwave.client.PersonalAssetsNativeTest \
   -e notClass "$scheduler_case" "$runner")
 printf '%s\n' "$instrument"
-grep -Fq 'OK (18 tests)' <<<"$instrument"
+grep -Fq 'OK (21 tests)' <<<"$instrument"
 # Run the real registration and cancellation test in its own fresh process.
 "$adb" shell am force-stop app.meowwave.client
 scheduler=$(timeout 240 "$adb" shell am instrument -w -e class "$scheduler_case" "$runner")
@@ -166,24 +166,24 @@ grep -Fq 'OK (1 test)' <<<"$scheduler"
 "$adb" shell wm density 160
 "$adb" shell wm size 390x844
 ui_status=0
-ui=$(timeout 180 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner") || ui_status=$?
+ui=$(timeout 240 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner") || ui_status=$?
 printf '%s\n' "$ui"
 [[ "$ui_status" -eq 0 ]]
 grep -Fq 'OK (1 test)' <<<"$ui"
 ui_output="${RUNNER_TEMP:-/tmp}/meowwave-android-ui"
 mkdir -p "$ui_output"
-for screen in home library playlist; do
+for screen in home library playlist radio-stations radio lyrics history statistics; do
   "$adb" exec-out run-as app.meowwave.client cat "files/meowwave-ui-$screen.png" > "$ui_output/390-$screen.png"
   [[ -s "$ui_output/390-$screen.png" ]]
 done
 "$adb" shell am force-stop app.meowwave.client
 "$adb" shell wm size 320x640
 ui_status=0
-ui=$(timeout 180 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner") || ui_status=$?
+ui=$(timeout 240 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner") || ui_status=$?
 printf '%s\n' "$ui"
 [[ "$ui_status" -eq 0 ]]
 grep -Fq 'OK (1 test)' <<<"$ui"
-for screen in home library playlist; do
+for screen in home library playlist radio-stations radio lyrics history statistics; do
   "$adb" exec-out run-as app.meowwave.client cat "files/meowwave-ui-$screen.png" > "$ui_output/320-$screen.png"
   [[ -s "$ui_output/320-$screen.png" ]]
 done

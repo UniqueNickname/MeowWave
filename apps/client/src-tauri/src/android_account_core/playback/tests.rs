@@ -108,3 +108,35 @@ fn renewal_rechecks_identity_and_revocation_clears_session() {
         Some(AccountError::SIGNED_OUT)
     );
 }
+
+#[test]
+fn lyrics_grant_uses_ready_read_only_route_and_rejects_audio_mime() {
+    let io = FakeIo::new();
+    let profile = login(&io);
+    let core = AccountCore(&io);
+    let recording = Uuid::new_v4();
+    verify_online(&io, profile);
+    let mut reply = response();
+    reply["grant"]["mime_type"] = json!("application/json");
+    reply["grant"]["duration_ms"] = Value::Null;
+    io.reply(200, reply);
+    let value =
+        serde_json::to_value(core.lyrics_grant(profile, recording).unwrap().unwrap()).unwrap();
+    assert!(value["url"]
+        .as_str()
+        .unwrap()
+        .contains("/v1/objects/lyrics/"));
+    assert!(io
+        .calls
+        .borrow()
+        .last()
+        .unwrap()
+        .0
+        .ends_with("/v1/storage/lyrics-ticket"));
+    verify_online(&io, profile);
+    io.reply(200, response());
+    assert_eq!(
+        core.lyrics_grant(profile, recording).err(),
+        Some(AccountError::UNEXPECTED)
+    );
+}

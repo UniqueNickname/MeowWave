@@ -7,17 +7,31 @@ import org.json.JSONObject
 
 internal object PlaybackCatalog {
     private fun track(db: SQLiteDatabase, requested: String): JSONObject? =
-        ProjectionReader.recording(db, canonicalUuid(requested)).optJSONObject("recording")
+        ProjectionReader.recording(db, canonicalUuid(requested)).optJSONObject("recording") ?: PersonalCache.recording(db,requested)
 
     fun queue(db: SQLiteDatabase, args: JSONObject): JSObject {
         val items = JSONArray()
+        val context=when(args.getString("source")) {
+            "single" -> PlaybackContext("track",canonicalUuid(args.getString("recording_id")))
+            "playlist" -> PlaybackContext("playlist",canonicalUuid(args.getString("playlist_id")))
+            "artist" -> PlaybackContext("artist",canonicalUuid(args.getString("artist_id")))
+            "release" -> PlaybackContext("album",canonicalUuid(args.getString("release_id")))
+            "liked" -> PlaybackContext("liked")
+            "personal" -> PlaybackContext(args.getString("context_kind").also{require(it in personalContextKinds)},canonicalUuid(args.getString("collection_id")))
+            else -> PlaybackContext()
+        }
         fun append(recording: JSONObject?) {
             if (recording == null) return
             check(items.length() < MAX_PLAYBACK_ENTRIES)
             val track = PlaybackTrack.fromRecording(recording)
-            items.put(PlaybackEntry.create(track).json())
+            items.put(PlaybackEntry.create(track,context).json())
         }
         when (args.getString("source")) {
+            "personal" -> {
+                val ids=args.getJSONArray("recording_ids")
+                require(ids.length() in 1..1000)
+                for(i in 0 until ids.length())append(track(db,ids.getString(i)))
+            }
             "single" -> append(track(db, args.getString("recording_id")))
             "catalog" -> db.rawQuery(
                 "SELECT payload FROM entities WHERE kind='recording' ORDER BY entity_key", null

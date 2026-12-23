@@ -50,12 +50,21 @@ pub(crate) struct StorageGrant {
 impl TryFrom<RawGrant> for StorageGrant {
     type Error = AccountError;
     fn try_from(raw: RawGrant) -> Result<Self> {
-        Self::from_raw(raw, false)
+        Self::from_raw(raw, "audio")
     }
 }
 
 impl StorageGrant {
-    fn from_raw(raw: RawGrant, artwork: bool) -> Result<Self> {
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn from_background(value: serde_json::Value) -> Result<Option<Self>> {
+        let reply: TicketReply =
+            serde_json::from_value(value).map_err(|_| AccountError::UNEXPECTED)?;
+        reply
+            .grant
+            .map(|raw| Self::from_raw(raw, "artwork"))
+            .transpose()
+    }
+    fn from_raw(raw: RawGrant, kind: &str) -> Result<Self> {
         let endpoint = server_url(&raw.endpoint).map_err(|_| AccountError::UNEXPECTED)?;
         let mut ticket_parts = raw.ticket.split('.');
         let ticket_ok = ticket_parts.next() == Some("mw-storage-v1")
@@ -74,14 +83,18 @@ impl StorageGrant {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
             || raw.ticket.len() > 4096
             || !ticket_ok
-            || (artwork
-                && (raw.size_bytes > 8 * 1024 * 1024
-                    || !matches!(
-                        raw.mime_type.as_str(),
-                        "image/jpeg" | "image/png" | "image/webp"
-                    )))
-            || (!artwork
-                && !matches!(
+            || !match kind {
+                "artwork" => {
+                    raw.size_bytes <= 8 * 1024 * 1024
+                        && matches!(
+                            raw.mime_type.as_str(),
+                            "image/jpeg" | "image/png" | "image/webp"
+                        )
+                }
+                "lyrics" => {
+                    raw.size_bytes <= 2 * 1024 * 1024 && raw.mime_type == "application/json"
+                }
+                "audio" => matches!(
                     raw.mime_type.as_str(),
                     "audio/flac"
                         | "audio/mpeg"
@@ -89,18 +102,16 @@ impl StorageGrant {
                         | "audio/aac"
                         | "audio/wav"
                         | "audio/ogg"
-                ))
+                ),
+                _ => false,
+            }
             || raw.duration_ms.is_some_and(|ms| ms <= 0)
             || raw.expires_at_ms <= 0
         {
             return Err(AccountError::UNEXPECTED);
         }
         let url = endpoint
-            .join(&format!(
-                "v1/objects/{}/{}",
-                if artwork { "artwork" } else { "audio" },
-                raw.object_key
-            ))
+            .join(&format!("v1/objects/{}/{}", kind, raw.object_key))
             .map_err(|_| AccountError::UNEXPECTED)?;
         Ok(Self {
             ticket: raw.ticket,
@@ -141,7 +152,7 @@ impl<I: AccountIo> AccountCore<'_, I> {
         profile: PlaybackProfile,
         recording_id: Uuid,
     ) -> Result<Option<StorageGrant>> {
-        self.object_grant(profile, recording_id, false)
+        self.object_grant(profile, recording_id, "audio")
     }
 
     #[cfg(target_os = "android")]
@@ -150,14 +161,23 @@ impl<I: AccountIo> AccountCore<'_, I> {
         profile: PlaybackProfile,
         release_id: Uuid,
     ) -> Result<Option<StorageGrant>> {
-        self.object_grant(profile, release_id, true)
+        self.object_grant(profile, release_id, "artwork")
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn lyrics_grant(
+        &self,
+        profile: PlaybackProfile,
+        recording_id: Uuid,
+    ) -> Result<Option<StorageGrant>> {
+        self.object_grant(profile, recording_id, "lyrics")
     }
 
     fn object_grant(
         &self,
         profile: PlaybackProfile,
         entity_id: Uuid,
-        artwork: bool,
+        kind: &str,
     ) -> Result<Option<StorageGrant>> {
         let (mut file, _) = self.load()?;
         let session = file.session.as_ref().ok_or(AccountError::SIGNED_OUT)?;
@@ -177,15 +197,15 @@ impl<I: AccountIo> AccountCore<'_, I> {
             if session.user.status != "active" {
                 return Err(AccountError("AUTH_FORBIDDEN"));
             }
-            let body = if artwork {
+            let body = if kind == "artwork" {
                 json!({"release_id":entity_id})
             } else {
                 json!({"recording_id":entity_id})
             };
-            let endpoint = if artwork {
-                "v1/storage/artwork-ticket"
-            } else {
-                "v1/storage/read-ticket"
+            let endpoint = match kind {
+                "artwork" => "v1/storage/artwork-ticket",
+                "lyrics" => "v1/storage/lyrics-ticket",
+                _ => "v1/storage/read-ticket",
             };
             let mut reply: Result<TicketReply> = self.request(
                 &session.origin,
@@ -211,7 +231,7 @@ impl<I: AccountIo> AccountCore<'_, I> {
             }
             reply?
                 .grant
-                .map(|raw| StorageGrant::from_raw(raw, artwork))
+                .map(|raw| StorageGrant::from_raw(raw, kind))
                 .transpose()
         })();
         if let Err(error) = &result {
@@ -221,6 +241,19 @@ impl<I: AccountIo> AccountCore<'_, I> {
         }
         result
     }
+}
+
+#[cfg(target_os = "android")]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PersonalQueueKind {
+    Radio,
+    Mix,
+    Weekly,
+    Thematic,
+    Acoustic,
+    Discovery,
+    Forgotten,
 }
 
 #[cfg(test)]

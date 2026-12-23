@@ -35,6 +35,7 @@ export type AndroidPlaybackSource =
   | { source: 'playlist', playlist_id: string }
   | { source: 'release', release_id: string }
   | { source: 'artist', artist_id: string }
+  | { source: 'personal', recording_ids: string[], collection_id: string, context_kind: 'radio' | 'mix' | 'weekly' | 'thematic' | 'acoustic' | 'discovery' | 'forgotten' }
 
 export type AndroidPlaybackControl =
   | { action: 'play' | 'pause' | 'next' | 'previous' }

@@ -5,6 +5,7 @@ const artwork: Record<string,string> = process.env.MEOWWAVE_MOBILE_REFERENCE_ART
 
 for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Медиатека', play: 'Слушать все', queue: 'Очередь', home: 'Главная', back: 'Назад', open: 'Открыть плеер' }, { width: 320, height: 640, locale: 'en', library: 'Library', play: 'Play all', queue: 'Queue', home: 'Home', back: 'Back', open: 'Open player' }]) {
   test(`Ambient Glass shell keeps one native queue across routes (${fixture.locale})`, async ({ page }, info) => {
+    test.setTimeout(30000)
     await page.setViewportSize({ width: fixture.width, height: fixture.height })
     await page.addInitScript(({ locale, artwork }) => {
       localStorage.setItem('meowwave.locale', locale)
@@ -17,12 +18,32 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
       const release = { id: 'release', group_id: 'group', title: 'PHANTOMIME', artists: [artist], type: 'album', release_date: '2024' }
       const track = { id: 'track', title: entry.title, artists: [artist], duration_ms: entry.duration_ms, metadata: { release_id: 'release', album_title: release.title } }
       Reflect.set(window, 'ambientCommands', [])
+      Reflect.set(window, 'ambientBackground', null)
+      let lyricsOffset = 0
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args: Record<string, unknown>) {
           if (name === 'native_runtime') return { platform: 'android', architecture: 'aarch64', version: '0.1.0', capabilities: {} }
           if (name === 'android_auth_status') return { state: 'signed_in', username: 'Listener', server_url: 'https://music.example.test/', account_id: 'a', server_id: 's', device_id: 'd', offline: false, notice: null, must_change_password: false }
-          if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 1, likes: 1, pending: 0, conflicts: 0, staged: 0 }
+          if (name === 'android_sync_status' || name === 'android_sync_wake') return { state: 'ready', recordings: 100, playlists: 1, likes: 1, pending: 0, conflicts: 0, staged: 0 }
           Reflect.get(window, 'ambientCommands').push({ name, args })
+          if (name === 'android_personal') {
+            const request = args.request as { action: string, kind?: string, cache_only?: boolean, cursor?: string }
+            const collection = { id:'daily',kind:'daily_mix',state:'ready',slot:'2026-12-23',published_at:'2026-12-23T00:00:00Z' }
+            const items=[{ position:0,recording_id:'track',recording:track },{ position:1,recording_id:'second',recording:{...track,id:'second',title:'Second track'} }]
+            if(request.action==='collections')return {items:request.kind==='daily_mix'?[collection]:[],has_more:false}
+            if(request.action==='stations')return request.cursor === 'radio-next' ? {items:[{id:'station2',seed_kind:'artist',seed_id:'artist',title:'Second station'}],has_more:false} : {items:[{id:'station',seed_kind:'recording',seed_id:'track',title:'Spiral'}],has_more:true,next_cursor:'radio-next'}
+            if(request.action==='radio')return {items,station_id:'station',snapshot_revision:1,cached:request.cache_only}
+            if(request.action==='items')return {items,collection,has_more:false,cached:request.cache_only}
+            if(request.action==='save_radio')return playlist
+            if(request.action==='history')return {items:[{id:'attempt',recording_id:'track',started_at:'2026-12-23T00:00:00Z',listened_ms:120000}],has_more:false}
+            if(request.action==='stats')return {items:[{key:'track',dimension:'recording',listened_ms:120000,qualified:1}],has_more:false}
+          }
+          if(name === 'android_background_read')return {result:Reflect.get(window,'ambientBackground')}
+          if(name === 'android_lyrics_control') {
+            const command=args.command as {action:string,offset_ms?:number}
+            if(command.action==='offset'){lyricsOffset=command.offset_ms ?? 0;return {result:{offset_ms:lyricsOffset}}}
+            return {result:{format:'lrc',text:'[00:00.00]First fixture line\n[00:40.00]Second fixture line',offset_ms:lyricsOffset,cached:true}}
+          }
           if (name === 'android_browse') {
             const query = args.browse as { action: string, id?: string }
             if (query.action === 'artwork') return { artwork: artwork[query.id === 'playlist-cover' ? 'playlist' : query.id ?? ''] ?? null }
@@ -103,5 +124,68 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
     expect(commands.filter(row => row.name === 'android_browse').some(row => JSON.stringify(row.args).includes('"action":"search"'))).toBe(true)
     expect(commands.every(row => /^(?:native_runtime|android_)/.test(row.name))).toBe(true)
     expect(JSON.stringify(commands)).not.toContain('storage_audio')
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Радио':'Radio',exact:true}).click()
+    await expect(page.getByRole('button',{name:/Spiral/}).first()).toBeVisible()
+    await expect(page.getByRole('button',{name:/Second station/})).toBeVisible()
+    await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-radio-stations.png') })
+    await page.getByRole('button',{name:/Spiral/}).first().click()
+    await expect(page.getByText('Second track',{exact:true})).toBeVisible()
+    await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'ambientQueueCalls').length)).toBe(3)
+    await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-radio.png') })
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Слушать':'Play',exact:true}).click()
+    await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'ambientQueueCalls').at(-1))).toEqual({source:{source:'personal',recording_ids:['track','second'],collection_id:'station',context_kind:'radio'},shuffle:false,startRecordingId:null})
+    await page.getByRole('button',{name:fixture.locale==='ru'?'В плейлист':'To playlist',exact:true}).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.getByRole('dialog').getByRole('button',{name:fixture.locale==='ru'?'Сохранить':'Save',exact:true}).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'ambientCommands').some((row:{name:string,args:{request?:{action:string}}})=>row.name==='android_personal'&&row.args.request?.action==='save_radio'))).toBe(true)
+    // The original tiny cover is never stretched into the ambient background.
+    const backgroundImage=page.locator('[data-ambient-background] img').last()
+    await expect.poll(async()=>await backgroundImage.getAttribute('src')).not.toMatch(/^data:image\//)
+    await page.evaluate(()=>{Reflect.set(window,'ambientBackground',{artwork:'data:image/jpeg;base64,invalid'})})
+    // Open a page with its own artwork source, exercising the read-only request.
+    await page.getByRole('button',{name:fixture.library,exact:true}).click()
+    await page.getByRole('button',{name:/Anime On Replay/}).click()
+    await expect.poll(async()=>await backgroundImage.getAttribute('src')).not.toMatch(/^data:image\//)
+    await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1024
+      const ctx=canvas.getContext('2d');if(!ctx)throw new Error('canvas unavailable');ctx.fillStyle='#263e5a';ctx.fillRect(0,0,1024,1024)
+      Reflect.set(window,'ambientBackground',{artwork:canvas.toDataURL('image/webp')})
+    })
+    await page.getByRole('button',{name:fixture.home,exact:true}).click()
+    await expect.poll(async()=>await backgroundImage.getAttribute('src')).toMatch(/^data:image\/webp;base64,/)
+    await page.getByRole('button',{name:fixture.open,exact:true}).click()
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Текст':'Lyrics',exact:true}).click()
+    await expect(page.getByRole('button',{name:'Second fixture line',exact:true})).toHaveAttribute('aria-current','true')
+    await page.getByRole('button',{name:fixture.locale==='ru'?'На 100 мс раньше':'100 ms earlier',exact:true}).click()
+    await expect(page.getByRole('button',{name:'-100 ms',exact:true})).toBeVisible()
+    await page.getByRole('button',{name:'Second fixture line',exact:true}).click()
+    await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'ambientCommands').some((row:{name:string,args:{control?:{action:string,position_ms?:number}}})=>row.name==='android_playback_control'&&row.args.control?.action==='seek'&&row.args.control.position_ms===39900))).toBe(true)
+    await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-lyrics.png') })
+    await page.getByRole('button',{name:fixture.home,exact:true}).click()
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Настройки':'Settings',exact:true}).click()
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Фон трека: Вкл.':'Track background: On',exact:true}).click()
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Фон страницы: Вкл.':'Page background: On',exact:true}).click()
+    await expect.poll(async()=>await backgroundImage.getAttribute('src')).not.toMatch(/^data:image\//)
+    const backgroundRequests = await page.evaluate(()=>Reflect.get(window,'ambientCommands').filter((row:{name:string})=>row.name==='android_background_read').length)
+    await page.getByRole('button',{name:fixture.locale==='ru'?'История прослушиваний':'Listening history',exact:true}).click()
+    await expect(page.getByText('Go-Getters',{exact:true}).first()).toBeVisible()
+    await expect(page.getByText(fixture.locale==='ru'?'2 мин':'2 min',{exact:true})).toBeVisible()
+    await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-history.png') })
+    await page.getByRole('button',{name:fixture.back,exact:true}).click()
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Статистика':'Statistics',exact:true}).click()
+    await expect(page.getByText(fixture.locale==='ru'?'2 мин':'2 min',{exact:true})).toBeVisible()
+    await page.screenshot({ animations:'disabled',path:info.outputPath('mobile-statistics.png') })
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Поиск':'Search',exact:true}).click()
+    await page.locator('#android-mobile-search').fill('Mori Calliope')
+    await page.getByRole('button',{name:/^Mori Calliope/}).click()
+    await page.getByRole('button',{name:fixture.locale==='ru'?'Открыть радио':'Open radio',exact:true}).click()
+    await expect(page.getByText('Second track',{exact:true})).toBeVisible()
+    const finalCalls = await page.evaluate(()=>Reflect.get(window,'ambientCommands') as Array<{name:string,args:{request?:{action:string,seed_kind?:string}}}>)
+    expect(finalCalls.filter(row=>row.name==='android_background_read')).toHaveLength(backgroundRequests)
+    expect(finalCalls.some(row=>row.name==='android_personal'&&row.args.request?.action==='radio'&&row.args.request.seed_kind==='artist')).toBe(true)
+    expect(JSON.stringify(finalCalls)).not.toContain('storage_audio')
+
+
   })
 }

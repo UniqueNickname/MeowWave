@@ -11,7 +11,7 @@ pub(crate) enum ArtworkKind {
 }
 
 impl ArtworkKind {
-    fn path(self) -> &'static str {
+    pub(super) fn path(self) -> &'static str {
         match self {
             Self::Artist => "artists",
             Self::Release => "releases",

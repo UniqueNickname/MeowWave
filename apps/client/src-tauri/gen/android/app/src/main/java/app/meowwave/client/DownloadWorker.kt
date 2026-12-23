@@ -115,10 +115,20 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
         if(SystemClock.elapsedRealtime()>=deadline || network.isActiveNetworkMetered)return
         val claim=work(JSONObject().put("action","artwork_claim"))
         val release=claim.optString("release_id").takeIf{it.isNotBlank() && it!="null"}?:return
-        if(files.artwork.has(release))return
+        val backgrounds=OfflineBackground(applicationContext,profile)
+        if(files.artwork.has(release)&&backgrounds.read("release",release,true)!=null)return
         val reply=request("artwork_grant",JSONObject().put("release_id",release))
         val grant=reply.optJSONObject("value")?.let{StorageAudioGrant.parse(it,true)}?:return
-        files.artwork.cache(release,grant){!isStopped && PlaybackOwnership.current()==profile && !network.isActiveNetworkMetered && SystemClock.elapsedRealtime()<deadline}
+        fun active()=!isStopped && PlaybackOwnership.current()==profile && !network.isActiveNetworkMetered && SystemClock.elapsedRealtime()<deadline
+        if(!files.artwork.has(release))files.artwork.cache(release,grant){active()}
+        // The PC owns generation. The phone pins only a ready object, after
+        // a native lookup keyed by the original Storage object's digest.
+        if(active())runCatching {
+            if(backgrounds.read("release",release,true)==null){
+                val reply=request("background_lookup",JSONObject().put("digest",grant.asset.digest).put("size",grant.asset.size))
+                reply.optJSONObject("value")?.let{backgrounds.fetch("release",release,StorageAudioGrant.parse(it,true),true){active()}}
+            }
+        }
     }
 
     private fun grant(job:JSONObject):StorageAudioGrant? {

@@ -464,3 +464,11 @@ pub(super) async fn android_browse(
 ) -> Result<Value> {
     state.run(move |io| AccountCore(io).browse(browse)).await
 }
+
+#[tauri::command]
+pub(super) async fn android_personal(
+    state: State<'_, AndroidAccount>,
+    request: crate::android_account_core::sync::Personal,
+) -> Result<Value> {
+    state.run(move |io| AccountCore(io).personal(request)).await
+}

@@ -215,7 +215,15 @@ async fn request(
         tx.commit().await?;
         return Ok(ok(json!({"grant":ticket,"upload":null,"state":"ready"})));
     }
-    if input.lookup_only {
+    // Android never creates generation or upload work, even if an old or
+    // modified client omits lookup_only. Existing ready objects are readable.
+    let android: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM devices WHERE id=? AND platform='android')",
+    )
+    .bind(&session.device_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if input.lookup_only || android {
         tx.commit().await?;
         return Ok(ok(
             json!({"grant":null,"upload":null,"state":"lookup_miss"}),

@@ -33,6 +33,7 @@ internal class AccountProjection(private val context: Context) {
             db.execSQL("CREATE INDEX IF NOT EXISTS entities_by_playlist ON entities(kind,playlist_id)")
             db.execSQL("CREATE INDEX IF NOT EXISTS staging_by_playlist ON staging(kind,playlist_id)")
             ProjectionOutbox.initialize(db)
+            PersonalCache.initialize(db)
             DownloadStore.initialize(db)
             return db
         } catch (error: Exception) {
@@ -175,6 +176,8 @@ internal class AccountProjection(private val context: Context) {
                         if(action=="downloads_control")DownloadStore.control(db,files,command)
                         else DownloadStore.work(db,files,device,command)
                     }
+                    "personal_cache_read" -> PersonalCache.read(db,args.getString("key"))
+                    "personal_cache_write" -> PersonalCache.write(db,args.getString("key"),args.getJSONObject("value"))
                     "state" -> state(db)
                     "begin" -> {
                         resetStage(db)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidArtist, AndroidDownloadControl, AndroidPlaybackSource, AndroidRelease, AndroidTrack } from '../../../shared/platform'
-import { Check, Download, Filter, Play, Plus, Search, Shuffle } from '@lucide/vue'
+import { Check, Download, Filter, Play, Plus, Radio, Search, Shuffle } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount, androidBrowse } from '../../../shared/platform'
@@ -11,7 +11,7 @@ import AndroidMobileCover from './AndroidMobileCover.vue'
 import AndroidMobileTracks from './AndroidMobileTracks.vue'
 
 const props = defineProps<{ kind: 'artist' | 'release', id: string, busy: boolean, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>, download: (command: AndroidDownloadControl) => Promise<void> }>()
-defineEmits<{ artist: [id: string, name: string], release: [id: string, title: string], actions: [track: AndroidTrack] }>()
+defineEmits<{ artist: [id: string, name: string], release: [id: string, title: string], actions: [track: AndroidTrack], radio: [id: string, name: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artist = ref<AndroidArtist>()
 const release = ref<AndroidRelease>()
@@ -91,6 +91,9 @@ onMounted(() => {
         </UiIconButton>
         <UiIconButton v-if="kind === 'release'" :label="t('androidMobile.downloadAlbum')" :disabled="busy || !title" @click="download({action:'enqueue_release',release_id:id,allow_metered:false})">
           <Download />
+        </UiIconButton>
+        <UiIconButton v-if="kind === 'artist'" :label="t('androidPersonal.openRadio')" :disabled="!title" @click="$emit('radio',id,title)">
+          <Radio />
         </UiIconButton>
         <UiButton v-if="kind === 'artist'" :variant="personal ? 'soft' : 'ghost'" :disabled="personalBusy || !collectionId" @click="toggle">
           <Check v-if="personal" :size="18" /><Plus v-else :size="18" />{{ t(personal ? 'androidMobile.unfollow' : 'androidMobile.follow') }}

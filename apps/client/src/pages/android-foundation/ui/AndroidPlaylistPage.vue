@@ -8,7 +8,7 @@ import { androidAccount } from '../../../shared/platform'
 import { UiButton, UiField, UiIconButton, UiModal } from '../../../shared/ui'
 import AndroidMobileCover from './AndroidMobileCover.vue'
 const props = defineProps<{ id: string, busy: boolean, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>, download: (command: AndroidDownloadControl) => Promise<void> }>()
-const emit = defineEmits<{ deleted: [], actions: [track: AndroidTrack] }>()
+const emit = defineEmits<{ deleted: [], cover: [id?:string], actions: [track: AndroidTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 interface Track { itemId: string, recording: string, title: string, artist: string, track: AndroidTrack }
 const tracks = ref<Track[]>([])
@@ -44,6 +44,7 @@ async function load(reset = false) {
     tracks.value = [...(reset ? [] : tracks.value), ...rows.filter(row => !known.has(row.itemId))]
     title.value = String(page.playlist.title ?? '')
     coverRecording.value = typeof page.playlist.cover_recording_id === 'string' ? page.playlist.cover_recording_id : tracks.value[0]?.recording
+    emit('cover',coverRecording.value)
     count.value = Number(page.playlist.item_count) || 0
     next.value = !reset && page.next_offset === next.value ? null : page.next_offset
   } catch { if (token === generation) failed.value = true }

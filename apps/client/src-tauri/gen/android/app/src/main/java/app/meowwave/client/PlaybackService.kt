@@ -44,6 +44,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var journal: PlaybackJournal
     private var owner: PlaybackProfile? = null
     private var entries = emptyList<PlaybackEntry>()
+    private val unavailablePersonalEntries=mutableSetOf<String>()
     private var order = IntArray(0)
     private var queueId = UUID.randomUUID().toString()
     private var revision = 0L
@@ -91,6 +92,7 @@ class PlaybackService : MediaSessionService() {
             override fun onEvents(player: Player, events: Player.Events) {
                 sequence++
                 if (!restoring) sampleJournal()
+                if (player.isPlaying) unavailablePersonalEntries.clear()
                 if (!restoring && events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION,
                     Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAY_WHEN_READY_CHANGED,
                     Player.EVENT_REPEAT_MODE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) checkpoint()
@@ -115,6 +117,7 @@ class PlaybackService : MediaSessionService() {
                 journal.transition(player.currentPosition,player.duration,"error")
                 error = generateSequence(failure as Throwable?) { it.cause }
                     .filterIsInstance<PlaybackFailure>().firstOrNull()?.code ?: "AUDIO_PLAYBACK_FAILED"
+                if (error=="STORAGE_AUDIO_NOT_READY" && skipUnavailablePersonal()) return
                 player.pause()
                 sequence++
                 checkpoint()
@@ -127,6 +130,25 @@ class PlaybackService : MediaSessionService() {
         PlaybackOwnership.listen { main.post { if (!destroyed) refreshOwner() } }
         refreshOwner()
         main.postDelayed(tick, 1000)
+    }
+
+    private fun skipUnavailablePersonal():Boolean {
+        val current=entries.getOrNull(player.currentMediaItemIndex)?:return false
+        if(current.context.kind !in personalContextKinds || !player.playWhenReady)return false
+        unavailablePersonalEntries.add(current.id)
+        val indices=if(player.shuffleModeEnabled)order.toList() else entries.indices.toList()
+        val start=indices.indexOf(player.currentMediaItemIndex)
+        if(start<0)return false
+        val unavailable=entries.indices.filter{entries[it].id in unavailablePersonalEntries}.toSet()
+        val next=nextPersonalIndex(indices,player.currentMediaItemIndex,player.repeatMode==Player.REPEAT_MODE_ALL,unavailable)?:return false
+        // Post after the error notification; do not fight a user's pause,
+        // queue replacement or profile switch while preparing the next item.
+        val attempt=generation;val profile=owner
+        main.post {
+            if(destroyed || attempt!=generation || profile!=owner || profile!=PlaybackOwnership.current() || !player.playWhenReady || player.currentMediaItemIndex!=indices[start])return@post
+            error=null;player.seekTo(next,0);player.prepare();player.play();sequence++;checkpoint()
+        }
+        return true
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -274,6 +296,7 @@ class PlaybackService : MediaSessionService() {
                     val code = (result.exceptionOrNull() as? PlaybackFailure)?.code ?: "AUDIO_QUEUE_EMPTY"
                     future.set(failure(code)); return@post
                 }
+                unavailablePersonalEntries.clear()
                 val seed = kotlin.random.Random.nextLong()
                 val selectedIndex = selected?.let { id -> next.indexOfFirst { it.track.recording == id } } ?: -1
                 if (selected != null && selectedIndex < 0) { future.set(failure("AUDIO_QUEUE_EMPTY")); return@post }
@@ -397,7 +420,7 @@ class PlaybackService : MediaSessionService() {
             if (!isOwn(controller) || customCommand != REQUEST) return Futures.immediateFuture(failure("AUTH_FORBIDDEN"))
             return try {
                 val raw = args.getString("request") ?: return Futures.immediateFuture(failure("VALIDATION_FAILED"))
-                require(raw.length <= 4096)
+                require(raw.length <= 64 * 1024)
                 val request = JSONObject(raw)
                 when (request.getString("kind")) {
                     "queue" -> queue(request)

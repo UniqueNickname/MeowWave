@@ -7,7 +7,7 @@ type RecordedCall = (String, Option<String>, Option<Value>);
 
 pub(super) struct FakeIo {
     stored: RefCell<Option<String>>,
-    calls: RefCell<Vec<RecordedCall>>,
+    pub(super) calls: RefCell<Vec<RecordedCall>>,
     replies: RefCell<VecDeque<Result<HttpReply>>>,
 }
 

@@ -41,11 +41,14 @@ pub(super) fn run() {
             android_account::android_sync_recording,
             android_account::android_sync_catalog_page,
             android_account::android_browse,
+            android_account::android_personal,
             android_account::android_sync_collection_page,
             android_playback::android_playback_snapshot,
             android_playback::android_playback_queue,
             android_playback::android_playback_control,
             android_downloads::android_download_control,
+            android_downloads::android_lyrics_control,
+            android_downloads::android_background_read,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave Android");

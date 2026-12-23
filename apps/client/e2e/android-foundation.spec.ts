@@ -9,13 +9,14 @@ for (const fixture of [
     await page.addInitScript(({ locale }) => {
       localStorage.setItem('meowwave.locale', locale)
       Reflect.set(window, 'androidCalls', [])
+      Reflect.set(window,'androidPersonalReads',[])
       Reflect.set(window, 'androidNativeFail', true)
       Reflect.set(window, 'isTauri', true)
       let polls = 0
       const pairing = { state: 'pairing', server_url: 'https://music.example.test/', device_name: 'Galaxy A51', code: null, expires_at: null }
       const account = { state: 'signed_in', username: 'Listener', server_url: pairing.server_url, account_id: 'account', server_id: 'server', device_id: 'device', offline: false, notice: null, must_change_password: false }
       Reflect.set(window, '__TAURI_INTERNALS__', {
-        async invoke(name: string) {
+        async invoke(name: string, args?: {request?: {action:string}}) {
           Reflect.get(window, 'androidCalls').push(name)
           if (Reflect.get(window, 'androidNativeFail')) throw new Error('unavailable')
           if (name === 'native_runtime') return { platform: 'android', architecture: 'aarch64', version: '0.1.0', capabilities: {} }
@@ -27,6 +28,7 @@ for (const fixture of [
         if (name === 'android_sync_collection_page') return { items: [], next_offset: null }
         if (name === 'android_sync_catalog_page') return { items: [], next_key: null }
         if (name === 'android_sync_playlist_list') return { items: [], next_offset: null }
+          if(name==='android_personal'){Reflect.get(window,'androidPersonalReads').push(args?.request?.action);return {items:[],has_more:false}}
           if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
           if (name === 'android_auth_poll') return ++polls === 1 ? { ...pairing, code: '012345' } : account
           throw new Error(`unimplemented ${name}`)
@@ -59,10 +61,11 @@ for (const fixture of [
     await page.screenshot({ path: info.outputPath('android-account-connected.png'), fullPage: true })
     await page.getByRole('button', { name: fixture.signOut }).click()
     await expect(page.getByRole('button', { name: fixture.scan })).toBeVisible()
-    expect(await page.evaluate(() => Reflect.get(window, 'androidCalls').filter((name: string) => !['android_playback_snapshot', 'android_sync_collection_page', 'android_sync_catalog_page', 'android_download_control', 'android_sync_playlist_list'].includes(name)))).toEqual([
+    expect(await page.evaluate(() => Reflect.get(window, 'androidCalls').filter((name: string) => !['android_playback_snapshot', 'android_sync_collection_page', 'android_sync_catalog_page', 'android_download_control', 'android_sync_playlist_list', 'android_personal'].includes(name)))).toEqual([
       'native_runtime', 'native_runtime', 'android_auth_status', 'android_auth_scan',
       'android_auth_claim', 'android_auth_poll', 'android_auth_poll', 'android_sync_status', 'android_auth_logout',
     ])
+    expect(await page.evaluate(()=>Reflect.get(window,'androidPersonalReads').every((action:string)=>['collections','stations','items'].includes(action)))).toBe(true)
   })
 }
 

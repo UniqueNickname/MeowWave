@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidDownloadControl, AndroidTrack } from '../../../shared/platform'
-import { Disc3, Download, Heart, ListEnd, ListMusic, ListStart, Play, RefreshCw, Trash2, UserRound, X } from '@lucide/vue'
+import { Disc3, Download, Heart, ListEnd, ListMusic, ListStart, Play, Radio, RefreshCw, Trash2, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
@@ -9,7 +9,7 @@ import { UiButton, UiIconButton, UiModal } from '../../../shared/ui'
 import AndroidMobileCover from './AndroidMobileCover.vue'
 
 const props = defineProps<{ track: AndroidTrack, ready?: boolean, download: (value: AndroidDownloadControl) => Promise<void> }>()
-const emit = defineEmits<{ close: [], play: [], insert: [action: 'play_next' | 'append'], artist: [id: string, name: string], release: [id: string, title: string] }>()
+const emit = defineEmits<{ close: [], play: [], radio: [track: AndroidTrack], insert: [action: 'play_next' | 'append'], artist: [id: string, name: string], release: [id: string, title: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const busy = ref(false)
 const error = ref(false)
@@ -114,6 +114,9 @@ onMounted(async () => {
         </button>
         <button type="button" :class="$style.action" @click="$emit('insert','play_next')">
           <ListStart :size="20" />{{ t('androidMobile.playNext') }}
+        </button>
+        <button type="button" :class="$style.action" @click="$emit('radio',track)">
+          <Radio :size="20" />{{ t('androidPersonal.openRadio') }}
         </button>
         <button type="button" :class="$style.action" @click="$emit('insert','append')">
           <ListEnd :size="20" />{{ t('androidMobile.appendQueue') }}

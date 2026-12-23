@@ -53,7 +53,7 @@ internal class PlaybackJournal(private val emit: (PlaybackProfile, JSONObject) -
             .put("attempt_id",attempt.id).put("recording_id",attempt.entry.track.recording)
             .put("seq",++attempt.sequence).put("occurred_at",Instant.now().toString())
             .put("kind",kind).put("played_ms",attempt.played).put("position_ms",attempt.position)
-            .put("ranges",ranges).put("speed",1).put("context",JSONObject().put("kind","queue"))
+            .put("ranges",ranges).put("speed",1).put("context",attempt.entry.context.json())
         if (attempt.duration < MAX_MS) value.put("duration_ms",attempt.duration)
         emit(attempt.profile,value)
     }

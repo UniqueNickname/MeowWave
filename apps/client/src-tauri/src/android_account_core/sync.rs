@@ -11,13 +11,18 @@ use zeroize::Zeroizing;
 
 mod browse;
 #[cfg(target_os = "android")]
-pub(crate) use browse::Browse;
+pub(crate) use browse::{ArtworkKind, Browse};
+#[cfg(any(target_os = "android", test))]
+mod background;
 mod mutations;
 mod outbox;
+mod personal;
 #[cfg(target_os = "android")]
 pub(crate) use mutations::{
     CollectionKind, ConflictStream, Conflicts, PlaylistList, PlaylistMutation, PlaylistView,
 };
+#[cfg(target_os = "android")]
+pub(crate) use personal::Personal;
 mod reads;
 mod rows;
 #[cfg(target_os = "android")]

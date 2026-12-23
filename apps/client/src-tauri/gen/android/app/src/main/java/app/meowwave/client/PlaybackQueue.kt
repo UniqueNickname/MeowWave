@@ -25,20 +25,28 @@ internal data class PlaybackTrack(val recording: String, val title: String, val 
     }
 }
 
-internal data class PlaybackEntry(val id: String, val track: PlaybackTrack) {
+internal val personalContextKinds=setOf("radio","mix","weekly","thematic","acoustic","discovery","forgotten")
+internal data class PlaybackContext(val kind:String="queue",val source:String?=null) {
+    init { require(kind in personalContextKinds || kind in setOf("track","album","artist","liked","playlist","queue"));source?.let{canonicalUuid(it)} }
+    fun json()=JSONObject().put("kind",kind).apply{if(source!=null)put("id",source)}
+    companion object {
+        fun parse(row:JSONObject?)=if(row==null)PlaybackContext() else PlaybackContext(row.getString("kind"),row.optString("id").takeIf{it.isNotBlank()})
+    }
+}
+internal data class PlaybackEntry(val id: String, val track: PlaybackTrack,val context:PlaybackContext=PlaybackContext()) {
     fun address(profile: PlaybackProfile) = PlaybackAddress(profile, track.recording, id)
     fun item(profile: PlaybackProfile): MediaItem = MediaItem.Builder().setMediaId(id)
         .setUri(address(profile).uri())
         .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).build())
         .build()
     fun json() = JSONObject().put("id", id).put("recording_id", track.recording)
-        .put("title", track.title).put("artist", track.artist).put("duration_ms", track.duration)
+        .put("title", track.title).put("artist", track.artist).put("duration_ms", track.duration).put("context",context.json())
 
     companion object {
         fun fromJson(json: JSONObject): PlaybackEntry = PlaybackEntry(canonicalUuid(json.getString("id")),
             PlaybackTrack(canonicalUuid(json.getString("recording_id")), json.getString("title").take(512),
-                json.getString("artist").take(512), json.getLong("duration_ms").coerceAtLeast(0)))
-        fun create(track: PlaybackTrack) = PlaybackEntry(UUID.randomUUID().toString(), track)
+                json.getString("artist").take(512), json.getLong("duration_ms").coerceAtLeast(0)),PlaybackContext.parse(json.optJSONObject("context")))
+        fun create(track: PlaybackTrack,context:PlaybackContext=PlaybackContext()) = PlaybackEntry(UUID.randomUUID().toString(), track,context)
     }
 }
 
@@ -64,6 +72,15 @@ internal fun queueInsertion(size: Int, current: Int, shuffled: Boolean, existing
     val position=if(playNext)visible.indexOf(current)+1 else size
     visible.add(position,size)
     return QueueInsertion(size,visible.toIntArray())
+}
+
+/** Find the next playable candidate in the current visible queue order. A
+ * repeat-all loop must never retry the same unavailable entries indefinitely. */
+internal fun nextPersonalIndex(indices:List<Int>,current:Int,repeatAll:Boolean,unavailable:Set<Int>):Int? {
+    val start=indices.indexOf(current)
+    if(start<0)return null
+    val candidates=indices.drop(start+1)+(if(repeatAll)indices.take(start) else emptyList())
+    return candidates.firstOrNull{it !in unavailable}
 }
 
 internal data class PlaybackCheckpoint(

@@ -13,6 +13,7 @@ struct StoreTest {
     liked: RefCell<bool>,
     actions: RefCell<Vec<String>>,
     args: RefCell<Value>,
+    personal_cache: RefCell<std::collections::HashMap<String, Value>>,
 }
 impl StoreTest {
     fn new() -> Self {
@@ -24,6 +25,7 @@ impl StoreTest {
             liked: RefCell::new(false),
             actions: RefCell::new(vec![]),
             args: RefCell::new(Value::Null),
+            personal_cache: RefCell::new(Default::default()),
         }
     }
     fn login(&self, server: Uuid, account: Uuid) {
@@ -51,6 +53,7 @@ impl AccountIo for StoreTest {
     fn purge_profile(&self, _: Uuid, _: Uuid) -> Result<()> {
         self.actions.borrow_mut().push("purge".into());
         self.state.replace(json!({}));
+        self.personal_cache.borrow_mut().clear();
         Ok(())
     }
     fn read(&self) -> Result<VaultRead> {
@@ -152,6 +155,17 @@ impl SyncIo for StoreTest {
             "recording" => {
                 return Ok(
                     json!({"requested_id":args["entity_id"],"canonical_id":args["entity_id"],"recording":null}),
+                )
+            }
+            "personal_cache_write" => {
+                self.personal_cache
+                    .borrow_mut()
+                    .insert(args["key"].as_str().unwrap().into(), args["value"].clone());
+                return Ok(json!({}));
+            }
+            "personal_cache_read" => {
+                return Ok(
+                    json!({"value":self.personal_cache.borrow().get(args["key"].as_str().unwrap()).cloned()}),
                 )
             }
             "browse" => return Ok(json!({"items":[],"next_cursor":null})),
@@ -457,3 +471,5 @@ fn android_browse_search_is_fixed_read_only_and_local_cursor_stays_local() {
     assert_eq!(io.args.borrow()["browse"]["cursor"], "local:20");
     assert_eq!(io.actions.borrow().last().unwrap(), "browse");
 }
+
+mod personal_requests;

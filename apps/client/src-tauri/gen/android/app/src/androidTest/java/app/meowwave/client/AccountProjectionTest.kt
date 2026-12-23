@@ -239,6 +239,10 @@ class AccountProjectionTest {
             assertEquals(second,native.getJSONObject(1).getString("recording_id"))
             val artistQueue=call("playback_queue",JSONObject().put("source","artist").put("artist_id",artist)).getJSONArray("entries")
             assertEquals(2,artistQueue.length())
+            val personalQueue=call("playback_queue",JSONObject().put("source","personal").put("collection_id",group).put("context_kind","radio").put("recording_ids",JSONArray().put(second).put(first))).getJSONArray("entries")
+            assertEquals(second,personalQueue.getJSONObject(0).getString("recording_id"))
+            assertEquals("radio",personalQueue.getJSONObject(0).getJSONObject("context").getString("kind"))
+            assertEquals(group,personalQueue.getJSONObject(0).getJSONObject("context").getString("id"))
             val save=JSONObject().put("entity_id",group).put("active",true).put("op_id",UUID.randomUUID().toString()).put("kind","save_album")
             call("enqueue_collection",save)
             val saved=call("collection_page",JSONObject().put("kind","save_album").put("offset",0).put("limit",10)).getJSONArray("items")
@@ -249,6 +253,22 @@ class AccountProjectionTest {
             val operations=call("pending").getJSONArray("operations")
             assertTrue((0 until operations.length()).none{operations.getJSONObject(it).getString("kind")=="storage_audio"})
         } finally { call("purge") }
+    }
+
+    @Test
+    fun personalCacheIsScopedBoundedAndNeverQueuesAcquisition() {
+        val other=UUID.randomUUID().toString()
+        val key="v1/me/recommendations/collections?limit=50&kind=daily_mix"
+        val snapshot=JSONObject().put("items",JSONArray().put(JSONObject().put("id",UUID.randomUUID().toString())))
+        try {
+            assertTrue(call("personal_cache_read",JSONObject().put("key",key)).isNull("value"))
+            call("personal_cache_write",JSONObject().put("key",key).put("value",snapshot))
+            assertEquals(snapshot.toString(),call("personal_cache_read",JSONObject().put("key",key)).getJSONObject("value").toString())
+            assertTrue(call("personal_cache_read",JSONObject().put("key",key),other).isNull("value"))
+            for(i in 0..64)call("personal_cache_write",JSONObject().put("key","radio/artist/$i").put("value",snapshot))
+            assertTrue(call("personal_cache_read",JSONObject().put("key",key)).isNull("value"))
+            assertEquals(0,call("pending").getJSONArray("operations").length())
+        }finally{call("purge");call("purge",owner=other)}
     }
 
 }

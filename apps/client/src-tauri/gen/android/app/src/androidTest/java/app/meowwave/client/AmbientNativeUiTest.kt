@@ -13,6 +13,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.tauri.plugin.JSObject
 import java.io.File
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,6 +39,8 @@ class AmbientNativeUiTest {
         put("server",profile.server);put("account",profile.account);put("action",action)
     })
 
+    private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 0xff)}
+    private fun cache(key:String,value:JSONObject) { call("personal_cache_write",JSONObject().put("key",key).put("value",value)) }
     private fun seed() {
         val artist=UUID.randomUUID().toString()
         val release=UUID.randomUUID().toString()
@@ -66,6 +72,37 @@ class AmbientNativeUiTest {
             bitmap.eraseColor(Color.rgb(215,51,129))
             File(dir,"$release.jpg").outputStream().use{assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG,80,it))}
         } finally { bitmap.recycle() }
+        // Snapshots originate from the same profile-private projection the
+        // actual offline app uses. No IPC stubs, no external services.
+        val daily=UUID.randomUUID().toString();val station=UUID.randomUUID().toString()
+        val collection=JSONObject().put("id",daily).put("kind","daily_mix").put("state","ready")
+            .put("slot","2026-12-23").put("published_at","2026-12-23T00:00:00Z")
+        val itemRows=JSONArray().put(JSONObject().put("position",0).put("recording_id",recording).put("recording",track))
+        fun page(items:JSONArray)=JSONObject().put("items",items).put("has_more",false)
+        cache("v1/me/recommendations/collections?limit=50&kind=daily_mix",page(JSONArray().put(collection)))
+        for(kind in listOf("weekly_releases","acoustic","thematic","discovery","forgotten"))cache("v1/me/recommendations/collections?limit=50&kind=$kind",page(JSONArray()))
+        cache("v1/me/recommendations/collections/$daily/items?limit=50",page(itemRows).put("collection",collection))
+        cache("v1/me/recommendations/radios?limit=50",page(JSONArray().put(JSONObject().put("id",station).put("seed_kind","recording").put("seed_id",recording).put("title","Fixture Radio"))))
+        cache("radio/recording/$recording",page(itemRows).put("station_id",station).put("snapshot_revision",1))
+        cache("v1/me/listening/history?limit=50",page(JSONArray().put(JSONObject().put("id",UUID.randomUUID().toString()).put("recording_id",recording).put("started_at","2026-12-23T00:00:00Z").put("listened_ms",120000))))
+        cache("v1/me/listening/stats?limit=50&dimension=recording&days=30",page(JSONArray().put(JSONObject().put("key",recording).put("dimension","recording").put("listened_ms",120000).put("qualified",1))))
+        // Real PCM WAV and its verified local manifest, equivalent to a ready
+        // offline recording. No synthetic MediaSession or player state.
+        val samples=44100*30;val dataBytes=samples*2
+        val wav=ByteBuffer.allocate(44+dataBytes).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray());putInt(36+dataBytes);put("WAVEfmt ".toByteArray());putInt(16);putShort(1);putShort(1)
+            putInt(44100);putInt(88200);putShort(2);putShort(16);put("data".toByteArray());putInt(dataBytes)
+        }.array()
+        val digest=sha(wav);val audio=File(root,"audio")
+        File(File(audio,"objects").apply{mkdirs()},digest).writeBytes(wav)
+        File(File(audio,"ready").apply{mkdirs()},"$recording.json").writeText(JSONObject().put("version",1).put("recording_id",recording).put("object_key",digest).put("size_bytes",wav.size).put("mime_type","audio/wav").toString())
+        val text=JSONObject().put("recording_id",recording).put("provider","lrclib").put("format","lrc").put("original",JSONObject().put("syncedLyrics","[00:00.00]Fixture first line\n[00:10.00]Fixture second line").put("plainLyrics","Fixture first line\nFixture second line").toString()).toString().toByteArray()
+        File(File(root,"lyrics").apply{mkdirs()},"$recording.json").writeBytes((sha(text)+"\n").toByteArray()+text)
+        // Actual large verified WebP in the ready background cache.
+        val large=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888)
+        @Suppress("DEPRECATION") val image=ByteArrayOutputStream().use{out->large.eraseColor(Color.rgb(38,60,90));assertTrue(large.compress(Bitmap.CompressFormat.WEBP,90,out));out.toByteArray()}
+        large.recycle()
+        File(File(root,"background-artwork/pinned").apply{mkdirs()},"release-$release.cache").writeBytes((sha(image)+"\n").toByteArray()+image)
     }
 
     private fun scan(node:AccessibilityNodeInfo?,predicate:(AccessibilityNodeInfo)->Boolean):AccessibilityNodeInfo? {
@@ -146,7 +183,7 @@ class AmbientNativeUiTest {
             vault.write(PlaybackFixture.vault)
             activity=instrumentation.startActivitySync(Intent().setClassName(context.packageName,"app.meowwave.client.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            await("Ambient Fixture Playlist")
+            await("Daily mix")
             android.util.Log.i("MeowWaveRuntime","Native visual fixture: home rendered, checking cover pixels")
             awaitArtwork("home")
             screenshot("home")
@@ -167,8 +204,34 @@ class AmbientNativeUiTest {
             assertTrue(automation.injectInputEvent(KeyEvent(time,time,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK,0),true))
             assertTrue(automation.injectInputEvent(KeyEvent(time,time+50,KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK,0),true))
             await("New playlist")
+            tap("Radio")
+            await("Fixture Radio")
+            screenshot("radio-stations")
+            tap("Fixture Radio")
+            await("Station tracks")
+            await("Fixture Track")
+            screenshot("radio")
+            // Station open must not autoplay; explicit play enters the real
+            // native queue and the available local WAV can start.
+            assertNull(scan(automation.rootInActiveWindow){contains(it,"Open player")})
+            tap("Play")
+            await("Open player",true)
+            tap("Open player")
+            await("Lyrics",true)
+            tap("Lyrics")
+            await("Fixture first line")
+            screenshot("lyrics")
+            tap("Home")
+            tap("Settings")
+            tap("Listening history")
+            await("2 min")
+            screenshot("history")
+            tap("Back")
+            tap("Statistics")
+            await("2 min")
+            screenshot("statistics")
         }finally{
-            activity?.let{a->instrumentation.runOnMainSync{a.finish()}}
+            activity?.let{a->instrumentation.runOnMainSync{a.finish();context.stopService(Intent(context,PlaybackService::class.java))}}
             instrumentation.waitForIdleSync()
             vault.write(original)
             PlaybackOwnership.publish(original)

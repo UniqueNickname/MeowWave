@@ -143,11 +143,14 @@ fn android_capability_cannot_call_desktop_commands() {
                 | "android_sync_recording"
                 | "android_sync_catalog_page"
                 | "android_browse"
+                | "android_personal"
                 | "android_sync_collection_page"
                 | "android_playback_snapshot"
                 | "android_playback_queue"
                 | "android_playback_control"
                 | "android_download_control"
+                | "android_lyrics_control"
+                | "android_background_read"
         )));
     let android: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.android.conf.json")).unwrap();
