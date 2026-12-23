@@ -14,17 +14,50 @@ while IFS= read -r -d '' candidate; do
   fi
 done < <(find "$root" -name '*.apk' -print0)
 [[ -n "$apk" ]]
-echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name "$avd" --package "system-images;android-29;google_apis;x86_64"
-"$sdk/emulator/emulator" -avd "$avd" -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > /tmp/meowwave-emulator.log 2>&1 &
+printf 'no\n' | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name "$avd" --package "system-images;android-29;google_apis;x86_64"
+emulator="$sdk/emulator/emulator"
+"$emulator" -accel-check
+# Start ADB first and address the emulator by a known serial, rather than
+# waiting indefinitely for an arbitrary device.
+"$adb" start-server
+export ANDROID_SERIAL=emulator-5554
+emulator_log=$(mktemp)
+"$emulator" -avd "$avd" -port 5554 -accel on -cores 2 -memory 2048 \
+  -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader \
+  -feature -Vulkan -camera-back none -camera-front none > "$emulator_log" 2>&1 &
 emu=$!
-trap 'kill "$emu" 2>/dev/null || true' EXIT
-timeout 240 "$adb" wait-for-device
-for _ in $(seq 1 60); do
-  [[ "$("$adb" shell getprop sys.boot_completed | tr -d "\r")" == 1 ]] && break
-  sleep 4
+cleanup() {
+  result=$?
+  if (( result != 0 )); then
+    echo "Android launch failed (exit $result); emulator diagnostics:"
+    tail -n 200 "$emulator_log" || true
+    "$adb" devices -l || true
+    timeout 15 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime || true
+  fi
+  kill "$emu" 2>/dev/null || true
+  rm -f "$emulator_log"
+  exit "$result"
+}
+trap cleanup EXIT
+# A cold boot may take several minutes. Detect emulator process failure
+# immediately and check the actual boot property before installing the APK.
+deadline=$((SECONDS + 600))
+booted=0
+while (( SECONDS < deadline )); do
+  if ! kill -0 "$emu" 2>/dev/null; then
+    echo "Emulator exited before Android completed booting" >&2
+    exit 1
+  fi
+  if [[ "$(timeout 10 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" || true)" == 1 ]]; then
+    booted=1
+    break
+  fi
+  sleep 5
 done
-[[ "$("$adb" shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]
+[[ "$booted" == 1 ]] || { echo "Android boot timed out" >&2; exit 1; }
 [[ "$("$adb" shell getprop ro.build.version.sdk | tr -d "\r")" == 29 ]]
+# Wait for the package service as well; boot_completed can precede its availability.
+timeout 60 "$adb" shell cmd package list packages >/dev/null
 "$adb" shell input keyevent 82
 "$adb" install -r "$apk"
 "$adb" logcat -c
