@@ -197,7 +197,6 @@ mod tests {
 
 #[cfg(test)]
 mod integration_tests {
-    use super::*;
     use crate::auth::{AuthClient, ConnectInput};
     use meowwave_server::{
         auth::{auth_router, bootstrap_admin, issue_desktop_enrollment},
