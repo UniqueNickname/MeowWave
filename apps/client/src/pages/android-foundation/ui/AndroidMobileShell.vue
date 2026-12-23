@@ -152,6 +152,7 @@ onUnmounted(() => window.removeEventListener('popstate', pop))
   background: transparent;
   border: 0;
 }
+
 .avatar span {
   display: grid;
   place-items: center;
@@ -160,6 +161,7 @@ onUnmounted(() => window.removeEventListener('popstate', pop))
   color: var(--color-on-accent);
   background: var(--fill-accent);
   border-radius: 50%;
+
   @include type.text-weight(bold);
 }
 
