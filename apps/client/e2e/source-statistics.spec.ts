@@ -106,7 +106,17 @@ for (const locale of ['ru', 'en'] as const) {
     }
     await expect(page.locator('#source-check-soundcloud')).toBeVisible()
     await expect(page.locator('#source-check-youtube')).toHaveCount(0)
-    if (locale === 'en') await expect.poll(() => reads).toBe(1)
+    if (locale === 'en') {
+      await expect.poll(() => reads).toBe(1)
+      // Native details may deliver its initial toggle after the mount request
+      // already completed. Re-delivery must not trigger another read.
+      await expect(panel.getByText(/^75\s*%$/)).toBeVisible()
+      await panel.evaluate(async (element) => {
+        element.dispatchEvent(new Event('toggle'))
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      })
+      expect(reads).toBe(1)
+    }
     else expect(reads).toBe(0)
     expect(settingsReads).toBe(fullReads)
     if (locale === 'ru') await panel.locator('summary').press('Enter')

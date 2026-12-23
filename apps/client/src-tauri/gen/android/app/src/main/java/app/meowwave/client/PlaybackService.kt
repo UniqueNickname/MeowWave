@@ -378,6 +378,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        // The native x86_64 app and universal instrumentation APK have
+        // different Kotlin module suffixes; retain one stable JVM field.
+        @JvmField
         internal val REQUEST = SessionCommand("app.meowwave.client.PLAYBACK_REQUEST", Bundle.EMPTY)
         private fun success(value: JSONObject) = SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putString("response", value.toString()) })
         private fun failure(code: String) = SessionResult(SessionResult.RESULT_ERROR_INVALID_STATE, Bundle().apply { putString("error",code) })
