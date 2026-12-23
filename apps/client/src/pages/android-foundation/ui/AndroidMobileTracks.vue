@@ -40,14 +40,14 @@ function time(ms?: number) {
 .row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0;
   min-block-size: 62px;
 }
 
 .track {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0;
   flex: 1;
   min-inline-size: 0;
   min-block-size: 62px;
@@ -90,5 +90,13 @@ function time(ms?: number) {
 .row > button:last-child {
   min-inline-size: 48px;
   min-block-size: 48px;
+}
+
+.row > * + * {
+  margin-inline-start: 4px;
+}
+
+.track > * + * {
+  margin-inline-start: 12px;
 }
 </style>

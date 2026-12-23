@@ -34,6 +34,7 @@ onUnmounted(() => observer?.disconnect())
 
 <style module lang="scss">
 .cover {
+  position: relative;
   display: grid;
   place-items: center;
   flex: none;
@@ -59,5 +60,30 @@ onUnmounted(() => observer?.disconnect())
 .liked {
   background: var(--fill-favorite);
   color: var(--color-text-primary);
+}
+
+/* Android 10 WebView 74 predates CSS aspect-ratio. The same square
+   must exist before the image loads, even in an empty card. */
+@supports not (aspect-ratio: 1) {
+  .cover {
+    display: block;
+    block-size: 0;
+    padding-top: 100%;
+  }
+
+  .cover img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .cover > svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
 }
 </style>

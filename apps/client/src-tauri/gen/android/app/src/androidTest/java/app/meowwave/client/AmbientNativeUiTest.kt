@@ -9,6 +9,11 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.tauri.plugin.JSObject
@@ -51,7 +56,7 @@ class AmbientNativeUiTest {
         fun row(kind:String,id:String,payload:JSONObject,playlistId:String?=null)=JSONObject().put("kind",kind).put("key",id)
             .put("version",1).put("payload",payload).put("playlist_id",playlistId ?: JSONObject.NULL)
         val rows=JSONArray().put(row("recording",recording,track)).put(row("release",release,album))
-            .put(row("playlist",playlist,JSONObject().put("id",playlist).put("title","Ambient Fixture Playlist").put("item_count",1).put("revision",1)))
+            .put(row("playlist",playlist,JSONObject().put("id",playlist).put("title","Ambient Fixture Playlist").put("item_count",1).put("revision",1).put("cover_recording_id",recording)))
             .put(row("playlist_item",item,JSONObject().put("id",item).put("playlist_id",playlist).put("recording_id",recording).put("position",0),playlist))
             .put(row("like",recording,JSONObject().put("active",true)))
         val request=UUID.randomUUID().toString();val snapshot=UUID.randomUUID().toString()
@@ -103,6 +108,26 @@ class AmbientNativeUiTest {
         try{assertTrue(automation.injectInputEvent(down,true));assertTrue(automation.injectInputEvent(up,true))}
         finally{down.recycle();up.recycle()}
     }
+    private fun awaitArtwork(activity:android.app.Activity) {
+        fun web(view:View):WebView? {
+            if(view is WebView)return view
+            if(view is ViewGroup)for(i in 0 until view.childCount)web(view.getChildAt(i))?.let{return it}
+            return null
+        }
+        val deadline=SystemClock.elapsedRealtime()+20_000
+        while(SystemClock.elapsedRealtime()<deadline){
+            val latch=CountDownLatch(1);var visible=false
+            instrumentation.runOnMainSync {
+                val view=web(activity.findViewById(android.R.id.content))
+                view?.evaluateJavascript("Array.from(document.querySelectorAll('img')).some(i => i.complete && i.naturalWidth>0 && i.getBoundingClientRect().width>0 && i.getBoundingClientRect().height>0 && i.src.indexOf('data:image/jpeg')===0)") { result -> visible=result=="true";latch.countDown() }
+                if(view==null)latch.countDown()
+            }
+            if(latch.await(2,TimeUnit.SECONDS)&&visible)return
+            SystemClock.sleep(200)
+        }
+        throw AssertionError("Verified fixture artwork never appeared with nonzero dimensions")
+    }
+
     private fun screenshot(name:String) {
         SystemClock.sleep(350)
         val bitmap=checkNotNull(automation.takeScreenshot())
@@ -120,12 +145,16 @@ class AmbientNativeUiTest {
             activity=instrumentation.startActivitySync(Intent().setClassName(context.packageName,"app.meowwave.client.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             await("Ambient Fixture Playlist")
+            awaitArtwork(checkNotNull(activity))
             screenshot("home")
             tap("Library")
             await("New playlist")
+            await("Ambient Fixture Playlist")
+            awaitArtwork(checkNotNull(activity))
             screenshot("library")
             tap("Ambient Fixture Playlist")
             await("Fixture Track")
+            awaitArtwork(checkNotNull(activity))
             screenshot("playlist")
             // Native Android Back, not a synthetic browser history event.
             val time=SystemClock.uptimeMillis()

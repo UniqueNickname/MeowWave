@@ -71,7 +71,7 @@ onUnmounted(() => clearTimeout(timer))
 .field {
   display: flex;
   align-items: end;
-  gap: 8px;
+  gap: 0;
   padding: 8px 0 4px;
 }
 
@@ -89,7 +89,7 @@ onUnmounted(() => clearTimeout(timer))
 .row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0;
   min-block-size: 62px;
   inline-size: 100%;
   padding: 6px 0;
@@ -124,5 +124,13 @@ onUnmounted(() => clearTimeout(timer))
 
 .sentinel {
   block-size: 1px;
+}
+
+.field > * + * {
+  margin-inline-start: 8px;
+}
+
+.row > * + * {
+  margin-inline-start: 12px;
 }
 </style>

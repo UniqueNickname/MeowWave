@@ -82,7 +82,7 @@ onUnmounted(() => observer?.disconnect())
 .row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0;
   min-block-size: 62px;
   padding: 6px;
   border: 0;
@@ -123,5 +123,9 @@ onUnmounted(() => observer?.disconnect())
   color: var(--color-text-secondary);
 
   @include type.text-style(secondary);
+}
+
+.row > * + * {
+  margin-inline-start: 12px;
 }
 </style>

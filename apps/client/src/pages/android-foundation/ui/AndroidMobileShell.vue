@@ -124,7 +124,7 @@ onUnmounted(() => window.removeEventListener('popstate', pop))
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0;
   padding-inline: 16px;
   min-block-size: 60px;
 }
@@ -232,5 +232,9 @@ onUnmounted(() => window.removeEventListener('popstate', pop))
     white-space: normal;
     overflow-wrap: anywhere;
   }
+}
+
+.header > * + * {
+  margin-inline-start: 4px;
 }
 </style>

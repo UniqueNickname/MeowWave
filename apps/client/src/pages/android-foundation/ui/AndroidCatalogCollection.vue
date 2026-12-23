@@ -243,7 +243,7 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 0;
   grid-column: 1 / -1;
 }
 
@@ -253,7 +253,7 @@ onMounted(() => {
 
 .tabs {
   display: flex;
-  gap: 8px;
+  gap: 0;
   overflow-x: auto;
   border-block-end: 1px solid var(--color-border);
 }
@@ -318,7 +318,7 @@ onMounted(() => {
 .filters {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0;
   min-block-size: 48px;
 }
 
@@ -338,5 +338,17 @@ onMounted(() => {
 
 .sentinel {
   block-size: 1px;
+}
+
+.actions > * + * {
+  margin-inline-start: 4px;
+}
+
+.tabs > * + * {
+  margin-inline-start: 8px;
+}
+
+.filters > * + * {
+  margin-inline-start: 4px;
 }
 </style>

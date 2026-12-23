@@ -178,6 +178,7 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
   display: grid;
   place-items: center;
   aspect-ratio: 1;
+  align-self: start;
   background: var(--color-field);
   color: var(--color-text-secondary);
   border-radius: 16px;
@@ -207,7 +208,7 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 0;
   grid-column: 1 / -1;
 }
 
@@ -218,13 +219,13 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 .row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0;
 }
 
 .track {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0;
   flex: 1;
   min-inline-size: 0;
   background: transparent;
@@ -263,5 +264,17 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 
 .sentinel {
   block-size: 1px;
+}
+
+.actions > * + * {
+  margin-inline-start: 4px;
+}
+
+.row > * + * {
+  margin-inline-start: 4px;
+}
+
+.track > * + * {
+  margin-inline-start: 10px;
 }
 </style>

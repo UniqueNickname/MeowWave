@@ -168,7 +168,7 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 .row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 0;
   padding: 6px 0;
   border: 0;
   background: transparent;
@@ -224,7 +224,7 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 
 .home .collections {
   display: flex;
-  gap: 14px;
+  gap: 0;
   overflow-x: auto;
   margin-inline-end: -16px;
   padding-inline-end: 16px;
@@ -266,5 +266,17 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 .form {
   display: grid;
   gap: var(--space-md);
+}
+
+.row > * + * {
+  margin-inline-start: 14px;
+}
+
+.home .collections > * + * {
+  margin-inline-start: 14px;
+}
+
+.home .row > * + * {
+  margin-inline-start: 0;
 }
 </style>

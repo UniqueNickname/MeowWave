@@ -76,7 +76,7 @@ onMounted(() => { void load(true) })
 .row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 0;
   padding: 6px 0;
   border: 0;
   background: transparent;
@@ -133,5 +133,13 @@ onMounted(() => { void load(true) })
   block-size: 1px;
   inline-size: 1px;
   flex: none;
+}
+
+.row > * + * {
+  margin-inline-start: 14px;
+}
+
+.home .row > * + * {
+  margin-inline-start: 0;
 }
 </style>

@@ -124,7 +124,7 @@ function seek(event: Event) {
   align-items: center;
   min-block-size: 66px;
   padding: 8px;
-  gap: 4px;
+  gap: 0;
   border: 1px solid var(--glass-border);
   border-radius: 22px;
   background: var(--fill-panel), var(--color-background);
@@ -136,7 +136,7 @@ function seek(event: Event) {
   flex: 1 1 0;
   min-inline-size: 0;
   min-block-size: 48px;
-  gap: 10px;
+  gap: 0;
   border: 0;
   padding: 0;
   color: inherit;
@@ -285,5 +285,13 @@ function seek(event: Event) {
   background: var(--color-surface);
 
   @include type.text-style(secondary);
+}
+
+.mini > * + * {
+  margin-inline-start: 4px;
+}
+
+.identity > * + * {
+  margin-inline-start: 10px;
 }
 </style>
