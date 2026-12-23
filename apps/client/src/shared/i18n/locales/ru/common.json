@@ -1570,6 +1570,7 @@
     }
   },
   "sources": {
+    "soulseekSetup": "Требуется локальный slskd с ключом API и отдельным каталогом загрузок. Приоритет FLAC; только скачивание.",
     "title": "Источники",
     "directoryDescription": "Порядок поиска, доступ и диагностика источников",
     "deviceTab": "На этом устройстве",
@@ -1683,6 +1684,7 @@
       "hitmos_fm": "Hitmos FM",
       "bandcamp": "Bandcamp",
       "netease": "NetEase Cloud Music",
+      "soulseek": "Soulseek",
       "monochrome": "Monochrome",
       "khinsider": "KHInsider",
       "vk_music": "VK Music"

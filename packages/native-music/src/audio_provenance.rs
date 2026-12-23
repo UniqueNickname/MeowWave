@@ -109,6 +109,7 @@ impl AudioOrigin {
             ProviderId::HitmosFm => MusicProvider::HitmosFm.valid_id(&self.external_key),
             ProviderId::Bandcamp => MusicProvider::Bandcamp.valid_id(&self.external_key),
             ProviderId::Netease => MusicProvider::Netease.valid_id(&self.external_key),
+            ProviderId::Soulseek => MusicProvider::Soulseek.valid_id(&self.external_key),
             ProviderId::Khinsider => {
                 crate::khinsider::SongPage::from_key(&self.external_key).is_some()
             }
@@ -160,7 +161,10 @@ fn public_url(provider: ProviderId, key: &str) -> Option<String> {
         ProviderId::Khinsider => {
             crate::khinsider::SongPage::from_key(key).map(|page| page.url().to_string())
         }
-        ProviderId::HitmosFm | ProviderId::VkMusic | ProviderId::Bandcamp => None,
+        ProviderId::HitmosFm
+        | ProviderId::VkMusic
+        | ProviderId::Bandcamp
+        | ProviderId::Soulseek => None,
     }
 }
 

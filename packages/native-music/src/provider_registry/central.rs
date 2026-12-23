@@ -20,6 +20,7 @@ pub enum SourceId {
     VkMusic,
     Bandcamp,
     Netease,
+    Soulseek,
     Monochrome,
     Khinsider,
 }
@@ -32,6 +33,7 @@ impl From<crate::MusicProvider> for SourceId {
             crate::MusicProvider::HitmosFm => Self::HitmosFm,
             crate::MusicProvider::Bandcamp => Self::Bandcamp,
             crate::MusicProvider::Netease => Self::Netease,
+            crate::MusicProvider::Soulseek => Self::Soulseek,
         }
     }
 }
@@ -126,6 +128,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             ProviderId::VkMusic => SourceId::VkMusic,
             ProviderId::Bandcamp => SourceId::Bandcamp,
             ProviderId::Netease => SourceId::Netease,
+            ProviderId::Soulseek => SourceId::Soulseek,
             ProviderId::Khinsider => continue,
         };
         let mut admissions = Vec::new();

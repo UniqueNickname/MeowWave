@@ -98,6 +98,9 @@ impl SearchPlan {
         queries.push((Youtube, focused_query(artist, title)));
         queries.push((MusicSearchProvider::Bandcamp, query.clone()));
         queries.push((MusicSearchProvider::Netease, query.clone()));
+        if policy == SearchPolicy::Download {
+            queries.push((MusicSearchProvider::Soulseek, query.clone()));
+        }
         if policy != SearchPolicy::Download {
             queries.push((Youtube, video_query(artist, title)));
         }
@@ -256,7 +259,17 @@ impl SearchPlan {
     }
 
     pub fn sort_candidates(&self, candidates: &mut [ExternalTrack]) {
-        candidates.sort_by_cached_key(|candidate| Reverse(self.rank(candidate)));
+        candidates.sort_by_cached_key(|candidate| {
+            let rank = self.rank(candidate);
+            // Quality never admits a mismatched recording. Among admitted
+            // Soulseek candidates prefer FLAC and then the advertised quality.
+            let quality = if rank > 0 && candidate.provider == MusicProvider::Soulseek {
+                crate::soulseek::quality(&candidate.external_id)
+            } else {
+                0
+            };
+            Reverse((rank > 0, quality, rank))
+        });
     }
 
     pub fn trace_fields(&self, candidate: &ExternalTrack) -> serde_json::Value {
@@ -278,8 +291,10 @@ impl SearchPlan {
 
     /// Playback-only audition; never authorizes a persistent descriptor.
     pub fn preview_score(&self, candidate: &ExternalTrack) -> Option<(u8, Reverse<u64>)> {
-        if candidate.provider == MusicProvider::Bandcamp
-            || self.matches(candidate)
+        if matches!(
+            candidate.provider,
+            MusicProvider::Bandcamp | MusicProvider::Soulseek
+        ) || self.matches(candidate)
             || !source_assessment::review_versions_compatible(
                 &self.identities[0].1,
                 &candidate.title,
@@ -377,7 +392,7 @@ mod tests {
             serde_json::from_str(r#"{"youtube":{"priority":0},"soundcloud":{"priority":1}}"#)
                 .unwrap();
         let soundcloud_only: ProviderPolicy =
-            serde_json::from_str(r#"{"youtube":{"enabled":false},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":false},"netease":{"enabled":false}}"#)
+            serde_json::from_str(r#"{"youtube":{"enabled":false},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":false},"netease":{"enabled":false},"soulseek":{"enabled":false}}"#)
                 .unwrap();
         let mut attempted = HashSet::new();
         assert!(plan

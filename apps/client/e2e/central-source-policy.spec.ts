@@ -19,6 +19,7 @@ for (const variant of [
           { operation: 'playback', source, enabled: true, priority: 100 + i },
           { operation: 'download', source, enabled: true, priority: 100 + i },
         ]),
+        { operation: 'download', source: 'soulseek', enabled: true, priority: 0 },
         { operation: 'lyrics', source: 'lrclib', enabled: true, priority: 100 },
       ]
       const registry = effective.map(rule => ({
@@ -48,6 +49,13 @@ for (const variant of [
                 declared_domains: [], observation_coverage: 'unknown', default_automatic: true,
               },
               check_supported: true, last_check: null, last_search_error: null,
+            }, {
+              definition: {
+                id: 'soulseek', source: 'soulseek', display_key: 'soulseek', runtime: 'native',
+                windows: ['search', 'download'], storage: [], android: [],
+                declared_domains: [], observation_coverage: 'unknown', default_automatic: true,
+              },
+              check_supported: false, last_check: null, last_search_error: null,
             }],
             observed_domains: [],
           }
@@ -92,6 +100,10 @@ for (const variant of [
     await expect(page.getByRole('heading', { name: variant.title, exact: true })).toBeVisible()
     const localToggle = page.locator('#source-youtube-playback')
     await expect(localToggle).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('#source-soulseek-download')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('#source-soulseek-playback')).toHaveCount(0)
+    await expect(page.getByText(/slskd.*FLAC/)).toBeVisible()
+    await page.screenshot({ path: info.outputPath('soulseek-source.png'), fullPage: true })
     expect(await page.evaluate(() => Reflect.get(window, 'sourceReadCount')())).toBe(0)
     const device = page.getByRole('tab', { name: variant.device })
     const global = page.getByRole('tab', { name: variant.global })

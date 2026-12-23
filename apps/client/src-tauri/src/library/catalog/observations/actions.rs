@@ -12,6 +12,9 @@ pub(crate) async fn request_external_action(
     action: ExternalAction,
     metadata: Option<super::super::display_metadata::DisplayMetadata>,
 ) -> Result<(), AuthError> {
+    if provider == MusicProvider::Soulseek && !matches!(action, ExternalAction::Download) {
+        return Err(AuthError::ValidationFailed);
+    }
     let ignore_duration = matches!(action, ExternalAction::DownloadYoutubeIgnoreDuration);
     let manual_youtube = matches!(
         action,

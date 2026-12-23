@@ -50,6 +50,9 @@ impl SourceInput {
         &self,
         database: &mut SqliteConnection,
     ) -> Result<(), sqlx::Error> {
+        if self.provider == "soulseek" {
+            return Ok(());
+        }
         sqlx::query(
             "INSERT INTO playback_source_observations (source_id, observed_at)
              SELECT id, CAST(unixepoch('subsec') * 1000 AS INTEGER) FROM recording_sources
@@ -129,7 +132,7 @@ pub(super) async fn list(
              SELECT ?1 UNION SELECT r.id FROM recordings r
              JOIN linked ON r.merged_to = linked.id
          )
-         SELECT s.id, s.provider, s.external_key, 'both' AS capability,
+         SELECT s.id, s.provider, s.external_key, CASE WHEN s.provider='soulseek' THEN 'download' ELSE 'both' END AS capability,
                 'unknown' AS availability, 'user_permission_required' AS entitlement,
                 o.observed_at AS last_success_at
          FROM recording_sources s JOIN linked ON linked.id = s.recording_id

@@ -150,6 +150,7 @@ fn search_target(
         MusicSearchProvider::HitmosFm
         | MusicSearchProvider::Bandcamp
         | MusicSearchProvider::Netease
+        | MusicSearchProvider::Soulseek
         | MusicSearchProvider::YoutubeMusicAlbum => Err(MusicError::ProviderUnavailable),
         MusicSearchProvider::Youtube => Ok(format!("ytsearch{limit}:{query}")),
         MusicSearchProvider::Soundcloud => Ok(format!("scsearch{RESULT_LIMIT}:{query}")),
@@ -260,7 +261,10 @@ fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static s
         return Err(MusicError::InvalidQuery);
     }
     Ok(match provider {
-        MusicProvider::HitmosFm | MusicProvider::Bandcamp | MusicProvider::Netease => {
+        MusicProvider::HitmosFm
+        | MusicProvider::Bandcamp
+        | MusicProvider::Netease
+        | MusicProvider::Soulseek => {
             return Err(MusicError::ProviderUnavailable);
         }
         MusicProvider::Youtube => (

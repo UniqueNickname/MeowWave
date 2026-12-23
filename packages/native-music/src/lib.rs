@@ -20,6 +20,7 @@ pub mod netease_artwork;
 pub mod provider_registry;
 mod retry_after;
 pub mod search_trace;
+mod soulseek;
 pub mod source_assessment;
 pub mod source_resolution;
 pub mod source_statistics;
@@ -37,6 +38,7 @@ pub enum MusicProvider {
     HitmosFm,
     Bandcamp,
     Netease,
+    Soulseek,
 }
 
 /// Discovery surfaces are separate from the stable audio-source namespace.
@@ -50,6 +52,7 @@ pub enum MusicSearchProvider {
     HitmosFm,
     Bandcamp,
     Netease,
+    Soulseek,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -114,6 +117,7 @@ impl MusicSearchProvider {
         let result = match self {
             Self::Bandcamp => bandcamp::search(query, titles, current),
             Self::Netease => netease::search(query, current),
+            Self::Soulseek => soulseek::search(query, current),
             Self::HitmosFm => hitmos::search(self.source(), query, current),
             _ => ytdlp::search(self, query, titles, current),
         };
@@ -135,6 +139,7 @@ impl MusicSearchProvider {
             Self::HitmosFm => MusicProvider::HitmosFm,
             Self::Bandcamp => MusicProvider::Bandcamp,
             Self::Netease => MusicProvider::Netease,
+            Self::Soulseek => MusicProvider::Soulseek,
         }
     }
 }
@@ -145,6 +150,14 @@ pub fn probe_youtube_duration(id: &str) -> Result<u64, MusicError> {
 }
 
 impl MusicProvider {
+    pub fn download_quality_rank(self, id: &str) -> u64 {
+        if self == Self::Soulseek {
+            soulseek::quality(id)
+        } else {
+            0
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Youtube => "youtube",
@@ -152,6 +165,7 @@ impl MusicProvider {
             Self::HitmosFm => "hitmos_fm",
             Self::Bandcamp => "bandcamp",
             Self::Netease => "netease",
+            Self::Soulseek => "soulseek",
         }
     }
 
@@ -162,6 +176,7 @@ impl MusicProvider {
             "hitmos_fm" => Some(Self::HitmosFm),
             "bandcamp" => Some(Self::Bandcamp),
             "netease" => Some(Self::Netease),
+            "soulseek" => Some(Self::Soulseek),
             _ => None,
         }
     }
@@ -175,6 +190,7 @@ impl MusicProvider {
                         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
             }
             Self::Bandcamp => bandcamp::valid_id(id),
+            Self::Soulseek => soulseek::valid_id(id),
             Self::Netease => {
                 id.parse::<u64>().is_ok_and(|id| id > 0)
                     && !id.starts_with('0')
@@ -203,6 +219,7 @@ impl MusicProvider {
         }
         let result = match self {
             Self::Bandcamp => bandcamp::probe(external_id, &current),
+            Self::Soulseek => Err(MusicError::ProviderUnavailable),
             Self::Netease => netease::probe(external_id, false, &current),
             Self::HitmosFm => hitmos::probe(self, external_id, &current),
             _ => ytdlp::probe(self, external_id, &current),
@@ -221,6 +238,7 @@ impl MusicProvider {
     pub fn probe_download(self, external_id: &str) -> Result<(), MusicError> {
         match self {
             Self::Bandcamp => bandcamp::probe_download(external_id),
+            Self::Soulseek => soulseek::probe_download(external_id),
             Self::Netease => netease::probe(external_id, true, &|| true),
             _ => self.probe(external_id),
         }
@@ -238,6 +256,7 @@ impl MusicProvider {
         match self {
             Self::HitmosFm => hitmos::prepare(self, external_id, title_hint, None, progress),
             Self::Bandcamp => bandcamp::prepare(external_id, None, progress),
+            Self::Soulseek => Err(MusicError::ProviderUnavailable),
             Self::Netease => netease::prepare(external_id, None, progress),
             _ => ytdlp::prepare(self, external_id, None, progress),
         }
@@ -266,6 +285,7 @@ impl MusicProvider {
         );
         let result = match self {
             Self::Bandcamp => bandcamp::prepare(external_id, Some(directory), progress),
+            Self::Soulseek => soulseek::prepare(external_id, directory, progress),
             Self::Netease => netease::prepare(external_id, Some(directory), progress),
             Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, Some(directory), progress)
