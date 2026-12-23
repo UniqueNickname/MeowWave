@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::{
     fixtures::seed_catalog,
     helpers::item_ids,
-    support::{call, login, setup, user_id},
+    support::{call, login, setup, user_id, with_operator},
 };
 
 async fn post(
@@ -188,6 +188,7 @@ async fn restart_restore_preserves_a_fixed_station_and_its_saved_playlist() {
     assert_eq!(violations, 0);
 
     let router = auth_router(db.clone(), &signing_key).await.unwrap();
+    let router = with_operator(router, db.clone());
     let token = login(&router, "Владелец", device).await;
     seed["refresh_radio"] = json!(false);
     let restored = post(&router, &token, STREAMS, Some(seed), StatusCode::CREATED).await;

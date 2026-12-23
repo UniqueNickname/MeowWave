@@ -1,3 +1,6 @@
+#[path = "support/desktop_fixture.rs"]
+mod desktop_fixture;
+
 use std::{net::SocketAddr, path::Path};
 
 use axum::{
@@ -24,9 +27,10 @@ async fn setup(path: &Path) -> Router {
     bootstrap_admin(&database, "Владелец", PASSWORD)
         .await
         .unwrap();
-    auth_router(database.clone(), &path.join("test-signing-key"))
+    let router = auth_router(database.clone(), &path.join("test-signing-key"))
         .await
-        .unwrap()
+        .unwrap();
+    desktop_fixture::with_operator(router, database)
 }
 
 async fn call_key(

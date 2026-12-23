@@ -1,3 +1,6 @@
+#[path = "../support/desktop_fixture.rs"]
+mod desktop_fixture;
+
 use axum::body::to_bytes;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
@@ -32,7 +35,11 @@ pub(super) async fn setup(path: &Path) -> (SqlitePool, Router) {
     let router = auth_router(database.clone(), &path.join("test-signing-key"))
         .await
         .unwrap();
+    let router = with_operator(router, database.clone());
     (database, router)
+}
+pub(super) fn with_operator(router: Router, database: SqlitePool) -> Router {
+    desktop_fixture::with_operator(router, database)
 }
 pub(super) async fn login(router: &Router, name: &str, device_id: Uuid) -> String {
     let request = Request::post("/v1/auth/login")

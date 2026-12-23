@@ -458,7 +458,7 @@ async fn authorize(
                  OR (?11 = 'background:read' AND EXISTS (
                      SELECT 1 FROM background_artwork_objects b
                      WHERE b.source_digest = ?9 AND b.node_id = n.id AND b.object_key = o.object_key
-                       AND b.mime_type = ?12 AND (b.variant = 'upscaled' OR (b.variant = 'original' AND u.role = 'admin' AND d.platform = 'windows'))
+                       AND b.mime_type = ?12 AND (b.variant = 'upscaled' OR (b.variant = 'original' AND u.role = 'admin' AND d.platform = 'windows' AND s.desktop_authorized=1))
                  ))
                  OR (?11 = 'artwork:read' AND EXISTS (
                      SELECT 1 FROM storage_artwork_objects x JOIN artwork_assets a ON a.id = x.asset_id

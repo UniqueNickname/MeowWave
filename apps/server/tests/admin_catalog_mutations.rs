@@ -1,3 +1,6 @@
+#[path = "support/desktop_fixture.rs"]
+mod desktop_fixture;
+
 use std::net::SocketAddr;
 
 use axum::{
@@ -70,6 +73,7 @@ async fn setup(path: &std::path::Path) -> (SqlitePool, Router, String) {
     let db = open_database(&path.join("server.sqlite")).await.unwrap();
     bootstrap_admin(&db, "Owner", PASSWORD).await.unwrap();
     let app = auth_router(db.clone(), &path.join("key")).await.unwrap();
+    let app = desktop_fixture::with_operator(app, db.clone());
     let token = login(&app, "Owner").await;
     (db, app, token)
 }

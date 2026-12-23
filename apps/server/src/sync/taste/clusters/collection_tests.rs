@@ -31,6 +31,7 @@ async fn separate_tagless_mixes_keep_labels_and_retire_without_deleting_snapshot
         user_id: "listener".into(),
         device_id: uuid::Uuid::nil().to_string(),
         role: "user".into(),
+        desktop_authorized: false,
     };
     let now = 1_767_268_800_000;
     sqlx::raw_sql(

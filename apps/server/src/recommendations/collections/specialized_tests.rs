@@ -76,6 +76,7 @@ async fn forgotten_respects_owner_redirects_recent_plays_and_immutable_runs() {
         user_id: "u".into(),
         device_id: "du".into(),
         role: "user".into(),
+        desktop_authorized: false,
     };
     ensure_scheduled_runs(&mut db, &owner, CollectionKind::Forgotten, now, 1)
         .await

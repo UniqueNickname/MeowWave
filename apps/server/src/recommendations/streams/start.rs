@@ -102,7 +102,7 @@ async fn start_attempt(
         None => None,
     };
     let refresh = input.refresh_radio.unwrap_or(false);
-    if refresh && account.role != "admin" {
+    if refresh && (account.role != "admin" || !account.desktop_authorized) {
         return Err(AuthFailure::Forbidden);
     }
     if let Some((seed_kind, seed_id)) = seed.as_ref().filter(|_| refresh_discovery) {

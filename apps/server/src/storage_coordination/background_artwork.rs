@@ -129,7 +129,7 @@ fn read_ticket(
 async fn worker(tx: &mut Transaction<'_, Sqlite>, session: &Session) -> Result<(), AuthFailure> {
     let windows: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM devices WHERE id=? AND platform='windows' AND revoked_at IS NULL)")
         .bind(&session.device_id).fetch_one(&mut **tx).await?;
-    if session.user.role != "admin" || !windows {
+    if !session.is_desktop_admin() || !windows {
         return Err(AuthFailure::Forbidden);
     }
     Ok(())
@@ -409,7 +409,7 @@ async fn verify(
     {
         return Err(AuthFailure::Forbidden);
     }
-    let allowed:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id WHERE s.id=? AND s.user_id=? AND s.device_id=? AND s.revoked_at IS NULL AND s.expires_at>? AND s.access_expires_at>? AND d.revoked_at IS NULL AND u.status='active' AND (?=0 OR (u.role='admin' AND d.platform='windows'))) AND NOT EXISTS(SELECT 1 FROM storage_deletions WHERE node_id=? AND completed_at IS NULL)")
+    let allowed:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id WHERE s.id=? AND s.user_id=? AND s.device_id=? AND s.revoked_at IS NULL AND s.expires_at>? AND s.access_expires_at>? AND d.revoked_at IS NULL AND u.status='active' AND (?=0 OR (u.role='admin' AND d.platform='windows' AND s.desktop_authorized=1))) AND NOT EXISTS(SELECT 1 FROM storage_deletions WHERE node_id=? AND completed_at IS NULL)")
         .bind(&grant.session_id).bind(&grant.user_id).bind(&grant.device_id).bind(now).bind(now)
         .bind(grant.scope==BACKGROUND_RESULT_SCOPE).bind(&node).fetch_one(&mut **tx).await?;
     if !allowed {

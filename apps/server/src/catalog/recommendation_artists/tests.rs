@@ -438,6 +438,7 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
             user_id,
             device_id: device.to_string(),
             role: "admin".to_owned(),
+            desktop_authorized: false,
         },
         Some(crate::recommendations::CollectionKind::DailyMix),
         now_ms().unwrap(),

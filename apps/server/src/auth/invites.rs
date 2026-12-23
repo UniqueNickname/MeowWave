@@ -60,7 +60,7 @@ pub(super) async fn create_invite(
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let session = authenticate(&mut *transaction, &headers, now).await?;
-    if session.user.role != "admin" || session.user.status != "active" {
+    if !session.is_desktop_admin() {
         return Err(AuthFailure::Forbidden);
     }
     let user_id = &session.user.id;

@@ -258,3 +258,5 @@ Windows: контекстные панели 334 px имеют общий мат
 - ANDROID-02 в работе: серверная миграция и атомарные QR claim/approve/redeem с проверкой инициатора, срока, независимого секрета и повтора; Android login/Keystore, desktop capability, QR UI, sync и приёмка AC-30 ещё не завершены.
 
 - ANDROID-02: добавлена серверная выдача desktop capability, миграция живых Windows-сеансов, одноразовое локальное enrollment и сохранение capability при refresh. QR требует доверенного инициатора. Полная проверка admin-only и Android/Windows клиенты остаются в работе.
+
+- ANDROID-02: распространена серверная проверка desktop capability на admin-only и desktop-only анализ/публикацию embeddings. Android-сессия сохраняет роль аккаунта, но получает только личные возможности. Нативный desktop key и мобильный интерфейс ещё не готовы; в draft PR не выпускать отдельно от клиентских изменений.

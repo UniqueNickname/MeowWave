@@ -1,3 +1,6 @@
+#[path = "support/desktop_fixture.rs"]
+mod desktop_fixture;
+
 use std::{net::SocketAddr, path::Path};
 
 use axum::{
@@ -37,6 +40,7 @@ async fn setup(path: &Path) -> (SqlitePool, Router) {
     let app = auth_router(database.clone(), &path.join("test-signing-key"))
         .await
         .unwrap();
+    let app = desktop_fixture::with_operator(app, database.clone());
     (database, app)
 }
 
@@ -134,6 +138,7 @@ async fn contributor(app: &Router) -> String {
         .expect("invite token")
         .to_owned();
 
+    let device = Uuid::new_v4();
     let response = app
         .clone()
         .oneshot(
@@ -145,7 +150,7 @@ async fn contributor(app: &Router) -> String {
                         "invite": invite,
                         "username": "contributor",
                         "password": PASSWORD,
-                        "device": { "id": Uuid::new_v4(), "name": "Contributor laptop", "platform": "windows" }
+                        "device": { "id": device, "name": "Contributor laptop", "platform": "windows" }
                     })
                     .to_string(),
                 ))
@@ -157,7 +162,7 @@ async fn contributor(app: &Router) -> String {
     let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
     let value = serde_json::from_slice::<Value>(&body).unwrap();
     assert_eq!(value["user"]["role"], "user");
-    value["access_token"].as_str().expect("token").to_owned()
+    login(app, "contributor", device).await
 }
 
 fn embedding_body(model_id: &str, version: &str, digest: &str, vector: &[f64]) -> Value {

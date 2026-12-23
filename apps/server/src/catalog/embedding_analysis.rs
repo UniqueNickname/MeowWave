@@ -47,6 +47,9 @@ async fn trusted(
     headers: &HeaderMap,
 ) -> Result<ActiveAccount, AuthFailure> {
     let account = require_active(&mut *db, headers).await?;
+    if !account.desktop_authorized {
+        return Err(AuthFailure::Forbidden);
+    }
     let allowed: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM devices d JOIN embedding_analysis_trusted_devices t
            ON (t.user_id, t.device_id) = (d.user_id, d.id)

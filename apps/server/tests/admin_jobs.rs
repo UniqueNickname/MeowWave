@@ -1,3 +1,6 @@
+#[path = "support/desktop_fixture.rs"]
+mod desktop_fixture;
+
 use std::{net::SocketAddr, path::Path};
 
 use axum::{
@@ -25,6 +28,7 @@ async fn setup(path: &Path) -> (SqlitePool, Router) {
     let router = auth_router(database.clone(), &path.join("test-signing-key"))
         .await
         .unwrap();
+    let router = desktop_fixture::with_operator(router, database.clone());
     (database, router)
 }
 
@@ -321,6 +325,7 @@ async fn recommendation_settings_validate_version_persist_and_reset_without_queu
     let router = auth_router(reopened.clone(), &home.path().join("test-signing-key"))
         .await
         .unwrap();
+    let router = desktop_fixture::with_operator(router, reopened.clone());
     let owner = owner_token(&router).await;
     let (_, after) = call_key(&router, Method::GET, REC_SETTINGS, Some(&owner), None, None).await;
     assert_eq!(after["version"], 2);

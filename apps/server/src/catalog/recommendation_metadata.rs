@@ -294,6 +294,7 @@ mod tests {
             user_id,
             device_id: Uuid::nil().to_string(),
             role: "admin".to_owned(),
+            desktop_authorized: false,
         };
         let mut transaction = database.begin_with("BEGIN IMMEDIATE").await.unwrap();
         ensure_runs(&mut transaction, &account, None, now)

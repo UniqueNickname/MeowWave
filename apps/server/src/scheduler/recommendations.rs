@@ -55,6 +55,7 @@ fn worker_account(job: &Claimed) -> ActiveAccount {
         user_id: job.scope.clone(),
         device_id: Uuid::nil().to_string(),
         role: "user".to_owned(),
+        desktop_authorized: false,
     }
 }
 

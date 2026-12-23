@@ -344,3 +344,95 @@ async fn migrated_legacy_session_enrolls_first_proof_without_reissuing_credentia
             .unwrap();
     assert_eq!(stored, Sha256::digest(proof.as_bytes()).to_vec());
 }
+
+#[tokio::test]
+async fn desktop_admin_endpoints_require_both_capability_and_role_even_after_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, router) = setup(dir.path()).await;
+    let id = Uuid::new_v4();
+    let (_, personal) = post(
+        &router,
+        "/v1/auth/login",
+        None,
+        attempt(id, "windows", None, None),
+    )
+    .await;
+    let phone_id = Uuid::new_v4();
+    let (_, android) = post(
+        &router,
+        "/v1/auth/login",
+        None,
+        attempt(phone_id, "android", None, None),
+    )
+    .await;
+    let (_, rotated) = refresh(
+        &router,
+        android["refresh_token"].as_str().unwrap(),
+        phone_id,
+        Uuid::new_v4(),
+    )
+    .await;
+    assert_eq!(rotated["desktop_authorized"], false);
+    let proof = "A".repeat(43);
+    let code = meowwave_server::auth::issue_desktop_enrollment(&db, "Владелец")
+        .await
+        .unwrap();
+    let (_, desktop) = post(
+        &router,
+        "/v1/auth/login",
+        None,
+        attempt(Uuid::new_v4(), "windows", Some(&proof), Some(&code)),
+    )
+    .await;
+    assert_eq!(desktop["desktop_authorized"], true);
+    // Existing admin paths must reject both an actual Android session and a
+    // password-authenticated session claiming Windows without enrollment.
+    for session in [&personal, &rotated] {
+        let token = session["access_token"].as_str().unwrap();
+        for path in [
+            "/v1/admin/users",
+            "/v1/admin/ai-settings",
+            "/v1/admin/backups",
+            "/v1/admin/jobs",
+        ] {
+            assert_eq!(
+                protected(&router, Method::GET, path, Some(token)).await.0,
+                StatusCode::FORBIDDEN,
+                "{path}"
+            );
+        }
+        assert_eq!(
+            protected(&router, Method::GET, "/v1/me/preferences", Some(token))
+                .await
+                .0,
+            StatusCode::OK
+        );
+    }
+    let token = desktop["access_token"].as_str().unwrap();
+    assert_eq!(
+        protected(&router, Method::GET, "/v1/admin/users", Some(token))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    sqlx::query("INSERT INTO users (id,username,username_key,password_hash,role,status,version,created_at,updated_at) SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&db).await.unwrap();
+    let code = meowwave_server::auth::issue_desktop_enrollment(&db, "Bob")
+        .await
+        .unwrap();
+    let mut member = attempt(Uuid::new_v4(), "windows", Some(&proof), Some(&code));
+    member["username"] = json!("Bob");
+    let (_, member) = post(&router, "/v1/auth/login", None, member).await;
+    assert_eq!(member["desktop_authorized"], true);
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            "/v1/admin/users",
+            member["access_token"].as_str()
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+}

@@ -62,7 +62,7 @@ async fn issue(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let mut tx = state.database.begin().await?;
     let session = authenticate(&mut *tx, &headers, now).await?;
-    if session.user.role != "admin" || session.user.status != "active" {
+    if !session.is_desktop_admin() {
         return Err(AuthFailure::Forbidden);
     }
     artwork_override::check_target(&mut tx, input.target).await?;
@@ -154,7 +154,7 @@ async fn grant(
          JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
          WHERE s.id=? AND s.user_id=? AND s.device_id=? AND s.revoked_at IS NULL
            AND s.expires_at>? AND s.access_expires_at>? AND d.revoked_at IS NULL
-           AND u.status='active' AND u.role='admin')
+           AND u.status='active' AND u.role='admin' AND s.desktop_authorized=1)
          AND NOT EXISTS(SELECT 1 FROM storage_deletions WHERE node_id=? AND completed_at IS NULL)",
     )
     .bind(&grant.session_id)

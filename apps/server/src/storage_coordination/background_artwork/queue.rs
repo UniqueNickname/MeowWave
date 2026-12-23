@@ -69,7 +69,7 @@ pub(super) async fn list(
     )
     .bind(now - GRANT_TTL_MS)
     .bind(now)
-    .bind(session.user.role == "admin")
+    .bind(session.is_desktop_admin())
     .bind(&session.user.id)
     .fetch_all(&mut *tx)
     .await?;

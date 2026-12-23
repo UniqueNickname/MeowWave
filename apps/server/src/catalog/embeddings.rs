@@ -104,6 +104,9 @@ pub(super) async fn put_embedding(
 
     let mut transaction = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = require_active(&mut *transaction, &headers).await?;
+    if !account.desktop_authorized {
+        return Err(AuthFailure::Forbidden);
+    }
     let canonical: Option<(String, i64)> = sqlx::query_as(
         "WITH RECURSIVE chain(id) AS (
              SELECT ?
