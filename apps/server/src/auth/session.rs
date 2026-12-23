@@ -19,6 +19,7 @@ use super::{
 pub(crate) struct Session {
     pub(crate) session_id: String,
     pub(crate) device_id: String,
+    pub(crate) desktop_authorized: bool,
     #[sqlx(flatten)]
     pub(crate) user: User,
     pub(super) deleted: bool,
@@ -68,7 +69,7 @@ pub(crate) async fn authenticate<'e>(
     // Check deleted-account markers even for expired credentials. They can
     // never authenticate; the remaining branch retains all revocation checks.
     let session: Session = sqlx::query_as(
-        "SELECT s.id AS session_id, s.device_id, u.id, u.username, u.role, u.status, u.version,
+        "SELECT s.id AS session_id, s.device_id, s.desktop_authorized, u.id, u.username, u.role, u.status, u.version,
                 0 AS deleted
          FROM sessions s
          JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
@@ -76,7 +77,7 @@ pub(crate) async fn authenticate<'e>(
          WHERE s.access_hash = ?1 AND s.access_expires_at > ?2 AND s.expires_at > ?2
            AND s.revoked_at IS NULL AND d.revoked_at IS NULL AND u.status != 'blocked'
          UNION ALL
-         SELECT '', '', '', '', '', '', 0, 1
+         SELECT '', '', 0, '', '', '', '', 0, 1
          FROM deleted_account_credentials WHERE fingerprint = ?3
          ORDER BY deleted DESC LIMIT 1",
     )

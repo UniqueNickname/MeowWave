@@ -10,6 +10,7 @@ use thiserror::Error;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+mod desktop_trust;
 mod devices;
 mod invites;
 mod login;
@@ -23,6 +24,7 @@ mod session;
 mod username;
 
 pub use crate::app::{auth_router, auth_router_with_scheduler};
+pub use desktop_trust::issue_desktop_enrollment;
 pub(crate) use login::{
     fresh_token, iso_time, local_peer, token_hash, valid_token, AuthFailure, PasswordChecks,
 };

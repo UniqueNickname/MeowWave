@@ -6,7 +6,7 @@ use std::{
 };
 
 use meowwave_server::{
-    auth::{auth_router_with_scheduler, bootstrap_admin},
+    auth::{auth_router_with_scheduler, bootstrap_admin, issue_desktop_enrollment},
     config::{ConfigError, ServerConfig},
     health_router, open_database,
     restore::apply_pending_restore,
@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 mod embedding_setup;
 mod local_env;
 
-const USAGE: &str = "Usage: meowwave-server [bootstrap-admin <username> | embedding-devices | embedding-setup <model.json> <device-id>]";
+const USAGE: &str = "Usage: meowwave-server [bootstrap-admin <username> | desktop-enroll <username> | embedding-devices | embedding-setup <model.json> <device-id>]";
 const WINDOWS_DEBUG_WORKER_STACK: usize = 8 * 1024 * 1024;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -44,6 +44,16 @@ async fn run() -> Result<(), Box<dyn Error>> {
         [command, username] if command == "bootstrap-admin" => {
             let username = username.to_str().ok_or("Username must be valid Unicode")?;
             create_initial_admin(&database_path, username).await
+        }
+        [command, username] if command == "desktop-enroll" => {
+            let username = username.to_str().ok_or("Username must be valid Unicode")?;
+            let database = open_database(&database_path)
+                .await
+                .map_err(|_| "Could not open database")?;
+            let code = issue_desktop_enrollment(&database, username).await?;
+            println!("One-time desktop enrollment code (10 minutes): {}", *code);
+            database.close().await;
+            Ok(())
         }
         [command] if command == "embedding-devices" => {
             embedding_setup::devices(&database_path).await

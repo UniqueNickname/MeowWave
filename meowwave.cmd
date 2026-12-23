@@ -7,6 +7,7 @@ if /i "%~1"=="build" goto build
 if /i "%~1"=="server" goto server
 if /i "%~1"=="client" goto client
 if /i "%~1"=="bootstrap" goto bootstrap
+if /i "%~1"=="desktop-enroll" goto desktop_enroll
 if /i "%~1"=="package" goto package
 if /i "%~1"=="embeddings-setup" goto embeddings_setup
 if /i "%~1"=="artwork-upscale-setup" goto artwork_upscale_setup
@@ -18,6 +19,7 @@ if /i "%~1"=="storage-pair" goto storage_pair
 if /i "%~1"=="storage" goto storage_serve
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
+echo        meowwave.cmd desktop-enroll ^<username^>
 echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices ^| artwork-upscale-setup
 echo        meowwave.cmd storage-build ^| storage-check ^| storage-repair-layout ^| storage-pair ^| storage
 popd
@@ -44,6 +46,12 @@ goto finish
 :bootstrap
 call :database || goto failed
 cargo run --locked -p meowwave-server --bin meowwave-server -- bootstrap-admin owner
+goto finish
+
+:desktop_enroll
+call :database || goto failed
+if "%~2"=="" goto failed
+cargo run --locked -p meowwave-server --bin meowwave-server -- desktop-enroll "%~2"
 goto finish
 
 :client

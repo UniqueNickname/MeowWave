@@ -53,8 +53,7 @@ fn response(status: StatusCode, body: Value) -> Response {
     (status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 
-// Issuer must remain an active session of this account. The separate desktop
-// capability check is added before integrating pairing into the mobile client.
+// Issuer must remain an active, server-authorized desktop session.
 async fn desktop_issuer(
     connection: &mut SqliteConnection,
     headers: &HeaderMap,
@@ -67,7 +66,7 @@ async fn desktop_issuer(
     .bind(&session.device_id)
     .fetch_one(connection)
     .await?;
-    if !windows || session.user.status != "active" {
+    if !windows || !session.desktop_authorized || session.user.status != "active" {
         return Err(AuthFailure::Forbidden);
     }
     Ok(session)

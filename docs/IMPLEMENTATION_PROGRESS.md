@@ -256,3 +256,5 @@ Windows: контекстные панели 334 px имеют общий мат
 
 - ANDROID-01: на CI commit `ba2630c` прошли 11/11 jobs; APK arm64/x86_64 подписан и проверен, x86_64 установлен и фактический экран native runtime подтверждён на Android API 29 / WebView 74. Galaxy A51 не испытан.
 - ANDROID-02 в работе: серверная миграция и атомарные QR claim/approve/redeem с проверкой инициатора, срока, независимого секрета и повтора; Android login/Keystore, desktop capability, QR UI, sync и приёмка AC-30 ещё не завершены.
+
+- ANDROID-02: добавлена серверная выдача desktop capability, миграция живых Windows-сеансов, одноразовое локальное enrollment и сохранение capability при refresh. QR требует доверенного инициатора. Полная проверка admin-only и Android/Windows клиенты остаются в работе.

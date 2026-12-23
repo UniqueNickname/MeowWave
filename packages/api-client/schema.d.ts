@@ -224,6 +224,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/desktop-enrollment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Проверить серверную desktop capability текущей сессии */
+        get: operations["getDesktopAuthorization"];
+        put?: never;
+        /**
+         * Сохранить хеш ключа уже доверённого desktop
+         * @description Только сессия с серверной desktop capability может сохранить первый ключ или повторить тот же запрос; код восстановления принимается только при новом login.
+         */
+        post: operations["enrollDesktopProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/device-pairings": {
         parameters: {
             query?: never;
@@ -4036,10 +4057,18 @@ export interface components {
             /** Format: uuid */
             request_id: string;
         };
+        DesktopAuthorization: {
+            desktop_authorized: boolean;
+        };
+        DesktopEnrollmentProof: {
+            proof: string;
+        };
         Login: {
             username: string;
             password: string;
             device: components["schemas"]["DeviceInput"];
+            desktop_proof?: string;
+            desktop_enrollment?: string;
         };
         DeviceInput: {
             /** Format: uuid */
@@ -4081,6 +4110,8 @@ export interface components {
              * @description Фактический UUID устройства, сохраняемый после смены логина; старый Server может не возвращать поле.
              */
             device_id?: string;
+            /** @description Выданная сервером desktop capability, не следует из поля platform. Может отсутствовать на старой версии сервера. */
+            desktop_authorized?: boolean;
             /** @description Подписанный офлайн-допуск для аккаунта и устройства. Формат описан в OFFLINE_MODE.md. */
             offline_grant: string;
         };
@@ -6070,6 +6101,58 @@ export interface operations {
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getDesktopAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopAuthorization"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    enrollDesktopProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesktopEnrollmentProof"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };

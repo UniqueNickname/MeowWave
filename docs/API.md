@@ -33,6 +33,8 @@
 | `GET /v1/me` | user | Текущий аккаунт | — → 200 `User` |
 | `POST /v1/me/username` | active user | Смена собственного логина с подтверждением текущего пароля; UUID, устройства и сессии сохраняются | `UsernameChange` → 200 `User` |
 | `GET /v1/me/devices` | user | Устройства аккаунта | — → 200 `Device` (страница) |
+| `GET /v1/me/desktop-enrollment` | user | Серверная desktop capability текущего сеанса | — → 200 `DesktopAuthorization` |
+| `POST /v1/me/desktop-enrollment` | trusted desktop | Записать хеш первого ключа или подтвердить существующий | `DesktopEnrollmentProof` → 204 |
 | `DELETE /v1/me/devices/{device_id}` | user | Отзыв устройства | — → 204 |
 | `POST /v1/me/device-pairings` | active desktop | Создание QR-заявки на 120 секунд | — → 201 `AccountPairingCreated` |
 | `GET /v1/me/device-pairings/{id}` | issuer session | Состояние, имя нового устройства и код сравнения | — → 200 `AccountPairingStatus` |

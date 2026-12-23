@@ -1,4 +1,4 @@
-use super::support::{login, protected, setup, PASSWORD};
+use super::support::{protected, refresh, setup, PASSWORD};
 use axum::{
     body::{to_bytes, Body},
     extract::ConnectInfo,
@@ -37,6 +37,14 @@ async fn post(
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
+async fn trusted_login(db: &sqlx::SqlitePool, router: &Router, name: &str) -> (StatusCode, Value) {
+    let enrollment = meowwave_server::auth::issue_desktop_enrollment(db, name)
+        .await
+        .unwrap();
+    let proof = "A".repeat(43);
+    post(router, "/v1/auth/login", None, json!({"username":name,"password":PASSWORD,"device":{"id":Uuid::new_v4(),"name":"Desktop","platform":"windows"},"desktop_proof":proof,"desktop_enrollment":&*enrollment})).await
+}
+
 fn claim(challenge: &Value, install: Uuid, secret: &str) -> Value {
     json!({"challenge":challenge,"installation_id":install,"claim_secret":secret,"device_name":"Galaxy A51"})
 }
@@ -51,14 +59,7 @@ fn owner_path(pairing: &Value) -> String {
 async fn qr_requires_owner_approval_and_replays_only_same_claimant_and_request() {
     let dir = tempfile::tempdir().unwrap();
     let (db, router) = setup(dir.path()).await;
-    let (code, desktop) = login(
-        &router,
-        "127.0.0.1:1234",
-        "Владелец",
-        PASSWORD,
-        Uuid::new_v4(),
-    )
-    .await;
+    let (code, desktop) = trusted_login(&db, &router, "Владелец").await;
     assert_eq!(code, StatusCode::OK);
     let access = desktop["access_token"].as_str().unwrap();
     let (code, pair) = post(&router, ROOT, Some(access), Value::Null).await;
@@ -163,6 +164,20 @@ async fn qr_requires_owner_approval_and_replays_only_same_claimant_and_request()
         post(&router, ROOT, Some(phone_access), Value::Null).await.0,
         StatusCode::FORBIDDEN
     );
+    let (refresh_status, rotated) = refresh(
+        &router,
+        phone["refresh_token"].as_str().unwrap(),
+        Uuid::parse_str(phone["device_id"].as_str().unwrap()).unwrap(),
+        Uuid::new_v4(),
+    )
+    .await;
+    assert_eq!(refresh_status, StatusCode::OK);
+    assert_eq!(rotated["desktop_authorized"], false);
+    assert_eq!(
+        post(&router, REDEEM, None, redemption.clone()).await.0,
+        StatusCode::CONFLICT
+    );
+    let phone_access = rotated["access_token"].as_str().unwrap();
     let revoke = format!("/v1/me/devices/{}", phone["device_id"].as_str().unwrap());
     assert_eq!(
         protected(&router, Method::DELETE, &revoke, Some(access))
@@ -198,14 +213,7 @@ async fn qr_requires_owner_approval_and_replays_only_same_claimant_and_request()
 async fn only_one_concurrent_claim_and_cancel_or_expiry_prevents_redemption() {
     let dir = tempfile::tempdir().unwrap();
     let (db, router) = setup(dir.path()).await;
-    let (_, desktop) = login(
-        &router,
-        "127.0.0.1:1234",
-        "Владелец",
-        PASSWORD,
-        Uuid::new_v4(),
-    )
-    .await;
+    let (_, desktop) = trusted_login(&db, &router, "Владелец").await;
     let access = desktop["access_token"].as_str().unwrap();
     let (_, pair) = post(&router, ROOT, Some(access), Value::Null).await;
     let a = claim(&pair["challenge"], Uuid::new_v4(), &"A".repeat(43));
@@ -278,15 +286,8 @@ async fn unrelated_account_cannot_approve_and_issuer_logout_invalidates_request(
     let (db, router) = setup(dir.path()).await;
     sqlx::query("INSERT INTO users (id,username,username_key,password_hash,role,status,version,created_at,updated_at) SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
         .bind(Uuid::new_v4().to_string()).execute(&db).await.unwrap();
-    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
-    let (_, owner) = login(
-        &router,
-        "127.0.0.1:1234",
-        "Владелец",
-        PASSWORD,
-        Uuid::new_v4(),
-    )
-    .await;
+    let (_, bob) = trusted_login(&db, &router, "Bob").await;
+    let (_, owner) = trusted_login(&db, &router, "Владелец").await;
     let bob_access = bob["access_token"].as_str().unwrap();
     let owner_access = owner["access_token"].as_str().unwrap();
     let (code, pair) = post(&router, ROOT, Some(bob_access), Value::Null).await;

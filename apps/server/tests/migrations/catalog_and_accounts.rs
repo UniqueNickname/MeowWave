@@ -278,3 +278,43 @@ async fn migration_102_preserves_existing_identifiers_and_accepts_published_chec
     .unwrap();
     assert_eq!(providers, ["musicbrainz", "spotify"]);
 }
+
+#[tokio::test]
+async fn desktop_capability_migration_grants_only_live_pre_mobile_windows_sessions() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(154, &mut previous).await.unwrap();
+    sqlx::raw_sql("INSERT INTO users (id,username,username_key,password_hash,role,status,version,created_at,updated_at) VALUES ('owner','Owner','owner','hash','admin','active',1,0,0);
+        INSERT INTO devices (id,user_id,name,platform,last_seen) VALUES ('pc','owner','PC','windows',0),('phone','owner','Phone','android',0),('revoked','owner','Revoked','windows',0);
+        UPDATE devices SET revoked_at=1 WHERE id='revoked';
+        INSERT INTO sessions (id,user_id,device_id,access_hash,refresh_hash,expires_at,access_expires_at,revoked_at) VALUES
+        ('live','owner','pc',X'01',X'11',unixepoch('now')*1000+600000,unixepoch('now')*1000+600000,NULL),
+        ('expired','owner','pc',X'02',X'12',1,1,NULL),
+        ('logged-out','owner','pc',X'03',X'13',unixepoch('now')*1000+600000,unixepoch('now')*1000+600000,1),
+        ('android','owner','phone',X'04',X'14',unixepoch('now')*1000+600000,unixepoch('now')*1000+600000,NULL),
+        ('revoked','owner','revoked',X'05',X'15',unixepoch('now')*1000+600000,unixepoch('now')*1000+600000,NULL);")
+        .execute(&mut previous).await.unwrap();
+    previous.close().await.unwrap();
+    let db = open_database(&path).await.unwrap();
+    let trusted: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM sessions WHERE desktop_authorized=1 ORDER BY id")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(trusted, ["live"]);
+    sqlx::query("INSERT INTO sessions(id,user_id,device_id,access_hash,refresh_hash,expires_at,access_expires_at) VALUES ('new','owner','pc',X'06',X'16',unixepoch('now')*1000+600000,unixepoch('now')*1000+600000)").execute(&db).await.unwrap();
+    let new_trusted: bool =
+        sqlx::query_scalar("SELECT desktop_authorized FROM sessions WHERE id='new'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert!(!new_trusted);
+    assert!(sqlx::query("PRAGMA foreign_key_check")
+        .fetch_all(&db)
+        .await
+        .unwrap()
+        .is_empty());
+}

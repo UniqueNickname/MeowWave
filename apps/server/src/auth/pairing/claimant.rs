@@ -53,7 +53,7 @@ async fn load(
          JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
          JOIN users u ON u.id=s.user_id
          WHERE p.challenge_hash=?1 AND s.revoked_at IS NULL AND s.expires_at>?2
-           AND d.revoked_at IS NULL AND d.platform='windows' AND u.status='active'
+           AND d.revoked_at IS NULL AND d.platform='windows' AND s.desktop_authorized=1 AND u.status='active'
            AND u.version=p.user_version",
     )
     .bind(hash)

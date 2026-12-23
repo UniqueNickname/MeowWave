@@ -9,6 +9,8 @@ mod catalog_identity;
 mod catalog_proposals;
 #[path = "login/catalog_read.rs"]
 mod catalog_read;
+#[path = "login/desktop_trust.rs"]
+mod desktop_trust;
 #[path = "login/devices.rs"]
 mod devices;
 #[path = "login/likes.rs"]
