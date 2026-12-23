@@ -28,7 +28,9 @@ function play(index: number, shuffled = false) {
 
 <template>
   <section data-catalog-layout="artist" :aria-label="t('artistDownloaded')">
-    <h2 :class="$style.heading">{{ t('artistDownloaded') }}</h2>
+    <h2 :class="$style.heading">
+      {{ t('artistDownloaded') }}
+    </h2>
     <template v-if="rows.length">
       <UiCollectionActions header-target="artist-header-actions" :playable="sourcePlayback" :busy="audioBusy" @play="play(0, $event)" />
       <UiTrackList>
