@@ -1,6 +1,6 @@
 import type { CollectionCache } from '../../../shared/collections'
 import type { DiscoveryRequest, DiscoveryResult } from '../../../shared/platform'
-import { onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { collectionReadKey, collectionReads, createRequestScope, enforceCollectionSize, isCollectionLimit, readLocalSnapshot, sameSnapshot, walkPages } from '../../../shared/collections'
 import { discoverCatalog, isSessionInvalidated } from '../../../shared/platform'
 
@@ -33,7 +33,7 @@ export function mergeDiscoveryPages(previous: DiscoveryResult, next: DiscoveryRe
   }
 }
 
-export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined, revision: () => number, snapshots?: () => CollectionCache<string, DiscoveryResult>) {
+export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined, revision: () => number, snapshots?: () => CollectionCache<string, DiscoveryResult>, continueArtistPages: () => boolean = () => false) {
   const result = ref<DiscoveryResult>()
   const loading = ref(false)
   const loadingMore = ref(false)
@@ -41,6 +41,11 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
   const failed = ref(false)
   const limited = ref(false)
   const scope = createRequestScope()
+  const continuousArtist = ref(false)
+  const continuationBlocked = ref(false)
+  const attemptedOffsets = new Set<number>()
+  const artistMore = computed(() => result.value?.next_offset != null && (!continuousArtist.value || continuationBlocked.value))
+  const artistMoreRetry = computed(() => continuousArtist.value && continuationBlocked.value)
 
   onScopeDispose(() => { scope.invalidate() })
 
@@ -71,6 +76,12 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     if (!current) return
     const offset = more ? result.value?.next_offset : 0
     if (offset == null || (more && loading.value)) return
+    continuousArtist.value = current.scope === 'artist' && continueArtistPages()
+    if (!more || continuationBlocked.value) {
+      attemptedOffsets.clear()
+      continuationBlocked.value = false
+    }
+    if (continuousArtist.value) attemptedOffsets.add(offset)
     const attempt = scope.invalidate()
     const release = current.scope === 'release' && !more
     const cache = snapshots?.()
@@ -118,6 +129,9 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
 
   watch([() => JSON.stringify(request()), revision, () => snapshots?.()], (next, previous) => {
     scope.invalidate()
+    attemptedOffsets.clear()
+    continuationBlocked.value = false
+    continuousArtist.value = request()?.scope === 'artist' && continueArtistPages()
     if (next[0] !== previous?.[0] || next[2] !== previous?.[2]) result.value = undefined
     failed.value = false
     limited.value = false
@@ -127,5 +141,19 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     if (request()) void load()
   }, { immediate: true, flush: 'sync' })
 
-  return { result, loading, loadingMore, checkingLocal, failed, limited, load }
+  watch([result, loading, failed, limited], ([page, busy, problem, bound]) => {
+    if (request()?.scope !== 'artist' || !continueArtistPages()) return
+    continuousArtist.value = true
+    const next = page?.next_offset
+    if (busy || next == null || continuationBlocked.value) return
+    // Preserve already displayed releases; stop on failures or repeating
+    // offsets rather than issuing an unbounded series of provider requests.
+    if (problem || bound || attemptedOffsets.has(next) || attemptedOffsets.size >= 512) {
+      continuationBlocked.value = true
+      return
+    }
+    void load(true)
+  }, { flush: 'post' })
+
+  return { result, loading, loadingMore, checkingLocal, failed, limited, load, artistMore, artistMoreRetry }
 }

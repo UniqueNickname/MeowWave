@@ -89,7 +89,7 @@ for (const { withDownloads, width, theme } of [
       await page.locator('#auth-password').press('Enter')
     }
     const albums = page.getByRole('region', { name: 'Discography', exact: true })
-    await expect(albums.getByRole('button', { name: /An ordinary album/ })).toBeVisible()
+    await expect(albums.getByRole('button', { name: /^An ordinary album/ })).toBeVisible()
     const shortcut = albums.getByRole('button', { name: 'Downloaded', exact: true })
     if (!withDownloads) {
       await expect(shortcut).toHaveCount(0)

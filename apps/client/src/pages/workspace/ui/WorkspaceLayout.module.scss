@@ -1,4 +1,5 @@
 @use '../../../shared/styles/breakpoints' as screen;
+@use '../../../shared/styles/typography' as type;
 
 .workspace {
   --library-width: clamp(13.5rem, 14.15vw, 16.5rem);
@@ -78,4 +79,69 @@
     grid-template-rows: auto auto minmax(18rem, 1fr);
   }
 
+}
+
+// Penpot desktop frame: 16 + 68 + 16 + flexible + 20 + 96 + 16.
+// The last track reserves 4 px of extra separation without resizing the player.
+@media (width > 77rem) {
+  :root[data-ambient-desktop] .workspace {
+    padding-block: 16px;
+    row-gap: 16px;
+    grid-template-rows: 68px minmax(0, 1fr);
+  }
+
+  :root[data-ambient-desktop] .main.split {
+    gap: 16px;
+  }
+
+  :root[data-ambient-desktop] .workspace.with-player {
+    grid-template-rows: 68px minmax(0, 1fr) 100px;
+  }
+}
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] .workspace.with-queue {
+    --media-card-gap: 28px;
+  }
+
+  :root[data-ambient-desktop] .workspace[data-library-layout='compact'] {
+    --library-width: 84px;
+  }
+}
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] .workspace[data-workspace-section='source-settings'] .main {
+    gap: 20px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  :root[data-ambient-desktop] .workspace[data-workspace-section='settings'] .main > [data-collection-header] {
+    position: relative;
+    min-block-size: 78px;
+    padding: 24px 31px 20px;
+    border: 0;
+    background: transparent;
+  }
+
+  :root[data-ambient-desktop] .workspace[data-workspace-section='settings'] .main > [data-collection-header]::after {
+    position: absolute;
+    inset-inline: 31px;
+    inset-block-end: 0;
+    block-size: 1px;
+    background: var(--glass-border);
+    content: '';
+  }
+
+  :root[data-ambient-desktop] .workspace[data-workspace-section='settings'] .main h1 {
+    @include type.text-style(title);
+    @include type.text-weight(extra-bold);
+  }
+}
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] .workspace[data-recommendation-layout='ambient'] .main.split {
+    gap: 20px;
+  }
 }

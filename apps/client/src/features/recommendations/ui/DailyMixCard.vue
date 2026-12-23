@@ -24,7 +24,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <button type="button" :class="$style.card" @click="$emit('open')">
+  <button type="button" data-daily-mix-card :class="$style.card" :title="[title, summary, t('recommendationTrackCount', { count: tracks.length })].filter(Boolean).join(' · ')" @click="$emit('open')">
     <DailyMixCollage :id="collection.id" compact :collection="collection" :tracks="tracks" />
     <span :class="$style.info">
       <span :class="$style.label">{{ t('recommendationDailyMix') }}</span>
@@ -88,5 +88,33 @@ const title = computed(() => {
 
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .card {
+    min-block-size: 96px;
+    gap: 16px;
+    background: var(--ag-mix-fill);
+    padding: 15px;
+  }
+
+  :global(:root[data-ambient-desktop]) .card:hover,
+  :global(:root[data-ambient-desktop]) .card:focus-visible {
+    box-shadow: inset 0 0 0 1px var(--color-accent);
+  }
+
+  :global(:root[data-ambient-desktop]) .label,
+  :global(:root[data-ambient-desktop]) .count {
+    display: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .info strong {
+    @include type.text-style(lead);
+    @include type.text-weight(bold);
+  }
+
+  :global(:root[data-ambient-desktop]) .summary {
+    @include type.text-style(body);
+  }
 }
 </style>

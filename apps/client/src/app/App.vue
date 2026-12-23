@@ -4,7 +4,7 @@ import type { BackgroundContext } from '../shared/background'
 import type { AppLocale, Messages } from '../shared/i18n'
 import type { LocalAudioDraft } from '../shared/platform'
 import type { Theme } from '../shared/theme'
-import { ArrowLeft, Settings } from '@lucide/vue'
+import { ArrowLeft, ChevronRight, Settings } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchSyncEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -151,6 +151,11 @@ onUnmounted(() => {
 
 watchSyncEffect(() => applyLocale(locale.value))
 watchSyncEffect(() => applyTheme(theme.value))
+// The Penpot desktop refinement must never alter the Android layout.
+watchSyncEffect(() => {
+  document.documentElement.toggleAttribute('data-ambient-desktop', desktopAdmin.value === true)
+})
+onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop'))
 </script>
 
 <template>
@@ -182,9 +187,12 @@ watchSyncEffect(() => applyTheme(theme.value))
       :library-revision="libraryRevision"
       @navigate="navigate" @background-context="backgroundContext = $event"
     >
-      <UiButton v-if="settingsChild" id="settings-directory-back" variant="ghost" :class="$style['settings-back']" @click="navigate('settings')">
-        <ArrowLeft :size="18" aria-hidden="true" /> {{ t('settings') }}
-      </UiButton>
+      <Teleport v-if="settingsChild" to="#source-breadcrumb" :disabled="section !== 'source-settings' || !desktopAdmin" defer>
+        <UiButton id="settings-directory-back" variant="ghost" :class="$style['settings-back']" :data-source-back="section === 'source-settings' && desktopAdmin ? '' : undefined" @click="navigate('settings')">
+          <ArrowLeft v-if="section !== 'source-settings' || !desktopAdmin" :size="18" aria-hidden="true" /> {{ t('settings') }}
+          <ChevronRight v-if="section === 'source-settings' && desktopAdmin" :size="20" aria-hidden="true" />
+        </UiButton>
+      </Teleport>
       <SettingsPage
         v-if="section === 'settings'" :can-import="account.status === 'active'" :can-sources="canOpenSources" :can-storage="canManageStorage" :can-recommendations="canManageRecommendations" :can-ai="canManageRecommendations" can-account
         @open-general="navigate('general-settings')" @open-sources="navigate('source-settings')" @open-storage="navigate('storage-settings')"
@@ -226,6 +234,8 @@ watchSyncEffect(() => applyTheme(theme.value))
 </template>
 
 <style module lang="scss">
+@use '../shared/styles/typography' as type;
+
 :global(#app) {
   position: relative;
   isolation: isolate;
@@ -247,6 +257,17 @@ watchSyncEffect(() => applyTheme(theme.value))
 
 .settings-back {
   margin-block-end: var(--space-md);
+}
+
+.settings-back[data-source-back] {
+  inline-size: 144px;
+  justify-content: space-between;
+  margin: 0;
+  padding-inline: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+
+  @include type.text-style(lead);
 }
 
 .access-header {

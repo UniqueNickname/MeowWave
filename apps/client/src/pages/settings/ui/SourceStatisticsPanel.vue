@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { SourceOrigin, SourceStatistics } from '../../../shared/platform'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { RefreshCw } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readSourceStatistics, readStorageSourceStatistics } from '../../../shared/platform'
-import { UiButton, UiDisclosure } from '../../../shared/ui'
+import { UiButton, UiDisclosure, UiIconButton } from '../../../shared/ui'
 
-const props = defineProps<{ scopeToken: string; canStorage?: boolean }>()
+const props = defineProps<{ scopeToken: string; canStorage?: boolean; defaultOpen?: boolean }>()
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const local = ref<SourceStatistics>()
 const storage = ref<SourceStatistics | null>()
@@ -76,15 +77,26 @@ watch(() => [props.scopeToken, props.canStorage], () => {
   busy.value = false
   if (opened.value) void refresh()
 })
+onMounted(() => {
+  if (props.defaultOpen && !opened.value) {
+    opened.value = true
+    void refresh()
+  }
+})
 onBeforeUnmount(() => { request++ })
 </script>
 
 <template>
-  <UiDisclosure id="source-statistics" :label="t('sources.stats.title')" @toggle="toggle">
+  <UiDisclosure id="source-statistics" data-source-statistics :data-statistics-expanded="defaultOpen || undefined" :open="defaultOpen || undefined" :label="t('sources.stats.title')" @toggle="toggle">
     <div :class="$style.body" :aria-busy="busy">
       <div :class="$style.header">
-        <p>{{ t('sources.stats.description') }}</p>
-        <UiButton id="refresh-source-statistics" :disabled="busy" @click="refresh">
+        <p :class="{ [$style['description-hidden']]: defaultOpen }">
+          {{ t('sources.stats.description') }}
+        </p>
+        <UiIconButton v-if="defaultOpen" id="refresh-source-statistics" :label="t('sources.stats.refresh')" :disabled="busy" @click="refresh">
+          <RefreshCw :size="22" aria-hidden="true" />
+        </UiIconButton>
+        <UiButton v-else id="refresh-source-statistics" :disabled="busy" @click="refresh">
           {{ t('sources.stats.refresh') }}
         </UiButton>
       </div>
@@ -95,10 +107,15 @@ onBeforeUnmount(() => { request++ })
         {{ t('sources.stats.error') }}
       </p>
       <div :class="$style.inventory">
-        <section v-for="{ key, total, files } in inventories.filter(item => item.total)" :key="key">
+        <section v-for="{ key, total, files } in inventories.filter(item => item.total)" :key="key" :data-inventory-scope="key">
           <h3 :id="`source-inventory-${key}`">
             {{ t(`sources.stats.${key}`) }}
           </h3>
+          <div v-if="total && defaultOpen" :class="$style.summary">
+            <div><span>{{ t('sources.stats.filesColumn') }}</span><strong>{{ number.format(files) }}</strong></div>
+            <div><span>{{ t('sources.stats.sizeColumn') }}</span><strong>{{ bytes(total.files.reduce((sum, row) => sum + row.bytes, 0)) }}</strong></div>
+            <div><span>{{ t('sources.stats.manual') }}</span><strong>{{ number.format(total.files.filter(row => row.origin === 'manual').reduce((sum, row) => sum + row.files, 0)) }}</strong></div>
+          </div>
           <p v-if="!total?.files.length">
             {{ t('sources.stats.noFiles') }}
           </p>
@@ -123,10 +140,13 @@ onBeforeUnmount(() => { request++ })
               <tr v-for="row in total.files" :key="row.origin">
                 <th scope="row">
                   {{ name(row.origin) }}
+                  <span v-if="defaultOpen && files" :class="$style.share" aria-hidden="true"><span :style="{ width: `${100 * row.files / files}%` }" /></span>
                 </th>
                 <td>{{ number.format(row.files) }}</td>
                 <td>{{ bytes(row.bytes) }}</td>
-                <td>{{ files ? percent.format(row.files / files) : '—' }}</td>
+                <td>
+                  {{ files ? percent.format(row.files / files) : '—' }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -135,7 +155,7 @@ onBeforeUnmount(() => { request++ })
       <p v-if="canStorage && storageFailed" role="status">
         {{ t('sources.stats.storageUnavailable') }}
       </p>
-      <section v-for="{ key, total } in inventories" v-show="total" :key="`operations-${key}`">
+      <section v-for="{ key, total } in inventories" v-show="total" :key="`operations-${key}`" :data-operation-scope="key">
         <template v-if="total">
           <h3>{{ t(key === 'local' ? 'sources.stats.operations' : 'sources.stats.storageOperations') }}</h3>
           <p>{{ t(key === 'local' ? 'sources.stats.window' : 'sources.stats.storageWindow', { hours: total.window_hours, limit: number.format(total.event_limit) }) }}</p>
@@ -265,5 +285,124 @@ onBeforeUnmount(() => { request++ })
   @include type.text-style(secondary);
 
   color: var(--color-text-secondary);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-block: 0 8px;
+}
+
+.summary div {
+  display: grid;
+  gap: 6px;
+}
+
+.summary span {
+  @include type.text-style(secondary);
+
+  color: var(--color-text-secondary);
+}
+
+.summary strong {
+  @include type.text-style(title);
+  @include type.text-weight(extra-bold);
+}
+
+.share {
+  display: block;
+  float: inline-end;
+  inline-size: 45%;
+  block-size: 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  margin-block: 7px 0;
+  background: var(--color-field);
+}
+
+.share span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--color-accent);
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) [data-source-statistics] {
+    position: relative;
+    min-block-size: 590px;
+    border-radius: var(--radius-panel);
+    border-color: var(--glass-border);
+    background: var(--glass-fill);
+  }
+
+  :global(:root[data-ambient-desktop]) [data-source-statistics] > summary {
+    min-block-size: 74px;
+    padding: 20px 24px;
+    background: transparent;
+
+    @include type.text-style(section);
+    @include type.text-weight(extra-bold);
+  }
+
+  :global(:root[data-ambient-desktop]) [data-source-statistics] > div {
+    padding: 16px 24px;
+  }
+
+  :global(:root[data-ambient-desktop]) .body section {
+    padding-block: 8px;
+  }
+
+  :global(:root[data-ambient-desktop]) .operations dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+    gap: 12px;
+  }
+
+  :global(:root[data-ambient-desktop]) .operations dd {
+    @include type.text-style(section);
+    @include type.text-weight(extra-bold);
+  }
+
+  :global(:root[data-ambient-desktop]) .inventory {
+    display: contents;
+  }
+
+  :global(:root[data-ambient-desktop]) [data-statistics-expanded='true'][open] > summary svg {
+    visibility: hidden;
+  }
+
+  :global(:root[data-ambient-desktop]) [data-statistics-expanded='true'] .header {
+    position: absolute;
+    inset-block-start: 14px;
+    inset-inline-end: 16px;
+  }
+
+  :global(:root[data-ambient-desktop]) .description-hidden,
+  :global(:root[data-ambient-desktop]) [data-statistics-expanded='true'] [data-inventory-scope='local'] > h3 {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  :global(:root[data-ambient-desktop]) .body [data-inventory-scope='local'] {
+    order: 2;
+    padding-block-start: 0;
+  }
+
+  :global(:root[data-ambient-desktop]) .body [data-operation-scope='local'] {
+    order: 3;
+  }
+
+  :global(:root[data-ambient-desktop]) .body [data-inventory-scope='storage'] {
+    order: 4;
+  }
+
+  :global(:root[data-ambient-desktop]) .body [data-operation-scope='storage'] {
+    order: 5;
+  }
 }
 </style>

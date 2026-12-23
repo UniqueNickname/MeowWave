@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import type { ContextMenuPlacement } from './contextMenuPosition'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { contextMenuPosition } from './contextMenuPosition'
 import { setPlaybackBlocked } from './playbackBlocking'
 
 defineOptions({ inheritAttrs: false })
@@ -10,12 +12,42 @@ const props = withDefaults(defineProps<{
   blur?: boolean
   size?: 'normal' | 'wide' | 'fullscreen'
   flush?: boolean
+  placement?: ContextMenuPlacement
 }>(), { open: true, dismissible: true, blur: false, size: 'normal', flush: false })
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const closing = ref(false)
 const visible = computed(() => props.open && !closing.value)
 let previous: HTMLElement | undefined
+const anchoredPosition = ref<{ left: string; top: string }>()
+let observer: ResizeObserver | undefined
+function position() {
+  if (!props.placement || !previous || !dialog.value?.open) {
+    anchoredPosition.value = undefined
+    return
+  }
+  const panel = dialog.value
+  const { left, top } = contextMenuPosition(previous.getBoundingClientRect(), panel.offsetWidth, panel.offsetHeight, props.placement)
+  anchoredPosition.value = { left: `${left}px`, top: `${top}px` }
+}
+function stopPositioning() {
+  observer?.disconnect()
+  observer = undefined
+  window.removeEventListener('resize', position)
+  window.removeEventListener('scroll', position, true)
+}
+function startPositioning() {
+  stopPositioning()
+  if (props.placement && dialog.value && previous) {
+    observer = new ResizeObserver(position)
+    observer.observe(dialog.value)
+    observer.observe(previous)
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+  }
+  position()
+}
+watch(() => props.placement, startPositioning, { flush: 'post' })
 const playbackBlocker = Symbol('modal')
 const blocksPlayback = () => !props.dismissible && props.blur
 watch([() => props.dismissible, () => props.blur], () => {
@@ -32,6 +64,7 @@ function show(element: Element) {
   if (panel.showModal) panel.showModal()
   else panel.setAttribute('open', '')
   setPlaybackBlocked(playbackBlocker, blocksPlayback())
+  startPositioning()
 }
 
 function restoreFocus() {
@@ -39,6 +72,7 @@ function restoreFocus() {
 }
 
 function finish(element: Element) {
+  stopPositioning()
   setPlaybackBlocked(playbackBlocker, false)
   const panel = element as HTMLDialogElement
   if (panel.open) panel.close?.()
@@ -47,6 +81,7 @@ function finish(element: Element) {
 }
 
 onBeforeUnmount(() => {
+  stopPositioning()
   setPlaybackBlocked(playbackBlocker, false)
   if (dialog.value?.open) dialog.value.close?.()
   restoreFocus()
@@ -71,7 +106,7 @@ defineExpose({ dismiss })
     @enter="show" @after-leave="finish"
   >
     <dialog
-      v-if="visible" ref="dialog" v-bind="$attrs" :data-modal-blocking="!dismissible && blur ? 'true' : undefined" :class="[$style.dialog, { [$style.blur]: blur, [$style.wide]: size === 'wide', [$style.fullscreen]: size === 'fullscreen', [$style.flush]: flush }]"
+      v-if="visible" ref="dialog" v-bind="$attrs" :data-modal-blocking="!dismissible && blur ? 'true' : undefined" :style="anchoredPosition" :data-context-menu="placement || undefined" :class="[$style.dialog, { [$style.blur]: blur, [$style.wide]: size === 'wide', [$style.fullscreen]: size === 'fullscreen', [$style.flush]: flush, [$style.anchored]: placement }]"
       @cancel.prevent="dismiss" @click="outside"
     >
       <slot />
@@ -114,6 +149,23 @@ defineExpose({ dismiss })
 
 .dialog::backdrop {
   background: rgb(0 0 0 / 35%);
+}
+
+.anchored {
+  position: fixed;
+  inset: auto;
+  inline-size: min(var(--ag-context-menu-width, 334px), calc(100vw - 32px));
+  max-block-size: calc(100dvh - 32px);
+  margin: 0;
+  padding: 8px 7px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--ag-context-menu-radius, 24px);
+  background: var(--ag-context-menu-fill, var(--color-elevated));
+  transform-origin: top center;
+}
+
+.anchored::backdrop {
+  background: var(--ag-context-menu-scrim, rgb(0 0 0 / 35%));
 }
 
 .blur::backdrop {

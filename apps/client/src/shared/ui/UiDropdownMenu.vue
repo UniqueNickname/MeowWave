@@ -1,24 +1,29 @@
 <script setup lang="ts">
 import { Ellipsis } from '@lucide/vue'
 import { nextTick, onBeforeUnmount, ref, useId } from 'vue'
+import { contextMenuArtwork, contextMenuPosition, desktopContextMenu } from './contextMenuPosition'
+import UiContextMenuHeader from './UiContextMenuHeader.vue'
 
 interface Action {
   id: string
   label: string
   disabled?: boolean
+  divider?: boolean
 }
 
-const props = defineProps<{ alignStart?: boolean; label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean; wideTrigger?: boolean; current?: boolean }>()
+const props = defineProps<{ alignStart?: boolean; label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean; wideTrigger?: boolean; current?: boolean; context?: { title: string; subtitle?: string; circle?: boolean; closeLabel: string } }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const id = useId()
 const trigger = ref<HTMLButtonElement>()
 const menu = ref<HTMLElement>()
 const open = ref(false)
+const contextual = ref(false)
+const artwork = ref<string>()
 const top = ref(0)
 const left = ref(0)
 
 function enabledItems() {
-  return [...(menu.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
+  return [...(menu.value?.querySelectorAll<HTMLButtonElement>('[role=menuitem]:not(:disabled)') ?? [])]
 }
 
 function position() {
@@ -26,6 +31,12 @@ function position() {
   const anchor = trigger.value.getBoundingClientRect()
   const width = menu.value.offsetWidth
   const height = menu.value.offsetHeight
+  if (contextual.value) {
+    const placement = contextMenuPosition(anchor, width, height, 'end')
+    top.value = placement.top
+    left.value = placement.left
+    return
+  }
   const below = anchor.bottom + 4
   const above = anchor.top - height - 4
   top.value = Math.max(4, Math.min(below + height > window.innerHeight && above >= 4 ? above : below, window.innerHeight - height - 4))
@@ -35,7 +46,7 @@ function position() {
 
 function outside(event: PointerEvent) {
   const target = event.target
-  if (target instanceof Node && !trigger.value?.contains(target) && !menu.value?.contains(target)) close(false)
+  if (target instanceof Node && !trigger.value?.contains(target) && !menu.value?.contains(target)) close(contextual.value)
 }
 
 function detach() {
@@ -55,6 +66,8 @@ async function show() {
     close()
     return
   }
+  contextual.value = Boolean(props.context && desktopContextMenu())
+  artwork.value = contextual.value ? contextMenuArtwork(trigger.value) : undefined
   open.value = true
   await nextTick()
   if (!open.value) return
@@ -107,22 +120,26 @@ onBeforeUnmount(detach)
         <Ellipsis :size="20" aria-hidden="true" />
       </slot>
     </button>
-    <div
-      v-if="open" :id="id" ref="menu" :class="$style.menu" role="menu" :aria-label="label"
-      :style="{ top: `${top}px`, left: `${left}px` }" @keydown="keyboard"
-    >
-      <div v-if="header" :class="$style.header" role="presentation">
-        {{ header }}
-      </div>
-      <button
-        v-for="action in actions" :key="action.id" type="button" role="menuitem"
-        :disabled="action.disabled" :aria-label="action.label" @click="select(action)"
+    <Teleport to="body" :disabled="!contextual">
+      <div v-if="open && contextual" :class="$style.backdrop" aria-hidden="true" />
+      <div
+        v-if="open" :id="id" ref="menu" :class="[$style.menu, { [$style.contextual]: contextual }]" :data-context-menu="contextual ? 'artist' : undefined" role="menu" :aria-label="label"
+        :style="{ top: `${top}px`, left: `${left}px` }" @keydown="keyboard"
       >
-        <slot name="action" :action="action">
-          {{ action.label }}
-        </slot>
-      </button>
-    </div>
+        <UiContextMenuHeader v-if="contextual && context" v-bind="context" :artwork="artwork" @close="close()" />
+        <div v-else-if="header" :class="$style.header" role="presentation">
+          {{ header }}
+        </div>
+        <button
+          v-for="action in actions" :key="action.id" type="button" role="menuitem"
+          :disabled="action.disabled" :aria-label="action.label" :class="{ [$style.divider]: contextual && action.divider }" @click="select(action)"
+        >
+          <slot name="action" :action="action">
+            {{ action.label }}
+          </slot>
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -181,6 +198,38 @@ onBeforeUnmount(detach)
   animation: floating-enter var(--motion-duration-fast) var(--motion-ease) both;
 }
 
+.backdrop {
+  position: fixed;
+  z-index: 49;
+  inset: 0;
+  background: var(--ag-context-menu-scrim, rgb(0 0 0 / 35%));
+}
+
+.menu.contextual {
+  z-index: 50;
+  inline-size: min(var(--ag-context-menu-width, 334px), calc(100vw - 32px));
+  max-block-size: calc(100dvh - 32px);
+  padding: 8px 7px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--ag-context-menu-radius, 24px);
+  background: var(--ag-context-menu-fill, var(--color-elevated));
+}
+
+.menu.contextual button[role='menuitem'] {
+  min-block-size: 42px;
+  padding: 8px 14px;
+  gap: 16px;
+  border-radius: 13px;
+
+  @include type.text-style(action);
+  @include type.text-weight(medium);
+}
+
+.menu.contextual button.divider {
+  margin-block-start: 6px;
+  border-block-start: 1px solid var(--glass-border);
+}
+
 .header {
   padding: var(--space-sm) var(--space-md);
   border-block-end: 1px solid var(--color-border);
@@ -190,7 +239,7 @@ onBeforeUnmount(detach)
   overflow-wrap: anywhere;
 }
 
-.menu button {
+.menu button[role='menuitem'] {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -208,11 +257,11 @@ onBeforeUnmount(detach)
   cursor: pointer;
 }
 
-.menu button:hover:enabled, .menu button:focus-visible {
+.menu button[role='menuitem']:hover:enabled, .menu button[role='menuitem']:focus-visible {
   background: var(--color-hover);
 }
 
-.menu button:disabled {
+.menu button[role='menuitem']:disabled {
   color: var(--color-text-muted);
   cursor: default;
 }

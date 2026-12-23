@@ -11,12 +11,12 @@
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: var(--ag-player-artwork, 2.75rem);
+  block-size: var(--ag-player-artwork, 2.75rem);
   overflow: hidden;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--ag-player-artwork-radius, var(--radius-control));
   background: var(--color-field);
   color: var(--color-accent);
 }
@@ -49,7 +49,7 @@
 }
 
 .track strong {
-  @include type.text-style(secondary);
+  @include type.text-player-title;
 }
 
 .expanded-track {

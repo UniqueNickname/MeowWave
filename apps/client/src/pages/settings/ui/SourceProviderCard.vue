@@ -172,4 +172,27 @@ function date(seconds: number) {
 .domains ul {
   padding-inline-start: var(--space-md);
 }
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .card {
+    padding: 20px 23px;
+    gap: 12px;
+    min-block-size: 476px;
+    border-radius: 24px;
+    background: var(--ag-field-fill);
+  }
+
+  :global(:root[data-ambient-desktop]) .card .icon {
+    display: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .card .diagnostics {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  :global(:root[data-ambient-desktop]) .card .check-status {
+    flex: 0;
+  }
+}
 </style>

@@ -49,15 +49,24 @@ for (const fixture of [
     await general()
     const panel = page.locator('section[aria-labelledby="background-heading"]')
     const scrim = page.locator('[data-ambient-scrim]')
-    async function expectDarkBottom() {
+    async function expectDarkBottom(defaultAurora = false) {
       await expect(scrim).toHaveCSS('background-image', /linear-gradient/)
       const gradient = await scrim.evaluate(el => getComputedStyle(el).backgroundImage)
-      const levels = Array.from(gradient.matchAll(/rgba\([^)]*,\s*([.\d]+)\)/g), match => Number(match[1]))
+      // The contextual desktop material also has a horizontal tint; measure the final vertical gradient.
+      const vertical = gradient.split('linear-gradient(').at(-1)!
+      const levels = Array.from(vertical.matchAll(/rgba\([^)]*,\s*([.\d]+)\)/g), match => Number(match[1]))
       expect(levels.length).toBeGreaterThanOrEqual(2)
+      if (defaultAurora && fixture.width > 736) {
+        // The bundled aurora already contains its dark depth: Penpot frame 09/01 has a distinct 46% → 9% overlay.
+        await expect(page.locator('[data-ambient-background] img').last()).toHaveAttribute('src', /ambient-aurora/)
+        expect(levels[0]).toBeCloseTo(0.46, 2)
+        expect(levels.at(-1)).toBeCloseTo(0.09, 2)
+        return
+      }
       expect(levels.at(-1)!).toBeGreaterThan(0.9)
       expect(levels.at(-1)! - levels[0]!).toBeGreaterThan(0.4)
     }
-    await expectDarkBottom()
+    await expectDarkBottom(true)
     const track = panel.getByRole('switch', { name: fixture.track })
     const collection = panel.getByRole('switch', { name: fixture.collection })
     await expect(track).toHaveAttribute('aria-checked', 'true')

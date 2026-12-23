@@ -30,7 +30,7 @@ for (const locale of ['ru', 'en'] as const) {
           if (command === 'import_jobs') return { scope: 'fixture', jobs: [] }
           if (command === 'music_source_settings') {
             if (!args?.operation) await Reflect.get(window, 'settingsRead')()
-            return { scope_token: 'fixture', invalid_policy: false, policy: { playback: {}, download: {} }, providers: [provider, soundcloud], observed_domains: [] }
+            return { scope_token: 'fixture', invalid_policy: false, policy: { playback: {}, download: {} }, providers: [provider, soundcloud, ...['bandcamp', 'netease', 'hitmos_fm'].map(id => ({ ...provider, definition: { ...provider.definition, id, display_key: id, source: id } }))], observed_domains: [] }
           }
           if (command === 'storage_admin_source_statistics') {
             return {
@@ -66,29 +66,52 @@ for (const locale of ['ru', 'en'] as const) {
     await page.locator('#auth-username').fill('Listener')
     await page.locator('#auth-password').fill('synthetic password for test')
     await page.locator('#auth-password').press('Enter')
+    if (locale === 'en') {
+      const expand = page.getByRole('button', { name: 'Expand your library' })
+      if (await expand.isVisible()) await expand.click()
+    }
     await page.locator('#open-settings').click()
     await page.locator('#open-source-settings').click()
     const panel = page.locator('#source-statistics')
     const playbackToggle = page.locator('#source-youtube-playback')
     await expect(playbackToggle).toBeVisible()
+    if (locale === 'en') {
+      const header = page.locator('[data-source-settings-header]')
+      const scope = page.locator('[data-source-scope]')
+      const playback = page.locator('section[aria-labelledby="sources-playback-title"]')
+      async function rect(selector: import('@playwright/test').Locator) {
+        const box = (await selector.boundingBox())!
+        return Object.fromEntries(Object.entries(box).map(([name, value]) => [name, Math.round(value)]))
+      }
+      await expect.poll(() => rect(header)).toEqual({ x: 304, y: 100, width: 1542, height: 58 })
+      await expect.poll(() => rect(scope)).toEqual({ x: 1472, y: 100, width: 374, height: 58 })
+      await expect.poll(async () => Math.round((await playback.boundingBox())!.x)).toBe(324)
+      await expect.poll(async () => Math.abs((await playback.boundingBox())!.y - 280)).toBeLessThanOrEqual(2)
+    }
     await expect(panel).toHaveCount(0)
     expect(reads).toBe(0)
     await playbackToggle.click()
     await expect(playbackToggle).toHaveAttribute('aria-checked', 'false')
     const fullReads = settingsReads
-    await page.screenshot({ path: testInfo.outputPath(`priorities-${locale}.png`), fullPage: true })
+    await page.screenshot({ path: testInfo.outputPath(`priorities-${locale}.png`), fullPage: true, animations: 'disabled' })
     await page.locator('#open-source-diagnostics').click()
     await expect(page.locator('#source-provider-title')).toBeFocused()
     await expect(playbackToggle).toBeHidden()
     await expect(panel).toBeVisible()
-    await page.locator('#source-provider-select').click()
-    await page.getByRole('option', { name: 'SoundCloud', exact: true }).click()
+    if (locale === 'en') {
+      await page.getByRole('button', { name: 'SoundCloud', exact: true }).click()
+    } else {
+      await page.locator('#source-provider-select').click()
+      await page.getByRole('option', { name: 'SoundCloud', exact: true }).click()
+    }
     await expect(page.locator('#source-check-soundcloud')).toBeVisible()
     await expect(page.locator('#source-check-youtube')).toHaveCount(0)
-    expect(reads).toBe(0)
+    if (locale === 'en') await expect.poll(() => reads).toBe(1)
+    else expect(reads).toBe(0)
     expect(settingsReads).toBe(fullReads)
-    await page.screenshot({ path: testInfo.outputPath(`diagnostics-${locale}.png`), fullPage: true })
-    await panel.locator('summary').press('Enter')
+    if (locale === 'ru') await panel.locator('summary').press('Enter')
+    await expect(panel.getByText(/^75\s*%$/)).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath(`diagnostics-${locale}.png`), fullPage: true, animations: 'disabled' })
     await expect(panel.getByText(/^75\s*%$/)).toBeVisible()
     await expect(panel.getByText(locale === 'en' ? 'Unknown origin' : 'Источник неизвестен')).toHaveCount(2)
     const tables = panel.getByRole('table')
@@ -124,7 +147,8 @@ for (const locale of ['ru', 'en'] as const) {
     await page.locator('#toggle-playback-panel').click()
     await expect(page.locator('#playback-panel')).toBeVisible()
     await expect(playbackToggle).toBeVisible()
-    await page.screenshot({ path: testInfo.outputPath(`priorities-queue-${locale}.png`), fullPage: true })
+    await page.locator('main').first().evaluate(el => { el.scrollTop = 0 })
+    await page.screenshot({ path: testInfo.outputPath(`priorities-queue-${locale}.png`), fullPage: true, animations: 'disabled' })
     await page.locator('#open-source-diagnostics').click()
     await expect(page.locator('#source-check-soundcloud')).toBeVisible()
     await expect(panel.getByText(/^75\s*%$/)).toBeVisible()

@@ -12,8 +12,9 @@ import { UiDisclosure, UiTrackRow } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
 import { useTrackMetadata, useTrackMetadataStore } from '../model/metadataStore'
 import { queueRowArtwork, rowArtworkCache, useRowVisibility } from '../model/rowArtwork'
+import CatalogTrackArtists from './CatalogTrackArtists.vue'
 
-const props = defineProps<{ entry: CatalogEntry; compact?: boolean; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; addedAt?: number; showAdded?: boolean; album?: string; localArtworkOnly?: boolean; hidePlacement?: boolean; download?: DownloadItem; discoveryArtwork?: string; preferKnownArtwork?: boolean; albumArtwork?: { releaseId?: string; url?: string } }>()
+const props = defineProps<{ entry: CatalogEntry; compact?: boolean; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; addedAt?: number; showAdded?: boolean; album?: string; localArtworkOnly?: boolean; hidePlacement?: boolean; download?: DownloadItem; discoveryArtwork?: string; preferKnownArtwork?: boolean; albumArtwork?: { releaseId?: string; url?: string }; artistColumn?: boolean }>()
 const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
 const recording = useTrackMetadata(() => props.entry.kind === 'recording' ? props.entry.recording : undefined)
 const artwork = ref<string | null>(null)
@@ -134,13 +135,14 @@ function duration(milliseconds: number) {
 <template>
   <UiTrackRow
     v-if="entry.kind === 'recording' && recording" ref="row" :compact="compact"
-    :title="recording.title" :artwork="artwork" :position="position" :album="album ?? recording.metadata?.album_title ?? download?.album ?? undefined" :playing="playing"
+    :title="recording.title" :artist-column="artistColumn" :artwork="artwork" :position="position" :album="album ?? recording.metadata?.album_title ?? download?.album ?? undefined" :playing="playing"
     :show-added="showAdded" :added-at="addedDate"
     :duration="recording.duration_ms != null ? duration(recording.duration_ms) : download?.duration_ms != null ? duration(download.duration_ms) : undefined"
     :play-label="playLabel" :disabled="disabled" :active="active" :resolving="resolving" @play="$emit('play')"
   >
-    <template v-if="navigable && albumDestination" #album>
-      <button type="button" :class="$style['artist-link']" @click="emit('openArtist', albumDestination)">
+    <template v-if="artistColumn || (navigable && albumDestination)" #album>
+      <CatalogTrackArtists v-if="artistColumn" :recording="recording" :navigable="navigable" :fallback="download?.artist" @open="$emit('openArtist', $event)" />
+      <button v-else-if="albumDestination" type="button" :class="$style['artist-link']" @click="emit('openArtist', albumDestination)">
         {{ albumDestination.title }}
       </button>
     </template>
@@ -149,16 +151,7 @@ function duration(milliseconds: number) {
       <span v-if="Object.hasOwn(versions, recording.version_kind)" :class="$style.version">{{ t(versions[recording.version_kind]!) }}</span>
     </template>
     <template #subtitle>
-      <button v-if="!recording.artists.length && navigable && recording.metadata?.discovery_artist_id && recording.metadata.artist_label" type="button" :class="$style['artist-link']" @click="emit('openArtist', { kind: 'discovery', scope: 'artist', id: recording.metadata.discovery_artist_id, title: recording.metadata.artist_label })">
-        {{ recording.metadata.artist_label }}
-      </button>
-      <span v-else-if="!recording.artists.length">{{ recording.metadata?.artist_label ?? download?.artist }}</span>
-      <span v-else-if="navigable" :class="$style.artists">
-        <button v-for="artist in recording.artists" :key="artist.id" type="button" @click="emit('openArtist', artistDestination(artist))">
-          {{ artist.name }}
-        </button>
-      </span>
-      <span v-else>{{ recording.artists.map(artist => artist.name).join(', ') }}</span>
+      <CatalogTrackArtists :recording="recording" :navigable="navigable" :fallback="download?.artist" @open="$emit('openArtist', $event)" />
     </template>
     <template v-if="entry.device_reports?.length" #details>
       <UiDisclosure :label="t('deviceFileReports')" :class="$style.reports" compact>

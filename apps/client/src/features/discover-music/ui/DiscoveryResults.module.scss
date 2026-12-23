@@ -81,3 +81,62 @@
   container-type: inline-size;
   margin-block: 0;
 }
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] [data-catalog-layout='release'] .section {
+    margin-block: 0;
+    gap: 0;
+  }
+
+  :root[data-ambient-desktop] .artist-mode {
+    gap: 14px;
+  }
+
+  :root[data-ambient-desktop] .artist-mode:has([aria-controls='artist-popular-panel'][aria-selected='true']) {
+    gap: 4px;
+  }
+
+  :root[data-ambient-desktop] .popular {
+    margin-inline: -10px;
+
+    --ag-row-inline-padding: 12px;
+    --ag-row-title-column: minmax(0, calc(41.85% - 24px));
+  }
+
+  :root[data-ambient-desktop] .popular > h2 {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  :root[data-ambient-desktop] .discography-header {
+    align-items: flex-start;
+    min-block-size: 55px;
+    border-block-end: 1px solid var(--glass-border);
+  }
+
+  :root[data-ambient-desktop] .tabs {
+    gap: 26px;
+    min-block-size: 54px;
+    align-items: flex-start;
+    overflow-y: hidden;
+  }
+
+  :root[data-ambient-desktop] .tabs button {
+    min-block-size: 44px;
+    position: relative;
+    border: 0;
+  }
+
+  :root[data-ambient-desktop] .tabs button[aria-selected='true']::after {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: -11px;
+    block-size: 3px;
+    background: var(--color-accent);
+    border-radius: 2px;
+    content: '';
+  }
+}

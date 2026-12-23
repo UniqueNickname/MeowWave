@@ -75,13 +75,13 @@ function scroll(direction: number) {
 
 .header {
   justify-content: space-between;
-  margin-block-end: var(--space-xs);
+  margin-block-end: var(--ag-shelf-header-gap, var(--space-xs));
 }
 
 .header h2 {
   margin: 0;
 
-  @include type.text-style(section);
+  @include type.text-shelf-heading;
 }
 
 .controls {
@@ -142,7 +142,7 @@ function scroll(direction: number) {
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-snap-type: x proximity;
-  padding-block-end: var(--space-xs);
+  padding-block-end: var(--ag-shelf-viewport-padding, var(--space-xs));
   scrollbar-width: none;
 }
 

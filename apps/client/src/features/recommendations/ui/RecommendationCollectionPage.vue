@@ -54,13 +54,14 @@ const saving = ref(false)
 const saved = ref<Playlist>()
 const saveOpen = ref(false)
 const saveTitle = ref('')
-const saveTrigger = ref<InstanceType<typeof UiIconButton>>()
+const saveTrigger = ref<InstanceType<typeof UiIconButton> | InstanceType<typeof UiButton>>()
 const visibleReleases = ref(50)
 let disposed = false
 let operation: { id: string; title: string } | undefined
 onScopeDispose(() => { disposed = true })
 const current = () => !disposed
 const cached = computed(() => Boolean(props.offline))
+const desktopDaily = computed(() => props.kind === 'daily_mix' && document.documentElement.hasAttribute('data-ambient-desktop'))
 const acoustic = computed(() => acousticPresentation(t, snapshot.value?.collection, snapshot.value?.items))
 const specialized = computed(() => specializedTitleKey(props.kind))
 const usesThematicArtwork = computed(() => Boolean(specialized.value || props.kind === 'thematic' || props.kind === 'acoustic'))
@@ -83,6 +84,11 @@ const downloadedCount = computed(() => recordings.value.filter(track => props.do
 const context = computed(() => collectionListeningContext(props.kind === 'daily_mix' ? 'mix' : props.kind === 'weekly_releases' ? 'weekly' : props.kind, props.id))
 const artwork = computed(() => usesThematicArtwork.value && snapshot.value?.collection
   ? thematicArtwork(collectionArtworkKey(snapshot.value.collection)) : undefined)
+const weekday = computed(() => {
+  const day = snapshot.value?.collection && dailyMixWeekday(snapshot.value.collection, locale.value)
+  return day ? day.charAt(0).toLocaleUpperCase(locale.value) + day.slice(1) : undefined
+})
+const counts = computed(() => snapshot.value?.collection && mixCounts(snapshot.value.collection, recordings.value.length))
 const subtitle = computed(() => {
   if (!snapshot.value) return ''
   const collection = snapshot.value.collection
@@ -95,15 +101,14 @@ const subtitle = computed(() => {
     const names = mixArtists(recordings.value)
     const first = names.slice(0, 3).join(', ')
     const artists = names.length > 3 ? t('recommendationMixArtists', { artists: first }) : first
-    const counts = collection && mixCounts(collection, recordings.value.length)
-    return [artists, counts ? t('recommendationMixCounts', { familiar: counts.familiar, fresh: counts.fresh }) : ''].filter(Boolean).join(' · ')
+    return desktopDaily.value ? artists : [artists, counts.value ? t('recommendationMixCounts', { familiar: counts.value.familiar, fresh: counts.value.fresh }) : ''].filter(Boolean).join(' · ')
   }
   return date ? new Date(date).toLocaleDateString(locale.value, { dateStyle: 'medium' }) : ''
 })
 const details = computed(() => {
   if (!snapshot.value) return ''
   if (props.kind === 'weekly_releases') return t('recommendationReleaseCount', { count: releases.value.length })
-  const count = t('recommendationTrackCount', { count: recordings.value.length })
+  const count = desktopDaily.value ? t('radioTrackCount', { count: recordings.value.length }, recordings.value.length) : t('recommendationTrackCount', { count: recordings.value.length })
   const minutes = recordings.value.every(track => typeof track.duration_ms === 'number')
     ? Math.ceil(recordings.value.reduce((sum, track) => sum + (track.duration_ms ?? 0), 0) / 60_000) : 0
   const duration = minutes >= 60 ? t('collectionDuration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
@@ -180,19 +185,29 @@ async function save() {
 </script>
 
 <template>
-  <UiCollectionHeader featured :collage="!usesThematicArtwork" :artwork="artwork" :label="kind === 'daily_mix' ? undefined : t(kind === 'weekly_releases' ? 'recommendationWeekly' : kind === 'acoustic' ? 'recommendationAcoustic' : specialized ? 'recommendationSpecialized' : 'recommendationThematic')" :subtitle="subtitle">
-    <h1 id="workspace-heading" tabindex="-1">
-      {{ heading }}
+  <UiCollectionHeader featured :variant="desktopDaily ? 'recommendation' : undefined" :collage="!usesThematicArtwork" :artwork="artwork" :label="desktopDaily ? weekday : kind === 'daily_mix' ? undefined : t(kind === 'weekly_releases' ? 'recommendationWeekly' : kind === 'acoustic' ? 'recommendationAcoustic' : specialized ? 'recommendationSpecialized' : 'recommendationThematic')" :subtitle="subtitle">
+    <h1 id="workspace-heading" tabindex="-1" :aria-label="desktopDaily ? heading : undefined">
+      {{ desktopDaily ? title : heading }}
     </h1>
     <template v-if="!usesThematicArtwork" #fallback>
-      <DailyMixCollage v-if="kind === 'daily_mix'" :id="id" :collection="snapshot?.collection" :tracks="recordings" />
+      <DailyMixCollage v-if="kind === 'daily_mix'" :id="id" :collection="snapshot?.collection" :tracks="recordings" :header="desktopDaily" />
       <RecommendationCollage v-else :releases="releases" :seed="id" />
     </template>
-    <template v-if="details" #details>
+    <template v-if="details && !desktopDaily" #details>
       {{ details }}
     </template>
+    <template v-if="desktopDaily" #collection-actions>
+      <div id="daily-mix-header-actions" />
+    </template>
+    <template v-if="desktopDaily && details" #actions>
+      <div data-daily-mix-metrics :class="$style.metrics">
+        <strong>{{ details }}</strong>
+        <span v-if="counts">{{ t('recommendationMixCounts', { familiar: counts.familiar, fresh: counts.fresh }) }}</span>
+        <span v-if="counts && recordings.length" :class="$style.progress" aria-hidden="true"><span :style="{ width: `${100 * counts.familiar / recordings.length}%` }" /></span>
+      </div>
+    </template>
   </UiCollectionHeader>
-  <div :class="$style.page">
+  <div :class="[$style.page, { [$style.desktop]: desktopDaily }]">
     <UiSkeleton v-if="loading" />
     <template v-else-if="failed">
       <p role="alert">
@@ -207,12 +222,17 @@ async function save() {
         {{ t('catalogCached') }}
       </p>
       <UiCollectionActions
-        :playable="sourcePlayback && (kind === 'weekly_releases' ? releases.length > 0 : playable.length > 0)"
+        :header-target="desktopDaily ? 'daily-mix-header-actions' : undefined" :playable="sourcePlayback && (kind === 'weekly_releases' ? releases.length > 0 : playable.length > 0)"
         :busy="busy || preparing" @play="play"
       >
         <template v-if="kind !== 'weekly_releases' && recordings.length">
-          <slot v-if="sourcePlayback" name="collection-download" :title="title" :tracks="recordings" :count="downloadedCount" :offline="cached" />
-          <UiIconButton ref="saveTrigger" :label="t('recommendationSavePlaylist')" :disabled="cached || saving || Boolean(saved)" @click="showSave">
+          <div v-if="sourcePlayback && $slots['collection-download']" :class="[$style.download, { [$style['download-last']]: desktopDaily }]">
+            <slot name="collection-download" :title="title" :tracks="recordings" :count="downloadedCount" :offline="cached" />
+          </div>
+          <UiButton v-if="desktopDaily" ref="saveTrigger" data-recommendation-save variant="soft" :disabled="cached || saving || Boolean(saved)" @click="showSave">
+            <Save :size="20" aria-hidden="true" /> {{ t('recommendationSavePlaylist') }}
+          </UiButton>
+          <UiIconButton v-else ref="saveTrigger" :label="t('recommendationSavePlaylist')" :disabled="cached || saving || Boolean(saved)" @click="showSave">
             <Save :size="20" aria-hidden="true" />
           </UiIconButton>
         </template>
@@ -243,7 +263,7 @@ async function save() {
         </UiButton>
       </template>
       <RecommendationMix
-        v-else-if="recordings.length" :tracks="recordings" :downloaded="downloaded" :pending="pending" :offline="cached" :enabled="sourcePlayback"
+        v-else-if="recordings.length" :artist-column="desktopDaily" :tracks="recordings" :downloaded="downloaded" :pending="pending" :offline="cached" :enabled="sourcePlayback"
         :busy="busy" :active-recording="activeRecording" :playing="playing" :like-state="likeState"
         @play="(tracks, index) => $emit('play', tracks, index, undefined, context)" @open="$emit('open', $event)"
         @like="$emit('like', $event)"
@@ -260,6 +280,18 @@ async function save() {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+@use 'recommendation-list' as recommendation;
+
+.download {
+  display: contents;
+}
+
+.download-last {
+  display: flex;
+  order: 1;
+}
+
 .page {
   min-inline-size: 0;
   padding: var(--space-md);
@@ -274,5 +306,53 @@ async function save() {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
+}
+
+@media (width > 46rem) {
+  .page.desktop {
+    @include recommendation.panel;
+  }
+
+  .metrics {
+    display: grid;
+    gap: 16px;
+    inline-size: 294px;
+    max-inline-size: 100%;
+    margin-inline-end: 30px;
+    margin-block-start: 22px;
+  }
+
+  .metrics strong {
+    @include type.text-style(section);
+    @include type.text-weight(extra-bold);
+  }
+
+  .metrics > span {
+    color: var(--color-text-secondary);
+  }
+
+  .progress {
+    display: block;
+    block-size: 6px;
+    margin-block-start: 12px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--color-field);
+  }
+
+  .progress span {
+    display: block;
+    block-size: 100%;
+    border-radius: 3px;
+    background: var(--color-accent);
+  }
+}
+
+@media (width <= 77rem) {
+  .metrics {
+    inline-size: min(294px, 100%);
+    margin-inline-end: 0;
+    margin-block-start: 0;
+  }
 }
 </style>

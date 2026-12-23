@@ -105,6 +105,7 @@ onUnmounted(resume)
         </ul>
       </div>
       <div v-if="format === 'lrc' && lines.length" :class="$style.timing" role="group" :aria-label="t('lyricsOffset')">
+        <span :class="$style['timing-label']">{{ t('lyricsSyncLabel') }}</span>
         <UiButton id="lyrics-timing-later" variant="ghost" :aria-label="t('lyricsTimingLater', { step: timingStepMs })" :title="t('lyricsTimingLater', { step: timingStepMs })" @click="adjustTiming(-1)">
           −{{ timingStepMs }}
         </UiButton>
@@ -266,6 +267,73 @@ onUnmounted(resume)
 
   .synced .line, .synced .line-text, .synced .seek-button {
     transition: none;
+  }
+}
+
+.timing-label {
+  display: none;
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) {
+    padding: 0 13px 5px;
+  }
+
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .synced {
+    margin-inline-start: -12px;
+    padding-inline-start: 12px;
+    mask-image: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .lines {
+    gap: 7px;
+  }
+
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .synced .lines {
+    padding-inline: 4px;
+  }
+
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .line {
+    @include type.text-style(section);
+    @include type.text-weight(medium);
+  }
+
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .line-text,
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .seek-button {
+    min-block-size: 0;
+    padding-block: 0;
+    transform: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .synced .current {
+    border-inline-start: 4px solid var(--color-accent);
+    padding-inline-start: 12px;
+    margin-inline-start: -16px;
+
+    @include type.text-style(title);
+    @include type.text-weight(extra-bold);
+  }
+
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .timing {
+    justify-content: space-between;
+    border-block-start: var(--border-width) solid var(--glass-border);
+    padding-block-start: 14px;
+    gap: 7px;
+  }
+
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .timing-label {
+    display: block;
+    margin-inline-end: auto;
+    color: var(--color-text-secondary);
+
+    @include type.text-style(body);
+  }
+
+  :global(:root[data-ambient-desktop]) .panel:not(.expanded) .timing button {
+    min-block-size: 40px;
+    min-inline-size: 60px;
+    background: var(--ag-control-fill);
+    border-color: var(--glass-border);
   }
 }
 </style>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AudioProviderId, MusicProvider, SourceAction, SourcePolicies, SourceSettingsRow, SourceSettingsSnapshot } from '../../../shared/platform'
-import { Activity, ArrowLeft, Download, HardDrive, Headphones, Info, SlidersHorizontal } from '@lucide/vue'
+import { Activity, ArrowLeft, ChevronRight, Download, GripVertical, HardDrive, Headphones, Info, SlidersHorizontal } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { nativePlaybackSources, probeMusicProvider, readMusicSources, saveMusicSources } from '../../../shared/platform'
@@ -28,6 +28,8 @@ const diagnostics = ref(false)
 const diagnosticsVisited = ref(false)
 const selectedProvider = ref<AudioProviderId | ''>('')
 const diagnosticsTitle = ref<HTMLElement>()
+const desktop = document.documentElement.hasAttribute('data-ambient-desktop')
+const autoStats = ref(false)
 let generation = 0
 
 const dirty = computed(() => snapshot.value !== undefined
@@ -45,6 +47,7 @@ watch(rows, (value) => {
 }, { immediate: true })
 
 async function openDiagnostics() {
+  if (!diagnosticsVisited.value) autoStats.value = desktop && window.matchMedia?.('(width > 100rem)').matches === true
   diagnosticsVisited.value = true
   diagnostics.value = true
   await nextTick()
@@ -55,7 +58,7 @@ async function closeDiagnostics() {
   diagnostics.value = false
   await nextTick()
   // Return keyboard focus to the existing entry without reloading the draft.
-  document.getElementById('open-source-diagnostics')?.focus()
+  document.getElementById('open-source-diagnostics')?.focus({ preventScroll: true })
 }
 
 const limited = computed(() => rows.value.flatMap(({ definition }) =>
@@ -200,8 +203,8 @@ onBeforeUnmount(() => { generation++ })
 </script>
 
 <template>
-  <div :class="$style.page" :aria-busy="loading || saving">
-    <p :class="$style.intro">
+  <div data-source-device :class="$style.page" :aria-busy="loading || saving">
+    <p :class="$style.intro" :data-source-intro="desktop ? 'desktop' : undefined">
       {{ t('sources.description') }}
     </p>
     <template v-if="loading">
@@ -223,20 +226,20 @@ onBeforeUnmount(() => { generation++ })
         {{ t('sources.invalid') }}
       </p>
       <section v-show="!diagnostics" :class="$style.section" aria-labelledby="source-priority-title">
-        <header :class="$style.heading">
-          <SlidersHorizontal :size="20" aria-hidden="true" />
-          <div>
-            <h2 id="source-priority-title">
-              {{ t('sources.priorityTitle') }}
-            </h2>
-            <p>{{ t('sources.priorityHint') }}</p>
-          </div>
-          <UiButton id="open-source-diagnostics" variant="soft" :class="$style['diagnostics-link']" @click="openDiagnostics">
-            <Activity :size="18" aria-hidden="true" /> {{ t('sources.openDiagnostics') }}
-          </UiButton>
-        </header>
         <div :class="$style['priority-layout']">
           <div :class="$style['priority-main']">
+            <header :class="$style.heading">
+              <SlidersHorizontal :size="20" aria-hidden="true" />
+              <div>
+                <h2 id="source-priority-title">
+                  {{ t('sources.priorityTitle') }}
+                </h2>
+                <p>{{ t('sources.priorityHint') }}</p>
+              </div>
+              <UiButton id="open-source-diagnostics" variant="soft" :class="$style['diagnostics-link']" @click="openDiagnostics">
+                <Activity :size="18" aria-hidden="true" /> {{ t(desktop ? 'sources.providerTitle' : 'sources.openDiagnostics') }}
+              </UiButton>
+            </header>
             <div :class="$style.grid">
               <SourcePriorityList
                 v-for="action in actions" :key="action" prefix="source" :action="action"
@@ -264,36 +267,58 @@ onBeforeUnmount(() => { generation++ })
             </div>
           </div>
           <UiPanel :class="$style.tips">
-            <h2><Info :size="18" aria-hidden="true" /> {{ t('sources.priorityTips') }}</h2>
-            <p>{{ t('sources.reorderKeys') }}</p>
-            <p>{{ t('sources.deviceScope') }}</p>
+            <template v-if="desktop">
+              <h2><SlidersHorizontal :size="22" aria-hidden="true" /> {{ t('sources.deviceTab') }}</h2>
+              <p>{{ t('sources.tipProfile') }}</p>
+              <p>{{ t('sources.tipLocalFirst') }}</p>
+              <hr>
+              <h3><GripVertical :size="24" aria-hidden="true" /> {{ t('sources.priorityTips') }}</h3>
+              <p>{{ t('sources.tipReorder') }}</p>
+              <hr>
+              <h3><Activity :size="24" aria-hidden="true" /> {{ t('sources.providerTitle') }}</h3>
+              <p>{{ t('sources.tipDiagnostics') }}</p>
+            </template>
+            <template v-else>
+              <h2><Info :size="18" aria-hidden="true" /> {{ t('sources.priorityTips') }}</h2>
+              <p>{{ t('sources.reorderKeys') }}</p>
+              <p>{{ t('sources.deviceScope') }}</p>
+            </template>
           </UiPanel>
         </div>
       </section>
-      <section v-if="diagnosticsVisited" v-show="diagnostics" :class="$style.section" aria-labelledby="source-provider-title">
-        <header :class="$style['diagnostics-heading']">
-          <h2 id="source-provider-title" ref="diagnosticsTitle" tabindex="-1">
-            {{ t('sources.providerTitle') }}
-          </h2>
-          <UiButton id="back-source-priority" variant="ghost" @click="closeDiagnostics">
-            <ArrowLeft :size="18" aria-hidden="true" /> {{ t('sources.backToPriority') }}
-          </UiButton>
-        </header>
-        <p v-if="rows.length === 0">
-          {{ t('sources.empty') }}
-        </p>
-        <div v-else :class="$style['provider-select']">
-          <span id="source-provider-label">{{ t('sources.selectProvider') }}</span>
-          <UiSelect id="source-provider-select" v-model="selectedProvider" :label="t('sources.selectProvider')" :options="providerOptions" :disabled="disabled" />
+      <section v-if="diagnosticsVisited" v-show="diagnostics" :class="[$style.section, $style['diagnostics-layout']]" aria-labelledby="source-provider-title">
+        <div :class="$style['diagnostics-main']">
+          <header :class="$style['diagnostics-heading']">
+            <h2 id="source-provider-title" ref="diagnosticsTitle" tabindex="-1">
+              {{ t('sources.providerTitle') }}
+            </h2>
+            <UiButton id="back-source-priority" variant="ghost" @click="closeDiagnostics">
+              <ArrowLeft :size="18" aria-hidden="true" /> {{ t('sources.backToPriority') }}
+            </UiButton>
+          </header>
+          <p v-if="rows.length === 0">
+            {{ t('sources.empty') }}
+          </p>
+          <div v-else :class="$style['diagnostic-providers']">
+            <div :class="$style['provider-select']">
+              <span id="source-provider-label">{{ t('sources.selectProvider') }}</span>
+              <UiSelect id="source-provider-select" v-model="selectedProvider" :label="t('sources.selectProvider')" :options="providerOptions" :disabled="disabled" />
+            </div>
+            <div v-if="desktop" :class="$style['provider-choices']" role="group" :aria-label="t('sources.selectProvider')">
+              <UiButton v-for="provider in providerOptions" :key="provider.value" :variant="selectedProvider === provider.value ? 'soft' : 'ghost'" :aria-pressed="selectedProvider === provider.value" @click="selectedProvider = provider.value">
+                {{ provider.label }} <ChevronRight v-if="selectedProvider === provider.value" :size="18" aria-hidden="true" />
+              </UiButton>
+            </div>
+            <SourceProviderCard
+              v-if="selectedRow" :key="selectedRow.definition.id" :row="selectedRow" :observations="observed(selectedRow)"
+              :checking="checking !== undefined && checking === selectedRow.definition.source"
+              :disabled="disabled" :can-check="canProbe(selectedRow)"
+              :check-error="checkError && checkError.source === selectedRow.definition.source ? checkError.message : undefined"
+              @check="probe(selectedRow)"
+            />
+          </div>
         </div>
-        <SourceProviderCard
-          v-if="selectedRow" :key="selectedRow.definition.id" :row="selectedRow" :observations="observed(selectedRow)"
-          :checking="checking !== undefined && checking === selectedRow.definition.source"
-          :disabled="disabled" :can-check="canProbe(selectedRow)"
-          :check-error="checkError && checkError.source === selectedRow.definition.source ? checkError.message : undefined"
-          @check="probe(selectedRow)"
-        />
-        <SourceStatisticsPanel :scope-token="snapshot.scope_token" :can-storage="canStorage" />
+        <SourceStatisticsPanel :scope-token="snapshot.scope_token" :can-storage="canStorage" :default-open="autoStats" />
       </section>
       <UiPanel v-if="canStorage" v-show="!diagnostics" :class="$style.storage">
         <HardDrive :size="20" aria-hidden="true" />
@@ -309,150 +334,4 @@ onBeforeUnmount(() => { generation++ })
   </div>
 </template>
 
-<style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
-.page,
-.section {
-  display: grid;
-  gap: var(--space-md);
-  min-inline-size: 0;
-}
-
-.page {
-  gap: var(--space-lg);
-}
-
-.page :is(p, h2) {
-  margin: 0;
-}
-
-.page h2 {
-  @include type.text-style(section);
-}
-
-.intro,
-.heading p,
-.savebar p,
-.storage p {
-  color: var(--color-text-secondary);
-}
-
-.intro {
-  max-inline-size: 68ch;
-}
-
-.heading,
-.storage,
-.diagnostics-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-sm);
-}
-
-.heading > div,
-.diagnostics-heading h2 {
-  flex: 1 1 15rem;
-}
-
-.diagnostics-link {
-  flex: none;
-}
-
-.priority-layout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-md);
-}
-
-.priority-main {
-  display: grid;
-  flex: 1 1 48rem;
-  min-inline-size: 0;
-  max-inline-size: 58rem;
-  gap: var(--space-md);
-}
-
-.tips {
-  display: var(--sources-tips-display, grid);
-  flex: 1 1 18rem;
-  min-inline-size: 0;
-  max-inline-size: 27rem;
-  gap: var(--space-sm);
-  color: var(--color-text-secondary);
-}
-
-.tips h2 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  color: var(--color-text-primary);
-}
-
-.tips p {
-  @include type.text-style(secondary);
-}
-
-.provider-select {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.provider-select > div {
-  flex: 1 1 16rem;
-  max-inline-size: 30rem;
-  min-inline-size: 0;
-}
-
-.heading svg,
-.storage svg {
-  flex: none;
-  color: var(--color-accent);
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: var(--space-sm);
-}
-
-.savebar,
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.savebar {
-  justify-content: space-between;
-}
-
-.savebar p,
-.storage p,
-.heading p {
-  @include type.text-style(secondary);
-}
-
-.savebar .error {
-  color: var(--color-error);
-}
-
-.notice {
-  padding: var(--space-sm);
-  border-inline-start: 2px solid var(--color-warning);
-  background: var(--color-surface);
-}
-
-.storage {
-  flex-wrap: wrap;
-}
-
-.storage div {
-  flex: 1 1 18rem;
-}
-</style>
+<style module lang="scss" src="./SourceSettingsPage.module.scss" />

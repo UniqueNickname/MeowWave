@@ -161,7 +161,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   border: var(--panel-border-width) solid var(--glass-border, var(--color-panel-border));
   border-radius: var(--workspace-panel-radius, var(--radius-panel));
   background: var(--workspace-surface, var(--color-surface));
-  background-image: var(--fill-panel);
+  background-image: var(--ag-rail-fill, var(--fill-panel));
   color: var(--color-text-primary);
   box-shadow: var(--panel-shadow);
 }
@@ -349,6 +349,60 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
     display: flex;
     flex-wrap: wrap;
     margin-block-start: 0;
+  }
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .library {
+    border-radius: 30px;
+    background-color: transparent;
+    padding: 14px 9px 10px;
+  }
+
+  :global(:root[data-ambient-desktop]) .library:not(.compact) header {
+    min-block-size: 42px;
+    padding: 0 9px 0 10px;
+  }
+
+  :global(:root[data-ambient-desktop]) .library h2 {
+    @include type.text-style(lead);
+    @include type.text-weight(bold);
+  }
+
+  :global(:root[data-ambient-desktop]) .filters {
+    margin: 13px 8px 16px;
+    gap: 7px 8px;
+  }
+
+  :global(:root[data-ambient-desktop]) .filters button {
+    min-block-size: 33px;
+  }
+
+  :global(:root[data-ambient-desktop]) .content:not(.rail) ul {
+    display: grid;
+    gap: 1px;
+  }
+
+  :global(:root[data-ambient-desktop]) .content:not(.rail) {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  :global(:root[data-ambient-desktop]) .content:not(.rail) > * {
+    flex: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .library.compact {
+    padding: 14px 9px;
+  }
+
+  :global(:root[data-ambient-desktop]) .rail {
+    gap: 14px;
+  }
+
+  :global(:root[data-ambient-desktop]) .rail ul {
+    gap: 14px;
   }
 }
 </style>

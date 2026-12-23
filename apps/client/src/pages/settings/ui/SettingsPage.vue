@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { ChevronRight, HardDrive, RadioTower, Settings2, SlidersHorizontal, Sparkles, Upload, UserRound } from '@lucide/vue'
+import { ChevronRight, HardDrive, RadioTower, Settings, SlidersHorizontal, Sparkles, Upload, UserRound } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton } from '../../../shared/ui'
 
@@ -12,7 +12,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 <template>
   <nav :class="$style.directory" :aria-label="t('settings')">
     <UiButton id="open-general-settings" :class="$style.entry" @click="$emit('openGeneral')">
-      <Settings2 :size="24" aria-hidden="true" />
+      <Settings :size="24" aria-hidden="true" />
       <span :class="$style.copy">
         <strong>{{ t('settingsGeneral') }}</strong>
         <span>{{ t('settingsGeneralDescription') }}</span>
@@ -113,5 +113,58 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   @include type.text-weight(regular);
 
   overflow-wrap: anywhere;
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .directory {
+    gap: 2px;
+  }
+
+  :global(:root[data-ambient-desktop]) .directory .entry {
+    position: relative;
+    min-block-size: 78px;
+    gap: 20px;
+    padding: 12px 15px;
+    border: 0;
+    color: var(--color-text-primary);
+  }
+
+  :global(:root[data-ambient-desktop]) .entry + .entry::before {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 17px;
+    block-size: 1px;
+    background: var(--glass-border);
+    content: '';
+  }
+
+  :global(:root[data-ambient-desktop]) .entry > svg:first-child {
+    inline-size: 46px;
+    block-size: 46px;
+    padding: 11px;
+    border: 1px solid var(--glass-border);
+    border-radius: 13px;
+    background: var(--ag-control-fill);
+    color: var(--color-text-secondary);
+  }
+
+  :global(:root[data-ambient-desktop]) .entry > svg:last-child {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+
+  :global(:root[data-ambient-desktop]) .copy {
+    gap: 5px;
+  }
+
+  :global(:root[data-ambient-desktop]) .copy strong {
+    @include type.text-style(lead);
+    @include type.text-weight(bold);
+  }
+
+  :global(:root[data-ambient-desktop]) .copy > span {
+    @include type.text-style(body);
+    @include type.text-weight(medium);
+  }
 }
 </style>

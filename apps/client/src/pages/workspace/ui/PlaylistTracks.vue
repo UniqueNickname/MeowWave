@@ -11,7 +11,7 @@ import { CatalogRow } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks, TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { editPlaylist, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
-import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiModal, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { contextMenuArtwork, desktopContextMenu, notify, UiButton, UiCollectionActions, UiContextMenuHeader, UiField, UiIconButton, UiModal, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { playlistDuration, playlistPlayback } from '../model/playlistCollection'
 import { usePlaylistContents } from '../model/usePlaylistContents'
 import PlaylistCoverPicker from './PlaylistCoverPicker.vue'
@@ -53,6 +53,8 @@ usePriorityDownloadRows(() => props.sourcePlayback ? items.value.flatMap(item =>
 const editDisabled = computed(() => editing.value || Boolean(error.value))
 const trackEditDisabled = computed(() => editDisabled.value || loading.value || refreshing.value)
 const optionsOpen = ref(false)
+const contextOptions = ref(false)
+const optionsArtwork = ref<string>()
 const playingCollection = ref(false)
 const coverOpen = ref(false)
 const disposed = false
@@ -110,8 +112,9 @@ let renameOperation: { body: string; version: number; id: string } | undefined
 const pendingRemovals = new Map<string, { key: string, version: number, cached: boolean }>()
 
 function openOptions() {
+  contextOptions.value = desktopContextMenu()
+  optionsArtwork.value = contextMenuArtwork(document.activeElement)
   optionsOpen.value = true
-
 }
 
 function closeOptions() {
@@ -327,7 +330,7 @@ async function removeTrack(itemId: string) {
         <Ellipsis :size="22" aria-hidden="true" />
       </UiIconButton>
     </UiCollectionActions>
-    <UiModal :open="optionsOpen" :dismissible="!editing" :aria-label="t('trackActions', { title: playlist?.title ?? '' })" @close="closeOptions">
+    <UiModal :open="optionsOpen" :dismissible="!editing" :placement="contextOptions && !coverOpen && !editCard && !deleteCard ? 'start' : undefined" :aria-label="t('trackActions', { title: playlist?.title ?? '' })" @close="closeOptions">
       <form v-if="deleteCard" id="playlist-delete-form" ref="deleteForm" aria-labelledby="playlist-delete-question" @submit.prevent="removePlaylist">
         <p id="playlist-delete-question">
           {{ t('playlistDeleteConfirm', { title: deleteCard.title }) }}
@@ -355,7 +358,8 @@ async function removeTrack(itemId: string) {
             </UiButton>
           </div>
         </form>
-        <div v-else :class="$style.options">
+        <div v-else :class="[$style.options, { [$style.contextual]: contextOptions }]">
+          <UiContextMenuHeader v-if="contextOptions" :title="playlist.title" :subtitle="t('libraryPlaylistSubtitle', { count: playlist.item_count }, playlist.item_count)" :artwork="optionsArtwork" :close-label="t('close')" @close="closeOptions" />
           <UiButton id="playlist-cover" variant="ghost" :disabled="editDisabled || !complete" @click="coverOpen = true">
             <ImageIcon :size="18" aria-hidden="true" /> {{ t('playlistCover') }}
           </UiButton>
@@ -365,7 +369,7 @@ async function removeTrack(itemId: string) {
           <UiButton id="playlist-delete" ref="deleteTrigger" variant="ghost" :disabled="editDisabled" @click="showDelete">
             <Trash2 :size="18" aria-hidden="true" /> {{ t('playlistDelete') }}
           </UiButton>
-          <UiButton variant="ghost" @click="closeOptions">
+          <UiButton v-if="!contextOptions" variant="ghost" @click="closeOptions">
             {{ t('playlistCancel') }}
           </UiButton>
         </div>

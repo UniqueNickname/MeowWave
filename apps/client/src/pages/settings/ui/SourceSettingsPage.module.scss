@@ -1,0 +1,329 @@
+@use '../../../shared/styles/typography' as type;
+
+.page,
+.section {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+.page {
+  gap: var(--space-lg);
+}
+
+.page :is(p, h2) {
+  margin: 0;
+}
+
+.page h2 {
+  @include type.text-style(section);
+}
+
+.intro,
+.heading p,
+.savebar p,
+.storage p {
+  color: var(--color-text-secondary);
+}
+
+.intro {
+  max-inline-size: 68ch;
+}
+
+.heading,
+.storage,
+.diagnostics-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+
+.heading > div,
+.diagnostics-heading h2 {
+  flex: 1 1 15rem;
+}
+
+.diagnostics-link {
+  flex: none;
+}
+
+.priority-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+
+.priority-main {
+  display: grid;
+  flex: 1 1 48rem;
+  min-inline-size: 0;
+  max-inline-size: 58rem;
+  gap: var(--space-md);
+}
+
+.tips {
+  display: var(--sources-tips-display, grid);
+  flex: 1 1 18rem;
+  min-inline-size: 0;
+  max-inline-size: 27rem;
+  gap: var(--space-sm);
+  color: var(--color-text-secondary);
+}
+
+.tips h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--color-text-primary);
+}
+
+.tips p {
+  @include type.text-style(secondary);
+}
+
+.provider-select {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.provider-select > div {
+  flex: 1 1 16rem;
+  max-inline-size: 30rem;
+  min-inline-size: 0;
+}
+
+.heading svg,
+.storage svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-sm);
+}
+
+.savebar,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.savebar {
+  justify-content: space-between;
+}
+
+.savebar p,
+.storage p,
+.heading p {
+  @include type.text-style(secondary);
+}
+
+.savebar .error {
+  color: var(--color-error);
+}
+
+.notice {
+  padding: var(--space-sm);
+  border-inline-start: 2px solid var(--color-warning);
+  background: var(--color-surface);
+}
+
+.storage {
+  flex-wrap: wrap;
+}
+
+.storage div {
+  flex: 1 1 18rem;
+}
+
+.diagnostics-main, .diagnostic-providers {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+.provider-choices {
+  display: none;
+}
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] .page {
+    container-type: inline-size;
+    gap: 20px;
+  }
+
+  :root[data-ambient-desktop] .intro[data-source-intro='desktop'] {
+    display: none;
+  }
+
+  :root[data-ambient-desktop] .priority-layout {
+    position: relative;
+    gap: 20px;
+    align-items: stretch;
+  }
+
+  :root[data-ambient-desktop] .priority-main,
+  :root[data-ambient-desktop] .diagnostics-main {
+    flex: 1 1 0;
+    max-inline-size: none;
+    min-block-size: 590px;
+    padding: 20px 19px;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-panel);
+    background: var(--glass-fill);
+  }
+
+  :root[data-ambient-desktop] .priority-main {
+    gap: 20px;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  :root[data-ambient-desktop] .heading {
+    min-block-size: 58px;
+    padding: 2px 6px 0;
+  }
+
+  :root[data-ambient-desktop] .heading > svg {
+    display: none;
+  }
+
+  :root[data-ambient-desktop] .heading h2 {
+    margin-block-end: 8px;
+  }
+
+  :root[data-ambient-desktop] .heading p,
+  :root[data-ambient-desktop] .savebar p,
+  :root[data-ambient-desktop] .tips p {
+    @include type.text-style(body);
+  }
+
+  :root[data-ambient-desktop] .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 20px;
+  }
+
+  :root[data-ambient-desktop] .savebar {
+    padding: 8px 2px 4px 8px;
+  }
+
+  :root[data-ambient-desktop] .tips {
+    flex: 0 1 434px;
+    max-inline-size: 434px;
+    padding: 19px 24px 90px;
+    gap: 20px;
+    align-content: start;
+  }
+
+  :root[data-ambient-desktop] .tips h2 {
+    gap: 14px;
+  }
+
+  :root[data-ambient-desktop] .tips h3 {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+    color: var(--color-text-primary);
+
+    @include type.text-style(lead);
+  }
+
+  :root[data-ambient-desktop] .tips hr {
+    margin: 10px 0 6px;
+    border: 0;
+    border-block-start: 1px solid var(--glass-border);
+  }
+
+  :root[data-ambient-desktop] .diagnostics-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
+  }
+
+  :root[data-ambient-desktop] .diagnostics-heading {
+    min-block-size: 54px;
+    padding: 0 5px 12px;
+    align-items: center;
+    border-block-end: 1px solid var(--glass-border);
+  }
+
+  :root[data-ambient-desktop] .diagnostic-providers {
+    align-items: start;
+  }
+}
+
+@container (min-width: 1354px) {
+  :root[data-ambient-desktop] .priority-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 434px;
+  }
+
+  :root[data-ambient-desktop] .diagnostics-link {
+    position: absolute;
+    inset-block-end: 26px;
+    inset-inline-end: 24px;
+    inline-size: 386px;
+    min-block-size: 54px;
+    justify-content: flex-start;
+    z-index: 1;
+  }
+
+  :root[data-ambient-desktop] .diagnostics-layout {
+    grid-template-columns: minmax(0, 754fr) minmax(0, 768fr);
+  }
+}
+
+@container (width < 1354px) {
+  :root[data-ambient-desktop] .tips {
+    display: none;
+  }
+
+  :root[data-ambient-desktop] .diagnostics-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (width >= 950px) {
+  :root[data-ambient-desktop] .savebar .actions button[id='save-music-sources'] {
+    min-inline-size: 214px;
+  }
+
+  :root[data-ambient-desktop] .diagnostic-providers {
+    grid-template-columns: minmax(0, 224px) minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  :root[data-ambient-desktop] .provider-select {
+    display: none;
+  }
+
+  :root[data-ambient-desktop] .provider-choices {
+    display: grid;
+    gap: 8px;
+  }
+
+  :root[data-ambient-desktop] .provider-choices button {
+    min-block-size: 50px;
+    justify-content: space-between;
+    padding-inline: 14px;
+    border-radius: 13px;
+    color: var(--color-text-primary);
+
+    @include type.text-align-start;
+  }
+}
+
+@container (width < 640px) {
+  :root[data-ambient-desktop] .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

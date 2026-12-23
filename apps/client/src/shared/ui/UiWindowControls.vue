@@ -45,7 +45,14 @@ async function perform(action: Parameters<typeof run>[0]) {
   padding: var(--space-xs);
   border: var(--border-width) solid var(--glass-border);
   border-radius: var(--radius-pill);
-  background: var(--glass-fill);
+  background: var(--ag-window-fill, var(--glass-fill));
+}
+
+@media (width > 77rem) {
+  :global(:root[data-ambient-desktop]) .controls {
+    gap: 2px;
+    padding: 3px 4px;
+  }
 }
 
 .controls .close {

@@ -54,7 +54,7 @@ watch(() => props.artwork, () => { failed.value = false })
   position: relative;
   container-type: inline-size;
   min-inline-size: 0;
-  padding: var(--media-card-padding, var(--space-xs));
+  padding: var(--media-card-padding, var(--ag-card-padding, var(--space-xs)));
   border-radius: var(--radius-control);
 }
 
@@ -69,7 +69,7 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .content {
   display: grid;
-  gap: var(--media-card-vertical-gap, var(--space-xs));
+  gap: var(--ag-card-gap, var(--media-card-vertical-gap, var(--space-xs)));
   inline-size: 100%;
   padding: 0;
   border: 0;
@@ -124,6 +124,10 @@ button.content:disabled {
   @include type.text-align-center;
 }
 
+:global([data-radio-stations]) .circle .content {
+  @include type.text-align-start;
+}
+
 .content strong, .subtitle {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -131,8 +135,9 @@ button.content:disabled {
 }
 
 .content strong {
-  @include type.text-style(secondary);
-  @include type.text-weight(bold);
+  margin-block-start: var(--ag-card-title-offset, 0);
+
+  @include type.text-item-title;
 }
 
 .subtitle {
@@ -151,17 +156,21 @@ button.content:disabled {
 
 .play {
   position: absolute;
-  inset-inline-end: var(--space-sm);
+  inset-inline-end: var(--ag-card-play-inset, var(--space-sm));
   inset-block-start: var(--space-sm);
-  inset-block-start: calc(100cqi - 2.5rem);
+  inset-block-start: var(--ag-card-play-top, calc(100cqi - 2.5rem));
   display: grid;
   place-items: center;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
+  inline-size: var(--ag-card-play-size, 2.25rem);
+  block-size: var(--ag-card-play-size, 2.25rem);
   border: 0;
   border-radius: 50%;
   background: var(--color-elevated);
   color: var(--color-text-primary);
   cursor: pointer;
+}
+
+.play svg {
+  fill: var(--ag-card-play-fill, none);
 }
 </style>

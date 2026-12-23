@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CentralSourceId, CentralSourceOperation, CentralSourcePolicy } from '../../../shared/platform'
+import { Disc3, Download, Headphones, Image, Mic2 } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCentralSourcePolicy, requiresProfileRefresh, writeCentralSourcePolicy } from '../../../shared/platform'
@@ -12,6 +13,11 @@ import SourcePriorityList from './SourcePriorityList.vue'
 const emit = defineEmits<{ expired: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const source = shallowRef<CentralSourcePolicy>()
+const desktop = document.documentElement.hasAttribute('data-ambient-desktop')
+const operationIcons = { playback: Headphones, download: Download, metadata: Disc3, artwork: Image, lyrics: Mic2 }
+const operationGroups: { name: string; items: readonly CentralSourceOperation[] }[] = desktop
+  ? [{ name: 'primary', items: ['playback', 'download'] }, { name: 'secondary', items: ['metadata', 'artwork', 'lyrics'] }]
+  : [{ name: 'default', items: centralOperations }]
 const draft = shallowRef(initializeSourceDraft({ version: 0, rules: [], registry: [], effective: [] }))
 const busy = ref(false)
 const saved = ref(false)
@@ -129,7 +135,7 @@ function move(operation: CentralSourceOperation, id: CentralSourceId, offset: nu
 
 <template>
   <section :class="$style.page" :aria-label="t('centralSources.title')" :aria-busy="busy">
-    <p :class="$style.lead">
+    <p v-if="!desktop" :class="$style.lead">
       {{ t('centralSources.description') }}
     </p>
     <p v-if="error" role="alert" :class="$style.error">
@@ -138,6 +144,12 @@ function move(operation: CentralSourceOperation, id: CentralSourceId, offset: nu
     <template v-if="source">
       <form :class="$style.form" @submit.prevent="save">
         <div :class="$style.toolbar">
+          <template v-if="desktop">
+            <h2>{{ t('centralSources.generalRules') }}</h2>
+            <p :class="$style.description">
+              {{ t('centralSources.description') }}
+            </p>
+          </template>
           <p role="status">
             {{ saved ? t('sources.saved') : moveNotice || (dirty ? t('sources.unsaved') : t('centralSources.scope')) }}
           </p>
@@ -148,12 +160,18 @@ function move(operation: CentralSourceOperation, id: CentralSourceId, offset: nu
             {{ busy ? t('centralSources.wait') : t('centralSources.save') }}
           </UiButton>
         </div>
-        <SourcePriorityList
-          v-for="operation in centralOperations" :key="operation" prefix="central-source" :action="operation" heading="h2"
-          :label="t(`centralSources.operations.${operation}`)" :rows="priorityRows(operation)"
-          :disabled="busy || error === 'conflict'"
-          @toggle="(id, enabled) => toggle(operation, id, enabled)" @move="(id, offset) => move(operation, id, offset)"
-        />
+        <div v-for="group in operationGroups" :key="group.name" :class="[$style.group, $style[group.name]]">
+          <SourcePriorityList
+            v-for="operation in group.items" :key="operation" prefix="central-source" :action="operation" heading="h2"
+            :label="t(`centralSources.operations.${operation}`)" :rows="priorityRows(operation)"
+            :disabled="busy || error === 'conflict'"
+            @toggle="(id, enabled) => toggle(operation, id, enabled)" @move="(id, offset) => move(operation, id, offset)"
+          >
+            <template v-if="desktop" #icon>
+              <component :is="operationIcons[operation]" :size="22" aria-hidden="true" />
+            </template>
+          </SourcePriorityList>
+        </div>
       </form>
       <CentralSourceDetails :registry="source.registry" />
     </template>
@@ -201,5 +219,82 @@ function move(operation: CentralSourceOperation, id: CentralSourceId, offset: nu
 .error {
   margin: 0;
   color: var(--color-error);
+}
+
+.group {
+  display: contents;
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .page {
+    container-type: inline-size;
+  }
+
+  :global(:root[data-ambient-desktop]) .form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, calc((100% - 36px) / 3));
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 18px;
+  }
+
+  :global(:root[data-ambient-desktop]) .group {
+    display: grid;
+    gap: 18px;
+    min-inline-size: 0;
+  }
+
+  :global(:root[data-ambient-desktop]) .primary {
+    grid-row: 1;
+    grid-column: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :global(:root[data-ambient-desktop]) .secondary {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+
+  :global(:root[data-ambient-desktop]) .toolbar {
+    grid-column: 1;
+    grid-row: 2;
+    min-block-size: 182px;
+    padding: 22px 24px;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-panel);
+    background: var(--glass-fill);
+  }
+
+  :global(:root[data-ambient-desktop]) .toolbar h2 {
+    flex-basis: 100%;
+    margin: 0;
+
+    @include type.text-style(section);
+    @include type.text-weight(extra-bold);
+  }
+
+  :global(:root[data-ambient-desktop]) .toolbar .description {
+    flex-basis: 100%;
+
+    @include type.text-style(body);
+  }
+}
+
+@container (width < 1000px) {
+  :global(:root[data-ambient-desktop]) .form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :global(:root[data-ambient-desktop]) .primary,
+  :global(:root[data-ambient-desktop]) .secondary,
+  :global(:root[data-ambient-desktop]) .toolbar {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+@container (width < 550px) {
+  :global(:root[data-ambient-desktop]) .primary {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

@@ -96,7 +96,7 @@ for (const { theme, width } of [{ theme: 'dark', width: 1360 }, { theme: 'light'
       await new Promise(requestAnimationFrame)
       await new Promise(requestAnimationFrame)
     })
-    const card = page.getByRole('button', { name: /Early fixture album/ })
+    const card = page.getByRole('button', { name: /^Early fixture album/ })
     await expect(card).toHaveCount(0)
     await expect(albumSkeleton).toBeVisible()
     await expect(trackSkeleton.locator('li')).toHaveCount(5)

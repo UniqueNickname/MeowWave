@@ -37,13 +37,14 @@ const title = 'Fixture Track with a very long title — Длинное назв�
 
 for (const { theme, locale, width, touch } of [
   { theme: 'dark', locale: 'en', width: 1360, touch: false },
+  { theme: 'dark', locale: 'ru', width: 1866, touch: false },
   { theme: 'light', locale: 'ru', width: 320, touch: false },
   { theme: 'light', locale: 'en', width: 390, touch: true },
 ]) {
   test.describe(touch ? 'touch pointer' : `mouse at ${width}px`, () => {
     test.use({ hasTouch: touch })
     test(`aligns actions and omits the album column only inside releases (${theme}, ${locale}, ${width}px)`, async ({ page }, info) => {
-      await page.setViewportSize({ width, height: 850 })
+      await page.setViewportSize({ width, height: width === 1866 ? 900 : 850 })
       await page.addInitScript(({ theme, locale, title, listId, albumId }) => {
         localStorage.setItem('meowwave.theme', theme)
         localStorage.setItem('meowwave.locale', locale)
@@ -103,6 +104,11 @@ for (const { theme, locale, width, touch } of [
       await page.locator('#auth-password').fill('synthetic fixture')
       await page.locator('#auth-password').press('Enter')
       await expect(page.locator('#catalog-query')).toBeVisible()
+      if (width === 1866) {
+        const expand = page.getByRole('button', { name: 'Развернуть медиатеку' })
+        if (await expand.isVisible()) await expand.click()
+        await expect.poll(async () => Math.round((await page.locator('[data-library-layout] > main').boundingBox())!.width)).toBe(1542)
+      }
       await page.evaluate((hash) => { location.hash = hash }, `#/album/${albumId}?title=Fixture%20Release`)
       const rows = page.locator('[data-track-row]')
       const list = page.locator('[data-track-list]').filter({ has: page.getByText(title, { exact: true }) })
@@ -193,6 +199,14 @@ for (const { theme, locale, width, touch } of [
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog').filter({ hasText: title })).toHaveCount(0)
       await page.screenshot({ path: info.outputPath(`album-${theme}-${locale}.png`) })
+      if (width === 1866) {
+        await page.locator('#toggle-playback-panel').click()
+        await expect(page.locator('#playback-panel')).toBeVisible()
+        await expect.poll(async () => Math.round((await page.locator('[data-library-layout] > main').boundingBox())!.width)).toBe(1088)
+        await page.screenshot({ path: info.outputPath('album-queue.png') })
+        await page.locator('#toggle-playback-panel').click()
+        await expect.poll(async () => Math.round((await page.locator('[data-library-layout] > main').boundingBox())!.width)).toBe(1542)
+      }
 
       if (width > 640) {
         const heading = await list.locator('[data-track-list-duration]').boundingBox()

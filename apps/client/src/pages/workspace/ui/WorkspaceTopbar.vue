@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { WorkspaceSection } from '../model/section'
-import { ArrowLeft, ArrowRight, ChevronDown, Download, House, LibraryBig, LogOut, Radio, Search, Settings, UserRound } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Download, House, LibraryBig, LogOut, Radio, Search, Settings, UserRound } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useWindowChrome } from '../../../shared/platform'
@@ -35,10 +35,12 @@ function accountAction(id: string) {
       <UiWindowControls />
       <span v-if="windowChromeAvailable" :class="$style['window-divider']" aria-hidden="true" data-window-drag-region />
       <UiIconButton :label="t('back')" :disabled="!canBack" :compact="windowChromeAvailable" @click="$emit('back')">
-        <ArrowLeft :size="19" aria-hidden="true" />
+        <ChevronLeft :size="22" :class="$style['desktop-chevron']" aria-hidden="true" />
+        <ArrowLeft :size="19" :class="$style['legacy-arrow']" aria-hidden="true" />
       </UiIconButton>
       <UiIconButton :label="t('forward')" :disabled="!canForward" :compact="windowChromeAvailable" @click="$emit('forward')">
-        <ArrowRight :size="19" aria-hidden="true" />
+        <ChevronRight :size="22" :class="$style['desktop-chevron']" aria-hidden="true" />
+        <ArrowRight :size="19" :class="$style['legacy-arrow']" aria-hidden="true" />
       </UiIconButton>
     </div>
     <form v-if="active" id="catalog-search" role="search" :class="$style.search" @submit.prevent="$emit('search')">
@@ -46,7 +48,7 @@ function accountAction(id: string) {
         <House :size="20" aria-hidden="true" />
       </UiIconButton>
       <UiField
-        id="catalog-query" ref="searchField" v-model="query" type="search" :label="t('catalogQuery')"
+        id="catalog-query" ref="searchField" v-model="query" type="search" :label="t(windowChromeAvailable ? 'catalogQueryDesktop' : 'catalogQuery')"
         :max-length="200" autocomplete="off" inline-label key-shortcut="Control+K" :icon-submit-label="t('catalogSubmit')"
       >
         <template #icon>
@@ -67,6 +69,7 @@ function accountAction(id: string) {
       <UiIconButton id="open-settings" :label="t('settings')" :aria-current="section !== 'account' && isSettingsSection(section) ? 'page' : undefined" @click="$emit('navigate', 'settings')">
         <Settings :size="19" aria-hidden="true" />
       </UiIconButton>
+      <span :class="$style['account-divider']" aria-hidden="true" />
       <UiDropdownMenu trigger-id="open-account" :label="t('authAccount')" :header="username" :actions="accountActions" :current="section === 'account'" full-size wide-trigger @select="accountAction">
         <template #trigger>
           <span :class="$style.avatar" aria-hidden="true">{{ Array.from(username.trim())[0]?.toUpperCase() ?? '?' }}</span>
@@ -203,6 +206,75 @@ function accountAction(id: string) {
   .search {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+}
+
+.account-divider, .desktop-chevron {
+  display: none;
+}
+
+@media (width > 77rem) {
+  :global(:root[data-ambient-desktop]) .topbar {
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, 732px) minmax(min-content, 1fr);
+    min-block-size: 68px;
+  }
+
+  :global(:root[data-ambient-desktop]) .desktop-chevron {
+    display: block;
+  }
+
+  :global(:root[data-ambient-desktop]) .legacy-arrow {
+    display: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .history {
+    --control-size-compact: 42px;
+
+    padding-inline-start: 4px;
+  }
+
+  :global(:root[data-ambient-desktop]) .window-divider {
+    block-size: 24px;
+    margin-inline: 9px 8px;
+  }
+
+  :global(:root[data-ambient-desktop]) .search {
+    --ag-field-size: 44px;
+    --ag-field-radius: 22px;
+
+    gap: 12px;
+    min-block-size: 62px;
+    padding: 8px 21px 8px 9px;
+    background: var(--ag-search-fill);
+  }
+
+  :global(:root[data-ambient-desktop]) .search :deep(#catalog-query) {
+    margin-inline-start: 2px;
+  }
+
+  :global(:root[data-ambient-desktop]) .navigation {
+    min-block-size: 56px;
+    padding: 6px 7px;
+    gap: 6px;
+    background: var(--ag-account-fill);
+  }
+
+  :global(:root[data-ambient-desktop]) .account-divider {
+    display: block;
+    flex: none;
+    inline-size: 1px;
+    block-size: 26px;
+    background: var(--glass-border);
+  }
+
+  :global(:root[data-ambient-desktop]) .avatar {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+
+  :global(:root[data-ambient-desktop]) .navigation :deep(#open-account) {
+    padding-inline: 8px 4px;
+    gap: 10px;
   }
 }
 </style>

@@ -32,11 +32,11 @@ watch(() => props.artwork, () => { failed.value = false })
 .item {
   display: flex;
   align-items: center;
-  gap: var(--space-md);
+  gap: var(--ag-library-gap, var(--space-md));
   position: relative;
   inline-size: 100%;
   min-inline-size: 0;
-  padding: var(--space-xs) var(--space-sm);
+  padding: var(--ag-library-row-padding, var(--space-xs)) var(--ag-library-inline-padding, var(--space-sm));
   border: 1px solid transparent;
   border-radius: var(--radius-artwork);
   background: transparent;
@@ -71,15 +71,15 @@ watch(() => props.artwork, () => { failed.value = false })
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 2.5rem;
+  inline-size: var(--ag-library-artwork, 2.5rem);
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: calc(var(--radius-artwork) * 0.65);
+  border-radius: var(--library-item-artwork-radius, calc(var(--radius-artwork) * 0.65));
   background: var(--color-field);
 }
 
 .compact {
-  inline-size: 2.5rem;
+  inline-size: var(--ag-library-artwork, 2.5rem);
   padding: 0;
   border: 0;
 }
@@ -129,5 +129,14 @@ watch(() => props.artwork, () => { failed.value = false })
   color: var(--color-text-secondary);
 
   @include type.text-style(compact);
+}
+
+:global([data-radio-last-station]) .info strong {
+  @include type.text-style(section);
+  @include type.text-weight(bold);
+}
+
+:global([data-radio-last-station]) .info span {
+  @include type.text-style(body);
 }
 </style>

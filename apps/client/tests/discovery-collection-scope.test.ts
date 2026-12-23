@@ -89,4 +89,44 @@ describe('discovery collection scope', () => {
       vi.resetAllMocks()
     }
   })
+  it('loads all artist pages automatically, leaving the first page available', async () => {
+    const scope = effectScope()
+    const second = deferred<DiscoveryResult>()
+    vi.mocked(discoverCatalog).mockImplementation(async query => query.offset === 0 ? album('first', false, 80) : second.promise)
+    try {
+      const state = scope.run(() => useCatalogDiscovery(() => ({ scope: 'artist', id: 'artist' }), () => 0, undefined, () => true))!
+      await vi.waitFor(() => expect(state.loadingMore.value).toBe(true))
+      expect(state.result.value?.albums.map(item => item.id)).toEqual(['first'])
+      expect(state.artistMore.value).toBe(false)
+      second.resolve(album('second'))
+      await vi.waitFor(() => expect(state.result.value?.albums.map(item => item.id)).toEqual(['first', 'second']))
+      expect(state.artistMore.value).toBe(false)
+      expect(discoverCatalog).toHaveBeenCalledTimes(2)
+    } finally {
+      scope.stop()
+      vi.resetAllMocks()
+    }
+  })
+
+  it('preserves a failed continuation and waits for explicit retry', async () => {
+    const scope = effectScope()
+    vi.mocked(discoverCatalog).mockImplementation(async query => {
+      if (query.offset === 0) return album('first', false, 80)
+      throw new Error('temporarily unavailable')
+    })
+    try {
+      const state = scope.run(() => useCatalogDiscovery(() => ({ scope: 'artist', id: 'artist' }), () => 0, undefined, () => true))!
+      await vi.waitFor(() => expect(state.artistMoreRetry.value).toBe(true))
+      expect(state.result.value?.albums.map(item => item.id)).toEqual(['first'])
+      expect(discoverCatalog).toHaveBeenCalledTimes(2)
+      vi.mocked(discoverCatalog).mockResolvedValue(album('second'))
+      await state.load(true)
+      expect(state.result.value?.albums.map(item => item.id)).toEqual(['first', 'second'])
+      expect(state.artistMore.value).toBe(false)
+    } finally {
+      scope.stop()
+      vi.resetAllMocks()
+    }
+  })
+
 })

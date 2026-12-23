@@ -10,6 +10,7 @@ import { UiIconButton, UiTrackList } from '../../../shared/ui'
 
 const props = defineProps<{
   tracks: CatalogTrack[]
+  artistColumn?: boolean
   offline: boolean
   downloaded: ReadonlySet<string>
   pending?: ReadonlySet<string>
@@ -40,10 +41,10 @@ function play(id: string) {
 </script>
 
 <template>
-  <UiTrackList ordered>
+  <UiTrackList ordered :artist-column="artistColumn" :collection-heading="artistColumn ? t('catalogRecordings') : undefined">
     <li v-for="(track, index) in tracks" :key="track.id">
       <CatalogRow
-        :entry="{ kind: 'recording', recording: track }" :position="index + 1" navigable
+        :entry="{ kind: 'recording', recording: track }" :position="index + 1" :artist-column="artistColumn" navigable
         :play-label="enabled ? t('trackPlay', { title: track.title }) : undefined"
         :active="track.id === activeRecording" :playing="playing"
         :disabled="busy || (offline && !downloaded.has(track.id))" @play="play(track.id)"

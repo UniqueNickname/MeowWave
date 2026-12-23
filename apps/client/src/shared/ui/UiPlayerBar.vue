@@ -3,7 +3,7 @@ defineProps<{ expanded?: boolean }>()
 </script>
 
 <template>
-  <div :class="[$style.player, { [$style.expanded]: expanded }]">
+  <div data-player-bar :class="[$style.player, { [$style.expanded]: expanded }]">
     <div :class="$style.track">
       <slot name="track" />
     </div>
@@ -30,7 +30,7 @@ defineProps<{ expanded?: boolean }>()
   padding: var(--space-sm) var(--space-md);
   min-block-size: 6rem;
   background: var(--workspace-surface, var(--color-surface));
-  background-image: var(--fill-panel);
+  background-image: var(--ag-player-fill, var(--fill-panel));
   border: var(--panel-border-width) solid var(--glass-border, var(--color-panel-border));
   box-shadow: var(--panel-shadow);
   border-radius: var(--workspace-panel-radius, var(--radius-control));
@@ -96,5 +96,39 @@ defineProps<{ expanded?: boolean }>()
 .expanded .transport, .expanded .actions {
   justify-content: center;
   gap: var(--space-sm);
+}
+
+@media (width > 77rem) {
+  :global(:root[data-ambient-desktop]) .player:not(.expanded) {
+    margin-block-start: 4px;
+    min-block-size: 96px;
+    block-size: 96px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 42rem) minmax(0, 1fr);
+    background-color: transparent;
+  }
+
+  :global(:root[data-ambient-desktop]) .player:not(.expanded) .track {
+    gap: 16px;
+  }
+
+  :global(:root[data-ambient-desktop]) .player:not(.expanded) .center {
+    align-self: stretch;
+    align-content: start;
+    gap: 8px;
+  }
+
+  :global(:root[data-ambient-desktop]) .player:not(.expanded) .transport {
+    --control-size-compact: 44px;
+
+    gap: 12px;
+  }
+
+  :global(:root[data-ambient-desktop]) .player:not(.expanded) .progress {
+    gap: 20px;
+  }
+
+  :global(:root[data-ambient-desktop]) .player:not(.expanded) .actions {
+    --control-size-compact: 42px;
+  }
 }
 </style>

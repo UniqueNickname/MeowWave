@@ -400,7 +400,9 @@ describe('metadata-first discovery', () => {
     expect(page.querySelector('[data-collection-actions]')).toBeNull()
     expect(page.querySelector('[aria-label="Download Example Album"]')).toBeNull()
     expect(page.querySelector('[aria-label="Download Example Single"]')).toBeNull()
-    expect(page.querySelectorAll('[data-release-group="artistSingles"] button')).toHaveLength(2)
+    expect(page.querySelectorAll('[data-release-group="artistSingles"] button:not([aria-label])')).toHaveLength(2)
+    expect(page.querySelector('[data-release-group="artistSingles"] button[aria-label="Play Example Single"]')).not.toBeNull()
+    expect(page.querySelector('[data-release-group="artistSingles"] button[aria-label="Play Example EP"]')).not.toBeNull()
     const toggle = page.querySelector<HTMLButtonElement>('#artist-popular-toggle')!
     toggle.click()
     await vi.waitFor(() => expect(page.querySelectorAll('[data-discovery-track]')).toHaveLength(10))

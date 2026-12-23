@@ -9,7 +9,13 @@
 }
 
 @mixin columns($album: minmax(0, 1fr), $added: null) {
-  grid-template-columns: 2rem minmax(0, 2fr) $album $added max(var(--track-list-actions, 6rem), var(--track-list-actions-min, 0px)) 3.5rem var(--track-list-menu-size);
+  $title: minmax(0, 2fr);
+
+  @if $album {
+    $title: var(--ag-row-title-column, minmax(0, 2fr));
+  }
+
+  grid-template-columns: 2rem $title $album $added max(var(--track-list-actions, 6rem), var(--track-list-actions-min, 0px)) 3.5rem var(--track-list-menu-size);
 }
 
 @mixin narrow-columns {

@@ -8,6 +8,7 @@ import { trackListHideAlbum } from './trackListLayout'
 const props = defineProps<{
   title: string
   subtitle?: string
+  artistColumn?: boolean
   artwork?: string | null
   album?: string
   addedAt?: string
@@ -32,7 +33,7 @@ watch(() => props.artwork, () => { failed.value = false })
 
 <template>
   <div
-    data-track-row
+    data-track-row :data-track-artist-column="artistColumn || undefined"
     :class="[$style.row, {
       [$style.active]: active, [$style.playing]: isPlaying, [$style.compact]: compact,
       [$style['with-added']]: showAdded, [$style['without-album']]: hideAlbum,
@@ -93,8 +94,8 @@ watch(() => props.artwork, () => { failed.value = false })
   gap: var(--space-sm);
   min-inline-size: 0;
   min-block-size: 3.625rem;
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-control);
+  padding: var(--space-xs) var(--ag-row-inline-padding, var(--space-sm));
+  border-radius: var(--ag-row-radius, var(--radius-control));
 
   @include layout.menu-size;
   @include layout.columns;
@@ -113,20 +114,20 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .row:hover, .row:focus-within {
-  background: var(--color-hover);
+  background: var(--ag-row-hover, var(--color-hover));
 }
 
 // Reserve the action space and keep the controls in the tab order. Reveal the
 // whole row on keyboard focus, without hiding pressed or downloading states.
 @media (hover: hover) and (pointer: fine) {
-  .row:not(:hover, :has(:focus-visible)) .actions :global([data-track-row-action='like']:not([aria-pressed='true'], [aria-busy='true'])),
-  .row:not(:hover, :has(:focus-visible)) .actions :global([data-track-row-action='download']:not([aria-busy='true'])) {
+  .row:not(:hover, :focus-within) .actions :global([data-track-row-action='like']:not([aria-pressed='true'], [aria-busy='true'])),
+  .row:not(:hover, :focus-within) .actions :global([data-track-row-action='download']:not([aria-busy='true'])) {
     opacity: 0;
   }
 }
 
 .row.active {
-  background: var(--color-selected);
+  background: var(--ag-row-active, var(--color-selected));
   box-shadow: inset 0 0 0 1px var(--glass-border);
 }
 
@@ -205,7 +206,7 @@ button.position:disabled {
 .track {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--ag-row-art-gap, var(--space-sm));
   min-inline-size: 0;
 }
 
@@ -240,7 +241,7 @@ button.position:disabled {
 }
 
 .details strong {
-  @include type.text-style(secondary);
+  @include type.text-item-title;
 }
 
 .subtitle, .album, .added, .duration, .feedback {
@@ -333,11 +334,17 @@ button.position:disabled {
 
 .compact .track {
   grid-column: 2;
-  gap: var(--space-xs);
+  gap: var(--ag-queue-gap, var(--space-xs));
 }
 
 .compact .artwork {
-  inline-size: 2rem;
-  block-size: 2rem;
+  inline-size: var(--ag-queue-artwork, 2rem);
+  block-size: var(--ag-queue-artwork, 2rem);
+}
+
+@container track-list (width > 40rem) {
+  .row[data-track-artist-column] .subtitle {
+    display: none;
+  }
 }
 </style>
