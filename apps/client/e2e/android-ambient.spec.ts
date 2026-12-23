@@ -1,22 +1,42 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+
+const artwork: Record<string,string> = process.env.MEOWWAVE_MOBILE_REFERENCE_ARTWORK ? JSON.parse(readFileSync(process.env.MEOWWAVE_MOBILE_REFERENCE_ARTWORK,'utf8')) : {}
 
 for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Медиатека', play: 'Слушать все', queue: 'Очередь', home: 'Главная', back: 'Назад', open: 'Открыть плеер' }, { width: 320, height: 640, locale: 'en', library: 'Library', play: 'Play all', queue: 'Queue', home: 'Home', back: 'Back', open: 'Open player' }]) {
   test(`Ambient Glass shell keeps one native queue across routes (${fixture.locale})`, async ({ page }, info) => {
     await page.setViewportSize({ width: fixture.width, height: fixture.height })
-    await page.addInitScript(({ locale }) => {
+    await page.addInitScript(({ locale, artwork }) => {
       localStorage.setItem('meowwave.locale', locale)
       Reflect.set(window, 'isTauri', true)
       Reflect.set(window, 'ambientQueueCalls', [])
       const entry = { id: 'entry', recording_id: 'track', title: 'Go-Getters', artist: 'Mori Calliope', duration_ms: 196000 }
       const state = { loaded: true, queue_id: 'q', revision: 1, sequence: 1, size: 0, current: null as typeof entry | null, position_ms: 0, duration_ms: 0, playing: false, play_when_ready: false, buffering: false, shuffle: false, repeat: 0, error: null, items: [] as typeof entry[], next_offset: null }
-      const playlist = { id: 'playlist', title: 'Anime On Replay', item_count: 76 }
+      const playlist = { id: 'playlist', title: 'Anime On Replay', item_count: 76, cover_recording_id: 'playlist-cover' }
+      const artist = { id: 'artist', name: 'Mori Calliope' }
+      const release = { id: 'release', group_id: 'group', title: 'PHANTOMIME', artists: [artist], type: 'album', release_date: '2024' }
+      const track = { id: 'track', title: entry.title, artists: [artist], duration_ms: entry.duration_ms, metadata: { release_id: 'release', album_title: release.title } }
+      Reflect.set(window, 'ambientCommands', [])
       Reflect.set(window, '__TAURI_INTERNALS__', {
         async invoke(name: string, args: Record<string, unknown>) {
           if (name === 'native_runtime') return { platform: 'android', architecture: 'aarch64', version: '0.1.0', capabilities: {} }
           if (name === 'android_auth_status') return { state: 'signed_in', username: 'Listener', server_url: 'https://music.example.test/', account_id: 'a', server_id: 's', device_id: 'd', offline: false, notice: null, must_change_password: false }
           if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 1, likes: 1, pending: 0, conflicts: 0, staged: 0 }
+          Reflect.get(window, 'ambientCommands').push({ name, args })
+          if (name === 'android_browse') {
+            const query = args.browse as { action: string, id?: string }
+            if (query.action === 'artwork') return { artwork: artwork[query.id === 'playlist-cover' ? 'playlist' : query.id ?? ''] ?? null }
+            if (query.action === 'search') return { items: [{kind:'artist',artist},{kind:'release',release},{kind:'recording',recording:track}], has_more:false, next_cursor:null }
+            if (query.action === 'artist') return artist
+            if (query.action === 'release') return release
+            if (query.action === 'artist_releases') return {items:[release],has_more:false,next_cursor:null}
+            if (query.action === 'release_tracks' || query.action === 'artist_tracks') return {items:[track],has_more:false,next_cursor:null}
+          }
+          if (name === 'android_sync_collection_page') return { items: args.kind === 'save_album' ? [{entity_id:'group',metadata:release}] : args.kind === 'follow_artist' ? [{entity_id:'artist',metadata:artist}] : [{entity_id:'track',metadata:track}],next_offset:null }
+          if (name === 'android_sync_collection_state' || name === 'android_sync_set_collection') return {active:true,version:1,pending:false,conflict:false}
+          if (name === 'android_sync_catalog_page') return {items:[track],next_key:null}
           if (name === 'android_sync_playlist_list') return { items: [playlist], next_offset: null }
-          if (name === 'android_sync_playlist_read') return { playlist_id: playlist.id, playlist, items: [{ id: 'item', recording_id: 'track' }], next_offset: null, pending: false, conflict: false }
+          if (name === 'android_sync_playlist_read') return { playlist_id: playlist.id, playlist, items: [{ id: 'item', recording_id: 'track', metadata: track }], next_offset: null, pending: false, conflict: false }
           if (name === 'android_sync_recording') return { requested_id: 'track', canonical_id: 'track', recording: { id: 'track', title: entry.title, artists: [{ name: entry.artist }] } }
           if (name === 'android_sync_like_state') return { active: true, version: 1, pending: false, conflict: false }
           if (name === 'android_download_control') return { items: [], settings: { auto_liked: false, wifi_only: true, auto_cleanup: true, quota_bytes: 5368709120 }, ready_count: 0, saved_bytes: 0, total: 0, next_offset: null }
@@ -28,24 +48,50 @@ for (const fixture of [{ width: 390, height: 844, locale: 'ru', library: 'Мед
           throw new Error(`unimplemented ${name}`)
         },
       })
-    }, fixture)
+    }, { ...fixture, artwork })
     await page.goto('/')
     await expect(page.getByRole('heading', { name: fixture.home, exact: true })).toBeVisible()
     await expect(page.getByText('Anime On Replay', { exact: true })).toBeVisible()
-    await page.screenshot({ path: info.outputPath('mobile-home.png') })
+    if (artwork.playlist) await expect(page.getByRole('button', { name: /Anime On Replay/ }).locator('img')).toBeVisible()
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-home.png') })
     await page.getByRole('button', { name: /Anime On Replay/ }).click()
     await expect(page.getByText('Go-Getters', { exact: true })).toBeVisible()
-    await page.screenshot({ path: info.outputPath('mobile-playlist.png') })
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-playlist.png') })
     await page.getByRole('button', { name: fixture.play, exact: true }).click()
     await page.getByRole('button', { name: fixture.open, exact: true }).click()
     await expect(page.getByRole('slider')).toBeVisible()
-    await page.screenshot({ path: info.outputPath('mobile-full-player.png') })
+    if (artwork.track) await expect(page.locator('section[aria-label]').locator('img')).toBeVisible()
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-full-player.png') })
     await page.getByRole('button', { name: fixture.queue, exact: true }).click()
     await expect(page.getByRole('heading', { name: fixture.queue, exact: true })).toBeVisible()
-    await page.screenshot({ path: info.outputPath('mobile-queue.png') })
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-queue.png') })
     await page.getByRole('button', { name: fixture.back, exact: true }).click()
     await expect(page.getByRole('slider')).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    expect(await page.evaluate(() => Reflect.get(window, 'ambientQueueCalls'))).toEqual([{ source: { source: 'playlist', playlist_id: 'playlist' }, shuffle: false, startRecordingId: null }])
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Закрыть плеер' : 'Close player' }).click()
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Поиск' : 'Search', exact: true }).click()
+    await page.locator('#android-mobile-search').fill('Mori Calliope')
+    await page.getByRole('button', { name: /^Mori Calliope/ }).click()
+    await expect(page.getByRole('heading', { name: 'Mori Calliope', exact: true }).last()).toBeVisible()
+    await expect(page.getByText('PHANTOMIME', { exact: true })).toBeVisible()
+    if (artwork.artist) await expect(page.locator('section img').first()).toBeVisible()
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-artist.png') })
+    await page.getByRole('button', { name: /PHANTOMIME/ }).click()
+    await expect(page.getByText('Go-Getters', { exact: true }).first()).toBeVisible()
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-album.png') })
+    await page.getByRole('button', { name: fixture.play, exact: true }).click()
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Ещё действия' : 'More actions', exact: true }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.screenshot({ animations: 'disabled', path: info.outputPath('mobile-track-sheet.png') })
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Слушать трек' : 'Play track', exact: true }).click()
+    expect(await page.evaluate(() => Reflect.get(window, 'ambientQueueCalls'))).toEqual([
+      { source: { source: 'playlist', playlist_id: 'playlist' }, shuffle: false, startRecordingId: null },
+      { source: { source: 'release', release_id: 'release' }, shuffle: false, startRecordingId: null },
+      { source: { source: 'single', recording_id: 'track' }, shuffle: false, startRecordingId: null },
+    ])
+    const commands = await page.evaluate(() => Reflect.get(window, 'ambientCommands') as Array<{name:string,args:unknown}>)
+    expect(commands.filter(row => row.name === 'android_browse').some(row => JSON.stringify(row.args).includes('"action":"search"'))).toBe(true)
+    expect(commands.every(row => /^(?:native_runtime|android_)/.test(row.name))).toBe(true)
+    expect(JSON.stringify(commands)).not.toContain('storage_audio')
   })
 }

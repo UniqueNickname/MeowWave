@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidDownloadControl, AndroidDownloadSnapshot, AndroidPlaybackSource } from '../../../shared/platform'
-import { Check, Download, Heart, Music2, Play, Shuffle } from '@lucide/vue'
+import type { AndroidDownloadControl, AndroidDownloadSnapshot, AndroidPlaybackSource, AndroidTrack } from '../../../shared/platform'
+import { Check, Download, Ellipsis, Heart, Play, Shuffle } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
 import { UiButton, UiIconButton } from '../../../shared/ui'
 
+import AndroidMobileCover from './AndroidMobileCover.vue'
+
 const props = defineProps<{ recordings: number, likes: number, downloads?: AndroidDownloadSnapshot, download: (command: AndroidDownloadControl) => Promise<void>, downloadBusy: boolean, source: 'catalog' | 'liked', playerReady: boolean, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void> }>()
+defineEmits<{ actions: [track: AndroidTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const source = computed(() => props.source)
-const rows = ref<Array<{ id: string, title: string, artist: string }>>([])
+const rows = ref<Array<{ id: string, title: string, artist: string, track: AndroidTrack }>>([])
 const listBusy = ref(false)
 const listError = ref('')
 const next = ref<string | number | null>(null)
@@ -24,7 +27,7 @@ const sourceEmpty = computed(() => source.value === 'liked' ? props.likes === 0 
 function track(value: Record<string, unknown> | null) {
   if (!value || typeof value.id !== 'string' || typeof value.title !== 'string') return []
   const artists = Array.isArray(value.artists) ? value.artists : []
-  return [{ id: value.id, title: value.title, artist: artists.map(item => typeof item?.name === 'string' ? item.name : '').filter(Boolean).join(', ') }]
+  return [{ id: value.id, title: value.title, artist: artists.map(item => typeof item?.name === 'string' ? item.name : '').filter(Boolean).join(', '), track: { id: value.id, title: value.title, artists: artists.filter(item => typeof item?.id === 'string' && typeof item?.name === 'string'), duration_ms: typeof value.duration_ms === 'number' ? value.duration_ms : undefined, metadata: typeof value.metadata === 'object' && value.metadata ? value.metadata as AndroidTrack['metadata'] : undefined } }]
 }
 async function load(reset = false) {
   if (listBusy.value && !reset) return
@@ -106,11 +109,14 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
     </p>
     <div v-for="row in rows" :key="row.id" :class="$style['track-row']">
       <button type="button" :class="$style.track" :disabled="unavailable" @click="queue({ source }, false, row.id)">
-        <span :class="$style.cover"><Music2 :size="20" /></span>
+        <span :class="$style.cover"><AndroidMobileCover :id="row.id" kind="recording" /></span>
         <span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artist }}</span></span>
       </button>
       <UiIconButton :label="t(downloaded.has(row.id) ? 'androidDownloads.saved' : 'androidDownloads.download')" :disabled="downloadBusy || downloaded.has(row.id)" @click="download({ action: 'enqueue', recording_id: row.id, allow_metered: false })">
         <Check v-if="downloaded.has(row.id)" :size="20" /><Download v-else :size="20" />
+      </UiIconButton>
+      <UiIconButton :label="t('androidMobile.moreActions')" @click="$emit('actions',row.track)">
+        <Ellipsis />
       </UiIconButton>
     </div>
     <div v-if="next !== null && !listError" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
@@ -247,7 +253,7 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
 
 .track-row {
   display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
+  grid-template-columns: minmax(0,1fr) auto auto;
   align-items: center;
   gap: var(--space-xs);
 }

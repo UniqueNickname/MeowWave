@@ -9,6 +9,9 @@ use url::Url;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+mod browse;
+#[cfg(target_os = "android")]
+pub(crate) use browse::Browse;
 mod mutations;
 mod outbox;
 #[cfg(target_os = "android")]

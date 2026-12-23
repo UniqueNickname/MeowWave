@@ -203,6 +203,16 @@ internal class AccountProjection(private val context: Context) {
                         ProjectionOutbox.enqueue(db, "listening_event", id, id, 0, event)
                         JSObject()
                     }
+                    "browse" -> {
+                        val query = args.getJSONObject("browse")
+                        if(query.getString("action")=="artwork") {
+                            val profile=PlaybackProfile(args.getString("server"),args.getString("account"))
+                            val id=canonicalUuid(query.getString("id"))
+                            val release=ProjectionBrowse.coverRelease(db,query.getString("kind"),id)
+                            val image=release?.let { OfflineArtwork(context,profile).dataUrl(it) }
+                            JSObject().apply{put("artwork",image ?: JSONObject.NULL)}
+                        } else ProjectionBrowse.run(db,query)
+                    }
                     "catalog_page" -> ProjectionReader.catalog(db,args.getString("kind"),args.getString("after",null),args.getInteger("limit",50))
                     "collection_page" -> ProjectionReader.collection(db,args.getString("kind"),args.getInteger("offset",0),args.getInteger("limit",50))
                     "playlist_read" -> ProjectionPlaylist.read(db, args)

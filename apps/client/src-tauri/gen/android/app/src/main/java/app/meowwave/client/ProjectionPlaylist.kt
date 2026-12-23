@@ -106,14 +106,18 @@ internal object ProjectionPlaylist {
         return local
     }
 
-    private fun view(local: Local, id: String, offset: Int, limit: Int): JSObject {
+    private fun view(db: SQLiteDatabase, local: Local, id: String, offset: Int, limit: Int): JSObject {
         require(offset >= 0 && limit in 1..100)
         val list = JSONArray()
         val end = minOf(local.items.size, offset.toLong().plus(limit).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-        for (i in offset until end) list.put(local.items[i].put("position", i))
+        for (i in offset until end) {
+            val item=JSONObject(local.items[i].toString()).put("position",i)
+            val metadata=ProjectionReader.recording(db,item.getString("recording_id")).optJSONObject("recording")
+            list.put(item.put("metadata",metadata ?: JSONObject.NULL))
+        }
         return JSObject().apply {
             put("playlist_id", id)
-            put("playlist", local.card ?: JSONObject.NULL)
+            put("playlist", local.card?.put("cover_recording_id",local.items.firstOrNull()?.optString("recording_id") ?: JSONObject.NULL) ?: JSONObject.NULL)
             put("items", list)
             put("next_offset", if (end < local.items.size) end else JSONObject.NULL)
             put("pending", local.pending)
@@ -136,7 +140,7 @@ internal object ProjectionPlaylist {
 
     fun read(db: SQLiteDatabase, args: JSONObject): JSObject {
         val id = args.getString("entity_id")
-        return view(load(db, id), id, args.optInt("offset", 0), args.optInt("limit", 50))
+        return view(db, load(db, id), id, args.optInt("offset", 0), args.optInt("limit", 50))
     }
 
     fun mutate(db: SQLiteDatabase, args: JSONObject): JSObject {
@@ -144,7 +148,7 @@ internal object ProjectionPlaylist {
         val kind = args.getString("kind")
         val payload = args.getJSONObject("payload")
         val local = load(db, id)
-        if (local.conflict) return view(local, id, 0, 50)
+        if (local.conflict) return view(db, local, id, 0, 50)
         if (kind == "playlist_item" && payload.getString("action") == "insert") {
             val recording = payload.getString("recording_id")
             check(db.rawQuery("SELECT 1 FROM entities WHERE kind='recording' AND entity_key=?", arrayOf(recording)).use { it.moveToFirst() })
@@ -152,7 +156,7 @@ internal object ProjectionPlaylist {
         // Validate against the same optimistic state shown to the user.
         apply(local, kind, id, payload, true)
         ProjectionOutbox.enqueue(db, kind, id, args.getString("op_id"), local.version, payload)
-        return view(load(db, id), id, 0, 50)
+        return view(db, load(db, id), id, 0, 50)
     }
 
     fun retry(db: SQLiteDatabase, id: String) {
@@ -197,7 +201,7 @@ internal object ProjectionPlaylist {
         for (id in ids) {
             val local = load(db, id)
             local.card?.let { card ->
-                cards.add(card.put("pending", local.pending).put("conflict", local.conflict))
+                cards.add(card.put("pending", local.pending).put("conflict", local.conflict).put("cover_recording_id",local.items.firstOrNull()?.optString("recording_id") ?: JSONObject.NULL))
             }
         }
         cards.sortWith(compareByDescending<JSONObject> { it.optLong("revision") == 0L }.thenByDescending { it.optString("created_at") })

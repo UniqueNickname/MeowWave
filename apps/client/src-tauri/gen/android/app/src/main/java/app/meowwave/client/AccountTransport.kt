@@ -39,7 +39,8 @@ internal object AccountTransport {
             connection.connectTimeout = 5000
             connection.readTimeout = 10000
             connection.requestMethod = method
-            connection.setRequestProperty("Accept", "application/json")
+            val artwork=CatalogArtworkTransport.accepts(method,uri)
+            connection.setRequestProperty("Accept", if(artwork) "image/jpeg, image/png, image/webp" else "application/json")
             args.getString("bearer", null)?.let {
                 require(it.matches(Regex("[A-Za-z0-9_-]{43}")))
                 connection.setRequestProperty("Authorization", "Bearer $it")
@@ -65,7 +66,10 @@ internal object AccountTransport {
             val status = connection.responseCode
             if (status in 300..399) return failure("UNEXPECTED_RESPONSE")
             val input = if (status >= 400) connection.errorStream else connection.inputStream
-            val body = input?.use { readBounded(it, limit).toString(Charsets.UTF_8) } ?: ""
+            val body = input?.use {
+                if(artwork && status in 200..299) CatalogArtworkTransport.decode(it,connection.contentType ?: "")
+                else readBounded(it, limit).toString(Charsets.UTF_8)
+            } ?: ""
             return JSObject().apply {
                 put("status", status)
                 put("body", body)
@@ -76,6 +80,8 @@ internal object AccountTransport {
         } catch (_: java.io.IOException) {
             return failure("SERVER_UNREACHABLE")
         } catch (_: IllegalArgumentException) {
+            return failure("UNEXPECTED_RESPONSE")
+        } catch (_: IllegalStateException) {
             return failure("UNEXPECTED_RESPONSE")
         } finally {
             connection.disconnect()

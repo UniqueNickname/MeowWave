@@ -40,6 +40,7 @@ pub(super) fn run() {
             android_account::android_sync_retry_conflict,
             android_account::android_sync_recording,
             android_account::android_sync_catalog_page,
+            android_account::android_browse,
             android_account::android_sync_collection_page,
             android_playback::android_playback_snapshot,
             android_playback::android_playback_queue,

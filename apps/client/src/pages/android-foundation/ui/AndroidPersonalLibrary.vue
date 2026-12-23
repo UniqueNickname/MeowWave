@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { ChevronRight, Download, Heart, ListMusic, Plus } from '@lucide/vue'
+import { ChevronRight, Download, Heart, Plus } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
 import { UiButton, UiField, UiIconButton, UiModal } from '../../../shared/ui'
 
+import AndroidMobileCover from './AndroidMobileCover.vue'
+import AndroidSavedShelf from './AndroidSavedShelf.vue'
+
 const props = defineProps<{ home: boolean, count: number, likes: number, downloads: number }>()
-const emit = defineEmits<{ liked: [], saved: [], playlists: [], playlist: [id: string, title: string] }>()
+const emit = defineEmits<{ liked: [], saved: [], playlists: [], playlist: [id: string, title: string], artist: [id: string, name: string], release: [id: string, title: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-interface Playlist { id: string, title: string, count: number }
+interface Playlist { id: string, title: string, count: number, cover?: string }
+const filter = ref<'all' | 'playlists' | 'albums' | 'artists'>('all')
+const filters = ['all','playlists','albums','artists'] as const
 const lists = ref<Playlist[]>([])
 const next = ref<number | null>(null)
 const loading = ref(false)
@@ -33,7 +38,7 @@ async function load(reset = false) {
     const rows = page.items.flatMap(row => {
       if (typeof row.id !== 'string' || typeof row.title !== 'string' || known.has(row.id)) return []
       known.add(row.id)
-      return [{ id: row.id, title: row.title, count: Number(row.item_count) || 0 }]
+      return [{ id: row.id, title: row.title, count: Number(row.item_count) || 0, cover: typeof row.cover_recording_id === 'string' ? row.cover_recording_id : undefined }]
     })
     lists.value = reset ? rows : [...lists.value, ...rows]
     next.value = page.next_offset === next.value && !reset ? null : page.next_offset
@@ -77,39 +82,48 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
         <Plus />
       </UiIconButton>
     </div>
-    <div :class="$style.collections">
-      <button type="button" :class="$style.row" @click="$emit('liked')">
-        <span :class="[$style.cover,$style.favorite]"><Heart fill="currentColor" /></span>
-        <span :class="$style.text"><strong>{{ t('androidMobile.liked') }}</strong><span>{{ likes }}</span></span>
-      </button>
-      <button type="button" :class="$style.row" @click="$emit('saved')">
-        <span :class="[$style.cover,$style.saved]"><Download /></span>
-        <span :class="$style.text"><strong>{{ t('androidMobile.saved') }}</strong><span>{{ downloads }}</span></span>
-      </button>
-    </div>
-    <div :class="$style.heading">
-      <h2>{{ t('androidMobile.yourPlaylists') }}</h2>
-      <UiIconButton v-if="home" :label="t('androidMobile.playlists')" @click="$emit('playlists')">
-        <ChevronRight />
-      </UiIconButton>
-    </div>
-    <p v-if="failed" role="alert">
-      {{ t('androidMobile.error') }} <UiButton @click="load(true)">
-        {{ t('authRetry') }}
+    <div v-if="!home" :class="$style.filters">
+      <UiButton v-for="value in filters" :key="value" :variant="filter === value ? 'primary' : 'soft'" @click="filter = value">
+        {{ t(`androidMobile.${value}`) }}
       </UiButton>
-    </p>
-    <p v-else-if="loading && !lists.length" role="status">
-      {{ t('androidMobile.loading') }}
-    </p>
-    <p v-else-if="!lists.length">
-      {{ t('androidMobile.emptyPlaylists') }}
-    </p>
-    <div :class="$style.collections">
-      <button v-for="row in visible" :key="row.id" type="button" :class="$style.row" @click="$emit('playlist',row.id,row.title)">
-        <span :class="$style.cover"><ListMusic /></span><span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ t('androidMobile.playlist') }} · {{ row.count }}</span></span>
-      </button>
     </div>
-    <div v-if="!home && next !== null" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
+    <template v-if="home || filter === 'all' || filter === 'playlists'">
+      <div :class="$style.collections">
+        <button type="button" :class="$style.row" @click="$emit('liked')">
+          <span :class="[$style.cover,$style.favorite]"><Heart fill="currentColor" /></span>
+          <span :class="$style.text"><strong>{{ t('androidMobile.liked') }}</strong><span>{{ likes }}</span></span>
+        </button>
+        <button type="button" :class="$style.row" @click="$emit('saved')">
+          <span :class="[$style.cover,$style.saved]"><Download /></span>
+          <span :class="$style.text"><strong>{{ t('androidMobile.saved') }}</strong><span>{{ downloads }}</span></span>
+        </button>
+      </div>
+      <div :class="$style.heading">
+        <h2>{{ t('androidMobile.yourPlaylists') }}</h2>
+        <UiIconButton v-if="home" :label="t('androidMobile.playlists')" @click="$emit('playlists')">
+          <ChevronRight />
+        </UiIconButton>
+      </div>
+      <p v-if="failed" role="alert">
+        {{ t('androidMobile.error') }} <UiButton @click="load(true)">
+          {{ t('authRetry') }}
+        </UiButton>
+      </p>
+      <p v-else-if="loading && !lists.length" role="status">
+        {{ t('androidMobile.loading') }}
+      </p>
+      <p v-else-if="!lists.length">
+        {{ t('androidMobile.emptyPlaylists') }}
+      </p>
+      <div :class="$style.collections">
+        <button v-for="row in visible" :key="row.id" type="button" :class="$style.row" @click="$emit('playlist',row.id,row.title)">
+          <span :class="$style.cover"><AndroidMobileCover kind="playlist" :recording-id="row.cover" /></span><span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ t('androidMobile.playlist') }} · {{ row.count }}</span></span>
+        </button>
+      </div>
+      <div v-if="!home && next !== null" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
+    </template>
+    <AndroidSavedShelf v-if="home || filter === 'all' || filter === 'albums'" kind="save_album" :home="home" :show-empty="filter === 'albums'" @open="(id,title) => $emit('release',id,title)" />
+    <AndroidSavedShelf v-if="home || filter === 'all' || filter === 'artists'" kind="follow_artist" :home="home" :show-empty="filter === 'artists'" @open="(id,name) => $emit('artist',id,name)" />
   </div>
   <UiModal :open="modal" @close="modal = false">
     <form :class="$style.form" @submit.prevent="create">
@@ -233,6 +247,16 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 .home .cover svg {
   inline-size: 40px;
   block-size: 40px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 6px;
+}
+
+.filters button {
+  min-block-size: 48px;
 }
 
 .sentinel {

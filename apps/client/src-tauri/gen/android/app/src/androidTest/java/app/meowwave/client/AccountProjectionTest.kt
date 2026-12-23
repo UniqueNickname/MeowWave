@@ -196,4 +196,49 @@ class AccountProjectionTest {
         } finally { call("purge") }
     }
 
+    @Test
+    fun metadataBrowseKeepsUnicodeAndFullReleaseOrderWithoutPopulation() {
+        val artist=UUID.randomUUID().toString()
+        val group=UUID.randomUUID().toString()
+        val release=UUID.randomUUID().toString()
+        val first=UUID.randomUUID().toString()
+        val second=UUID.randomUUID().toString()
+        val credit=JSONObject().put("id",artist).put("name","Ёлка 音楽")
+        fun track(id:String,title:String)=recording(id).apply{
+            getJSONObject("payload").put("title",title).put("artists",JSONArray().put(credit)).put("duration_ms",1000)
+        }
+        fun browse(query:JSONObject)=call("browse",JSONObject().put("browse",query))
+        try {
+            val snapshot=openSnapshot()
+            stage(snapshot,track(second,"Вторая"),0,null,"2")
+            stage(snapshot,track(first,"Первая"),1,"2","3")
+            val edition=JSONObject().put("id",release).put("group_id",group).put("title","音楽").put("artists",JSONArray().put(credit)).put("type","album")
+            val placements=JSONArray().put(JSONObject().put("recording_id",second).put("disc",1).put("position",2))
+                .put(JSONObject().put("recording_id",first).put("disc",1).put("position",1))
+            val row=JSONObject().put("kind","release").put("key",release).put("version",1)
+                .put("payload",JSONObject().put("release",edition).put("tracks",placements)).put("playlist_id",JSONObject.NULL)
+            stage(snapshot,row,2,"3",null)
+            val hits=browse(JSONObject().put("action","search").put("query","ЁЛКА").put("limit",1))
+            assertEquals("artist",hits.getJSONArray("items").getJSONObject(0).getString("kind"))
+            assertTrue(hits.getString("next_cursor").startsWith("local:"))
+            val next=browse(JSONObject().put("action","search").put("query","ЁЛКА").put("limit",1).put("cursor",hits.getString("next_cursor")))
+            assertNotEquals("artist",next.getJSONArray("items").getJSONObject(0).getString("kind"))
+            val page=browse(JSONObject().put("action","release_tracks").put("id",release).put("limit",1))
+            assertEquals(first,page.getJSONArray("items").getJSONObject(0).getString("id"))
+            assertEquals("local:1",page.getString("next_cursor"))
+            val native=call("playback_queue",JSONObject().put("source","release").put("release_id",release)).getJSONArray("entries")
+            assertEquals(2,native.length())
+            assertEquals(first,native.getJSONObject(0).getString("recording_id"))
+            assertEquals(second,native.getJSONObject(1).getString("recording_id"))
+            val artistQueue=call("playback_queue",JSONObject().put("source","artist").put("artist_id",artist)).getJSONArray("entries")
+            assertEquals(2,artistQueue.length())
+            val save=JSONObject().put("entity_id",group).put("active",true).put("op_id",UUID.randomUUID().toString()).put("kind","save_album")
+            call("enqueue_collection",save)
+            val saved=call("collection_page",JSONObject().put("kind","save_album").put("offset",0).put("limit",10)).getJSONArray("items")
+            assertEquals(release,saved.getJSONObject(0).getJSONObject("metadata").getString("id"))
+            val operations=call("pending").getJSONArray("operations")
+            assertTrue((0 until operations.length()).none{operations.getJSONObject(it).getString("kind")=="storage_audio"})
+        } finally { call("purge") }
+    }
+
 }

@@ -142,6 +142,7 @@ fn android_capability_cannot_call_desktop_commands() {
                 | "android_sync_retry_conflict"
                 | "android_sync_recording"
                 | "android_sync_catalog_page"
+                | "android_browse"
                 | "android_sync_collection_page"
                 | "android_playback_snapshot"
                 | "android_playback_queue"

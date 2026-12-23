@@ -91,7 +91,7 @@ export function useAndroidDownloads() {
       const page = await androidDownloads.read(next, 30)
       if (alive && snapshot.value) {
         const known = new Set(snapshot.value.items.map(row => row.recording_id))
-        snapshot.value = { ...page, items: [...snapshot.value.items, ...page.items.filter(row => !known.has(row.recording_id))] }
+        snapshot.value = { ...page, next_offset: page.next_offset === next ? null : page.next_offset, items: [...snapshot.value.items, ...page.items.filter(row => !known.has(row.recording_id))] }
         limit = snapshot.value.items.length
       }
     } catch (reason) { if (alive) error.value = downloadError(reason) }

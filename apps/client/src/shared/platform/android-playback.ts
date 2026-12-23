@@ -33,6 +33,8 @@ export type AndroidPlaybackSource =
   | { source: 'liked' }
   | { source: 'downloaded' }
   | { source: 'playlist', playlist_id: string }
+  | { source: 'release', release_id: string }
+  | { source: 'artist', artist_id: string }
 
 export type AndroidPlaybackControl =
   | { action: 'play' | 'pause' | 'next' | 'previous' }

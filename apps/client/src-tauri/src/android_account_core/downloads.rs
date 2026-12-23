@@ -19,6 +19,10 @@ pub(crate) enum DownloadControl {
         playlist_id: Uuid,
         allow_metered: bool,
     },
+    EnqueueRelease {
+        release_id: Uuid,
+        allow_metered: bool,
+    },
     Cancel {
         recording_id: Uuid,
     },

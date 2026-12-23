@@ -179,6 +179,8 @@ enum QueueSource {
     Liked,
     Downloaded,
     Playlist { playlist_id: Uuid },
+    Release { release_id: Uuid },
+    Artist { artist_id: Uuid },
 }
 
 fn dispatch(io: &ServiceIo<'_, '_>, raw: &str) -> Result<Value> {

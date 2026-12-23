@@ -116,10 +116,8 @@ internal object DownloadStore {
         val ids = likes.toMutableSet()
         ids += activeCanonical(db,ProjectionPlaylist.allSavedRecordingIds(db))
         for (album in ProjectionReader.activeSavedAlbumIds(db)) {
-            val tracks = db.rawQuery("SELECT payload FROM entities WHERE kind='release' AND entity_key=?",arrayOf(album)).use {
-                if(it.moveToFirst()) JSONObject(it.getString(0)).getJSONArray("tracks") else null
-            } ?: return null
-            ids += activeCanonical(db,(0 until tracks.length()).map { tracks.getJSONObject(it).getString("recording_id") })
+            val tracks = ProjectionBrowse.groupTrackIds(db,album) ?: return null
+            ids += activeCanonical(db,tracks)
         }
         return ids
     }
@@ -248,6 +246,10 @@ internal object DownloadStore {
             }
             "enqueue_playlist" -> {
                 val ids=activeCanonical(db,ProjectionPlaylist.recordingIds(db,canonicalUuid(command.getString("playlist_id"))))
+                for(id in ids) enqueue(db,id,true,command.optBoolean("allow_metered"),false,settings.getLong("generation"))
+            }
+            "enqueue_release" -> {
+                val ids=activeCanonical(db,ProjectionBrowse.releaseTrackIds(db,canonicalUuid(command.getString("release_id"))))
                 for(id in ids) enqueue(db,id,true,command.optBoolean("allow_metered"),false,settings.getLong("generation"))
             }
             "configure" -> {

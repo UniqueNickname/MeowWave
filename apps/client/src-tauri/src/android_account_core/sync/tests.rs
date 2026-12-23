@@ -154,6 +154,7 @@ impl SyncIo for StoreTest {
                     json!({"requested_id":args["entity_id"],"canonical_id":args["entity_id"],"recording":null}),
                 )
             }
+            "browse" => return Ok(json!({"items":[],"next_cursor":null})),
             "catalog_page" => return Ok(json!({"items":[],"next_key":null})),
             "collection_page" | "playlist_list" | "conflicts" => {
                 return Ok(json!({"items":[],"next_offset":null}))
@@ -419,4 +420,40 @@ fn android_core_never_sends_storage_population_operations() {
         Err(AccountError::UNEXPECTED)
     ));
     assert_eq!(io.pending.borrow().len(), 1);
+}
+
+#[test]
+fn android_browse_search_is_fixed_read_only_and_local_cursor_stays_local() {
+    let io = StoreTest::new();
+    let (server, account) = (Uuid::new_v4(), Uuid::new_v4());
+    io.login(server, account);
+    io.auth.reply(200, json!({"items":[],"next_cursor":null}));
+    let core = AccountCore(&io);
+    let response = core
+        .browse(browse::Browse::Search {
+            query: "音楽 & rock".into(),
+            cursor: None,
+            limit: 20,
+        })
+        .unwrap();
+    assert_eq!(response["items"], json!([]));
+    let calls = io.calls.borrow();
+    let (url, receipt, body) = calls.last().unwrap();
+    let url = Url::parse(url).unwrap();
+    assert_eq!(url.path(), "/v1/catalog/search");
+    assert!(url
+        .query_pairs()
+        .any(|(k, v)| k == "external" && v == "false"));
+    assert!(receipt.is_none() && body.is_none());
+    drop(calls);
+    let count = io.calls.borrow().len();
+    core.browse(browse::Browse::Search {
+        query: "音楽".into(),
+        cursor: Some("local:20".into()),
+        limit: 20,
+    })
+    .unwrap();
+    assert_eq!(io.calls.borrow().len(), count);
+    assert_eq!(io.args.borrow()["browse"]["cursor"], "local:20");
+    assert_eq!(io.actions.borrow().last().unwrap(), "browse");
 }

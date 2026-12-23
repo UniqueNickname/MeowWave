@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { AndroidTrack } from '../../../shared/platform'
 import { ArrowLeft, Download, House, LibraryBig, Radio, Search, Settings } from '@lucide/vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import defaultBackground from '../../../shared/background/assets/ambient-aurora.png'
 import { UiAmbientBackground, UiIconButton } from '../../../shared/ui'
+import { provideAndroidArtwork } from '../model/useAndroidArtwork'
 import { useAndroidDownloads } from '../model/useAndroidDownloads'
 import { useAndroidPlayback } from '../model/useAndroidPlayback'
 import AndroidDownloadsPanel from './AndroidDownloadsPanel.vue'
@@ -15,13 +17,18 @@ import AndroidPlayerPanel from './AndroidPlayerPanel.vue'
 import AndroidPlaylistPage from './AndroidPlaylistPage.vue'
 
 defineProps<{ username: string, recordings: number, likes: number, playlistCount: number }>()
+const AndroidCatalogCollection = defineAsyncComponent(() => import('./AndroidCatalogCollection.vue'))
+const AndroidMobileSearch = defineAsyncComponent(() => import('./AndroidMobileSearch.vue'))
+const AndroidTrackActions = defineAsyncComponent(() => import('./AndroidTrackActions.vue'))
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const tabs = [{ id: 'home', icon: House }, { id: 'search', icon: Search }, { id: 'library', icon: LibraryBig }, { id: 'radio', icon: Radio }, { id: 'downloads', icon: Download }] as const
 type Tab = typeof tabs[number]['id']
-type Page = Tab | 'settings' | 'liked' | 'saved' | 'playlist' | 'full' | 'queue'
+type Page = Tab | 'settings' | 'liked' | 'saved' | 'playlist' | 'release' | 'artist' | 'full' | 'queue'
 interface Route { tab: Tab, page: Page, id?: string, title?: string }
 const route = ref<Route>({ tab: 'home', page: 'home' })
 const content = ref<HTMLElement>()
+const selectedTrack = ref<AndroidTrack>()
+provideAndroidArtwork()
 const player = useAndroidPlayback()
 const downloads = useAndroidDownloads()
 const { snapshot, busy, error, control, queue } = player
@@ -29,7 +36,7 @@ const { snapshot: files, error: downloadError, busy: downloadBusy, moreBusy, com
 const cover = computed(() => files.value?.items.find(row => row.recording_id === snapshot.value?.current?.recording_id)?.cover)
 const navVisible = computed(() => !['full', 'queue'].includes(route.value.page))
 const basePage = computed(() => route.value.page === route.value.tab)
-const title = computed(() => route.value.title ?? t(route.value.page === 'full' ? 'androidPlayer.title' : route.value.page === 'saved' ? 'androidMobile.saved' : `androidMobile.${route.value.page}`))
+const title = computed(() => t(route.value.page === 'full' ? 'androidPlayer.title' : route.value.page === 'release' ? 'androidMobile.album' : route.value.page === 'saved' ? 'androidMobile.saved' : `androidMobile.${route.value.page}`))
 function go(page: Page, tab = route.value.tab, id?: string, title?: string) {
   const next = { page, tab, id, title }
   if (route.value.page === page && route.value.id === id && route.value.tab === tab) return
@@ -40,7 +47,7 @@ function pop(event: PopStateEvent) {
   route.value = event.state?.meowwaveAndroid ?? { tab: 'home', page: 'home' }
 }
 function back() { history.back() }
-watch(route, () => { content.value?.scrollTo(0, 0) })
+watch(route, () => { selectedTrack.value = undefined; content.value?.scrollTo(0, 0) })
 onMounted(() => {
   history.replaceState({ meowwaveAndroid: { tab: 'home', page: 'home' } }, '')
   window.addEventListener('popstate', pop)
@@ -57,17 +64,21 @@ onUnmounted(() => window.removeEventListener('popstate', pop))
       </UiIconButton>
       <h1>{{ title }}</h1>
       <button v-if="basePage" type="button" :class="$style.avatar" :aria-label="t('authAccount')" @click="go('settings')">
-        {{ username.slice(0,1).toUpperCase() }}
+        <span>{{ username.slice(0,1).toUpperCase() }}</span>
       </button>
       <UiIconButton v-if="basePage" :label="t('androidMobile.settings')" @click="go('settings')">
         <Settings :size="22" />
       </UiIconButton>
     </header>
     <div ref="content" :class="$style.content">
-      <AndroidPersonalLibrary v-if="route.page === 'home' || route.page === 'library'" :key="route.page" :home="route.page === 'home'" :count="playlistCount" :likes="likes" :downloads="files?.ready_count ?? 0" @liked="go('liked')" @saved="go('saved')" @playlists="go('library','library')" @playlist="(id,title) => go('playlist',route.tab,id,title)" />
-      <AndroidPlayerPanel v-else-if="route.page === 'liked' || route.page === 'search'" :source="route.page === 'liked' ? 'liked' : 'catalog'" :recordings="recordings" :likes="likes" :downloads="files" :download="command" :download-busy="downloadBusy" :player-ready="!!snapshot?.loaded && !busy" :queue="queue" />
-      <AndroidPlaylistPage v-else-if="route.page === 'playlist' && route.id" :id="route.id" :key="route.id" :queue="queue" :download="command" :busy="busy || downloadBusy" />
-      <AndroidDownloadsPanel v-else-if="route.page === 'downloads' || route.page === 'saved'" :snapshot="files" :error="downloadError" :busy="downloadBusy" :more-busy="moreBusy" :command="command" :more="more" :queue="queue" />
+      <AndroidPersonalLibrary v-if="route.page === 'home' || route.page === 'library'" :key="route.page" :home="route.page === 'home'" :count="playlistCount" :likes="likes" :downloads="files?.ready_count ?? 0" @liked="go('liked')" @saved="go('saved')" @playlists="go('library','library')" @playlist="(id,title) => go('playlist',route.tab,id,title)" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" />
+      <AndroidPlayerPanel v-else-if="route.page === 'liked'" source="liked" :recordings="recordings" :likes="likes" :downloads="files" :download="command" :download-busy="downloadBusy" :player-ready="!!snapshot?.loaded && !busy" :queue="queue" @actions="row => selectedTrack = row" />
+      <AndroidMobileSearch v-else-if="route.page === 'search'" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" @track="row => selectedTrack = row">
+        <AndroidPlayerPanel source="catalog" :recordings="recordings" :likes="likes" :downloads="files" :download="command" :download-busy="downloadBusy" :player-ready="!!snapshot?.loaded && !busy" :queue="queue" @actions="row => selectedTrack = row" />
+      </AndroidMobileSearch>
+      <AndroidCatalogCollection v-else-if="(route.page === 'artist' || route.page === 'release') && route.id" :id="route.id" :key="route.page + route.id" :kind="route.page" :busy="busy || downloadBusy" :queue="queue" :download="command" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" @actions="row => selectedTrack = row" />
+      <AndroidPlaylistPage v-else-if="route.page === 'playlist' && route.id" :id="route.id" :key="route.id" :queue="queue" :download="command" :busy="busy || downloadBusy" @deleted="back" @actions="row => selectedTrack = row" />
+      <AndroidDownloadsPanel v-else-if="route.page === 'downloads' || route.page === 'saved'" :snapshot="files" :ready-only="route.page === 'saved'" :error="downloadError" :busy="downloadBusy" :more-busy="moreBusy" :command="command" :more="more" :queue="queue" />
       <div v-else-if="route.page === 'settings'">
         <slot name="settings" />
       </div>
@@ -85,6 +96,7 @@ onUnmounted(() => window.removeEventListener('popstate', pop))
         </button>
       </nav>
     </div>
+    <AndroidTrackActions v-if="selectedTrack" :key="selectedTrack.id" :track="selectedTrack" :download="command" @close="selectedTrack = undefined" @play="queue({source:'single',recording_id:selectedTrack.id}); selectedTrack = undefined" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" />
   </main>
 </template>
 
@@ -137,11 +149,17 @@ onUnmounted(() => window.removeEventListener('popstate', pop))
   display: grid;
   place-items: center;
   padding: 0;
+  background: transparent;
+  border: 0;
+}
+.avatar span {
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
   color: var(--color-on-accent);
   background: var(--fill-accent);
   border-radius: 50%;
-  border: 0;
-
   @include type.text-weight(bold);
 }
 

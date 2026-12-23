@@ -39,6 +39,8 @@ internal object PlaybackCatalog {
                 val id = canonicalUuid(args.getString("playlist_id"))
                 for (recording in ProjectionPlaylist.recordingIds(db, id)) append(track(db, recording))
             }
+            "release" -> for(id in ProjectionBrowse.releaseTrackIds(db,canonicalUuid(args.getString("release_id")))) append(track(db,id))
+            "artist" -> for(recording in ProjectionBrowse.artistTracks(db,canonicalUuid(args.getString("artist_id")))) append(recording)
             else -> error("invalid queue")
         }
         return JSObject().apply { put("entries", items) }

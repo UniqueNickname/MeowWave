@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidPlaybackControl, AndroidPlaybackSnapshot } from '../../../shared/platform'
-import { ChevronDown, Heart, ListMusic, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '@lucide/vue'
+import { ChevronDown, Heart, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
 import { UiIconButton } from '../../../shared/ui'
 import { playbackError } from '../model/useAndroidPlayback'
+
+import AndroidMobileCover from './AndroidMobileCover.vue'
 
 const props = defineProps<{ snapshot?: AndroidPlaybackSnapshot, busy: boolean, error: string, full: boolean, cover?: string | null, control: (command: AndroidPlaybackControl) => Promise<void> }>()
 defineEmits<{ open: [], close: [], queue: [] }>()
@@ -61,12 +63,12 @@ function seek(event: Event) {
       </UiIconButton>
     </header>
     <button v-if="!full" type="button" :class="$style.identity" :aria-label="t('androidMobile.openPlayer')" @click="$emit('open')">
-      <span :class="$style.cover"><img v-if="cover" :src="cover" alt=""><Music2 v-else :size="22" /></span>
+      <span :class="$style.cover"><AndroidMobileCover :id="snapshot.current.recording_id" kind="recording" :artwork="cover" /></span>
       <span :class="$style.text"><strong>{{ snapshot.current.title }}</strong><span>{{ snapshot.current.artist }}</span></span>
     </button>
     <template v-else>
       <div :class="$style.artwork">
-        <img v-if="cover" :src="cover" alt=""><Music2 v-else :size="64" />
+        <AndroidMobileCover :id="snapshot.current.recording_id" kind="recording" :artwork="cover" />
       </div>
       <div :class="$style.title">
         <strong>{{ snapshot.current.title }}</strong><span>{{ snapshot.current.artist }}</span>

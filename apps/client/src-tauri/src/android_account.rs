@@ -456,3 +456,11 @@ pub(super) async fn android_sync_collection_page(
         .run(move |io| AccountCore(io).collection_page(kind, offset, limit))
         .await
 }
+
+#[tauri::command]
+pub(super) async fn android_browse(
+    state: State<'_, AndroidAccount>,
+    browse: crate::android_account_core::sync::Browse,
+) -> Result<Value> {
+    state.run(move |io| AccountCore(io).browse(browse)).await
+}

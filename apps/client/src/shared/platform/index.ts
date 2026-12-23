@@ -4,6 +4,7 @@ export { isTauri as isNativeApp }
 export { type AiConnectionCheck, type AiSettings, type AiSettingsChange, type AiSettingsConfig, checkAiConnection, readAiSettings, saveAiSettings } from './ai-admin'
 export { type BackgroundArtworkQueue, backgroundFileLimit, clearAmbientBackground, readAmbientBackground, readBackgroundArtworkQueue, readBackgroundVariant, saveAmbientBackground } from './ambient-background'
 export { androidAccount, type AndroidAccountView, type AndroidCatalogPage, type AndroidCollectionKind, type AndroidCollectionPage, type AndroidConflict, type AndroidConflictStream, type AndroidDevice, type AndroidDevices, type AndroidLikeView, type AndroidPlaylistList, type AndroidPlaylistMutation, type AndroidPlaylistView, type AndroidRecordingView, type AndroidSyncView } from './android-account'
+export { type AndroidArtist, androidBrowse, type AndroidBrowsePage, type AndroidRelease, type AndroidSearchItem, type AndroidTrack } from './android-browse'
 export { type AndroidDownloadControl, type AndroidDownloadRow, androidDownloads, type AndroidDownloadSettings, type AndroidDownloadSnapshot, type AndroidUpgrade } from './android-downloads'
 export { androidPlayback, type AndroidPlaybackControl, type AndroidPlaybackEntry, type AndroidPlaybackSnapshot, type AndroidPlaybackSource } from './android-playback'
 export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'

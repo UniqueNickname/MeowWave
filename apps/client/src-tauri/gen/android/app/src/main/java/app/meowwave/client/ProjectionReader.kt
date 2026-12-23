@@ -102,8 +102,12 @@ internal object ProjectionReader {
         val items = JSONArray()
         for (i in offset until end) {
             val item = active[i]
-            val metadata = if (kind == "like") recording(db,item.id).getJSObject("recording")
-                else entity(db,kind,item.id)
+            val metadata = when(kind) {
+                "like" -> recording(db,item.id).optJSONObject("recording")
+                "save_album" -> ProjectionBrowse.savedAlbum(db,item.id)
+                "follow_artist" -> ProjectionBrowse.followedArtist(db,item.id)
+                else -> null
+            }
             items.put(JSONObject().put("entity_id",item.id).put("pending",item.sequence>0)
                 .put("conflict",item.conflict).put("metadata",metadata ?: JSONObject.NULL))
         }

@@ -40,6 +40,7 @@ export type AndroidDownloadControl =
   | { action: 'read', offset: number, limit: number }
   | { action: 'enqueue' | 'retry' | 'upgrade', recording_id: string, allow_metered: boolean }
   | { action: 'enqueue_playlist', playlist_id: string, allow_metered: boolean }
+  | { action: 'enqueue_release', release_id: string, allow_metered: boolean }
   | { action: 'cancel' | 'remove' | 'cancel_upgrade', recording_id: string }
   | ({ action: 'configure' } & AndroidDownloadSettings)
 

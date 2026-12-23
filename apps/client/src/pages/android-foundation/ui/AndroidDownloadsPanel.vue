@@ -2,7 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidDownloadControl, AndroidDownloadSnapshot, AndroidPlaybackSource, AndroidUpgrade } from '../../../shared/platform'
 import { Download, Play, RotateCw, Shuffle, Trash2, X } from '@lucide/vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDisclosure, UiField, UiIconButton, UiPanel, UiSwitch } from '../../../shared/ui'
 import { downloadError } from '../model/useAndroidDownloads'
@@ -12,9 +12,10 @@ const props = defineProps<{
   error: string
   busy: boolean
   moreBusy: boolean
+  readyOnly?: boolean
   command: (action: AndroidDownloadControl) => Promise<void>
   more: () => Promise<void>
-  queue: (source: AndroidPlaybackSource, shuffle?: boolean) => Promise<void>
+  queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const autoLiked = ref(false)
@@ -26,6 +27,9 @@ const metered = ref(false)
 const playError = ref('')
 const deleteId = ref<string>()
 const queueing = ref(false)
+const rows = computed(() => props.readyOnly ? props.snapshot?.items.filter(row => row.state === 'ready') ?? [] : props.snapshot?.items ?? [])
+const sentinel = ref<HTMLElement>()
+let observer: IntersectionObserver | undefined
 const number = computed(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }))
 const format = (mime: string | null) => ({ 'audio/flac': 'FLAC', 'audio/mp4': 'M4A', 'audio/mpeg': 'MP3', 'audio/aac': 'AAC', 'audio/wav': 'WAV', 'audio/ogg': 'OGG' })[mime ?? ''] ?? ''
 const size = (value: number) => value >= 1024 ** 3 ? `${number.value.format(value / 1024 ** 3)} GiB` : `${number.value.format(value / 1024 ** 2)} MiB`
@@ -40,7 +44,17 @@ function restore() {
   dirty.value = false
 }
 watch(() => props.snapshot?.settings, () => { if (!dirty.value) restore() })
-onMounted(restore)
+onMounted(() => {
+  restore()
+  observer = new IntersectionObserver(records => { if (records.some(row => row.isIntersecting)) void props.more() }, {rootMargin:'120px'})
+  if (sentinel.value) observer.observe(sentinel.value)
+})
+watch(sentinel, (current,previous) => { if (previous) observer?.unobserve(previous); if (current) observer?.observe(current) })
+watch(() => props.moreBusy, loading => {
+  const box=sentinel.value?.getBoundingClientRect()
+  if (!loading && !props.error && box && box.top < window.innerHeight+120 && box.bottom>=0 && props.snapshot?.next_offset!=null) void props.more()
+})
+onUnmounted(() => observer?.disconnect())
 async function save() {
   const value = Number(quota.value)
   if (!Number.isFinite(value) || value < 0.25 || value > 200) return
@@ -58,7 +72,7 @@ async function play(shuffle: boolean) {
 
 <template>
   <UiPanel :class="$style.panel" :aria-busy="busy">
-    <h2>{{ t('androidDownloads.title') }}</h2>
+    <h2>{{ t(readyOnly ? 'androidMobile.saved' : 'androidDownloads.title') }}</h2>
     <p v-if="snapshot">
       {{ t('androidDownloads.summary', { count: snapshot.ready_count, size: size(snapshot.saved_bytes) }) }}
     </p>
@@ -73,7 +87,7 @@ async function play(shuffle: boolean) {
         <Shuffle :size="16" />{{ t('androidPlayer.shuffleAll') }}
       </UiButton>
     </div>
-    <UiDisclosure :label="t('androidDownloads.settings')">
+    <UiDisclosure v-if="!readyOnly" :label="t('androidDownloads.settings')">
       <div :class="$style.setting">
         <span>{{ t('androidDownloads.autoLiked') }}</span>
         <UiSwitch id="download-auto-liked" v-model="autoLiked" :disabled="busy || !snapshot" :label="t('androidDownloads.autoLiked')" @update:model-value="dirty = true" />
@@ -91,17 +105,19 @@ async function play(shuffle: boolean) {
         {{ t('autoDownloadSave') }}
       </UiButton>
     </UiDisclosure>
-    <label :class="$style.setting">
+    <label v-if="!readyOnly" :class="$style.setting">
       <span>{{ t('androidDownloads.meteredRetry') }}</span>
       <input v-model="metered" type="checkbox">
     </label>
-    <p v-if="!snapshot?.items.length">
+    <p v-if="!rows.length && snapshot?.next_offset == null">
       {{ t('androidDownloads.empty') }}
     </p>
-    <article v-for="row in snapshot?.items" :key="row.recording_id" :class="$style.row">
+    <article v-for="row in rows" :key="row.recording_id" :class="$style.row">
       <div :class="$style.info">
         <img v-if="row.cover" :src="row.cover" alt="" :class="$style.cover">
-        <strong>{{ row.title || t('androidDownloads.unknownTrack') }}</strong>
+        <button v-if="row.state === 'ready'" type="button" :class="$style['title-button']" @click="queue({source:'downloaded'},false,row.recording_id)">
+          {{ row.title || t('androidDownloads.unknownTrack') }}
+        </button><strong v-else>{{ row.title || t('androidDownloads.unknownTrack') }}</strong>
         <span>{{ row.artist }}</span>
         <span>{{ t(`androidDownloads.states.${row.state}`) }}<template v-if="format(row.mime)"> · {{ format(row.mime) }}</template><template v-if="row.size"> · {{ size(row.bytes) }} / {{ size(row.size) }}</template></span>
         <progress v-if="row.size > 0 && row.state !== 'ready'" :value="row.bytes" :max="row.size" :aria-label="t('androidDownloads.progress')" />
@@ -149,14 +165,31 @@ async function play(shuffle: boolean) {
         </UiButton>
       </div>
     </article>
-    <UiButton v-if="snapshot?.next_offset != null" :disabled="moreBusy" @click="more">
+    <UiButton v-if="snapshot?.next_offset != null && error" :disabled="moreBusy" @click="more">
       {{ t('androidDownloads.more') }}
     </UiButton>
+    <div v-else-if="snapshot?.next_offset != null" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
   </UiPanel>
 </template>
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+
+.sentinel {
+  block-size: 1px;
+}
+
+.title-button {
+  @include type.text-align-start;
+
+  color: inherit;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  min-block-size: 48px;
+
+  @include type.text-inherit; @include type.text-weight(bold);
+}
 
 .panel {
   display: grid;

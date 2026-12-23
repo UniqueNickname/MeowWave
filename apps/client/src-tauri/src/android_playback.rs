@@ -48,6 +48,8 @@ pub(super) enum QueueSource {
     Liked,
     Downloaded,
     Playlist { playlist_id: Uuid },
+    Release { release_id: Uuid },
+    Artist { artist_id: Uuid },
 }
 
 #[derive(Serialize, Deserialize)]
