@@ -376,7 +376,7 @@ pub(super) async fn download(
         };
         let path = prepared.path.clone();
         let actual =
-            tauri::async_runtime::spawn_blocking(move || inspect_with_duration(&path, None))
+            tauri::async_runtime::spawn_blocking(inspect_download_task(path, trace.as_ref()))
                 .await
                 .map_err(|_| AudioError::AudioFormatUnsupported)?;
         let validation = actual.and_then(|actual| validate_duration(actual, expected));

@@ -31,6 +31,12 @@ function date(seconds: number) {
         <p>{{ t(row.definition.default_automatic ? 'sources.automatic' : row.definition.source ? 'sources.existingOnly' : 'sources.manualOnly') }}</p>
       </div>
     </header>
+    <p v-if="row.definition.id === 'flacora'" :class="$style.warning">
+      {{ t('sources.flacoraSetup') }}
+    </p>
+    <p v-if="!row.check_supported && row.last_search_error" :class="$style.warning">
+      {{ t('sources.lastError', { reason: t(`sources.errors.${row.last_search_error}`) }) }}
+    </p>
     <div v-if="row.check_supported" :class="$style.diagnostics">
       <div role="status" :class="$style['check-status']">
         <strong>{{ t(row.last_check ? `sources.probe.${row.last_check.state}` : 'sources.notChecked') }}</strong>

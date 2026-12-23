@@ -147,10 +147,16 @@ export async function resolveDiscoveryTrack(
       collectPreview(allowed)
       await onCandidates?.(target, allowed)
       if (!isCurrent()) return false
-      const matches = await sources.matchDiscoveryCandidates(target, allowed).catch((error: unknown) => {
-        console.warn('[music] native candidate matching failed', error)
-        return []
-      })
+      const matches: ExternalTrack[] = []
+      // Flacora may return many filenames. Keep the adapter's quality order
+      // across bounded native identity-verification batches.
+      for (let offset = 0; offset < allowed.length; offset += 32) {
+        if (!isCurrent()) return false
+        matches.push(...await sources.matchDiscoveryCandidates(target, allowed.slice(offset, offset + 32)).catch((error: unknown) => {
+          console.warn('[music] native candidate matching failed', error)
+          return []
+        }))
+      }
       for (const candidate of matches) {
         if (!isCurrent()) return false
         if (await tryCandidate(candidate, target)) {

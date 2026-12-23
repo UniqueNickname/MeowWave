@@ -8,6 +8,7 @@ pub mod bandcamp;
 pub mod bandcamp_artwork;
 pub mod discovery_id;
 pub mod download_artwork;
+mod flacora;
 mod hitmos;
 pub mod khinsider;
 pub mod local_audio_scan;
@@ -37,6 +38,7 @@ pub enum MusicProvider {
     HitmosFm,
     Bandcamp,
     Netease,
+    Flacora,
 }
 
 /// Discovery surfaces are separate from the stable audio-source namespace.
@@ -50,6 +52,7 @@ pub enum MusicSearchProvider {
     HitmosFm,
     Bandcamp,
     Netease,
+    Flacora,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -114,6 +117,7 @@ impl MusicSearchProvider {
         let result = match self {
             Self::Bandcamp => bandcamp::search(query, titles, current),
             Self::Netease => netease::search(query, current),
+            Self::Flacora => flacora::search(query, titles, &current),
             Self::HitmosFm => hitmos::search(self.source(), query, current),
             _ => ytdlp::search(self, query, titles, current),
         };
@@ -135,6 +139,7 @@ impl MusicSearchProvider {
             Self::HitmosFm => MusicProvider::HitmosFm,
             Self::Bandcamp => MusicProvider::Bandcamp,
             Self::Netease => MusicProvider::Netease,
+            Self::Flacora => MusicProvider::Flacora,
         }
     }
 }
@@ -145,6 +150,14 @@ pub fn probe_youtube_duration(id: &str) -> Result<u64, MusicError> {
 }
 
 impl MusicProvider {
+    pub fn download_quality_rank(self, id: &str) -> u64 {
+        if self == Self::Flacora {
+            flacora::quality(id)
+        } else {
+            0
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Youtube => "youtube",
@@ -152,6 +165,7 @@ impl MusicProvider {
             Self::HitmosFm => "hitmos_fm",
             Self::Bandcamp => "bandcamp",
             Self::Netease => "netease",
+            Self::Flacora => "flacora",
         }
     }
 
@@ -162,6 +176,7 @@ impl MusicProvider {
             "hitmos_fm" => Some(Self::HitmosFm),
             "bandcamp" => Some(Self::Bandcamp),
             "netease" => Some(Self::Netease),
+            "flacora" => Some(Self::Flacora),
             _ => None,
         }
     }
@@ -175,6 +190,7 @@ impl MusicProvider {
                         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
             }
             Self::Bandcamp => bandcamp::valid_id(id),
+            Self::Flacora => flacora::valid_id(id),
             Self::Netease => {
                 id.parse::<u64>().is_ok_and(|id| id > 0)
                     && !id.starts_with('0')
@@ -203,6 +219,7 @@ impl MusicProvider {
         }
         let result = match self {
             Self::Bandcamp => bandcamp::probe(external_id, &current),
+            Self::Flacora => Err(MusicError::ProviderUnavailable),
             Self::Netease => netease::probe(external_id, false, &current),
             Self::HitmosFm => hitmos::probe(self, external_id, &current),
             _ => ytdlp::probe(self, external_id, &current),
@@ -221,6 +238,7 @@ impl MusicProvider {
     pub fn probe_download(self, external_id: &str) -> Result<(), MusicError> {
         match self {
             Self::Bandcamp => bandcamp::probe_download(external_id),
+            Self::Flacora => flacora::probe_download(external_id),
             Self::Netease => netease::probe(external_id, true, &|| true),
             _ => self.probe(external_id),
         }
@@ -238,6 +256,7 @@ impl MusicProvider {
         match self {
             Self::HitmosFm => hitmos::prepare(self, external_id, title_hint, None, progress),
             Self::Bandcamp => bandcamp::prepare(external_id, None, progress),
+            Self::Flacora => Err(MusicError::ProviderUnavailable),
             Self::Netease => netease::prepare(external_id, None, progress),
             _ => ytdlp::prepare(self, external_id, None, progress),
         }
@@ -266,6 +285,7 @@ impl MusicProvider {
         );
         let result = match self {
             Self::Bandcamp => bandcamp::prepare(external_id, Some(directory), progress),
+            Self::Flacora => flacora::prepare(external_id, directory, progress),
             Self::Netease => netease::prepare(external_id, Some(directory), progress),
             Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, Some(directory), progress)

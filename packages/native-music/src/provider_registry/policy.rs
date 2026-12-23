@@ -267,7 +267,14 @@ mod tests {
                 .filter(|provider| provider.supports(Platform::Windows, capability))
                 .filter_map(|provider| provider.source)
                 .collect();
-            assert_eq!(supported.len(), 5); // Manual VK is not a device audio choice.
+            assert_eq!(
+                supported.len(),
+                if operation == SourceOperation::Download {
+                    6
+                } else {
+                    5
+                }
+            ); // Manual VK is not a device audio choice.
             let mut expected = supported.clone();
             expected
                 .sort_by_key(|source| server.rule(operation, (*source).into()).unwrap().priority);
