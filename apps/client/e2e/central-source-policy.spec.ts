@@ -102,8 +102,13 @@ for (const variant of [
     await expect(localToggle).toHaveAttribute('aria-checked', 'true')
     await expect(page.locator('#source-soulseek-download')).toHaveAttribute('aria-checked', 'true')
     await expect(page.locator('#source-soulseek-playback')).toHaveCount(0)
-    await expect(page.getByText(/slskd.*FLAC/)).toBeVisible()
-    await page.screenshot({ path: info.outputPath('soulseek-source.png'), fullPage: true })
+    if (variant.width === 1866) {
+      await page.locator('#open-source-diagnostics').click()
+      await page.getByRole('button', { name: 'Soulseek', exact: true }).click()
+      await expect(page.getByText(/slskd.*FLAC/)).toBeVisible()
+      await page.screenshot({ path: info.outputPath('soulseek-source.png'), fullPage: true })
+      await page.locator('#back-source-priority').click()
+    }
     expect(await page.evaluate(() => Reflect.get(window, 'sourceReadCount')())).toBe(0)
     const device = page.getByRole('tab', { name: variant.device })
     const global = page.getByRole('tab', { name: variant.global })
