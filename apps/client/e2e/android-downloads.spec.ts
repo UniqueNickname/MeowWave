@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 for (const fixture of [
-  { width: 390, height: 844, locale: 'ru', download: 'Скачать трек', ready: 'Скачано', remove: 'Удалить локальный файл', confirm: 'Удалить копию только с этого устройства?', all: 'Слушать все', title: 'Загрузки', auto: 'Скачивать понравившиеся автоматически' },
-  { width: 320, height: 640, locale: 'en', download: 'Download track', ready: 'Saved locally', remove: 'Remove local file', confirm: 'Remove only this device’s copy?', all: 'Play all', title: 'Downloads', auto: 'Automatically save liked tracks' },
+  { width: 390, height: 844, locale: 'ru', download: 'Скачать трек', ready: 'Скачано', remove: 'Удалить локальный файл', confirm: 'Удалить копию только с этого устройства?', all: 'Слушать все', title: 'Загрузки', auto: 'Скачивать понравившиеся автоматически', upgrade: 'Проверить качество в Storage', kept: 'Лучшей готовой версии нет. Текущая копия сохранена.' },
+  { width: 320, height: 640, locale: 'en', download: 'Download track', ready: 'Saved locally', remove: 'Remove local file', confirm: 'Remove only this device’s copy?', all: 'Play all', title: 'Downloads', auto: 'Automatically save liked tracks', upgrade: 'Check quality in Storage', kept: 'No better ready file. Current copy is kept.' },
 ]) {
   test(`Android native offline downloads, settings and local removal (${fixture.locale})`, async ({ page }, info) => {
     await page.setViewportSize({ width: fixture.width, height: fixture.height })
@@ -28,6 +28,7 @@ for (const fixture of [
             const command = args.command!
             if (command.action !== 'read') Reflect.get(window, 'downloadCalls').push({ name, command })
             if (command.action === 'enqueue') items = [{ recording_id: 'track', title: 'BALALAIKA', artist: '9Lana', state: 'ready', size: 6400000, bytes: 6400000, error: null, mime: 'audio/flac', cover: null }]
+            if (command.action === 'upgrade') items[0]!.upgrade = { state: 'not_better', bytes: 0, size: 0, error: null }
             if (command.action === 'configure') Object.assign(settings, command)
             if (command.action === 'remove') items = []
             return { items, settings, ready_count: items.length, saved_bytes: items.length * 6400000, total: items.length, next_offset: null }
@@ -43,6 +44,10 @@ for (const fixture of [
     const requests = await page.evaluate(() => Reflect.get(window, 'downloadCalls'))
     expect(requests[0].command).toEqual({ action: 'enqueue', recording_id: 'track', allow_metered: false })
     expect(requests[1].args.source).toEqual({ source: 'downloaded' })
+    await page.getByRole('button', { name: fixture.upgrade, exact: true }).click()
+    await expect(page.getByText(fixture.kept)).toBeVisible()
+    await page.screenshot({ path: info.outputPath('android-upgrade-kept.png'), fullPage: true })
+    expect((await page.evaluate(() => Reflect.get(window, 'downloadCalls')))[2].command).toEqual({ action: 'upgrade', recording_id: 'track', allow_metered: false })
     await page.getByRole('button', { name: fixture.remove, exact: true }).click()
     await expect(page.getByText(fixture.confirm)).toBeVisible()
     await page.screenshot({ path: info.outputPath('android-download-ready.png'), fullPage: true })

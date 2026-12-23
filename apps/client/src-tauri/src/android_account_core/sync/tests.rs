@@ -404,3 +404,19 @@ fn listening_receipt_does_not_require_a_version_but_like_does() {
     ));
     assert_eq!(io.pending.borrow().len(), 1);
 }
+
+#[test]
+fn android_core_never_sends_storage_population_operations() {
+    let io = StoreTest::new();
+    let (server, account, event) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    io.login(server, account);
+    io.state
+        .replace(json!({"cursor":"before","pending_count":1}));
+    io.pending.borrow_mut().push(json!({"op_id":event,"kind":"storage_audio","entity_id":event,"base_version":0,"local_seq":1,"payload":{"action":"explicit"}}));
+    io.profile(server, account);
+    assert!(matches!(
+        AccountCore(&io).sync_step(),
+        Err(AccountError::UNEXPECTED)
+    ));
+    assert_eq!(io.pending.borrow().len(), 1);
+}

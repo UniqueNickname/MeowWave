@@ -168,6 +168,49 @@ internal class DownloadFiles(private val context: Context, private val profile: 
         }
     }
 
+    /** Stage candidate separately and hold the old object lease until the
+     * verified strictly better replacement is published. A crash between
+     * manifest and DB commit leaves both objects for recovery. */
+    fun publishUpgrade(old:JSONObject, candidate:JSONObject):Boolean {
+        val oldFile=objectFile(old.getString("digest"))
+        val candidateFile=objectFile(candidate.getString("digest"))
+        val staging=part(candidate.getString("attempt"))
+        val id=candidate.getString("recording_id")
+        if(hasReady(id,candidate)){
+            // Only verified publication can put this candidate in ready.
+            // Recover a committed manifest even if the retired old disk
+            // object has since become unreadable.
+            if(!verify(candidateFile,candidate))throw PlaybackFailure("DOWNLOAD_HASH_OR_FORMAT")
+            return true
+        }
+        val current=if(verify(candidateFile,candidate))candidateFile else staging
+        if(!hasReady(id,old) || !verify(current,candidate) || !verify(oldFile,old))
+            throw PlaybackFailure("DOWNLOAD_HASH_OR_FORMAT")
+        val before=DownloadQuality.measure(oldFile) ?:return false
+        val after=DownloadQuality.measure(current) ?:return false
+        if(!after.improves(before))return false
+        PlaybackOwnership.whileOwned(profile){
+            if(!AudioFileLeases.withoutLease(oldFile){
+                publish(candidate)
+            })throw PlaybackFailure("DOWNLOAD_IN_USE")
+        }
+        return true
+    }
+
+    /** Retired immutable objects may be deleted only after a committed DB
+     * replacement and after checking every ready reference and read lease. */
+    fun discardRetired(digest:String):Boolean=PlaybackOwnership.whileOwned(profile){
+        val obj=objectFile(digest)
+        AudioFileLeases.withoutLease(obj){
+            val shared=ready.listFiles()?.any { candidate ->
+                if(!candidate.isFile)return@any false
+                try {candidate.inputStream().use {JSONObject(readBounded(it,4096).toString(Charsets.UTF_8)).getString("object_key")==digest}}
+                catch(_:Exception){true}
+            }?:false
+            if(!shared && obj.exists()){check(obj.delete());syncDirectory(objects)}
+        }
+    }
+
     /** Existing immutable object can be published for a second recording; no
      * second transfer or extra quota is required. */
     fun reusable(row: JSONObject)=objectFile(row.getString("digest")).let { it.isFile && verify(it,row) }

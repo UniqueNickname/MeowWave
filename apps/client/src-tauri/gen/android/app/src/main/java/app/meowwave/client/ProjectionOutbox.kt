@@ -25,6 +25,10 @@ internal object ProjectionOutbox {
             } finally { db.endTransaction() }
         }
         db.execSQL("CREATE INDEX IF NOT EXISTS outbox_by_stream ON outbox(stream,local_seq,status)")
+        // Retire acquisition intents left by the intermediate Android build.
+        // Local download rows are untouched and continue waiting for ready Storage.
+        if(db.rawQuery("SELECT 1 FROM outbox WHERE kind='storage_audio' LIMIT 1",null).use{it.moveToFirst()})
+            db.delete("outbox","kind='storage_audio'",null)
     }
 
     fun stream(kind: String, entity: String): String =
@@ -76,7 +80,7 @@ internal object ProjectionOutbox {
             val kind = db.rawQuery("SELECT kind FROM outbox WHERE op_id=? AND status='pending'", arrayOf(opId)).use { row ->
                 check(row.moveToFirst()); row.getString(0)
             }
-            if (kind == "listening_event" || kind == "storage_audio") {
+            if (kind == "listening_event") {
                 if (receipt.getString("status") in setOf("applied","duplicate")) {
                     check(db.delete("outbox","op_id=? AND status='pending'",arrayOf(opId)) == 1)
                 } else {

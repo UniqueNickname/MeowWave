@@ -16,6 +16,24 @@ pub(super) async fn apply(
     account: &ActiveAccount,
     op: Operation,
 ) -> Result<Receipt, AuthFailure> {
+    // Acquisition is a desktop feature. Look up the device bound to the
+    // authenticated session; never take a platform label from the operation.
+    // The existing desktop capability remains the separate admin boundary.
+    let windows: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM devices WHERE id=? AND user_id=? AND platform='windows' AND revoked_at IS NULL)",
+    )
+    .bind(&account.device_id)
+    .bind(&account.user_id)
+    .fetch_one(&mut *database)
+    .await?;
+    if !windows {
+        return Ok(Receipt::new(
+            op.op_id,
+            Status::Rejected,
+            Some("AUTH_FORBIDDEN"),
+            None,
+        ));
+    }
     let id = op.entity_id.to_string();
     let result = match (
         op.base_version.unwrap_or(0),

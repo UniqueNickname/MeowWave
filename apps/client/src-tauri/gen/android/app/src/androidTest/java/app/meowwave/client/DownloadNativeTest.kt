@@ -43,11 +43,11 @@ class DownloadNativeTest {
         projection("stage",JSONObject().put("snapshot_id",snapshot).put("rows",rows).put("bytes",256*ids.size)
             .put("expected_count",0).put("expected_page",JSONObject.NULL).put("next_page",JSONObject.NULL))
     }
-    private fun wav():ByteArray {
-        val samples=44100*2; val bytes=samples*2
+    private fun wav(rate:Int=44100):ByteArray {
+        val samples=rate*2; val bytes=samples*2
         return ByteBuffer.allocate(44+bytes).order(ByteOrder.LITTLE_ENDIAN).apply{
             put("RIFF".toByteArray());putInt(36+bytes);put("WAVEfmt ".toByteArray())
-            putInt(16);putShort(1);putShort(1);putInt(44100);putInt(88200);putShort(2);putShort(16)
+            putInt(16);putShort(1);putShort(1);putInt(rate);putInt(rate*2);putShort(2);putShort(16)
             put("data".toByteArray());putInt(bytes)
         }.array()
     }
@@ -149,6 +149,167 @@ class DownloadNativeTest {
             work(jobCommand("removed",deleting))
             assertEquals("ready",row(id).getString("state"))
             assertNotNull(VerifiedLocalAudio(context).find(PlaybackAddress(profile,id,id)))
+        }finally{cleanup()}
+    }
+
+    @Test fun measuredQualityNeverDowngradesOrReplacesEqual(){
+        val mp3=DownloadQuality("mp3",44100,2,null,320000)
+        val cd=DownloadQuality("flac",44100,2,16,280000)
+        val hires=DownloadQuality("flac",96000,2,24,900000)
+        assertTrue(cd.improves(mp3))
+        assertTrue(hires.improves(cd))
+        assertFalse(mp3.improves(cd))
+        assertFalse(cd.improves(cd))
+        assertFalse(cd.improves(hires))
+        assertFalse(cd.copy(channels=1).improves(mp3))
+        assertFalse(cd.copy(bitDepth=null).improves(cd))
+        assertFalse(cd.copy(sampleRate=22050).improves(mp3))
+        assertFalse(DownloadQuality("aac",44100,2,null,192000).improves(mp3))
+        assertTrue(mp3.improves(mp3.copy(bitrate=128000)))
+    }
+
+    @Test fun upgradeKeepsOldUntilVerifiedBetterAndNeverDowngrades(){
+        activate()
+        try{
+            val id=UUID.randomUUID().toString();seed(id)
+            val original=wav(22050);enqueue(id)
+            finish(prepare(checkNotNull(claim()),original),original)
+            val address=PlaybackAddress(profile,id,id)
+            val old=checkNotNull(VerifiedLocalAudio(context).find(address))
+            assertEquals(sha(original),old.asset.digest)
+            val better=wav(44100)
+            control(command("upgrade").put("recording_id",id).put("allow_metered",false))
+            val candidate=prepare(checkNotNull(claim()),better)
+            files.append(candidate.getString("attempt"),0,better,true)
+            work(jobCommand("progress",candidate).put("bytes",better.size))
+            // A live loader retains the verified old object and inventory.
+            VerifiedLocalAudio(context).open(old,AudioRange.resolve(old.asset.size,0,20)).use{
+                assertThrows(PlaybackFailure::class.java){work(jobCommand("complete",candidate))}
+                assertEquals(sha(original),checkNotNull(VerifiedLocalAudio(context).find(address)).asset.digest)
+                assertEquals("ready",row(id).getString("state"))
+            }
+            work(jobCommand("complete",candidate))
+            assertEquals("complete",row(id).getJSONObject("upgrade").getString("state"))
+            assertEquals(sha(better),checkNotNull(VerifiedLocalAudio(context).find(address)).asset.digest)
+            // Even after the old object would be reusable, the measured
+            // poorer candidate cannot replace the better local file.
+            control(command("upgrade").put("recording_id",id).put("allow_metered",false))
+            finish(prepare(checkNotNull(claim()),original),original)
+            assertEquals("not_better",row(id).getJSONObject("upgrade").getString("state"))
+            assertEquals(sha(better),checkNotNull(VerifiedLocalAudio(context).find(address)).asset.digest)
+            assertEquals(1,read().getInt("ready_count"))
+            work(command("reconcile").put("metered",false))
+            assertFalse(old.file.exists())
+        }finally{cleanup()}
+    }
+
+    @Test fun upgradeRecoversAfterManifestPublicationBeforeSqliteCommit(){
+        activate()
+        try{
+            val id=UUID.randomUUID().toString();seed(id)
+            val original=wav(22050);enqueue(id)
+            finish(prepare(checkNotNull(claim()),original),original)
+            val address=PlaybackAddress(profile,id,id)
+            val old=checkNotNull(VerifiedLocalAudio(context).find(address))
+            control(command("upgrade").put("recording_id",id).put("allow_metered",false))
+            val better=wav(44100)
+            val candidate=prepare(checkNotNull(claim()),better)
+            files.append(candidate.getString("attempt"),0,better,true)
+            work(jobCommand("progress",candidate).put("bytes",better.size))
+            val db=android.database.sqlite.SQLiteDatabase.openDatabase(File(root,"library.sqlite").path,null,android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
+            db.use{
+                val prior=checkNotNull(DownloadStore.loadRow(it,id))
+                val complete=JSONObject(candidate.toString()).put("bytes",better.size)
+                // Publish precisely as the real worker would, but leave the
+                // SQLite transaction uncommitted (simulated process death).
+                assertTrue(files.publishUpgrade(prior,complete))
+            }
+            assertTrue(old.file.exists())
+            assertEquals(sha(better),checkNotNull(VerifiedLocalAudio(context).find(address)).asset.digest)
+            work(command("reconcile").put("metered",false))
+            assertEquals("complete",row(id).getJSONObject("upgrade").getString("state"))
+            assertTrue(old.file.exists())
+            work(command("reconcile").put("metered",false))
+            assertFalse(old.file.exists())
+            assertEquals(sha(better),checkNotNull(VerifiedLocalAudio(context).find(address)).asset.digest)
+        }finally{cleanup()}
+    }
+
+    @Test fun actualWorkManagerProfileRegistrationIsUniqueAndCancelable(){
+        val manager=androidx.work.WorkManager.getInstance(context)
+        val name="meowwave-download-${profile.server}-${profile.account}"
+        val seconds=java.util.concurrent.TimeUnit.SECONDS
+        try{
+            DownloadScheduler.activate(context,profile)
+            val first=manager.getWorkInfosForUniqueWork("$name-periodic").get(10,seconds)
+            assertEquals(1,first.size)
+            assertEquals(1,manager.getWorkInfosForUniqueWork("$name-maintenance").get(10,seconds).size)
+            DownloadScheduler.activate(context,profile)
+            val second=manager.getWorkInfosForUniqueWork("$name-periodic").get(10,seconds)
+            assertEquals(first.single().id,second.single().id)
+        }finally{
+            DownloadScheduler.cancel(context,profile)
+        }
+        // Query through the real WorkManager database/operation ordering.
+        assertTrue(manager.getWorkInfosForUniqueWork("$name-periodic").get(10,seconds).all{it.state.isFinished})
+        assertTrue(manager.getWorkInfosForUniqueWork("$name-maintenance").get(10,seconds).all{it.state.isFinished})
+    }
+
+    @Test fun httpsRangeTruncationAndBadEtagResumeVerifiedOffline(){
+        activate()
+        try{
+            val id=UUID.randomUUID().toString();seed(id)
+            val data=wav(); val first=16_384
+            enqueue(id); val job=prepare(checkNotNull(claim()),data)
+            StorageRangeFixture(InstrumentationRegistry.getInstrumentation().context,data,sha(data),first).use{server->
+                assertThrows(java.io.IOException::class.java){server.read(0,first)}
+                assertEquals(0L,row(id).getLong("bytes"))
+                val head=server.read(0,first)
+                files.append(job.getString("attempt"),0,head,true)
+                work(jobCommand("progress",job).put("bytes",first))
+                assertThrows(PlaybackFailure::class.java){server.read(first,data.size-first)}
+                val resumed=checkNotNull(claim())
+                assertEquals(first.toLong(),resumed.getLong("bytes"))
+                val tail=server.read(first,data.size-first)
+                files.append(resumed.getString("attempt"),first.toLong(),tail,false)
+                work(jobCommand("progress",resumed).put("bytes",data.size))
+                work(jobCommand("complete",resumed))
+                server.complete()
+            }
+            // The HTTPS server is now gone; playback reads the validated
+            // app-private object without contacting any network source.
+            val address=PlaybackAddress(profile,id,id)
+            val local=checkNotNull(VerifiedLocalAudio(context).find(address))
+            VerifiedLocalAudio(context).open(local,AudioRange.resolve(local.asset.size,0,20)).use{
+                val actual=ByteArray(20)
+                assertEquals(20,it.read(actual,0,20));assertArrayEquals(data.copyOfRange(0,20),actual)
+            }
+        }finally{cleanup()}
+    }
+
+    @Test fun downloadsAndLikedPolicyDoNotRequestStoragePopulation(){
+        activate()
+        try{
+            val a=UUID.randomUUID().toString();val b=UUID.randomUUID().toString();seed(a,b)
+            enqueue(a)
+            control(command("configure").put("auto_liked",true).put("wifi_only",true)
+                .put("auto_cleanup",false).put("quota_bytes",DownloadStore.DEFAULT_QUOTA))
+            projection("enqueue_like",JSONObject().put("entity_id",b).put("op_id",UUID.randomUUID().toString()).put("active",true))
+            work(command("reconcile").put("metered",false))
+            assertEquals("queued",row(b).getString("state"))
+            val job=checkNotNull(claim())
+            work(jobCommand("waiting",job)) // missing ready object, not a population intent
+            assertEquals("waiting_storage",row(job.getString("recording_id")).getString("state"))
+            val db=android.database.sqlite.SQLiteDatabase.openDatabase(File(root,"library.sqlite").path,null,android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
+            db.use{
+                // Upgrade of the earlier test APK must drop any old population intent.
+                ProjectionOutbox.enqueue(it,"storage_audio",a,UUID.randomUUID().toString(),0,JSONObject().put("action","explicit"))
+            }
+            val operations=projection("pending").getJSONArray("operations")
+            val kinds=(0 until operations.length()).map{operations.getJSONObject(it).getString("kind")}
+            assertTrue("like" in kinds)
+            assertFalse("storage_audio" in kinds)
+            assertEquals("waiting_storage",row(job.getString("recording_id")).getString("state"))
         }finally{cleanup()}
     }
 

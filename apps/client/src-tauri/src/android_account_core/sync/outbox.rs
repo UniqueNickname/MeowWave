@@ -57,7 +57,7 @@ impl<I: SyncIo> AccountCore<'_, I> {
         if operations.is_empty() {
             return Ok(());
         }
-        if operations.len() > 25 {
+        if operations.len() > 25 || operations.iter().any(|op| op["kind"] == "storage_audio") {
             return Err(AccountError::UNEXPECTED);
         }
         let replay = self.fetch::<Value>(
@@ -80,10 +80,8 @@ impl<I: SyncIo> AccountCore<'_, I> {
                     status,
                     "applied" | "duplicate" | "conflict" | "rejected" | "blocked"
                 )
-                || (!matches!(
-                    operation["kind"].as_str(),
-                    Some("listening_event" | "storage_audio")
-                ) && matches!(status, "applied" | "duplicate")
+                || (!matches!(operation["kind"].as_str(), Some("listening_event"))
+                    && matches!(status, "applied" | "duplicate")
                     && receipt["version"].as_i64().is_none_or(|v| v < 0))
             {
                 return Err(AccountError::UNEXPECTED);

@@ -7,6 +7,13 @@ export interface AndroidDownloadSettings {
   quota_bytes: number
 }
 
+export interface AndroidUpgrade {
+  state: 'queued' | 'downloading' | 'waiting_storage' | 'waiting_wifi' | 'retry' | 'complete' | 'not_better' | 'failed' | 'canceled'
+  bytes: number
+  size: number
+  error: string | null
+}
+
 export interface AndroidDownloadRow {
   recording_id: string
   title: string
@@ -17,6 +24,7 @@ export interface AndroidDownloadRow {
   mime: string | null
   cover: string | null
   error: string | null
+  upgrade?: AndroidUpgrade | null
 }
 
 export interface AndroidDownloadSnapshot {
@@ -30,9 +38,9 @@ export interface AndroidDownloadSnapshot {
 
 export type AndroidDownloadControl =
   | { action: 'read', offset: number, limit: number }
-  | { action: 'enqueue' | 'retry', recording_id: string, allow_metered: boolean }
+  | { action: 'enqueue' | 'retry' | 'upgrade', recording_id: string, allow_metered: boolean }
   | { action: 'enqueue_playlist', playlist_id: string, allow_metered: boolean }
-  | { action: 'cancel' | 'remove', recording_id: string }
+  | { action: 'cancel' | 'remove' | 'cancel_upgrade', recording_id: string }
   | ({ action: 'configure' } & AndroidDownloadSettings)
 
 export const androidDownloads = {

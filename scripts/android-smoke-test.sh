@@ -136,4 +136,4 @@ test_apk=$(find "$root/androidTest" -name '*.apk' -print -quit)
 "$adb" install -r "$test_apk"
 instrument=$(timeout 240 "$adb" shell am instrument -w -e class app.meowwave.client.AccountProjectionTest,app.meowwave.client.PlaybackNativeTest,app.meowwave.client.DownloadNativeTest app.meowwave.client.test/androidx.test.runner.AndroidJUnitRunner)
 printf '%s\n' "$instrument"
-grep -Fq 'OK (12 tests)' <<<"$instrument"
+grep -Fq 'OK (18 tests)' <<<"$instrument"

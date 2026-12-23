@@ -29,6 +29,7 @@ internal object DownloadStore {
             unprotected_since INTEGER, policy_generation INTEGER NOT NULL DEFAULT 0)""")
         db.execSQL("CREATE INDEX IF NOT EXISTS android_downloads_queue ON android_downloads(state,not_before,updated)")
         db.execSQL("CREATE TABLE IF NOT EXISTS download_artwork(release_id TEXT PRIMARY KEY, not_before INTEGER NOT NULL DEFAULT 0)")
+        DownloadUpgrades.initialize(db)
     }
 
     private fun prefs(db: SQLiteDatabase): JSONObject =
@@ -47,12 +48,12 @@ internal object DownloadStore {
         return if (track.isNull("recording")) null else canonicalUuid(track.getString("canonical_id"))
     }
 
-    private fun loadRow(db: SQLiteDatabase, id: String): JSONObject? =
+    fun loadRow(db: SQLiteDatabase, id: String): JSONObject? =
         db.rawQuery("SELECT * FROM android_downloads WHERE recording_id=?",arrayOf(id)).use { cursor ->
             if (!cursor.moveToFirst()) null else rowJson(cursor)
         }
 
-    private fun rowJson(cursor: android.database.Cursor): JSONObject = JSONObject().apply {
+    fun rowJson(cursor: android.database.Cursor): JSONObject = JSONObject().apply {
         for (index in 0 until cursor.columnCount) {
             val name = cursor.getColumnName(index)
             put(name, when {
@@ -63,13 +64,8 @@ internal object DownloadStore {
         }
     }
 
-    private fun request(db: SQLiteDatabase, id: String, generation: Long?, device: String) {
-        val payload = if (generation == null) JSONObject().put("action","explicit")
-            else JSONObject().put("action","liked").put("generation",generation)
-        ProjectionOutbox.enqueue(db,"storage_audio",id,uuid(),0,payload)
-    }
-
-    private fun enqueue(db: SQLiteDatabase, id: String, device: String, manual: Boolean, metered: Boolean, liked: Boolean, generation: Long) {
+    // Android queues local waiting/downloads only. No acquisition intent is sent to Server.
+    private fun enqueue(db: SQLiteDatabase, id: String, manual: Boolean, metered: Boolean, liked: Boolean, generation: Long) {
         val current = loadRow(db,id)
         if (current != null) {
             val state = current.getString("state")
@@ -78,7 +74,6 @@ internal object DownloadStore {
             if (!manual && state !in setOf("canceled","paused","removed")) return
             if (manual && state in setOf("queued","downloading","waiting_storage","waiting_wifi","retry")) {
                 db.execSQL("UPDATE android_downloads SET manual=1,allow_metered=max(allow_metered,?) WHERE recording_id=?",arrayOf<Any?>(if(metered)1 else 0,id))
-                if(current.getInt("manual")==0)request(db,id,null,device)
                 return
             }
             // Manual retry preserves a committed matching partial, while a
@@ -95,7 +90,6 @@ internal object DownloadStore {
             db.execSQL("""INSERT INTO android_downloads(recording_id,attempt,state,manual,allow_metered,liked,updated,policy_generation)
                 VALUES(?,?,'queued',?,?,?,?,?)""",arrayOf<Any?>(id,uuid(),if(manual)1 else 0,if(metered)1 else 0,if(liked)1 else 0,now(),generation))
         }
-        request(db,id,if(manual)null else generation,device)
     }
 
     private fun report(db: SQLiteDatabase, device: String, id: String, state: String) {
@@ -137,6 +131,7 @@ internal object DownloadStore {
             val old=row.getString("recording_id")
             val target=canonical(db,old)?:continue
             if(target==old || loadRow(db,old)==null)continue
+            DownloadUpgrades.cancel(db,old)
             val other=loadRow(db,target)
             if(other!=null && other.getString("state")=="ready")continue // preserve distinct verified copies
             if(row.getString("state")=="ready"){
@@ -148,12 +143,13 @@ internal object DownloadStore {
     }
 
     private fun reconcile(db: SQLiteDatabase, files: DownloadFiles, device: String, metered: Boolean) {
-        reconcileRedirects(db,files)
         val settings = prefs(db)
+        DownloadUpgrades.reconcile(db,files,metered,settings.getBoolean("wifi_only"))
+        reconcileRedirects(db,files)
         val generation = settings.getLong("generation")
         val enabled = settings.getBoolean("auto_liked")
         val likes = activeCanonical(db, ProjectionReader.activeLikeIds(db))
-        if (enabled) for (id in likes) enqueue(db,id,device,false,false,true,generation)
+        if (enabled) for (id in likes) enqueue(db,id,false,false,true,generation)
         val rows = mutableListOf<JSONObject>()
         db.rawQuery("SELECT * FROM android_downloads",null).use { c -> while(c.moveToNext()) rows.add(rowJson(c)) }
         val safe = protected(db,likes)
@@ -174,6 +170,7 @@ internal object DownloadStore {
             }
             if (state=="ready") {
                 if (!files.hasReady(id,row)) {
+                    DownloadUpgrades.cancel(db,id)
                     db.execSQL("UPDATE android_downloads SET state='queued',attempt=?,bytes=0,digest=NULL,size=0,mime=NULL,duration=NULL,error='AUDIO_LOCAL_MISSING',updated=? WHERE recording_id=?",arrayOf<Any?>(uuid(),time,id))
                     report(db,device,id,"missing")
                     continue
@@ -181,7 +178,7 @@ internal object DownloadStore {
                 report(db,device,id,"available")
                 val release=releaseId(db,id)
                 if(release!=null && !files.artwork.has(release))db.execSQL("INSERT OR IGNORE INTO download_artwork(release_id) VALUES(?)",arrayOf<Any?>(release))
-                if (!settings.getBoolean("auto_cleanup") || safe==null || canonical(db,id)==null || canonical(db,id) in safe || !continuous) {
+                if (!settings.getBoolean("auto_cleanup") || safe==null || canonical(db,id)==null || canonical(db,id) in safe || DownloadUpgrades.active(db,id) || !continuous) {
                     db.execSQL("UPDATE android_downloads SET unprotected_since=NULL WHERE recording_id=?",arrayOf<Any?>(id))
                 } else {
                     val since=if(row.isNull("unprotected_since"))time else row.getLong("unprotected_since")
@@ -201,7 +198,7 @@ internal object DownloadStore {
                 }
             }
         }
-        files.cleanParts(rows.mapNotNull { if(it.getString("state") in setOf("canceled","paused","ready","removed"))null else it.getString("attempt") }.toSet())
+        files.cleanParts(rows.mapNotNull { if(it.getString("state") in setOf("canceled","paused","ready","removed"))null else it.getString("attempt") }.toSet()+DownloadUpgrades.attempts(db))
     }
 
     private fun releaseId(db:SQLiteDatabase,id:String):String? {
@@ -219,6 +216,7 @@ internal object DownloadStore {
                 row.put("title",track?.optString("title") ?: "")
                 val artists=track?.optJSONArray("artists") ?: JSONArray()
                 row.put("cover",releaseId(db,row.getString("recording_id"))?.let(files.artwork::dataUrl)?:JSONObject.NULL)
+                row.put("upgrade",DownloadUpgrades.snapshot(db,row.getString("recording_id"))?:JSONObject.NULL)
                 row.put("artist",(0 until artists.length()).joinToString(", ") { artists.getJSONObject(it).optString("name") })
                 // Do not expose digest/paths/attempt ids to the WebView.
                 row.remove("digest");row.remove("attempt");row.remove("policy_generation");row.remove("unprotected_since")
@@ -231,23 +229,26 @@ internal object DownloadStore {
         return JSObject().apply { put("items",items);put("settings",prefs(db));put("ready_count",count);put("saved_bytes",saved);put("next_offset",if(offset+items.length()<total)offset+items.length() else JSONObject.NULL);put("total",total) }
     }
 
-    fun control(db: SQLiteDatabase, files: DownloadFiles, device: String, command: JSONObject): JSObject {
+    fun control(db: SQLiteDatabase, files: DownloadFiles, command: JSONObject): JSObject {
         val action=command.getString("action")
         val settings=prefs(db)
         when(action) {
             "read" -> return snapshot(db,files,command.getInt("offset"),command.getInt("limit"))
-            "enqueue", "retry", "cancel", "remove" -> {
+            "enqueue", "retry", "cancel", "remove", "upgrade", "cancel_upgrade" -> {
                 val requested=canonicalUuid(command.getString("recording_id"))
                 val id=canonical(db,requested) ?: requested
+                DownloadUpgrades.recoverOne(db,files,id)
                 when(action) {
-                    "enqueue","retry" -> { require(canonical(db,id)!=null); enqueue(db,id,device,true,command.optBoolean("allow_metered"),id in activeCanonical(db,ProjectionReader.activeLikeIds(db)),settings.getLong("generation")) }
+                    "upgrade" -> {require(canonical(db,id)!=null);DownloadUpgrades.start(db,files,id,command.optBoolean("allow_metered"))}
+                    "cancel_upgrade" -> DownloadUpgrades.cancel(db,id)
+                    "enqueue","retry" -> { require(canonical(db,id)!=null); enqueue(db,id,true,command.optBoolean("allow_metered"),id in activeCanonical(db,ProjectionReader.activeLikeIds(db)),settings.getLong("generation")) }
                     "cancel" -> db.execSQL("UPDATE android_downloads SET state='canceled',attempt=?,bytes=0,digest=NULL,size=0,error=NULL,updated=? WHERE recording_id=? AND state NOT IN ('ready','removed','removing','removing_auto')",arrayOf<Any?>(uuid(),now(),id))
-                    "remove" -> db.execSQL("UPDATE android_downloads SET state='removing',attempt=?,updated=? WHERE recording_id=? AND state='ready'",arrayOf<Any?>(uuid(),now(),id))
+                    "remove" -> {DownloadUpgrades.cancel(db,id);db.execSQL("UPDATE android_downloads SET state='removing',attempt=?,updated=? WHERE recording_id=? AND state='ready'",arrayOf<Any?>(uuid(),now(),id))}
                 }
             }
             "enqueue_playlist" -> {
                 val ids=activeCanonical(db,ProjectionPlaylist.recordingIds(db,canonicalUuid(command.getString("playlist_id"))))
-                for(id in ids) enqueue(db,id,device,true,command.optBoolean("allow_metered"),false,settings.getLong("generation"))
+                for(id in ids) enqueue(db,id,true,command.optBoolean("allow_metered"),false,settings.getLong("generation"))
             }
             "configure" -> {
                 val quota=command.getLong("quota_bytes")
@@ -258,7 +259,6 @@ internal object DownloadStore {
                 db.execSQL("UPDATE download_preferences SET auto_liked=?,wifi_only=?,auto_cleanup=?,quota=?,generation=?",
                     arrayOf(if(auto)1 else 0,if(command.getBoolean("wifi_only"))1 else 0,if(command.getBoolean("auto_cleanup"))1 else 0,quota,generation))
                 if(changed) {
-                    ProjectionOutbox.enqueue(db,"storage_audio",device,uuid(),0,JSONObject().put("action","policy").put("generation",generation).put("enabled",auto))
                     if(!auto) {
                         val paused=mutableListOf<String>()
                         db.rawQuery("SELECT recording_id FROM android_downloads WHERE manual=0 AND state NOT IN ('ready','removed','canceled','removing','removing_auto')",null).use {c->while(c.moveToNext())paused.add(c.getString(0))}
@@ -282,7 +282,8 @@ internal object DownloadStore {
         if(job!=null && !job.getString("state").startsWith("removing")) db.execSQL("UPDATE android_downloads SET state='downloading' WHERE recording_id=?",arrayOf<Any?>(job.getString("recording_id")))
         val pending=db.rawQuery("SELECT count(*) FROM android_downloads WHERE state IN ('queued','downloading','retry','waiting_storage','waiting_wifi','removing','removing_auto')",null).use {it.moveToFirst();it.getInt(0)}
         val waitingWifi=db.rawQuery("SELECT count(*) FROM android_downloads WHERE state='waiting_wifi'",null).use{it.moveToFirst();it.getInt(0)}
-        return JSObject().apply {put("job",job?:JSONObject.NULL);put("pending",pending);put("waiting_wifi",waitingWifi)}
+        val next=job?:DownloadUpgrades.claim(db,metered,settings.getBoolean("wifi_only"))
+        return JSObject().apply {put("job",next?:JSONObject.NULL);put("pending",pending+DownloadUpgrades.count(db));put("waiting_wifi",waitingWifi+DownloadUpgrades.count(db,true))}
     }
 
     fun work(db: SQLiteDatabase, files: DownloadFiles, device: String, command: JSONObject): JSObject {
@@ -302,12 +303,14 @@ internal object DownloadStore {
         val row=loadRow(db,id) ?: return JSObject().apply {put("stale",true)}
         if(action=="corrupt") {
             if(row.getString("state")=="ready"){
+                DownloadUpgrades.cancel(db,id)
                 db.execSQL("UPDATE android_downloads SET state='queued',attempt=?,bytes=0,digest=NULL,size=0,mime=NULL,error='AUDIO_LOCAL_CORRUPT',updated=? WHERE recording_id=?",arrayOf<Any?>(uuid(),now(),id))
                 report(db,device,id,"missing")
             }
             return JSObject()
         }
         val attempt=canonicalUuid(command.getString("attempt"))
+        DownloadUpgrades.work(db,files,id,attempt,command)?.let{return it}
         if(row.getString("attempt")!=attempt || row.getString("state") in setOf("canceled","paused","removed"))return JSObject().apply {put("stale",true)}
         when(action) {
             "prepare" -> {
@@ -316,7 +319,7 @@ internal object DownloadStore {
                 val mime=command.getString("mime")
                 require(digest.matches(Regex("[0-9a-f]{64}")) && size>0 && mime in setOf("audio/flac","audio/mpeg","audio/mp4","audio/aac","audio/wav","audio/ogg"))
                 val changed=row.optString("digest")!=digest || row.getLong("size")!=size || row.optString("mime")!=mime
-                val used=db.rawQuery("SELECT coalesce(sum(size),0) FROM (SELECT digest,max(size) size FROM android_downloads WHERE recording_id<>? AND state IN ('ready','downloading','retry','waiting_wifi','waiting_storage') AND digest IS NOT NULL AND digest<>? GROUP BY digest)",arrayOf(id,digest)).use {it.moveToFirst();it.getLong(0)}
+                val used=db.rawQuery("SELECT coalesce(sum(size),0) FROM (SELECT digest,max(size) size FROM (SELECT digest,size FROM android_downloads WHERE recording_id<>? AND state IN ('ready','downloading','retry','waiting_wifi','waiting_storage') UNION ALL SELECT digest,size FROM download_upgrades WHERE state IN ('queued','downloading','retry','waiting_wifi','waiting_storage')) WHERE digest IS NOT NULL AND digest<>? GROUP BY digest)",arrayOf(id,digest)).use {it.moveToFirst();it.getLong(0)}
                 val quota=prefs(db).getLong("quota_bytes")
                 val bytes=if(changed)0L else row.getLong("bytes")
                 // Shared content already verified on disk may be reused, but the

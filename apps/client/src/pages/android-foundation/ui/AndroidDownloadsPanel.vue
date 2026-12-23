@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidDownloadControl, AndroidDownloadSnapshot } from '../../../shared/platform'
+import type { AndroidDownloadControl, AndroidDownloadSnapshot, AndroidUpgrade } from '../../../shared/platform'
 import { Download, Play, RotateCw, Shuffle, Trash2, X } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -29,6 +29,7 @@ const queueing = ref(false)
 const number = computed(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }))
 const format = (mime: string | null) => ({ 'audio/flac': 'FLAC', 'audio/mp4': 'M4A', 'audio/mpeg': 'MP3', 'audio/aac': 'AAC', 'audio/wav': 'WAV', 'audio/ogg': 'OGG' })[mime ?? ''] ?? ''
 const size = (value: number) => value >= 1024 ** 3 ? `${number.value.format(value / 1024 ** 3)} GiB` : `${number.value.format(value / 1024 ** 2)} MiB`
+const upgrading = (state?: AndroidUpgrade['state']) => !!state && ['queued', 'downloading', 'waiting_storage', 'waiting_wifi', 'retry'].includes(state)
 function restore() {
   if (!props.snapshot) return
   const settings = props.snapshot.settings
@@ -120,6 +121,22 @@ async function play(shuffle: boolean) {
           <UiIconButton v-if="row.state === 'waiting_wifi' && metered" :label="t('authRetry')" :disabled="busy" @click="command({ action: 'retry', recording_id: row.recording_id, allow_metered: true })">
             <Download :size="20" />
           </UiIconButton>
+        </template>
+      </div>
+      <div v-if="row.state === 'ready' && deleteId !== row.recording_id" :class="$style.confirm">
+        <span v-if="row.upgrade">{{ t(`androidDownloads.upgrades.${row.upgrade.state}`) }}</span>
+        <span v-if="row.upgrade?.error" :class="$style.error">{{ t(downloadError(row.upgrade.error)) }}</span>
+        <progress v-if="row.upgrade && upgrading(row.upgrade.state) && row.upgrade.size > 0" :value="row.upgrade.bytes" :max="row.upgrade.size" :aria-label="t('androidDownloads.progress')" />
+        <UiButton v-if="!upgrading(row.upgrade?.state)" :disabled="busy" @click="command({ action: 'upgrade', recording_id: row.recording_id, allow_metered: metered })">
+          {{ t('androidDownloads.upgrade') }}
+        </UiButton>
+        <template v-else>
+          <UiButton v-if="row.upgrade?.state === 'waiting_wifi' && metered" :disabled="busy" @click="command({ action: 'upgrade', recording_id: row.recording_id, allow_metered: true })">
+            {{ t('authRetry') }}
+          </UiButton>
+          <UiButton variant="ghost" :disabled="busy" @click="command({ action: 'cancel_upgrade', recording_id: row.recording_id })">
+            {{ t('androidDownloads.cancelUpgrade') }}
+          </UiButton>
         </template>
       </div>
       <div v-if="deleteId === row.recording_id" :class="$style.confirm">

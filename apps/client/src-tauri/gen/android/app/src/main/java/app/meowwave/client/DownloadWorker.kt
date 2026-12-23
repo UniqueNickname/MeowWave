@@ -128,8 +128,10 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
     private fun copy(job:JSONObject,deadline:Long){
         if(network.isActiveNetworkMetered && !job.getBoolean("metered_ok"))throw PlaybackFailure("DOWNLOAD_WAITING_WIFI")
         var ticket=grant(job) ?: run { work(command("waiting",job));return }
-        val prepared=work(command("prepare",job).put("digest",ticket.asset.digest)
-            .put("size",ticket.asset.size).put("mime",ticket.asset.mime).put("duration",ticket.duration?:JSONObject.NULL)).getJSONObject("job")
+        val result=work(command("prepare",job).put("digest",ticket.asset.digest)
+            .put("size",ticket.asset.size).put("mime",ticket.asset.mime).put("duration",ticket.duration?:JSONObject.NULL))
+        if(result.optBoolean("done"))return
+        val prepared=result.getJSONObject("job")
         var offset=prepared.getLong("bytes")
         if(files.reusable(prepared)){
             work(command("progress",prepared).put("bytes",ticket.asset.size))

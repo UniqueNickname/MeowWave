@@ -22,6 +22,13 @@ pub(crate) enum DownloadControl {
     Cancel {
         recording_id: Uuid,
     },
+    Upgrade {
+        recording_id: Uuid,
+        allow_metered: bool,
+    },
+    CancelUpgrade {
+        recording_id: Uuid,
+    },
     Retry {
         recording_id: Uuid,
         allow_metered: bool,

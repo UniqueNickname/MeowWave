@@ -172,7 +172,7 @@ internal class AccountProjection(private val context: Context) {
                         val device=canonicalUuid(args.getString("device"))
                         val files=DownloadFiles(context,profile)
                         val command=args.getJSONObject("command")
-                        if(action=="downloads_control")DownloadStore.control(db,files,device,command)
+                        if(action=="downloads_control")DownloadStore.control(db,files,command)
                         else DownloadStore.work(db,files,device,command)
                     }
                     "state" -> state(db)
