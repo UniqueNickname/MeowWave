@@ -5,6 +5,9 @@ use uuid::Uuid;
 
 use super::{api::ReadProfile, AuthClient, AuthError};
 
+#[cfg(any(windows, test))]
+mod logs;
+
 const LIMIT: usize = 8 * 1024 * 1024;
 
 #[derive(Deserialize)]
@@ -170,6 +173,13 @@ pub(crate) async fn import_jobs(
         if rows.len() > 8 {
             return Err(AuthError::ValidationFailed);
         }
+        #[cfg(windows)]
+        let payload = {
+            let mut checkpoint = jobs.clone();
+            logs::strip_history(&mut checkpoint);
+            serde_json::to_string(&checkpoint).map_err(|_| AuthError::ValidationFailed)?
+        };
+        #[cfg(not(windows))]
         let payload = serde_json::to_string(&jobs).map_err(|_| AuthError::ValidationFailed)?;
         if payload.len() > JOBS_LIMIT {
             return Err(AuthError::ValidationFailed);
@@ -183,7 +193,7 @@ pub(crate) async fn import_jobs(
         .execute(&mut profile.database)
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        return Ok(json!({"scope": actual}));
+        return Ok(log_result(&profile, &jobs, json!({"scope": actual})));
     }
     let payload: Option<String> =
         sqlx::query_scalar("SELECT payload FROM import_jobs_state WHERE device_id=?")
@@ -191,10 +201,51 @@ pub(crate) async fn import_jobs(
             .fetch_optional(&mut profile.database)
             .await
             .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    let jobs = match payload {
+    let mut jobs = match payload {
         Some(payload) => serde_json::from_str::<Value>(&payload)
             .map_err(|_| AuthError::SyncStorageUnavailable)?,
         None => json!([]),
     };
-    Ok(json!({"scope": actual, "jobs": jobs}))
+    #[cfg(windows)]
+    if let Some(root) = log_directory(&profile) {
+        logs::restore_history(&root, &mut jobs);
+    }
+    #[cfg(not(windows))]
+    let _ = &mut jobs;
+    Ok(log_result(
+        &profile,
+        &jobs,
+        json!({"scope": actual, "jobs": jobs}),
+    ))
+}
+
+#[cfg(windows)]
+fn log_directory(profile: &super::local_profile::LocalProfile<'_>) -> Option<std::path::PathBuf> {
+    Some(
+        profile
+            .path
+            .parent()?
+            .join("import-logs")
+            .join(profile.scope.device.to_string()),
+    )
+}
+
+// Logging is best-effort: a failure must never prevent importing or saving checkpoints.
+fn log_result(
+    profile: &super::local_profile::LocalProfile<'_>,
+    jobs: &Value,
+    mut result: Value,
+) -> Value {
+    #[cfg(windows)]
+    if let Some(root) = log_directory(profile) {
+        result["log_directory"] = json!(root.to_string_lossy());
+        result["log_failed"] = json!(logs::write(
+            &root,
+            jobs.as_array().map(Vec::as_slice).unwrap_or_default()
+        )
+        .is_err());
+    }
+    #[cfg(not(windows))]
+    let _ = (profile, jobs, &mut result);
+    result
 }

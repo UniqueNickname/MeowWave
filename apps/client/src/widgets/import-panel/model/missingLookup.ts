@@ -1,6 +1,7 @@
 import type { DiscoveryTrack, ImportItemInput, ImportMetadataSource  } from '../../../shared/platform'
 import { importMetadataPlan, queryImportMetadata } from '../../../shared/platform'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
+import { diagnosticCode } from './importDiagnostics'
 
 export interface MissingChoice {
   kind: 'release' | 'discovery'
@@ -96,6 +97,7 @@ function retrySeconds(error: unknown) {
 
 export async function lookupMissingTrack(
   item: ImportItemInput, album: string | undefined, cooldowns: ProviderCooldowns, current: () => boolean, exhaustive = false,
+  diagnostic?: (code: string, provider?: ImportMetadataSource, count?: number) => void,
 ) {
   const choices: MissingChoice[] = []
   const answered = new Set<ImportMetadataSource>()
@@ -106,17 +108,19 @@ export async function lookupMissingTrack(
   try {
     if (!await waitForForegroundPlayback(current)) return { choices, partial, answered: false }
     const plan = await importMetadataPlan()
+    if (!plan.length) diagnostic?.('NO_ENABLED_PROVIDERS')
     for (const provider of plan) {
       if (!current()) break
       if ((cooldowns.get(provider) ?? 0) > Date.now()) {
         partial = true
+        diagnostic?.('PROVIDER_COOLDOWN', provider)
         continue
       }
       try {
         if (!await waitForForegroundPlayback(current)) break
         const result = await queryImportMetadata(provider, title, artist)
         if (!current()) break
-        if (result.disabled) continue
+        if (result.disabled) { diagnostic?.('PROVIDER_DISABLED', provider); continue }
         partial ||= !!result.partial
         const matches: MissingChoice[] = []
         for (const track of result.tracks ?? []) {
@@ -136,12 +140,15 @@ export async function lookupMissingTrack(
           if (metadataChoiceSource(choice) === provider && !choices.some(previous => previous.kind === choice.kind && previous.id === choice.id))
             choices.push(choice)
         }
+        const returned = (result.tracks?.length ?? 0) + (result.recordings?.length ?? 0)
+        diagnostic?.(result.partial ? 'PROVIDER_PARTIAL' : matches.length ? 'PROVIDER_MATCHES' : returned ? 'PROVIDER_METADATA_MISMATCH' : 'PROVIDER_NO_MATCH', provider, matches.length || returned)
         if (!result.partial) answered.add(provider)
         // Once the highest-priority usable provider supplies one unambiguous
         // eligible edition, further upstream calls cannot improve its rank.
         const groups = groupMissingChoices(choices, album).filter(group => !album || group.matchesAlbum)
         if (!exhaustive && !partial && groups.length === 1 && groups[0]?.choice.length && !groups[0].choice.versionHint) break
       } catch (error) {
+        diagnostic?.(diagnosticCode(error), provider)
         partial = true
         const seconds = retrySeconds(error)
         if (seconds) cooldowns.set(provider, Date.now() + seconds * 1000)
@@ -156,7 +163,8 @@ export async function lookupMissingTrack(
       answered: latest.some(provider => answered.has(provider)),
       disabled: !latest.length,
     }
-  } catch {
+  } catch (reason) {
+    diagnostic?.(diagnosticCode(reason))
     return { choices: [], partial: true, answered: false }
   }
 }

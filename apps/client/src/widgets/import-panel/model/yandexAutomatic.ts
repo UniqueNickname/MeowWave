@@ -4,6 +4,7 @@ import type { MissingChoice, ProviderCooldowns } from './missingLookup'
 import { analyzeYandexImport } from '../../../shared/platform/imports'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { analyzeArtistSteps } from './artistImportAnalysis'
+import { diagnosticCode, logImport } from './importDiagnostics'
 import { publishChoice } from './importJobChoices'
 import { lookupMissingTrack, sameRecording } from './missingLookup'
 import { artistKey, recordYandexTiming } from './yandexTiming'
@@ -35,14 +36,14 @@ function bestFallback(choices: MissingChoice[], item: ImportItemInput, album?: s
   )[0]
 }
 
-async function prepareArtist(job: ImportJob, input: YandexAnalysisInput, worker: Worker) {
+async function prepareArtist(job: ImportJob, input: YandexAnalysisInput, worker: Worker, line: string) {
   const key = nameKey(input.artist)
-  if (job.yandexAnalyzed?.[key]) return true
+  if (job.yandexAnalyzed?.[key]) { logImport(job, 'artist', 'ARTIST_CACHED', line); return true }
   const start = performance.now()
-  const finished = await analyzeArtistSteps(input, worker.current)
+  const finished = await analyzeArtistSteps(input, worker.current, code => logImport(job, 'artist', code, line))
   if (!worker.current()) return false
   recordYandexTiming(job, 'artist', performance.now() - start)
-  if (!finished) return false
+  if (!finished) { logImport(job, 'artist', 'ARTIST_INCOMPLETE', line); return false }
   job.yandexAnalyzed = { ...job.yandexAnalyzed, [key]: true }
   return worker.checkpoint()
 }
@@ -61,11 +62,12 @@ async function indexedChoice(job: ImportJob, input: YandexAnalysisInput, item: I
       delete analyzed[nameKey(input.artist)]
       job.yandexAnalyzed = analyzed
       worker.status(item.line_id, input.artist, 'artist')
-      if (!await prepareArtist(job, input, worker)) return { partial: true }
+      if (!await prepareArtist(job, input, worker, item.line_id)) return { partial: true }
       worker.status(item.line_id, input.artist, 'track')
       continue
     }
     const chosen = result.choice
+    logImport(job, 'track', chosen ? 'INDEX_MATCH' : result.partial ? 'INDEX_PARTIAL' : 'INDEX_NO_MATCH', item.line_id)
     if (chosen) return { partial: Boolean(result.partial), choice: { kind: 'discovery', id: chosen.id, title: chosen.title,
       artists: chosen.artists, length: chosen.duration_ms, album: chosen.album,
       releaseType: chosen.release_type } }
@@ -85,16 +87,18 @@ function localChoice(item: PreviewItem, chosen?: MissingChoice) {
 async function processRow(job: ImportJob, item: PreviewItem, worker: Worker): Promise<'imported' | 'missing' | 'unavailable'> {
   const line = item.line_id
   const artist = item.payload.artists?.[0]
-  if (!artist || !item.payload.title || !job.report) return 'missing'
+  if (!artist || !item.payload.title || !job.report) { logImport(job, 'track', 'MISSING_METADATA', line); return 'missing' }
   const inputs = Array.from(new Set(item.payload.artists ?? []), artist => ({ job_id: job.id, preview_id: job.report!.preview.id, artist }))
   const analyzed: YandexAnalysisInput[] = []
   for (const input of inputs) {
     if (!worker.current()) return 'unavailable'
     worker.status(line, input.artist, 'artist')
-    if (await prepareArtist(job, input, worker)) analyzed.push(input)
+    if (!job.yandexAnalyzed?.[nameKey(input.artist)] && (!await worker.checkpoint() || !worker.current())) return 'unavailable'
+    if (await prepareArtist(job, input, worker, line)) analyzed.push(input)
   }
   if (!worker.current()) return 'unavailable'
   worker.status(line, artist, 'track')
+  if (!await worker.checkpoint() || !worker.current()) return 'unavailable'
   let row = job.rows[line]
   if (row?.recordingId) return 'imported'
   if (!row?.pending) {
@@ -106,23 +110,27 @@ async function processRow(job: ImportJob, item: PreviewItem, worker: Worker): Pr
         partial ||= result.partial
         const candidate = result.choice
         if (candidate && (!choice || albumRank(candidate.releaseType) < albumRank(choice.releaseType))) choice = candidate
-      } catch { partial = true }
+      } catch (reason) { logImport(job, 'track', diagnosticCode(reason), line); partial = true }
       if (!worker.current()) return 'unavailable'
     }
     if (!worker.current()) return 'unavailable'
     const local = localChoice(item, choice)
     if (local) {
+      logImport(job, 'track', 'LOCAL_MATCH', line)
       job.rows = { ...job.rows, [line]: { choices: [], partial: false, recordingId: local.id, automatic: true } }
       return 'imported'
     }
     if (!choice) {
-      const lookup = await lookupMissingTrack(item.payload, job.sourceAlbums?.[line], worker.cooldowns, worker.current, true)
+      const lookup = await lookupMissingTrack(item.payload, job.sourceAlbums?.[line], worker.cooldowns, worker.current, true,
+        (code, provider, count) => logImport(job, 'lookup', code, line, provider, count))
       if (!worker.current()) return 'unavailable'
-      partial ||= lookup.partial
+      partial ||= lookup.partial || lookup.disabled === true
       choice = bestFallback(lookup.choices, item.payload, job.sourceAlbums?.[line])
       if (!choice) {
+        if (lookup.choices.length) logImport(job, 'track', 'CANDIDATES_REJECTED', line, undefined, lookup.choices.length)
         const fallback = localChoice(item)
         if (fallback) {
+          logImport(job, 'track', 'LOCAL_MATCH', line)
           job.rows = { ...job.rows, [line]: { choices: [], partial: false, recordingId: fallback.id, automatic: true } }
           return 'imported'
         }
@@ -135,11 +143,11 @@ async function processRow(job: ImportJob, item: PreviewItem, worker: Worker): Pr
   }
   worker.status(line, artist, 'publish')
   if (!await worker.checkpoint() || !await worker.beforePublish() || !worker.current()) return 'unavailable'
-  let published: ImportLookupRow = await publishChoice(row, item.payload, worker.current)
+  let published: ImportLookupRow = await publishChoice(row, item.payload, worker.current, code => logImport(job, 'publish', code, line))
   if (!worker.current()) return 'unavailable'
   // One bounded retry, preserving the same durable choice.
   if (!published.recordingId && row.pending && !published.disabled && await worker.beforePublish() && worker.current()) {
-    published = await publishChoice(row, item.payload, worker.current)
+    published = await publishChoice(row, item.payload, worker.current, code => logImport(job, 'publish', code, line))
   }
   if (!worker.current()) return 'unavailable'
   job.rows = { ...job.rows, [line]: published }
@@ -161,6 +169,7 @@ export async function runYandexAutomatic(job: ImportJob, worker: Worker) {
     const result = await processRow(job, item, worker)
     if (!worker.current()) return
     job.yandexDone = { ...job.yandexDone, [item.line_id]: result }
+    logImport(job, 'track', result === 'imported' ? 'MATCHED' : result === 'missing' ? 'NO_MATCH' : 'UNAVAILABLE', item.line_id)
     const artistMs = (job.yandexTiming?.artistMs ?? 0) - priorArtistMs
     recordYandexTiming(job, 'track', performance.now() - start - artistMs)
     if (result !== 'imported') job.selected = { ...job.selected, [item.line_id]: '' }

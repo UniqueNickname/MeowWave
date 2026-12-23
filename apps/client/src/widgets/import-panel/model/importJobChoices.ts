@@ -4,6 +4,7 @@ import type { MissingChoice } from './missingLookup'
 import { importMetadataPlan, importMetadataRelease, readCatalogPage  } from '../../../shared/platform'
 import { importDiscoveryRecording } from '../../../shared/platform/discovery'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
+import { diagnosticCode } from './importDiagnostics'
 import { allowedChoices, groupMissingChoices, metadataChoiceSource, sameRecording } from './missingLookup'
 
 const alternateVersion = /(?:^|[^\p{L}\p{N}])(?:live|remix|cover|karaoke|acoustic|instrumental|demo|edit|remaster(?:ed)?|extended|nightcore|slowed|sped)(?:$|[^\p{L}\p{N}])/iu
@@ -63,7 +64,7 @@ async function releaseRecording(choice: MissingChoice, item: ImportItemInput, cu
 }
 
 export async function publishChoice(
-  row: ImportLookupRow, item: ImportItemInput, current: () => boolean,
+  row: ImportLookupRow, item: ImportItemInput, current: () => boolean, diagnostic?: (code: string) => void,
 ): Promise<ImportLookupRow> {
   const pending = row.pending
   if (!pending) return row
@@ -75,14 +76,18 @@ export async function publishChoice(
     if (!current()) return row
     next.choices = allowedChoices(row.choices, plan)
     const provider = metadataChoiceSource(choice)
-    if (!provider || !plan.includes(provider))
+    if (!provider || !plan.includes(provider)) {
+      diagnostic?.('PROVIDER_DISABLED')
       return { ...next, disabled: true, failed: true, automatic: false }
+    }
     const recordingId = choice.kind === 'release'
       ? await releaseRecording(choice, item, current)
       : (await importDiscoveryRecording(choice.id, true)).id
     if (!current()) return row
+    diagnostic?.(recordingId ? 'CATALOG_PUBLISHED' : 'CATALOG_NO_RECORDING')
     return recordingId ? { ...next, recordingId } : { ...next, failed: true, automatic: false }
-  } catch {
+  } catch (reason) {
+    diagnostic?.(diagnosticCode(reason))
     return { ...next, partial: true, failed: true, automatic: false }
   }
 }

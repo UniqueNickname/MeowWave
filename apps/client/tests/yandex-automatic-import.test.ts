@@ -141,6 +141,7 @@ it('replays a lost append response before analyzing the next song', async () => 
   manager.start({source:'yandex',items,initialTitle:'Playlist'},'Playlist',false)
   await vi.waitFor(() => expect(manager.jobs.value[0]?.phase).toBe('error'))
   expect(saved.size).toBe(1)
+  expect(manager.jobs.value[0]?.lastFailure).toMatchObject({ stage: 'append_playlist', line: 'one', code: 'UNEXPECTED_ERROR' })
   expect(manager.jobs.value[0]?.result?.playlist.id).toBe('playlist')
   const pending = manager.jobs.value[0]?.yandexRetryRequest?.operation_id
   expect(pending).toBe(operations[0])

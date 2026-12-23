@@ -1,5 +1,6 @@
 import type { ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportSource, MusicSearchProvider } from '../../../shared/platform'
 import type { ImportConfirmation } from '../../../shared/platform/imports'
+import type { ImportDiagnostic, ImportDiagnostics } from './importDiagnostics'
 import type { MissingChoice } from './missingLookup'
 
 export interface ImportJobInput {
@@ -47,6 +48,8 @@ export interface ImportJob extends ImportJobInput {
   yandexRetryRequest?: ImportConfirmation
   syncFailed?: boolean
   error?: boolean
+  diagnostics?: ImportDiagnostics
+  lastFailure?: ImportDiagnostic
 }
 
 export function fileCollectionSource(source: ImportSource) {
