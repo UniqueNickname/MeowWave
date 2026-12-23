@@ -265,7 +265,10 @@ pub static REGISTRY: &[Provider] = &[
         windows: &[Capability::Search, Capability::Download],
         storage: &[],
         android: &[],
-        declared_domains: &[target("api.deezer.com", DomainRole::Descriptor)],
+        declared_domains: &[
+            target("api.deezer.com", DomainRole::Descriptor),
+            target("tidal.com", DomainRole::Descriptor),
+        ],
         observation_coverage: ObservationCoverage::Partial,
         default_automatic: true,
         check_host: None,

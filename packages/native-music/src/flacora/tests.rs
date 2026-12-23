@@ -208,7 +208,7 @@ printf '%s\n' '@flacora {"event":"recording","duration_ms":2000}' '@flacora {"ev
         r#"#!/bin/sh
 [ "$1" = "https://deezer.com/track/42" ] && [ "$2" = "--output" ] && [ "$4" = "--quality" ] && [ "$5" = "best" ] || exit 2
 cp fixture.flac "$3/audio.flac" || exit 3
-printf '@flacora {"event":"saved","path":"%s/audio.flac"}\n' "$3"
+printf '@flacora {"event":"saved","path":"%s/audio.flac"}\n' "$3" >&2
 "#,
     );
     let config = Config::load(root.path().into(), "catalog,resolver,downloader").unwrap();
@@ -280,5 +280,96 @@ printf '%s\n' '@flacora {"event":"catalog","page":{"items":[{"kind":"track","tit
         "more than words",
         200000,
         &tracks[0]
+    ));
+}
+
+#[test]
+fn nereus_uses_highest_flac_with_only_cd_fallback_and_flacora_ffmpeg_home() {
+    let root = tempfile::tempdir().unwrap();
+    fake(root.path(), "catalog", "metadata", true);
+    fake(root.path(), "nereus", "downloader", false);
+    let path = root.path().join("extensions/nereus/extension.json");
+    let mut m: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    m["requires"] = json!(["ffmpeg"]);
+    m["options"] = json!([
+        {"choices":[{"value":"lossless","audio_quality":"cd"},{"value":"hires","audio_quality":"hires"}],"args":["--quality","{value}"],"default":"lossless"},
+        {"choices":[{"value":"off","allow_lower_quality":false},{"value":"cd","allow_lower_quality":true},{"value":"mp3","allow_lower_quality":true}],"args":["--fallback","{value}"],"default":"off"}
+    ]);
+    std::fs::write(path, m.to_string()).unwrap();
+    let config = Config::load(root.path().into(), "catalog,nereus").unwrap();
+    let ext = &config.downloaders[0];
+    let url = track_url("https://tidal.com/track/42").unwrap();
+    let (rank, args) = ext.download_args(&url, root.path()).unwrap();
+    assert_eq!(rank, 2);
+    assert_eq!(&args[3..], ["--quality", "hires", "--fallback", "cd"]);
+    assert_eq!(
+        ext.ffmpeg_home(),
+        Some(root.path().canonicalize().unwrap().as_path())
+    );
+}
+
+#[test]
+fn resolver_can_supply_tidal_link_without_overwriting_verified_recording() {
+    let root = tempfile::tempdir().unwrap();
+    fake(root.path(), "catalog", "metadata", true);
+    fake(root.path(), "downloader", "downloader", false);
+    let path = root.path().join("extensions/downloader/extension.json");
+    let mut m: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    m["hosts"] = json!(["tidal.com"]);
+    std::fs::write(path, m.to_string()).unwrap();
+    let config = Config::load(root.path().into(), "catalog,downloader").unwrap();
+    let item = json!({"kind":"track","title":"Song","detail":"Artist","url":"https://deezer.com/track/42"});
+    let mut evidence = vec![
+        json!({"event":"recording","duration_ms":289000,"isrc":"JPU902303487"}),
+        json!({"event":"track","title":"Song","artist":"Artist"}),
+    ];
+    let links = json!({"event":"links","links":{"Tidal":"https://tidal.com/track/99"}});
+    assert!(build_candidate(&item, &evidence, &config, root.path()).is_none());
+    metadata::merge_resolver_evidence(
+        &mut evidence,
+        vec![
+            json!({"event":"recording","duration_ms":100000}),
+            links.clone(),
+        ],
+    );
+    assert!(build_candidate(&item, &evidence, &config, root.path()).is_none());
+    metadata::merge_resolver_evidence(
+        &mut evidence,
+        vec![json!({"event":"recording","ambiguous":true}), links.clone()],
+    );
+    assert!(build_candidate(&item, &evidence, &config, root.path()).is_none());
+    metadata::merge_resolver_evidence(&mut evidence, vec![links]);
+    let candidate = build_candidate(&item, &evidence, &config, root.path()).unwrap();
+    assert_eq!(candidate.track.duration_ms, Some(289000));
+    assert_eq!(candidate.urls[1].as_str(), "https://tidal.com/track/99");
+}
+
+#[test]
+fn tidal_public_page_confirms_exact_id_duration_and_isrc() {
+    let url = track_url("https://tidal.com/track/310891031").unwrap();
+    assert_eq!(metadata::tidal_id(&url), Some(310891031));
+    assert!(metadata::tidal_id(
+        &Url::parse("https://tidal.com.evil.test/track/310891031").unwrap()
+    )
+    .is_none());
+    let html = r#"<script type="application/ld+json">{"@type":"MusicRecording","@id":"https://tidal.com/track/310891031","url":"https://tidal.com/track/310891031","byArtist":[{"name":"Hitsujibungaku"}],"duration":"PT4M50S","isrcCode":"JPU902303487","name":"more than words"}</script>"#;
+    let evidence = metadata::parse_tidal(310891031, html).unwrap();
+    assert_eq!(evidence[0]["duration_ms"], 290000);
+    assert_eq!(evidence[0]["isrc"], "JPU902303487");
+    assert!(metadata::parse_tidal(1, html).is_none());
+    for invalid in ["PT0S", "PT999H", "PT1S1M", "PT", "P4M", "PT4M50"] {
+        assert!(metadata::parse_tidal(310891031, &html.replace("PT4M50S", invalid)).is_none());
+    }
+    let root = tempfile::tempdir().unwrap();
+    fake(root.path(), "catalog", "metadata", true);
+    fake(root.path(), "downloader", "downloader", false);
+    let config = Config::load(root.path().into(), "catalog,downloader").unwrap();
+    let item = json!({"kind":"track","title":"more than words","detail":"Hitsujibungaku","url":"https://tidal.com/track/310891031"});
+    let c = build_candidate(&item, &evidence, &config, root.path()).unwrap();
+    assert!(crate::matching::matches_track(
+        "Hitsujibungaku",
+        "more than words",
+        289173,
+        &c.track
     ));
 }

@@ -1,6 +1,7 @@
-//! Public Deezer recording metadata for explicitly returned Flacora catalog IDs.
+//! Public recording metadata for explicitly returned Flacora catalog IDs.
 //! Never use this endpoint for audio, authentication, or arbitrary URL fetching.
 use reqwest::{redirect::Policy, Client, Url};
+use scraper::{Html, Selector};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -8,6 +9,7 @@ use super::{clean, isrc};
 use crate::provider_registry::{diagnostics, DomainRole, ProviderId};
 
 pub(super) const DEEZER_HOST: &str = "api.deezer.com";
+pub(super) const TIDAL_HOST: &str = "tidal.com";
 const LIMIT: usize = 256 * 1024;
 
 pub(super) fn deezer_id(url: &Url) -> Option<u64> {
@@ -42,8 +44,88 @@ pub(super) fn parse_deezer(id: u64, value: &Value) -> Option<Vec<Value>> {
     ])
 }
 
+pub(super) fn tidal_id(url: &Url) -> Option<u64> {
+    if url.scheme() != "https"
+        || !matches!(
+            url.host_str(),
+            Some("tidal.com" | "www.tidal.com" | "listen.tidal.com")
+        )
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    let parts: Vec<_> = url.path_segments()?.collect();
+    let id = match parts.as_slice() {
+        ["track", id] | ["browse", "track", id] => *id,
+        _ => return None,
+    };
+    if id.starts_with('0') || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    id.parse::<u64>().ok().filter(|id| *id > 0)
+}
+
+fn iso_duration(value: &str) -> Option<u64> {
+    let mut parts = value.strip_prefix("PT")?;
+    let mut total: u64 = 0;
+    let mut previous = 4;
+    while !parts.is_empty() {
+        let end = parts.find(|c: char| !c.is_ascii_digit())?;
+        let count: u64 = parts[..end].parse().ok()?;
+        let (order, factor) = match parts.as_bytes()[end] {
+            b'H' => (3, 3600),
+            b'M' => (2, 60),
+            b'S' => (1, 1),
+            _ => return None,
+        };
+        if order >= previous {
+            return None;
+        }
+        previous = order;
+        total = total.checked_add(count.checked_mul(factor)?)?;
+        parts = &parts[end + 1..];
+    }
+    (1..=1200).contains(&total).then_some(total * 1000)
+}
+
+pub(super) fn parse_tidal(id: u64, html: &str) -> Option<Vec<Value>> {
+    let document = Html::parse_document(html);
+    let selector = Selector::parse(r#"script[type="application/ld+json"]"#).ok()?;
+    let expected = format!("https://{TIDAL_HOST}/track/{id}");
+    for script in document.select(&selector).take(32) {
+        let Ok(value) = serde_json::from_str::<Value>(&script.text().collect::<String>()) else {
+            continue;
+        };
+        if value["@type"] != "MusicRecording"
+            || value["@id"] != expected
+            || value["url"] != expected
+        {
+            continue;
+        }
+        let title = clean(&value["name"], 300)?;
+        let artists = value["byArtist"]
+            .as_array()?
+            .iter()
+            .map(|artist| clean(&artist["name"], 128))
+            .collect::<Option<Vec<_>>>()?;
+        let artist = clean(&Value::String(artists.join(", ")), 128)?;
+        let duration_ms = iso_duration(value["duration"].as_str()?)?;
+        return Some(vec![
+            json!({"event":"recording","duration_ms":duration_ms,"isrc":isrc(&value["isrcCode"])}),
+            json!({"event":"track","title":title,"artist":artist}),
+        ]);
+    }
+    None
+}
+
 pub(super) fn fetch(url: &Url, remaining: Duration) -> Option<Vec<Value>> {
-    let id = deezer_id(url)?;
+    let (host, id) = if let Some(id) = deezer_id(url) {
+        (DEEZER_HOST, id)
+    } else {
+        (TIDAL_HOST, tidal_id(url)?)
+    };
     let timeout = remaining.min(Duration::from_secs(4));
     if timeout.is_zero() {
         return None;
@@ -62,16 +144,16 @@ pub(super) fn fetch(url: &Url, remaining: Duration) -> Option<Vec<Value>> {
                 .build()
                 .ok()?;
             let mut response = client
-                .get(format!("https://{DEEZER_HOST}/track/{id}"))
+                .get(format!("https://{host}/track/{id}"))
                 .send()
                 .await
                 .ok()?
                 .error_for_status()
                 .ok()?;
-            if response.url().host_str() != Some(DEEZER_HOST) {
+            if response.url().host_str() != Some(host) {
                 return None;
             }
-            diagnostics::record(ProviderId::Flacora, DomainRole::Descriptor, DEEZER_HOST);
+            diagnostics::record(ProviderId::Flacora, DomainRole::Descriptor, host);
             let mut bytes = Vec::new();
             while let Some(chunk) = response.chunk().await.ok()? {
                 if bytes.len().saturating_add(chunk.len()) > LIMIT {
@@ -79,6 +161,40 @@ pub(super) fn fetch(url: &Url, remaining: Duration) -> Option<Vec<Value>> {
                 }
                 bytes.extend_from_slice(&chunk);
             }
-            parse_deezer(id, &serde_json::from_slice(&bytes).ok()?)
+            if host == DEEZER_HOST {
+                parse_deezer(id, &serde_json::from_slice(&bytes).ok()?)
+            } else {
+                parse_tidal(id, std::str::from_utf8(&bytes).ok()?)
+            }
         })
+}
+
+// A catalog's independently confirmed recording remains authoritative.
+// A resolver may supply exact links without duration, but conflicting recording
+// evidence cannot expand the set of available download targets.
+pub(super) fn merge_resolver_evidence(evidence: &mut Vec<Value>, result: Vec<Value>) {
+    if evidence.is_empty() {
+        *evidence = result;
+        return;
+    }
+    let verified = evidence.iter().find(|e| e["event"] == "recording");
+    let consistent = result
+        .iter()
+        .filter(|e| e["event"] == "recording")
+        .all(|e| {
+            e["ambiguous"] != true
+                && super::duration(&e["duration_ms"]).is_none_or(|actual| {
+                    verified
+                        .and_then(|v| super::duration(&v["duration_ms"]))
+                        .is_some_and(|expected| crate::matching::duration_matches(expected, actual))
+                })
+                && super::isrc(&e["isrc"]).is_none_or(|actual| {
+                    verified
+                        .and_then(|v| super::isrc(&v["isrc"]))
+                        .is_none_or(|expected| expected == actual)
+                })
+        });
+    if consistent {
+        evidence.extend(result.into_iter().filter(|e| e["event"] == "links"));
+    }
 }

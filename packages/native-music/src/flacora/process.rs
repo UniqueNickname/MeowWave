@@ -4,6 +4,7 @@ use super::manifest::Extension;
 use crate::MusicError;
 use serde_json::Value;
 use std::{
+    fs::File,
     io::{Read, Seek, SeekFrom},
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -22,7 +23,7 @@ pub(super) fn run(
     }
     let failure = |_| MusicError::ProviderFailed;
     let mut out = tempfile::tempfile().map_err(failure)?;
-    let err = tempfile::tempfile().map_err(failure)?;
+    let mut err = tempfile::tempfile().map_err(failure)?;
     let mut command = Command::new(&ext.program);
     command
         .args(args)
@@ -53,6 +54,11 @@ pub(super) fn run(
         }
     }
     command.envs(ext.env()?);
+    // Match the upstream helper protocol, for explicitly installed FFmpeg-
+    // dependent extensions. Never inherit an unrelated FLACORA_HOME.
+    if let Some(home) = ext.ffmpeg_home() {
+        command.env("FLACORA_HOME", home);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -63,9 +69,12 @@ pub(super) fn run(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    let mut child = command.spawn().map_err(failure)?;
+    let mut child = command.spawn().map_err(|_| {
+        trace(ext, "spawn_failed", None, &[], Duration::ZERO);
+        MusicError::ProviderFailed
+    })?;
     let start = Instant::now();
-    loop {
+    let status = loop {
         let output_ok = out.metadata().is_ok_and(|m| m.len() <= LIMIT)
             && err.metadata().is_ok_and(|m| m.len() <= LIMIT);
         if !output_ok || !current() || start.elapsed() >= timeout {
@@ -95,6 +104,19 @@ pub(super) fn run(
             }
             let _ = child.kill();
             let _ = child.wait();
+            trace(
+                ext,
+                if !output_ok {
+                    "output_limit"
+                } else if start.elapsed() >= timeout {
+                    "timeout"
+                } else {
+                    "cancelled"
+                },
+                None,
+                &[],
+                start.elapsed(),
+            );
             return Err(if start.elapsed() >= timeout {
                 MusicError::ProviderTimeout
             } else {
@@ -102,33 +124,133 @@ pub(super) fn run(
             });
         }
         match child.try_wait() {
-            Ok(Some(s)) if s.success() => break,
-            Ok(Some(_)) => return Err(MusicError::ProviderFailed),
+            Ok(Some(s)) => break s,
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                trace(ext, "wait_failed", None, &[], start.elapsed());
                 return Err(MusicError::ProviderFailed);
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(80)),
         }
+    };
+    // Like Flacora itself, consume protocol events from both pipes, including
+    // failed invocations. Never log their unrestricted text or raw JSON.
+    let events = match (read_events(&mut out), read_events(&mut err)) {
+        (Ok(mut stdout), Ok(stderr)) => {
+            stdout.extend(stderr);
+            stdout
+        }
+        _ => {
+            trace(ext, "invalid_output", status.code(), &[], start.elapsed());
+            return Err(MusicError::ProviderFailed);
+        }
+    };
+    let failed = !status.success() || events.iter().any(|event| event["event"] == "error");
+    trace(
+        ext,
+        if failed {
+            "extension_failed"
+        } else {
+            "completed"
+        },
+        status.code(),
+        &events,
+        start.elapsed(),
+    );
+    if failed {
+        return Err(MusicError::ProviderFailed);
     }
-    out.seek(SeekFrom::Start(0)).map_err(failure)?;
+    Ok(events)
+}
+
+fn read_events(file: &mut File) -> Result<Vec<Value>, MusicError> {
+    let failure = |_| MusicError::ProviderFailed;
+    file.seek(SeekFrom::Start(0)).map_err(failure)?;
     let mut bytes = Vec::new();
-    out.take(LIMIT + 1)
+    file.take(LIMIT + 1)
         .read_to_end(&mut bytes)
         .map_err(failure)?;
     if bytes.len() as u64 > LIMIT {
         return Err(MusicError::ProviderFailed);
     }
-    let text = std::str::from_utf8(&bytes).map_err(|_| MusicError::ProviderFailed)?;
-    let events: Vec<Value> = text
+    // Ordinary stderr/log lines may contain non-UTF8 bytes. Only the structured
+    // protocol is semantically relevant.
+    Ok(String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|line| line.strip_prefix("@flacora "))
         .filter_map(|json| serde_json::from_str(json).ok())
         .take(4096)
-        .collect();
-    if events.iter().any(|event| event["event"] == "error") {
-        return Err(MusicError::ProviderFailed);
+        .collect())
+}
+
+fn error_code(event: &Value) -> &'static str {
+    match event["code"].as_str().unwrap_or_default() {
+        "network" => "network",
+        "timeout" => "timeout",
+        "service_unavailable" => "service_unavailable",
+        "rate_limited" => "rate_limited",
+        "unsupported" => "unsupported",
+        "not_found" => "not_found",
+        "no_usable_links" => "no_usable_links",
+        "quality_unavailable" => "quality_unavailable",
+        "auth_required" | "authentication_required" | "unauthorized" => "authentication_required",
+        "forbidden" => "forbidden",
+        _ if event["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("returned non-zero exit status")) =>
+        {
+            "upstream_command_failed"
+        }
+        _ => "unknown",
     }
-    Ok(events)
+}
+
+fn trace(
+    ext: &Extension,
+    result: &str,
+    exit_code: Option<i32>,
+    events: &[Value],
+    elapsed: Duration,
+) {
+    crate::search_trace::event("flacora_extension_finished", || {
+        serde_json::json!({
+            "extension":ext.id(),
+            "result":result,
+            "exit_code":exit_code,
+            "elapsed_ms":elapsed.as_millis().min(u64::MAX as u128) as u64,
+            "events":events.len(),
+            "saved_events":events.iter().filter(|e|e["event"]=="saved").count(),
+            "errors":events.iter().filter(|e|e["event"]=="error").take(8).map(error_code).collect::<Vec<_>>(),
+        })
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn protocol_error_codes_are_allowlisted_and_raw_text_is_not_needed() {
+        let mut pipe = tempfile::tempfile().unwrap();
+        writeln!(pipe, r#"Error: private token"#).unwrap();
+        writeln!(
+            pipe,
+            r#"@flacora {{"event":"error","code":"rate_limited","message":"private"}}"#
+        )
+        .unwrap();
+        writeln!(
+            pipe,
+            r#"@flacora {{"event":"error","code":"private-token","message":"private"}}"#
+        )
+        .unwrap();
+        writeln!(pipe, r#"@flacora {{"event":"error","code":"unknown","message":"Command [private] returned non-zero exit status 1."}}"#).unwrap();
+        let events = read_events(&mut pipe).unwrap();
+        assert_eq!(events.len(), 3);
+        assert_eq!(
+            events.iter().map(error_code).collect::<Vec<_>>(),
+            ["rate_limited", "unknown", "upstream_command_failed"]
+        );
+    }
 }

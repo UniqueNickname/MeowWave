@@ -229,12 +229,12 @@ fn search_with(
             }
             let direct = config.downloaders.iter().any(|ext| ext.accepts(&url));
             let mut evidence = vec![];
-            if direct && duration(&item["duration_ms"]).is_none() {
+            if duration(&item["duration_ms"]).is_none() {
                 if let Some(result) = lookup(&url, SEARCH_LIMIT.saturating_sub(started.elapsed())) {
                     evidence = result;
                     crate::search_trace::event(
                         "flacora_metadata_confirmed",
-                        || serde_json::json!({"source":"deezer","title":crate::search_trace::label(item["title"].as_str().unwrap_or_default(),300),"duration_ms":evidence.first().and_then(|e|duration(&e["duration_ms"]))}),
+                        || serde_json::json!({"source":manifest::service_name(&url),"title":crate::search_trace::label(item["title"].as_str().unwrap_or_default(),300),"duration_ms":evidence.first().and_then(|e|duration(&e["duration_ms"]))}),
                     );
                 }
             }
@@ -249,10 +249,11 @@ fn search_with(
                     if let Ok(result) =
                         process::run(resolver, &args, Duration::from_secs(12), budget)
                     {
-                        evidence = result;
+                        metadata::merge_resolver_evidence(&mut evidence, result);
                         if evidence.iter().any(|e| {
                             e["event"] == "recording" && duration(&e["duration_ms"]).is_some()
-                        }) {
+                        }) && (direct || evidence.iter().any(|e| e["event"] == "links"))
+                        {
                             break;
                         }
                     }
@@ -401,15 +402,28 @@ fn prepare_with(
         let Some((_, args)) = ext.download_args(url, temp.path()) else {
             continue;
         };
+        let trace = |result: &str| {
+            crate::search_trace::event("flacora_download_attempt", || {
+                serde_json::json!({
+                    "extension":ext.id(), "service":manifest::service_name(url),
+                    "result":result
+                })
+            });
+        };
+        trace("started");
         let Ok(events) = process::run(ext, &args, Duration::from_secs(120), || progress(0)) else {
+            trace("extension_failed");
             continue;
         };
         let Ok(path) = selected_file(temp.path(), &events) else {
+            trace("invalid_saved_file");
             continue;
         };
         if verify(&path, c).is_err() {
+            trace("file_verification_failed");
             continue;
         }
+        trace("verified");
         if !progress(
             path.metadata()
                 .map_err(|_| MusicError::ProviderFailed)?

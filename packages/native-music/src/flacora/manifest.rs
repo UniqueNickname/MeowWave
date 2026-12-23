@@ -54,6 +54,8 @@ struct Manifest {
     #[serde(default)]
     hosts: Vec<String>,
     args: Vec<String>,
+    #[serde(default)]
+    requires: Vec<String>,
     audio_quality: Option<Quality>,
     #[serde(default)]
     quality_by_service: BTreeMap<String, Quality>,
@@ -111,6 +113,7 @@ pub(super) struct Extension {
     manifest: Manifest,
     pub program: PathBuf,
     pub data: PathBuf,
+    home: PathBuf,
 }
 
 impl Extension {
@@ -151,7 +154,18 @@ impl Extension {
             manifest,
             program,
             data,
+            home: root.to_path_buf(),
         })
+    }
+    pub fn ffmpeg_home(&self) -> Option<&Path> {
+        self.manifest
+            .requires
+            .iter()
+            .any(|r| r == "ffmpeg")
+            .then_some(self.home.as_path())
+    }
+    pub fn id(&self) -> &str {
+        &self.manifest.id
     }
     pub fn is_catalog(&self) -> bool {
         self.manifest.catalog
@@ -201,6 +215,18 @@ impl Extension {
                 .iter()
                 .filter(|c| !c.allow_lower_quality && c.audio_quality.is_some())
                 .max_by_key(|c| c.audio_quality.as_ref().map_or(0, Quality::rank))
+                // Nereus declares its CD FLAC fallback separately from quality.
+                // Never allow a generic or lossy fallback.
+                .or_else(|| {
+                    (self.id() == "nereus" && option.args.iter().any(|a| a == "--fallback"))
+                        .then(|| {
+                            option
+                                .choices
+                                .iter()
+                                .find(|c| c.allow_lower_quality && c.value == "cd")
+                        })
+                        .flatten()
+                })
                 .or_else(|| {
                     option
                         .default
