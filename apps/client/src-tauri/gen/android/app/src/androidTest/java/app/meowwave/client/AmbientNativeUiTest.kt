@@ -41,7 +41,7 @@ class AmbientNativeUiTest {
 
     private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 0xff)}
     private fun cache(key:String,value:JSONObject) { call("personal_cache_write",JSONObject().put("key",key).put("value",value)) }
-    private fun seed() {
+    internal fun seed() {
         val artist=UUID.randomUUID().toString()
         val release=UUID.randomUUID().toString()
         val group=UUID.randomUUID().toString()

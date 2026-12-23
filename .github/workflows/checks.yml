@@ -258,7 +258,7 @@ jobs:
 
   client-android-apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -326,6 +326,22 @@ jobs:
           # assembleDebugAndroidTest is ambiguous with ABI product flavors).
           # Restrict the harness ABI and avoid a redundant native build.
           bash ./gradlew :app:assembleUniversalDebugAndroidTest :app:testUniversalDebugUnitTest -PabiList=x86_64 -ParchList=x86_64 -PtargetList=x86_64 -x :app:rustBuildUniversalDebug
+      - name: Build non-debug release candidates
+        working-directory: apps/client
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: |
+          npm run tauri -- android build --ci --apk --target aarch64 x86_64 --split-per-abi
+          git diff --exit-code -- src-tauri/Cargo.lock
+      - name: Verify release package and prepare same-signer upgrade
+        run: bash scripts/android-prepare-release-upgrade.sh
+      - name: Publish release candidates for local signing
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: meowwave-android-release-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/meowwave-release/phone-candidate.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify API 29 launch and SQLite projection
         run: |
           sdkmanager --install "emulator" "system-images;android-29;google_apis;x86_64"

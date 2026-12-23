@@ -187,3 +187,32 @@ for screen in home library playlist radio-stations radio lyrics history statisti
   "$adb" exec-out run-as app.meowwave.client cat "files/meowwave-ui-$screen.png" > "$ui_output/320-$screen.png"
   [[ -s "$ui_output/320-$screen.png" ]]
 done
+
+# A release-mode update of the actual debug-installed package must preserve a
+# real signed-in private projection and start the normal non-debug WebView.
+# This stage runs on the ephemeral CI emulator only, never on a user's phone.
+"$adb" shell am force-stop app.meowwave.client
+seed=$(timeout 120 "$adb" shell am instrument -w -e class app.meowwave.client.ReleaseUpgradeFixtureTest "$runner")
+printf '%s\n' "$seed"
+grep -Fq 'OK (1 test)' <<<"$seed"
+"$adb" shell am force-stop app.meowwave.client
+"$adb" shell wm size 390x844
+"$adb" install -r "${RUNNER_TEMP:?RUNNER_TEMP is required}/meowwave-release/emulator-upgrade.apk"
+if "$adb" shell run-as app.meowwave.client id >/dev/null 2>&1; then
+  echo "Release still permits run-as" >&2; exit 1
+fi
+"$adb" shell am start -W -n app.meowwave.client/.MainActivity
+ready=0
+for _ in $(seq 1 30); do
+  "$adb" shell rm -f /sdcard/meowwave-window.xml
+  if "$adb" shell uiautomator dump /sdcard/meowwave-window.xml >/dev/null 2>&1; then
+    xml=$("$adb" shell cat /sdcard/meowwave-window.xml)
+    if [[ "$xml" == *"Ambient Fixture Playlist"* ]]; then ready=1; break; fi
+    # The personal shelf may be below the recommendations.
+    "$adb" shell input swipe 195 650 195 285 400
+  fi
+  sleep 2
+done
+[[ "$ready" == 1 ]]
+"$adb" exec-out screencap -p > "$ui_output/release-upgrade.png"
+echo "Non-debug release upgrade retained the private signed-in library."
