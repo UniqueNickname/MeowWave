@@ -176,8 +176,9 @@ onMounted(async () => {
   // Downloaded recordings can have a provisional canonical entry without
   // credits or release placement. Resolve the saved provider ID, never a
   // title-only search, to get the same destinations as the discovery row.
+  // Explicit navigation from a downloaded row may read exact online metadata.
   const id = downloadDiscoveryId(localDownload.value)
-  if (id && !localOnly.value && value?.kind !== 'discovery') {
+  if (id && (!localOnly.value || (props.feedbackEnabled && navigator.onLine)) && value?.kind !== 'discovery') {
     const details = await discoverCatalog({ scope: 'recording', id, offset: 0 }).catch(() => undefined)
     if (disposed) return
     const exact = details?.tracks.find(item => item.id === id)

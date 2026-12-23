@@ -43,7 +43,7 @@ const size = computed(() => (props.item.size_bytes / 1048576).toFixed(1))
         <Pause v-if="isPlaying" :size="17" aria-hidden="true" />
         <Play v-else :size="17" aria-hidden="true" />
       </UiIconButton>
-      <UiIconButton compact :label="t('trackRemoveDownload', { title: item.title })" :disabled="audioBusy || downloadBusy" @click="$emit('remove')">
+      <UiIconButton compact :label="t('trackRemoveDownload', { title: item.title })" @click="$emit('remove')">
         <Trash2 :size="17" aria-hidden="true" />
       </UiIconButton>
       <TrackMenuButton :target="{ title: item.title, recordingId: item.recording_id, artistText: item.artist ?? undefined }" />

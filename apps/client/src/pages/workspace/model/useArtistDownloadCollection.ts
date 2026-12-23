@@ -1,17 +1,15 @@
 import type { CatalogEntry, CatalogTrack, CatalogView, DiscoveryResult, DownloadItem } from '../../../shared/platform'
+import type { DownloadedCollectionRow } from './downloadedCollection'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTrackMetadataStore } from '../../../entities/catalog-entry'
 import { downloadDiscoveryId } from '../../../entities/playback-queue'
 import { releaseCardKey } from '../../../features/discover-music'
+import { downloadedTrackEntry } from './downloadedCollection'
 
 type TrackEntry = Extract<CatalogEntry, { kind: 'recording' }>
 type ReleaseEntry = Extract<CatalogEntry, { kind: 'release' }>
-export interface ArtistDownloadRow {
-  item: DownloadItem
-  entry: TrackEntry
-  albumArtwork: { releaseId?: string; url?: string }
-}
+export type ArtistDownloadRow = DownloadedCollectionRow
 
 export function artistDownloadRows(
   page: CatalogView,
@@ -41,17 +39,7 @@ export function artistDownloadRows(
     const sourceId = downloadDiscoveryId(item)
     if (seen.has(item.recording_id) || (!entry && !includes(item.discovery_artist_id) && !(sourceId && sourceTracks.has(sourceId)))) return []
     seen.add(item.recording_id)
-    const fallback: TrackEntry = {
-      kind: 'recording',
-      recording: {
-        id: item.recording_id, title: item.title, artists: [], duration_ms: item.duration_ms, version_kind: 'unknown',
-        metadata: {
-          revision: 0, status: 'provider', artist_label: item.artist ?? undefined, album_title: item.album ?? undefined,
-          discovery_album_id: item.discovery_album_id ?? undefined, discovery_id: sourceId ?? undefined,
-          discovery_artist_id: item.discovery_artist_id ?? undefined,
-        },
-      },
-    }
+    const fallback = downloadedTrackEntry(item)
     // Only exact recording/release links and verified discography aliases
     // can supply artwork. Never match albums just by their displayed title.
     const sourceAlbum = sourceId ? sourceTracks.get(sourceId)?.album : undefined

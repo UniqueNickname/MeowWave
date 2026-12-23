@@ -270,6 +270,18 @@ impl Storage {
             let (acquired, placement, images) = match acquired {
                 Ok(acquired) => acquired,
                 Err(error) => {
+                    if job.attempt == 1 || job.attempt >= 6 {
+                        eprintln!(
+                            "Storage job {} ({}): acquisition: {}",
+                            job.id,
+                            target.kind,
+                            if artwork {
+                                "no usable artwork; see failure code".to_owned()
+                            } else {
+                                samples.summary()
+                            }
+                        );
+                    }
                     samples.report(client, credentials, &lease).await;
                     report_job_failure(client, credentials, &lease, &job, &target, error).await?;
                     return Ok(());
@@ -290,6 +302,12 @@ impl Storage {
             })
             .await?
             {
+                eprintln!(
+                    "Storage job {} ({}): persistence failed: {}",
+                    job.id,
+                    target.kind,
+                    error.code()
+                );
                 samples.invalidate_success();
                 samples.report(client, credentials, &lease).await;
                 report_job_failure(client, credentials, &lease, &job, &target, error).await?;
@@ -316,7 +334,10 @@ impl Storage {
                     eprintln!("Storage artwork sidecar unavailable: {error}");
                 }
             }
-            println!("Storage job {}: completed", job.id);
+            println!(
+                "Storage job {} ({}): completed via external acquisition",
+                job.id, target.kind
+            );
             return Ok(());
         }
         Ok(())
@@ -350,9 +371,10 @@ async fn report_job_failure(
         report_failure(client, credentials, lease, error.code(), error.retryable()).await?;
     if job.attempt == 1 || report["status"] == "failed" {
         eprintln!(
-            "Storage job {} ({}): {} ({})",
+            "Storage job {} ({}), attempt {}: {} ({})",
             job.id,
             target.kind,
+            job.attempt,
             error.code(),
             report["status"]
         );

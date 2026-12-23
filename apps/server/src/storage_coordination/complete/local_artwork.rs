@@ -9,6 +9,8 @@ pub(super) enum Media {
         codec: String,
         bitrate: i64,
         sample_rate: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bit_depth: Option<u8>,
         duration_ms: i64,
     },
     Artwork {

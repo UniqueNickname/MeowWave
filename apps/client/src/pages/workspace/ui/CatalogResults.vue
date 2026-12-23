@@ -18,10 +18,10 @@ import { useArtistDownloadCollection } from '../model/useArtistDownloadCollectio
 import { useArtistPopular } from '../model/useArtistPopular'
 import { useCanonicalArtistRoute } from '../model/useCanonicalArtistRoute'
 import { useDiscoveryArtistCatalog } from '../model/useDiscoveryArtistCatalog'
-import ArtistDownloadedCollection from './ArtistDownloadedCollection.vue'
 import CatalogPageActionsMenu from './CatalogPageActionsMenu.vue'
 import CatalogTrackRows from './CatalogTrackRows.vue'
 import DiscoveryUnavailable from './DiscoveryUnavailable.vue'
+import DownloadedTrackCollection from './DownloadedTrackCollection.vue'
 import FollowArtistButton from './FollowArtistButton.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
@@ -280,8 +280,8 @@ const filters = [
 </script>
 
 <template>
-  <ArtistDownloadedCollection
-    v-if="downloaded.open.value" :class="[$style.catalog, $style.artist]" :rows="downloaded.rows.value" :playing="playing"
+  <DownloadedTrackCollection
+    v-if="downloaded.open.value || view.kind === 'recent'" :library="view.kind === 'recent'" :class="view.kind === 'recent' ? undefined : [$style.catalog, $style.artist]" :rows="downloaded.rows.value" :playing="playing"
     :active-recording-id="activeRecordingId" :source-playback="sourcePlayback" :audio-busy="audioBusy" :download-busy="downloadBusy" :offline="!online"
     @remove-download="$emit('removeDownload', $event)" @play="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @open="$emit('openCatalog', $event)"
   />
@@ -302,9 +302,6 @@ const filters = [
         {{ t(filter.label) }}
       </UiButton>
     </div>
-    <h2 v-else-if="view.kind === 'recent'">
-      {{ t('catalogRecent') }}
-    </h2>
     <Teleport v-if="view.kind === 'artist'" :to="artistActionsTarget ?? 'body'" :disabled="!artistActionsTarget">
       <UiCollectionActions
         v-if="view.kind === 'artist'" caption :playable="sourcePlayback && (artistPending || artistQueue.length > 0)" :busy="audioBusy || artistPending"

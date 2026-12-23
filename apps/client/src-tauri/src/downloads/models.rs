@@ -68,3 +68,28 @@ pub(crate) struct DownloadInventorySnapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) preview_total: Option<i64>,
 }
+
+#[derive(Serialize)]
+#[cfg_attr(windows, derive(sqlx::FromRow))]
+pub(crate) struct AnalysisTrack {
+    pub recording_id: String,
+    pub phase: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct AnalysisStatus {
+    pub phase: &'static str,
+    pub recording_id: Option<Uuid>,
+    pub total: i64,
+    pub complete: i64,
+    pub retry: i64,
+    pub model_known: bool,
+    pub parallelism: u8,
+    pub active_count: u8,
+    pub analyzing_count: u8,
+    pub server_limit: Option<u8>,
+    pub timing_samples: i64,
+    pub average_analysis_ms: Option<i64>,
+    pub estimated_remaining_ms: Option<i64>,
+    pub tracks: Vec<AnalysisTrack>,
+}

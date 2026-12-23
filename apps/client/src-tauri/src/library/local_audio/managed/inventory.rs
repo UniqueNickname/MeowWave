@@ -1,4 +1,5 @@
 use sqlx::{Connection, QueryBuilder, Sqlite, SqliteConnection};
+use std::os::windows::fs::MetadataExt;
 
 use super::*;
 use crate::library::{

@@ -7,6 +7,8 @@ export const reasons: Record<string, keyof Messages> = {
   CRAWLORA_UNAVAILABLE: 'crawloraUnavailable',
   DOWNLOAD_CATALOG_UNAVAILABLE: 'downloadCatalogUnavailable',
   DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
+  DOWNLOAD_NO_BETTER_QUALITY: 'downloadNoBetterQuality',
+  DOWNLOAD_QUALITY_UNKNOWN: 'downloadQualityUnknown',
   DOWNLOAD_SOURCE_REVIEW_REQUIRED: 'downloadSourceReviewRequired',
   EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED: 'musicProviderAuthenticationRequired',
   DOWNLOAD_TRAILING_SILENCE_NOT_FOUND: 'downloadReviewNoSilence',

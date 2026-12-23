@@ -136,8 +136,8 @@ impl From<LocalCopy> for Payload {
     }
 }
 
-async fn send(http: &Client, grant: Grant, copy: Payload) -> Option<StatusCode> {
-    let mut endpoint = upload_url(&grant.endpoint)?;
+async fn send(http: &Client, grant: Grant, copy: Payload) -> Result<StatusCode, &'static str> {
+    let mut endpoint = upload_url(&grant.endpoint).ok_or("invalid_endpoint")?;
     if grant.release_id.is_some() {
         endpoint.set_path("/v1/objects/artwork/fallback");
     }
@@ -148,7 +148,7 @@ async fn send(http: &Client, grant: Grant, copy: Payload) -> Option<StatusCode> 
         || (grant.release_id.is_some() && (copy.duration_ms != 0 || copy.size > 8 * 1024 * 1024))
         || (grant.release_id.is_none() && !(1..=1_205_000).contains(&copy.duration_ms))
     {
-        return None;
+        return Err("invalid_offer");
     }
     let request = http
         .put(endpoint)
@@ -171,15 +171,24 @@ async fn send(http: &Client, grant: Grant, copy: Payload) -> Option<StatusCode> 
     } else {
         request
     };
-    let response = request.send().await.ok()?;
-    Some(response.status())
+    let response = request.send().await.map_err(|error| {
+        if error.is_timeout() {
+            "network_timeout"
+        } else if error.is_connect() {
+            "network_connect"
+        } else {
+            "network_error"
+        }
+    })?;
+    Ok(response.status())
 }
 
 #[derive(Default)]
 pub(crate) struct Cursor {
     owner: Option<super::local_profile::ProfileScope>,
     after_job: String,
-    unavailable: Option<(Uuid, String)>,
+    unavailable: Option<(Uuid, String, &'static str)>,
+    deferred_notices: std::collections::HashMap<String, (StatusCode, std::time::Instant)>,
 }
 
 pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> {
@@ -208,16 +217,40 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         let unavailable = cursor
             .unavailable
             .as_ref()
-            .filter(|(device, _)| *device == session.device)
-            .map(|(_, job)| job.as_str());
-        let reply: Reply = session
+            .filter(|(device, _, _)| *device == session.device);
+        let mut input = serde_json::json!({
+            "after_job":cursor.after_job.as_str(),
+            "unavailable_job":unavailable.map(|(_, job, _)| job.as_str()),
+        });
+        if let Some((_, _, reason)) = unavailable {
+            input["unavailable_reason"] = serde_json::json!(reason);
+        }
+        let mut reply: Result<Reply, super::AuthError> = session
             .request_json(state, "v1/storage/fallback/next", 8192, |url| {
-                state.http.post(url).json(&serde_json::json!({
-                    "after_job":cursor.after_job.as_str(),"unavailable_job":unavailable
-                }))
+                state.http.post(url).json(&input)
             })
-            .await
-            .ok()?;
+            .await;
+        // Old servers reject unknown fields. Keep local transfer functional
+        // across a rolling upgrade; the new reason is optional telemetry.
+        if matches!(reply, Err(super::AuthError::ValidationFailed))
+            && input.get("unavailable_reason").is_some()
+        {
+            if input["unavailable_reason"].as_str().is_some_and(|reason| {
+                matches!(
+                    reason,
+                    "storage_unavailable" | "claim_conflict" | "storage_disk_full"
+                )
+            }) {
+                input["unavailable_job"] = serde_json::Value::Null;
+            }
+            input.as_object_mut()?.remove("unavailable_reason");
+            reply = session
+                .request_json(state, "v1/storage/fallback/next", 8192, |url| {
+                    state.http.post(url).json(&input)
+                })
+                .await;
+        }
+        let reply = reply.ok()?;
         cursor.unavailable = None;
         let Some(grant) = reply.grant else {
             cursor.after_job.clear();
@@ -234,7 +267,16 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         audio_copy(state, &profile, device, grant.recording_id).await
     };
     let Some(copy) = copy else {
-        cursor.unavailable = Some((device, grant.job_id));
+        eprintln!(
+            "Storage upload job {}: {} local copy unavailable or verification failed",
+            grant.job_id,
+            if grant.release_id.is_some() {
+                "artwork"
+            } else {
+                "audio"
+            }
+        );
+        cursor.unavailable = Some((device, grant.job_id, "copy_unavailable"));
         return None;
     };
     let scope = super::local_profile::ProfileScope {
@@ -252,16 +294,59 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         .build()
         .ok()?;
     let job = grant.job_id.clone();
+    let kind = if grant.release_id.is_some() {
+        "artwork"
+    } else {
+        "audio"
+    };
     match send(&http, grant, copy).await {
-        Some(StatusCode::NO_CONTENT) => Some(()),
+        Ok(StatusCode::NO_CONTENT) => {
+            cursor.deferred_notices.remove(&job);
+            println!("Storage upload job {job}: {kind} transferred from local copy");
+            Some(())
+        }
         // A busy writer or an expired ticket is transient, not a missing file.
-        Some(
-            StatusCode::SERVICE_UNAVAILABLE
+        Ok(
+            status @ (StatusCode::SERVICE_UNAVAILABLE
             | StatusCode::CONFLICT
-            | StatusCode::INSUFFICIENT_STORAGE,
-        ) => None,
-        _ => {
-            cursor.unavailable = Some((device, job));
+            | StatusCode::INSUFFICIENT_STORAGE),
+        ) => {
+            let now = std::time::Instant::now();
+            cursor
+                .deferred_notices
+                .retain(|_, (_, at)| now.duration_since(*at) < Duration::from_secs(300));
+            let should_log = cursor
+                .deferred_notices
+                .get(&job)
+                .is_none_or(|(previous, _)| *previous != status);
+            if should_log {
+                if cursor.deferred_notices.len() >= 128 {
+                    cursor.deferred_notices.clear();
+                }
+                cursor.deferred_notices.insert(job.clone(), (status, now));
+                eprintln!("Storage upload job {job}: {kind} transfer deferred, HTTP {status}");
+                let reason = match status {
+                    StatusCode::CONFLICT => "claim_conflict",
+                    StatusCode::INSUFFICIENT_STORAGE => "storage_disk_full",
+                    _ => "storage_unavailable",
+                };
+                cursor.unavailable = Some((device, job, reason));
+            }
+            None
+        }
+        Ok(status) => {
+            let reason = if status == StatusCode::UNPROCESSABLE_ENTITY {
+                "invalid_media"
+            } else {
+                "upload_rejected"
+            };
+            eprintln!("Storage upload job {job}: {kind} {reason}, HTTP {status}");
+            cursor.unavailable = Some((device, job, reason));
+            None
+        }
+        Err(reason) => {
+            eprintln!("Storage upload job {job}: {kind} {reason}");
+            cursor.unavailable = Some((device, job, reason));
             None
         }
     }

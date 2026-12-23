@@ -36,6 +36,24 @@ impl Samples {
         }
     }
 
+    pub(super) fn summary(&self) -> String {
+        if self.0.is_empty() {
+            return "no compatible source descriptor was attempted".to_owned();
+        }
+        self.0
+            .iter()
+            .map(|sample| {
+                format!(
+                    "{}={} ({} ms)",
+                    sample.provider.as_str(),
+                    sample.outcome.as_str(),
+                    sample.elapsed_ms
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
     pub(super) fn invalidate_success(&mut self) {
         for item in &mut self.0 {
             if item.outcome == StorageOutcome::Success {

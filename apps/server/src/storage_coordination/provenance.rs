@@ -51,6 +51,14 @@ pub(super) struct PublishedProvenance {
 }
 
 impl PublishedProvenance {
+    pub(super) fn add_measurement(&mut self, measured: MeasuredAudio) -> Result<(), AuthFailure> {
+        let existing: AudioProvenance =
+            serde_json::from_str(&self.metadata).map_err(|_| AuthFailure::Unavailable)?;
+        self.metadata = serde_json::to_string(&existing.with_measured_audio(Some(measured)))
+            .map_err(|_| AuthFailure::Unavailable)?;
+        Ok(())
+    }
+
     pub(super) async fn save_label(
         self,
         tx: &mut Transaction<'_, Sqlite>,
@@ -200,6 +208,7 @@ pub(super) async fn read_asset(
     };
     let local_file = origin.is_none()
         && stored
+            .as_ref()
             .is_some_and(|value| value.local_file || value.downloaded_via == Delivery::LocalImport);
     let import_label = if local_file {
         row.import_label
@@ -214,7 +223,10 @@ pub(super) async fn read_asset(
         codec: row.codec,
         bitrate: row.bitrate,
         sample_rate: row.sample_rate,
-        bit_depth: None,
+        bit_depth: stored
+            .as_ref()
+            .and_then(|value| value.measured_audio.as_ref())
+            .and_then(|audio| audio.bit_depth),
     }
     .validated();
     Ok(ReadProvenance {

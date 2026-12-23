@@ -63,12 +63,26 @@ impl LocalAudioProfile<'_> {
         observation: Option<SourceInput>,
         metadata: &layout::Metadata,
         local_import: Option<&LocalImportOrigin>,
+        upgrade: Option<&QualityUpgrade>,
     ) -> Result<(), AudioError> {
         let mut transaction = self
             .database
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        if let Some(upgrade) = upgrade {
+            let unchanged: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM managed_audio WHERE recording_id=? AND asset_id=?)",
+            )
+            .bind(&asset.recording_id)
+            .bind(&upgrade.asset_id)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| ERROR)?;
+            if !unchanged {
+                return Err(AudioError::DownloadCanceled);
+            }
+        }
         let saved = sqlx::query(
             "INSERT INTO managed_audio (recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, catalog_payload, provenance, audio_quality, declared_import_origin)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -127,6 +141,16 @@ impl LocalAudioProfile<'_> {
                 .await
                 .map_err(|_| ERROR)?;
             }
+        }
+        if upgrade.is_some() {
+            crate::library::storage_audio_sync::offer_quality_upgrade(
+                &mut transaction,
+                self.device,
+                Uuid::parse_str(&asset.recording_id).map_err(|_| ERROR)?,
+                &asset.sha256,
+            )
+            .await
+            .map_err(|_| ERROR)?;
         }
         // The intent is committed with the new managed audio but the cover
         // is read and sent to Storage only by the background worker.
