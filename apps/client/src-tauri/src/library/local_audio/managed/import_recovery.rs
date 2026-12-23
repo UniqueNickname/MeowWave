@@ -2,9 +2,13 @@
 //! temporary asset, even if another file later occupies the same path.
 use std::{
     io,
-    os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
+    os::windows::{
+        fs::{MetadataExt, OpenOptionsExt},
+        io::AsRawHandle,
+    },
 };
 
+use sha2::{Digest, Sha256};
 use windows_sys::Win32::Storage::FileSystem::{
     FileDispositionInfo, FileIdInfo, GetFileInformationByHandleEx, SetFileInformationByHandle,
     DELETE, FILE_ATTRIBUTE_REPARSE_POINT, FILE_DISPOSITION_INFO, FILE_FLAG_OPEN_REPARSE_POINT,

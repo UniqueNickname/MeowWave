@@ -67,7 +67,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   }
 
   async function load() {
-    if (loading.value || refreshing.value || view.value.kind === 'discovery') return
+    if (loading.value || refreshing.value || (view.value.kind === 'discovery' || view.value.kind === 'recent')) return
     const request = scope.current()
     loading.value = true
     error.value = undefined
@@ -209,12 +209,12 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     refreshing.value = false
     likeError.value = undefined
     error.value = undefined
-    if (next.kind !== 'discovery') void load()
+    if (next.kind !== 'discovery' && next.kind !== 'recent') void load()
   }
 
   // Periodic sync must not clear the visible list or reset its pagination.
   async function refresh() {
-    if (loading.value || refreshing.value || view.value.kind === 'discovery') return
+    if (loading.value || refreshing.value || (view.value.kind === 'discovery' || view.value.kind === 'recent')) return
     const request = scope.current()
     refreshing.value = true
     const target = view.value

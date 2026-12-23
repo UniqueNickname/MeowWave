@@ -227,7 +227,7 @@ for (const { theme, locale, width, touch } of [
       await expect(menu).toBeEnabled()
       await expect(download).toHaveText('MP3 320')
       await download.click()
-      const removal = page.getByRole('dialog').filter({ hasText: locale === 'ru' ? 'Удалить песню с устройства?' : 'Remove song from this device?' })
+      const removal = page.getByRole('dialog').filter({ hasText: locale === 'ru' ? 'Что сделать со скачанным файлом?' : 'What to do with the downloaded file?' })
       await expect(removal).toBeVisible()
       await removal.getByRole('button', { name: locale === 'ru' ? 'Оставить' : 'Keep' }).click()
       await expect(removal).toHaveCount(0)

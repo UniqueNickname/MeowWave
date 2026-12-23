@@ -189,7 +189,11 @@ impl Storage {
                     let _ =
                         report_failure(client, credentials, &lease, code.code(), retryable).await;
                 }
-                eprintln!("Storage job {}: client fallback {code}", claim.job_id);
+                eprintln!(
+                    "Storage job {} ({}): local client transfer failed: {code}",
+                    claim.job_id,
+                    if duration == 0 { "artwork" } else { "audio" }
+                );
                 match code {
                     Failure::InvalidMedia => StatusCode::UNPROCESSABLE_ENTITY,
                     Failure::DiskFull => StatusCode::INSUFFICIENT_STORAGE,

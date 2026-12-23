@@ -174,12 +174,14 @@ impl Complete {
                     codec,
                     bitrate,
                     sample_rate,
+                    bit_depth,
                     duration_ms,
                     ..
                 } => {
                     super::media::supported(container, codec)
                         && (1..=20_000_000).contains(bitrate)
                         && (8_000..=384_000).contains(sample_rate)
+                        && bit_depth.is_none_or(|depth| (1..=64).contains(&depth))
                         && (1..=1_205_000).contains(duration_ms)
                 }
                 Media::Artwork {
@@ -211,6 +213,7 @@ async fn save_asset(
             codec,
             bitrate,
             sample_rate,
+            bit_depth,
             duration_ms,
         } => {
             let recording = target
@@ -247,7 +250,7 @@ async fn save_asset(
             {
                 return Err(AuthFailure::Validation);
             }
-            let provenance = super::provenance::publication(
+            let mut provenance = super::provenance::publication(
                 tx,
                 source_id.as_deref(),
                 &input.lease,
@@ -255,6 +258,17 @@ async fn save_asset(
                 input.size_bytes,
             )
             .await?;
+            if bit_depth.is_some() {
+                provenance.add_measurement(
+                    meowwave_native_music::audio_provenance::MeasuredAudio {
+                        container: container.clone(),
+                        codec: codec.clone(),
+                        bitrate: Some(*bitrate),
+                        sample_rate: Some(*sample_rate),
+                        bit_depth: *bit_depth,
+                    },
+                )?;
+            }
             let id: String = sqlx::query_scalar(
                 "INSERT INTO audio_assets
                  (id, recording_id, originating_source_id, sha256, size_bytes, container,

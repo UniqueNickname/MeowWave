@@ -174,7 +174,7 @@ async fn claim(
                  lease_until = ?3, error_code = NULL
              WHERE id = (
                  SELECT j.id FROM storage_jobs j
-                 WHERE j.kind = ?4 AND j.status IN ('queued', 'retry')
+                 WHERE j.kind = ?4 AND j.quality_profile='original' AND j.status IN ('queued', 'retry')
                    AND j.next_attempt_at <= ?5 AND j.attempt < ?6
                    AND (?7 OR EXISTS (
                        SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id

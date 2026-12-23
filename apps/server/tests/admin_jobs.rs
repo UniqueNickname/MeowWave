@@ -178,6 +178,8 @@ mod storage_completion;
 #[path = "admin_jobs/storage_delete.rs"]
 mod storage_delete;
 
+#[path = "admin_jobs/storage_diagnostics.rs"]
+mod storage_diagnostics;
 #[path = "admin_jobs/storage_fallback.rs"]
 mod storage_fallback;
 #[path = "admin_jobs/storage_local_import.rs"]

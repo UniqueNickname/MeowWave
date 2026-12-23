@@ -286,8 +286,8 @@ async fn issue_for(
             include_str!("ready_audio.sql"),
             "
            AND o.size_bytes <= ?2
-           AND n.last_heartbeat > ?3
-         ORDER BY a.bitrate DESC, a.id, n.id LIMIT 1"
+           AND n.last_heartbeat > ?3 ",
+            include_str!("read_audio_order.sql")
         )
     };
     let candidate: Option<Candidate> = sqlx::query_as(query)

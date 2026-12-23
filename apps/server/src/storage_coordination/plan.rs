@@ -11,13 +11,13 @@ pub(super) async fn finish_available_audio(
     sqlx::query(concat!(
         "UPDATE storage_jobs AS j SET status='completed', error_code=NULL
          WHERE j.kind IN ('resolve','audio') AND j.status IN ('queued','retry')
-           AND j.quality_profile='original'
            AND EXISTS (
                SELECT 1 FROM audio_assets a
                JOIN storage_audio_objects x ON x.asset_id=a.id
                JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
                JOIN storage_nodes n ON n.id=o.node_id
-               WHERE a.recording_id=j.recording_id AND ",
+               WHERE a.recording_id=j.recording_id
+               AND (j.quality_profile='original' OR j.quality_profile='upgrade:'||a.sha256) AND ",
         include_str!("ready_audio.sql"),
         ")"
     ))
@@ -31,7 +31,10 @@ pub(super) async fn fence_unpermitted(db: &mut SqliteConnection) -> Result<(), A
         "UPDATE storage_jobs AS j SET status='cancelled', error_code='DOWNLOAD_INTENT_INACTIVE',
          node_id=NULL, lease_generation=NULL, lease_until=NULL, next_attempt_at=0
          WHERE j.kind IN ('resolve','audio') AND j.status IN ('queued','retry','running','failed')
-         AND NOT EXISTS (SELECT 1 FROM storage_authorized_audio a WHERE a.recording_id=j.recording_id)",
+         AND (NOT EXISTS (SELECT 1 FROM storage_authorized_audio a WHERE a.recording_id=j.recording_id)
+           OR (j.quality_profile LIKE 'upgrade:%' AND NOT EXISTS (
+               SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id
+                 AND j.quality_profile='upgrade:'||t.digest)))",
     )
     .execute(db)
     .await?;

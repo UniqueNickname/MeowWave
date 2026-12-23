@@ -4685,6 +4685,10 @@ export interface components {
                 digest: string;
             } | {
                 /** @constant */
+                action: "quality_upgrade";
+                digest: string;
+            } | {
+                /** @constant */
                 action: "liked";
                 generation: number;
             } | {
@@ -5079,6 +5083,7 @@ export interface components {
             codec: string;
             bitrate: number;
             sample_rate: number;
+            bit_depth?: number;
             duration_ms: number;
         };
         StorageCompletedArtwork: {
@@ -5110,6 +5115,7 @@ export interface components {
             batch_id: string | null;
             title?: string | null;
             local_import?: boolean;
+            diagnostics?: components["schemas"]["StorageJobDiagnostics"];
         };
         StorageBatch: {
             /** Format: uuid */
@@ -5118,6 +5124,17 @@ export interface components {
             created_at: number;
             cancelled_at: number | null;
             active_jobs: number;
+        };
+        StorageJobDiagnostics: {
+            /** @enum {string} */
+            local_state: "transferred" | "transferring" | "transfer_failed" | "client_online" | "client_deferred" | "client_offline" | "no_reported_copy";
+            local_reason: string | null;
+            known_sources: string[];
+            source_attempts: {
+                provider: string;
+                outcome: string;
+                elapsed_ms: number;
+            }[];
         };
         StorageQueueCounts: {
             queued: number;
@@ -5285,6 +5302,8 @@ export interface components {
         StorageFallbackNextInput: {
             after_job: string;
             unavailable_job?: string | null;
+            /** @enum {string|null} */
+            unavailable_reason?: "copy_unavailable" | "invalid_endpoint" | "invalid_offer" | "network_connect" | "network_timeout" | "network_error" | "invalid_media" | "upload_rejected" | "storage_unavailable" | "claim_conflict" | "storage_disk_full" | null;
         };
         StorageFallbackGrant: {
             job_id: string;

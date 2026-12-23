@@ -67,6 +67,10 @@ export function startDownload(recordingId: string, youtubeId?: string, ignoreDur
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }
 
+export function upgradeDownload(recordingId: string): Promise<void> {
+  return invoke('download_start', { recordingId, upgrade: true })
+}
+
 export function importDownloadFile(item: QueuedDownload, vkAudioId?: string): Promise<string | null> {
   return invoke('download_import_file', {
     ...(vkAudioId ? { vkAudioId } : {}),

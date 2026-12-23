@@ -8,6 +8,7 @@ import {
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
 import { notify, UiButton, UiDisclosure, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
+import StorageJobDetails from './StorageJobDetails.vue'
 
 const emit = defineEmits<{ expired: [] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -190,9 +191,10 @@ function jobStatus(status: string) {
 
 function jobKind(kind: string) {
   switch (kind) {
-    case 'resolve': return t('storageResolve')
+    case 'resolve': return t('storageAudio')
     case 'audio': return t('storageAudio')
     case 'artwork': return t('storageArtwork')
+    case 'lyrics': return t('storageLyrics')
     default: return kind
   }
 }
@@ -207,9 +209,18 @@ function failureLabel(code: string): string {
     case 'PERMISSION_DENIED': return t('storagePermissionDenied')
     case 'IO_ERROR': return t('storageIoError')
     case 'DATABASE_ERROR': return t('storageDatabaseError')
+    case 'SOURCE_UNAVAILABLE': return t('storageDiagnostics.sourceUnavailable')
+    case 'INVALID_MEDIA': return t('storageDiagnostics.invalidMedia')
+    case 'NETWORK': return t('storageDiagnostics.network')
+    case 'DISK_FULL': return t('storageDiagnostics.diskFull')
+    case 'LEASE_EXPIRED': return t('storageDiagnostics.leaseExpired')
+    case 'RIGHTS_UNVERIFIED': return t('storageDiagnostics.rights')
+    case 'INTERNAL': return t('storageDiagnostics.internal')
+    case 'OWNER_CANCELLED': return t('storageCancelled')
     default: return code
   }
 }
+
 </script>
 
 <template>
@@ -428,7 +439,26 @@ function failureLabel(code: string): string {
                 <span :class="$style.status">{{ jobStatus(job.status) }}</span>
               </div>
               <p :class="$style.muted">
-                {{ job.local_import ? t('storageLocalImport') : jobKind(job.kind) }} · {{ t('storageAttempts', { count: job.attempt }) }}
+                {{ jobKind(job.kind) }}
+                <template v-if="job.local_import || ['transferring', 'transferred', 'transfer_failed'].includes(job.diagnostics?.local_state ?? '')">
+                  · {{ t('storageLocalImport') }}
+                </template>
+                <template v-else-if="job.kind === 'resolve'">
+                  · {{ t('storageResolve') }}
+                </template>
+                · {{ t('storageAttempts', { count: job.attempt }) }}
+              </p>
+              <p v-if="job.diagnostics && ['queued', 'running', 'retry', 'failed'].includes(job.status)" :class="$style.muted">
+                {{ job.kind === 'artwork' && ['client_online', 'client_offline', 'no_reported_copy'].includes(job.diagnostics.local_state) ? t(`storageDiagnostics.artwork.${job.diagnostics.local_state}`) : t(`storageDiagnostics.local.${job.diagnostics.local_state}`) }}
+                <template v-if="job.diagnostics.local_reason">
+                  · {{ t(`storageDiagnostics.reason.${job.diagnostics.local_reason}`) }}
+                </template>
+              </p>
+              <p v-if="job.error_code && !(job.status === 'running' && job.diagnostics?.local_state === 'transferring' && job.error_code === 'SOURCE_UNAVAILABLE')" :class="$style.error">
+                {{ job.diagnostics?.local_state === 'transfer_failed' && job.error_code === 'SOURCE_UNAVAILABLE' ? t('storageDiagnostics.local.transfer_failed') : failureLabel(job.error_code) }}
+              </p>
+              <p v-if="job.error_code === 'SOURCE_UNAVAILABLE' && job.diagnostics?.known_sources.length === 1 && job.diagnostics.known_sources[0] === 'flacora' && job.diagnostics.local_state !== 'transferring'" :class="$style.muted">
+                {{ t('storageDiagnostics.flacoraLocal') }}
               </p>
               <div :class="$style.actions">
                 <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && job.error_code === 'OWNER_CANCELLED')" variant="ghost" :disabled="busy || dirty" @click="action(() => retryStorageJob(job.id))">
@@ -439,10 +469,7 @@ function failureLabel(code: string): string {
                 </UiButton>
               </div>
               <UiDisclosure :label="t('storageTechnical')" :class="$style.details" compact>
-                <code>{{ job.recording_id || job.release_id }}</code>
-                <code v-if="job.error_code" :title="job.error_code">
-                  {{ failureLabel(job.error_code) }}
-                </code>
+                <StorageJobDetails :job="job" :muted-class="$style.muted" />
               </UiDisclosure>
             </li>
           </ul>

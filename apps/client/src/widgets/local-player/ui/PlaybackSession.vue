@@ -30,6 +30,7 @@ const downloads = useWorkspaceDownloads(inventory, controller, {
   failed,
   removed: title => notify.success(t('downloadRemoved', { title })),
   completed: title => notify.success(t('trackDownloaded', { title })),
+  upgraded: title => notify.success(t('downloadUpgraded', { title })),
 })
 useLyricsBackfill(inventory.downloadItems, controller.lyricsWorkspace.loading, () => props.profile)
 const model = createPlaybackSessionView(controller, downloads, expanded)

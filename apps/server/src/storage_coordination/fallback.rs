@@ -30,6 +30,7 @@ pub(super) fn router() -> Router<Arc<StorageState>> {
 struct NextInput {
     after_job: String,
     unavailable_job: Option<String>,
+    unavailable_reason: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -60,6 +61,7 @@ struct Candidate {
     endpoint: String,
     policy_revision: i64,
     disk_budget_bytes: i64,
+    quality_profile: String,
 }
 
 // Reuse the same eligibility check at grant issue and redemption. A failed
@@ -78,9 +80,10 @@ const CANDIDATES: &str = "
         JOIN recordings r ON r.id=j.recording_id AND r.merged_to IS NULL
         JOIN storage_authorized_audio i ON i.recording_id=j.recording_id
         WHERE j.kind IN ('resolve','audio')
-          AND (NOT EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id)
+          AND ((j.quality_profile='original' AND NOT EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id))
                OR EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id
-                          AND t.user_id=?1 AND t.device_id=?2))
+                          AND t.user_id=?1 AND t.device_id=?2
+                          AND (j.quality_profile='original' OR j.quality_profile='upgrade:'||t.digest)))
         UNION ALL
         SELECT j.id,min(t.recording_id) FROM storage_jobs j
         JOIN storage_release_intents i ON i.release_id=j.release_id
@@ -89,7 +92,7 @@ const CANDIDATES: &str = "
         WHERE j.kind='artwork' GROUP BY j.id
     )
     SELECT j.id AS job_id,e.recording_id,j.release_id,j.fence,n.id AS node_id,n.generation,
-           n.endpoint,p.revision AS policy_revision,p.disk_budget_bytes
+           n.endpoint,p.revision AS policy_revision,p.disk_budget_bytes,j.quality_profile
     FROM storage_jobs j JOIN eligible e ON e.job_id=j.id
     CROSS JOIN storage_nodes n CROSS JOIN storage_policy p
     WHERE (j.status='queued' OR (j.status IN ('retry','failed')
@@ -106,7 +109,7 @@ const CANDIDATES: &str = "
       AND (j.batch_id IS NULL OR EXISTS (
           SELECT 1 FROM storage_batches b WHERE b.id=j.batch_id AND b.cancelled_at IS NULL
       ))
-      AND NOT EXISTS (SELECT 1 FROM storage_jobs k WHERE ((k.recording_id=j.recording_id AND k.kind IN ('resolve','audio'))
+      AND NOT EXISTS (SELECT 1 FROM storage_jobs k WHERE ((k.recording_id=j.recording_id AND k.kind IN ('resolve','audio') AND k.quality_profile=j.quality_profile)
             OR (k.release_id=j.release_id AND k.kind='artwork')) AND k.id<>j.id
           AND (k.status IN ('queued','running','retry')
                OR k.error_code='OWNER_CANCELLED'
@@ -116,6 +119,7 @@ const CANDIDATES: &str = "
           JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
           JOIN storage_nodes owner ON owner.id=o.node_id
           WHERE aa.recording_id=j.recording_id AND aa.verification_state='verified'
+            AND (j.quality_profile='original' OR j.quality_profile='upgrade:'||aa.sha256)
             AND o.status='ready' AND owner.enabled=1 AND owner.revoked_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM storage_deletions d JOIN audio_assets aa ON aa.sha256=d.object_key
           WHERE aa.recording_id=j.recording_id AND
@@ -154,6 +158,9 @@ async fn next(
             .unavailable_job
             .as_deref()
             .is_some_and(|id| id.is_empty() || !valid_job(id))
+        || input.unavailable_reason.as_deref().is_some_and(|reason| {
+            input.unavailable_job.is_none() || !super::client_priority::valid_reason(reason)
+        })
     {
         return Err(AuthFailure::Validation);
     }
@@ -168,6 +175,7 @@ async fn next(
         &session.device_id,
         now,
         input.unavailable_job.as_deref(),
+        input.unavailable_reason.as_deref(),
     )
     .await?;
     let candidate: Option<Candidate> = sqlx::query_as(CANDIDATES)
@@ -293,6 +301,11 @@ async fn claim(
         return Err(AuthFailure::SyncConflict);
     }
     if !artwork {
+        if candidate.quality_profile != "original"
+            && candidate.quality_profile != format!("upgrade:{}", input.digest)
+        {
+            return Err(AuthFailure::SyncConflict);
+        }
         let permitted: bool = sqlx::query_scalar(
             "SELECT NOT EXISTS (SELECT 1 FROM storage_local_import_targets WHERE recording_id=?1)
                  OR EXISTS (SELECT 1 FROM storage_local_import_targets WHERE recording_id=?1

@@ -2,17 +2,17 @@
 use std::{
     fs::{self, File},
     io::{Read, Write},
-    os::windows::fs::MetadataExt,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use meowwave_native_music::audio_provenance::AudioProvenance;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+mod digest;
 mod download_identity;
+pub(crate) use digest::digest;
 mod import_recovery;
 pub(crate) mod inventory;
 mod placement;
@@ -24,10 +24,24 @@ pub(crate) use recovery::verified_recovery_asset;
 use super::{layout, AudioError, LocalAudioProfile};
 use crate::library::{availability::FileState, catalog::external::SourceInput};
 
+#[derive(Clone)]
+pub(crate) struct QualityUpgrade {
+    pub(crate) recording: Uuid,
+    pub(crate) asset_id: String,
+    pub(crate) quality: meowwave_native_music::audio_provenance::MeasuredAudio,
+}
+
+pub(crate) fn measure_quality(
+    path: &Path,
+) -> Option<meowwave_native_music::audio_provenance::MeasuredAudio> {
+    quality::measure(path)
+}
+
 pub(crate) struct CommitOrigin {
     pub(crate) source_report: Option<SourceInput>,
     pub(crate) provenance: AudioProvenance,
     pub(crate) local_import: Option<LocalImportOrigin>,
+    pub(crate) upgrade: Option<QualityUpgrade>,
 }
 
 pub(crate) struct LocalImportOrigin {
@@ -46,6 +60,7 @@ impl CommitOrigin {
             source_report: None,
             provenance,
             local_import: None,
+            upgrade: None,
         }
     }
 }
@@ -120,38 +135,6 @@ pub(super) fn asset_path(
             .ok_or(AudioError::AudioLinkStorageUnavailable)?,
     )?;
     Ok(path)
-}
-
-pub(crate) fn digest(path: &std::path::Path) -> Result<(i64, Vec<u8>), AudioError> {
-    let metadata = fs::symlink_metadata(path).map_err(|_| AudioError::FileMissing)?;
-    if !metadata.is_file()
-        || metadata.file_attributes() & 0x400 != 0
-        || metadata.len() == 0
-        || i64::try_from(metadata.len()).is_err()
-    {
-        return Err(AudioError::AudioFormatUnsupported);
-    }
-    let mut input = File::open(path).map_err(|_| AudioError::FileMissing)?;
-    let mut hash = Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
-    let mut size = 0_u64;
-    loop {
-        let read = input
-            .read(&mut buffer)
-            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        if read == 0 {
-            break;
-        }
-        size += read as u64;
-        if size > metadata.len() {
-            return Err(AudioError::AudioFormatUnsupported);
-        }
-        hash.update(&buffer[..read]);
-    }
-    if size != metadata.len() {
-        return Err(AudioError::AudioFormatUnsupported);
-    }
-    Ok((size as i64, hash.finalize().to_vec()))
 }
 
 impl LocalAudioProfile<'_> {
@@ -311,7 +294,8 @@ impl LocalAudioProfile<'_> {
         let destination = asset_path(&directory, &extension, &relative)?;
         let input_path = source.to_owned();
         let output_path = destination.clone();
-        let measure = acquisition.provenance.measured_audio.is_none();
+        let measure =
+            acquisition.upgrade.is_some() || acquisition.provenance.measured_audio.is_none();
         let expected = acquisition
             .local_import
             .as_ref()
@@ -394,12 +378,15 @@ impl LocalAudioProfile<'_> {
             )
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
         );
-        let audio_quality = measured_audio
-            .or(acquisition.provenance.measured_audio)
-            .map(|audio| serde_json::to_string(&audio))
-            .transpose()
-            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?
-            .or_else(|| same_file.and_then(|old| old.audio_quality.clone()));
+        let audio_quality = if acquisition.upgrade.is_some() {
+            measured_audio
+        } else {
+            measured_audio.or(acquisition.provenance.measured_audio)
+        }
+        .map(|audio| serde_json::to_string(&audio))
+        .transpose()
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?
+        .or_else(|| same_file.and_then(|old| old.audio_quality.clone()));
         let asset = ManagedAudio {
             recording_id: recording.to_string(),
             asset_id: asset_id.to_string(),
@@ -433,6 +420,24 @@ impl LocalAudioProfile<'_> {
                         .map(str::to_owned)
                 }),
         };
+        if let Some(upgrade) = &acquisition.upgrade {
+            if previous
+                .as_ref()
+                .is_none_or(|old| old.asset_id != upgrade.asset_id)
+                || asset
+                    .audio_quality
+                    .as_deref()
+                    .and_then(|raw| serde_json::from_str(raw).ok())
+                    .is_none_or(|new| {
+                        !meowwave_native_music::audio_quality::strictly_better(
+                            &upgrade.quality,
+                            &new,
+                        )
+                    })
+            {
+                return Err(AudioError::DownloadNoBetterQuality);
+            }
+        }
         if let Some(import) = &acquisition.local_import {
             self.journal_import_placement(&asset, import, part.as_file())
                 .await?;
@@ -445,6 +450,7 @@ impl LocalAudioProfile<'_> {
                 acquisition.source_report,
                 metadata,
                 acquisition.local_import.as_ref(),
+                acquisition.upgrade.as_ref(),
             )
             .await
         {
@@ -478,10 +484,11 @@ impl LocalAudioProfile<'_> {
         }
         self.managed_committed();
         crate::background_artwork::download_intents::notify();
-        if acquisition
-            .local_import
-            .as_ref()
-            .is_some_and(|origin| origin.offer_to_storage)
+        if acquisition.upgrade.is_some()
+            || acquisition
+                .local_import
+                .as_ref()
+                .is_some_and(|origin| origin.offer_to_storage)
         {
             self.wake.notice(crate::profile_work::wake::Lane::Reports);
         }

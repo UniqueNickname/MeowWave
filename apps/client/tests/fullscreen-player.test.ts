@@ -4,7 +4,7 @@ import { createApp, h, ref } from 'vue'
 import { useLyricsWorkspace } from '../src/features/lyrics'
 import { createAppI18n } from '../src/shared/i18n'
 import PlayerPresentation from '../src/widgets/local-player/ui/PlayerPresentation.vue'
-import { mount, openCatalogLibrary, openQueueAction, openTrackMenu, recording, signIn } from './support/authHarness'
+import { mount, openCatalogSearch, openQueueAction, openTrackMenu, recording, signIn } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -85,7 +85,7 @@ describe('fullscreen player', () => {
       return defaultInvoke(command, args)
     })
     await signIn()
-    await openCatalogLibrary()
+    await openCatalogSearch()
     await openTrackMenu('Moonlit Signal')
     const add = '[aria-label="Add Moonlit Signal to queue"]'
     await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())

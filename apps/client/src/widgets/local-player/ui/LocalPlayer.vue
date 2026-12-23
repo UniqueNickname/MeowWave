@@ -23,7 +23,7 @@ const {
   apply, seekLyrics, previousTrack, nextTrack, toggleShuffle, cycleRepeat,
 } = props.controller
 const volume = playerVolume.value
-const { removing, removalTarget, confirmRemove, queuedCurrent, downloading, playerDownload } = props.downloads
+const { removing, removalTarget, confirmRemove, confirmUpgrade, queuedCurrent, downloading, playerDownload } = props.downloads
 const openTrackMenu = useTrackMenu()
 const seekPreview = ref<number>()
 watch([activeTrackKey, phase], () => { seekPreview.value = undefined }, { flush: 'sync' })
@@ -120,8 +120,8 @@ function changeVolume(event: Event, immediate = false) {
       <template #download>
         <TrackDownloadButton
           v-if="snapshot?.title && canDownload" id="player-download" compact :title="snapshot.title" :downloaded="actions.downloaded.value"
-          :downloading="Boolean(actions.downloading.value || queuedCurrent)" :disabled="removing || Boolean(actions.submitting.value) || (actions.downloaded.value && (busy || downloading)) || (!currentRecording && (busy || Boolean(phase)))"
-          @download="playerDownload"
+          :downloading="Boolean(actions.downloading.value || queuedCurrent)" :disabled="removing || Boolean(actions.submitting.value) || (!currentRecording && (busy || Boolean(phase)))"
+          :manage-disabled="removing" @download="playerDownload"
         />
       </template>
       <template #actions>
@@ -141,8 +141,8 @@ function changeVolume(event: Event, immediate = false) {
       </template>
     </PlayerPresentation>
     <RemoveDownloadDialog
-      v-if="removalTarget" :title="removalTarget.title" :busy="removing"
-      @keep="removalTarget = undefined" @remove="confirmRemove"
+      v-if="removalTarget" :title="removalTarget.title" :busy="removing" :operation-busy="busy || downloading"
+      @keep="removalTarget = undefined" @remove="confirmRemove" @upgrade="confirmUpgrade"
     />
   </footer>
 </template>

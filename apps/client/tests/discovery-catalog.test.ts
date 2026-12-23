@@ -448,9 +448,10 @@ describe('metadata-first discovery', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [{ kind: 'recording', recording: local }], next_cursor: null }
       if (command === 'download_list') return [saved]
+      if (command === 'catalog_metadata') return { [local.id]: local }
       if (command === 'player_recording') return local
       if (command === 'catalog_discovery') return catalog
-      if (command === 'audio_open_catalog_source' || command === 'audio_control') return audio
+      if (command === 'audio_open_managed' || command === 'audio_control') return audio
       return fallback(command, args)
     })
     await signIn()
@@ -466,7 +467,7 @@ describe('metadata-first discovery', () => {
     albumButton()!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'release', id: album.id, offset: 0 }, requestId: expect.any(String) }))
     mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
-    const play = `main section[aria-label="Recently added to the catalog"] button[aria-label="Play ${track.title}"]`
+    const play = `main section[aria-label="Downloaded tracks"] button[aria-label="Play ${track.title}"]`
     await vi.waitFor(() => {
       expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toMatch(/^Good (morning|afternoon|evening|night), Listener$/)
     })

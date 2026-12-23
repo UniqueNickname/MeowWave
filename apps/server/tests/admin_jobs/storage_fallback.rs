@@ -71,6 +71,7 @@ async fn fallback_roundtrip(import_label: Option<&str>) {
     .execute(&database)
     .await
     .unwrap();
+    super::storage_diagnostics::flacora_descriptor(&database, &recording).await;
     let request = json!({"after_job":""});
     let next = "/v1/storage/fallback/next";
     let (status, result) = call_key(
@@ -127,7 +128,8 @@ async fn fallback_roundtrip(import_label: Option<&str>) {
     )
     .await;
     assert_eq!(queued["grant"]["recording_id"], recording);
-    let unavailable = json!({"after_job":"","unavailable_job":queued["grant"]["job_id"]});
+    super::storage_diagnostics::assert_transient(&router, &owner, &queued["grant"]["job_id"]).await;
+    let unavailable = json!({"after_job":"","unavailable_job":queued["grant"]["job_id"],"unavailable_reason":"network_connect"});
     let (_, skipped) = call_key(
         &router,
         Method::POST,
@@ -138,6 +140,7 @@ async fn fallback_roundtrip(import_label: Option<&str>) {
     )
     .await;
     assert!(skipped["grant"].is_null());
+    super::storage_diagnostics::assert_deferred(&router, &owner, &queued["grant"]["job_id"]).await;
     let (status, regular) = call_key(
         &router,
         Method::POST,
@@ -268,6 +271,7 @@ async fn fallback_roundtrip(import_label: Option<&str>) {
         }
     };
     assert_eq!(status, StatusCode::OK);
+    super::storage_diagnostics::assert_transferring(&router, &owner, &leased["job_id"]).await;
     let (status, _) = call_key(
         &router,
         Method::POST,

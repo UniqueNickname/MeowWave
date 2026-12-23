@@ -54,6 +54,25 @@ pub(crate) async fn offer_bulk_import(
     Ok(())
 }
 
+/// A successful explicit quality replacement offers its exact new bytes.
+#[cfg(windows)]
+pub(crate) async fn offer_quality_upgrade(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: Uuid,
+    digest: &[u8],
+) -> Result<(), sqlx::Error> {
+    let digest = digest
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    sqlx::query("INSERT INTO outbox(op_id,kind,entity_id,base_version,payload) VALUES (?,'storage_audio',?,0,?)")
+        .bind(Uuid::new_v4().to_string()).bind(format!("{device}/{recording}"))
+        .bind(serde_json::json!({"action":"quality_upgrade","digest":digest}).to_string())
+        .execute(db).await?;
+    Ok(())
+}
+
 pub(crate) async fn policy(
     db: &mut SqliteConnection,
     device: Uuid,

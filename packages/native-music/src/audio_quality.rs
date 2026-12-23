@@ -94,5 +94,8 @@ fn measured(container: &str, codec: &str, properties: &FileProperties) -> Option
     .validated()
 }
 
+mod upgrade;
+pub use upgrade::strictly_better;
+
 #[cfg(test)]
 mod tests;
