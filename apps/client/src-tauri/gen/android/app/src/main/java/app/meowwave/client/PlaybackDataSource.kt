@@ -76,6 +76,11 @@ internal class PlaybackDataSource(
                 stream?.close()
                 stream = null
                 if (error is PlaybackFailure && error.code == "AUTH_SESSION_EXPIRED") throw error
+                if (error is PlaybackFailure && error.code == "AUDIO_LOCAL_CORRUPT") {
+                    runCatching { account.request(JSONObject().put("action", "download_work")
+                        .put("profile", address.profile.json()).put("command", JSONObject()
+                            .put("action", "corrupt").put("recording_id", address.recording))) }
+                }
                 // A missing/corrupt local object is never decoded. Try Storage.
             }
         }

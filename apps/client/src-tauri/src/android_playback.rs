@@ -46,6 +46,7 @@ pub(super) enum QueueSource {
     Single { recording_id: Uuid },
     Catalog,
     Liked,
+    Downloaded,
     Playlist { playlist_id: Uuid },
 }
 

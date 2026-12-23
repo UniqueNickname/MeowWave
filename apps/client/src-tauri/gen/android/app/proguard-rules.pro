@@ -24,3 +24,6 @@
 # JNI service dispatch must survive release shrinking.
 -keep class app.meowwave.client.PlaybackAccountBridge { *; }
 -keep class app.meowwave.client.AndroidPlaybackPlugin { *; }
+
+-keep class app.meowwave.client.AndroidDownloadPlugin { *; }
+-keep class app.meowwave.client.DownloadWorker { public <init>(android.content.Context, androidx.work.WorkerParameters); }

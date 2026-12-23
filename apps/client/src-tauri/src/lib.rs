@@ -289,6 +289,8 @@ mod android_account;
 #[cfg(any(target_os = "android", test))]
 mod android_account_core;
 #[cfg(target_os = "android")]
+mod android_downloads;
+#[cfg(target_os = "android")]
 mod android_playback;
 #[cfg(any(target_os = "android", test))]
 mod android_storage;

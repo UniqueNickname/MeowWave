@@ -1,11 +1,14 @@
 //! Android runtime. Account handling is native; desktop and external audio adapters stay out.
-use super::{android_account, android_playback, android_storage::verify_app_storage};
+use super::{
+    android_account, android_downloads, android_playback, android_storage::verify_app_storage,
+};
 use tauri::Manager;
 
 pub(super) fn run() {
     tauri::Builder::default()
         .plugin(android_account::plugin())
         .plugin(android_playback::plugin())
+        .plugin(android_downloads::plugin())
         .setup(|app| {
             verify_app_storage(&app.path().app_data_dir()?)?;
             Ok(())
@@ -41,6 +44,7 @@ pub(super) fn run() {
             android_playback::android_playback_snapshot,
             android_playback::android_playback_queue,
             android_playback::android_playback_control,
+            android_downloads::android_download_control,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave Android");

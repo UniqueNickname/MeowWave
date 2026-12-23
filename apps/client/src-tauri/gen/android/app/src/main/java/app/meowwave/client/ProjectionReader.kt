@@ -93,6 +93,7 @@ internal object ProjectionReader {
     }
 
     fun activeLikeIds(db: SQLiteDatabase): List<String> = activeCollection(db, "like").map { it.id }
+    fun activeSavedAlbumIds(db: SQLiteDatabase): List<String> = activeCollection(db, "save_album").map { it.id }
 
     fun collection(db: SQLiteDatabase, kind: String, offset: Int, limit: Int): JSObject {
         require(offset >= 0 && limit in 1..100)

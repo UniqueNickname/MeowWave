@@ -31,6 +31,7 @@ export type AndroidPlaybackSource =
   | { source: 'single', recording_id: string }
   | { source: 'catalog' }
   | { source: 'liked' }
+  | { source: 'downloaded' }
   | { source: 'playlist', playlist_id: string }
 
 export type AndroidPlaybackControl =

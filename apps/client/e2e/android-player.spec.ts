@@ -17,6 +17,7 @@ for (const fixture of [
           Reflect.get(window, 'playerCalls').push({ name, args })
           if (name === 'native_runtime') return { platform: 'android', architecture: 'aarch64', version: '0.1.0', capabilities: {} }
           if (name === 'android_auth_status') return { state: 'signed_in', username: 'Listener', server_url: 'https://music.example.test/', account_id: 'a', server_id: 's', device_id: 'd', offline: false, notice: null, must_change_password: false }
+          if (name === 'android_download_control') return { items: [], settings: { auto_liked: false, wifi_only: true, auto_cleanup: true, quota_bytes: 5368709120 }, ready_count: 0, saved_bytes: 0, total: 0, next_offset: null }
           if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
           if (name === 'android_sync_collection_page') return { items: [{ entity_id: 'track', pending: false, conflict: false, metadata: { id: 'track', title: 'BALALAIKA', artists: [{ name: '9Lana' }] } }], next_offset: 20 }
           if (name === 'android_playback_queue') {
@@ -33,12 +34,12 @@ for (const fixture of [
       })
     }, fixture)
     await page.goto('/')
-    await page.getByRole('button', { name: fixture.all, exact: true }).click()
+    await page.getByRole('button', { name: fixture.all, exact: true }).first().click()
     await expect(page.getByRole('button', { name: fixture.pause })).toBeVisible()
     await expect(page.getByText('BALALAIKA', { exact: true }).first()).toBeVisible()
     await page.getByRole('button', { name: fixture.pause }).click()
     await expect(page.getByRole('button', { name: fixture.play, exact: true })).toBeVisible()
-    await page.getByRole('button', { name: fixture.shuffle, exact: true }).click()
+    await page.getByRole('button', { name: fixture.shuffle, exact: true }).first().click()
     await expect(page.getByRole('button', { name: fixture.pause })).toBeVisible()
     const requests = await page.evaluate(() => Reflect.get(window, 'playerCalls').filter((call: { name: string }) => call.name === 'android_playback_queue'))
     expect(requests.map((call: { args: unknown }) => call.args)).toEqual([

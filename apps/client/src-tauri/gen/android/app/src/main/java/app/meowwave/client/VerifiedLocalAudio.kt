@@ -46,7 +46,8 @@ internal class VerifiedLocalAudio(context: Context) {
      * publishes immutable objects, never mutates an open object.
      */
     fun open(ready: Ready, range: AudioRange): PlaybackRead {
-        val file = RandomAccessFile(ready.file, "r")
+        val lease = AudioFileLeases.acquire(ready.file)
+        val file = try { RandomAccessFile(ready.file, "r") } catch (error: Exception) { lease.close(); throw error }
         try {
             require(file.length() == ready.asset.size)
             val digest = MessageDigest.getInstance("SHA-256")
@@ -69,10 +70,10 @@ internal class VerifiedLocalAudio(context: Context) {
                     remaining -= count
                     return count
                 }
-                override fun close() = file.close()
+                override fun close() { try { file.close() } finally { lease.close() } }
             }
         } catch (error: Exception) {
-            file.close()
+            try { file.close() } finally { lease.close() }
             if (error is IOException) throw error
             throw PlaybackFailure("AUDIO_LOCAL_CORRUPT")
         }

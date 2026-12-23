@@ -1,6 +1,6 @@
 //! JNI service entry point, available without a Tauri Activity. Reuses the
 //! account core and serializes credential refresh with the existing worker.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use jni::{
     objects::{JObject, JString, JValue},
@@ -15,12 +15,16 @@ use zeroize::Zeroizing;
 
 use super::{NativeReply, ACCOUNT_GATE};
 use crate::android_account_core::{
-    playback::PlaybackProfile, AccountCore, AccountError, AccountIo, HttpReply, Result, VaultRead,
+    downloads::{DownloadControl, DownloadWork},
+    playback::PlaybackProfile,
+    sync::SyncIo,
+    AccountCore, AccountError, AccountIo, HttpReply, Result, VaultRead,
 };
 
 struct ServiceIo<'local, 'env> {
     env: RefCell<&'env mut JNIEnv<'local>>,
     bridge: &'env JObject<'local>,
+    retry_after: Cell<u64>,
 }
 
 impl ServiceIo<'_, '_> {
@@ -53,6 +57,10 @@ impl ServiceIo<'_, '_> {
         let result = Zeroizing::new(result);
         let reply: NativeReply =
             serde_json::from_str(&result).map_err(|_| AccountError::UNEXPECTED)?;
+        if let Some(seconds) = reply.retry_after {
+            self.retry_after
+                .set(self.retry_after.get().max(seconds.clamp(1, 3600)));
+        }
         if let Some(error) = reply.error {
             return Err(AccountError::from_code(&error));
         }
@@ -100,11 +108,51 @@ impl AccountIo for ServiceIo<'_, '_> {
     }
 }
 
+impl SyncIo for ServiceIo<'_, '_> {
+    fn sync_request(
+        &self,
+        method: &str,
+        url: &Url,
+        token: &str,
+        idempotency: Option<Uuid>,
+        body: Option<&Value>,
+        limit: usize,
+    ) -> Result<HttpReply> {
+        let reply = self.call(
+            "requestAccount",
+            json!({
+                "method":method,"url":url.as_str(),"bearer":token,"idempotency_key":idempotency,
+                "body":body.map(Value::to_string),"limit":limit
+            }),
+        )?;
+        Ok(HttpReply {
+            status: reply.status.ok_or(AccountError::UNEXPECTED)?,
+            body: reply.body.ok_or(AccountError::UNEXPECTED)?,
+        })
+    }
+    fn project(&self, server: Uuid, account: Uuid, action: &str, mut args: Value) -> Result<Value> {
+        args["server"] = json!(server);
+        args["account"] = json!(account);
+        args["action"] = json!(action);
+        Ok(Value::Object(self.call("projectAccount", args)?.other))
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Profile,
     Validate,
+    DownloadControl {
+        command: DownloadControl,
+    },
+    DownloadWork {
+        profile: PlaybackProfile,
+        command: DownloadWork,
+    },
+    BackgroundSync {
+        profile: PlaybackProfile,
+    },
     Journal {
         profile: PlaybackProfile,
         event: Value,
@@ -112,6 +160,10 @@ enum Request {
     Queue {
         profile: PlaybackProfile,
         source: QueueSource,
+    },
+    ArtworkGrant {
+        profile: PlaybackProfile,
+        release_id: Uuid,
     },
     StorageGrant {
         profile: PlaybackProfile,
@@ -125,6 +177,7 @@ enum QueueSource {
     Single { recording_id: Uuid },
     Catalog,
     Liked,
+    Downloaded,
     Playlist { playlist_id: Uuid },
 }
 
@@ -135,6 +188,24 @@ fn dispatch(io: &ServiceIo<'_, '_>, raw: &str) -> Result<Value> {
     let core = AccountCore(io);
     match request {
         Request::Profile => serde_json::to_value(core.playback_profile()?),
+        Request::DownloadControl { command } => {
+            let (profile, device) = core.download_identity()?;
+            let scope = serde_json::to_value(profile).map_err(|_| AccountError::UNEXPECTED)?;
+            let result = io.call("projectAccount", json!({"action":"downloads_control","server":scope["server"],"account":scope["account"],"device":device,"command":command}))?;
+            return Ok(Value::Object(result.other));
+        }
+        Request::DownloadWork { profile, command } => {
+            let (active, device) = core.download_identity()?;
+            if profile != active { return Err(AccountError("AUTH_FORBIDDEN")); }
+            let scope = serde_json::to_value(profile).map_err(|_| AccountError::UNEXPECTED)?;
+            let result = io.call("projectAccount", json!({"action":"downloads_work","server":scope["server"],"account":scope["account"],"device":device,"command":command}))?;
+            return Ok(Value::Object(result.other));
+        }
+        Request::BackgroundSync { profile } => {
+            if core.playback_profile()? != profile { return Err(AccountError("AUTH_FORBIDDEN")); }
+            serde_json::to_value(core.sync_step()?)
+        }
+
         Request::Validate => { core.status()?; serde_json::to_value(core.playback_profile()?) }
         Request::Journal { profile, event } => {
             if core.playback_profile()? != profile {
@@ -155,6 +226,7 @@ fn dispatch(io: &ServiceIo<'_, '_>, raw: &str) -> Result<Value> {
             args["account"] = scope["account"].clone();
             return Ok(Value::Object(io.call("projectAccount", args)?.other));
         }
+        Request::ArtworkGrant { profile,release_id } => serde_json::to_value(core.artwork_grant(profile,release_id)?),
         Request::StorageGrant {
             profile,
             recording_id,
@@ -169,7 +241,7 @@ pub extern "system" fn Java_app_meowwave_client_PlaybackAccountBridge_nativeRequ
     bridge: JObject<'local>,
     input: JString<'local>,
 ) -> jstring {
-    let result = (|| {
+    let result: Result<(Result<Value>, u64)> = (|| {
         let raw: String = env
             .get_string(&input)
             .map_err(|_| AccountError::UNEXPECTED)?
@@ -180,11 +252,14 @@ pub extern "system" fn Java_app_meowwave_client_PlaybackAccountBridge_nativeRequ
         let io = ServiceIo {
             env: RefCell::new(&mut env),
             bridge: &bridge,
+            retry_after: Cell::new(0),
         };
-        dispatch(&io, &raw)
+        let outcome = dispatch(&io, &raw);
+        Ok((outcome, io.retry_after.get()))
     })();
     let data = Zeroizing::new(match result {
-        Ok(value) => json!({"value":value}).to_string(),
+        Ok((Ok(value), retry)) => json!({"value":value,"retry_after":retry}).to_string(),
+        Ok((Err(error), retry)) => json!({"error":error,"retry_after":retry}).to_string(),
         Err(error) => json!({"error":error}).to_string(),
     });
     let _ = env.exception_clear();

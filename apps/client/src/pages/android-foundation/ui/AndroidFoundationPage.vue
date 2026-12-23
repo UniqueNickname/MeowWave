@@ -8,7 +8,7 @@ import { androidAccount } from '../../../shared/platform'
 import { BrandMark, UiAmbientBackground, UiButton, UiField, UiPanel } from '../../../shared/ui'
 import { accountError, useAndroidAccount } from '../model/useAndroidAccount'
 import AndroidAccountSettings from './AndroidAccountSettings.vue'
-import AndroidPlayerPanel from './AndroidPlayerPanel.vue'
+import AndroidLibrarySurface from './AndroidLibrarySurface.vue'
 import AndroidSyncConflicts from './AndroidSyncConflicts.vue'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -50,7 +50,7 @@ async function changePassword() {
         <BrandMark />
         <h1>MeowWave</h1>
       </header>
-      <AndroidPlayerPanel
+      <AndroidLibrarySurface
         v-if="account?.state === 'signed_in' && !account.must_change_password && syncStatus && syncStatus.recordings > 0"
         :recordings="syncStatus.recordings" :likes="syncStatus.likes"
       />

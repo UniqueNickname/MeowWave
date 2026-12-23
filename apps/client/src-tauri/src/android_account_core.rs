@@ -7,6 +7,8 @@ use url::Url;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+#[cfg(target_os = "android")]
+pub(crate) mod downloads;
 mod models;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod playback;
@@ -59,6 +61,11 @@ impl AccountError {
             "SYNC_CONFLICT" => "SYNC_CONFLICT",
             "PLAYLIST_NOT_FOUND" => "PLAYLIST_NOT_FOUND",
             "SYNC_STORAGE_UNAVAILABLE" => "SYNC_STORAGE_UNAVAILABLE",
+            "DOWNLOAD_NO_SPACE" => "DOWNLOAD_NO_SPACE",
+            "DOWNLOAD_HASH_OR_FORMAT" => "DOWNLOAD_HASH_OR_FORMAT",
+            "DOWNLOAD_IN_USE" => "DOWNLOAD_IN_USE",
+            "DOWNLOAD_PART_MISSING" => "DOWNLOAD_PART_MISSING",
+            "DOWNLOAD_STALE" => "DOWNLOAD_STALE",
             _ => "UNEXPECTED_RESPONSE",
         })
     }

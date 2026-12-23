@@ -37,6 +37,7 @@
     "allow-android-sync-collection-page",
     "allow-android-playback-snapshot",
     "allow-android-playback-queue",
-    "allow-android-playback-control"
+    "allow-android-playback-control",
+    "allow-android-download-control"
   ]
 }

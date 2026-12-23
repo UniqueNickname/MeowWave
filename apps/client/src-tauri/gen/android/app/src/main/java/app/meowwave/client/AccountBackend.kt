@@ -9,6 +9,7 @@ import org.json.JSONObject
  * process restart. Only the Rust account core can authorize Storage requests.
  */
 internal class AccountBackend(context: Context) {
+    private val appContext = context.applicationContext
     private val vault = AccountVault(context.applicationContext)
     private val projection = AccountProjection(context.applicationContext)
 
@@ -17,22 +18,35 @@ internal class AccountBackend(context: Context) {
             when (action) {
                 "readAccount" -> JSObject().apply {
                     val value = vault.read()
-                    PlaybackOwnership.publish(value)
+                    publish(value)
                     put("value", value ?: JSONObject.NULL)
                     put("device_name", Build.MODEL)
                 }
                 "writeAccount" -> JSObject().apply {
                     val value = args.getString("value")
                     vault.write(value)
-                    PlaybackOwnership.publish(value)
+                    publish(value)
                 }
                 "requestAccount" -> AccountTransport.request(args)
-                "projectAccount" -> projection.run(args)
+                "projectAccount" -> projection.run(args).also {
+                    val operation=args.getString("action")
+                    val changed = operation in setOf("enqueue_like","enqueue_collection","playlist_mutate") ||
+                        operation=="downloads_control" && args.getJSONObject("command").getString("action")!="read" ||
+                        operation=="downloads_work" && args.getJSONObject("command").getString("action")=="corrupt" ||
+                        operation=="stage" && args.isNull("next_page") ||
+                        operation=="pull" && args.getJSONArray("rows").length()>0
+                    if(changed) {
+                        val profile=PlaybackOwnership.current()
+                        if(profile!=null && profile.server==args.getString("server") && profile.account==args.getString("account")) {
+                            runCatching { DownloadScheduler.kick(appContext,profile) }
+                        }
+                    }
+                }
                 else -> AccountTransport.failure("UNEXPECTED_RESPONSE")
             }
-        } catch (_: Exception) {
-            if (action == "readAccount" || action == "writeAccount") PlaybackOwnership.publish(null)
-            AccountTransport.failure(when (action) {
+        } catch (_error: Exception) {
+            if (action == "readAccount" || action == "writeAccount") publish(null)
+            AccountTransport.failure(if (_error is PlaybackFailure) _error.code else when (action) {
                 "readAccount", "writeAccount" -> "CREDENTIAL_STORAGE_UNAVAILABLE"
                 "projectAccount" -> "SYNC_STORAGE_UNAVAILABLE"
                 else -> "UNEXPECTED_RESPONSE"
@@ -40,4 +54,13 @@ internal class AccountBackend(context: Context) {
         }
     }
 
+    private fun publish(value:String?){
+        val previous=PlaybackOwnership.current()
+        PlaybackOwnership.publish(value)
+        val current=PlaybackOwnership.current()
+        if(previous!=current){
+            if(previous!=null)runCatching{DownloadScheduler.cancel(appContext,previous)}
+            if(current!=null)runCatching{DownloadScheduler.activate(appContext,current)}
+        }
+    }
 }

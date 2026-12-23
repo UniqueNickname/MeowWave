@@ -76,7 +76,7 @@ internal object ProjectionOutbox {
             val kind = db.rawQuery("SELECT kind FROM outbox WHERE op_id=? AND status='pending'", arrayOf(opId)).use { row ->
                 check(row.moveToFirst()); row.getString(0)
             }
-            if (kind == "listening_event") {
+            if (kind == "listening_event" || kind == "storage_audio") {
                 if (receipt.getString("status") in setOf("applied","duplicate")) {
                     check(db.delete("outbox","op_id=? AND status='pending'",arrayOf(opId)) == 1)
                 } else {
@@ -86,8 +86,8 @@ internal object ProjectionOutbox {
                 continue
             }
             val status = when (receipt.getString("status")) {
+                "conflict", "rejected", "blocked" -> if(kind=="availability") "rejected" else "conflict"
                 "applied", "duplicate" -> "acked"
-                "conflict", "rejected", "blocked" -> "conflict"
                 else -> error("invalid receipt")
             }
             val values = ContentValues().apply {

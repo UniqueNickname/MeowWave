@@ -32,6 +32,7 @@ fn main() {
             "android_playback_snapshot",
             "android_playback_queue",
             "android_playback_control",
+            "android_download_control",
             "ambient_background_read",
             "ambient_background_save",
             "ambient_background_clear",

@@ -22,6 +22,15 @@ internal object PlaybackCatalog {
             "catalog" -> db.rawQuery(
                 "SELECT payload FROM entities WHERE kind='recording' ORDER BY entity_key", null
             ).use { rows -> while (rows.moveToNext()) append(JSONObject(rows.getString(0))) }
+            "downloaded" -> {
+                val seen=mutableSetOf<String>()
+                db.rawQuery("SELECT recording_id FROM android_downloads WHERE state='ready' ORDER BY updated DESC",null).use { rows ->
+                    while(rows.moveToNext()) {
+                        val value=track(db,rows.getString(0))?:continue
+                        if(seen.add(value.getString("id")))append(value)
+                    }
+                }
+            }
             "liked" -> {
                 // All effective likes, not just the visible page.
                 for (id in ProjectionReader.activeLikeIds(db)) append(track(db, id))

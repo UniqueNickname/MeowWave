@@ -146,6 +146,7 @@ fn android_capability_cannot_call_desktop_commands() {
                 | "android_playback_snapshot"
                 | "android_playback_queue"
                 | "android_playback_control"
+                | "android_download_control"
         )));
     let android: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.android.conf.json")).unwrap();

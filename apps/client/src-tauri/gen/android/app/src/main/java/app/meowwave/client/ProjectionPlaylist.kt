@@ -121,6 +121,13 @@ internal object ProjectionPlaylist {
         }
     }
 
+    fun allSavedRecordingIds(db: SQLiteDatabase): List<String> {
+        val ids=linkedSetOf<String>()
+        db.rawQuery("SELECT entity_key FROM entities WHERE kind='playlist'",null).use { rows -> while(rows.moveToNext()) ids.add(rows.getString(0)) }
+        db.rawQuery("SELECT entity_id FROM outbox WHERE kind='playlist_create' AND status IN ('pending','acked')",null).use { rows -> while(rows.moveToNext()) ids.add(rows.getString(0)) }
+        return ids.flatMap { id -> val local=load(db,id); if(local.card==null)emptyList() else local.items.map { it.getString("recording_id") } }
+    }
+
     fun recordingIds(db: SQLiteDatabase, id: String): List<String> {
         val local = load(db, id)
         check(local.card != null)

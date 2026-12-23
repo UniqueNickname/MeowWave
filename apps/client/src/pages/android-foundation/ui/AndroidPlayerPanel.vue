@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '@lucide/vue'
+import type { AndroidDownloadControl, AndroidDownloadSnapshot } from '../../../shared/platform'
+import { Check, Download, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
 import { UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { playbackError, useAndroidPlayback } from '../model/useAndroidPlayback'
 
-const props = defineProps<{ recordings: number, likes: number }>()
+const props = defineProps<{ recordings: number, likes: number, downloads?: AndroidDownloadSnapshot, download: (command: AndroidDownloadControl) => Promise<void>, downloadBusy: boolean }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { snapshot, error, busy, queue, control } = useAndroidPlayback()
 const source = ref<'catalog' | 'liked'>(props.likes > 0 ? 'liked' : 'catalog')
@@ -15,6 +16,7 @@ const rows = ref<Array<{ id: string, title: string, artist: string }>>([])
 const listBusy = ref(false)
 const listError = ref('')
 const next = ref<string | number | null>(null)
+const downloaded = computed(() => new Set(props.downloads?.items.filter(row => row.state === 'ready').map(row => row.recording_id) ?? []))
 const positionPreview = ref<number | null>(null)
 const sentinel = ref<HTMLElement>()
 let observer: IntersectionObserver | undefined
@@ -168,9 +170,14 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
     <p v-else-if="!rows.length">
       {{ t('androidPlayer.empty') }}
     </p>
-    <button v-for="row in rows" :key="row.id" type="button" :class="$style.track" :disabled="unavailable" @click="queue({ source }, false, row.id)">
-      <strong>{{ row.title }}</strong><span>{{ row.artist }}</span>
-    </button>
+    <div v-for="row in rows" :key="row.id" :class="$style['track-row']">
+      <button type="button" :class="$style.track" :disabled="unavailable" @click="queue({ source }, false, row.id)">
+        <strong>{{ row.title }}</strong><span>{{ row.artist }}</span>
+      </button>
+      <UiIconButton :label="t(downloaded.has(row.id) ? 'androidDownloads.saved' : 'androidDownloads.download')" :disabled="downloadBusy || downloaded.has(row.id)" @click="download({ action: 'enqueue', recording_id: row.id, allow_metered: false })">
+        <Check v-if="downloaded.has(row.id)" :size="20" /><Download v-else :size="20" />
+      </UiIconButton>
+    </div>
     <div v-if="next !== null && !listError" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
     <UiButton v-if="listError" :disabled="listBusy" @click="load(true)">
       {{ t('authRetry') }}
@@ -318,5 +325,17 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
     grid-row: 2;
     grid-column: 4 / span 2;
   }
+}
+
+.track-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.track-row > button:last-child {
+  min-inline-size: 48px;
+  min-block-size: 48px;
 }
 </style>
