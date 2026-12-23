@@ -33,6 +33,7 @@ uuid = { version = "1", features = ["serde", "v4", "v5"] }
 zeroize = { version = "1", features = ["serde"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
 base64 = "0.22"
 ed25519-dalek = "3"
 getrandom = "0.4"

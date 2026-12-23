@@ -5,7 +5,7 @@ const url = 'http://127.0.0.1:1420'
 const android = env.MEOWWAVE_E2E_ANDROID === '1'
 export default defineConfig({
   testDir: './e2e',
-  ...(android ? { testMatch: '**/android-foundation.spec.ts' } : { testIgnore: '**/android-foundation.spec.ts' }),
+  ...(android ? { testMatch: '**/android-*.spec.ts' } : { testIgnore: '**/android-*.spec.ts' }),
   timeout: 15_000,
   forbidOnly: !!env.CI,
   use: {

@@ -73,6 +73,18 @@ internal object ProjectionOutbox {
         for (i in 0 until records.length()) {
             val receipt = records.getJSONObject(i)
             val opId = receipt.getString("op_id")
+            val kind = db.rawQuery("SELECT kind FROM outbox WHERE op_id=? AND status='pending'", arrayOf(opId)).use { row ->
+                check(row.moveToFirst()); row.getString(0)
+            }
+            if (kind == "listening_event") {
+                if (receipt.getString("status") in setOf("applied","duplicate")) {
+                    check(db.delete("outbox","op_id=? AND status='pending'",arrayOf(opId)) == 1)
+                } else {
+                    val rejected = ContentValues().apply { put("status","rejected"); put("receipt",receipt.toString()) }
+                    check(db.update("outbox",rejected,"op_id=? AND status='pending'",arrayOf(opId)) == 1)
+                }
+                continue
+            }
             val status = when (receipt.getString("status")) {
                 "applied", "duplicate" -> "acked"
                 "conflict", "rejected", "blocked" -> "conflict"

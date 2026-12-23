@@ -34,6 +34,9 @@
     "allow-android-sync-retry-conflict",
     "allow-android-sync-recording",
     "allow-android-sync-catalog-page",
-    "allow-android-sync-collection-page"
+    "allow-android-sync-collection-page",
+    "allow-android-playback-snapshot",
+    "allow-android-playback-queue",
+    "allow-android-playback-control"
   ]
 }

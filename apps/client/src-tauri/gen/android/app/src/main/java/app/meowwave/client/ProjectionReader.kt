@@ -59,9 +59,10 @@ internal object ProjectionReader {
 
     /** Personal collection overlay; stale/conflicted edits do not mask the
      * published server state. Pagination is local, not a server cursor. */
-    fun collection(db: SQLiteDatabase, kind: String, offset: Int, limit: Int): JSObject {
-        require(kind in setOf("like", "save_album", "follow_artist") && offset >= 0 && limit in 1..100)
-        data class Candidate(val id: String, var active: Boolean, var changed: String, var sequence: Long = 0, var conflict: Boolean = false)
+    private data class Candidate(val id: String, var active: Boolean, var changed: String, var sequence: Long = 0, var conflict: Boolean = false)
+
+    private fun activeCollection(db: SQLiteDatabase, kind: String): List<Candidate> {
+        require(kind in setOf("like", "save_album", "follow_artist"))
         val candidates = linkedMapOf<String, Candidate>()
         db.rawQuery("SELECT entity_key,payload FROM entities WHERE kind=?", arrayOf(kind)).use { rows ->
             while (rows.moveToNext()) {
@@ -86,9 +87,16 @@ internal object ProjectionReader {
             }
         }
         for (id in conflicts) candidates[id]?.conflict = true
-        val active = candidates.values.filter { it.active }.sortedWith(
+        return candidates.values.filter { it.active }.sortedWith(
             compareByDescending<Candidate> { it.sequence }.thenByDescending { it.changed }.thenBy { it.id }
         )
+    }
+
+    fun activeLikeIds(db: SQLiteDatabase): List<String> = activeCollection(db, "like").map { it.id }
+
+    fun collection(db: SQLiteDatabase, kind: String, offset: Int, limit: Int): JSObject {
+        require(offset >= 0 && limit in 1..100)
+        val active = activeCollection(db, kind)
         val end = minOf(active.size, offset.toLong().plus(limit).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         val items = JSONArray()
         for (i in offset until end) {

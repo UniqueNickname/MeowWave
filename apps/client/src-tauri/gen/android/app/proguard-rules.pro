@@ -21,3 +21,6 @@
 #-renamesourcefileattribute SourceFile
 # Registered by class name and Tauri command annotations.
 -keep class app.meowwave.client.AndroidAccountPlugin { *; }
+# JNI service dispatch must survive release shrinking.
+-keep class app.meowwave.client.PlaybackAccountBridge { *; }
+-keep class app.meowwave.client.AndroidPlaybackPlugin { *; }

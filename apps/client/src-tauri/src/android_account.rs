@@ -83,7 +83,11 @@ impl AccountIo for NativeIo {
     }
 }
 
+mod playback_bridge;
 mod worker;
+
+// Both service JNI and Activity-backed IPC share one credential transaction.
+static ACCOUNT_GATE: Mutex<()> = Mutex::new(());
 use worker::SyncWorker;
 
 pub(super) struct AndroidAccount {
@@ -112,6 +116,7 @@ impl AndroidAccount {
     ) -> Result<T> {
         let io = self.io.clone();
         tauri::async_runtime::spawn_blocking(move || {
+            let _transaction = ACCOUNT_GATE.lock().map_err(|_| AccountError::VAULT)?;
             let guard = io.lock().map_err(|_| AccountError::VAULT)?;
             operation(&guard)
         })

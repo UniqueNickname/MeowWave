@@ -121,6 +121,12 @@ internal object ProjectionPlaylist {
         }
     }
 
+    fun recordingIds(db: SQLiteDatabase, id: String): List<String> {
+        val local = load(db, id)
+        check(local.card != null)
+        return local.items.map { it.getString("recording_id") }
+    }
+
     fun read(db: SQLiteDatabase, args: JSONObject): JSObject {
         val id = args.getString("entity_id")
         return view(load(db, id), id, args.optInt("offset", 0), args.optInt("limit", 50))

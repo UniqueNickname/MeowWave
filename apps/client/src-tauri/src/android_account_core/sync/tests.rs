@@ -371,3 +371,36 @@ fn typed_personal_mutations_validate_and_never_expose_raw_operation_api() {
 
 #[cfg(windows)]
 mod integration;
+
+#[test]
+fn listening_receipt_does_not_require_a_version_but_like_does() {
+    let io = StoreTest::new();
+    let (server, account, event) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    io.login(server, account);
+    io.state
+        .replace(json!({"cursor":"before","pending_count":1}));
+    io.pending.borrow_mut().push(json!({"op_id":event,"kind":"listening_event","entity_id":event,"base_version":0,"local_seq":1,"payload":{}}));
+    io.profile(server, account);
+    io.auth.reply(
+        200,
+        json!({"receipts":[{"op_id":event,"status":"applied"}]}),
+    );
+    io.auth.reply(
+        200,
+        json!({"items":[],"next_cursor":"after","has_more":false}),
+    );
+    assert_eq!(AccountCore(&io).sync_step().unwrap().state, "ready");
+    assert!(io.pending.borrow().is_empty());
+
+    let recording = Uuid::new_v4();
+    AccountCore(&io).set_like(recording, true).unwrap();
+    let id = io.pending.borrow()[0]["op_id"].clone();
+    io.profile(server, account);
+    io.auth
+        .reply(200, json!({"receipts":[{"op_id":id,"status":"applied"}]}));
+    assert!(matches!(
+        AccountCore(&io).sync_step(),
+        Err(AccountError::UNEXPECTED)
+    ));
+    assert_eq!(io.pending.borrow().len(), 1);
+}

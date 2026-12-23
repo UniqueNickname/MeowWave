@@ -8,6 +8,8 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod models;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod playback;
 mod settings;
 #[cfg(target_os = "android")]
 pub(crate) use settings::AccountDevices;

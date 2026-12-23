@@ -145,6 +145,37 @@ async fn real_server_pairing_manual_identity_snapshot_and_revocation() {
     let password = "synthetic Android integration passphrase";
     bootstrap_admin(&database, "Owner", password).await.unwrap();
     let enrollment = issue_desktop_enrollment(&database, "Owner").await.unwrap();
+    // Real storage registry and permission fixture; no bytes are downloaded
+    // from an external provider. The issued ticket is the actual Server grant.
+    let recording = Uuid::new_v4();
+    let node = Uuid::new_v4().to_string();
+    let asset = Uuid::new_v4().to_string();
+    let digest = "a".repeat(64);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    sqlx::query("INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision) VALUES (?, 'Track','track','studio',0,1)")
+        .bind(recording.to_string()).execute(&database).await.unwrap();
+    sqlx::query("INSERT INTO storage_nodes (id,credential_hash,endpoint,generation,last_heartbeat) VALUES (?,zeroblob(32),'https://storage.example.test',1,?)")
+        .bind(&node).bind(now).execute(&database).await.unwrap();
+    sqlx::query("INSERT INTO audio_assets (id,recording_id,sha256,size_bytes,container,codec,duration_ms,verification_state) VALUES (?,?,?,1000,'flac','flac',1000,'verified')")
+        .bind(&asset).bind(recording.to_string()).bind(&digest).execute(&database).await.unwrap();
+    sqlx::query("INSERT INTO storage_objects (node_id,object_key,size_bytes,generation,status,verified_at) VALUES (?,?,1000,1,'ready',1)")
+        .bind(&node).bind(&digest).execute(&database).await.unwrap();
+    sqlx::query("INSERT INTO storage_audio_objects VALUES (?,?,?)")
+        .bind(&asset)
+        .bind(&node)
+        .bind(&digest)
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO storage_asset_permissions VALUES (?,'audio','synthetic fixture',1)")
+        .bind(&asset)
+        .execute(&database)
+        .await
+        .unwrap();
+
     let router = auth_router(database.clone(), &root.path().join("key"))
         .await
         .unwrap();
@@ -206,6 +237,27 @@ async fn real_server_pairing_manual_identity_snapshot_and_revocation() {
         assert!(staged["rows"].as_array().unwrap().iter().any(|row|row["key"]==json!(playlist)&&row["kind"]=="playlist"));
         drop(staged);
         assert_eq!(core.sync_step().unwrap().state,"ready");
+        let profile=core.playback_profile().unwrap();
+        let grant=serde_json::to_value(core.storage_grant(profile,recording).unwrap().unwrap()).unwrap();
+        assert_eq!(grant["url"],format!("https://storage.example.test/v1/objects/audio/{digest}"));
+        assert_eq!(grant["size_bytes"],1000);
+        assert!(grant["ticket"].as_str().unwrap().starts_with("mw-storage-v1."));
+        assert!(core.storage_grant(profile,Uuid::new_v4()).unwrap().is_none());
+
+        // The real server returns applied/duplicate listening receipts without
+        // a projection version. A missing version must not poison the outbox.
+        let id=Uuid::new_v4();
+        let occurred_at="2026-12-23T12:00:00Z";
+        io.local.pending.borrow_mut().push(json!({
+            "op_id":id,"kind":"listening_event","entity_id":id,"base_version":0,"local_seq":1,
+            "payload":{"event_id":id,"attempt_id":Uuid::new_v4(),"recording_id":recording,"seq":1,
+                "kind":"start","occurred_at":occurred_at,"played_ms":0,"position_ms":0,
+                "ranges":[],"duration_ms":1000,"speed":1,"context":{"kind":"queue"}}
+        }));
+        io.local.state.borrow_mut()["pending_count"]=json!(1);
+        assert_eq!(core.sync_step().unwrap().state,"ready");
+        assert!(io.local.pending.borrow().is_empty());
+
         io.offline.set(true);
         assert!(matches!(AccountCore(&io).status().unwrap(),super::super::super::AccountView::SignedIn{offline:true,..}));
         io.offline.set(false);

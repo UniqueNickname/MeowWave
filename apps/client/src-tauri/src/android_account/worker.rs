@@ -10,7 +10,7 @@ use std::{
 };
 use tokio::sync::Notify;
 
-use super::NativeIo;
+use super::{NativeIo, ACCOUNT_GATE};
 use crate::android_account_core::{sync::SyncView, AccountCore, AccountError, Result};
 
 #[derive(Default)]
@@ -53,6 +53,10 @@ impl SyncWorker {
                 let generation = worker.generation.load(Ordering::SeqCst);
                 let io = io.clone();
                 let outcome = tauri::async_runtime::spawn_blocking(move || {
+                    let _transaction = match ACCOUNT_GATE.lock() {
+                        Ok(guard) => guard,
+                        Err(_) => return Outcome::Step(Err(AccountError::VAULT), 0),
+                    };
                     let guard = match io.lock() {
                         Ok(guard) => guard,
                         Err(_) => return Outcome::Step(Err(AccountError::VAULT), 0),

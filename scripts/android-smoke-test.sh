@@ -134,6 +134,6 @@ assert_account_ready
 test_apk=$(find "$root/androidTest" -name '*.apk' -print -quit)
 [[ -n "$test_apk" ]]
 "$adb" install -r "$test_apk"
-instrument=$("$adb" shell am instrument -w -e class app.meowwave.client.AccountProjectionTest app.meowwave.client.test/androidx.test.runner.AndroidJUnitRunner)
+instrument=$("$adb" shell am instrument -w -e class app.meowwave.client.AccountProjectionTest,app.meowwave.client.PlaybackNativeTest app.meowwave.client.test/androidx.test.runner.AndroidJUnitRunner)
 printf '%s\n' "$instrument"
-grep -Fq 'OK (5 tests)' <<<"$instrument"
+grep -Fq 'OK (8 tests)' <<<"$instrument"

@@ -2613,6 +2613,7 @@ dependencies = [
  "icu_casemap",
  "icu_normalizer",
  "image",
+ "jni 0.21.1",
  "meowwave-native-music",
  "meowwave-server",
  "reqwest",

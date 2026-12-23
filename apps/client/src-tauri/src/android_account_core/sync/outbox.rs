@@ -80,7 +80,8 @@ impl<I: SyncIo> AccountCore<'_, I> {
                     status,
                     "applied" | "duplicate" | "conflict" | "rejected" | "blocked"
                 )
-                || (matches!(status, "applied" | "duplicate")
+                || (operation["kind"] != "listening_event"
+                    && matches!(status, "applied" | "duplicate")
                     && receipt["version"].as_i64().is_none_or(|v| v < 0))
             {
                 return Err(AccountError::UNEXPECTED);

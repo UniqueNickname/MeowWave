@@ -1,7 +1,6 @@
 package app.meowwave.client
 
 import android.app.Activity
-import android.os.Build
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import java.util.concurrent.atomic.AtomicBoolean
@@ -20,8 +19,7 @@ import java.util.concurrent.Executors
 @TauriPlugin
 class AndroidAccountPlugin(private val activity: Activity) : Plugin(activity) {
     private val executor = Executors.newSingleThreadExecutor()
-    private val vault = AccountVault(activity.applicationContext)
-    private val projection = AccountProjection(activity.applicationContext)
+    private val backend = AccountBackend(activity.applicationContext)
     private val foreground = AtomicBoolean(true)
 
     override fun onPause(activity: AppCompatActivity) {
@@ -37,55 +35,23 @@ class AndroidAccountPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().apply { put("foreground", foreground.get()) })
     }
 
-    @Command
-    fun readAccount(invoke: Invoke) {
+    private fun dispatch(action: String, invoke: Invoke) {
         executor.execute {
-            try {
-                val value = vault.read()
-                val result = JSObject().apply {
-                    put("value", value ?: org.json.JSONObject.NULL)
-                    put("device_name", Build.MODEL)
-                }
-                invoke.resolve(result)
-            } catch (_: Exception) {
-                invoke.resolve(AccountTransport.failure("CREDENTIAL_STORAGE_UNAVAILABLE"))
-            }
+            invoke.resolve(backend.dispatch(action, invoke.getArgs()))
         }
     }
 
     @Command
-    fun writeAccount(invoke: Invoke) {
-        executor.execute {
-            try {
-                vault.write(invoke.getArgs().getString("value"))
-                invoke.resolve(JSObject())
-            } catch (_: Exception) {
-                invoke.resolve(AccountTransport.failure("CREDENTIAL_STORAGE_UNAVAILABLE"))
-            }
-        }
-    }
+    fun readAccount(invoke: Invoke) = dispatch("readAccount", invoke)
 
     @Command
-    fun requestAccount(invoke: Invoke) {
-        executor.execute {
-            try {
-                invoke.resolve(AccountTransport.request(invoke.getArgs()))
-            } catch (_: Exception) {
-                invoke.resolve(AccountTransport.failure("UNEXPECTED_RESPONSE"))
-            }
-        }
-    }
+    fun writeAccount(invoke: Invoke) = dispatch("writeAccount", invoke)
 
     @Command
-    fun projectAccount(invoke: Invoke) {
-        executor.execute {
-            try {
-                invoke.resolve(projection.run(invoke.getArgs()))
-            } catch (_: Exception) {
-                invoke.resolve(AccountTransport.failure("SYNC_STORAGE_UNAVAILABLE"))
-            }
-        }
-    }
+    fun requestAccount(invoke: Invoke) = dispatch("requestAccount", invoke)
+
+    @Command
+    fun projectAccount(invoke: Invoke) = dispatch("projectAccount", invoke)
 
     @Command
     fun scanAccount(invoke: Invoke) {

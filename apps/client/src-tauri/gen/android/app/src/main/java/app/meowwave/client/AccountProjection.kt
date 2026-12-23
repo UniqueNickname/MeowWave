@@ -187,6 +187,13 @@ internal class AccountProjection(private val context: Context) {
                     "enqueue_collection" -> ProjectionOutbox.enqueueBoolean(db, args.getString("kind"), args)
                     "collection_state" -> ProjectionOutbox.booleanState(db, args.getString("kind"), args.getString("entity_id"))
                     "recording" -> ProjectionReader.recording(db,args.getString("entity_id"))
+                    "playback_queue" -> PlaybackCatalog.queue(db, args)
+                    "playback_journal" -> {
+                        val event = args.getJSONObject("event")
+                        val id = canonicalUuid(event.getString("event_id"))
+                        ProjectionOutbox.enqueue(db, "listening_event", id, id, 0, event)
+                        JSObject()
+                    }
                     "catalog_page" -> ProjectionReader.catalog(db,args.getString("kind"),args.getString("after",null),args.getInteger("limit",50))
                     "collection_page" -> ProjectionReader.collection(db,args.getString("kind"),args.getInteger("offset",0),args.getInteger("limit",50))
                     "playlist_read" -> ProjectionPlaylist.read(db, args)
