@@ -134,6 +134,20 @@ assert_account_ready
 test_apk=$(find "$root/androidTest" -name '*.apk' -print -quit)
 [[ -n "$test_apk" ]]
 "$adb" install -r "$test_apk"
-instrument=$(timeout 240 "$adb" shell am instrument -w -e class app.meowwave.client.AccountProjectionTest,app.meowwave.client.PlaybackNativeTest,app.meowwave.client.DownloadNativeTest app.meowwave.client.test/androidx.test.runner.AndroidJUnitRunner)
+# The WorkManager registration case starts real background work that can still
+# read/publish the vault after cancellation. Do not mix it with the synthetic
+# per-case ownership fixtures in the same process, or an unrelated signed-out
+# vault read may revoke their owner halfway through a block write.
+runner=app.meowwave.client.test/androidx.test.runner.AndroidJUnitRunner
+scheduler_case=app.meowwave.client.DownloadNativeTest#actualWorkManagerProfileRegistrationIsUniqueAndCancelable
+"$adb" shell am force-stop app.meowwave.client
+instrument=$(timeout 240 "$adb" shell am instrument -w \
+  -e class app.meowwave.client.AccountProjectionTest,app.meowwave.client.PlaybackNativeTest,app.meowwave.client.DownloadNativeTest \
+  -e notClass "$scheduler_case" "$runner")
 printf '%s\n' "$instrument"
-grep -Fq 'OK (18 tests)' <<<"$instrument"
+grep -Fq 'OK (17 tests)' <<<"$instrument"
+# Run the real registration and cancellation test in its own fresh process.
+"$adb" shell am force-stop app.meowwave.client
+scheduler=$(timeout 240 "$adb" shell am instrument -w -e class "$scheduler_case" "$runner")
+printf '%s\n' "$scheduler"
+grep -Fq 'OK (1 test)' <<<"$scheduler"
