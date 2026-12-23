@@ -39,20 +39,13 @@ export function requestedBackgroundArtwork(context: BackgroundContext, settings:
     return { artwork: context.trackArtwork, pin: Boolean(context.trackDownloaded) }
 }
 
-/** Ordered fallback chain, with an open collection taking precedence over a playing track. */
+/** Only authoritative ready background variants may replace the static wallpaper. */
 export function resolveBackgroundCandidates(
-  context: BackgroundContext,
-  settings: BackgroundSettings,
+  improved: string | undefined,
   customImage: string | null,
   defaultImage: string,
 ): string[] {
-  const candidates = [
-    settings.onCollection ? context.collectionArtwork : null,
-    settings.onTrack && context.isPlaying ? context.trackArtwork : null,
-    customImage,
-    defaultImage,
-  ]
-  return [...new Set(candidates.filter((value): value is string => !!value))]
+  return [...new Set([improved, customImage, defaultImage].filter((value): value is string => !!value))]
 }
 
 export function createBackgroundPreferences() {
@@ -135,7 +128,6 @@ export function useSharedBackgroundVariant(context: () => BackgroundContext, set
     const current = ready.value
     return current && current.source === source.value && current.profile === profile() ? current.image : undefined
   })
-  const fallback = computed(() => source.value && !improved.value ? source.value : undefined)
   watch([source, () => request.value?.pin, profile], ([artwork, pin, owner], _, onCleanup) => {
     ready.value = undefined
     if (!owner || !artwork?.startsWith('data:image/')) return
@@ -150,5 +142,5 @@ export function useSharedBackgroundVariant(context: () => BackgroundContext, set
     }
     void attempt()
   }, { immediate: true })
-  return { improved, fallback }
+  return { improved }
 }

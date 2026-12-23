@@ -55,10 +55,7 @@ const session = useAccountSession()
 const { account } = session
 const sharedBackground = useSharedBackgroundVariant(() => backgroundContext.value, () => ambient.settings.value,
   () => account.value ? JSON.stringify([session.serverUrl.value, account.value.id]) : undefined)
-const backgroundCandidates = computed(() => {
-  const originals = resolveBackgroundCandidates(backgroundContext.value, ambient.settings.value, ambient.customImage.value, defaultBackground)
-  return sharedBackground.improved.value ? [sharedBackground.improved.value, ...originals] : originals
-})
+const backgroundCandidates = computed(() => resolveBackgroundCandidates(sharedBackground.improved.value, ambient.customImage.value, defaultBackground))
 const libraryRevision = ref(0)
 const updateLibrary = useLibrarySync(
   () => nativeApp && account.value?.status === 'active' ? account.value.id : null,
@@ -161,7 +158,7 @@ onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop
 <template>
   <UiNotifications />
   <div :class="$style['ambient-layer']">
-    <UiAmbientBackground :candidates="backgroundCandidates" :default-image="defaultBackground" :unprocessed-artwork="sharedBackground.fallback.value" />
+    <UiAmbientBackground :candidates="backgroundCandidates" :default-image="defaultBackground" />
   </div>
   <main v-if="!nativeApp" :class="$style.preview">
     <h1>MeowWave</h1>

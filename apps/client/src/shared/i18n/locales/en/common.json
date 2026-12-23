@@ -7,9 +7,9 @@
     "formats": "JPEG, PNG or WebP · up to 12 MB",
     "saving": "Saving background…",
     "track": "Track artwork while playing",
-    "trackHint": "Return to the default wallpaper when playback stops.",
+    "trackHint": "Keep the main wallpaper until the artwork is ready and when playback stops.",
     "collection": "Playlist or album artwork",
-    "collectionHint": "The open collection takes priority over the playing track. If no artwork is available, keep the next available background.",
+    "collectionHint": "The open collection takes priority over the playing track. Keep the main wallpaper until its enhanced artwork is ready.",
     "invalid": "This image could not be opened. Try a valid JPEG, PNG or WebP under 12 MB.",
     "saveError": "Could not save the background preference. Please try again."
   },
