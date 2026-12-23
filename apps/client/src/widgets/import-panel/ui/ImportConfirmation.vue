@@ -11,12 +11,13 @@ import { useImportJobs } from '../model/importJobs'
 import { automaticCollectionSource, canEditMatches, checkedCount, fileCollectionSource, preparingCount, readyCount } from '../model/importJobTypes'
 import { importReviewRows } from '../model/importReview'
 import { estimateYandexMinutes } from '../model/yandexTiming'
+import ImportDiagnosticsPanel from './ImportDiagnosticsPanel.vue'
 import ImportReviewRow from './ImportReviewRow.vue'
 
 const props = defineProps<ImportJobInput & { job?: ImportJob }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const manager = useImportJobs()
-const { jobs, activeLine, activeArtist, activeStage, activeJobId, available, storageFailed } = manager
+const { jobs, activeLine, activeArtist, activeStage, activeJobId, available, storageFailed, logDirectory, logFailed } = manager
 const router = useRouter()
 const createdId = ref<string>()
 const job = computed(() => props.job ?? jobs.value.find(item => item.id === createdId.value))
@@ -144,9 +145,6 @@ function start() {
       <p v-if="storageFailed" role="alert">
         {{ t('importJobStorageFailed') }}
       </p>
-      <p v-if="job.error" role="alert">
-        {{ t('importRequestFailed') }}
-      </p>
       <p v-if="report?.previously_applied" role="status">
         {{ t('importAlreadyApplied') }}
       </p>
@@ -202,6 +200,7 @@ function start() {
       <p v-if="job.syncFailed" role="alert">
         {{ t('importSyncFailed') }}
       </p>
+      <ImportDiagnosticsPanel :job="job" :directory="logDirectory" :log-failed="logFailed" />
     </template>
   </UiPanel>
 </template>

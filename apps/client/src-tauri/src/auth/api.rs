@@ -280,7 +280,11 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         .ok()
         .and_then(|bytes| serde_json::from_slice::<ErrorBody>(&bytes).ok())
         .map(|body| body.code);
-    Err(match (status, code.as_deref()) {
+    Err(map_http_error(status, code.as_deref()))
+}
+
+fn map_http_error(status: StatusCode, code: Option<&str>) -> AuthError {
+    match (status, code) {
         (StatusCode::BAD_REQUEST, _) => AuthError::ValidationFailed,
         (StatusCode::UNAUTHORIZED, Some("AUTH_INVALID_CREDENTIALS")) => {
             AuthError::AuthInvalidCredentials
@@ -296,6 +300,12 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         (StatusCode::NOT_FOUND, Some("PLAYLIST_NOT_FOUND")) => AuthError::PlaylistNotFound,
         (StatusCode::NOT_FOUND, Some("ARTIST_NOT_FOUND")) => AuthError::ArtistNotFound,
         (StatusCode::NOT_FOUND, Some("TRACK_NOT_FOUND")) => AuthError::TrackNotFound,
+        (StatusCode::NOT_FOUND, Some("IMPORT_PREVIEW_NOT_FOUND")) => {
+            AuthError::ImportPreviewNotFound
+        }
+        (StatusCode::CONFLICT, Some("IMPORT_PREVIEW_EXPIRED")) => AuthError::ImportPreviewExpired,
+        (StatusCode::CONFLICT, Some("IMPORT_ALREADY_APPLIED")) => AuthError::ImportAlreadyApplied,
+        (StatusCode::CONFLICT, Some("IDEMPOTENCY_MISMATCH")) => AuthError::IdempotencyMismatch,
         (StatusCode::GONE, Some("CURSOR_EXPIRED")) => AuthError::CursorExpired,
         (StatusCode::CONFLICT, Some("AUTH_USERNAME_TAKEN")) => AuthError::AuthUsernameTaken,
         (StatusCode::CONFLICT, Some("SYNC_CONFLICT")) => AuthError::SyncConflict,
@@ -303,7 +313,7 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         (StatusCode::TOO_MANY_REQUESTS, _) => AuthError::RateLimitExceeded,
         (StatusCode::SERVICE_UNAVAILABLE, _) => AuthError::ServiceUnavailable,
         _ => AuthError::UnexpectedResponse,
-    })
+    }
 }
 
 fn retry_after(status: StatusCode, headers: &reqwest::header::HeaderMap) -> Option<AuthError> {
@@ -393,6 +403,49 @@ mod tests {
             "file:///tmp/service",
         ] {
             assert_eq!(server_url(invalid), Err(AuthError::InvalidServerUrl));
+        }
+    }
+}
+
+#[cfg(test)]
+mod import_error_tests {
+    use super::*;
+
+    #[test]
+    fn precise_import_errors_reach_the_webview() {
+        for (status, wire_code, expected) in [
+            (
+                StatusCode::NOT_FOUND,
+                "IMPORT_PREVIEW_NOT_FOUND",
+                AuthError::ImportPreviewNotFound,
+            ),
+            (
+                StatusCode::CONFLICT,
+                "IMPORT_PREVIEW_EXPIRED",
+                AuthError::ImportPreviewExpired,
+            ),
+            (
+                StatusCode::CONFLICT,
+                "IMPORT_ALREADY_APPLIED",
+                AuthError::ImportAlreadyApplied,
+            ),
+            (
+                StatusCode::CONFLICT,
+                "IDEMPOTENCY_MISMATCH",
+                AuthError::IdempotencyMismatch,
+            ),
+            (
+                StatusCode::NOT_FOUND,
+                "TRACK_NOT_FOUND",
+                AuthError::TrackNotFound,
+            ),
+        ] {
+            let error = map_http_error(status, Some(wire_code));
+            assert_eq!(error, expected);
+            assert_eq!(
+                serde_json::to_value(error).unwrap(),
+                serde_json::json!(wire_code)
+            );
         }
     }
 }

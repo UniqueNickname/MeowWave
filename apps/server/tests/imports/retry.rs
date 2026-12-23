@@ -33,7 +33,32 @@ async fn retries_only_missing_yandex_rows_in_the_original_order_and_replays_rece
     let path = format!("/v1/me/imports/preview/{preview}/retry-yandex");
     let request = json!({"resolutions":[{"line_id":"missing","recording_id":RECORDING_COMET_TWO}]});
     let key = Uuid::new_v4();
+    // The actual item list is authoritative: a title edit advances revision,
+    // while a track replacement must still be rejected as a real conflict.
+    sqlx::query("UPDATE playlists SET title='Renamed',revision=revision+1 WHERE id=?")
+        .bind(playlist.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE playlist_items SET recording_id=? WHERE playlist_id=? AND recording_id=?")
+        .bind(RECORDING_COMET_TWO)
+        .bind(playlist.to_string())
+        .bind(RECORDING_AURORA)
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, conflict) = post_json(&router, &path, token, Some(key), &request).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["code"], "SYNC_CONFLICT");
+    sqlx::query("UPDATE playlist_items SET recording_id=? WHERE playlist_id=? AND recording_id=?")
+        .bind(RECORDING_AURORA)
+        .bind(playlist.to_string())
+        .bind(RECORDING_COMET_TWO)
+        .execute(&database)
+        .await
+        .unwrap();
     let (status, result) = post_json(&router, &path, token, Some(key), &request).await;
+    assert_eq!(result["playlist"]["title"], "Renamed");
     assert_eq!(status, StatusCode::OK, "{result}");
     assert_eq!(
         result["imported"]
@@ -47,6 +72,18 @@ async fn retries_only_missing_yandex_rows_in_the_original_order_and_replays_rece
     assert_eq!(result["skipped"], json!([]));
     let (_, replay) = post_json(&router, &path, token, Some(key), &request).await;
     assert_eq!(replay, result);
+    let (status, mismatch) = post_json(
+        &router,
+        &path,
+        token,
+        Some(key),
+        &json!({
+            "resolutions":[{"line_id":"missing","recording_id":RECORDING_AURORA}]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(mismatch["code"], "IDEMPOTENCY_MISMATCH");
     let order: Vec<String> = sqlx::query_scalar("SELECT recording_id FROM playlist_items WHERE playlist_id=? AND deleted_at IS NULL ORDER BY order_key")
         .bind(playlist.to_string()).fetch_all(&database).await.unwrap();
     assert_eq!(
@@ -57,8 +94,24 @@ async fn retries_only_missing_yandex_rows_in_the_original_order_and_replays_rece
             "4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e22"
         ]
     );
-    let (status, _) = post_json(&router, &path, token, Some(Uuid::new_v4()), &request).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, rekeyed) = post_json(&router, &path, token, Some(Uuid::new_v4()), &request).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        rekeyed, result,
+        "same line with a new key does not change playlist revision or duplicate tracks"
+    );
+    let (status, conflict) = post_json(
+        &router,
+        &path,
+        token,
+        Some(Uuid::new_v4()),
+        &json!({
+            "resolutions":[{"line_id":"missing","recording_id":RECORDING_AURORA}]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(conflict["code"], "SYNC_CONFLICT");
 }
 
 #[tokio::test]
