@@ -1,7 +1,7 @@
 //! Installed-app authorization code + PKCE, loopback callback. The native
 //! client exchanges the one-time code and verifies only channel metadata.
 use std::{
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream},
     os::windows::process::CommandExt,
     sync::{
