@@ -32,7 +32,6 @@ static SESSION: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 type ChallengeHook = Box<dyn Fn() -> Result<String, MusicError> + Send + Sync>;
 static CHALLENGE: Mutex<Option<ChallengeHook>> = Mutex::new(None);
 
-
 pub fn set_challenge(hook: impl Fn() -> Result<String, MusicError> + Send + Sync + 'static) {
     *CHALLENGE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(hook));
 }
