@@ -10,6 +10,7 @@ const props = defineProps<{
   subtitle?: string
   artistColumn?: boolean
   artwork?: string | null
+  artworkLoading?: boolean
   album?: string
   addedAt?: string
   showAdded?: boolean
@@ -52,7 +53,7 @@ watch(() => props.artwork, () => { failed.value = false })
       </template>
     </component>
     <div :class="$style.track">
-      <span :class="$style.artwork">
+      <span :class="[$style.artwork, { [$style['artwork-loading']]: artworkLoading }]">
         <slot name="artwork">
           <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
           <Music2 v-else :size="18" aria-hidden="true" />
@@ -220,6 +221,10 @@ button.position:disabled {
   border-radius: calc(var(--radius-artwork) / 2);
   background: var(--color-field);
   color: var(--color-text-muted);
+}
+
+.artwork-loading {
+  background: transparent;
 }
 
 .artwork img {
