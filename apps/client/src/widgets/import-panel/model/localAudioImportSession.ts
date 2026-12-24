@@ -1,6 +1,7 @@
 import type { EffectScope, InjectionKey } from 'vue'
 import type { LocalAudioStart } from './useLocalAudioAutomatic'
 import { computed, effectScope, inject, onScopeDispose, provide, ref, watch } from 'vue'
+import { useLocalAudioDiagnostics } from './localAudioDiagnostics'
 import { useLocalAudioAutomatic } from './useLocalAudioAutomatic'
 import { useLocalAudioImportQueue } from './useLocalAudioImportQueue'
 import { useLocalAudioMatching } from './useLocalAudioMatching'
@@ -8,7 +9,8 @@ import { useLocalAudioScan } from './useLocalAudioScan'
 
 function createSession() {
   const scan = useLocalAudioScan()
-  const matching = useLocalAudioMatching(scan.id, scan.snapshot)
+  const diagnostics = useLocalAudioDiagnostics(scan.id)
+  const matching = useLocalAudioMatching(scan.id, scan.snapshot, diagnostics)
   const reviewOpen = ref(false)
   const manualMode = ref(false)
   const details = ref(false)
@@ -16,15 +18,16 @@ function createSession() {
   async function startCopy(request: LocalAudioStart) {
     const ok = await queue.act(request)
     if (ok) reviewOpen.value = false
+    void diagnostics.record(request.id, undefined, ok ? 'import_queued' : 'import_error')
     return ok
   }
-  const automatic = useLocalAudioAutomatic(scan.id, matching.matches, matching.run, matching.stop, startCopy)
+  const automatic = useLocalAudioAutomatic(scan.id, matching.matches, matching.run, matching.stop, startCopy, diagnostics.record)
   const autoBusy = computed(() => automatic.phase.value === 'analyzing' || automatic.phase.value === 'preparing')
   const selectionLocked = computed(() => scan.working.value || scan.picking.value || matching.matching.value
     || autoBusy.value || queue.inFlight.value || !queue.ready.value)
   watch(scan.id, () => { reviewOpen.value = false; manualMode.value = false; details.value = false })
   void scan.resume()
-  return { scan, matching, automatic, queue, startCopy, autoBusy, selectionLocked, reviewOpen, manualMode, details }
+  return { scan, matching, automatic, queue, diagnostics, startCopy, autoBusy, selectionLocked, reviewOpen, manualMode, details }
 }
 
 /** One lazy, detached worker per active profile. Navigation only removes its views. */

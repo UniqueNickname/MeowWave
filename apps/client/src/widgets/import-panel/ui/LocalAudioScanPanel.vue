@@ -14,10 +14,11 @@ import LocalAudioMatchReviewer from './LocalAudioMatchReviewer.vue'
 defineProps<{ canPropose?: boolean }>()
 defineEmits<{ draft: [value: LocalAudioDraft] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { scan, matching: matchingState, automatic, queue: queueState, startCopy, autoBusy, selectionLocked, reviewOpen, manualMode, details } = useLocalAudioImport().getSession()
+const { scan, matching: matchingState, automatic, queue: queueState, diagnostics, startCopy, autoBusy, selectionLocked, reviewOpen, manualMode, details } = useLocalAudioImport().getSession()
 const { id, snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize } = scan
 const { matching, matches, completed, active, attempted, remaining, unavailable, offline, error: matchError, run, stop: stopMatching } = matchingState
 const { job: queue, ready: queueReady, inFlight: importBusy } = queueState
+const { path: diagnosticPath, failed: diagnosticFailed } = diagnostics
 const { enabled, loading: configLoading, configError, loadConfig, phase, storage, start: startAutomatic, pause: pauseAutomatic } = automatic
 // Refresh idle settings when returning from the AI settings page, without
 // touching the configuration and consent of an active import.
@@ -47,6 +48,12 @@ function duration(ms: number) {
         {{ t('localAudioScan.description') }}
       </p>
     </header>
+    <p v-if="diagnosticPath" :class="[$style.note, $style['log-path']]">
+      {{ t('localAudioFlow.scanLog') }}: {{ diagnosticPath }}
+      <template v-if="diagnosticFailed">
+        · {{ t('localAudioFlow.logFailed') }}
+      </template>
+    </p>
     <LocalAudioImportQueue
       :queue="queueState" :scan-id="id" :scan-total="snapshot?.total"
     />
@@ -311,5 +318,10 @@ function duration(ms: number) {
 
 .details dd {
   margin: 0;
+}
+
+.log-path {
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 </style>

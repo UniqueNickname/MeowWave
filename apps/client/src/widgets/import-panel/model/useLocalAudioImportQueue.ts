@@ -6,6 +6,7 @@ import { localAudioScan } from '../../../shared/platform'
 /** Queue controller lives with the import session, not the queue display. */
 export function useLocalAudioImportQueue() {
   const job = ref<AudioImportJob>()
+  const logPath = ref<string>()
   const busy = ref(false)
   const error = ref(false)
   const ready = ref(false)
@@ -27,6 +28,7 @@ export function useLocalAudioImportQueue() {
       const result = await localAudioScan({ operation: 'import_status', id: job.value?.id })
       if (!disposed && token === statusToken && result.kind === 'import_status') {
         job.value = result.job ?? undefined
+        logPath.value = result.log_path ?? undefined
         error.value = false
       }
     } catch {
@@ -50,6 +52,7 @@ export function useLocalAudioImportQueue() {
         throw new Error('Import acknowledgement missing')
       if (disposed) return false
       job.value = result.job
+      logPath.value = result.log_path ?? undefined
       return true
     } catch {
       if (!disposed) {
@@ -63,5 +66,5 @@ export function useLocalAudioImportQueue() {
   }
   onScopeDispose(() => { disposed = true; statusToken++; stopPolling() })
   void refresh()
-  return { job, busy, error, ready, inFlight, refresh, act }
+  return { job, logPath, busy, error, ready, inFlight, refresh, act }
 }

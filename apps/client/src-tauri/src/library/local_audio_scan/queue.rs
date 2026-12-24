@@ -33,7 +33,7 @@ pub(crate) struct Work {
 
 #[derive(sqlx::FromRow, Serialize)]
 pub(crate) struct Status {
-    id: String,
+    pub(crate) id: String,
     scan_id: String,
     scan_total: Option<i64>,
     revision: i64,
