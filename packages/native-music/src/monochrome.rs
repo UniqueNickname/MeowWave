@@ -1,7 +1,3 @@
-//! Monochrome conductor adapter: catalog search and lossless FLAC download.
-//! Search and play share one conductor namespace (`x:` track ids); the apiv2
-//! catalogue stays metadata-only and issues the Turnstile session.
-//! Download-only, like Flacora.
 use crate::{
     provider_registry::{diagnostics, DomainRole, ProviderId},
     ExternalTrack, MusicError, MusicProvider, PreparedAudio,
@@ -32,14 +28,11 @@ struct Candidate {
 
 static CACHE: Mutex<VecDeque<(Candidate, Instant)>> = Mutex::new(VecDeque::new());
 static WORK: Mutex<()> = Mutex::new(());
-/// In-memory Turnstile session: value plus its local expiry instant.
 static SESSION: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 type ChallengeHook = Box<dyn Fn() -> Result<String, MusicError> + Send + Sync>;
-/// Client-registered challenge overlay; returns the Cloudflare Turnstile token.
 static CHALLENGE: Mutex<Option<ChallengeHook>> = Mutex::new(None);
 
-/// Register the challenge hook once at startup; no hook means the provider
-/// can never authenticate and reports `ProviderAuthenticationRequired`.
+
 pub fn set_challenge(hook: impl Fn() -> Result<String, MusicError> + Send + Sync + 'static) {
     *CHALLENGE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(hook));
 }
@@ -52,7 +45,6 @@ fn lock() -> Result<std::sync::MutexGuard<'static, ()>, MusicError> {
     }
 }
 
-// Called from a blocking worker, independently of Tauri.
 fn block_on<T>(
     future: impl std::future::Future<Output = Result<T, MusicError>>,
 ) -> Result<T, MusicError> {
@@ -225,7 +217,7 @@ async fn session() -> Result<String, MusicError> {
     let token = match CHALLENGE.lock() {
         Ok(guard) => guard
             .as_ref()
-            .ok_or(MusicError::ProviderAuthenticationRequired)?(),
+            .ok_or(MusicError::ProviderAuthenticationRequired)?()?,
         Err(_) => return Err(MusicError::ProviderFailed),
     };
     let response = crate::transport::send(

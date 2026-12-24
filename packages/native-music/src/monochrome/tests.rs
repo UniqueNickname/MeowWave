@@ -37,6 +37,23 @@ fn id() -> String {
     "x:Q9z1yW2eR3t4Y5u6I7o8pA9sD0fG1hJ2kL3zX8cV012".to_owned()
 }
 
+/// Real-HTTP tests share the single WORK lock; retry while a sibling test holds it.
+fn search_with_retry(query: &str, titles: &[String]) -> Vec<ExternalTrack> {
+    for attempt in 0..300 {
+        match search(query, titles, &|| true) {
+            Ok(tracks) => return tracks,
+            Err(MusicError::DiscoveryBusy) => {
+                if attempt == 299 {
+                    panic!("search stayed busy");
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(e) => panic!("search: {e:?}"),
+        }
+    }
+    unreachable!()
+}
+
 fn play_fixture() -> Step {
     let path: String = format!("/v2/play/{}", id());
     Step {
@@ -83,6 +100,85 @@ fn flac_fixture() -> Step {
 }
 
 #[test]
+fn real_stream_file_tags_and_verifies() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("greschnaya.flac");
+    if !path.exists() {
+        return;
+    }
+    let c = Candidate {
+        track: ExternalTrack {
+            provider: MusicProvider::Monochrome,
+            external_id: "x:8I-7-UvkzOFXmVNUFhhJz9V484tFlRAX7L1DdAoowp0".to_owned(),
+            title: "ГРЕШНАЯ КРОВЬ".to_owned(),
+            channel: None,
+            artists: vec!["ТЕППО".to_owned()],
+            duration_ms: Some(213429),
+        },
+        isrc: Some("RUAH62503846".to_owned()),
+    };
+    tag(&path, &c).unwrap();
+    verify(&path, &c).unwrap();
+}
+
+#[test]
+fn real_api_full_download_cycle() {
+    let token = std::fs::read_to_string("C:/Users/Ivan/AppData/Local/Temp/opencode/mono-token.txt")
+        .unwrap_or_default();
+    let token = token.trim().to_owned();
+    if token.is_empty() {
+        return;
+    }
+    let challenge_token = token.clone();
+    set_challenge(move || Ok(challenge_token.clone()));
+    let dir = tempfile::tempdir().unwrap();
+    let titles = vec!["ГРЕШНАЯ КРОВЬ".to_owned()];
+    let tracks = search_with_retry("ТЕППО ГРЕШНАЯ КРОВЬ", &titles);
+    assert_eq!(
+        tracks.len(),
+        1,
+        "search found {}",
+        tracks
+            .iter()
+            .map(|t| t.external_id.as_str())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let id = tracks[0].external_id.clone();
+    let session = match block_on(session()) {
+        Ok(session) => session,
+        // Stale one-time token in the file; skip instead of failing the suite.
+        Err(MusicError::ProviderAuthenticationRequired) => {
+            eprintln!("monochrome token stale, skipping full cycle");
+            return;
+        }
+        Err(e) => panic!("session: {e:?}"),
+    };
+    eprintln!("session ok: {}", &session[..20.min(session.len())]);
+    let (url, rid) = block_on(play(&id, None))
+        .map_err(|e| eprintln!("play: {e:?}"))
+        .unwrap();
+    eprintln!(
+        "play ok: rid={rid} url_host={}",
+        url.host_str().unwrap_or("?")
+    );
+    let path = dir.path().join("audio.flac");
+    block_on(stream(url, &path, |_| true))
+        .map_err(|e| eprintln!("stream: {e:?}"))
+        .unwrap();
+    eprintln!(
+        "stream ok: {} bytes",
+        std::fs::metadata(&path).unwrap().len()
+    );
+    let c = candidate(&id).unwrap();
+    tag(&path, &c).map_err(|e| eprintln!("tag: {e:?}")).unwrap();
+    eprintln!("tag ok");
+    verify(&path, &c)
+        .map_err(|e| eprintln!("verify: {e:?}"))
+        .unwrap();
+    eprintln!("verify ok");
+}
+
+#[test]
 fn search_requires_a_challenge_hook_and_download_saves_a_verified_flac() {
     assert!(valid_id(&id()));
     assert!(!valid_id("x:short"));
@@ -99,11 +195,19 @@ fn search_requires_a_challenge_hook_and_download_saves_a_verified_flac() {
         vec![],
         || {
             let titles = vec!["Song".to_owned()];
-            let tracks = search("Artist Song", &titles, &|| true).unwrap();
+            let tracks = search_with_retry("Artist Song", &titles);
             assert_eq!(tracks.len(), 1);
             assert_eq!(tracks[0].external_id, id());
             assert_eq!(tracks[0].duration_ms, Some(2000));
-            let file = prepare(&id(), dir.path(), |_| true).unwrap();
+            let file = loop {
+                match prepare(&id(), dir.path(), |_| true) {
+                    Ok(file) => break file,
+                    Err(MusicError::DiscoveryBusy) => {
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                    Err(e) => panic!("prepare: {e:?}"),
+                }
+            };
             assert_eq!(file.expected_duration_ms, Some(2000));
             assert!(file.path.starts_with(dir.path()));
             drop(file);
