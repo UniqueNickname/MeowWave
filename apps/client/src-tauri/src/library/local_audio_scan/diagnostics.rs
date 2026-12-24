@@ -357,6 +357,9 @@ pub(crate) async fn copy_report(
     .await;
 }
 
+type CopyJobRow = (String, String, i64, bool, i64);
+type CopyFileRow = (i64, String, Option<String>, i64);
+
 async fn copy_report_enabled(
     scope: &ProfileScope,
     db: &mut SqliteConnection,
@@ -370,7 +373,7 @@ async fn copy_report_enabled(
     let Ok(job_id) = Uuid::parse_str(id) else {
         return;
     };
-    let result: Result<Option<(String, String, i64, bool, i64)>, _> = sqlx::query_as(
+    let result: Result<Option<CopyJobRow>, _> = sqlx::query_as(
         "SELECT j.scan_id,j.state,COALESCE(j.scan_total,0),j.offer_to_storage,
                 SUM(f.state IN ('done','failed','canceled'))
          FROM local_audio_import_jobs j JOIN local_audio_import_files f ON f.job_id=j.id
@@ -391,7 +394,7 @@ async fn copy_report_enabled(
     let Ok(scan_id) = Uuid::parse_str(&scan) else {
         return;
     };
-    let result: Result<Vec<(i64, String, Option<String>, i64)>, _> = sqlx::query_as(
+    let result: Result<Vec<CopyFileRow>, _> = sqlx::query_as(
         "SELECT f.ordinal,f.state,f.error,f.attempts FROM local_audio_import_files f
          JOIN local_audio_import_jobs j ON j.id=f.job_id
          WHERE j.id=? AND j.device_id=? ORDER BY f.ordinal LIMIT 25000",
