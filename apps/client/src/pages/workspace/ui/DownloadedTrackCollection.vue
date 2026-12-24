@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks, PlaybackLikeButton, TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { TrackDownloadButton, usePriorityDownloadRows, useProvidedDownloadInventory } from '../../../features/manage-downloads'
-import { UiButton, UiCollectionActions, UiTrackList } from '../../../shared/ui'
+import { UiButton, UiCollectionActions, UiTrackList, UiTrackListSkeleton } from '../../../shared/ui'
 import { downloadedCollectionRows } from '../model/downloadedCollection'
 
 const props = defineProps<{
@@ -63,7 +63,7 @@ function play(index: number, shuffled?: boolean) {
 </script>
 
 <template>
-  <section v-if="!library || rows.length || inventory.error.value" :class="{ [$style.library]: library }" :data-catalog-layout="library ? undefined : 'artist'" :aria-label="t(library ? 'libraryDownloaded' : 'artistDownloaded')" :aria-busy="library && !collectionReady">
+  <section v-if="!library || rows.length || !collectionReady || inventory.error.value" :class="{ [$style.library]: library }" :data-catalog-layout="library ? undefined : 'artist'" :aria-label="t(library ? 'libraryDownloaded' : 'artistDownloaded')" :aria-busy="library && !collectionReady">
     <header :class="{ [$style['library-header']]: library }">
       <h2 :class="$style.heading">
         {{ t(library ? 'libraryDownloaded' : 'artistDownloaded') }}
@@ -76,6 +76,7 @@ function play(index: number, shuffled?: boolean) {
         {{ t('downloadsRefresh') }}
       </UiButton>
     </div>
+    <UiTrackListSkeleton v-else-if="library && !collectionReady && !rows.length" />
     <p v-else-if="library && !collectionReady" role="status" :class="$style.notice">
       {{ t('downloadsLoading') }}
     </p>

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ shape?: 'square' | 'circle' | 'line' }>(), { shape: 'line' })
+withDefaults(defineProps<{ shape?: 'square' | 'circle' | 'line'; fillArtwork?: boolean }>(), { shape: 'line' })
 </script>
 
 <template>
-  <span aria-hidden="true" :class="[$style.skeleton, $style[shape]]" />
+  <span aria-hidden="true" :data-artwork-skeleton="fillArtwork || undefined" :class="[$style.skeleton, $style[shape], { [$style.fill]: fillArtwork }]" />
 </template>
 
 <style module lang="scss">
@@ -29,8 +29,19 @@ withDefaults(defineProps<{ shape?: 'square' | 'circle' | 'line' }>(), { shape: '
   aspect-ratio: 1;
 }
 
+.square {
+  border-radius: var(--radius-artwork, var(--radius-control));
+}
+
 .circle {
   border-radius: 50%;
+}
+
+.fill {
+  inline-size: 100%;
+  block-size: 100%;
+  aspect-ratio: auto;
+  border-radius: inherit;
 }
 
 @keyframes pulse {
