@@ -351,6 +351,23 @@ async fn stream(url: Url, path: &Path, progress: impl Fn(u64) -> bool) -> Result
     Ok(())
 }
 
+/// The play stream arrives without Vorbis comments, so write the catalog
+/// metadata into the file; the local scan and `verify()` both read it back.
+fn tag(path: &Path, c: &Candidate) -> Result<(), MusicError> {
+    use lofty::config::WriteOptions;
+    use lofty::tag::{Accessor, ItemKey, Tag, TagExt, TagType};
+    let mut tag = Tag::new(TagType::VorbisComments);
+    tag.set_title(c.track.title.clone());
+    for artist in &c.track.artists {
+        tag.insert_text(ItemKey::TrackArtist, artist.clone());
+    }
+    if let Some(isrc) = &c.isrc {
+        tag.insert_text(ItemKey::Isrc, isrc.clone());
+    }
+    tag.save_to_path(path, WriteOptions::default())
+        .map_err(|_| MusicError::ProviderFailed)
+}
+
 fn verify(path: &Path, c: &Candidate) -> Result<(), MusicError> {
     let open = || std::fs::File::open(path).map_err(|_| MusicError::ProviderFailed);
     let audio = crate::audio_quality::measure(open()?).ok_or(MusicError::ProviderFailed)?;
@@ -460,7 +477,8 @@ pub(super) fn prepare(
             };
             match stream(url, &path, &progress).await {
                 Ok(()) => {
-                    if verify(&path, &c).is_ok()
+                    if tag(&path, &c).is_ok()
+                        && verify(&path, &c).is_ok()
                         && progress(
                             std::fs::metadata(&path)
                                 .map_err(|_| MusicError::ProviderFailed)?

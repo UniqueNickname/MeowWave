@@ -63,9 +63,11 @@ fn report_fixture() -> Step {
 }
 
 fn flac_fixture() -> Step {
+    // Untagged stream, like the real Monochrome play response; `tag()` writes
+    // the catalog metadata before `verify()` reads it back.
     let bytes = STANDARD
         .decode(
-            include_str!("../../tests/fixtures/audio-quality/flacora-tagged.flac.b64")
+            include_str!("../../tests/fixtures/audio-quality/silence.flac.b64")
                 .trim()
                 .replace('\n', "")
                 .as_str(),
