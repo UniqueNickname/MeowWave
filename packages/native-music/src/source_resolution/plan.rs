@@ -99,6 +99,7 @@ impl SearchPlan {
         queries.push((MusicSearchProvider::Bandcamp, query.clone()));
         queries.push((MusicSearchProvider::Netease, query.clone()));
         if policy == SearchPolicy::Download {
+            queries.push((MusicSearchProvider::Monochrome, query.clone()));
             queries.push((MusicSearchProvider::Flacora, query.clone()));
         }
         if policy != SearchPolicy::Download {
@@ -293,7 +294,7 @@ impl SearchPlan {
     pub fn preview_score(&self, candidate: &ExternalTrack) -> Option<(u8, Reverse<u64>)> {
         if matches!(
             candidate.provider,
-            MusicProvider::Bandcamp | MusicProvider::Flacora
+            MusicProvider::Bandcamp | MusicProvider::Flacora | MusicProvider::Monochrome
         ) || self.matches(candidate)
             || !source_assessment::review_versions_compatible(
                 &self.identities[0].1,
@@ -389,10 +390,10 @@ mod tests {
     fn in_flight_plan_respects_revocation_and_new_order_without_repeating_a_query() {
         let plan = plan(SearchPolicy::Download);
         let youtube_first: ProviderPolicy =
-            serde_json::from_str(r#"{"youtube":{"priority":0},"soundcloud":{"priority":1}}"#)
+            serde_json::from_str(r#"{"youtube":{"priority":0},"soundcloud":{"priority":1},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":false},"netease":{"enabled":false},"flacora":{"enabled":false},"monochrome":{"enabled":false}}"#)
                 .unwrap();
         let soundcloud_only: ProviderPolicy =
-            serde_json::from_str(r#"{"youtube":{"enabled":false},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":false},"netease":{"enabled":false},"flacora":{"enabled":false}}"#)
+            serde_json::from_str(r#"{"youtube":{"enabled":false},"hitmos_fm":{"enabled":false},"bandcamp":{"enabled":false},"netease":{"enabled":false},"flacora":{"enabled":false},"monochrome":{"enabled":false}}"#)
                 .unwrap();
         let mut attempted = HashSet::new();
         assert!(plan

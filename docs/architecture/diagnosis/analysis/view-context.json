@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "mode": "standalone",
+  "ir": null,
+  "map": null,
+  "inputs": {
+    "graphSha256": "3b41f56b7fed0291d79b9fa7d2c3c66ed5cdbcd86506d52241c02e24600eafc0",
+    "findingsSha256": "f65b90734fd51a1b6afd9b32ce2e36f1b01dc0c29820b03163db65c02b5b5c04"
+  },
+  "run": {
+    "locale": "en",
+    "openAnalysis": true,
+    "resume": {
+      "command": "node C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs start C:\\Users\\Ivan\\projects\\MeowWave --out C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\diagnosis --locale en --language ts --baseline C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\diagnosis\\baseline.json --quality standard",
+      "shell": "cmd.exe"
+    },
+    "suppressed": [],
+    "exclude": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/target/**/*.java",
+      "**/target/**/*.kt",
+      "**/coverage/**",
+      "**/*.d.ts",
+      "**/venv/**",
+      "**/venv-*/**",
+      "**/.venv/**",
+      "**/site-packages/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/.git/**",
+      "**/_archive/**"
+    ],
+    "otherLanguages": [
+      {
+        "adapter": "py",
+        "files": 15
+      },
+      {
+        "adapter": "java",
+        "files": 1
+      },
+      {
+        "adapter": "kotlin",
+        "files": 52
+      },
+      {
+        "adapter": "go",
+        "files": 1
+      },
+      {
+        "adapter": "rust",
+        "files": 872
+      },
+      {
+        "adapter": "cpp",
+        "files": 1
+      }
+    ],
+    "boundaries": null
+  }
+}

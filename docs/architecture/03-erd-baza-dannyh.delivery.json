@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "d054d7e3-de80-4851-92e6-7efbe6cb2e45",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.json",
+  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
+  "specification": {
+    "sha256": "b23e9daed6c44faf9926e3726859839e3378b8e817c7c3dee494e05f6b84a0fc",
+    "bytes": 19582
+  },
+  "artifact": {
+    "sha256": "9155f9cb999dcc2d3ad783766bf434f075b1b83ffcc544e2e209a7fde50ed132",
+    "bytes": 1339721
+  }
+}

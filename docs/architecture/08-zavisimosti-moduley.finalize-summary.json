@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.json",
+    "sha256": "d97fa3e6c28fe71488dd30fd635b8d656fc318b2eb049399dee23ca7da6e75af",
+    "bytes": 8280
+  },
+  "artifact": {
+    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
+    "sha256": "3c1f104e6cc35ea4c75bc262a686709d127832a60f01b5d0b423d09f2cc8ab2d",
+    "bytes": 1282379
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [
+    {
+      "code": "repository-evidence/comment-only-citation",
+      "severity": "warning",
+      "message": "/components/5/sources/0 cites only comments or blank lines (apps/server/src/ai.rs:1); cite executable code or a live call site for behavior claims.",
+      "subject": {
+        "surface": "repository-evidence",
+        "path": "/components/5/sources/0",
+        "diagramType": "architecture",
+        "collection": "components",
+        "nodeId": "ai",
+        "componentId": "ai"
+      },
+      "evidence": {
+        "sourcePath": "apps/server/src/ai.rs",
+        "line": 1,
+        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      },
+      "supportedFixes": [
+        "expand or move the cited range to include executable code or the live call site"
+      ]
+    },
+    {
+      "code": "repository-evidence/comment-only-citation",
+      "severity": "warning",
+      "message": "/components/12/sources/0 cites only comments or blank lines (apps/server/src/restore.rs:1); cite executable code or a live call site for behavior claims.",
+      "subject": {
+        "surface": "repository-evidence",
+        "path": "/components/12/sources/0",
+        "diagramType": "architecture",
+        "collection": "components",
+        "nodeId": "restore",
+        "componentId": "restore"
+      },
+      "evidence": {
+        "sourcePath": "apps/server/src/restore.rs",
+        "line": 1,
+        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      },
+      "supportedFixes": [
+        "expand or move the cited range to include executable code or the live call site"
+      ]
+    },
+    {
+      "code": "repository-evidence/comment-only-citation",
+      "severity": "warning",
+      "message": "/components/13/sources/0 cites only comments or blank lines (apps/server/src/operations.rs:15); cite executable code or a live call site for behavior claims.",
+      "subject": {
+        "surface": "repository-evidence",
+        "path": "/components/13/sources/0",
+        "diagramType": "architecture",
+        "collection": "components",
+        "nodeId": "operations",
+        "componentId": "operations"
+      },
+      "evidence": {
+        "sourcePath": "apps/server/src/operations.rs",
+        "line": 15,
+        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      },
+      "supportedFixes": [
+        "expand or move the cited range to include executable code or the live call site"
+      ]
+    },
+    {
+      "code": "repository-evidence/comment-only-citation",
+      "severity": "warning",
+      "message": "/components/15/sources/0 cites only comments or blank lines (apps/server/src/ai/openai.rs:1); cite executable code or a live call site for behavior claims.",
+      "subject": {
+        "surface": "repository-evidence",
+        "path": "/components/15/sources/0",
+        "diagramType": "architecture",
+        "collection": "components",
+        "nodeId": "llm",
+        "componentId": "llm"
+      },
+      "evidence": {
+        "sourcePath": "apps/server/src/ai/openai.rs",
+        "line": 1,
+        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      },
+      "supportedFixes": [
+        "expand or move the cited range to include executable code or the live call site"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 4,
+    "shown": 4,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.finalize.json",
+    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+    "count": 17
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.4.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-24T18:19:27.506Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 5307,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 5,
+      "routesOverSuggestedBends": 4,
+      "routesOverSuggestedStretch": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "rec-api",
+            "from": "app",
+            "to": "recommendations",
+            "label": "Подборки · радио",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "sync-api",
+            "from": "app",
+            "to": "sync",
+            "label": "Синхронизация",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "point": [
+            1111,
+            225
+          ],
+          "sharedNode": "app"
+        },
+        {
+          "left": {
+            "id": "rec-api",
+            "from": "app",
+            "to": "recommendations",
+            "label": "Подборки · радио",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "storage-api",
+            "from": "app",
+            "to": "storage_coordination",
+            "label": "Протокол Storage",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "point": [
+            1066,
+            225
+          ],
+          "sharedNode": "app"
+        },
+        {
+          "left": {
+            "id": "sync-api",
+            "from": "app",
+            "to": "sync",
+            "label": "Синхронизация",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "right": {
+            "id": "sched-rec",
+            "from": "scheduler",
+            "to": "recommendations",
+            "label": "Enqueue рекомендаций",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "point": [
+            1111,
+            376
+          ]
+        },
+        {
+          "left": {
+            "id": "storage-api",
+            "from": "app",
+            "to": "storage_coordination",
+            "label": "Протокол Storage",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "sched-rec",
+            "from": "scheduler",
+            "to": "recommendations",
+            "label": "Enqueue рекомендаций",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "point": [
+            1066,
+            376
+          ]
+        },
+        {
+          "left": {
+            "id": "storage-api",
+            "from": "app",
+            "to": "storage_coordination",
+            "label": "Протокол Storage",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "backups-ops",
+            "from": "backups",
+            "to": "operations",
+            "label": "Квитанции",
+            "collectionIndex": 17,
+            "artifactIndex": 18
+          },
+          "point": [
+            1066,
+            676
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "playlists-api",
+            "from": "app",
+            "to": "playlists",
+            "label": "/v1/me/playlists · likes",
+            "collectionIndex": 2,
+            "artifactIndex": 3
+          },
+          "bends": 2,
+          "stretch": 1.422
+        },
+        {
+          "relationship": {
+            "id": "sync-api",
+            "from": "app",
+            "to": "sync",
+            "label": "Синхронизация",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "bends": 3,
+          "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "storage-api",
+            "from": "app",
+            "to": "storage_coordination",
+            "label": "Протокол Storage",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "bends": 4,
+          "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "sync-prefs",
+            "from": "sync",
+            "to": "preferences",
+            "label": "Общая реализация обновления",
+            "collectionIndex": 12,
+            "artifactIndex": 13
+          },
+          "bends": 3,
+          "stretch": 1.103,
+          "directCorridorBlockers": [
+            {
+              "id": "recommendations",
+              "label": "recommendations",
+              "box": [
+                1165,
+                275,
+                202,
+                72
+              ]
+            }
+          ]
+        },
+        {
+          "relationship": {
+            "id": "sync-db",
+            "from": "sync",
+            "to": "serverdb",
+            "label": "change_log · receipts",
+            "collectionIndex": 19,
+            "artifactIndex": 20
+          },
+          "bends": 3,
+          "stretch": 1.071,
+          "directCorridorBlockers": [
+            {
+              "id": "storage_coordination",
+              "label": "storage_coordination",
+              "box": [
+                1165,
+                803,
+                202,
+                92
+              ]
+            },
+            {
+              "id": "operations",
+              "label": "operations",
+              "box": [
+                1165,
+                643,
+                202,
+                66
+              ]
+            }
+          ]
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "app has 4 relationships facing its right side, which fits 3 ports: make that side at least 74px, or move some of those neighbours so they face another side of app.",
+      "app → recommendations and app → sync cross next to app. If the approaches are hard to distinguish, move node recommendations or sync so the two reach app from different sides.",
+      "app → recommendations and app → storage_coordination cross next to app. If the approaches are hard to distinguish, move node recommendations or storage_coordination so the two reach app from different sides.",
+      "app → sync crosses scheduler → recommendations. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path.",
+      "app → storage_coordination crosses scheduler → recommendations. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path.",
+      "app → storage_coordination crosses backups → operations. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path.",
+      "app → playlists needs 2 bends. If the detour is confusing, move node app or playlists to align their centers on one row or column.",
+      "app → sync needs 3 bends. If the detour is confusing, move node app or sync to align their centers on one row or column."
+    ],
+    "repair": "Trace each path to its arrowhead at desktop size. Keep clear paths and user-fixed geometry. Only if a path is hard to follow in an editable draft, try one placement repair from references/architecture-layout-repair.md and rerun finalize."
+  }
+}

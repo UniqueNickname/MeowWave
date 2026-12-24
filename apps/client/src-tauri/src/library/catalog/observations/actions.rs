@@ -12,7 +12,9 @@ pub(crate) async fn request_external_action(
     action: ExternalAction,
     metadata: Option<super::super::display_metadata::DisplayMetadata>,
 ) -> Result<(), AuthError> {
-    if provider == MusicProvider::Flacora && !matches!(action, ExternalAction::Download) {
+    if matches!(provider, MusicProvider::Flacora | MusicProvider::Monochrome)
+        && !matches!(action, ExternalAction::Download)
+    {
         return Err(AuthError::ValidationFailed);
     }
     let ignore_duration = matches!(action, ExternalAction::DownloadYoutubeIgnoreDuration);

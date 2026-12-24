@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "22143333-7aef-41da-a1a2-d74d6f5b0897",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.json",
+  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
+  "specification": {
+    "sha256": "520bdffc8a726a4735adf2f7689fab3b3072add9d45dd801c6d41da0fed42100",
+    "bytes": 7873
+  },
+  "artifact": {
+    "sha256": "e939e803e35317891abc2def9ae1b97544ff6734b3dca8e113b9145ce09b8df2",
+    "bytes": 1250317
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Desktop · Android · Server · Storage — взаимодействие",
+    "locale": "ru",
+    "output": "02-vzaimodeystviye-platform.html",
+    "quality_profile": "showcase",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/UniqueNickname/MeowWave.git",
+      "provider": "github",
+      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    {
+      "id": "win",
+      "type": "frontend",
+      "label": "Windows 11",
+      "sublabel": "Vue · Tauri · WinRT",
+      "detail": "Frameless-окно, WinRT MediaPlayer, анализ локальных загрузок.",
+      "sources": [
+        { "path": "apps/client/src-tauri/tauri.windows.conf.json", "line": 1 },
+        { "path": "apps/client/src-tauri/src/audio/windows.rs", "line": 1 }
+      ]
+    },
+    {
+      "id": "and",
+      "type": "frontend",
+      "label": "Android",
+      "sublabel": "Vue · Tauri · Media3",
+      "detail": "Общий Vue-интерфейс и отдельные платформенные адаптеры (ADR-29).",
+      "sources": [
+        { "path": "apps/client/src-tauri/tauri.android.conf.json", "line": 1 },
+        { "path": "apps/client/src-tauri/src/android_playback.rs", "line": 8 }
+      ]
+    },
+    {
+      "id": "windb",
+      "type": "database",
+      "label": "SQLite Windows",
+      "sublabel": "Профиль · локальные файлы",
+      "sources": [{ "path": "apps/client/src-tauri/migrations/0020_managed_audio.sql", "line": 1 }]
+    },
+    {
+      "id": "anddb",
+      "type": "database",
+      "label": "SQLite Android",
+      "sublabel": "Профиль · кеш",
+      "sources": [{ "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql", "line": 1 }]
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "MeowWave Server",
+      "sublabel": "Axum · REST /v1",
+      "sources": [{ "path": "apps/server/src/lib.rs", "line": 1 }]
+    },
+    {
+      "id": "serverdb",
+      "type": "database",
+      "label": "SQLite сервера",
+      "sublabel": "Каталог · синхронизация",
+      "sources": [{ "path": "apps/server/src/database.rs", "line": 20 }]
+    },
+    {
+      "id": "storage",
+      "type": "backend",
+      "label": "MeowWave Storage",
+      "sublabel": "Выдача файлов · инвентарь",
+      "sources": [{ "path": "apps/storage/src/lib.rs", "line": 321, "label": "stage" }]
+    },
+    {
+      "id": "disk",
+      "type": "external",
+      "label": "Диск",
+      "sublabel": "Аудио и обложки",
+      "icon": "bucket"
+    },
+    {
+      "id": "ext",
+      "type": "external",
+      "label": "Разрешённый источник аудио",
+      "sources": [{ "path": "docs/ARCHITECTURE.md", "line": 19 }]
+    }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Desktop-клиент", "wraps": ["win", "windb"] },
+    { "kind": "region", "label": "Android-клиент", "wraps": ["and", "anddb"] },
+    { "kind": "region", "label": "Бэкенд · один или разные хосты (ADR-26)", "wraps": ["server", "serverdb", "storage", "disk"] }
+  ],
+  "connections": [
+    { "id": "win-api", "from": "win", "to": "server", "label": "HTTPS · /v1 · JSON", "variant": "emphasis" },
+    { "id": "and-api", "from": "and", "to": "server", "label": "HTTPS · /v1 · JSON", "variant": "emphasis" },
+    { "id": "win-db", "from": "win", "to": "windb", "label": "Кеш · managed audio" },
+    { "id": "and-db", "from": "and", "to": "anddb", "label": "Кеш · outbox" },
+    { "id": "sql", "from": "server", "to": "serverdb", "label": "SQL · транзакции" },
+    {
+      "id": "node-reg",
+      "from": "storage",
+      "to": "server",
+      "label": "Регистрация · heartbeat · реестр",
+      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 13 }]
+    },
+    { "id": "leases", "from": "server", "to": "storage", "label": "Очередь · политики", "variant": "dashed" },
+    { "id": "serve", "from": "storage", "to": "disk", "label": "Аудио · обложки · миниатюры" },
+    {
+      "id": "win-direct",
+      "from": "win",
+      "to": "storage",
+      "label": "Авторизованный прямой доступ",
+      "variant": "security",
+      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 16 }]
+    },
+    {
+      "id": "and-direct",
+      "from": "and",
+      "to": "storage",
+      "label": "Авторизованный прямой доступ",
+      "variant": "security",
+      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 17 }]
+    },
+    { "id": "win-audio", "from": "win", "to": "ext", "label": "Аудио напрямую", "variant": "dashed" },
+    { "id": "and-audio", "from": "and", "to": "ext", "label": "Аудио напрямую", "variant": "dashed" },
+    {
+      "id": "server-meta",
+      "from": "server",
+      "to": "ext",
+      "label": "Только метаданные",
+      "variant": "dashed",
+      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 18 }]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Размещение",
+      "items": [
+        "Server и Storage могут жить на одном телефоне/ПК или на разных хостах (ADR-26).",
+        "Бэкенд не привязан к хосту: перенос через backup/restore с сохранением данных.",
+        "Транспорт — слой развёртывания: локально или по HTTPS (туннели, proxy, Tailscale)."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Платформенные ограничения",
+      "items": [
+        "Анализ готовых локальных загрузок — только Windows-клиент (ADR-27).",
+        "Модель и Media3 не включаются в Android-бэкенд; плеер — Kotlin-плагин Media3.",
+        "Доверие к APK или установщику не заменяет проверку сессии и владельца."
+      ]
+    }
+  ]
+}

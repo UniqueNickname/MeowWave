@@ -1,0 +1,142 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "ИИ-ассистент метаданных",
+    "locale": "ru",
+    "output": "06-ai-assistent.html",
+    "quality_profile": "showcase",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/UniqueNickname/MeowWave.git",
+      "provider": "github",
+      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "lanes": [
+    { "id": "admin", "label": "Администратор" },
+    { "id": "client", "label": "Клиент · импорт" },
+    { "id": "server", "label": "Сервер · модуль ai" },
+    { "id": "llm", "label": "Внешний LLM" }
+  ],
+  "phases": [
+    { "id": "setup", "label": "Настройка", "nodeIds": ["settings", "check"] },
+    { "id": "request", "label": "Решения", "nodeIds": ["import", "choose", "skip"] },
+    { "id": "result", "label": "Результат", "nodeIds": ["cache", "applied"] }
+  ],
+  "mainPath": ["settings", "check", "import", "choose", "llm"],
+  "nodes": [
+    {
+      "id": "settings",
+      "lane": "admin",
+      "type": "external",
+      "label": "Настройки ИИ",
+      "sublabel": "baseUrl · ключ · модель",
+      "sources": [{ "path": "apps/server/src/admin.rs", "line": 149 }]
+    },
+    {
+      "id": "check",
+      "lane": "server",
+      "type": "backend",
+      "label": "ai_settings",
+      "sublabel": "шифрованный ключ",
+      "detail": "Ключ шифруется; проверка соединения из админки клиента.",
+      "sources": [
+        { "path": "apps/server/src/ai.rs", "line": 13 },
+        { "path": "apps/client/src/features/ai-admin/model/form.ts", "line": 36 }
+      ]
+    },
+    {
+      "id": "import",
+      "lane": "client",
+      "type": "frontend",
+      "label": "Импорт или сопоставление",
+      "sublabel": "Яндекс · локальный файл",
+      "detail": "Анализ исполнителей при импорте; подбор записи для локального файла.",
+      "sources": [
+        { "path": "apps/client/src/widgets/import-panel/model/localAudioAi.ts", "line": 84 },
+        { "path": "apps/server/src/imports.rs", "line": 41 }
+      ]
+    },
+    {
+      "id": "choose",
+      "lane": "server",
+      "type": "backend",
+      "label": "decide · import_choice",
+      "sublabel": "запрос к LLM",
+      "detail": "Три решения: та же запись, тот же исполнитель, тот же альбом. Таймауты 15с/4с/30с.",
+      "sources": [
+        { "path": "apps/server/src/ai/decisions.rs", "line": 12 },
+        { "path": "apps/server/src/ai.rs", "line": 22 }
+      ]
+    },
+    {
+      "id": "llm",
+      "lane": "llm",
+      "type": "external",
+      "label": "OpenAI-совместимый API",
+      "sublabel": "chat completions",
+      "detail": "Только JSON-ответ с вердиктом и доказательством.",
+      "sources": [{ "path": "apps/server/src/ai/openai.rs", "line": 63, "label": "chat" }]
+    },
+    {
+      "id": "cache",
+      "lane": "server",
+      "type": "database",
+      "label": "Кеш решений",
+      "sublabel": "ai_decisions · 7 дней",
+      "detail": "Кэшируются только валидированные предложения.",
+      "sources": [
+        { "path": "apps/server/migrations/0142_ai_settings.sql", "line": 13 },
+        { "path": "apps/server/src/ai/decisions.rs", "line": 109, "label": "recording" }
+      ]
+    },
+    {
+      "id": "applied",
+      "lane": "client",
+      "type": "backend",
+      "label": "Применение",
+      "sublabel": "сопоставлено · на проверку",
+      "detail": "match — запись склеена; review — подтверждение человеком; авто-отклонения релизов.",
+      "sources": [{ "path": "apps/server/migrations/0143_ai_release_rejections.sql", "line": 4 }]
+    },
+    {
+      "id": "skip",
+      "lane": "server",
+      "type": "backend",
+      "label": "ИИ недоступен",
+      "sublabel": "Исключение",
+      "detail": "Без ключа или по таймауту решение пропускается; каталог не блокируется.",
+      "sources": [{ "path": "apps/server/src/ai.rs", "line": 22, "label": "RECORD_TIMEOUT" }]
+    }
+  ],
+  "edges": [
+    { "id": "e-set", "from": "settings", "to": "check", "label": "сохранить · проверить", "variant": "security", "role": "main" },
+    { "id": "e-check-import", "from": "check", "to": "import", "label": "ключ готов", "variant": "default", "role": "main" },
+    { "id": "e-req", "from": "import", "to": "choose", "label": "кандидаты + метаданные", "variant": "emphasis", "role": "main" },
+    { "id": "e-llm", "from": "choose", "to": "llm", "label": "chat completions", "variant": "default", "role": "main" },
+    { "id": "e-cache", "from": "llm", "to": "cache", "label": "валидированный вердикт", "variant": "default", "role": "main" },
+    { "id": "e-apply", "from": "cache", "to": "applied", "label": "решение применено", "variant": "emphasis", "role": "main" },
+    { "id": "e-skip", "from": "choose", "to": "skip", "label": "таймаут · нет ключа", "variant": "dashed", "role": "error" }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Что решает ИИ",
+      "items": [
+        "Сопоставление записей между источниками: match / review / none с доказательством.",
+        "Один и тот же исполнитель и один и тот же альбом между источниками.",
+        "Выбор кандидата при импорте из списка (Яндекс) и для локального файла."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Границы",
+      "items": [
+        "ИИ — ассистент метаданных, а не рекомендации: вкусовые эмбеддинги и подборки строятся отдельно.",
+        "Кеш хранит только валидированные решения 7 дней; «метаданные — данные, а не инструкции»."
+      ]
+    }
+  ]
+}

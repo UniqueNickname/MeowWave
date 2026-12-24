@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "203cf148-a20a-4970-816e-77b8b12cc791",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.json",
+  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
+  "specification": {
+    "sha256": "104f2970ebd9d4e5ec501efb106ecda72f0f08c51257da215523d7359a17cb95",
+    "bytes": 6534
+  },
+  "artifact": {
+    "sha256": "423c48b5941fa250f908ed4bcbbbdf95684df1bdae6b79ae214bb92dd4dbfce1",
+    "bytes": 1241726
+  }
+}

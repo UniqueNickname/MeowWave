@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Поиск и загрузка музыки",
+    "locale": "ru",
+    "output": "05-poisk-i-zagruzka.html",
+    "quality_profile": "showcase",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/UniqueNickname/MeowWave.git",
+      "provider": "github",
+      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+    }
+  },
+  "participants": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "Пользователь",
+      "sublabel": "поиск и загрузка"
+    },
+    {
+      "id": "vue",
+      "type": "frontend",
+      "label": "Vue-интерфейс",
+      "sublabel": "discover-music",
+      "sources": [{ "path": "apps/client/src/features/discover-music/model/searchQueue.ts", "line": 9 }]
+    },
+    {
+      "id": "tauri",
+      "type": "backend",
+      "label": "Ядро Tauri",
+      "sublabel": "IPC-команды",
+      "sources": [
+        { "path": "apps/client/src-tauri/src/lib.rs", "line": 290 },
+        { "path": "apps/client/src-tauri/src/downloads.rs", "line": 36 }
+      ]
+    },
+    {
+      "id": "native",
+      "type": "backend",
+      "label": "native-music",
+      "sublabel": "адаптеры источников",
+      "sources": [{ "path": "packages/native-music/src/lib.rs", "line": 94 }]
+    },
+    {
+      "id": "ext",
+      "type": "external",
+      "label": "Источники",
+      "sublabel": "провайдеры аудио",
+      "sources": [{ "path": "packages/native-music/src/provider_registry/central.rs", "line": 10 }]
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "Сервер",
+      "sublabel": "каталог · Storage",
+      "sources": [{ "path": "apps/server/src/catalog.rs", "line": 200 }]
+    },
+    {
+      "id": "storage",
+      "type": "backend",
+      "label": "Storage",
+      "sublabel": "приём файлов",
+      "sources": [{ "path": "apps/storage/src/delivery.rs", "line": 396 }]
+    },
+    {
+      "id": "cdb",
+      "type": "database",
+      "label": "SQLite клиента",
+      "sublabel": "managed_audio",
+      "sources": [{ "path": "apps/client/src-tauri/migrations/0020_managed_audio.sql", "line": 1 }]
+    }
+  ],
+  "segments": [
+    { "from": 150, "to": 460, "label": "Поиск" },
+    { "from": 470, "to": 800, "label": "Загрузка" }
+  ],
+  "messages": [
+    { "id": "m1", "from": "user", "to": "vue", "y": 180, "label": "Найти трек", "variant": "default" },
+    { "id": "m2", "from": "vue", "to": "tauri", "y": 210, "label": "search_music", "variant": "emphasis" },
+    { "id": "m3", "from": "tauri", "to": "native", "y": 240, "label": "Поиск по источникам", "variant": "default" },
+    { "id": "m4", "from": "native", "to": "ext", "y": 268, "label": "запрос к провайдеру", "variant": "default" },
+    { "id": "m5", "from": "ext", "to": "native", "y": 296, "label": "ExternalTrack", "variant": "return" },
+    { "id": "m6", "from": "tauri", "to": "server", "y": 330, "label": "Поиск каталога · метаданные", "variant": "default" },
+    { "id": "m7", "from": "server", "to": "tauri", "y": 358, "label": "результаты каталога", "variant": "return" },
+    { "id": "m8", "from": "native", "to": "tauri", "y": 386, "label": "готовые источники", "variant": "return" },
+    { "id": "m9", "from": "tauri", "to": "vue", "y": 414, "label": "результаты поиска", "variant": "return" },
+    { "id": "m10", "from": "vue", "to": "user", "y": 442, "label": "список треков", "variant": "return" },
+    { "id": "m11", "from": "user", "to": "vue", "y": 500, "label": "Скачать трек", "variant": "default" },
+    { "id": "m12", "from": "vue", "to": "tauri", "y": 530, "label": "download_start", "variant": "emphasis" },
+    { "id": "m13", "from": "tauri", "to": "ext", "y": 560, "label": "скачивание аудио", "variant": "default" },
+    { "id": "m14", "from": "ext", "to": "tauri", "y": 590, "label": "байты аудио", "variant": "return" },
+    {
+      "id": "m15",
+      "from": "tauri",
+      "to": "storage",
+      "y": 622,
+      "label": "PUT /v1/objects/audio (fallback)",
+      "variant": "emphasis",
+      "citations": [{ "path": "apps/storage/src/delivery.rs", "line": 398 }]
+    },
+    {
+      "id": "m16",
+      "from": "tauri",
+      "to": "server",
+      "y": 654,
+      "label": "регистрация audio_asset · sha256",
+      "variant": "default",
+      "citations": [{ "path": "apps/server/migrations/0051_shared_storage.sql", "line": 31 }]
+    },
+    { "id": "m17", "from": "server", "to": "tauri", "y": 682, "label": "asset_id", "variant": "return" },
+    { "id": "m18", "from": "tauri", "to": "cdb", "y": 714, "label": "managed_audio · sha256", "variant": "default" },
+    { "id": "m19", "from": "tauri", "to": "vue", "y": 744, "label": "загрузка завершена", "variant": "return" },
+    { "id": "m20", "from": "vue", "to": "user", "y": 772, "label": "трек доступен офлайн", "variant": "return" }
+  ],
+  "activations": [
+    { "participant": "vue", "from": 178, "to": 448, "type": "frontend" },
+    { "participant": "tauri", "from": 208, "to": 750, "type": "backend" },
+    { "participant": "native", "from": 238, "to": 392, "type": "backend" },
+    { "participant": "ext", "from": 266, "to": 300, "type": "external" },
+    { "participant": "server", "from": 328, "to": 364, "type": "backend" },
+    { "participant": "vue", "from": 498, "to": 778, "type": "frontend" },
+    { "participant": "ext", "from": 558, "to": 596, "type": "external" },
+    { "participant": "storage", "from": 620, "to": 650, "type": "backend" },
+    { "participant": "server", "from": 652, "to": 688, "type": "backend" },
+    { "participant": "cdb", "from": 712, "to": 740, "type": "database" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Поиск",
+      "items": [
+        "Клиент ищет по внешним источникам напрямую; сервер даёт метаданные каталога.",
+        "Сервер не проксирует аудио: ответ с идентификатором источника подтверждает лишь разрешение ссылки.",
+        "Очередь поиска и проверка источников — features/discover-music."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Загрузка",
+      "items": [
+        "Аудио скачивается источником на устройство и загружается в Storage (fallback PUT).",
+        "Сервер хранит только реестр: sha256, размер, состояние проверки.",
+        "Активна одна отменяемая загрузка на профиль; Storage пополняет диск по сохранённым дескрипторам."
+      ]
+    }
+  ]
+}

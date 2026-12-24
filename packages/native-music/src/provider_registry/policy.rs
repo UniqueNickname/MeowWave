@@ -40,7 +40,6 @@ fn read_choices<'de, D: serde::Deserializer<'de>>(
 ) -> Result<BTreeMap<MusicProvider, ProviderChoice>, D::Error> {
     let mut legacy = BTreeMap::<String, ProviderChoice>::deserialize(input)?;
     legacy.remove("khinsider");
-    legacy.remove("monochrome");
     legacy
         .into_iter()
         .map(|(name, choice)| {
@@ -270,7 +269,7 @@ mod tests {
             assert_eq!(
                 supported.len(),
                 if operation == SourceOperation::Download {
-                    6
+                    7
                 } else {
                     5
                 }
@@ -292,13 +291,12 @@ mod tests {
     #[test]
     fn retired_audio_choice_does_not_discard_active_preferences() {
         let local: ProviderPolicy = serde_json::from_str(
-            r#"{"khinsider":{"enabled":true},"monochrome":{"enabled":true},"youtube":{"enabled":false},"netease":{"priority":4}}"#,
+            r#"{"khinsider":{"enabled":true},"youtube":{"enabled":false},"netease":{"priority":4}}"#,
         ).unwrap();
         assert!(!local.enabled(MusicProvider::Youtube));
         assert_eq!(local.priority(MusicProvider::Netease), 4);
         let saved = serde_json::to_string(&local).unwrap();
         assert!(!saved.contains("khinsider"));
-        assert!(!saved.contains("monochrome"));
     }
 
     #[test]

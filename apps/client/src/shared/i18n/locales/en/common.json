@@ -1893,6 +1893,7 @@
   },
   "sources": {
     "flacoraSetup": "Requires separately installed Flacora extensions. See setup in README. FLAC downloads only.",
+    "monochromeSetup": "Cloudflare verification opens over the main window. FLAC downloads only.",
     "title": "Sources",
     "directoryDescription": "Search order, access, and provider diagnostics",
     "deviceTab": "On this device",

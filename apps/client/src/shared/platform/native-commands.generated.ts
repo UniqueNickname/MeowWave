@@ -117,6 +117,7 @@ export type NativeCommand =
   | 'match_discovery_candidates'
   | 'metadata_import_release'
   | 'metadata_search'
+  | 'monochrome_challenge_done'
   | 'music_search_trace'
   | 'music_source_settings'
   | 'music_source_statistics'
