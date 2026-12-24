@@ -14,6 +14,7 @@ const errors: Record<string, keyof Messages> = {
   DEVICE_REVOKED: 'authDeviceRevoked',
   AUTH_SESSION_REVOKED: 'authSessionRevoked',
   AUTH_FORBIDDEN: 'authForbidden',
+  DESKTOP_ENROLLMENT_REQUIRED: 'authDesktopEnrollmentRequired',
   ACCOUNT_DELETED: 'authAccountDeleted',
   AUTH_USERNAME_TAKEN: 'authUsernameTaken',
   AUTH_ALREADY_CONNECTED: 'authAlreadyConnected',
@@ -61,7 +62,7 @@ export function useAccountSession() {
     }
   }
 
-  async function connect(username: string, password: string, invite?: string) {
+  async function connect(username: string, password: string, invite?: string, desktopEnrollment?: string) {
     if (busy.value) return
     busy.value = true
     errorKey.value = undefined
@@ -71,6 +72,7 @@ export function useAccountSession() {
         username,
         password,
         ...(invite === undefined ? {} : { invite }),
+        ...(desktopEnrollment ? { desktopEnrollment } : {}),
       })
       writePreference(lastServer, serverUrl.value.trim())
     } catch (error) {

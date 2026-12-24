@@ -16,7 +16,7 @@ import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { CollectionTrackDownload, DownloadsPanel, provideDownloadInventory, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome, useRadioPreview } from '../../../features/recommendations'
-import { collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
+import { canAdminister, collectionListeningContext, usePlatformAdapter } from '../../../shared/platform'
 import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer, PlaybackSession } from '../../../widgets/local-player'
@@ -215,7 +215,7 @@ const trackMenu = useWorkspaceTrackMenu({
   },
 })
 
-const manualDownloadEnabled = computed(() => account.role === 'admin' && account.status === 'active'
+const manualDownloadEnabled = computed(() => canAdminister(account)
   && localPlayer.value && !account.network_reauth_required)
 const catalogEditor = useCatalogEditorNavigation(router, route, view, refreshCatalog, () => notify.success(t('recordingEditor.saved')), () => JSON.stringify([session.serverUrl.value, account.id]))
 const manualTrack = shallowRef<Exclude<PlaybackTrack, { kind: 'external' }>>()
@@ -437,7 +437,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
       :downloaded-ids="inventory.downloadedIds.value" :pending-ids="pendingDownloadIds" :download-items="inventory.downloadItems.value"
       :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="inventory.queuedDownloads.value"
-      :audio-resolving="Boolean(player?.phase)" :can-edit-artwork="workspaceHeading?.canEditArtwork" :release-visibility-profile="account.status === 'active' && !account.network_reauth_required ? JSON.stringify([session.serverUrl.value, account.id]) : undefined" :can-merge-artist-releases="account.role === 'admin' && account.status === 'active' && !account.network_reauth_required"
+      :audio-resolving="Boolean(player?.phase)" :can-edit-artwork="workspaceHeading?.canEditArtwork" :release-visibility-profile="account.status === 'active' && !account.network_reauth_required ? JSON.stringify([session.serverUrl.value, account.id]) : undefined" :can-merge-artist-releases="canAdminister(account) && !account.network_reauth_required"
       @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
       @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="updateCollectionSubtitle" @collection-artwork="rememberDiscoveryArtwork"
       @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, view.kind === 'release' ? collectionListeningContext('album', view.id) : view.kind === 'artist' ? collectionListeningContext('artist', view.id) : view.kind === 'liked' ? collectionListeningContext('liked', account.id) : undefined)"

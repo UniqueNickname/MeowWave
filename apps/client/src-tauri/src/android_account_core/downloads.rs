@@ -1,0 +1,116 @@
+//! Typed offline-download operations. The WebView never supplies a device id,
+//! server address, Storage URL, path, digest, or bearer.
+use super::{playback::PlaybackProfile, AccountCore, AccountError, AccountIo, Result};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum DownloadControl {
+    Read {
+        offset: u32,
+        limit: u32,
+    },
+    Enqueue {
+        recording_id: Uuid,
+        allow_metered: bool,
+    },
+    EnqueuePlaylist {
+        playlist_id: Uuid,
+        allow_metered: bool,
+    },
+    EnqueueRelease {
+        release_id: Uuid,
+        allow_metered: bool,
+    },
+    Cancel {
+        recording_id: Uuid,
+    },
+    Upgrade {
+        recording_id: Uuid,
+        allow_metered: bool,
+    },
+    CancelUpgrade {
+        recording_id: Uuid,
+    },
+    Retry {
+        recording_id: Uuid,
+        allow_metered: bool,
+    },
+    Remove {
+        recording_id: Uuid,
+    },
+    Configure {
+        auto_liked: bool,
+        wifi_only: bool,
+        auto_cleanup: bool,
+        quota_bytes: u64,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum DownloadWork {
+    Reconcile {
+        metered: bool,
+    },
+    ArtworkClaim,
+    CleanupClaim,
+    Claim {
+        metered: bool,
+    },
+    Prepare {
+        recording_id: Uuid,
+        attempt: Uuid,
+        digest: String,
+        size: u64,
+        mime: String,
+        duration: Option<i64>,
+    },
+    Progress {
+        recording_id: Uuid,
+        attempt: Uuid,
+        bytes: u64,
+    },
+    Complete {
+        recording_id: Uuid,
+        attempt: Uuid,
+    },
+    Failed {
+        recording_id: Uuid,
+        attempt: Uuid,
+        code: String,
+        retryable: bool,
+    },
+    WaitingWifi {
+        recording_id: Uuid,
+        attempt: Uuid,
+    },
+    Waiting {
+        recording_id: Uuid,
+        attempt: Uuid,
+    },
+    Removed {
+        recording_id: Uuid,
+        attempt: Uuid,
+    },
+    Reset {
+        recording_id: Uuid,
+        attempt: Uuid,
+    },
+    Corrupt {
+        recording_id: Uuid,
+    },
+}
+
+impl<I: AccountIo> AccountCore<'_, I> {
+    pub(crate) fn download_identity(&self) -> Result<(PlaybackProfile, Uuid)> {
+        let (file, _) = self.load()?;
+        let session = file.session.as_ref().ok_or(AccountError::SIGNED_OUT)?;
+        if !session.can_read_offline() {
+            return Err(AccountError("AUTH_FORBIDDEN"));
+        }
+        let profile = PlaybackProfile::new(session.server, session.user.id);
+        Ok((profile, session.device))
+    }
+}

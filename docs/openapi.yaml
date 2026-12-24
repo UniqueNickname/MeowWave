@@ -44,6 +44,20 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/server/info":
+    "get":
+      "operationId": "getServerInfo"
+      "summary": "Стабильный идентификатор сервера"
+      "security": []
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ServerInfo"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/auth/login":
     "post":
       "operationId": "login"
@@ -298,6 +312,66 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/me/desktop-enrollment":
+    "get":
+      "operationId": "getDesktopAuthorization"
+      "summary": "Проверить серверную desktop capability текущей сессии"
+      "security": [{"deviceToken":[]}]
+      "responses": {"200":{"description":"Успешно","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DesktopAuthorization"}}}},"400":{"$ref":"#/components/responses/Error400"},"401":{"$ref":"#/components/responses/Error401"},"403":{"$ref":"#/components/responses/Error403"},"429":{"$ref":"#/components/responses/Error429"},"503":{"$ref":"#/components/responses/Error503"}}
+    "post":
+      "operationId": "enrollDesktopProof"
+      "summary": "Сохранить хеш ключа уже доверённого desktop"
+      "description": "Только сессия с серверной desktop capability может сохранить первый ключ или повторить тот же запрос; код восстановления принимается только при новом login."
+      "security": [{"deviceToken":[]}]
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/DesktopEnrollmentProof"}}}}
+      "responses": {"204":{"description":"Успешно"},"400":{"$ref":"#/components/responses/Error400"},"401":{"$ref":"#/components/responses/Error401"},"403":{"$ref":"#/components/responses/Error403"},"429":{"$ref":"#/components/responses/Error429"},"503":{"$ref":"#/components/responses/Error503"}}
+  "/v1/me/device-pairings":
+    "post":
+      "operationId": "createAccountPairing"
+      "summary": "Создать QR-заявку дополнительного устройства"
+      "description": "Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store."
+      "security": [{"deviceToken":[]}]
+      "responses": {"201":{"description":"Успешно","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AccountPairingCreated"}}}},"400":{"$ref":"#/components/responses/Error400"},"401":{"$ref":"#/components/responses/Error401"},"403":{"$ref":"#/components/responses/Error403"},"409":{"$ref":"#/components/responses/Error409"},"429":{"$ref":"#/components/responses/Error429"},"503":{"$ref":"#/components/responses/Error503"}}
+  "/v1/me/device-pairings/{id}":
+    "get":
+      "operationId": "getAccountPairing"
+      "summary": "Состояние своей QR-заявки"
+      "description": "Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses": {"200":{"description":"Успешно","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AccountPairingStatus"}}}},"400":{"$ref":"#/components/responses/Error400"},"401":{"$ref":"#/components/responses/Error401"},"403":{"$ref":"#/components/responses/Error403"},"409":{"$ref":"#/components/responses/Error409"},"429":{"$ref":"#/components/responses/Error429"},"503":{"$ref":"#/components/responses/Error503"}}
+    "delete":
+      "operationId": "cancelAccountPairing"
+      "summary": "Отменить QR-заявку"
+      "description": "Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses": {"204":{"description":"Успешно, без тела"},"400":{"$ref":"#/components/responses/Error400"},"401":{"$ref":"#/components/responses/Error401"},"403":{"$ref":"#/components/responses/Error403"},"409":{"$ref":"#/components/responses/Error409"},"429":{"$ref":"#/components/responses/Error429"},"503":{"$ref":"#/components/responses/Error503"}}
+  "/v1/me/device-pairings/{id}/approve":
+    "post":
+      "operationId": "approveAccountPairing"
+      "summary": "Подтвердить совпадающий код нового устройства"
+      "description": "Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AccountPairingApproval"}}}}
+      "responses": {"200":{"description":"Успешно","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AccountPairingStatus"}}}},"400":{"$ref":"#/components/responses/Error400"},"401":{"$ref":"#/components/responses/Error401"},"403":{"$ref":"#/components/responses/Error403"},"409":{"$ref":"#/components/responses/Error409"},"429":{"$ref":"#/components/responses/Error429"},"503":{"$ref":"#/components/responses/Error503"}}
+  "/v1/auth/device-pairings/claim":
+    "post":
+      "operationId": "claimAccountPairing"
+      "summary": "Закрепить QR за установкой Android"
+      "description": "Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store."
+      "security": []
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AccountPairingClaim"}}}}
+      "responses": {"200":{"description":"Успешно","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AccountPairingClaimed"}}}},"400":{"$ref":"#/components/responses/Error400"},"401":{"$ref":"#/components/responses/Error401"},"403":{"$ref":"#/components/responses/Error403"},"409":{"$ref":"#/components/responses/Error409"},"429":{"$ref":"#/components/responses/Error429"},"503":{"$ref":"#/components/responses/Error503"}}
+  "/v1/auth/device-pairings/redeem":
+    "post":
+      "operationId": "redeemAccountPairing"
+      "summary": "Получить отдельную Android-сессию после подтверждения"
+      "description": "Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store."
+      "security": []
+      "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AccountPairingRedeem"}}}}
+      "responses": {"200":{"description":"Успешно","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Session"}}}},"400":{"$ref":"#/components/responses/Error400"},"401":{"$ref":"#/components/responses/Error401"},"403":{"$ref":"#/components/responses/Error403"},"409":{"$ref":"#/components/responses/Error409"},"429":{"$ref":"#/components/responses/Error429"},"503":{"$ref":"#/components/responses/Error503"}}
   "/v1/me/preferences":
     "get":
       "operationId": "getPreferences"
@@ -2293,7 +2367,7 @@
     "post":
       "operationId": "pushSync"
       "summary": "Применение пакета изменений устройства"
-      "description": "Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает storage_audio, like, availability, playlist_create, playlist_edit, preferences, listening_event и действия insert, move, remove для playlist_item. Для listening_event entity_id должен совпадать с payload.event_id, а base_version может отсутствовать или быть равен 0. Повтор события текущего устройства с тем же payload возвращает duplicate, изменённый payload с тем же event_id получает rejected с кодом IDEMPOTENCY_MISMATCH. Конфликт последовательности попытки даёт SYNC_CONFLICT без текущего объекта. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка, отчёта о доступности или события прослушивания отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Для preferences entity_id равен UUID владельца. Отсутствующая base_version означает версию 1. Устаревшая версия даёт SYNC_CONFLICT, а подтверждение содержит текущие на момент операции настройки. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций."
+      "description": "Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает storage_audio (только Windows-устройство; в Android-сессии rejected/AUTH_FORBIDDEN), like, availability, playlist_create, playlist_edit, preferences, listening_event и действия insert, move, remove для playlist_item. Для listening_event entity_id должен совпадать с payload.event_id, а base_version может отсутствовать или быть равен 0. Повтор события текущего устройства с тем же payload возвращает duplicate, изменённый payload с тем же event_id получает rejected с кодом IDEMPOTENCY_MISMATCH. Конфликт последовательности попытки даёт SYNC_CONFLICT без текущего объекта. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка, отчёта о доступности или события прослушивания отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Для preferences entity_id равен UUID владельца. Отсутствующая base_version означает версию 1. Устаревшая версия даёт SYNC_CONFLICT, а подтверждение содержит текущие на момент операции настройки. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций."
       "security": [{"deviceToken":[]}]
       "requestBody":
         "required": true
@@ -3090,6 +3164,7 @@
     post:
       operationId: requestBackgroundArtwork
       summary: "Запросить общий фон по SHA-256 исходной обложки"
+      description: "Android получает только готовый объект либо lookup_miss независимо от lookup_only; мобильный запрос не создаёт задачу или билет отправки оригинала."
       security: [{deviceToken: []}]
       requestBody:
         required: true
@@ -5912,6 +5987,15 @@
           "type": "string"
           "enum": ["ok","not_ready"]
       "required": ["status"]
+    "AccountPairingCreated": {"type":"object","additionalProperties":false,"required":["id","server_id","challenge","expires_at"],"properties":{"id":{"type":"string","format":"uuid"},"server_id":{"type":"string","format":"uuid"},"challenge":{"type":"string","minLength":43,"maxLength":43,"pattern":"^[A-Za-z0-9_-]+$"},"expires_at":{"type":"string","format":"date-time"}}}
+    "AccountPairingStatus": {"type":"object","additionalProperties":false,"required":["state","expires_at","device_name","code"],"properties":{"state":{"type":"string","enum":["pending","claimed","approved","cancelled","consumed"]},"expires_at":{"type":"string","format":"date-time"},"device_name":{"anyOf":[{"type":"string","minLength":1,"maxLength":128},{"type":"null"}]},"code":{"anyOf":[{"type":"string","pattern":"^[0-9]{6}$"},{"type":"null"}]}}}
+    "AccountPairingApproval": {"type":"object","additionalProperties":false,"required":["code"],"properties":{"code":{"type":"string","pattern":"^[0-9]{6}$"}}}
+    "AccountPairingClaim": {"type":"object","additionalProperties":false,"required":["challenge","installation_id","claim_secret","device_name"],"properties":{"challenge":{"type":"string","minLength":43,"maxLength":43,"pattern":"^[A-Za-z0-9_-]+$","writeOnly":true},"installation_id":{"type":"string","format":"uuid"},"claim_secret":{"type":"string","minLength":43,"maxLength":43,"pattern":"^[A-Za-z0-9_-]+$","writeOnly":true},"device_name":{"type":"string","minLength":1,"maxLength":128}}}
+    "AccountPairingClaimed": {"type":"object","additionalProperties":false,"required":["state","code","expires_at"],"properties":{"state":{"type":"string","enum":["claimed","approved"]},"code":{"type":"string","pattern":"^[0-9]{6}$"},"expires_at":{"type":"string","format":"date-time"}}}
+    "AccountPairingRedeem": {"type":"object","additionalProperties":false,"required":["challenge","installation_id","claim_secret","request_id"],"properties":{"challenge":{"type":"string","minLength":43,"maxLength":43,"pattern":"^[A-Za-z0-9_-]+$","writeOnly":true},"installation_id":{"type":"string","format":"uuid"},"claim_secret":{"type":"string","minLength":43,"maxLength":43,"pattern":"^[A-Za-z0-9_-]+$","writeOnly":true},"request_id":{"type":"string","format":"uuid"}}}
+    "ServerInfo": {"type":"object","additionalProperties":false,"required":["server_id","api_version"],"properties":{"server_id":{"type":"string","format":"uuid"},"api_version":{"type":"string"}}}
+    "DesktopAuthorization": {"type":"object","additionalProperties":false,"required":["desktop_authorized"],"properties":{"desktop_authorized":{"type":"boolean"}}}
+    "DesktopEnrollmentProof": {"type":"object","additionalProperties":false,"required":["proof"],"properties":{"proof":{"type":"string","minLength":43,"maxLength":43,"pattern":"^[A-Za-z0-9_-]+$","writeOnly":true}}}
     "Login":
       "type": "object"
       "additionalProperties": false
@@ -5927,6 +6011,8 @@
           "writeOnly": true
         "device":
           "$ref": "#/components/schemas/DeviceInput"
+        "desktop_proof": {"type":"string","minLength":43,"maxLength":43,"pattern":"^[A-Za-z0-9_-]+$","writeOnly":true}
+        "desktop_enrollment": {"type":"string","minLength":43,"maxLength":43,"pattern":"^[A-Za-z0-9_-]+$","writeOnly":true}
       "required": ["username","password","device"]
     "DeviceInput":
       "type": "object"
@@ -5945,7 +6031,7 @@
         "installation_id":
           "type": "string"
           "format": "uuid"
-          "description": "Стабильный ID установки; при наличии также нужен origin."
+          "description": "Стабильный ID установки. Для Windows нужен origin; новый Android передаёт installation_id без origin, сервер вычисляет UUID устройства по аккаунту."
         "origin":
           "type": "string"
           "maxLength": 2048
@@ -6002,6 +6088,9 @@
           "type": "string"
           "format": "uuid"
           "description": "Фактический UUID устройства, сохраняемый после смены логина; старый Server может не возвращать поле."
+        "desktop_authorized":
+          "type": "boolean"
+          "description": "Выданная сервером desktop capability, не следует из поля platform. Может отсутствовать на старой версии сервера."
         "offline_grant":
           "type": "string"
           "maxLength": 4096

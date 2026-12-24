@@ -15,6 +15,9 @@ impl Session {
             access,
             refresh,
             pending_refresh: None,
+            desktop_authorized: None,
+            desktop_proof_ready: None,
+            desktop_key_checked: false,
             user,
             offline,
         }

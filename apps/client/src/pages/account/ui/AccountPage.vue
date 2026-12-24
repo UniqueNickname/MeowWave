@@ -67,7 +67,16 @@ function resolvePlaylistMetadata(action: 'discard' | 'retry') {
       {{ t('authPasswordRequired') }}
     </p>
     <UsernameSettings v-if="account.status === 'active'" :account="account" :session="session" />
-    <AccountDevices v-if="account.status === 'active'" @expired="session.loadProfile" />
+    <p v-if="account.status === 'active' && account.desktop_authorized === false" :class="$style.muted" role="status">
+      {{ t('authDesktopPersonalSession') }}
+    </p>
+    <div v-else-if="account.desktop_authorized === true && account.desktop_proof_ready === false" :class="$style.error" role="alert">
+      <p>{{ t('authDesktopProofPending') }}</p>
+      <UiButton variant="ghost" :disabled="busy" @click="session.loadProfile">
+        {{ t('authRetry') }}
+      </UiButton>
+    </div>
+    <AccountDevices v-if="account.status === 'active'" :server-url="session.serverUrl.value" :desktop-authorized="account.desktop_authorized" @expired="session.loadProfile" />
     <section v-if="account.status === 'active'" :class="$style.snapshot" :aria-label="t('syncSnapshotTitle')">
       <p v-if="snapshotStatus" role="status" :class="$style.muted">
         {{ t(snapshotStatus) }}

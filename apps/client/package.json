@@ -18,7 +18,9 @@
     "generate:ipc": "node scripts/check-ipc.mjs --write",
     "test:guards": "node --test scripts/verification-fixtures.mjs",
     "test:e2e": "playwright test",
-    "report:duplication": "jscpd --min-lines 20 --min-tokens 120 --fail-on-empty --format typescript,vue,rust --ignore \"**/tests/**,**/fixtures/**,**/*.test.*,**/tests.rs,**/*.generated.ts,**/test_support.rs\" src src-tauri/src ../../apps/server/src ../../apps/storage/src ../../packages/native-music/src"
+    "report:duplication": "jscpd --min-lines 20 --min-tokens 120 --fail-on-empty --format typescript,vue,rust --ignore \"**/tests/**,**/fixtures/**,**/*.test.*,**/tests.rs,**/*.generated.ts,**/test_support.rs\" src src-tauri/src ../../apps/server/src ../../apps/storage/src ../../packages/native-music/src",
+    "dev:android": "vite --mode android",
+    "build:android": "npm run typecheck && vite build --mode android"
   },
   "dependencies": {
     "@fontsource-variable/literata": "^5.3.0",
@@ -27,6 +29,7 @@
     "@lucide/vue": "^1.87.0",
     "@meowwave/api-client": "file:../../packages/api-client",
     "@tauri-apps/api": "^2.0.0",
+    "qrcode-generator": "2.0.4",
     "vue": "^3.5.0",
     "vue-i18n": "^11.0.0",
     "vue-router": "4.5.1",

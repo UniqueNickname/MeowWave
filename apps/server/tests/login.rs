@@ -9,6 +9,8 @@ mod catalog_identity;
 mod catalog_proposals;
 #[path = "login/catalog_read.rs"]
 mod catalog_read;
+#[path = "login/desktop_trust.rs"]
+mod desktop_trust;
 #[path = "login/devices.rs"]
 mod devices;
 #[path = "login/likes.rs"]
@@ -23,6 +25,8 @@ mod listening_stats;
 mod login_security;
 #[path = "login/offline_grant.rs"]
 mod offline_grant;
+#[path = "login/pairing.rs"]
+mod pairing;
 #[path = "login/playlist_cover.rs"]
 mod playlist_cover;
 #[path = "login/playlist_sync_items.rs"]
@@ -35,6 +39,8 @@ mod playlists;
 mod preferences;
 #[path = "login/refresh.rs"]
 mod refresh;
+#[path = "login/server_identity.rs"]
+mod server_identity;
 #[path = "login/sessions.rs"]
 mod sessions;
 #[path = "login/snapshots.rs"]

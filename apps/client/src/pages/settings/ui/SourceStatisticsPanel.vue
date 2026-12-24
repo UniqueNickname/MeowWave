@@ -67,8 +67,10 @@ async function refresh() {
 
 function toggle(event: Event) {
   if (!(event.target instanceof HTMLDetailsElement) || event.target !== event.currentTarget) return
+  const opening = event.target.open && !opened.value
   opened.value = event.target.open
-  if (opened.value) void refresh()
+  // The initial native toggle event can arrive after the mounted refresh.
+  if (opening) void refresh()
 }
 
 watch(() => [props.scopeToken, props.canStorage], () => {

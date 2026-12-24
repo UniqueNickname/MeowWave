@@ -27,6 +27,9 @@ impl SessionReply {
             refresh,
             pending_refresh: None,
             user: self.user,
+            desktop_authorized: self.desktop_authorized,
+            desktop_proof_ready: None,
+            desktop_key_checked: false,
             offline,
         })
     }

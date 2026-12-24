@@ -233,6 +233,7 @@ async fn exact_admin_release_preview_choice_restart_and_undo_leave_original_rout
     let auth = crate::auth::auth_router(db.clone(), &folder.path().join("key"))
         .await
         .unwrap();
+    let auth = crate::desktop_fixture::with_operator(auth, db.clone());
     let login = |username| {
         request(
             &auth,

@@ -20,6 +20,7 @@ fn windows_offline_startup_restores_only_a_valid_grant_and_can_sign_out() {
         let session = |start, expiry| {
             SessionReply {
                 device_id: None,
+                desktop_authorized: None,
                 user: User {
                     id: account,
                     username: "test".into(),
@@ -71,6 +72,9 @@ fn windows_vault_encrypts_and_restores_the_session_and_pending_refresh() {
         access: Zeroizing::new("x".repeat(43)),
         refresh: Zeroizing::new(refresh.to_owned()),
         pending_refresh: Some(Uuid::new_v4()),
+        desktop_authorized: None,
+        desktop_proof_ready: None,
+        desktop_key_checked: false,
         offline: None,
         user: User {
             id: Uuid::new_v4(),
@@ -130,6 +134,9 @@ fn interrupted_vault_write_leaves_session_unreadable() {
         access: Zeroizing::new("x".repeat(43)),
         refresh: Zeroizing::new("y".repeat(43)),
         pending_refresh: None,
+        desktop_authorized: None,
+        desktop_proof_ready: None,
+        desktop_key_checked: false,
         offline: None,
         user: User {
             id: Uuid::new_v4(),
@@ -163,6 +170,9 @@ fn invalidation_marker_blocks_a_restored_old_vault() {
         access: Zeroizing::new("x".repeat(43)),
         refresh: Zeroizing::new("y".repeat(43)),
         pending_refresh: None,
+        desktop_authorized: None,
+        desktop_proof_ready: None,
+        desktop_key_checked: false,
         offline: None,
         user: User {
             id: Uuid::new_v4(),

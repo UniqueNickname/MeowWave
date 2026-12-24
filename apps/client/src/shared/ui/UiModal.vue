@@ -10,7 +10,7 @@ const props = withDefaults(defineProps<{
   open?: boolean
   dismissible?: boolean
   blur?: boolean
-  size?: 'normal' | 'wide' | 'fullscreen'
+  size?: 'normal' | 'wide' | 'fullscreen' | 'sheet'
   flush?: boolean
   placement?: ContextMenuPlacement
 }>(), { open: true, dismissible: true, blur: false, size: 'normal', flush: false })
@@ -106,7 +106,7 @@ defineExpose({ dismiss })
     @enter="show" @after-leave="finish"
   >
     <dialog
-      v-if="visible" ref="dialog" v-bind="$attrs" :data-modal-blocking="!dismissible && blur ? 'true' : undefined" :style="anchoredPosition" :data-context-menu="placement || undefined" :class="[$style.dialog, { [$style.blur]: blur, [$style.wide]: size === 'wide', [$style.fullscreen]: size === 'fullscreen', [$style.flush]: flush, [$style.anchored]: placement }]"
+      v-if="visible" ref="dialog" v-bind="$attrs" :data-modal-blocking="!dismissible && blur ? 'true' : undefined" :style="anchoredPosition" :data-context-menu="placement || undefined" :class="[$style.dialog, { [$style.blur]: blur, [$style.wide]: size === 'wide', [$style.fullscreen]: size === 'fullscreen', [$style.sheet]: size === 'sheet', [$style.flush]: flush, [$style.anchored]: placement }]"
       @cancel.prevent="dismiss" @click="outside"
     >
       <slot />
@@ -141,6 +141,41 @@ defineExpose({ dismiss })
   overflow: hidden;
   border: 0;
   border-radius: 0;
+}
+
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: calc(100% - 24px);
+  margin: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--color-elevated);
+}
+
+.sheet.enter {
+  animation: sheet-enter var(--motion-duration) var(--motion-ease) both;
+}
+
+.sheet.leave {
+  animation: sheet-leave var(--motion-duration-exit) ease-in both;
+}
+
+@keyframes sheet-enter {
+  from {
+    transform: translateY(100%);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheet-leave {
+  to {
+    transform: translateY(100%);
+  }
 }
 
 .flush {
@@ -230,7 +265,7 @@ defineExpose({ dismiss })
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .enter, .leave, .fullscreen.enter, .fullscreen.leave, .enter::backdrop, .leave::backdrop {
+  .enter, .leave, .fullscreen.enter, .fullscreen.leave, .sheet.enter, .sheet.leave, .enter::backdrop, .leave::backdrop {
     animation: none;
   }
 }

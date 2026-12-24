@@ -1,6 +1,7 @@
 {
   "identifier": "main-runtime",
   "description": "Read build information and manage the local main window's server session.",
+  "platforms": ["windows", "linux", "macOS"],
   "windows": [
     "main"
   ],
@@ -20,6 +21,10 @@
     "allow-auth-logout",
     "allow-auth-devices",
     "allow-auth-revoke-device",
+    "allow-auth-pairing-create",
+    "allow-auth-pairing-status",
+    "allow-auth-pairing-approve",
+    "allow-auth-pairing-cancel",
     "allow-recommendation-admin-read",
     "allow-recommendation-admin-save",
     "allow-ai-admin-read",

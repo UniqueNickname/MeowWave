@@ -96,6 +96,7 @@ impl Service {
                 username: USERNAME.into(),
                 password: PASSWORD.into(),
                 invite: None,
+                desktop_enrollment: None,
             })
             .await
             .unwrap();

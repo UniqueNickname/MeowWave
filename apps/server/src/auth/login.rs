@@ -27,13 +27,16 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
+    desktop_trust,
     devices::{list_devices, revoke_device},
     invites::create_invite,
     normalize_username, now_ms,
     offline_grant::OfflineGrant,
+    pairing::{self, PairingLimits},
     password::change_password,
     refresh::refresh,
     registration::register,
+    server_info,
     session::{current_user, logout},
     username::change_username,
     valid_password, User,
@@ -49,6 +52,8 @@ pub(super) struct AuthState {
     pub(super) refresh_cipher: XChaCha20Poly1305,
     pub(super) invite_cipher: XChaCha20Poly1305,
     pub(super) device_cursor: XChaCha20Poly1305,
+    pub(super) pairing_cipher: XChaCha20Poly1305,
+    pub(super) pairing_limits: Mutex<PairingLimits>,
     pub(super) password_checks: Arc<PasswordChecks>,
     dummy_hash: Arc<str>,
 }
@@ -96,6 +101,7 @@ pub(super) async fn router(
     let refresh_cipher = grant.receipt_cipher(b"meowwave/refresh-receipt/v1")?;
     let invite_cipher = grant.receipt_cipher(b"meowwave/invite-receipt/v1")?;
     let device_cursor = grant.receipt_cipher(b"meowwave/device-cursor/v1")?;
+    let pairing_cipher = grant.receipt_cipher(b"meowwave/account-pairing/v1")?;
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
             .hash_password(b"unused login timing placeholder")
@@ -106,6 +112,7 @@ pub(super) async fn router(
     .map_err(|_| io::Error::other("could not initialize password verification"))?;
 
     Ok(Router::new()
+        .route("/v1/server/info", get(server_info::info))
         .route("/v1/auth/login", post(login))
         .route("/v1/auth/register", post(register))
         .route("/v1/auth/refresh", post(refresh))
@@ -114,14 +121,21 @@ pub(super) async fn router(
         .route("/v1/me", get(current_user))
         .route("/v1/me/username", post(change_username))
         .route("/v1/me/devices", get(list_devices))
+        .route(
+            "/v1/me/desktop-enrollment",
+            get(desktop_trust::status).post(desktop_trust::enroll),
+        )
         .route("/v1/me/devices/{device_id}", delete(revoke_device))
         .route("/v1/admin/invites", post(create_invite))
+        .merge(pairing::routes())
         .with_state(Arc::new(AuthState {
             database,
             grant,
             refresh_cipher,
             invite_cipher,
             device_cursor,
+            pairing_cipher,
+            pairing_limits: Mutex::new(PairingLimits::default()),
             password_checks,
             dummy_hash: dummy_hash.into(),
         })))
@@ -133,6 +147,8 @@ struct Login {
     username: String,
     password: String,
     device: Device,
+    desktop_proof: Option<String>,
+    desktop_enrollment: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -146,12 +162,27 @@ pub(super) struct Device {
 }
 
 impl Device {
+    pub(super) fn is_windows(&self) -> bool {
+        matches!(self.platform, Platform::Windows)
+    }
+
+    pub(super) fn paired_android(id: Uuid, name: String) -> Self {
+        Self {
+            id,
+            name,
+            platform: Platform::Android,
+            installation_id: None,
+            origin: None,
+        }
+    }
+
     pub(super) fn is_valid(&self) -> bool {
         (1..=128).contains(&self.name.chars().count())
             && !self.name.trim().is_empty()
             && !self.name.chars().any(char::is_control)
             && match (&self.installation_id, &self.origin) {
                 (None, None) => true,
+                (Some(installation), None) => !self.is_windows() && !installation.is_nil(),
                 (Some(_), Some(origin)) => {
                     (1..=2048).contains(&origin.len()) && !origin.chars().any(char::is_control)
                 }
@@ -223,7 +254,17 @@ async fn login(
     let account = account
         .filter(|account| verified && account.user.status != "blocked")
         .ok_or(AuthFailure::Credentials)?;
-    start_session(&state, &account, input.device, &username_key).await
+    let proof = input.desktop_proof.map(Zeroizing::new);
+    let enrollment = input.desktop_enrollment.map(Zeroizing::new);
+    start_session(
+        &state,
+        &account,
+        input.device,
+        &username_key,
+        proof.as_deref().map(String::as_str),
+        enrollment.as_deref().map(String::as_str),
+    )
+    .await
 }
 
 async fn start_session(
@@ -231,6 +272,8 @@ async fn start_session(
     account: &Account,
     mut device: Device,
     username_key: &str,
+    proof: Option<&str>,
+    enrollment: Option<&str>,
 ) -> Result<Response, AuthFailure> {
     let user = &account.user;
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
@@ -252,8 +295,13 @@ async fn start_session(
     device
         .resolve_identity(&mut transaction, user, username_key)
         .await?;
-    let issued = IssuedSession::initial(state, user, device.id, now)?;
+    let grant =
+        desktop_trust::login_grant(&mut transaction, user, &device, proof, enrollment, now).await?;
+    let device_id = device.id;
+    let mut issued = IssuedSession::initial(state, user, device_id, now)?;
+    issued.set_desktop_authorized(grant.authorized());
     store_device_session(&mut transaction, user, device, now, &issued).await?;
+    grant.save(&mut transaction, device_id, now).await?;
     transaction.commit().await?;
     Ok(issued.into_response())
 }
@@ -289,8 +337,8 @@ pub(super) async fn store_device_session(
         .execute(&mut *connection)
         .await?;
     sqlx::query(
-        "INSERT INTO sessions (id, user_id, device_id, access_hash, refresh_hash, expires_at, access_expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sessions (id, user_id, device_id, access_hash, refresh_hash, expires_at, access_expires_at, desktop_authorized)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(Uuid::new_v4().to_string())
     .bind(&user.id)
@@ -299,6 +347,7 @@ pub(super) async fn store_device_session(
     .bind(&issued.refresh_hash)
     .bind(issued.refresh_expires_at)
     .bind(issued.access_expires_at)
+    .bind(issued.desktop_authorized)
     .execute(connection)
     .await?;
     Ok(())
@@ -310,9 +359,15 @@ pub(super) struct IssuedSession {
     pub(super) access_expires_at: i64,
     refresh_expires_at: i64,
     pub(super) body: serde_json::Value,
+    desktop_authorized: bool,
 }
 
 impl IssuedSession {
+    pub(super) fn set_desktop_authorized(&mut self, authorized: bool) {
+        self.desktop_authorized = authorized;
+        self.body["desktop_authorized"] = json!(authorized);
+    }
+
     pub(super) fn initial(
         state: &AuthState,
         user: &User,
@@ -339,6 +394,7 @@ impl IssuedSession {
             "refresh_expires_at": iso_time(refresh_expires_at)?,
             "user": user,
             "device_id": device_id,
+            "desktop_authorized": false,
             "offline_grant": state.grant.issue(&user.id, device_id, now, user.status == "active"),
         });
         Ok(Self {
@@ -347,6 +403,7 @@ impl IssuedSession {
             access_expires_at,
             refresh_expires_at,
             body,
+            desktop_authorized: false,
         })
     }
 }

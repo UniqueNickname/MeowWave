@@ -1,3 +1,6 @@
+#[path = "support/desktop_fixture.rs"]
+mod desktop_fixture;
+
 use std::{net::SocketAddr, path::Path};
 
 use axum::{
@@ -26,6 +29,7 @@ async fn setup(path: &Path) -> (SqlitePool, Router) {
     let router = auth_router(database.clone(), &path.join("test-signing-key"))
         .await
         .unwrap();
+    let router = desktop_fixture::with_operator(router, database.clone());
     (database, router)
 }
 
@@ -148,7 +152,8 @@ async fn create(router: &Router, token: &str, username: &str, role: &str) -> (St
 // Activates a freshly issued account: sign in with the temporary password and
 // replace it, which clears the forced-rotation status.
 async fn activate(router: &Router, username: &str, temporary: &str) -> String {
-    let (status, session) = login(router, username, temporary, Uuid::new_v4()).await;
+    let device = Uuid::new_v4();
+    let (status, session) = login(router, username, temporary, device).await;
     assert_eq!(status, StatusCode::OK);
     let token = session["access_token"].as_str().unwrap().to_owned();
     let (status, _) = call(
@@ -163,6 +168,12 @@ async fn activate(router: &Router, username: &str, temporary: &str) -> String {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+    if session["user"]["role"] == "admin" {
+        let (status, active) = login(router, username, REPLACEMENT, device).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(active["desktop_authorized"], true);
+        return active["access_token"].as_str().unwrap().to_owned();
+    }
     token
 }
 

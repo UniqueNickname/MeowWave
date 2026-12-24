@@ -75,6 +75,19 @@ impl Session {
                 }
             }
         }
+        #[cfg(windows)]
+        if matches!(self.user.status, Status::Active) && !self.desktop_key_checked {
+            // Optional migration must not destroy an otherwise valid session.
+            // A failed proof write is surfaced via the profile status, not logout.
+            if let Err(error) = super::desktop_proof::enroll_current(self, http, data_root).await {
+                if self.desktop_authorized == Some(true) {
+                    self.desktop_proof_ready = Some(false);
+                }
+                if error != AuthError::AuthForbidden {
+                    eprintln!("MeowWave: desktop credential migration pending: {error:?}");
+                }
+            }
+        }
         Ok(self.user.clone())
     }
 
@@ -122,7 +135,12 @@ impl Session {
         if self.user.id != reply.user.id {
             return Err(AuthError::UnexpectedResponse);
         }
-        let next = reply.into_session(self.origin.clone(), self.device, self.offline.as_ref())?;
+        let mut next =
+            reply.into_session(self.origin.clone(), self.device, self.offline.as_ref())?;
+        if next.desktop_authorized == self.desktop_authorized {
+            next.desktop_proof_ready = self.desktop_proof_ready;
+            next.desktop_key_checked = self.desktop_key_checked;
+        }
         if let Err(error) = vault::save(data_root, &next) {
             if !next.can_read_offline() {
                 self.invalidate_access(data_root)?;

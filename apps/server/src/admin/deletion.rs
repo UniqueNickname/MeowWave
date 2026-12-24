@@ -53,7 +53,7 @@ async fn admin_session(
 ) -> Result<Session, AuthFailure> {
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let session = authenticate(&mut **transaction, headers, now).await?;
-    if session.user.role != "admin" || session.user.status != "active" {
+    if !session.is_desktop_admin() {
         return Err(AuthFailure::Forbidden);
     }
     Ok(session)

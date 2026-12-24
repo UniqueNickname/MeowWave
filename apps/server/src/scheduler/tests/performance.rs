@@ -190,6 +190,7 @@ async fn setup(
             user_id,
             device_id: device.to_string(),
             role: "admin".into(),
+            desktop_authorized: false,
         },
         token,
     )

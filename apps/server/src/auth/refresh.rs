@@ -33,6 +33,7 @@ pub(super) struct Refresh {
 struct Current {
     session_id: String,
     expires_at: i64,
+    desktop_authorized: bool,
     #[sqlx(flatten)]
     user: User,
 }
@@ -74,7 +75,7 @@ pub(super) async fn refresh(
         return Err(AuthFailure::AccountDeleted);
     }
     let current: Option<Current> = sqlx::query_as(
-        "SELECT s.id AS session_id, s.expires_at, u.id, u.username, u.role, u.status, u.version
+        "SELECT s.id AS session_id, s.expires_at, s.desktop_authorized, u.id, u.username, u.role, u.status, u.version
          FROM sessions s JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
          JOIN users u ON u.id = s.user_id
          WHERE s.refresh_hash = ? AND s.device_id = ? AND s.expires_at > ?
@@ -186,9 +187,18 @@ async fn rotate(
     if used {
         return Err(AuthFailure::Conflict);
     }
-    let issued = IssuedSession::new(state, &current.user, *device_id, now, current.expires_at)?;
+    let mut issued = IssuedSession::new(state, &current.user, *device_id, now, current.expires_at)?;
+    issued.set_desktop_authorized(current.desktop_authorized);
     let sealed = seal(&state.refresh_cipher, &issued.body, hash)?;
     clear_response(transaction, &current.session_id).await?;
+    sqlx::query(
+        "DELETE FROM account_pairings WHERE expires_at <= ?1 AND COALESCE(receipt_until, 0) <= ?1",
+    )
+    .bind(now)
+    .execute(&mut **transaction)
+    .await?;
+    sqlx::query("UPDATE account_pairings SET receipt=NULL,receipt_until=NULL WHERE receipt_until<=? OR issued_session_id=?")
+        .bind(now).bind(&current.session_id).execute(&mut **transaction).await?;
     sqlx::query("DELETE FROM refresh_receipts WHERE expires_at <= ?")
         .bind(now)
         .execute(&mut **transaction)

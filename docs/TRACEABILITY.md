@@ -167,7 +167,7 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 
 | Требование | Спецификация | Этап / критерий |
 | --- | --- | --- |
-| QR аккаунта, device/session, admin desktop-only | [AUTH](AUTH.md), [ADMIN](ADMIN.md) | ANDROID-02, AC-30 (предстоит проверить) |
+| QR аккаунта, device/session, admin desktop-only | [AUTH](AUTH.md), [ADMIN](ADMIN.md) | ANDROID-02: [серверные сценарии pairing](../apps/server/tests/login/pairing.rs), [desktop capability и прямой API](../apps/server/tests/login/desktop_trust.rs); [Windows QR UI](../apps/client/e2e/device-pairing.spec.ts), [доверие desktop](../apps/client/e2e/desktop-enrollment.spec.ts); Android UI, Keystore, sync и AC-30 на устройстве ещё не завершены |
 | Storage-only, offline cache и очередь | [MOBILE](MOBILE.md), [DOWNLOADS](DOWNLOADS.md) | ANDROID-03/04, AC-05/06/07/28/31 |
 | Ambient Glass и функциональные исключения | [UI_MOBILE](UI_MOBILE.md) | ANDROID-05/06, AC-15/31 |
 | Подписанный APK и реальное устройство | [ANDROID_PLAN](ANDROID_PLAN.md), [TESTING](TESTING.md) | ANDROID-01/07, T-10, AC-14/30/31 |

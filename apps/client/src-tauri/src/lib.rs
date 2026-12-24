@@ -1,15 +1,26 @@
 use serde::Serialize;
+#[cfg(not(target_os = "android"))]
 use tauri::Manager;
 
+#[cfg(not(target_os = "android"))]
 mod ambient_background;
+#[cfg(not(target_os = "android"))]
 mod audio;
+#[cfg(not(target_os = "android"))]
 mod auth;
+#[cfg(not(target_os = "android"))]
 mod background;
+#[cfg(not(target_os = "android"))]
 mod background_artwork;
+#[cfg(not(target_os = "android"))]
 mod downloads;
+#[cfg(not(target_os = "android"))]
 mod library;
+#[cfg(not(target_os = "android"))]
 mod lyrics;
+#[cfg(not(target_os = "android"))]
 mod music;
+#[cfg(not(target_os = "android"))]
 mod profile_work;
 
 #[derive(Serialize)]
@@ -53,6 +64,7 @@ fn native_runtime() -> RuntimeInfo {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -117,6 +129,10 @@ pub fn run() {
             auth::auth_logout,
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
+            auth::pairing::auth_pairing_create,
+            auth::pairing::auth_pairing_status,
+            auth::pairing::auth_pairing_approve,
+            auth::pairing::auth_pairing_cancel,
             library::recommendation_admin::recommendation_admin_read,
             library::recommendation_admin::recommendation_admin_save,
             library::ai_admin::ai_admin_read,
@@ -262,6 +278,32 @@ pub fn run() {
             }
         });
 }
+
+// Android starts with a deliberately narrow native boundary. Later mobile stages
+// add only implemented commands; desktop source search/admin/analysis workers are
+// not compiled or initialized in this target.
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+mod android_account;
+#[cfg(any(target_os = "android", test))]
+mod android_account_core;
+#[cfg(target_os = "android")]
+mod android_downloads;
+#[cfg(target_os = "android")]
+mod android_playback;
+#[cfg(any(target_os = "android", test))]
+mod android_storage;
+pub(crate) mod offline_access;
+
+#[cfg(target_os = "android")]
+#[tauri::mobile_entry_point]
+pub fn run() {
+    android::run();
+}
+
+#[cfg(test)]
+mod permissions_tests;
 
 #[cfg(test)]
 mod runtime_contract_tests {

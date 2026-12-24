@@ -13,6 +13,9 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
     )
     .await;
     let listener = login["access_token"].as_str().unwrap();
+    let (status,android_login)=call_key(&app,Method::POST,"/v1/auth/login",None,None,Some(&json!({"username":"Background listener","password":"a replacement synthetic password","device":{"id":Uuid::new_v4(),"name":"Android lookup only","platform":"android","installation_id":Uuid::new_v4()}}))).await;
+    assert_eq!(status, StatusCode::OK, "{android_login}");
+    let phone = android_login["access_token"].as_str().unwrap();
     let source = "1".repeat(64);
     let result = "2".repeat(64);
     let demand = json!({"source_digest":source,"size_bytes":120});
@@ -45,6 +48,25 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
     );
     let (_, empty) = call_key(&app, Method::GET, queue, Some(listener), None, None).await;
     assert_eq!(empty, json!({"total":0,"ready":0,"active":0,"items":[]}));
+    let (status, phone_miss) = call_key(
+        &app,
+        Method::POST,
+        request,
+        Some(phone),
+        None,
+        Some(&demand),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{phone_miss}");
+    assert_eq!(phone_miss["state"], "lookup_miss");
+    assert!(phone_miss["grant"].is_null() && phone_miss["upload"].is_null());
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM background_artwork_requests")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        0
+    );
     let owner_demand = json!({"source_digest":"3".repeat(64),"size_bytes":120});
     assert_eq!(
         call_key(
@@ -225,6 +247,18 @@ async fn background_artwork_jobs_share_a_verified_variant_without_replacing_orig
     assert_eq!(available["grant"]["object_key"], result);
     assert_eq!(available["state"], "ready");
     assert!(available["upload"].is_null());
+    let (status, phone_ready) = call_key(
+        &app,
+        Method::POST,
+        request,
+        Some(phone),
+        None,
+        Some(&demand),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{phone_ready}");
+    assert_eq!(phone_ready["grant"]["object_key"], result);
+    assert!(phone_ready["upload"].is_null());
     let (_, current) = call_key(&app, Method::GET, queue, Some(listener), None, None).await;
     assert_eq!(current["ready"], 1);
     assert_eq!(current["active"], 0);

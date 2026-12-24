@@ -153,9 +153,10 @@ async fn central_source_policy_authorization_revision_replay_and_restart() {
     let db = open_database(&dir.path().join("server.sqlite"))
         .await
         .unwrap();
-    let reopened = auth_router(db, &dir.path().join("test-signing-key"))
+    let reopened = auth_router(db.clone(), &dir.path().join("test-signing-key"))
         .await
         .unwrap();
+    let reopened = super::desktop_fixture::with_operator(reopened, db);
     let owner = owner_token(&reopened).await;
     let (status, persisted) =
         call_key(&reopened, Method::GET, DEVICE, Some(&owner), None, None).await;

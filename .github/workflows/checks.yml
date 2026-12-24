@@ -183,6 +183,12 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: apps/client
         run: npm run test:e2e
+      - name: Exercise Android bootstrap layout in Chromium
+        if: ${{ !cancelled() }}
+        working-directory: apps/client
+        env:
+          MEOWWAVE_E2E_ANDROID: '1'
+        run: npm run test:e2e
 
   client-rust:
     runs-on: windows-2025
@@ -250,3 +256,102 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
         run: npm run tauri -- build --debug --no-bundle -- --locked
 
+  client-android-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/client/package-lock.json
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK and pinned Rust targets
+        run: |
+          # Some ubuntu runner images no longer include the Android SDK or sdkmanager.
+          sdk="$RUNNER_TEMP/meowwave-android-sdk"
+          archive="$RUNNER_TEMP/android-commandline-tools.zip"
+          mkdir -p "$sdk/cmdline-tools"
+          curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip --output "$archive"
+          echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  $archive" | sha256sum --check
+          unzip -q "$archive" -d "$sdk/cmdline-tools"
+          mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          rm "$archive"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          # sdkmanager exits after the final answer; yes may receive SIGPIPE.
+          set +o pipefail
+          yes | "$manager" --sdk_root="$sdk" --licenses
+          set -o pipefail
+          "$manager" --sdk_root="$sdk" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "platform-tools"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$sdk/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt,clippy
+          rustup target add --toolchain "$RUST_VERSION" aarch64-linux-android x86_64-linux-android
+      - working-directory: apps/client
+        run: npm ci
+      - name: Build signed debug APKs for phone and emulator
+        working-directory: apps/client
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: |
+          cargo metadata --locked --format-version 1 --manifest-path src-tauri/Cargo.toml >/dev/null
+          npm run tauri -- android build --ci --debug --apk --target aarch64 x86_64 --split-per-abi
+          git diff --exit-code -- src-tauri/Cargo.lock
+      - name: Verify APK signature and manifest
+        run: bash scripts/android-verify-apks.sh
+      - name: Publish test APKs
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: meowwave-android-debug-${{ github.sha }}
+          path: apps/client/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Compile native Android projection tests
+        working-directory: apps/client/src-tauri/gen/android
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: |
+          # The real APK build already produced x86_64 native libraries.
+          # AGP exposes assembleUniversalDebugAndroidTest (the unqualified
+          # assembleDebugAndroidTest is ambiguous with ABI product flavors).
+          # Restrict the harness ABI and avoid a redundant native build.
+          bash ./gradlew :app:assembleUniversalDebugAndroidTest :app:testUniversalDebugUnitTest -PabiList=x86_64 -ParchList=x86_64 -PtargetList=x86_64 -x :app:rustBuildUniversalDebug
+      - name: Build non-debug release candidates
+        working-directory: apps/client
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
+        run: |
+          npm run tauri -- android build --ci --apk --target aarch64 x86_64 --split-per-abi
+          git diff --exit-code -- src-tauri/Cargo.lock
+      - name: Verify release package and prepare same-signer upgrade
+        run: bash scripts/android-prepare-release-upgrade.sh
+      - name: Publish release candidates for local signing
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: meowwave-android-release-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/meowwave-release/phone-candidate.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Verify API 29 launch and SQLite projection
+        run: |
+          sdkmanager --install "emulator" "system-images;android-29;google_apis;x86_64"
+          sudo chown "$USER" /dev/kvm
+          bash scripts/android-smoke-test.sh
+      - name: Publish native Android visual captures
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: meowwave-android-ui-${{ github.sha }}
+          path: ${{ runner.temp }}/meowwave-android-ui/*.png
+          if-no-files-found: ignore
+          retention-days: 7

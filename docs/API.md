@@ -33,7 +33,15 @@
 | `GET /v1/me` | user | Текущий аккаунт | — → 200 `User` |
 | `POST /v1/me/username` | active user | Смена собственного логина с подтверждением текущего пароля; UUID, устройства и сессии сохраняются | `UsernameChange` → 200 `User` |
 | `GET /v1/me/devices` | user | Устройства аккаунта | — → 200 `Device` (страница) |
+| `GET /v1/me/desktop-enrollment` | user | Серверная desktop capability текущего сеанса | — → 200 `DesktopAuthorization` |
+| `POST /v1/me/desktop-enrollment` | trusted desktop | Записать хеш первого ключа или подтвердить существующий | `DesktopEnrollmentProof` → 204 |
 | `DELETE /v1/me/devices/{device_id}` | user | Отзыв устройства | — → 204 |
+| `POST /v1/me/device-pairings` | active desktop | Создание QR-заявки на 120 секунд | — → 201 `AccountPairingCreated` |
+| `GET /v1/me/device-pairings/{id}` | issuer session | Состояние, имя нового устройства и код сравнения | — → 200 `AccountPairingStatus` |
+| `POST /v1/me/device-pairings/{id}/approve` | issuer session | Подтверждение совпадающего кода | `AccountPairingApproval` → 200 `AccountPairingStatus` |
+| `DELETE /v1/me/device-pairings/{id}` | issuer session | Отмена незавершённой заявки | — → 204 |
+| `POST /v1/auth/device-pairings/claim` | pairing secret | Закрепление QR за установкой | `AccountPairingClaim` → 200 `AccountPairingClaimed` |
+| `POST /v1/auth/device-pairings/redeem` | claimant proof | Выдача Android-сессии после подтверждения | `AccountPairingRedeem` → 200 `Session` |
 | `GET /v1/me/preferences` | user | Чтение настроек и приватности | — → 200 `Preferences` |
 | `PATCH /v1/me/preferences` | user | Изменение настроек и приватности | `PreferencePatch` → 200 `Preferences` |
 | `GET /v1/catalog/search` | user | Поиск в каталоге и разрешённых метаданных | — → 200 `SearchItem` (страница) |

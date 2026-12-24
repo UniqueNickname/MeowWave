@@ -11,6 +11,12 @@ use serde_json::{json, Value};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
+#[cfg(test)]
+extern crate self as meowwave_server;
+#[cfg(test)]
+#[path = "../tests/support/desktop_fixture.rs"]
+mod desktop_fixture;
+
 mod admin;
 mod ai;
 mod app;

@@ -44,6 +44,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/server/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Стабильный идентификатор сервера */
+        get: operations["getServerInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/login": {
         parameters: {
             query?: never;
@@ -219,6 +236,131 @@ export interface paths {
          * @description Доступ в пределах описанного сценария.
          */
         delete: operations["revokeDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/desktop-enrollment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Проверить серверную desktop capability текущей сессии */
+        get: operations["getDesktopAuthorization"];
+        put?: never;
+        /**
+         * Сохранить хеш ключа уже доверённого desktop
+         * @description Только сессия с серверной desktop capability может сохранить первый ключ или повторить тот же запрос; код восстановления принимается только при новом login.
+         */
+        post: operations["enrollDesktopProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/device-pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Создать QR-заявку дополнительного устройства
+         * @description Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store.
+         */
+        post: operations["createAccountPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/device-pairings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Состояние своей QR-заявки
+         * @description Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store.
+         */
+        get: operations["getAccountPairing"];
+        put?: never;
+        post?: never;
+        /**
+         * Отменить QR-заявку
+         * @description Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store.
+         */
+        delete: operations["cancelAccountPairing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/device-pairings/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Подтвердить совпадающий код нового устройства
+         * @description Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store.
+         */
+        post: operations["approveAccountPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/device-pairings/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Закрепить QR за установкой Android
+         * @description Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store.
+         */
+        post: operations["claimAccountPairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/device-pairings/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Получить отдельную Android-сессию после подтверждения
+         * @description Короткоживущая одноразовая заявка подключения Android к существующему аккаунту. Cache-Control: no-store.
+         */
+        post: operations["redeemAccountPairing"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1337,7 +1479,7 @@ export interface paths {
         put?: never;
         /**
          * Применение пакета изменений устройства
-         * @description Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает storage_audio, like, availability, playlist_create, playlist_edit, preferences, listening_event и действия insert, move, remove для playlist_item. Для listening_event entity_id должен совпадать с payload.event_id, а base_version может отсутствовать или быть равен 0. Повтор события текущего устройства с тем же payload возвращает duplicate, изменённый payload с тем же event_id получает rejected с кодом IDEMPOTENCY_MISMATCH. Конфликт последовательности попытки даёт SYNC_CONFLICT без текущего объекта. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка, отчёта о доступности или события прослушивания отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Для preferences entity_id равен UUID владельца. Отсутствующая base_version означает версию 1. Устаревшая версия даёт SYNC_CONFLICT, а подтверждение содержит текущие на момент операции настройки. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций.
+         * @description Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает storage_audio (только Windows-устройство; в Android-сессии rejected/AUTH_FORBIDDEN), like, availability, playlist_create, playlist_edit, preferences, listening_event и действия insert, move, remove для playlist_item. Для listening_event entity_id должен совпадать с payload.event_id, а base_version может отсутствовать или быть равен 0. Повтор события текущего устройства с тем же payload возвращает duplicate, изменённый payload с тем же event_id получает rejected с кодом IDEMPOTENCY_MISMATCH. Конфликт последовательности попытки даёт SYNC_CONFLICT без текущего объекта. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка, отчёта о доступности или события прослушивания отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Для preferences entity_id равен UUID владельца. Отсутствующая base_version означает версию 1. Устаревшая версия даёт SYNC_CONFLICT, а подтверждение содержит текущие на момент операции настройки. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций.
          */
         post: operations["pushSync"];
         delete?: never;
@@ -1881,7 +2023,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Запросить общий фон по SHA-256 исходной обложки */
+        /**
+         * Запросить общий фон по SHA-256 исходной обложки
+         * @description Android получает только готовый объект либо lookup_miss независимо от lookup_only; мобильный запрос не создаёт задачу или билет отправки оригинала.
+         */
         post: operations["requestBackgroundArtwork"];
         delete?: never;
         options?: never;
@@ -3892,10 +4037,65 @@ export interface components {
             /** @enum {string} */
             status: "ok" | "not_ready";
         };
+        AccountPairingCreated: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            server_id: string;
+            challenge: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        AccountPairingStatus: {
+            /** @enum {string} */
+            state: "pending" | "claimed" | "approved" | "cancelled" | "consumed";
+            /** Format: date-time */
+            expires_at: string;
+            device_name: string | null;
+            code: string | null;
+        };
+        AccountPairingApproval: {
+            code: string;
+        };
+        AccountPairingClaim: {
+            challenge: string;
+            /** Format: uuid */
+            installation_id: string;
+            claim_secret: string;
+            device_name: string;
+        };
+        AccountPairingClaimed: {
+            /** @enum {string} */
+            state: "claimed" | "approved";
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        AccountPairingRedeem: {
+            challenge: string;
+            /** Format: uuid */
+            installation_id: string;
+            claim_secret: string;
+            /** Format: uuid */
+            request_id: string;
+        };
+        ServerInfo: {
+            /** Format: uuid */
+            server_id: string;
+            api_version: string;
+        };
+        DesktopAuthorization: {
+            desktop_authorized: boolean;
+        };
+        DesktopEnrollmentProof: {
+            proof: string;
+        };
         Login: {
             username: string;
             password: string;
             device: components["schemas"]["DeviceInput"];
+            desktop_proof?: string;
+            desktop_enrollment?: string;
         };
         DeviceInput: {
             /** Format: uuid */
@@ -3905,7 +4105,7 @@ export interface components {
             platform: "windows" | "android";
             /**
              * Format: uuid
-             * @description Стабильный ID установки; при наличии также нужен origin.
+             * @description Стабильный ID установки. Для Windows нужен origin; новый Android передаёт installation_id без origin, сервер вычисляет UUID устройства по аккаунту.
              */
             installation_id?: string;
             /** @description Канонический адрес Server, используемый клиентом для детерминированной идентичности устройства. */
@@ -3937,6 +4137,8 @@ export interface components {
              * @description Фактический UUID устройства, сохраняемый после смены логина; старый Server может не возвращать поле.
              */
             device_id?: string;
+            /** @description Выданная сервером desktop capability, не следует из поля platform. Может отсутствовать на старой версии сервера. */
+            desktop_authorized?: boolean;
             /** @description Подписанный офлайн-допуск для аккаунта и устройства. Формат описан в OFFLINE_MODE.md. */
             offline_grant: string;
         };
@@ -5674,6 +5876,27 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    getServerInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+            503: components["responses"]["Error503"];
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -5925,6 +6148,230 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getDesktopAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopAuthorization"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    enrollDesktopProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesktopEnrollmentProof"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    createAccountPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountPairingCreated"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getAccountPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountPairingStatus"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    cancelAccountPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно, без тела */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    approveAccountPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountPairingApproval"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountPairingStatus"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    claimAccountPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountPairingClaim"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountPairingClaimed"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    redeemAccountPairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountPairingRedeem"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             409: components["responses"]["Error409"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];

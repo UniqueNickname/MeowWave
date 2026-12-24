@@ -19,9 +19,16 @@ use super::{
 pub(crate) struct Session {
     pub(crate) session_id: String,
     pub(crate) device_id: String,
+    pub(crate) desktop_authorized: bool,
     #[sqlx(flatten)]
     pub(crate) user: User,
     pub(super) deleted: bool,
+}
+
+impl Session {
+    pub(crate) fn is_desktop_admin(&self) -> bool {
+        self.desktop_authorized && self.user.role == "admin" && self.user.status == "active"
+    }
 }
 
 pub(super) async fn current_user(
@@ -68,7 +75,7 @@ pub(crate) async fn authenticate<'e>(
     // Check deleted-account markers even for expired credentials. They can
     // never authenticate; the remaining branch retains all revocation checks.
     let session: Session = sqlx::query_as(
-        "SELECT s.id AS session_id, s.device_id, u.id, u.username, u.role, u.status, u.version,
+        "SELECT s.id AS session_id, s.device_id, s.desktop_authorized, u.id, u.username, u.role, u.status, u.version,
                 0 AS deleted
          FROM sessions s
          JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
@@ -76,7 +83,7 @@ pub(crate) async fn authenticate<'e>(
          WHERE s.access_hash = ?1 AND s.access_expires_at > ?2 AND s.expires_at > ?2
            AND s.revoked_at IS NULL AND d.revoked_at IS NULL AND u.status != 'blocked'
          UNION ALL
-         SELECT '', '', '', '', '', '', 0, 1
+         SELECT '', '', 0, '', '', '', '', 0, 1
          FROM deleted_account_credentials WHERE fingerprint = ?3
          ORDER BY deleted DESC LIMIT 1",
     )
@@ -112,6 +119,7 @@ pub(crate) struct ActiveAccount {
     pub(crate) user_id: String,
     pub(crate) device_id: String,
     pub(crate) role: String,
+    pub(crate) desktop_authorized: bool,
 }
 
 pub(crate) async fn require_active<'e>(
@@ -127,6 +135,7 @@ pub(crate) async fn require_active<'e>(
         user_id: session.user.id,
         device_id: session.device_id,
         role: session.user.role,
+        desktop_authorized: session.desktop_authorized,
     })
 }
 
@@ -149,7 +158,7 @@ pub(crate) async fn require_admin<'e>(
 ) -> Result<(String, String), AuthFailure> {
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let session = authenticate(database, headers, now).await?;
-    if session.user.role != "admin" || session.user.status != "active" {
+    if !session.is_desktop_admin() {
         return Err(AuthFailure::Forbidden);
     }
     Ok((session.user.id, session.device_id))

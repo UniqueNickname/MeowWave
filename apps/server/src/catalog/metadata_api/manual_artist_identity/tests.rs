@@ -137,6 +137,7 @@ async fn exact_link_requires_explicit_local_admin_and_keeps_existing_artist_and_
     let auth = crate::auth::auth_router(db.clone(), &folder.path().join("key"))
         .await
         .unwrap();
+    let auth = crate::desktop_fixture::with_operator(auth, db.clone());
     let admin = login(&auth, "Owner").await;
     let user = login(&auth, "Listener").await;
     let app = auth_router();

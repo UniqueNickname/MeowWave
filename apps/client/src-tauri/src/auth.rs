@@ -11,11 +11,15 @@ use zeroize::Zeroizing;
 
 pub(crate) mod api;
 pub(crate) mod collection_reads;
+#[cfg(windows)]
+mod desktop_proof;
 mod device;
 pub(crate) mod devices;
 #[cfg(test)]
 mod fixtures;
-pub(crate) mod offline;
+pub(crate) use crate::offline_access as offline;
+pub(crate) mod pairing;
+mod server_info;
 mod session;
 mod session_reply;
 pub(crate) mod username;
@@ -59,6 +63,10 @@ pub(crate) enum AuthError {
     AuthForbidden,
     AuthUsernameTaken,
     AuthAlreadyConnected,
+    DesktopEnrollmentRequired,
+    PairingUnavailable,
+    PairingEndpointInvalid,
+    PairingServerMismatch,
     DeviceNotFound,
     SyncConflict,
     OutboxConflict,
@@ -153,6 +161,7 @@ pub(crate) struct ConnectInput {
     pub(crate) username: String,
     pub(crate) password: String,
     pub(crate) invite: Option<String>,
+    pub(crate) desktop_enrollment: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -162,6 +171,10 @@ struct ConnectRequest<'a> {
     device: DeviceInput,
     #[serde(skip_serializing_if = "Option::is_none")]
     invite: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desktop_proof: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desktop_enrollment: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -180,6 +193,7 @@ pub(crate) struct SessionReply {
     pub(crate) refresh_token: String,
     pub(crate) offline_grant: Option<String>,
     pub(crate) device_id: Option<Uuid>,
+    pub(crate) desktop_authorized: Option<bool>,
 }
 
 #[cfg_attr(windows, derive(Deserialize, Serialize))]
@@ -190,6 +204,12 @@ pub(crate) struct Session {
     refresh: Zeroizing<String>,
     pending_refresh: Option<Uuid>,
     pub(crate) user: User,
+    #[cfg_attr(windows, serde(default, skip_serializing_if = "Option::is_none"))]
+    pub(crate) desktop_authorized: Option<bool>,
+    #[cfg_attr(windows, serde(default, skip_serializing_if = "Option::is_none"))]
+    pub(crate) desktop_proof_ready: Option<bool>,
+    #[cfg_attr(windows, serde(skip))]
+    desktop_key_checked: bool,
     #[cfg_attr(windows, serde(default, skip_serializing_if = "Option::is_none"))]
     offline: Option<OfflineAccess>,
 }
@@ -227,6 +247,17 @@ impl AuthClient {
         self.network_reauth_required.load(Ordering::Relaxed)
     }
 
+    pub(crate) async fn profile_view(&self, user: User) -> ProfileView {
+        let current = self.session.lock().await;
+        let session = current.as_ref().filter(|s| s.user.id == user.id);
+        ProfileView {
+            user,
+            network_reauth_required: self.network_reauth_required(),
+            desktop_authorized: session.and_then(|s| s.desktop_authorized),
+            desktop_proof_ready: session.and_then(|s| s.desktop_proof_ready),
+        }
+    }
+
     pub(crate) async fn lock_session(&self) -> tokio::sync::MutexGuard<'_, Option<Session>> {
         self.session.lock().await
     }
@@ -239,12 +270,15 @@ impl AuthClient {
     pub(crate) async fn connect(&self, input: ConnectInput) -> Result<User, AuthError> {
         let password = Zeroizing::new(input.password);
         let invite = input.invite.map(Zeroizing::new);
+        let enrollment = input.desktop_enrollment.map(Zeroizing::new);
         let origin = server_url(&input.server_url)?;
         if !(1..=128).contains(&input.username.chars().count())
             || input.username.trim() != input.username
             || input.username.chars().any(char::is_control)
             || !(12..=128).contains(&password.chars().count())
             || invite.as_ref().is_some_and(|code| !valid_token(code))
+            || enrollment.as_ref().is_some_and(|code| !valid_token(code))
+            || (invite.is_some() && enrollment.is_some())
         {
             return Err(AuthError::ValidationFailed);
         }
@@ -266,6 +300,15 @@ impl AuthClient {
         } else {
             "v1/auth/login"
         };
+        #[cfg(windows)]
+        let proof = if invite.is_none() {
+            desktop_proof::login_proof(&self.http, &self.data_root, &origin, enrollment.is_some())
+                .await?
+        } else {
+            None
+        };
+        #[cfg(not(windows))]
+        let proof: Option<Zeroizing<String>> = None;
         let body = ConnectRequest {
             username: &input.username,
             password: &password,
@@ -277,11 +320,22 @@ impl AuthClient {
                 origin: origin.to_string(),
             },
             invite: invite.as_ref().map(|code| code.as_str()),
+            desktop_proof: proof.as_ref().map(|key| key.as_str()),
+            desktop_enrollment: enrollment.as_ref().map(|code| code.as_str()),
         };
         let tokens: SessionReply =
-            send_json(self.http.post(endpoint(&origin, route)?).json(&body)).await?;
+            match send_json(self.http.post(endpoint(&origin, route)?).json(&body)).await {
+                Err(AuthError::AuthForbidden) if proof.is_some() && enrollment.is_none() => {
+                    return Err(AuthError::DesktopEnrollmentRequired)
+                }
+                result => result?,
+            };
         let device = tokens.device_id.unwrap_or(device);
-        let session = tokens.into_session(origin, device, None)?;
+        let mut session = tokens.into_session(origin, device, None)?;
+        if proof.is_some() && session.desktop_authorized == Some(true) {
+            session.desktop_proof_ready = Some(true);
+            session.desktop_key_checked = true;
+        }
         vault::save(&self.data_root, &session)?;
         vault::allow_new_session(&self.data_root)?;
         let user = session.user.clone();
@@ -382,8 +436,9 @@ impl AuthClient {
 pub(crate) async fn auth_connect(
     state: State<'_, AuthClient>,
     input: ConnectInput,
-) -> Result<User, AuthError> {
-    state.connect(input).await
+) -> Result<ProfileView, AuthError> {
+    let user = state.connect(input).await?;
+    Ok(state.profile_view(user).await)
 }
 
 #[derive(Serialize)]
@@ -391,16 +446,20 @@ pub(crate) struct ProfileView {
     #[serde(flatten)]
     user: User,
     network_reauth_required: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desktop_authorized: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desktop_proof_ready: Option<bool>,
 }
 
 #[tauri::command]
 pub(crate) async fn auth_profile(
     state: State<'_, AuthClient>,
 ) -> Result<Option<ProfileView>, AuthError> {
-    Ok(state.profile().await?.map(|user| ProfileView {
-        user,
-        network_reauth_required: state.network_reauth_required(),
-    }))
+    match state.profile().await? {
+        Some(user) => Ok(Some(state.profile_view(user).await)),
+        None => Ok(None),
+    }
 }
 
 #[tauri::command]

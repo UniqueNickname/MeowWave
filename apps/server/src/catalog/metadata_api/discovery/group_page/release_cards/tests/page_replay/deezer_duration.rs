@@ -143,6 +143,7 @@ async fn manual_preview_hydrates_only_the_exact_deezer_duration_outlier_and_stor
     let auth = crate::auth::auth_router(db.clone(), &folder.path().join("key"))
         .await
         .unwrap();
+    let auth = crate::desktop_fixture::with_operator(auth, db.clone());
     let (status,login) = request(&auth,"/v1/auth/login",None,json!({
         "username":"Owner","password":password,"device":{"id":Uuid::new_v4(),"name":"Track code fixture","platform":"windows"}
     }),None).await;

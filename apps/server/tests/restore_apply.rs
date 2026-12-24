@@ -1,3 +1,6 @@
+#[path = "support/desktop_fixture.rs"]
+mod desktop_fixture;
+
 // Физическое восстановление (restore.rs): подтверждённый план исполняется при
 // запуске сервера до занимания порта. Тест имитирует рестарт: стек закрывается,
 // вызывается apply_pending_restore, база открывается заново на том же пути.
@@ -31,6 +34,7 @@ async fn setup(path: &Path) -> (SqlitePool, Router) {
     let router = auth_router(database.clone(), &path.join("test-signing-key"))
         .await
         .unwrap();
+    let router = desktop_fixture::with_operator(router, database.clone());
     (database, router)
 }
 
@@ -199,6 +203,11 @@ async fn committed_restore_is_applied_on_restart_and_rotates_epoch() {
     let db_path = directory.path().join("server.sqlite");
     let (database, backup_id, plan_id) = committed_plan(directory.path()).await;
     assert!(username_exists(&database, "После снимка").await);
+    let server_id_before: String =
+        sqlx::query_scalar("SELECT server_id FROM server_identity WHERE singleton=1")
+            .fetch_one(&database)
+            .await
+            .unwrap();
     let epoch_before: String =
         sqlx::query_scalar("SELECT epoch FROM sync_state WHERE singleton = 1")
             .fetch_one(&database)
@@ -209,6 +218,7 @@ async fn committed_restore_is_applied_on_restart_and_rotates_epoch() {
     let old_router = auth_router(database.clone(), &directory.path().join("test-signing-key"))
         .await
         .unwrap();
+    let old_router = desktop_fixture::with_operator(old_router, database.clone());
     let token = owner_token(&old_router).await;
     let (status, page) = call_key(
         &old_router,
@@ -278,10 +288,17 @@ async fn committed_restore_is_applied_on_restart_and_rotates_epoch() {
             .await
             .unwrap();
     assert_ne!(epoch_before, epoch_after);
+    let server_id_after: String =
+        sqlx::query_scalar("SELECT server_id FROM server_identity WHERE singleton=1")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(server_id_before, server_id_after);
 
     let restored_router = auth_router(database.clone(), &directory.path().join("test-signing-key"))
         .await
         .unwrap();
+    let restored_router = desktop_fixture::with_operator(restored_router, database.clone());
     let token = owner_token(&restored_router).await;
     let (status, expired) = call_key(
         &restored_router,

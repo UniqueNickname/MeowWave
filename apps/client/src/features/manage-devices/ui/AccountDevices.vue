@@ -6,8 +6,11 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readAccountDevices, requiresProfileRefresh, revokeAccountDevice } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
+import PairDeviceDialog from './PairDeviceDialog.vue'
 
+const props = defineProps<{ serverUrl: string; desktopAuthorized?: boolean }>()
 const emit = defineEmits<{ expired: [] }>()
+const pairingOpen = ref(false)
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const devices = ref<AccountDevice[]>([])
 const currentId = ref('')
@@ -59,14 +62,27 @@ function lastSeen(value: string) {
   return Number.isFinite(timestamp) ? dateFormat.value.format(timestamp) : value
 }
 
+function paired() {
+  devices.value = []
+  cursor.value = null
+  revoked.value.clear()
+  void loadDevices()
+}
+
 onMounted(loadDevices)
 </script>
 
 <template>
   <section :class="$style.devices" aria-labelledby="devices-heading" :aria-busy="loading || !!revoking">
-    <h3 id="devices-heading">
-      {{ t('deviceHeading') }}
-    </h3>
+    <div :class="$style.heading">
+      <h3 id="devices-heading">
+        {{ t('deviceHeading') }}
+      </h3>
+      <UiButton v-if="props.desktopAuthorized === true" id="device-add" variant="ghost" :disabled="loading || !!revoking" @click="pairingOpen = true">
+        <Smartphone :size="16" aria-hidden="true" /> {{ t('devicePairTitle') }}
+      </UiButton>
+    </div>
+    <PairDeviceDialog v-if="pairingOpen" :server-url="props.serverUrl" @close="pairingOpen = false" @paired="paired" @expired="emit('expired')" />
     <ul v-if="devices.length">
       <li v-for="device in devices" :key="device.id">
         <div :class="$style['device-row']">
@@ -121,6 +137,14 @@ onMounted(loadDevices)
   margin-block: var(--space-md);
   padding-block-start: var(--space-md);
   border-block-start: 1px solid var(--color-panel-border);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
 }
 
 :where(.devices) h3 {

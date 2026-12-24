@@ -308,6 +308,7 @@ fn map_http_error(status: StatusCode, code: Option<&str>) -> AuthError {
         (StatusCode::CONFLICT, Some("IDEMPOTENCY_MISMATCH")) => AuthError::IdempotencyMismatch,
         (StatusCode::GONE, Some("CURSOR_EXPIRED")) => AuthError::CursorExpired,
         (StatusCode::CONFLICT, Some("AUTH_USERNAME_TAKEN")) => AuthError::AuthUsernameTaken,
+        (StatusCode::CONFLICT, Some("PAIRING_UNAVAILABLE")) => AuthError::PairingUnavailable,
         (StatusCode::CONFLICT, Some("SYNC_CONFLICT")) => AuthError::SyncConflict,
         (StatusCode::CONFLICT, Some("SNAPSHOT_TOO_LARGE")) => AuthError::SnapshotTooLarge,
         (StatusCode::TOO_MANY_REQUESTS, _) => AuthError::RateLimitExceeded,
@@ -333,7 +334,7 @@ fn retry_after(status: StatusCode, headers: &reqwest::header::HeaderMap) -> Opti
         retry_after_seconds,
     })
 }
-async fn bounded_body(
+pub(super) async fn bounded_body(
     mut response: Response,
     limit: usize,
 ) -> Result<Zeroizing<Vec<u8>>, AuthError> {

@@ -35,9 +35,11 @@ fn registered_commands_have_explicit_main_window_permissions() {
         .filter(|item| !item.is_empty())
         .map(|item| item.trim_matches('"').to_owned())
         .collect();
+    let android = android_handlers();
     assert_eq!(
-        manifest, expected,
-        "app manifest differs from invoke handlers"
+        manifest,
+        expected.union(&android).cloned().collect(),
+        "app manifest differs from platform invoke handlers"
     );
 
     let capability: serde_json::Value =
@@ -99,4 +101,88 @@ fn windows_chrome_permissions_are_limited_to_main_window() {
         windows["app"]["security"]["capabilities"],
         serde_json::json!(["main-runtime", "windows-chrome"])
     );
+}
+
+#[test]
+fn android_capability_cannot_call_desktop_commands() {
+    let capability: serde_json::Value =
+        serde_json::from_str(include_str!("../capabilities/android-runtime.json")).unwrap();
+    assert_eq!(capability["platforms"], serde_json::json!(["android"]));
+    assert_eq!(capability["windows"], serde_json::json!(["main"]));
+    let permissions: BTreeSet<_> = capability["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|permission| {
+            permission
+                .as_str()
+                .unwrap()
+                .strip_prefix("allow-")
+                .unwrap()
+                .replace('-', "_")
+        })
+        .collect();
+    let handlers = android_handlers();
+    assert_eq!(permissions, handlers);
+    assert!(handlers.iter().all(|command| command == "native_runtime"
+        || command.starts_with("android_auth_")
+        || matches!(
+            command.as_str(),
+            "android_sync_status"
+                | "android_sync_wake"
+                | "android_sync_set_like"
+                | "android_sync_like_state"
+                | "android_sync_collection_state"
+                | "android_sync_set_collection"
+                | "android_sync_playlist_mutate"
+                | "android_sync_playlist_read"
+                | "android_sync_playlist_list"
+                | "android_sync_conflicts"
+                | "android_sync_discard_conflict"
+                | "android_sync_retry_conflict"
+                | "android_sync_recording"
+                | "android_sync_catalog_page"
+                | "android_browse"
+                | "android_personal"
+                | "android_sync_collection_page"
+                | "android_playback_snapshot"
+                | "android_playback_queue"
+                | "android_playback_control"
+                | "android_download_control"
+                | "android_lyrics_control"
+                | "android_background_read"
+        )));
+    let android: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.android.conf.json")).unwrap();
+    assert_eq!(
+        android["app"]["security"]["capabilities"],
+        serde_json::json!(["android-runtime"])
+    );
+    assert_eq!(android["bundle"]["android"]["minSdkVersion"], 29);
+    // Kotlin transport and vault have no raw plugin permissions in the WebView ACL.
+    assert!(!capability["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| entry.as_str().unwrap().contains(':')));
+}
+
+fn android_handlers() -> BTreeSet<String> {
+    let source = include_str!("android.rs");
+    let handlers = source
+        .split_once(".invoke_handler(tauri::generate_handler![")
+        .unwrap()
+        .1
+        .split_once("])")
+        .unwrap()
+        .0;
+    let handlers: Vec<_> = handlers
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(|item| item.rsplit("::").next().unwrap().to_owned())
+        .collect();
+    let set: BTreeSet<_> = handlers.iter().cloned().collect();
+    assert_eq!(handlers.len(), set.len());
+    set
 }
