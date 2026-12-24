@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.json",
+    "sha256": "5a706a064cf52ed9249ce69178490fa68d93c4521aa7ad6c49464935ee0fc816",
+    "bytes": 7259
+  },
+  "artifact": {
+    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.html",
+    "sha256": "18d1206e28baab439bfdd7aec05ee8b1013cabea39a6a9e0f6f09561245f1d0d",
+    "bytes": 1262975
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [
+    {
+      "code": "repository-evidence/comment-only-citation",
+      "severity": "warning",
+      "message": "/components/2/sources/0 cites only comments or blank lines (packages/native-music/src/lib.rs:1); cite executable code or a live call site for behavior claims.",
+      "subject": {
+        "surface": "repository-evidence",
+        "path": "/components/2/sources/0",
+        "diagramType": "architecture",
+        "collection": "components",
+        "nodeId": "native",
+        "componentId": "native"
+      },
+      "evidence": {
+        "sourcePath": "packages/native-music/src/lib.rs",
+        "line": 1,
+        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      },
+      "supportedFixes": [
+        "expand or move the cited range to include executable code or the live call site"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.finalize.json",
+    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+    "count": 16
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.4.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-24T18:19:27.506Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 4251,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "routesOverSuggestedBends": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [],
+      "detours": [
+        {
+          "relationship": {
+            "id": "cache",
+            "from": "tauri",
+            "to": "clientdb",
+            "label": "Кеш · outbox",
+            "collectionIndex": 1,
+            "artifactIndex": 2
+          },
+          "bends": 3,
+          "stretch": 1.08,
+          "directCorridorBlockers": [
+            {
+              "id": "vue",
+              "label": "Vue 3 · FSD",
+              "box": [
+                350,
+                72,
+                172,
+                66
+              ]
+            }
+          ]
+        }
+      ],
+      "truncated": false
+    },
+    "repair": "Trace each path to its arrowhead at desktop size. Keep clear paths and user-fixed geometry. Only if a path is hard to follow in an editable draft, try one placement repair from references/architecture-layout-repair.md and rerun finalize."
+  }
+}

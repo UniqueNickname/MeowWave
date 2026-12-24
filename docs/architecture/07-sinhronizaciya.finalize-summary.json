@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "sequence",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.json",
+    "sha256": "46dc39a55de7c8b218619465eefdf01b5e8e38c89d26d1d6fc2267d9483d28bc",
+    "bytes": 6437
+  },
+  "artifact": {
+    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
+    "sha256": "681140b7c49939264995ca3725fb320c6e8e410058ff7d46c44ae800bfd567d9",
+    "bytes": 1231930
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.finalize.json",
+    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+    "count": 12
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.4.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-24T18:19:27.506Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2399,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

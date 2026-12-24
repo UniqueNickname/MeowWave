@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.json",
+    "sha256": "520bdffc8a726a4735adf2f7689fab3b3072add9d45dd801c6d41da0fed42100",
+    "bytes": 7873
+  },
+  "artifact": {
+    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
+    "sha256": "e939e803e35317891abc2def9ae1b97544ff6734b3dca8e113b9145ce09b8df2",
+    "bytes": 1250317
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.finalize.json",
+    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+    "count": 14
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.4.0",
+    "availableVersion": "3.4.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-24T18:19:27.506Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 3730,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

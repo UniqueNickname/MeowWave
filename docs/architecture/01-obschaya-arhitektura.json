@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "MeowWave — общая архитектура",
+    "locale": "ru",
+    "output": "01-obschaya-arhitektura.html",
+    "quality_profile": "showcase",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/UniqueNickname/MeowWave.git",
+      "provider": "github",
+      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    {
+      "id": "vue",
+      "type": "frontend",
+      "label": "Vue 3 · FSD",
+      "sublabel": "Интерфейс клиента",
+      "detail": "Слои app/entities/features/pages/shared/widgets; платформенные адаптеры в shared/platform.",
+      "sources": [{ "path": "apps/client/src/app/main.ts", "line": 10 }]
+    },
+    {
+      "id": "tauri",
+      "type": "backend",
+      "label": "Ядро Tauri",
+      "sublabel": "IPC · кеш · очереди",
+      "detail": "Rust-команды generate_handler; ACL через capabilities.",
+      "sources": [{ "path": "apps/client/src-tauri/src/lib.rs", "line": 189 }]
+    },
+    {
+      "id": "native",
+      "type": "backend",
+      "label": "native-music",
+      "sublabel": "Адаптеры источников",
+      "detail": "Поиск, скачивание, теги и сопоставление во внешних источниках.",
+      "sources": [{ "path": "packages/native-music/src/lib.rs", "line": 1 }]
+    },
+    {
+      "id": "clientdb",
+      "type": "database",
+      "label": "SQLite клиента",
+      "sublabel": "Профиль · outbox · кеш",
+      "detail": "Кеш сущностей, outbox мутаций, managed_audio; 80 миграций.",
+      "sources": [
+        { "path": "apps/client/src-tauri/src/library/profile_db.rs", "line": 13 },
+        { "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql", "line": 1 }
+      ]
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "MeowWave Server",
+      "sublabel": "Axum · REST /v1",
+      "detail": "Модульный монолит Rust; сессии, каталог, синхронизация, задачи.",
+      "sources": [
+        { "path": "apps/server/src/lib.rs", "line": 1 },
+        { "path": "docs/ARCHITECTURE.md", "line": 5 }
+      ]
+    },
+    {
+      "id": "serverdb",
+      "type": "database",
+      "label": "SQLite сервера",
+      "sublabel": "Каталог · аккаунты · sync",
+      "detail": "158 миграций; транзакционное состояние в том же процессе.",
+      "sources": [{ "path": "apps/server/src/database.rs", "line": 20 }]
+    },
+    {
+      "id": "storage",
+      "type": "backend",
+      "label": "MeowWave Storage",
+      "sublabel": "Файлы · инвентарь · аренды",
+      "detail": "Отдельный Rust-процесс: выдача аудио и обложек, пополнение диска.",
+      "sources": [{ "path": "apps/storage/src/lib.rs", "line": 321, "label": "stage" }]
+    },
+    {
+      "id": "disk",
+      "type": "external",
+      "label": "Диск",
+      "sublabel": "Аудио и обложки",
+      "icon": "bucket",
+      "sources": [{ "path": "docs/ARCHITECTURE.md", "line": 14 }]
+    },
+    {
+      "id": "ext",
+      "type": "external",
+      "label": "Внешние источники",
+      "sublabel": "Monochrome · Bandcamp · …",
+      "sources": [{ "path": "packages/native-music/src/lib.rs", "line": 37, "label": "MusicProvider" }]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Клиент MeowWave · Windows и Android",
+      "wraps": ["vue", "tauri", "native", "clientdb"]
+    },
+    {
+      "kind": "region",
+      "label": "Бэкенд · Server и Storage",
+      "wraps": ["server", "serverdb", "storage", "disk"]
+    }
+  ],
+  "connections": [
+    { "id": "ipc", "from": "vue", "to": "tauri", "label": "IPC invoke", "variant": "emphasis" },
+    { "id": "cache", "from": "tauri", "to": "clientdb", "label": "Кеш · outbox" },
+    { "id": "sources", "from": "tauri", "to": "native", "label": "Поиск · анализ" },
+    {
+      "id": "api",
+      "from": "tauri",
+      "to": "server",
+      "label": "HTTPS · API /v1 · JSON",
+      "variant": "emphasis",
+      "detail": "Сессии и токены; непрозрачный идентификатор файла для WebView.",
+      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 29 }]
+    },
+    {
+      "id": "direct",
+      "from": "tauri",
+      "to": "storage",
+      "label": "Авторизованный прямой доступ",
+      "variant": "security",
+      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 16 }]
+    },
+    { "id": "sql", "from": "server", "to": "serverdb", "label": "SQL · транзакции" },
+    {
+      "id": "register",
+      "from": "storage",
+      "to": "server",
+      "label": "Регистрация · heartbeat · инвентарь",
+      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 13 }]
+    },
+    { "id": "lease", "from": "server", "to": "storage", "label": "Политика · аренды", "variant": "dashed" },
+    { "id": "objects", "from": "storage", "to": "disk", "label": "Запись объектов" },
+    { "id": "meta-search", "from": "native", "to": "ext", "label": "Метаданные · поиск", "variant": "dashed" },
+    {
+      "id": "audio-direct",
+      "from": "tauri",
+      "to": "ext",
+      "label": "Аудио напрямую",
+      "variant": "dashed",
+      "detail": "Клиент скачивает аудио из разрешённого источника напрямую.",
+      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 19 }]
+    },
+    {
+      "id": "catalog-ext",
+      "from": "server",
+      "to": "ext",
+      "label": "Каталоги · только метаданные",
+      "variant": "dashed",
+      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 18 }]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Граница доверия",
+      "items": [
+        "Доверие проходит по API и нативному IPC: проверка сессии и владельца на сервере.",
+        "Сервер не принимает, не хранит и не проксирует аудио; отдаёт миниатюры и разрешения.",
+        "Работа с источниками, дескрипторами и секретами остаётся в нативном слое."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Отказы и офлайн",
+      "items": [
+        "При недоступности Storage клиенты используют сохранённые внешние источники.",
+        "Кеш, outbox и локальные файлы сохраняют офлайн-воспроизведение и локальные изменения.",
+        "Только Windows-клиент анализирует готовый локальный файл (ADR-27)."
+      ]
+    }
+  ]
+}

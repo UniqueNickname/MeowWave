@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Зависимости модулей сервера",
+    "locale": "ru",
+    "output": "08-zavisimosti-moduley.html",
+    "quality_profile": "showcase",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/UniqueNickname/MeowWave.git",
+      "provider": "github",
+      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    {
+      "id": "app",
+      "type": "backend",
+      "label": "app",
+      "sublabel": "Единый Axum router",
+      "detail": "Каталог создаётся один раз; recommendations и планировщик делят Arc<Catalog>.",
+      "sources": [{ "path": "apps/server/src/app.rs", "line": 29 }]
+    },
+    {
+      "id": "auth",
+      "type": "security",
+      "label": "auth",
+      "sublabel": "Сессии · токены · приглашения",
+      "sources": [{ "path": "apps/server/src/auth.rs", "line": 13 }]
+    },
+    {
+      "id": "catalog",
+      "type": "backend",
+      "label": "catalog",
+      "sublabel": "Записи · релизы · поиск",
+      "sources": [{ "path": "apps/server/src/catalog.rs", "line": 200 }]
+    },
+    {
+      "id": "playlists",
+      "type": "backend",
+      "label": "playlists",
+      "sublabel": "Плейлисты · лайки",
+      "sources": [{ "path": "apps/server/src/playlists.rs", "line": 47 }]
+    },
+    {
+      "id": "imports",
+      "type": "backend",
+      "label": "imports",
+      "sublabel": "Spotify · Яндекс · CSV",
+      "detail": "preview → confirm → retry; TTL превью неделя.",
+      "sources": [{ "path": "apps/server/src/imports.rs", "line": 41 }]
+    },
+    {
+      "id": "ai",
+      "type": "backend",
+      "label": "ai",
+      "sublabel": "LLM-решения метаданных",
+      "sources": [{ "path": "apps/server/src/ai.rs", "line": 1 }]
+    },
+    {
+      "id": "metadata",
+      "type": "backend",
+      "label": "metadata",
+      "sublabel": "MusicBrainz · провайдеры",
+      "sources": [{ "path": "apps/server/src/metadata.rs", "line": 13 }]
+    },
+    {
+      "id": "recommendations",
+      "type": "backend",
+      "label": "recommendations",
+      "sublabel": "Подборки · радио · потоки",
+      "sources": [{ "path": "apps/server/src/recommendations/mod.rs", "line": 64 }]
+    },
+    {
+      "id": "sync",
+      "type": "backend",
+      "label": "sync",
+      "sublabel": "push · pull · снапшоты",
+      "sources": [{ "path": "apps/server/src/sync.rs", "line": 37 }]
+    },
+    {
+      "id": "storage_coordination",
+      "type": "backend",
+      "label": "storage_coordination",
+      "sublabel": "Реестр · очередь · аренды",
+      "sources": [{ "path": "apps/server/src/storage_coordination.rs", "line": 41 }]
+    },
+    {
+      "id": "scheduler",
+      "type": "backend",
+      "label": "scheduler",
+      "sublabel": "Фоновые циклы",
+      "detail": "Агрегаты, снимки, радио, backup, эмбеддинги, maintenance.",
+      "sources": [{ "path": "apps/server/src/scheduler/mod.rs", "line": 54 }]
+    },
+    {
+      "id": "backups",
+      "type": "backend",
+      "label": "backups",
+      "sublabel": "API снимков",
+      "sources": [{ "path": "apps/server/src/backups.rs", "line": 29 }]
+    },
+    {
+      "id": "restore",
+      "type": "backend",
+      "label": "restore",
+      "sublabel": "Замена БД до старта HTTP",
+      "sources": [{ "path": "apps/server/src/restore.rs", "line": 1 }]
+    },
+    {
+      "id": "operations",
+      "type": "backend",
+      "label": "operations",
+      "sublabel": "Аудит · квитанции",
+      "detail": "Общие аудит и идемпотентность для admin, backup и Storage; окно 60с.",
+      "sources": [{ "path": "apps/server/src/operations.rs", "line": 15 }]
+    },
+    {
+      "id": "preferences",
+      "type": "backend",
+      "label": "preferences",
+      "sublabel": "Настройки пользователя",
+      "sources": [{ "path": "apps/server/src/preferences.rs", "line": 16 }]
+    },
+    {
+      "id": "llm",
+      "type": "external",
+      "label": "LLM API",
+      "sublabel": "OpenAI-совместимый",
+      "sources": [{ "path": "apps/server/src/ai/openai.rs", "line": 1 }]
+    },
+    {
+      "id": "serverdb",
+      "type": "database",
+      "label": "SQLite",
+      "sublabel": "WAL · пул на 1 соединение",
+      "sources": [{ "path": "apps/server/src/database.rs", "line": 11, "end_line": 22 }]
+    }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Вход в HTTP", "wraps": ["app", "auth"] },
+    { "kind": "region", "label": "Фоновые процессы", "wraps": ["scheduler", "backups", "restore"] }
+  ],
+  "connections": [
+    { "id": "sessions", "from": "app", "to": "auth", "label": "Сессии · доступ", "variant": "security", "emphasis": true },
+    { "id": "catalog-api", "from": "app", "to": "catalog", "label": "API каталога" },
+    { "id": "playlists-api", "from": "app", "to": "playlists", "label": "/v1/me/playlists · likes" },
+    { "id": "imports-api", "from": "app", "to": "imports", "label": "Импорт списков" },
+    { "id": "rec-api", "from": "app", "to": "recommendations", "label": "Подборки · радио" },
+    { "id": "sync-api", "from": "app", "to": "sync", "label": "Синхронизация" },
+    { "id": "storage-api", "from": "app", "to": "storage_coordination", "label": "Протокол Storage" },
+    { "id": "prefs-api", "from": "app", "to": "preferences", "label": "Настройки" },
+    { "id": "import-ai", "from": "imports", "to": "ai", "label": "Выбор кандидата", "variant": "emphasis" },
+    { "id": "ai-llm", "from": "ai", "to": "llm", "label": "chat completions", "variant": "dashed" },
+    { "id": "import-catalog", "from": "imports", "to": "catalog", "label": "Публикация записей" },
+    { "id": "catalog-metadata", "from": "catalog", "to": "metadata", "label": "Evidence · resolver" },
+    { "id": "sync-prefs", "from": "sync", "to": "preferences", "label": "Общая реализация обновления", "variant": "dashed" },
+    { "id": "sched-backups", "from": "scheduler", "to": "backups", "label": "Создаёт снимки" },
+    { "id": "sched-rec", "from": "scheduler", "to": "recommendations", "label": "Enqueue рекомендаций", "variant": "dashed" },
+    { "id": "restore-db", "from": "restore", "to": "serverdb", "label": "Заменяет БД до старта HTTP", "variant": "security" },
+    { "id": "coord-ops", "from": "storage_coordination", "to": "operations", "label": "Квитанции" },
+    { "id": "backups-ops", "from": "backups", "to": "operations", "label": "Квитанции" },
+    { "id": "catalog-db", "from": "catalog", "to": "serverdb", "label": "Записи каталога" },
+    { "id": "sync-db", "from": "sync", "to": "serverdb", "label": "change_log · receipts" },
+    { "id": "coord-db", "from": "storage_coordination", "to": "serverdb", "label": "Реестр · аренды" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Идемпотентность и восстановление",
+      "items": [
+        "operations хранит квитанции идемпотентности: digest + sealed-ответ, окно 60 секунд.",
+        "restore заменяет БД до старта HTTP; снимки создаёт scheduler, а не backups.",
+        "Только цикл снимков ждёт подготовку каталога; остальные очереди работают независимо."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Общий каталог",
+      "items": [
+        "Каталог SQLite и Arc<Catalog> создаются один раз и делятся модулями.",
+        "Лимит тела 8192 по умолчанию для группы маршрутов; закрытые курсоры XChaCha20Poly1305."
+      ]
+    }
+  ]
+}

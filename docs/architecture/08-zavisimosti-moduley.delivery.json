@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "4cdb7e23-12e8-4cc4-96f5-1ad27b783b23",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.json",
+  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\08-zavisimosti-moduley.html",
+  "specification": {
+    "sha256": "d97fa3e6c28fe71488dd30fd635b8d656fc318b2eb049399dee23ca7da6e75af",
+    "bytes": 8280
+  },
+  "artifact": {
+    "sha256": "3c1f104e6cc35ea4c75bc262a686709d127832a60f01b5d0b423d09f2cc8ab2d",
+    "bytes": 1282379
+  }
+}

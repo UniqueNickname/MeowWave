@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "46cf8a91-51c7-44c2-b30d-dfc462759b68",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.json",
+  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\02-vzaimodeystviye-platform.html",
+  "specification": {
+    "sha256": "0a3e66be0c26b194756eec3224cd2e028b62c4699246d571d1acf9ad6bfb0039",
+    "bytes": 6294
+  },
+  "artifact": {
+    "sha256": "002b118a3af2819dece3326dfaf9c3394a2073d8b7d0786b60a8aa80f1355888",
+    "bytes": 1256221
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "71f6b71b-9f3b-450d-9edf-bfb389166e4e",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.json",
+  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
+  "specification": {
+    "sha256": "94ac1ea58d35308789f199b3f6054e32c82d69ceaf77a4e85ab6f4b1ea99d360",
+    "bytes": 7064
+  },
+  "artifact": {
+    "sha256": "dee50b583877f351d400aa6680b07605e2b34bcfd24fbe82ddc07145071e3c6a",
+    "bytes": 1240542
+  }
+}

@@ -7,7 +7,7 @@ MeowWave — частный музыкальный сервис. Сервер х
 | Тема | Документы |
 |---|---|
 | Функциональность и требования | [FEATURES](FEATURES.md), [REQUIREMENTS](REQUIREMENTS.md), [USER_FLOWS](USER_FLOWS.md), [SOCIAL](SOCIAL.md) |
-| Архитектура | [TECH_STACK](TECH_STACK.md), [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md), [SERVER](SERVER.md), [DESKTOP](DESKTOP.md), [MOBILE](MOBILE.md), [SHARED_CLIENT](SHARED_CLIENT.md) |
+| Архитектура | [TECH_STACK](TECH_STACK.md), [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md), [SERVER](SERVER.md), [DESKTOP](DESKTOP.md), [MOBILE](MOBILE.md), [SHARED_CLIENT](SHARED_CLIENT.md), [интерактивные диаграммы](architecture/index.html) |
 | Данные и API | [DATABASE_SERVER](DATABASE_SERVER.md), [DATABASE_CLIENT](DATABASE_CLIENT.md), [API](API.md), [openapi.yaml](openapi.yaml), [AUTH](AUTH.md), [SECURITY](SECURITY.md) |
 | Клиентские данные и аудио | [SYNC](SYNC.md), [OFFLINE_MODE](OFFLINE_MODE.md), [AUDIO_ENGINE](AUDIO_ENGINE.md), [DOWNLOADS](DOWNLOADS.md), [STORAGE](STORAGE.md), [SHARED_STORAGE](SHARED_STORAGE.md) |
 | Каталог и источники | [METADATA](METADATA.md), [ARTWORK](ARTWORK.md), [TRACK_IDENTIFICATION](TRACK_IDENTIFICATION.md), [MUSIC_PROVIDERS](MUSIC_PROVIDERS.md), [LYRICS](LYRICS.md), [IMPORT](IMPORT.md) |

@@ -1,0 +1,169 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Импорт музыкальной библиотеки (Windows)",
+    "locale": "ru",
+    "output": "04-imporat-biblioteki.html",
+    "quality_profile": "showcase",
+    "parentHref": "index.html",
+    "repository": {
+      "url": "https://github.com/UniqueNickname/MeowWave.git",
+      "provider": "github",
+      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "lanes": [
+    { "id": "user", "label": "Пользователь" },
+    { "id": "ui", "label": "Интерфейс · Vue" },
+    { "id": "rust", "label": "Ядро Tauri · Rust" },
+    { "id": "server", "label": "Сервер" }
+  ],
+  "phases": [
+    { "id": "scan", "label": "Скан и копия", "nodeIds": ["pick", "scan", "svc", "copy"] },
+    { "id": "match", "label": "Сопоставление", "nodeIds": ["queue", "match", "ai", "review"] },
+    { "id": "publish", "label": "Публикация", "nodeIds": ["publish", "analysis", "done"] }
+  ],
+  "mainPath": ["pick", "scan", "svc", "copy", "queue", "match", "ai", "publish", "done"],
+  "nodes": [
+    {
+      "id": "pick",
+      "lane": "user",
+      "type": "external",
+      "label": "Выбор файлов и папки",
+      "sublabel": "Локальный аудиоисточник",
+      "sources": [{ "path": "apps/client/src/widgets/import-panel/model/useLocalAudioScan.ts", "line": 13 }]
+    },
+    {
+      "id": "scan",
+      "lane": "ui",
+      "type": "frontend",
+      "label": "Скан библиотеки",
+      "sublabel": "useLocalAudioScan",
+      "detail": "Операции pick/page/start_import/resume; панель импорта.",
+      "sources": [
+        { "path": "apps/client/src/widgets/import-panel/model/useLocalAudioScan.ts", "line": 31 },
+        { "path": "apps/client/src/app/App.vue", "line": 65 }
+      ]
+    },
+    {
+      "id": "svc",
+      "lane": "rust",
+      "type": "backend",
+      "label": "local_audio_scan",
+      "sublabel": "Команда Tauri",
+      "detail": "Service: evidence, inventory, picker, queue, review.",
+      "sources": [{ "path": "apps/client/src-tauri/src/library/local_audio_scan.rs", "line": 132 }]
+    },
+    {
+      "id": "copy",
+      "lane": "rust",
+      "type": "backend",
+      "label": "Теги и копия импорта",
+      "sublabel": "native-music",
+      "detail": "Чтение тегов lofty, guard и import_copy в хранилище.",
+      "sources": [{ "path": "packages/native-music/src/local_audio_scan/import_copy.rs", "line": 14 }]
+    },
+    {
+      "id": "queue",
+      "lane": "rust",
+      "type": "database",
+      "label": "Очередь импорта",
+      "sublabel": "local_file_queue",
+      "detail": "Задания переживают прерывание; local_audio_import_jobs.",
+      "sources": [
+        { "path": "apps/client/src-tauri/migrations/0060_local_file_queue.sql", "line": 2 },
+        { "path": "apps/client/src-tauri/migrations/0076_local_audio_import_jobs.sql", "line": 3 }
+      ]
+    },
+    {
+      "id": "match",
+      "lane": "ui",
+      "type": "frontend",
+      "label": "Сопоставление с каталогом",
+      "sublabel": "strictAudioMatch",
+      "detail": "Проверка тегов, версии и длительности против кандидатов каталога.",
+      "sources": [{ "path": "apps/client/src/widgets/import-panel/model/localAudioMatching.ts", "line": 137 }]
+    },
+    {
+      "id": "ai",
+      "lane": "server",
+      "type": "backend",
+      "label": "ИИ-подбор записи",
+      "sublabel": "import_choice",
+      "detail": "LLM выбирает индекс кандидата или null; только валидированные ответы.",
+      "sources": [{ "path": "apps/server/src/ai/import_choice.rs", "line": 22 }]
+    },
+    {
+      "id": "review",
+      "lane": "ui",
+      "type": "frontend",
+      "label": "Ручная проверка",
+      "sublabel": "Исключение: нет совпадения",
+      "detail": "Файл без надёжного совпадения уходит на ручную проверку пользователем.",
+      "sources": [{ "path": "apps/client/src-tauri/src/library/local_audio_scan.rs", "line": 8, "end_line": 16 }]
+    },
+    {
+      "id": "publish",
+      "lane": "rust",
+      "type": "backend",
+      "label": "Публикация в библиотеку",
+      "sublabel": "managed_audio",
+      "detail": "Запись managed_audio с sha256 и загрузкой в Storage.",
+      "sources": [
+        { "path": "apps/client/src-tauri/migrations/0020_managed_audio.sql", "line": 1 },
+        { "path": "apps/client/src-tauri/src/library/local_audio/managed.rs", "line": 254, "label": "commit_managed" }
+      ]
+    },
+    {
+      "id": "analysis",
+      "lane": "server",
+      "type": "backend",
+      "label": "Embedding-анализ",
+      "sublabel": "Только Windows",
+      "detail": "Анализ готовых локальных загрузок; API v1/me/embedding-analysis.",
+      "sources": [{ "path": "apps/client/src-tauri/src/library/local_audio/analysis.rs", "line": 28 }]
+    },
+    {
+      "id": "done",
+      "lane": "ui",
+      "type": "backend",
+      "label": "Трек в библиотеке",
+      "sublabel": "Доступен офлайн",
+      "sources": [{ "path": "apps/client/src/widgets/import-panel/model/importJobs.ts", "line": 336 }]
+    }
+  ],
+  "edges": [
+    { "id": "e-pick", "from": "pick", "to": "scan", "variant": "emphasis", "role": "main" },
+    { "id": "e-cmd", "from": "scan", "to": "svc", "label": "IPC local_audio_scan", "variant": "emphasis", "role": "main" },
+    { "id": "e-tags", "from": "svc", "to": "copy", "variant": "default", "role": "main" },
+    { "id": "e-queue", "from": "copy", "to": "queue", "label": "постановка в очередь", "variant": "default", "role": "main" },
+    { "id": "e-match", "from": "queue", "to": "match", "label": "кандидаты каталога", "variant": "emphasis", "role": "main" },
+    { "id": "e-ai", "from": "match", "to": "ai", "label": "нужен выбор LLM", "variant": "default", "role": "main" },
+    { "id": "e-review", "from": "match", "to": "review", "label": "совпадения нет", "variant": "dashed", "role": "branch" },
+    { "id": "e-review-ok", "from": "review", "to": "publish", "label": "подтверждено", "variant": "default", "role": "branch" },
+    { "id": "e-publish", "from": "ai", "to": "publish", "label": "индекс выбран", "variant": "emphasis", "role": "main" },
+    { "id": "e-analysis", "from": "publish", "to": "analysis", "label": "анализ файла", "variant": "dashed", "role": "async" },
+    { "id": "e-done", "from": "publish", "to": "done", "variant": "emphasis", "role": "main" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Исключение: совпадения нет",
+      "items": [
+        "LLM и строгая проверка возвращают null, если запись не та же самая.",
+        "Такой файл уходит на ручную проверку, а не отбрасывается молча.",
+        "Очередь заданий переживает прерывание: resume и cancel доступны."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Границы импорта",
+      "items": [
+        "Анализ готовых локальных загрузок выполняет только Windows-клиент (ADR-27).",
+        "Публикация фиксирует sha256 и размер; файл загружается в Storage напрямую."
+      ]
+    }
+  ]
+}

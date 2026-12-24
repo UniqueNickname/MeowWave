@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeowWave — Архитектура</title>
+<style>
+:root{color-scheme:dark;--bg:#020617;--panel:#0f172a;--border:#1e293b;--text:#ffffff;--muted:#94a3b8;--accent:#38bdf8;--accent-2:#34d399;--accent-3:#a78bfa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:960px;margin:0 auto;padding:32px 20px 64px}
+header{margin-bottom:32px}
+h1{font-size:26px;margin:0 0 8px}
+p.lead{color:var(--muted);margin:0}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;color:var(--accent)}
+h2{font-size:18px;margin:36px 0 12px;color:var(--accent-2)}
+ul.cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+li.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+a{color:var(--accent);text-decoration:none;font-weight:600}
+a:hover{text-decoration:underline}
+a.src{color:var(--muted);font-weight:400;font-size:.85em}
+.desc{color:var(--muted);font-size:.9em;margin:4px 0 0}
+footer{margin-top:40px;color:var(--muted);font-size:.85em;border-top:1px solid var(--border);padding-top:16px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>MeowWave — Архитектура</h1>
+<p class="lead">Интерактивные диаграммы и диагностика архитектуры по исходному коду.
+Ревизия <code>fc375886</code> (ветка <code>archify</code>). Источники — JSON-файлы рядом с каждым HTML.</p>
+</header>
+
+<h2>Диаграммы</h2>
+<ul class="cards">
+<li class="card">
+<a href="01-obschaya-arhitektura.html">01 · Общая архитектура</a>
+<p class="desc">Клиент (Vue 3 + Tauri), сервер (Axum), Storage и их границы ответственности.</p>
+<a class="src" href="01-obschaya-arhitektura.json">JSON</a>
+</li>
+<li class="card">
+<a href="02-vzaimodeystviye-platform.html">02 · Взаимодействие платформ</a>
+<p class="desc">Desktop, Android и сервер: IPC, HTTP, хранилище и обмен данными.</p>
+<a class="src" href="02-vzaimodeystviye-platform.json">JSON</a>
+</li>
+<li class="card">
+<a href="03-erd-baza-dannyh.html">03 · ERD базы данных</a>
+<p class="desc">Схемы Postgres (сервер и Storage) и SQLite клиента: таблицы и связи.</p>
+<a class="src" href="03-erd-baza-dannyh.json">JSON</a>
+</li>
+<li class="card">
+<a href="04-imporat-biblioteki.html">04 · Импорт библиотеки</a>
+<p class="desc">Сканирование папки, теги, SHA-256, сопоставление и публикация треков.</p>
+<a class="src" href="04-imporat-biblioteki.json">JSON</a>
+</li>
+<li class="card">
+<a href="05-poisk-i-zagruzka.html">05 · Поиск и загрузка</a>
+<p class="desc">Последовательность: поиск во внешних источниках, очередь и скачивание файлов.</p>
+<a class="src" href="05-poisk-i-zagruzka.json">JSON</a>
+</li>
+<li class="card">
+<a href="06-ai-assistent.html">06 · AI-ассистент</a>
+<p class="desc">Настройка OpenAI-совместимого API, проверка соединения, решения и кэш.</p>
+<a class="src" href="06-ai-assistent.json">JSON</a>
+</li>
+<li class="card">
+<a href="07-sinhronizaciya.html">07 · Синхронизация устройств</a>
+<p class="desc">Снапшоты, outbox и повторное применение изменений между сервером и клиентом.</p>
+<a class="src" href="07-sinhronizaciya.json">JSON</a>
+</li>
+<li class="card">
+<a href="08-zavisimosti-moduley.html">08 · Зависимости модулей</a>
+<p class="desc">Граф пакетов и приложений: кто от кого зависит и где границы FSD.</p>
+<a class="src" href="08-zavisimosti-moduley.json">JSON</a>
+</li>
+</ul>
+
+<h2>Диагностика архитектуры</h2>
+<ul class="cards">
+<li class="card">
+<a href="diagnosis/analysis/repo.analysis.html">Code Analysis — отчёт</a>
+<p class="desc">Циклы импортов, связность, «хабы» и сложность функций (TypeScript-адаптер, 653 файла).</p>
+<a class="src" href="diagnosis/analysis/findings.json">findings.json</a> ·
+<a class="src" href="diagnosis/analysis/module-graph.json">module-graph.json</a>
+</li>
+</ul>
+
+<footer>
+<p>Диаграммы сгенерированы skill'ом Archify (<code>.agents/skills/archify</code>) из фактического кода репозитория;
+каждая карточка связана с файлами и строками исходников. Для правок редактируйте JSON и перезапускайте
+<code>node .agents/skills/archify/bin/archify.mjs finalize …</code>.</p>
+</footer>
+</main>
+</body>
+</html>
