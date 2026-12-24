@@ -13,12 +13,12 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   <div role="status" :aria-label="t('loadingContent')" data-track-list-skeleton :class="$style.loading">
     <UiTrackList :hide-header="hideHeader" :hide-album="hideAlbum">
       <li v-for="index in rows" :key="index" aria-hidden="true">
-        <UiTrackRow title="">
+        <UiTrackRow title="" artwork-loading>
           <template #position>
             <UiSkeleton :class="$style.number" />
           </template>
           <template #artwork>
-            <UiSkeleton shape="square" />
+            <UiSkeleton shape="square" fill-artwork />
           </template>
           <template #title>
             <UiSkeleton :class="[$style.line, $style.title]" />

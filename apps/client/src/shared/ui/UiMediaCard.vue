@@ -7,6 +7,7 @@ const props = withDefaults(defineProps<{
   subtitle?: string
   multilineSubtitle?: boolean
   artwork?: string | null
+  artworkLoading?: boolean
   shape?: 'square' | 'circle'
   interactive?: boolean
   disabled?: boolean
@@ -29,7 +30,7 @@ watch(() => props.artwork, () => { failed.value = false })
       :class="$style.content"
       @click="interactive && $emit('open')"
     >
-      <span :class="[$style.artwork, { [$style.gradient]: fallbackGradient && (!artwork || failed), [$style.favorite]: fallbackTone === 'favorite' && (!artwork || failed) }]" aria-hidden="true">
+      <span :class="[$style.artwork, { [$style['artwork-loading']]: artworkLoading, [$style.gradient]: fallbackGradient && (!artwork || failed), [$style.favorite]: fallbackTone === 'favorite' && (!artwork || failed) }]" aria-hidden="true">
         <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
         <slot v-else name="fallback">
           <UserRound v-if="shape === 'circle'" :size="40" />
@@ -98,6 +99,10 @@ button.content:disabled {
   border-radius: var(--radius-artwork);
   background: var(--color-field);
   color: var(--color-text-muted);
+}
+
+.artwork-loading {
+  background: transparent;
 }
 
 .gradient {
