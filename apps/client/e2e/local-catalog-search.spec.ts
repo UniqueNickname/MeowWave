@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('online metadata starts while the local catalog loads; audio search starts only on demand', async ({ page }) => {
+test('online metadata starts while the local catalog loads; successful results have no audio search action', async ({ page }) => {
   const calls: string[] = []
   const recording = {
     id: '24056e49-0a2a-46a8-9302-6af96144cc30',
@@ -72,10 +72,8 @@ test('online metadata starts while the local catalog loads; audio search starts 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.screenshot({ path: test.info().outputPath('catalog-search-dark.png') })
 
-  await page.getByRole('button', { name: 'Search audio files' }).click()
-  await expect.poll(() => calls.filter(call => call.startsWith('search_music:'))).toEqual(['search_music:netease'])
-  await page.getByRole('button', { name: 'Search results' }).click()
-  await expect(page.getByText(netease.title, { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Search audio files' })).toHaveCount(0)
+  expect(calls.some(call => call.startsWith('search_music:'))).toBe(false)
 
   await page.context().setOffline(true)
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false)
@@ -134,5 +132,6 @@ test('a fast failure must not show a retry while discovery is still loading', as
   await expect(results.getByRole('button', { name: /Delayed provider artist/ })).toBeVisible()
   await expect(results).toHaveAttribute('aria-busy', 'false')
   await expect(results.locator('[data-track-list-skeleton]')).toHaveCount(0)
-  await expect(results.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
+  await expect(results.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0)
+  await expect(results.getByText('Some catalog results are unavailable.')).toHaveCount(0)
 })

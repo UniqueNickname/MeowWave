@@ -482,16 +482,17 @@ describe('metadata-first discovery', () => {
       name === 'catalog_discovery' && (args as { request?: { q?: string } })?.request?.q)).toHaveLength(0)
   })
 
-  it('looks for raw audio files only on request when the catalog has tracks', async () => {
+  it('does not offer raw audio search or extra pages when the catalog has tracks', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'catalog_discovery') return catalog
+      if (command === 'catalog_discovery') return { ...catalog, partial: true, next_offset: 80 }
       return fallback(command, args)
     })
     await search()
-    await vi.waitFor(() => expect(mount.querySelector('#search-audio-files')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#search-audio-files')!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: artist.name }))
-    expect(mount.querySelector('#catalog-discovery')?.textContent).not.toContain(track.title)
+    expect(mount.querySelector('#search-audio-files')).toBeNull()
+    expect(mount.querySelector('#discovery-more')).toBeNull()
+    expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+    expect(mount.querySelector('main')?.textContent).not.toContain('Some catalog results are unavailable.')
+    expect(mount.querySelector('#catalog-discovery')?.textContent).toContain(track.title)
   })
 })
