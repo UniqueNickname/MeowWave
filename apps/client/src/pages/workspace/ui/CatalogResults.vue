@@ -477,8 +477,8 @@ const filters = [
       {{ t(error ? 'authRetry' : 'catalogMore') }}
     </UiButton>
     <ExternalSearchPanel
-      v-if="!initialSearchPending && externalQuery && rawSearch"
-      v-show="showExternal"
+      v-if="externalQuery && rawSearch"
+      v-show="!initialSearchPending && showExternal"
       :query="externalQuery" :revision="searchRevision" :audio-busy="audioBusy" :download-items="downloadItems" :queued-downloads="queuedDownloads" :download-busy="downloadBusy" :active-track-key="activeTrackKey" :playing="playing"
       :playlists="playlists"
       :catalog-empty="!mergedItems.length" :catalog-loading="loading" :catalog-failed="Boolean(error)"
