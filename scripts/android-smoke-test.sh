@@ -145,7 +145,7 @@ instrument=$(timeout 240 "$adb" shell am instrument -w \
   -e class app.meowwave.client.AccountProjectionTest,app.meowwave.client.PlaybackNativeTest,app.meowwave.client.DownloadNativeTest,app.meowwave.client.PersonalAssetsNativeTest \
   -e notClass "$scheduler_case" "$runner")
 printf '%s\n' "$instrument"
-grep -Fq 'OK (21 tests)' <<<"$instrument"
+grep -Fq 'OK (22 tests)' <<<"$instrument"
 # Run the real registration and cancellation test in its own fresh process.
 "$adb" shell am force-stop app.meowwave.client
 scheduler=$(timeout 240 "$adb" shell am instrument -w -e class "$scheduler_case" "$runner")
