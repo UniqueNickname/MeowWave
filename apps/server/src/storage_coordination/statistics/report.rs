@@ -30,7 +30,11 @@ pub(in crate::storage_coordination) async fn record(
         || !(1..=5).contains(&input.samples.len())
         || input.samples.iter().any(|sample| {
             sample.elapsed_ms > MAX_STORAGE_SAMPLE_MS
-                || sample.provider == meowwave_native_music::MusicProvider::Flacora
+                || matches!(
+                    sample.provider,
+                    meowwave_native_music::MusicProvider::Flacora
+                        | meowwave_native_music::MusicProvider::Monochrome
+                )
         })
         || !input.samples.iter().enumerate().all(|(index, sample)| {
             !input.samples[..index]

@@ -4312,7 +4312,7 @@ export interface components {
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "flacora";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "flacora" | "monochrome";
                 external_key: string;
             };
         };
@@ -5468,7 +5468,7 @@ export interface components {
         };
         AudioOrigin: {
             /** @enum {unknown} */
-            provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider" | "vk_music" | "flacora";
+            provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider" | "vk_music" | "flacora" | "monochrome";
             external_key: string;
             canonical_url?: string | null;
             /** @enum {unknown} */
@@ -6961,7 +6961,7 @@ export interface operations {
     lookupMusicSources: {
         parameters: {
             query: {
-                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "flacora";
+                provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "flacora" | "monochrome";
                 external_keys: string;
             };
             header?: never;
@@ -10746,7 +10746,7 @@ export interface operations {
                         };
                         files: {
                             /** @enum {string} */
-                            origin: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider" | "vk_music" | "flacora" | "manual" | "import" | "unknown";
+                            origin: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "khinsider" | "vk_music" | "flacora" | "monochrome" | "manual" | "import" | "unknown";
                             files: number;
                             bytes: number;
                         }[];

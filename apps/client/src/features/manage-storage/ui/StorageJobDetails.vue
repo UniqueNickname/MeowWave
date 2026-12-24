@@ -10,7 +10,7 @@ const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
 const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }))
 
 function diagnosticSource(provider: string) {
-  if (provider === 'flacora' || provider === 'khinsider' || provider === 'soulseek')
+  if (provider === 'flacora' || provider === 'monochrome' || provider === 'khinsider' || provider === 'soulseek')
     return t('storageDiagnostics.desktopOnlySource', { provider: provider === 'soulseek' ? 'Soulseek' : t(`sources.names.${provider}`) })
   return t(`sources.names.${provider}`)
 }

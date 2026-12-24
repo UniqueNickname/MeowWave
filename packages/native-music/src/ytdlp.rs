@@ -151,6 +151,7 @@ fn search_target(
         | MusicSearchProvider::Bandcamp
         | MusicSearchProvider::Netease
         | MusicSearchProvider::Flacora
+        | MusicSearchProvider::Monochrome
         | MusicSearchProvider::YoutubeMusicAlbum => Err(MusicError::ProviderUnavailable),
         MusicSearchProvider::Youtube => Ok(format!("ytsearch{limit}:{query}")),
         MusicSearchProvider::Soundcloud => Ok(format!("scsearch{RESULT_LIMIT}:{query}")),
@@ -264,7 +265,8 @@ fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static s
         MusicProvider::HitmosFm
         | MusicProvider::Bandcamp
         | MusicProvider::Netease
-        | MusicProvider::Flacora => {
+        | MusicProvider::Flacora
+        | MusicProvider::Monochrome => {
             return Err(MusicError::ProviderUnavailable);
         }
         MusicProvider::Youtube => (

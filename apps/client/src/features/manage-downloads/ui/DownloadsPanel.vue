@@ -171,7 +171,7 @@ async function discard(item?: QueuedDownload) {
 function size(bytes: number) {
   return (bytes / (1024 * 1024)).toFixed(1)
 }
-const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm', bandcamp: 'Bandcamp', netease: 'NetEase Cloud Music', flacora: 'Flacora', khinsider: 'KHInsider', vk: 'VK Music' }
+const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm', bandcamp: 'Bandcamp', netease: 'NetEase Cloud Music', flacora: 'Flacora', monochrome: 'Monochrome', khinsider: 'KHInsider', vk: 'VK Music' }
 function provider(item?: QueuedDownload | DownloadItem) {
   if (item && 'source_key' in item && item.source_key === 'local-file:youtube') return 'YouTube'
   if (item && 'source_key' in item && item.source_key === 'local-file') return t('downloadManualFileSource')

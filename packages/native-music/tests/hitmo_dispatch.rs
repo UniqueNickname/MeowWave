@@ -41,8 +41,9 @@ fn automatic_download_dispatches_hitmo_independently_of_youtube() {
     let plan = plan(SearchPolicy::Download);
     let mut attempted = HashSet::new();
     let mut next = || plan.next_permitted_query(&defaults.download, &mut attempted);
-    // The fresh server policy ranks Flacora, Bandcamp and NetEase before Hitmo.
-    // The disabled YouTube provider still must not be dispatched.
+    // The fresh server policy ranks Monochrome, Flacora, Bandcamp and NetEase
+    // before Hitmo. The disabled YouTube provider still must not be dispatched.
+    assert_eq!(next().unwrap().0, MusicSearchProvider::Monochrome);
     assert_eq!(next().unwrap().0, MusicSearchProvider::Flacora);
     assert_eq!(next().unwrap().0, MusicSearchProvider::Bandcamp);
     assert_eq!(next().unwrap().0, MusicSearchProvider::Netease);
@@ -104,6 +105,7 @@ fn disabled_or_missing_download_rule_never_borrows_playback_permission() {
             MusicProvider::Bandcamp,
             MusicProvider::Netease,
             MusicProvider::Flacora,
+            MusicProvider::Monochrome,
         ])
     );
     for operation in [SearchPolicy::Playback, SearchPolicy::Prefetch] {

@@ -18,6 +18,9 @@ export default defineConfig(({ mode }) => ({
     // Keep the desktop default target while transpiling the Android bundle.
     ...(mode === 'android' ? { target: 'chrome74', cssTarget: 'chrome74' } : {}),
   },
-  server: { host: '127.0.0.1', port: 1420, strictPort: true },
+  // The Monochrome challenge page only posts the token to tauri.localhost
+  // parents, so the dev origin must match it exactly; bind IPv4 because
+  // tauri.localhost resolves to an IPv4 address here.
+  server: { host: '0.0.0.0', port: 80, strictPort: true },
   test: { environment: 'jsdom', exclude: [...configDefaults.exclude, 'e2e/**', 'scripts/**'] },
 }))
