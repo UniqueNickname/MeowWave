@@ -83,7 +83,7 @@ for (const { automatic, width, theme } of [
 ]) {
 test(automatic ? `folder AI import starts after one confirmation and reports partial completion (${theme}, ${width}px)` : 'folder matching preselects AI-resolved recordings but never copies without confirmation', async ({ page }, info) => {
   await page.setViewportSize({ width, height: 1000 })
-  await page.addInitScript(({ automatic, theme }) => {
+  await page.addInitScript(({ automatic, theme, debug }) => {
     localStorage.setItem('meowwave.locale','ru')
     localStorage.setItem('meowwave.theme',theme)
     Reflect.set(window,'isTauri',true)
@@ -112,7 +112,8 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
         if(name==='import_jobs')return {scope:'fixture',jobs:[]}
         if(name==='download_inventory_snapshot')return {revision:'first',items:[]}
         if(name==='local_audio_scan'){
-          const input=args?.request as {operation:string;indices?:number[];offer_to_storage?:boolean;edit?:{kind:string;choices:{index:number;choice:unknown}[]}}
+          const input=args?.request as {operation:string;indices?:number[];rows?:unknown[];phase?:string;offer_to_storage?:boolean;edit?:{kind:string;choices:{index:number;choice:unknown}[]}}
+          if(input.operation==='diagnostics')return {kind:'diagnostics',path:debug?'fixture-local-scan.json':null,failed:false}
           if(input.operation==='resume')return {kind:'cancelled'}
           if(input.operation==='pick')return {kind:'started',id:'scan'}
           if(input.operation==='page')return {kind:'page',items:rows,offset:0,total:rows.length,end:'completed'}
@@ -133,7 +134,7 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
             if(!draft.confirmed?.length) throw new Error('Expected confirmed draft')
             const job={id:'job',scan_id:'scan',scan_total:rows.length,revision:1,state:'active',offer_to_storage:input.offer_to_storage,total:draft.confirmed.length,total_bytes:50,imported:1,imported_bytes:25,failed:0,canceled:0,stage:'copying',last_error:null}
             sessionStorage.setItem(jobKey,JSON.stringify(job))
-            return {kind:'import_status',job}
+            return {kind:'import_status',job,log_path:debug?'fixture-local-copy.json':null}
           }
           if(input.operation==='import_status'){
             const job=readJob()
@@ -141,7 +142,7 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
               job.state='finished'; job.stage=null; job.imported=2; job.imported_bytes=50
               sessionStorage.setItem(jobKey,JSON.stringify(job))
             }
-            return {kind:'import_status',job}
+            return {kind:'import_status',job,log_path:debug&&job?'fixture-local-copy.json':null}
           }
           return {kind:'cancelled'}
         }
@@ -170,7 +171,7 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
       },
       transformCallback(){return 0},
     })
-  }, { automatic, theme })
+  }, { automatic, theme, debug: automatic && width === 1360 })
   await page.goto('/#/settings/transfer')
   await page.getByRole('button',{name:'Локальное аудио',exact:true}).click()
   await page.getByRole('button',{name:'Выбрать папки'}).click()
@@ -211,8 +212,17 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
     await page.evaluate(()=>Reflect.get(window,'finishFileCopy')())
     await expect(page.getByText('Завершено с пропущенными файлами',{exact:true})).toBeVisible()
     await expect(page.getByText('Импортировано 2 из 3',{exact:true})).toBeVisible()
+    if (width === 1360) {
+      await expect(page.getByText('Журнал анализа: fixture-local-scan.json')).toBeVisible()
+      await expect(page.getByText('Журнал копирования: fixture-local-copy.json')).toBeVisible()
+    } else await expect(page.getByText(/Журнал анализа|Журнал копирования/)).toHaveCount(0)
     await page.screenshot({path:info.outputPath('local-ai-finished.png')})
     const calls = await page.evaluate(()=>Reflect.get(window,'fileCalls'))
+    const updates = calls.filter((c:{args?:{request?:{operation?:string;rows?:unknown[];phase?:string}}})=>c.args?.request?.operation==='diagnostics' && (c.args.request.rows?.length || c.args.request.phase))
+    if (width === 1360) {
+      expect(updates.some((c:{args:{request:{rows?:{index:number;state:string;events:{code:string}[]}[]}}})=>c.args.request.rows?.some(row=>row.index===1 && row.state==='unique' && row.events.some(event=>event.code==='ALBUM_MATCH_ACCEPTED'||event.code==='FALLBACK_ACCEPTED')))).toBe(true)
+      expect(updates.some((c:{args:{request:{phase?:string}}})=>c.args.request.phase==='analyzed')).toBe(true)
+    } else expect(updates).toHaveLength(0)
     expect(calls.filter((c:{args?:{request?:{operation?:string}}})=>c.args?.request?.operation==='start_import')).toHaveLength(1)
     expect(calls.find((c:{args?:{request?:{operation?:string}}})=>c.args?.request?.operation==='start_import').args.request.offer_to_storage).toBe(true)
     expect(calls.filter((c:{name:string;args?:{input?:{track?:unknown}}})=>c.name==='import_yandex_analyze'&&!c.args?.input?.track)).toHaveLength(1)

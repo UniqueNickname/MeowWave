@@ -1,5 +1,6 @@
 import type { ImportItemInput, ScanPage, ScanRow } from '../../../shared/platform'
 import type { YandexAnalysisInput, YandexAnalysisResult } from '../../../shared/platform/imports'
+import type { LogMatch } from './localAudioDiagnostics'
 import type { AudioCandidate, AudioMatch } from './localAudioMatching'
 import { importMetadataPlan, previewImport } from '../../../shared/platform'
 import { readDiscoveryTrackStates } from '../../../shared/platform/catalog'
@@ -7,6 +8,8 @@ import { importDiscoveryRecording } from '../../../shared/platform/discovery'
 import { analyzeYandexImport } from '../../../shared/platform/imports'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { analyzeArtistSteps } from './artistImportAnalysis'
+import { diagnosticCode } from './importDiagnostics'
+import { logCandidates } from './localAudioDiagnostics'
 import { albumTitleKey, audioCreditNames, audioNameKey, compatibleAudioDuration, editionAudioSuggestion, sameAudioCredits, sameAudioVersion, strictAudioMatch, sufficientAudioTags } from './localAudioMatching'
 
 type Selection = NonNullable<YandexAnalysisResult['choice']>
@@ -35,16 +38,18 @@ function candidateOf(choice: Selection): AudioCandidate {
   }
 }
 
-function safeFileChoice(row: ScanRow, candidate: AudioCandidate, partial: boolean) {
+function safeFileChoice(row: ScanRow, candidate: AudioCandidate, partial: boolean, log?: LogMatch) {
   const tags = row.tags!
-  if (!compatibleAudioDuration(row, candidate) || !sameAudioVersion(candidate, { title: tags.title! })) return false
+  if (!compatibleAudioDuration(row, candidate)) { log?.('ai', 'DURATION_MISMATCH', 1, candidate); return false }
+  if (!sameAudioVersion(candidate, { title: tags.title! })) { log?.('ai', 'VERSION_MISMATCH', 1, candidate); return false }
   // A tagged edition must not be silently changed to another album/single.
-  if (tags.album?.trim() && (!candidate.album || albumTitleKey(candidate.album) !== albumTitleKey(tags.album))) return false
-  if (strictAudioMatch(row, candidate)) return true
+  if (tags.album?.trim() && (!candidate.album || albumTitleKey(candidate.album) !== albumTitleKey(tags.album))) { log?.('ai', 'ALBUM_MISMATCH', 1, candidate); return false }
+  if (strictAudioMatch(row, candidate)) { log?.('ai', 'STRICT_MATCH', 1, candidate); return true }
   // A server-selected localized title can use AI and a corroborated tagged
   // album, but an incomplete index or different credits cannot auto-bind audio.
-  return !partial && !!tags.album?.trim()
-    && sameAudioCredits(row, candidate)
+  const compatible = !partial && !!tags.album?.trim() && sameAudioCredits(row, candidate)
+  log?.('ai', compatible ? 'LOCALIZED_TITLE_ACCEPTED' : partial ? 'PARTIAL_INDEX_CANNOT_CONFIRM' : !tags.album?.trim() ? 'ALBUM_TAG_REQUIRED' : 'CREDIT_MISMATCH', 1, candidate)
+  return compatible
 }
 
 function delay(ms: number, signal: AbortSignal) {
@@ -57,7 +62,7 @@ function delay(ms: number, signal: AbortSignal) {
   })
 }
 
-export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnalysisStatus) => void) {
+export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnalysisStatus) => void, log?: LogMatch) {
   const current = () => !signal.aborted
   const jobId = crypto.randomUUID()
   const complete = new Set<string>()
@@ -66,14 +71,15 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
 
   async function prepare(input: YandexAnalysisInput) {
     const key = audioNameKey(input.artist)
-    if (complete.has(key)) return true
-    if (unavailable.has(key)) return false
+    if (complete.has(key)) { log?.('index', 'ARTIST_INDEX_REUSED'); return true }
+    if (unavailable.has(key)) { log?.('index', 'ARTIST_INDEX_UNAVAILABLE'); return false }
     status({ stage: 'artist', name: input.artist })
-    if (!await analyzeArtistSteps(input, current)) {
-      if (current()) unavailable.add(key)
+    if (!await analyzeArtistSteps(input, current, code => log?.('index', code))) {
+      if (current()) { unavailable.add(key); log?.('index', 'ARTIST_INDEX_NOT_READY') }
       return false
     }
     complete.add(key)
+    log?.('index', 'ARTIST_INDEX_READY')
     return true
   }
 
@@ -85,16 +91,21 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
         title: item.title!, artists: item.artists!, duration_ms: item.duration_ms, ...(album ? { album } : {}),
       } })
       if (!current()) return undefined
+      log?.('ai', result.choice ? 'INDEX_CHOICE' : 'INDEX_NO_CHOICE', result.choice ? 1 : 0)
+      if (result.partial) log?.('index', 'PARTIAL_INDEX')
       if (!result.needs_analysis) return result
+      log?.('index', 'INDEX_REANALYSIS_REQUIRED')
       complete.delete(audioNameKey(input.artist))
     }
   }
 
   async function materialize(row: ScanRow, candidate: AudioCandidate): Promise<AudioMatch | undefined> {
     const plan = await importMetadataPlan()
-    if (!current() || !(plan as string[]).includes(candidate.provider ?? '')) return undefined
+    if (!current()) return undefined
+    if (!(plan as string[]).includes(candidate.provider ?? '')) { log?.('ai', 'SOURCE_NOT_ENABLED', 1, candidate); return undefined }
     const known = (await readDiscoveryTrackStates([candidate.id]))[candidate.id]
-    if (!current() || known?.kind === 'ambiguous') return undefined
+    if (!current()) return undefined
+    if (known?.kind === 'ambiguous') { log?.('ai', 'CANONICAL_LINK_AMBIGUOUS', 1, candidate); return undefined }
     let recording = known?.kind === 'known' ? known.recording : undefined
     let linkVerified = !!recording
     if (!recording) {
@@ -109,20 +120,30 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
       if (recording.metadata?.discovery_id !== candidate.id
         || (row.tags?.album?.trim() && albumTitleKey(recording.metadata?.album_title ?? '') !== albumTitleKey(row.tags.album))) {
         const linked = (await readDiscoveryTrackStates([candidate.id]))[candidate.id]
-        if (linked?.kind !== 'known' || linked.recording.id !== recording.id) return undefined
+        if (linked?.kind !== 'known' || linked.recording.id !== recording.id) { log?.('ai', 'CANONICAL_LINK_UNVERIFIED', 1, candidate); return undefined }
         linkVerified = true
       }
     }
     const selected: AudioCandidate = { ...candidate, id: recording.id, kind: 'canonical',
       title: recording.title, duration: recording.duration_ms, version: recording.version_kind,
       artists: recording.artists.map(artist => artist.name), album: recording.metadata?.album_title ?? candidate.album }
-    if (!current() || !uuid.test(selected.id) || !compatibleAudioDuration(row, selected)
-      || !sameAudioVersion(candidate, selected) || !candidate.duration || !selected.duration
-      || Math.abs(candidate.duration - selected.duration) > 2500
-      // A known canonical redirect cannot erase or substitute guest credits.
-      || ((new Set(audioCreditNames(candidate.title, candidate.artists).map(audioNameKey)).size > 1
-        || new Set(audioCreditNames(selected.title, selected.artists).map(audioNameKey)).size > 1) && !sameAudioCredits(row, selected))
-      || (!linkVerified && row.tags?.album?.trim() && (!selected.album || albumTitleKey(row.tags.album) !== albumTitleKey(selected.album)))) return undefined
+    if (!current()) return undefined
+    const invalidId = !uuid.test(selected.id)
+    const wrongDuration = !compatibleAudioDuration(row, selected) || !candidate.duration || !selected.duration || Math.abs(candidate.duration - selected.duration) > 2500
+    const wrongVersion = !sameAudioVersion(candidate, selected)
+    // A known canonical redirect cannot erase or substitute guest credits.
+    const wrongCredits = (new Set(audioCreditNames(candidate.title, candidate.artists).map(audioNameKey)).size > 1
+      || new Set(audioCreditNames(selected.title, selected.artists).map(audioNameKey)).size > 1) && !sameAudioCredits(row, selected)
+    const wrongAlbum = !linkVerified && row.tags?.album?.trim() && (!selected.album || albumTitleKey(row.tags.album) !== albumTitleKey(selected.album))
+    if (invalidId || wrongDuration || wrongVersion || wrongCredits || wrongAlbum) {
+      if (invalidId) log?.('ai', 'CANONICAL_ID_INVALID', 1, selected)
+      if (wrongDuration) log?.('ai', 'CANONICAL_DURATION_MISMATCH', 1, selected)
+      if (wrongVersion) log?.('ai', 'CANONICAL_VERSION_MISMATCH', 1, selected)
+      if (wrongCredits) log?.('ai', 'CANONICAL_CREDIT_MISMATCH', 1, selected)
+      if (wrongAlbum) log?.('ai', 'CANONICAL_ALBUM_MISMATCH', 1, selected)
+      return undefined
+    }
+    log?.('ai', 'CANONICAL_MATCH_VERIFIED', 1, selected)
     return { state: 'unique', candidates: [selected] }
   }
 
@@ -136,21 +157,29 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
       const plan: string[] = await importMetadataPlan()
       if (!current()) return undefined
       const album = row.tags.album?.trim()
+      logCandidates(log, row, 'fallback', candidates)
       const valid = candidates.filter(candidate =>
         (candidate.kind === 'canonical' || candidate.kind === 'discovery' && !!candidate.provider)
         && (!candidate.provider || plan.includes(candidate.provider))
         && (!album || !!candidate.album && albumTitleKey(album) === albumTitleKey(candidate.album))
         && (strictAudioMatch(row, candidate) || !!album && sameAudioCredits(row, candidate) && editionAudioSuggestion(row, candidate)),
       )
+      log?.('fallback', 'VALID_CANDIDATES', valid.length, valid[0])
+      if (log) {
+        const disabled = candidates.filter(candidate => candidate.provider && !plan.includes(candidate.provider))
+        if (disabled.length) log('fallback', 'SOURCE_NOT_ENABLED', disabled.length, disabled[0])
+      }
       const rank = (candidate: AudioCandidate) => candidate.provider ? plan.indexOf(candidate.provider) : plan.length
       const best = Math.min(...valid.map(rank))
       const preferred = new Map(valid.filter(candidate => rank(candidate) === best).map(candidate => [candidate.id, candidate]))
+      log?.('fallback', preferred.size === 1 ? 'UNIQUE_PREFERRED' : preferred.size ? 'AMBIGUOUS_PREFERRED' : 'NO_VALID_CANDIDATE', preferred.size, preferred.values().next().value)
       if (preferred.size !== 1) return undefined
       const candidate = { ...preferred.values().next().value!, evidence: 'discography' as const }
       if (candidate.kind === 'discovery') return await materialize(row, candidate)
       if (!uuid.test(candidate.id)) return undefined
       return { state: 'unique', candidates: [candidate] }
-    } catch {
+    } catch (reason) {
+      log?.('fallback', diagnosticCode(reason))
       return undefined
     }
   }
@@ -172,9 +201,9 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
 
       return async (row: ScanRow, index: number): Promise<AudioMatch | undefined> => {
         const item = byLine.get(`audio-${index}`)
-        if (!item || !current() || !navigator.onLine) return undefined
+        if (!item || !current() || !navigator.onLine) { log?.('ai', !item ? 'INSUFFICIENT_TAGS' : !navigator.onLine ? 'OFFLINE' : 'CANCELED'); return undefined }
         const id = await previewId()
-        if (!id || !current()) return undefined
+        if (!id || !current()) { log?.('ai', 'PREVIEW_UNAVAILABLE'); return undefined }
         const album = text(row.tags?.album ?? '', 300)
         for (const artist of item.artists!) {
           if (!current()) return undefined
@@ -183,10 +212,12 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
             if (!current()) return undefined
             if (!result?.choice) continue
             const candidate = candidateOf(result.choice)
-            if (!safeFileChoice(row, candidate, Boolean(result.partial))) continue
+            logCandidates(log, row, 'ai', [candidate])
+            if (!safeFileChoice(row, candidate, Boolean(result.partial), log)) continue
             const matched = await materialize(row, candidate)
             if (matched) return matched
-          } catch {
+          } catch (reason) {
+            log?.('ai', diagnosticCode(reason))
             // The existing local and provider matching remains available on
             // transient errors or when the server is an older version.
           }

@@ -1,7 +1,9 @@
 import type { CatalogTrack, DiscoveryResult, DiscoveryTrack, ImportMetadataSource, ScanRow } from '../../../shared/platform'
+import type { LogMatch } from './localAudioDiagnostics'
 import type { AudioCandidate } from './localAudioMatching'
 import { discoverCatalog, importMetadataPlan, readCatalogPage, readCatalogSearchPage } from '../../../shared/platform'
 import { readDiscoveryTrackStates } from '../../../shared/platform/catalog'
+import { logCandidates } from './localAudioDiagnostics'
 import { albumTitleKey, editionAudioSuggestion, soundtrackBase } from './localAudioMatching'
 import { metadataChoiceSource } from './missingLookup'
 
@@ -158,25 +160,28 @@ async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal)
   return { tracks: [...localTracks, ...remote.flatMap(result => result.tracks)], incomplete: incomplete || remote.some(result => result.incomplete) }
 }
 
-export async function albumAudioCandidates(row: ScanRow, cache: AlbumCache, offline: boolean, signal: AbortSignal, onIncomplete?: () => void) {
+export async function albumAudioCandidates(row: ScanRow, cache: AlbumCache, offline: boolean, signal: AbortSignal, onIncomplete?: () => void, log?: LogMatch) {
   const album = row.tags?.album?.replaceAll(control, ' ').trim()
-  if (!album || urlPrefix.test(album) || Array.from(album).length > 200) return []
+  if (!album || urlPrefix.test(album) || Array.from(album).length > 200) { log?.('album', 'ALBUM_TAG_UNUSABLE'); return [] }
   const key = albumTitleKey(album)
-  if (!key) return []
+  if (!key) { log?.('album', 'ALBUM_KEY_EMPTY'); return [] }
   let lookup = cache.get(key)
   if (!lookup) {
-    if (cache.size >= MAX_ALBUMS) return []
+    if (cache.size >= MAX_ALBUMS) { log?.('album', 'ALBUM_CACHE_LIMIT'); return [] }
     lookup = loadAlbum(album, offline, signal)
     cache.set(key, lookup)
   }
   const { tracks, incomplete } = await lookup
   if (signal.aborted) return []
-  if (incomplete) onIncomplete?.()
+  if (incomplete) { onIncomplete?.(); log?.('album', 'PARTIAL_TRACKLIST') }
+  logCandidates(log, row, 'album', tracks)
   const seen = new Set<string>()
-  return tracks.filter((candidate) => {
+  const candidates = tracks.filter((candidate) => {
     const id = `${candidate.edition?.id}:${candidate.kind}:${candidate.id}`
     if (seen.has(id) || !editionAudioSuggestion(row, candidate)) return false
     seen.add(id)
     return true
   })
+  log?.('album', 'EDITION_SUGGESTIONS', candidates.length, candidates[0])
+  return candidates
 }

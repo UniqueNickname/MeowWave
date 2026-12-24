@@ -13,7 +13,7 @@ use meowwave_native_music::local_audio_scan::{scan_with_paths, Issue, ScanEnd, S
 use tauri::AppHandle;
 use uuid::Uuid;
 
-use super::{picker, review, AuthClient, Error, Request, Response, Service};
+use super::{diagnostics, picker, review, AuthClient, Error, Request, Response, Service};
 use crate::library::local_profile::{hold_profile_scope, profile_scope, ProfileScope};
 
 const PAGE: usize = 50;
@@ -41,6 +41,7 @@ struct Spool {
     limit_hit: bool,
     flags: Vec<review::RowFlag>,
     review: review::Draft,
+    diagnostics: Option<diagnostics::Report>,
 }
 
 impl Spool {
@@ -54,6 +55,7 @@ impl Spool {
             limit_hit: false,
             flags: Vec::new(),
             review: review::Draft::default(),
+            diagnostics: None,
         })
     }
 
@@ -101,6 +103,9 @@ impl Spool {
         self.rows.push((offset, row.len()));
         self.flags.push(flag);
         self.sources.push(source);
+        if let Some(report) = &mut self.diagnostics {
+            report.scanned(&row, flag);
+        }
         Ok(())
     }
 
@@ -264,6 +269,9 @@ impl Service {
                     }
                     *current = Some(Arc::clone(&job));
                 }
+                if let Ok(mut spool) = job.spool.lock() {
+                    spool.diagnostics = diagnostics::Report::start(&job.scope, job.id);
+                }
                 let id = job.id;
                 tauri::async_runtime::spawn_blocking(move || {
                     let end = scan_with_paths(
@@ -277,11 +285,15 @@ impl Service {
                         },
                     );
                     if let Ok(mut spool) = job.spool.lock() {
-                        spool.end = Some(if spool.limit_hit {
+                        let end = if spool.limit_hit {
                             ScanEnd::LimitReached
                         } else {
                             end
-                        });
+                        };
+                        spool.end = Some(end);
+                        if let Some(report) = &mut spool.diagnostics {
+                            report.scan_end(end);
+                        }
                     }
                 });
                 Ok(Response::Started { id })
@@ -331,6 +343,14 @@ impl Service {
                     .filter(|job| job.scope == scope)
                     .map_or(Response::Cancelled, |job| Response::Started { id: job.id }))
             }
+            Request::Diagnostics { id, rows, phase } => {
+                let _profile = hold_profile_scope(auth, &scope)
+                    .await
+                    .map_err(|_| Error::Missing)?;
+                let job = self.job(id, &scope)?;
+                let mut spool = job.spool.lock().map_err(|_| Error::Unavailable)?;
+                Ok(diagnostics::update(spool.diagnostics.as_mut(), rows, phase))
+            }
             Request::Review { id }
             | Request::ReviewRows { id, .. }
             | Request::ReviewEdit { id, .. } => {
@@ -346,6 +366,14 @@ impl Service {
                     Request::ReviewEdit { revision, edit, .. } => {
                         let Spool { flags, review, .. } = &mut *spool;
                         review.apply(flags, revision, edit)?;
+                        let Spool {
+                            review,
+                            diagnostics,
+                            ..
+                        } = &mut *spool;
+                        if let Some(report) = diagnostics {
+                            report.review(review);
+                        }
                         Ok(spool.review())
                     }
                     Request::ReviewRows { indices, .. } if indices.len() <= PAGE => {
@@ -383,10 +411,12 @@ impl Service {
                     seeds,
                 )
                 .await?;
+                diagnostics::copy_report(&scope, &mut db, &id, true).await;
                 auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
-                Ok(Response::ImportStatus {
-                    job: super::queue::status(&mut db, scope.device, Some(&id)).await?,
-                })
+                Ok(diagnostics::copy_status(
+                    &scope,
+                    super::queue::status(&mut db, scope.device, Some(&id)).await?,
+                ))
             }
             Request::ImportStatus { id } => {
                 let _profile = hold_profile_scope(auth, &scope)
@@ -396,9 +426,10 @@ impl Service {
                     .await
                     .map_err(|_| Error::Unavailable)?;
                 let id = id.map(|value| value.to_string());
-                Ok(Response::ImportStatus {
-                    job: super::queue::status(&mut db, scope.device, id.as_deref()).await?,
-                })
+                Ok(diagnostics::copy_status(
+                    &scope,
+                    super::queue::status(&mut db, scope.device, id.as_deref()).await?,
+                ))
             }
             Request::ControlImport {
                 id,
@@ -412,10 +443,12 @@ impl Service {
                     .await
                     .map_err(|_| Error::Unavailable)?;
                 super::queue::control(&mut db, scope.device, id, revision, action).await?;
+                diagnostics::copy_report(&scope, &mut db, &id.to_string(), true).await;
                 auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
-                Ok(Response::ImportStatus {
-                    job: super::queue::status(&mut db, scope.device, Some(&id.to_string())).await?,
-                })
+                Ok(diagnostics::copy_status(
+                    &scope,
+                    super::queue::status(&mut db, scope.device, Some(&id.to_string())).await?,
+                ))
             }
             Request::Cancel { id } => {
                 self.job(id, &scope)?
@@ -428,67 +461,4 @@ impl Service {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn another_profile_cannot_reopen_a_review_by_id() {
-        let scope = ProfileScope {
-            path: "profile-a".into(),
-            device: Uuid::new_v4(),
-        };
-        let id = Uuid::new_v4();
-        let job = Arc::new(Job {
-            id,
-            scope: scope.clone(),
-            canceled: AtomicBool::new(false),
-            spool: Mutex::new(Spool::new().unwrap()),
-        });
-        let service = Service {
-            current: Mutex::new(Some(Arc::clone(&job))),
-            picking: AtomicBool::new(false),
-        };
-        assert!(service.job(id, &scope).is_ok());
-        let different = ProfileScope {
-            path: "profile-b".into(),
-            device: scope.device,
-        };
-        assert!(matches!(service.job(id, &different), Err(Error::Missing)));
-        assert!(job.canceled.load(Ordering::Acquire));
-        assert!(matches!(service.job(id, &scope), Err(Error::Missing)));
-    }
-
-    #[test]
-    fn only_basenames_and_bounded_pages_leave_the_spool() {
-        let mut spool = Spool::new().unwrap();
-        let folder = tempfile::tempdir().unwrap();
-        let selection = (0..51)
-            .map(|i| folder.path().join(format!("absent-{i}.mp3")))
-            .collect::<Vec<_>>();
-        let end = scan_with_paths(
-            &selection,
-            || false,
-            |path, root, row| spool.write(path, root, row).is_ok(),
-        );
-        spool.end = Some(end);
-        let Response::Page {
-            items,
-            offset,
-            total,
-            end,
-        } = spool.page(50).unwrap()
-        else {
-            panic!("page expected");
-        };
-        assert_eq!(
-            (items.len(), offset, total, end),
-            (1, 50, 51, Some(ScanEnd::Completed))
-        );
-        assert_eq!(items[0]["name"], "absent-50.mp3");
-        assert!(items[0].get("path").is_none());
-        let Response::Page { items, .. } = spool.page(0).unwrap() else {
-            panic!("page expected");
-        };
-        assert_eq!(items.len(), PAGE);
-    }
-}
+mod tests;
