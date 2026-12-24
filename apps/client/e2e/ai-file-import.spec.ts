@@ -112,7 +112,7 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
         if(name==='import_jobs')return {scope:'fixture',jobs:[]}
         if(name==='download_inventory_snapshot')return {revision:'first',items:[]}
         if(name==='local_audio_scan'){
-          const input=args?.request as {operation:string;indices?:number[];edit?:{kind:string;choices:{index:number;choice:unknown}[]}}
+          const input=args?.request as {operation:string;indices?:number[];offer_to_storage?:boolean;edit?:{kind:string;choices:{index:number;choice:unknown}[]}}
           if(input.operation==='resume')return {kind:'cancelled'}
           if(input.operation==='pick')return {kind:'started',id:'scan'}
           if(input.operation==='page')return {kind:'page',items:rows,offset:0,total:rows.length,end:'completed'}
@@ -131,7 +131,7 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
           }
           if(input.operation==='start_import'){
             if(!draft.confirmed?.length) throw new Error('Expected confirmed draft')
-            const job={id:'job',scan_id:'scan',scan_total:rows.length,revision:1,state:'active',offer_to_storage:false,total:draft.confirmed.length,total_bytes:50,imported:1,imported_bytes:25,failed:0,canceled:0,stage:'copying',last_error:null}
+            const job={id:'job',scan_id:'scan',scan_total:rows.length,revision:1,state:'active',offer_to_storage:input.offer_to_storage,total:draft.confirmed.length,total_bytes:50,imported:1,imported_bytes:25,failed:0,canceled:0,stage:'copying',last_error:null}
             sessionStorage.setItem(jobKey,JSON.stringify(job))
             return {kind:'import_status',job}
           }
@@ -180,11 +180,29 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
     expect(await page.evaluate(()=>Reflect.get(window,'fileCalls').some((c:{args?:{request?:{operation?:string}}})=>c.args?.request?.operation==='start_import'))).toBe(false)
     await page.getByRole('heading',{name:'Найдено файлов: 3'}).scrollIntoViewIfNeeded()
     await page.screenshot({path:info.outputPath('local-ai-ready.png')})
+    await page.getByRole('switch',{name:'Отправить импортированные копии в Storage'}).click()
     await page.getByRole('button',{name:'Начать импорт',exact:true}).click()
   } else await page.getByRole('button',{name:'Сопоставить треки'}).click()
   await expect(page.getByText('Ищу трек: Second',{exact:true})).toBeVisible()
   await page.screenshot({path:info.outputPath('local-ai-progress.png'),fullPage:true})
+  await page.evaluate(() => { location.hash = '#/settings' })
+  await expect(page.getByText('Ищу трек: Second',{exact:true})).toHaveCount(0)
+  await page.evaluate(() => { location.hash = '#/settings/transfer' })
+  await expect(page.getByText('Ищу трек: Second',{exact:true})).toBeVisible()
+  expect(await page.evaluate(() => Reflect.get(window,'fileCalls').filter((c:{args?:{request?:{operation?:string}}})=>c.args?.request?.operation==='pick'))).toHaveLength(1)
+  await page.getByRole('button',{name:'Файл или текст',exact:true}).click()
+  await expect(page.getByText('Ищу трек: Second',{exact:true})).toHaveCount(0)
+  if (automatic) {
+    // The automatic flow must dispatch the authorized copy even when the import view is gone.
+    await page.evaluate(() => { location.hash = '#/settings' })
+    await expect(page.getByRole('button',{name:'Локальное аудио',exact:true})).toHaveCount(0)
+  }
   await page.evaluate(()=>Reflect.get(window,'finishFileAi')())
+  if (automatic) {
+    await expect.poll(() => page.evaluate(() => Reflect.get(window,'fileCalls').filter((c:{args?:{request?:{operation?:string}}})=>c.args?.request?.operation==='start_import').length)).toBe(1)
+    await page.evaluate(() => { location.hash = '#/settings/transfer' })
+  }
+  await page.getByRole('button',{name:'Локальное аудио',exact:true}).click()
   if (automatic) {
     await expect(page.getByText('Импортировано 1 из 3',{exact:true})).toBeVisible()
     await expect(page.getByText('Предпросмотр массового импорта',{exact:true})).toHaveCount(0)
@@ -196,6 +214,7 @@ test(automatic ? `folder AI import starts after one confirmation and reports par
     await page.screenshot({path:info.outputPath('local-ai-finished.png')})
     const calls = await page.evaluate(()=>Reflect.get(window,'fileCalls'))
     expect(calls.filter((c:{args?:{request?:{operation?:string}}})=>c.args?.request?.operation==='start_import')).toHaveLength(1)
+    expect(calls.find((c:{args?:{request?:{operation?:string}}})=>c.args?.request?.operation==='start_import').args.request.offer_to_storage).toBe(true)
     expect(calls.filter((c:{name:string;args?:{input?:{track?:unknown}}})=>c.name==='import_yandex_analyze'&&!c.args?.input?.track)).toHaveLength(1)
     await page.reload()
     await page.getByRole('button',{name:'Локальное аудио',exact:true}).click()

@@ -17,7 +17,7 @@ function fixture(matches = new Map<number, AudioMatch>(), run = vi.fn(async () =
   const scope = effectScope()
   scopes.push(scope)
   const stop = vi.fn()
-  const enqueue = vi.fn()
+  const enqueue = vi.fn(async () => true)
   const model = scope.run(() => useLocalAudioAutomatic(ref('scan'), matches, run, stop, enqueue))!
   return { ...model, stop, enqueue, run }
 }
@@ -51,9 +51,19 @@ describe('automatic local audio flow', () => {
     expect(flow.enqueue).not.toHaveBeenCalled()
     await flow.start()
     expect(flow.enqueue).toHaveBeenCalledExactlyOnceWith({ id: 'scan', revision: 2, offer_to_storage: false })
-    expect(flow.phase.value).toBe('preparing')
-    flow.queueResult(true)
     expect(flow.phase.value).toBe('idle')
+  })
+
+  it('reports an import queue failure and does not lose the prepared draft', async () => {
+    const flow = fixture(new Map([[0, match]]))
+    flow.enqueue.mockResolvedValue(false)
+    await vi.waitFor(() => expect(flow.enabled.value).toBe(true))
+    await flow.start()
+    expect(flow.phase.value).toBe('error')
+    flow.enqueue.mockResolvedValue(true)
+    await flow.start()
+    expect(flow.phase.value).toBe('idle')
+    expect(flow.run).toHaveBeenCalledOnce()
   })
 
   it('reports no verified matches without freezing or starting an empty queue', async () => {
