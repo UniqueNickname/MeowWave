@@ -1,6 +1,6 @@
 //! Public recording metadata for explicitly returned Flacora catalog IDs.
 //! Never use this endpoint for audio, authentication, or arbitrary URL fetching.
-use reqwest::{redirect::Policy, Client, Url};
+use reqwest::{redirect::Policy, Url};
 use scraper::{Html, Selector};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -135,7 +135,7 @@ pub(super) fn fetch(url: &Url, remaining: Duration) -> Option<Vec<Value>> {
         .build()
         .ok()?
         .block_on(async {
-            let client = Client::builder()
+            let client = crate::http_builder()
                 .https_only(true)
                 .redirect(Policy::none())
                 .timeout(timeout)

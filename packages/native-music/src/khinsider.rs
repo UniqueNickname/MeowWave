@@ -23,7 +23,7 @@ pub struct BrowserlessCatalog {
 
 impl BrowserlessCatalog {
     pub fn new(user_agent: &str) -> Result<Self, MusicError> {
-        let client = Client::builder()
+        let client = crate::http_builder()
             .user_agent(user_agent)
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())

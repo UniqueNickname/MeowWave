@@ -68,7 +68,7 @@ pub(super) fn server_origin(value: &str) -> Result<Url> {
 }
 
 pub(super) fn client() -> Result<Client> {
-    Ok(Client::builder()
+    Ok(meowwave_native_music::http_builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(3))

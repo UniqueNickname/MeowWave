@@ -14,7 +14,7 @@ use super::Settings;
 fn client() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        Client::builder()
+        meowwave_native_music::http_builder()
             .redirect(Policy::none())
             .build()
             .expect("HTTP client")

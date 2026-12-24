@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 
 pub mod artwork_upload;
+mod http;
+pub use http::http_builder;
 pub mod audio_provenance;
 pub mod audio_quality;
 pub mod bandcamp;

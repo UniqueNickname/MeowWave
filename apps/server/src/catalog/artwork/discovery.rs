@@ -225,7 +225,7 @@ async fn download_url(catalog: &Catalog, url: reqwest::Url) -> Result<Option<Ima
     } else {
         url
     };
-    let mut upstream = Client::builder()
+    let mut upstream = meowwave_native_music::http_builder()
         .https_only(true)
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(3))

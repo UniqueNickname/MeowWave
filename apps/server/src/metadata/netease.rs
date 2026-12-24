@@ -79,7 +79,7 @@ impl Netease {
     }
 
     fn build(db: SqlitePool, base: Url, tls: bool) -> Result<Self, MetadataError> {
-        let client = Client::builder()
+        let client = meowwave_native_music::http_builder()
             .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
             .redirect(reqwest::redirect::Policy::none())
             .https_only(tls)

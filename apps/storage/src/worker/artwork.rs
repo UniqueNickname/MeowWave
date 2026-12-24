@@ -81,7 +81,7 @@ pub(super) async fn known_album(target: &Target, limit: usize) -> Option<Vec<u8>
         .artwork_url
         .as_deref()
         .and_then(trusted_image_url)?;
-    let client = Client::builder()
+    let client = meowwave_native_music::http_builder()
         .https_only(true)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -101,7 +101,7 @@ pub(super) async fn discover(
     if !policy.allows(SourceOperation::Artwork, SourceId::Deezer) {
         return images;
     }
-    if let Ok(client) = Client::builder()
+    if let Ok(client) = meowwave_native_music::http_builder()
         .https_only(true)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -147,7 +147,7 @@ async fn lookup(target: &Target, placement: &mut Placement) -> Vec<Sidecar> {
     ) else {
         return Vec::new();
     };
-    let Ok(client) = Client::builder()
+    let Ok(client) = meowwave_native_music::http_builder()
         .https_only(true)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())

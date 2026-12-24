@@ -1,6 +1,7 @@
 @echo off
 setlocal DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
+if /i "%~1"=="deploy" goto deploy
 call :load_env
 
 if /i "%~1"=="build" goto build
@@ -19,11 +20,17 @@ if /i "%~1"=="storage-pair" goto storage_pair
 if /i "%~1"=="storage" goto storage_serve
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
+echo        meowwave.cmd deploy [init^|status^|logs^|restart^|rollback] [--branch NAME] [--server^|--storage]
+echo        meowwave.cmd deploy backup ^| apk ^| import ^| tunnel
 echo        meowwave.cmd desktop-enroll ^<username^>
 echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices ^| artwork-upscale-setup
 echo        meowwave.cmd storage-build ^| storage-check ^| storage-repair-layout ^| storage-pair ^| storage
 popd
 exit /b 2
+
+:deploy
+python scripts\phone\deploy.py %*
+goto finish
 
 :build
 cargo build --locked -p meowwave-server --bin meowwave-server || goto failed

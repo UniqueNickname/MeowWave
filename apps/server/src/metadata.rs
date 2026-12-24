@@ -111,7 +111,7 @@ impl MusicBrainz {
         {
             return Err(MetadataError::Invalid);
         }
-        let http = Client::builder()
+        let http = meowwave_native_music::http_builder()
             .user_agent(format!(
                 "MeowWave/{} ({})",
                 env!("CARGO_PKG_VERSION"),

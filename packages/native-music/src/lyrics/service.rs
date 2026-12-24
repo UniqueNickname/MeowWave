@@ -132,7 +132,7 @@ impl LyricsService {
             .unwrap_or(30)
             .clamp(1, 30);
         Ok(Self {
-            http: Client::builder()
+            http: crate::http_builder()
                 .redirect(Policy::none())
                 .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(5))

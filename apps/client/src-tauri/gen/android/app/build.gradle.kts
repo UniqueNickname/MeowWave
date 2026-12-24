@@ -19,6 +19,13 @@ android {
     ndkVersion = "28.2.13676358"
     buildToolsVersion = "36.0.0"
     namespace = "app.meowwave.client"
+    // Opt-in local server certificate, isolated from ordinary debug and release builds.
+    providers.environmentVariable("MEOWWAVE_PHONE_DEBUG_RESOURCES").orNull?.let { path ->
+        sourceSets.getByName("debug") {
+            manifest.srcFile(file(path).resolve("AndroidManifest.xml"))
+            res.srcDir(file(path).resolve("res"))
+        }
+    }
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "app.meowwave.client"

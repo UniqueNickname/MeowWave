@@ -4,7 +4,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use reqwest::{header, redirect, Client, Response, StatusCode};
+use reqwest::{header, redirect, Response, StatusCode};
 
 use crate::{
     provider_registry::{diagnostics, DomainRole, ProviderId},
@@ -27,7 +27,7 @@ async fn request(grant: &Grant, sample: bool) -> Result<Response, MusicError> {
     if in_cooldown() {
         return Err(MusicError::DiscoveryBusy);
     }
-    let client = Client::builder()
+    let client = crate::http_builder()
         .redirect(redirect::Policy::none())
         .timeout(Duration::from_secs(if sample { 15 } else { 90 }))
         .build()

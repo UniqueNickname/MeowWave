@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use reqwest::{redirect, Client, StatusCode};
+use reqwest::{redirect, StatusCode};
 use serde::Deserialize;
 
 use crate::{ExternalTrack, MusicError, MusicProvider, PreparedAudio};
@@ -159,7 +159,7 @@ fn json(
         .map_err(|_| MusicError::ProviderFailed)?;
     runtime.block_on(async {
         let fetch = async {
-            let client = Client::builder()
+            let client = crate::http_builder()
                 .redirect(redirect::Policy::none())
                 .timeout(Duration::from_secs(12))
                 .build()

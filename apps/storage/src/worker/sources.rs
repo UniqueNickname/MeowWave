@@ -19,7 +19,7 @@ use meowwave_native_music::{
     source_statistics::StorageOutcome,
     MusicError, MusicProvider,
 };
-use reqwest::{Client, StatusCode, Url};
+use reqwest::{StatusCode, Url};
 use serde_json::Value;
 use tempfile::TempDir;
 use tokio::sync::OwnedSemaphorePermit;
@@ -221,7 +221,7 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
             Err(error) => return Err(error),
         }
     }
-    let client = Client::builder()
+    let client = meowwave_native_music::http_builder()
         .no_proxy()
         .https_only(true)
         .connect_timeout(Duration::from_secs(3))

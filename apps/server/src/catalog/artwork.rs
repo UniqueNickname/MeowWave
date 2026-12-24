@@ -47,7 +47,7 @@ fn trusted_redirect(url: &reqwest::Url) -> bool {
 
 impl ArtworkService {
     pub(super) fn new(contact: &str) -> Result<Self, AuthFailure> {
-        let http = Client::builder()
+        let http = meowwave_native_music::http_builder()
             .user_agent(format!(
                 "MeowWave/{} ({})",
                 env!("CARGO_PKG_VERSION"),

@@ -145,7 +145,7 @@ impl Deezer {
     }
 
     fn build(database: Option<sqlx::SqlitePool>) -> Result<Self, MetadataError> {
-        let http = Client::builder()
+        let http = meowwave_native_music::http_builder()
             .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
             .redirect(Policy::none())
             .https_only(true)

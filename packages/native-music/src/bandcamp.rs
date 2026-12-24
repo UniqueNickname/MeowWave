@@ -50,7 +50,7 @@ async fn sleep_for_turn(current: &impl Fn() -> bool) -> Result<(), MusicError> {
 // One reqwest client per native operation shares its connection pool across
 // autocomplete, candidate pages, and media. Keep it on the same Tokio runtime.
 fn client() -> Result<Client, MusicError> {
-    Client::builder()
+    crate::http_builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .user_agent("MeowWave/0.1")

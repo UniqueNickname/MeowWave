@@ -91,7 +91,7 @@ impl Monochrome {
     }
 
     fn build(db: SqlitePool, base: Url, tls: bool) -> Result<Self, MetadataError> {
-        let client = Client::builder()
+        let client = meowwave_native_music::http_builder()
             .https_only(tls)
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))

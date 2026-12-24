@@ -44,7 +44,7 @@ pub(crate) fn entity(scope: Scope) -> Option<Entity> {
 
 impl Bandcamp {
     pub(crate) fn new(db: SqlitePool) -> Result<Self, MetadataError> {
-        let http = Client::builder()
+        let http = meowwave_native_music::http_builder()
             .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(8))

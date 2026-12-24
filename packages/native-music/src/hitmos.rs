@@ -62,7 +62,7 @@ fn media_host(url: &Url) -> bool {
 }
 
 fn client(media: bool) -> Result<Client, MusicError> {
-    Client::builder()
+    crate::http_builder()
         .no_proxy()
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(if media { 90 } else { 15 }))
