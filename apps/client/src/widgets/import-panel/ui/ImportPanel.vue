@@ -9,6 +9,7 @@ import { fileImportItems, useImportCollection } from '../../../features/import-c
 import { getNativeRuntime } from '../../../shared/platform'
 import { UiButton, UiFileUpload, UiPanel } from '../../../shared/ui'
 import { useImportJobs } from '../model/importJobs'
+import { useLocalAudioImport } from '../model/localAudioImportSession'
 import ImportConfirmation from './ImportConfirmation.vue'
 import ImportFormatGuide from './ImportFormatGuide.vue'
 import ImportJobsPanel from './ImportJobsPanel.vue'
@@ -23,7 +24,7 @@ const { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear } =
 const manager = useImportJobs()
 const { openJob, openId } = manager
 const pasted = ref('')
-const source = ref<'file' | 'yandex' | 'local'>('yandex')
+const { source } = useLocalAudioImport()
 const localSupported = ref(false)
 onMounted(() => { void getNativeRuntime().then(runtime => { localSupported.value = runtime?.platform === 'windows' }, () => {}) })
 const fileItems = computed(() => fileImportItems(preview.value?.rows ?? []))

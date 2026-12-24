@@ -1,18 +1,13 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AudioImportAction, AudioImportJob } from '../../../shared/platform'
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import type { useLocalAudioImportQueue } from '../model/useLocalAudioImportQueue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { localAudioScan } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
 
-const props = defineProps<{ start?: { id: string; revision: number; offer_to_storage: boolean }; scanId?: string; scanTotal?: number }>()
-const emit = defineEmits<{ busy: [boolean]; status: [AudioImportJob | undefined]; ready: [boolean]; started: [boolean] }>()
+const props = defineProps<{ queue: ReturnType<typeof useLocalAudioImportQueue>; scanId?: string; scanTotal?: number }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const job = ref<AudioImportJob>()
-const busy = ref(false)
-const error = ref(false)
-const ready = ref(false)
+const { job, logPath, busy, error, refresh, act } = props.queue
 const hasScanTotal = computed(() => job.value?.scan_total != null || Boolean(job.value?.scan_id && job.value.scan_id === props.scanId && props.scanTotal))
 const selectedTotal = computed(() => Math.max(job.value?.total ?? 0, job.value?.scan_total
   ?? (job.value?.scan_id && job.value.scan_id === props.scanId ? props.scanTotal ?? 0 : 0)))
@@ -20,76 +15,20 @@ const unselected = computed(() => Math.max(0, selectedTotal.value - (job.value?.
 const terminal = computed(() => job.value?.state === 'finished' || job.value?.state === 'canceled')
 const partial = computed(() => job.value?.state === 'finished' && !!(unselected.value || job.value.failed || job.value.canceled))
 const previousJob = computed(() => !!props.scanId && !!job.value?.scan_id && props.scanId !== job.value.scan_id && terminal.value)
-const running = computed(() => job.value?.state === 'queued' || job.value?.state === 'active' || !!job.value?.stage)
-const inFlight = computed(() => busy.value || running.value || job.value?.state === 'paused')
 const displayBytes = computed(() => {
   const total = job.value?.total_bytes ?? 0
   const [unit, scale] = total >= 1e6 ? ['megabyte', 1e6] : total >= 1e3 ? ['kilobyte', 1e3] : ['byte', 1]
   const formatter = new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1, style: 'unit', unit })
   return (bytes: number) => formatter.format(bytes / scale)
 })
-let next: number | undefined
-let disposed = false
-let statusToken = 0
-function stopPolling() { window.clearTimeout(next) }
-function schedule() {
-  stopPolling()
-  if (running.value && !disposed)
-    next = window.setTimeout(() => { void refresh() }, 1200)
-}
-async function refresh() {
-  const token = ++statusToken
-  try {
-    const result = await localAudioScan({ operation: 'import_status', id: job.value?.id })
-    if (!disposed && token === statusToken && result.kind === 'import_status') {
-      job.value = result.job ?? undefined
-      error.value = false
-    }
-  } catch {
-    if (!disposed) error.value = true
-  } finally {
-    if (token === statusToken) { ready.value = true; schedule() }
-  }
-}
-async function act(change: AudioImportAction | { id: string; revision: number; offer_to_storage: boolean }) {
-  if (busy.value) return
-  statusToken++
-  busy.value = true
-  error.value = false
-  stopPolling()
-  try {
-    const saved = job.value
-    const result = typeof change !== 'string'
-      ? await localAudioScan({ operation: 'start_import', ...change })
-      : saved && await localAudioScan({ operation: 'control_import', id: saved.id, revision: saved.revision, action: change })
-    if (!result || result.kind !== 'import_status' || !result.job)
-      throw new Error('Import acknowledgement missing')
-    if (!disposed) {
-      job.value = result.job
-      if (typeof change !== 'string') emit('started', true)
-    }
-  } catch {
-    if (!disposed) {
-      await refresh()
-      error.value = true
-      if (typeof change !== 'string') emit('started', false)
-    }
-  } finally {
-    busy.value = false
-    schedule()
-  }
-}
-watch(() => props.start, (request) => { if (request) void act(request) })
-watch(inFlight, value => emit('busy', value), { immediate: true })
-watch(job, value => emit('status', value), { immediate: true })
-watch(ready, value => emit('ready', value), { immediate: true })
-onScopeDispose(() => { disposed = true; stopPolling() })
-void refresh()
 </script>
 
 <template>
   <section v-if="job && !previousJob || error" :class="$style.job" :aria-label="t('localAudioImport.heading')">
     <strong>{{ t('localAudioImport.heading') }}</strong>
+    <p v-if="logPath" :class="$style['log-path']">
+      {{ t('localAudioFlow.copyLog') }}: {{ logPath }}
+    </p>
     <p v-if="error" role="alert">
       {{ t('localAudioImport.error') }}
     </p>
@@ -176,5 +115,10 @@ void refresh()
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
+}
+
+.log-path {
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 </style>

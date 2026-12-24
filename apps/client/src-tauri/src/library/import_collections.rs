@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::{api::ReadProfile, AuthClient, AuthError};
 
 #[cfg(any(windows, test))]
-mod logs;
+pub(crate) mod logs;
 
 const LIMIT: usize = 8 * 1024 * 1024;
 

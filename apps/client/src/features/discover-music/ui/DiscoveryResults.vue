@@ -42,7 +42,6 @@ const props = defineProps<{
   localEntries?: CatalogSearchEntry[]
   metadataItems?: MetadataCandidate[]
   metadataLoading?: boolean
-  metadataMore?: boolean
   filter?: CatalogFilter
   destination?: DiscoveryDestination
   revision: number
@@ -62,7 +61,7 @@ const props = defineProps<{
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ artistDownloaded: []; open: [destination: CatalogNavigationDestination]; more: []; moreMetadata: []; saved: []; releasesMerged: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
+const emit = defineEmits<{ artistDownloaded: []; open: [destination: CatalogNavigationDestination]; more: []; saved: []; releasesMerged: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 defineSlots<{
   'artist-actions': () => unknown
   'artist-popular': () => unknown
@@ -486,13 +485,10 @@ async function like(track: DiscoveryTrack) {
       :metadata-busy="Boolean(metadataActionBusy)" :artwork="artwork" :playable="sourcePlayback && !audioBusy && !busy" :download-items="downloadItems"
       @open="$emit('open', $event)" @open-metadata="openRelease" @play="$emit('playContext', $event, 0)" @merged="$emit('releasesMerged')" @downloaded="$emit('artistDownloaded')" @more="$emit('more')"
     />
-    <UiButton v-if="!discography && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
+    <UiButton v-if="!search && !discography && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}
     </UiButton>
     <CatalogSearchSkeleton v-if="search && metadataLoading && !metadataItems?.length && !result.artists.length && !result.albums.length && !result.tracks.length && !localEntries?.length" :filter="filter" />
-    <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">
-      {{ t('catalogMore') }}
-    </UiButton>
   </section>
 </template>
 

@@ -72,11 +72,29 @@ export interface AudioImportJob {
   last_error: 'file_changed' | 'invalid_audio' | 'catalog_unavailable' | 'storage_unavailable' | null
 }
 
+export type LocalAudioDiagnosticPhase = 'analyzing' | 'paused' | 'analyzed' | 'analysis_failed' | 'preparing' | 'no_matches' | 'import_queued' | 'import_error'
+export type LocalAudioDiagnosticStage = 'digest' | 'cache' | 'index' | 'ai' | 'album' | 'catalog' | 'provider' | 'fallback' | 'result'
+export interface LocalAudioDiagnosticEvent {
+  stage: LocalAudioDiagnosticStage
+  code: string
+  count?: number
+  at: string
+  candidate?: { title: string; artists: string[]; album?: string | null; duration_ms?: number | null; provider?: string; evidence: string; title_key: string; credit_keys: string[]; album_key: string }
+}
+export interface LocalAudioDiagnosticRow {
+  index: number
+  state: string
+  issue?: string
+  events: LocalAudioDiagnosticEvent[]
+  keys: { title: string; artists: string[]; album: string }
+}
+
 type Request = { operation: 'pick'; selection: 'files' | 'folders' }
   | { operation: 'page'; id: string; offset: number }
   | { operation: 'cancel'; id: string }
   | { operation: 'evidence'; id: string; offset: number }
   | { operation: 'resume' }
+  | { operation: 'diagnostics'; id: string; rows?: LocalAudioDiagnosticRow[]; phase?: LocalAudioDiagnosticPhase }
   | { operation: 'review'; id: string }
   | { operation: 'review_rows'; id: string; indices: number[] }
   | { operation: 'start_import'; id: string; revision: number; offer_to_storage?: boolean }
@@ -86,7 +104,8 @@ type Request = { operation: 'pick'; selection: 'files' | 'folders' }
 type Response = ScanPage | { kind: 'evidence'; items: ScanAssetEvidence[] } | { kind: 'started'; id: string } | { kind: 'cancelled' } | { kind: 'stopped' }
   | { kind: 'review'; draft: AudioReviewDraft; rows: AudioReviewFlag[] }
   | { kind: 'review_rows'; items: ScanRow[] }
-  | { kind: 'import_status'; job: AudioImportJob | null }
+  | { kind: 'diagnostics'; path: string | null; failed: boolean }
+  | { kind: 'import_status'; job: AudioImportJob | null; log_path?: string | null }
 
 export function localAudioScan(request: Request) {
   return invoke<Response>('local_audio_scan', { request })

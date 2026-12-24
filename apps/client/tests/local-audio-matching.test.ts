@@ -1,6 +1,6 @@
 import type { ScanRow } from '../src/shared/platform'
 import { describe, expect, it } from 'vitest'
-import { classifyLocalAudio, strictAudioMatch } from '../src/widgets/import-panel/model/localAudioMatching'
+import { classifyLocalAudio, strictAudioMatch, strictAudioReasons } from '../src/widgets/import-panel/model/localAudioMatching'
 
 const row: ScanRow = {
   name: 'fixture.flac', file: { bytes: 42, sha256: 'a'.repeat(64) }, modified_ms: 1,
@@ -34,6 +34,17 @@ describe('local audio matching', () => {
     expect(strictAudioMatch(featured, { ...collaboration, artists: ['Becko', 'Another guest'] })).toBe(false)
     expect(strictAudioMatch({ ...featured, tags: { ...featured.tags, title: 'Song', artists: ['Becko; Guest'] } }, collaboration)).toBe(true)
     expect(strictAudioMatch(featured, { ...collaboration, title: 'Song (Acoustic)' })).toBe(false)
+  })
+
+  it('reports independently observed title, credit, version, duration and album differences without changing matching', () => {
+    const tagged = { ...row, tags: { ...row.tags!, title: 'Fixture (P3R Version)', artists: ['English Artist'] } }
+    const localized = { ...candidate, title: 'Fixture (P3R ver.)', artists: ['日本語'], duration: 180_000 }
+    expect(strictAudioReasons(tagged, localized)).toEqual(['TITLE_MISMATCH', 'CREDIT_MISMATCH'])
+    expect(strictAudioMatch(tagged, localized)).toBe(false)
+    expect(strictAudioReasons(tagged, { ...localized, title: 'Fixture (Live)', version: 'live', duration: 200_000, album: 'Other' })).toEqual([
+      'TITLE_MISMATCH', 'CREDIT_MISMATCH', 'VERSION_MISMATCH', 'DURATION_MISMATCH', 'ALBUM_KEY_DIFFERENT',
+    ])
+    expect(strictAudioReasons(row, candidate)).toEqual([])
   })
 
   it('distinguishes byte duplicates, digest conflicts, and insufficient tags', () => {

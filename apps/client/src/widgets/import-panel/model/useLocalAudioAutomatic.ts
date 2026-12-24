@@ -1,4 +1,5 @@
 import type { Ref } from 'vue'
+import type { LocalAudioDiagnosticPhase, LocalAudioDiagnosticRow } from '../../../shared/platform'
 import type { AudioMatch } from './localAudioMatching'
 import { onScopeDispose, ref, watch } from 'vue'
 import { localAudioScan, readImportMetadataConfig } from '../../../shared/platform'
@@ -20,7 +21,8 @@ export function useLocalAudioAutomatic(
   matches: ReadonlyMap<number, AudioMatch>,
   run: (automatic?: boolean) => Promise<boolean>,
   stop: () => void,
-  enqueue: (request: LocalAudioStart) => void,
+  enqueue: (request: LocalAudioStart) => Promise<boolean>,
+  record?: (id: string, rows?: LocalAudioDiagnosticRow[], phase?: LocalAudioDiagnosticPhase) => Promise<void>,
 ) {
   const enabled = ref(false)
   const loading = ref(true)
@@ -48,6 +50,7 @@ export function useLocalAudioAutomatic(
     generation++
     stop()
     phase.value = 'paused'
+    if (id.value) void record?.(id.value, undefined, 'paused')
   }
 
   async function start() {
@@ -57,6 +60,7 @@ export function useLocalAudioAutomatic(
     const offerToStorage = storage.value
     const current = () => stamp === generation && id.value === scan
     phase.value = 'analyzing'
+    void record?.(scan, undefined, 'analyzing')
     try {
       let reviewed = await localAudioScan({ operation: 'review', id: scan })
       if (!current()) return
@@ -64,29 +68,34 @@ export function useLocalAudioAutomatic(
       if (!reviewed.draft.confirmed) {
         const finished = await run(true)
         if (!current()) return
-        if (!finished) { phase.value = 'error'; return }
+        if (!finished) { phase.value = 'error'; void record?.(scan, undefined, 'analysis_failed'); return }
         phase.value = 'preparing'
+        void record?.(scan, undefined, 'preparing')
         await saveAiDraft(scan, Array.from(matches, ([index, match]) => ({ index, match })), current, true)
         if (!current()) return
         reviewed = await localAudioScan({ operation: 'review', id: scan })
         if (!current()) return
         if (reviewed.kind !== 'review') throw new Error('Review unavailable')
         const choices = audioChoices(reviewed.draft)
-        if (!choices.count) { phase.value = 'noMatches'; return }
+        if (!choices.count) { phase.value = 'noMatches'; void record?.(scan, undefined, 'no_matches'); return }
         if (choices.repeated.size) throw new Error('Conflicting selections')
         reviewed = await localAudioScan({ operation: 'review_edit', id: scan, revision: reviewed.draft.revision, edit: { kind: 'confirm' } })
       }
       if (!current()) return
       if (reviewed.kind !== 'review' || !reviewed.draft.confirmed?.length) throw new Error('Confirmation unavailable')
       phase.value = 'preparing'
-      enqueue({ id: scan, revision: reviewed.draft.revision, offer_to_storage: offerToStorage })
+      void record?.(scan, undefined, 'preparing')
+      const ok = await enqueue({ id: scan, revision: reviewed.draft.revision, offer_to_storage: offerToStorage })
+      if (current()) {
+        phase.value = ok ? 'idle' : 'error'
+        void record?.(scan, undefined, ok ? 'import_queued' : 'import_error')
+      }
     } catch {
-      if (current()) phase.value = 'error'
+      if (current()) {
+        phase.value = 'error'
+        void record?.(scan, undefined, 'analysis_failed')
+      }
     }
-  }
-
-  function queueResult(ok: boolean) {
-    if (phase.value === 'preparing') phase.value = ok ? 'idle' : 'error'
   }
 
   watch(id, () => {
@@ -96,5 +105,5 @@ export function useLocalAudioAutomatic(
     if (id.value) void loadConfig()
   }, { immediate: true })
   onScopeDispose(() => { generation++; configGeneration++ })
-  return { enabled, loading, configError, loadConfig, phase, storage, start, pause, queueResult }
+  return { enabled, loading, configError, loadConfig, phase, storage, start, pause }
 }
