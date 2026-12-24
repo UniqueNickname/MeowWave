@@ -16,6 +16,7 @@ pub enum ProviderId {
     Bandcamp,
     Netease,
     Flacora,
+    Monochrome,
     // Kept only to read provenance for previously acquired files.
     Khinsider,
 }
@@ -274,6 +275,23 @@ pub static REGISTRY: &[Provider] = &[
         check_host: None,
     },
     Provider {
+        id: ProviderId::Monochrome,
+        display_key: "monochrome",
+        source: Some(MusicProvider::Monochrome),
+        search_surfaces: &[MusicSearchProvider::Monochrome],
+        runtime: Runtime::Native,
+        windows: &[Capability::Search, Capability::Download],
+        storage: &[],
+        android: &[],
+        declared_domains: &[
+            target(crate::monochrome::HOST, DomainRole::Search),
+            target(crate::monochrome_artwork::HOST, DomainRole::Search),
+        ],
+        observation_coverage: ObservationCoverage::Partial,
+        default_automatic: true,
+        check_host: Some(crate::monochrome::HOST),
+    },
+    Provider {
         id: ProviderId::VkMusic,
         display_key: "vk_music",
         source: None,
@@ -305,6 +323,7 @@ impl MusicProvider {
             Self::Bandcamp => 3,
             Self::Netease => 4,
             Self::Flacora => 5,
+            Self::Monochrome => 6,
         };
         &REGISTRY[index]
     }
@@ -339,19 +358,19 @@ mod tests {
                 assert_eq!(serde_json::to_value(source).unwrap(), source.as_str());
                 assert_eq!(
                     provider.supports(Platform::Storage, Capability::Download),
-                    source != MusicProvider::Flacora
+                    source != MusicProvider::Flacora && source != MusicProvider::Monochrome
                 );
-                if source == MusicProvider::Flacora {
+                if matches!(source, MusicProvider::Flacora | MusicProvider::Monochrome) {
                     assert!(provider.supports(Platform::Windows, Capability::Download));
                     assert!(!provider.supports(Platform::Windows, Capability::Stream));
                 }
                 assert!(!provider.supports(Platform::Storage, Capability::Search));
             }
         }
-        assert_eq!(surfaces.len(), 8);
+        assert_eq!(surfaces.len(), 9);
         assert!(!ids.contains(&ProviderId::Khinsider));
         assert!(MusicProvider::HitmosFm.definition().default_automatic);
-        assert!(REGISTRY[6].supports(Platform::Windows, Capability::Manual));
-        assert!(!REGISTRY[6].supports(Platform::Storage, Capability::Manual));
+        assert!(REGISTRY[7].supports(Platform::Windows, Capability::Manual));
+        assert!(!REGISTRY[7].supports(Platform::Storage, Capability::Manual));
     }
 }

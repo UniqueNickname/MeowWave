@@ -34,6 +34,7 @@ impl From<crate::MusicProvider> for SourceId {
             crate::MusicProvider::Bandcamp => Self::Bandcamp,
             crate::MusicProvider::Netease => Self::Netease,
             crate::MusicProvider::Flacora => Self::Flacora,
+            crate::MusicProvider::Monochrome => Self::Monochrome,
         }
     }
 }
@@ -110,11 +111,6 @@ pub fn definitions() -> Vec<SourceDefinition> {
             &["coverartarchive.org", "archive.org", "*.archive.org"],
         ),
         entry(
-            SourceId::Monochrome,
-            &[(Metadata, Server), (Artwork, Server), (Artwork, Windows)],
-            &[crate::monochrome_artwork::HOST],
-        ),
-        entry(
             SourceId::Lrclib,
             &[(Lyrics, Windows), (Lyrics, Storage)],
             &["lrclib.net"],
@@ -129,6 +125,7 @@ pub fn definitions() -> Vec<SourceDefinition> {
             ProviderId::Bandcamp => SourceId::Bandcamp,
             ProviderId::Netease => SourceId::Netease,
             ProviderId::Flacora => SourceId::Flacora,
+            ProviderId::Monochrome => SourceId::Monochrome,
             ProviderId::Khinsider => continue,
         };
         let mut admissions = Vec::new();
@@ -148,14 +145,17 @@ pub fn definitions() -> Vec<SourceDefinition> {
         }
         if matches!(
             id,
-            SourceId::Youtube | SourceId::Bandcamp | SourceId::Netease
+            SourceId::Youtube | SourceId::Bandcamp | SourceId::Netease | SourceId::Monochrome
         ) {
             admissions.push(Admission {
                 operation: Metadata,
                 surface: Server,
             });
         }
-        if matches!(id, SourceId::Bandcamp | SourceId::Netease) {
+        if matches!(
+            id,
+            SourceId::Bandcamp | SourceId::Netease | SourceId::Monochrome
+        ) {
             admissions.extend([
                 Admission {
                     operation: Artwork,
@@ -397,12 +397,13 @@ mod tests {
     }
 
     #[test]
-    fn monochrome_is_admitted_only_for_public_catalogue_and_artwork() {
+    fn monochrome_is_admitted_for_catalogue_artwork_and_download() {
         let registry = definitions();
         let default = resolve(1, &[], &registry, |_, _| true);
         assert!(default.allows(Metadata, SourceId::Monochrome));
         assert!(default.allows(Artwork, SourceId::Monochrome));
-        for denied in [Playback, Download, Lyrics] {
+        assert!(default.allows(Download, SourceId::Monochrome));
+        for denied in [Playback, Lyrics] {
             assert!(!default.allows(denied, SourceId::Monochrome));
             assert_eq!(
                 validate_rules(&[rule(denied, SourceId::Monochrome, true)], &registry),

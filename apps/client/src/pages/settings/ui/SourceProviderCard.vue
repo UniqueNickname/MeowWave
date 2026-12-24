@@ -34,6 +34,9 @@ function date(seconds: number) {
     <p v-if="row.definition.id === 'flacora'" :class="$style.warning">
       {{ t('sources.flacoraSetup') }}
     </p>
+    <p v-if="row.definition.id === 'monochrome'" :class="$style.warning">
+      {{ t('sources.monochromeSetup') }}
+    </p>
     <p v-if="!row.check_supported && row.last_search_error" :class="$style.warning">
       {{ t('sources.lastError', { reason: t(`sources.errors.${row.last_search_error}`) }) }}
     </p>

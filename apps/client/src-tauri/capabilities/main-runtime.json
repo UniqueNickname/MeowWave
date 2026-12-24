@@ -9,6 +9,7 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-native-runtime",
+    "allow-monochrome-challenge-done",
     "allow-ambient-background-read",
     "allow-ambient-background-save",
     "allow-ambient-background-clear",

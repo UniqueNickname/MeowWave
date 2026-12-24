@@ -4,7 +4,7 @@
   "identifier": "app.meowwave.client",
   "build": {
     "beforeDevCommand": "npm run dev",
-    "devUrl": "http://127.0.0.1:1420",
+    "devUrl": "http://tauri.localhost",
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
@@ -14,8 +14,8 @@
     ],
     "security": {
       "capabilities": ["main-runtime"],
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: https://cdn-images.dzcdn.net; object-src 'none'; frame-src 'none'; base-uri 'none'",
-      "devCsp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn-images.dzcdn.net; object-src 'none'; frame-src 'none'; base-uri 'none'"
+      "csp": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; connect-src ipc: http://ipc.localhost; img-src 'self' data: https://cdn-images.dzcdn.net; object-src 'none'; frame-src https://challenges.cloudflare.com https://monochrome.st; base-uri 'none'",
+      "devCsp": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; connect-src 'self' ipc: http://ipc.localhost ws://tauri.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn-images.dzcdn.net; object-src 'none'; frame-src https://challenges.cloudflare.com https://monochrome.st; base-uri 'none'"
     }
   },
   "bundle": {
