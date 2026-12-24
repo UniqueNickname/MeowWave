@@ -75,6 +75,9 @@ pub(in crate::audio) async fn open_catalog_source(
                 return result;
             }
         }
+        if crate::storage_delivery::ready_only() {
+            return Err(AudioError::StorageAudioNotReady);
+        }
         // Proven and prefetched descriptors lead only within equal ranks.
         // A descriptor still relies on admission for a new external open.
         let mut sources = Vec::new();

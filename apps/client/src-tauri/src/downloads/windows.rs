@@ -166,7 +166,9 @@ impl DownloadService {
             } else if automatic {
                 (None, profile.auto_download_capacity(recording, 2).await?)
             } else {
-                profile.request_storage_audio(&[recording]).await?;
+                if !crate::storage_delivery::ready_only() {
+                    profile.request_storage_audio(&[recording]).await?;
+                }
                 let directory = profile.managed_directory()?;
                 std::fs::create_dir_all(&directory)
                     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
@@ -267,6 +269,7 @@ async fn run(
         if shared.scope != job.scope {
             return Err(AudioError::AudioProfileUnavailable);
         }
+        let _ = upgrade::compare(job, &shared.audio.path).await?;
         let metadata = Metadata::prepare(
             auth,
             &job.scope,
@@ -282,17 +285,28 @@ async fn run(
         job.check_commit_budget(&mut profile, &shared.audio.path)
             .await?;
         job.advance(Phase::Committing)?;
+        let mut origin = crate::library::local_audio::managed::CommitOrigin::new(shared.provenance);
+        origin.upgrade = job.upgrade.clone();
         profile
             .commit_managed(
-                shared.recording,
+                job.upgrade
+                    .as_ref()
+                    .map_or(shared.recording, |target| target.recording),
                 shared.title,
                 &shared.audio.path,
                 shared.duration_ms,
                 &metadata,
-                crate::library::local_audio::managed::CommitOrigin::new(shared.provenance),
+                origin,
             )
             .await?;
         return Ok(());
+    }
+    if crate::storage_delivery::ready_only() {
+        return Err(if job.upgrade.is_some() {
+            AudioError::DownloadNoBetterQuality
+        } else {
+            AudioError::StorageAudioNotReady
+        });
     }
     job.attempt(Phase::Resolving, None)?;
     if let Some(id) = youtube_id {

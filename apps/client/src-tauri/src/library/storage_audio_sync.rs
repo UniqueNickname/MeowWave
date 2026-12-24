@@ -7,6 +7,9 @@ pub(crate) async fn explicit(
     device: Uuid,
     recording: Uuid,
 ) -> Result<(), sqlx::Error> {
+    if crate::storage_delivery::ready_only() {
+        return Ok(());
+    }
     sqlx::query(
         "INSERT INTO outbox(op_id,kind,entity_id,base_version,payload)
          VALUES (?,'storage_audio',?,0,'{\"action\":\"explicit\"}')",
@@ -196,6 +199,25 @@ struct Receipt {
     code: Option<String>,
 }
 
+// Preserve pre-cutover requests for rollback without transmitting new acquisition
+// work. Only exact-byte offers from local file import/quality replacement pass.
+async fn pending_batch(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    ready_only: bool,
+) -> Result<Vec<Pending>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT local_seq,op_id,entity_id,payload FROM outbox
+         WHERE kind='storage_audio' AND state='pending' AND entity_id GLOB ?1
+           AND (NOT ?2 OR json_extract(payload,'$.action') IN ('local_import','quality_upgrade'))
+         ORDER BY local_seq LIMIT 100",
+    )
+    .bind(format!("{device}/*"))
+    .bind(ready_only)
+    .fetch_all(db)
+    .await
+}
+
 pub(crate) async fn flush(auth: &crate::auth::AuthClient) -> Result<bool, crate::auth::AuthError> {
     use crate::auth::AuthError;
     use crate::library::{
@@ -205,19 +227,16 @@ pub(crate) async fn flush(auth: &crate::auth::AuthClient) -> Result<bool, crate:
     let scope = profile_scope(auth).await?;
     let mut db = open_database(&scope.path).await?;
     let reconcile_scope = hold_profile_scope(auth, &scope).await?;
-    reconcile(&mut db, scope.device)
+    let ready_only = crate::storage_delivery::ready_only();
+    if !ready_only {
+        reconcile(&mut db, scope.device)
+            .await
+            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    }
+    drop(reconcile_scope);
+    let batch = pending_batch(&mut db, scope.device, ready_only)
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    drop(reconcile_scope);
-    let batch: Vec<Pending> = sqlx::query_as(
-        "SELECT local_seq,op_id,entity_id,payload FROM outbox
-         WHERE kind='storage_audio' AND state='pending' AND entity_id GLOB ?
-         ORDER BY local_seq LIMIT 100",
-    )
-    .bind(format!("{}/*", scope.device))
-    .fetch_all(&mut db)
-    .await
-    .map_err(|_| AuthError::SyncStorageUnavailable)?;
     if batch.is_empty() {
         return Ok(false);
     }
@@ -306,6 +325,44 @@ pub(crate) async fn flush(auth: &crate::auth::AuthClient) -> Result<bool, crate:
 mod tests {
     use super::*;
     use crate::library::profile_db::open_database;
+
+    #[tokio::test]
+    async fn ready_only_leaves_existing_outbox_intact_and_offers_exact_bytes() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("sync.sqlite");
+        let mut db = open_database(&path).await.unwrap();
+        let [device, other, song] = std::array::from_fn(|_| Uuid::new_v4());
+        let actions = [
+            "explicit",
+            "liked",
+            "local_import",
+            "quality_upgrade",
+            "policy",
+        ];
+        for (index, action) in actions.iter().enumerate() {
+            let payload = serde_json::json!({"action": action, "digest": "a".repeat(64)});
+            let owner = if index == 4 { other } else { device };
+            sqlx::query("INSERT INTO outbox(op_id,kind,entity_id,base_version,payload) VALUES (?,'storage_audio',?,0,?)")
+                .bind(Uuid::new_v4().to_string())
+                .bind(format!("{owner}/{song}"))
+                .bind(payload.to_string())
+                .execute(&mut db).await.unwrap();
+        }
+        db.close().await.unwrap();
+        let mut db = open_database(&path).await.unwrap();
+        let ready = pending_batch(&mut db, device, true).await.unwrap();
+        let legacy = pending_batch(&mut db, device, false).await.unwrap();
+        assert_eq!(ready.len(), 2);
+        assert_eq!(ready[0].op_id, legacy[2].op_id);
+        assert_eq!(ready[1].op_id, legacy[3].op_id);
+        assert_eq!(legacy.len(), 4);
+        let total: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM outbox WHERE kind='storage_audio'")
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+        assert_eq!(total, 5);
+    }
 
     #[tokio::test]
     async fn offline_disable_replaces_liked_reports_but_keeps_explicit_and_other_device() {

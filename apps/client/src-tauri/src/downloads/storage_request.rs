@@ -10,6 +10,10 @@ pub(crate) async fn request_storage_downloads(
         if recording_ids.is_empty() || recording_ids.len() > 500 {
             return Err(AudioError::AudioUnavailable);
         }
+        if crate::storage_delivery::ready_only() {
+            // Bulk actions still enqueue device-local copies of ready objects.
+            return Ok(());
+        }
         let mut ids = recording_ids;
         ids.sort_unstable();
         ids.dedup();

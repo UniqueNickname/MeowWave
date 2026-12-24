@@ -6,6 +6,7 @@ export const reasons: Record<string, keyof Messages> = {
   CRAWLORA_RATE_LIMITED: 'crawloraRateLimited',
   CRAWLORA_UNAVAILABLE: 'crawloraUnavailable',
   DOWNLOAD_CATALOG_UNAVAILABLE: 'downloadCatalogUnavailable',
+  STORAGE_AUDIO_NOT_READY: 'storageAudioNotReady',
   DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
   DOWNLOAD_NO_BETTER_QUALITY: 'downloadNoBetterQuality',
   DOWNLOAD_QUALITY_UNKNOWN: 'downloadQualityUnknown',

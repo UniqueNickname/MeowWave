@@ -97,6 +97,11 @@ pub(super) async fn process_next(
     };
     let mut recording = None;
     let result = async {
+        if crate::storage_delivery::ready_only()
+            && (selection.source_kind == "vk" || selection.review_mode.is_some())
+        {
+            return Err(AudioError::StorageAudioNotReady);
+        }
         let target = file_import::resolve(
             auth,
             &scope,

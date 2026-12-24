@@ -216,9 +216,27 @@ pub(crate) async fn finish(
         .map_err(storage_error)?;
     if result.is_ok() {
         if let Some(id) = recording {
-            crate::library::storage_audio_sync::explicit(&mut tx, scope.device, id)
+            if crate::storage_delivery::ready_only() {
+                // The committed local file is the sole source of this exact-byte offer.
+                let digest: Vec<u8> =
+                    sqlx::query_scalar("SELECT sha256 FROM managed_audio WHERE recording_id=?")
+                        .bind(id.to_string())
+                        .fetch_one(&mut *tx)
+                        .await
+                        .map_err(storage_error)?;
+                crate::library::storage_audio_sync::offer_bulk_import(
+                    &mut tx,
+                    scope.device,
+                    id,
+                    &digest,
+                )
                 .await
                 .map_err(storage_error)?;
+            } else {
+                crate::library::storage_audio_sync::explicit(&mut tx, scope.device, id)
+                    .await
+                    .map_err(storage_error)?;
+            }
             auth.wake.notice(crate::profile_work::wake::Lane::Reports);
         }
 

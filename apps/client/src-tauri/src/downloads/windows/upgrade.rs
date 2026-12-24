@@ -35,9 +35,14 @@ impl DownloadService {
         if budget == 0 {
             return Err(AudioError::AudioUnavailable);
         }
-        let (known, search) = load_playback_sources(auth, recording)
-            .await
-            .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        let ready_only = crate::storage_delivery::ready_only();
+        let (known, search) = if ready_only {
+            (Vec::new(), None)
+        } else {
+            load_playback_sources(auth, recording)
+                .await
+                .map_err(|_| AudioError::ExternalAudioUnavailable)?
+        };
         let job = local_file::begin_job(
             self,
             scope,
@@ -51,9 +56,11 @@ impl DownloadService {
                 quality,
             }),
         )?;
-        // Do not fetch the already-present shared copy or return early for
-        // the existing managed file. Re-run the normal policy-aware search.
-        let result = if search.is_some() {
+        // In ready-only mode compare the verified Storage copy against the
+        // current local asset. Legacy mode preserves its previous behavior.
+        let result = if ready_only {
+            super::run(auth, &job, recording, None).await
+        } else if search.is_some() {
             sources::acquire(auth, &job, Vec::new(), search).await
         } else {
             sources::acquire(auth, &job, known, None).await

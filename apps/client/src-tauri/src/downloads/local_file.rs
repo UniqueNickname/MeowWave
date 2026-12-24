@@ -60,6 +60,9 @@ pub(crate) async fn download_import_file(
 ) -> Result<Option<String>, AudioError> {
     #[cfg(windows)]
     {
+        if vk_audio_id.is_some() && crate::storage_delivery::ready_only() {
+            return Err(AudioError::StorageAudioNotReady);
+        }
         let result = if let Some(id) = vk_audio_id {
             super::windows::local_file::enqueue_vk(&auth, request, &id)
                 .await
