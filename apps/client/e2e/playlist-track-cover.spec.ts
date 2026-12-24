@@ -11,6 +11,10 @@ for (const fixture of [{ locale: 'ru', width: 1866, action: 'Использов�
         return { id: id(index + 10), recording_id: recording.id, recording, position: index }
       })
       let playlist = { id: id(50), title: 'Cover fixture playlist', revision: 1, item_count: 3, cover: id(1), cover_tracks: [id(1)] }
+      let pending: string | undefined
+      let finishSync: (() => void) | undefined
+      Reflect.set(window, 'finishCoverSync', () => finishSync?.())
+      const projected = () => pending ? { ...playlist, cover: pending, metadata_status: 'pending' } : playlist
       const edits: unknown[] = []
       Reflect.set(window, 'playlistCoverEdits', edits)
       const artwork = (key: string) => {
@@ -27,13 +31,21 @@ for (const fixture of [{ locale: 'ru', width: 1866, action: 'Использов�
         async invoke(name: string, args?: Record<string, unknown>) {
           if (name === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
           if (name === 'auth_connect') return { id: 'fixture-user', username: 'Listener', role: 'user', status: 'active', version: 1 }
-          if (name === 'playlist_page') return { items: [playlist], next_cursor: null }
-          if (name === 'playlist_items') return { playlist, items, next_cursor: null, cached: Boolean(args?.localOnly) }
+          if (name === 'playlist_page') return { items: [projected()], next_cursor: null }
+          if (name === 'playlist_items') return { playlist: projected(), items, next_cursor: null, cached: Boolean(args?.localOnly) }
           if (name === 'playlist_rename') {
             edits.push(args)
             if (args?.playlistId !== playlist.id || args?.baseVersion !== playlist.revision) throw new Error('Unexpected cover mutation')
-            playlist = { ...playlist, revision: 2, cover: String(args?.cover) }
-            return playlist
+            pending = String(args?.cover)
+            return projected()
+          }
+          if (name === 'sync_snapshot') {
+            if (pending) {
+              await new Promise<void>((resolve) => { finishSync = resolve; Reflect.set(window, 'coverSyncStarted', true) })
+              playlist = { ...playlist, revision: 2, cover: pending }
+              pending = undefined
+            }
+            return null
           }
           if (name === 'catalog_artwork') return artwork(String(args?.id))
           if (name === 'catalog_metadata') return Object.fromEntries(items.map(item => [item.recording.id, item.recording]))
@@ -73,6 +85,13 @@ for (const fixture of [{ locale: 'ru', width: 1866, action: 'Использов�
     await page.screenshot({ path: info.outputPath(`playlist-cover-action-${fixture.locale}.png`), animations: 'disabled' })
     await action.click()
     await expect(header).toHaveAttribute('src', artwork!)
+    const pendingToast = page.getByText(fixture.locale === 'ru' ? 'Обложка выбрана, ожидает синхронизации' : 'Cover selected, waiting to sync', { exact: true })
+    const savedToast = page.getByText(fixture.locale === 'ru' ? 'Обложка плейлиста сохранена в аккаунте' : 'Playlist cover saved to your account', { exact: true })
+    await expect(pendingToast).toBeVisible()
+    await expect(savedToast).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'coverSyncStarted'))).toBe(true)
+    await page.evaluate(() => Reflect.get(window, 'finishCoverSync')())
+    await expect(savedToast).toBeVisible()
     const edits = await page.evaluate(() => Reflect.get(window, 'playlistCoverEdits'))
     expect(edits).toEqual([{ playlistId: '00000000-0000-4000-8000-000000000050', baseVersion: 1, cover: '00000000-0000-4000-8000-000000000002', operationId: expect.any(String) }])
     await page.getByRole('button', { name: fixture.home, exact: true }).click()

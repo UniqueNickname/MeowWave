@@ -16,7 +16,7 @@ pub(crate) mod outbox;
 const RESPONSE_LIMIT: usize = 512 * 1024;
 const PATH: &str = "v1/me/playlists";
 const PAGE_SIZE: i64 = 10;
-const ITEM_PAGE_SIZE: i64 = 50;
+const ITEM_PAGE_SIZE: i64 = 20;
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Playlist {

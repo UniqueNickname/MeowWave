@@ -38,13 +38,13 @@ fn cached_pages_preserve_positions_and_require_a_verified_profile() {
         let mut database = open_database(&path).await.unwrap();
         let (playlist, original, canonical) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         sqlx::query("INSERT INTO cached_entities VALUES
-            ('playlist', ?1, 2, json_object('id', ?1, 'title', 'Mine', 'revision', 2, 'item_count', 53)),
+            ('playlist', ?1, 2, json_object('id', ?1, 'title', 'Mine', 'revision', 2, 'item_count', 23)),
             ('recording_redirect', ?2, 1, json_object('recording_id', ?3)),
             ('recording', ?3, 1, json_object('id', ?3, 'title', 'Track', 'artists', json_array(), 'version_kind', 'original'))")
             .bind(playlist.to_string()).bind(original.to_string()).bind(canonical.to_string())
             .execute(&mut database).await.unwrap();
         sqlx::query(
-            "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 52)
+            "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 22)
                      INSERT INTO cached_entities
                      SELECT 'playlist_item', name, 2,
                        json_object('id', name, 'playlist_id', ?, 'recording_id', ?, 'position', i)
@@ -66,14 +66,14 @@ fn cached_pages_preserve_positions_and_require_a_verified_profile() {
             playlist
         );
         let first = items(&state, &session, playlist, None, None).await.unwrap();
-        assert_eq!(first.page.items.len(), 50);
+        assert_eq!(first.page.items.len(), 20);
         assert_eq!(first.page.items[0].position, 0);
         assert!(first.page.items[0].recording.is_some());
         let cursor = first.page.next_cursor.as_deref();
         let last = items(&state, &session, playlist, Some(2), cursor)
             .await
             .unwrap();
-        assert_eq!(last.page.items[0].position, 50);
+        assert_eq!(last.page.items[0].position, 20);
         assert!(last.page.next_cursor.is_none());
         assert_eq!(
             list(&state, &session, cursor).await.err(),
@@ -128,7 +128,7 @@ fn cached_pages_preserve_positions_and_require_a_verified_profile() {
                     updated.pending_removals,
                     updated.revision
                 ),
-                (52, 1, 2)
+                (22, 1, 2)
             );
         }
         assert_eq!(
@@ -167,7 +167,7 @@ fn cached_pages_preserve_positions_and_require_a_verified_profile() {
                 .fetch_one(&mut database)
                 .await
                 .unwrap();
-        assert_eq!(unchanged, 53);
+        assert_eq!(unchanged, 23);
 
         let inserted = Uuid::new_v4();
         let insertion = Uuid::new_v4();
@@ -182,7 +182,7 @@ fn cached_pages_preserve_positions_and_require_a_verified_profile() {
                 super::super::outbox::insert(&state, &session, playlist, insertion, input())
                     .await
                     .unwrap();
-            assert_eq!((updated.item_count, updated.pending_insertions), (53, 1));
+            assert_eq!((updated.item_count, updated.pending_insertions), (23, 1));
         }
         assert_eq!(
             items(
@@ -247,7 +247,7 @@ fn cached_pages_preserve_positions_and_require_a_verified_profile() {
                 .chain(&last.page.items)
                 .map(|row| row.position)
                 .collect::<Vec<_>>(),
-            (0..53).collect::<Vec<_>>()
+            (0..23).collect::<Vec<_>>()
         );
 
         let moved = reloaded.page.items[3].id;

@@ -65,7 +65,7 @@ describe('complete playlist collection', () => {
 
   it('retains every position in a large playlist including repeated recordings', async () => {
     const total = 8000
-    const perPage = 50
+    const perPage = 20
     const card = { ...playlist, item_count: total }
     vi.mocked(readPlaylistItems).mockImplementation(async (_id, _revision, cursor) => {
       const offset = Number(cursor ?? 0)
@@ -91,27 +91,27 @@ describe('complete playlist collection', () => {
     expect(readPlaylistItems).toHaveBeenCalledTimes(1)
   })
 
-  it('fetches 50, then 50 more on demand and walks the remaining 741 only for a complete action', async () => {
+  it('fetches 20, then 20 more on demand and walks the remaining 801 only for a complete action', async () => {
     const total = 841
     const card = { ...playlist, item_count: total }
     vi.mocked(readPlaylistItems).mockImplementation(async (_id, _version, cursor, localOnly) => {
       const offset = Number(cursor ?? 0)
-      return { playlist: card, items: Array.from({ length: Math.min(50, total - offset) }, (_, index) => item(String(offset + index))),
-        next_cursor: offset + 50 < total ? String(offset + 50) : null, cached: Boolean(localOnly) }
+      return { playlist: card, items: Array.from({ length: Math.min(20, total - offset) }, (_, index) => item(String(offset + index))),
+        next_cursor: offset + 20 < total ? String(offset + 20) : null, cached: Boolean(localOnly) }
     })
-    const first = await readPlaylistWindow('list', 50, () => true, true)
-    expect(first.items).toHaveLength(50)
-    expect(first.next_cursor).toBe('50')
+    const first = await readPlaylistWindow('list', 20, () => true, true)
+    expect(first.items).toHaveLength(20)
+    expect(first.next_cursor).toBe('20')
     expect(readPlaylistItems).toHaveBeenCalledTimes(1)
-    const second = await extendPlaylistWindow(first, 100, () => true)
-    expect(second.items).toHaveLength(100)
-    expect(second.next_cursor).toBe('100')
+    const second = await extendPlaylistWindow(first, 40, () => true)
+    expect(second.items).toHaveLength(40)
+    expect(second.next_cursor).toBe('40')
     expect(readPlaylistItems).toHaveBeenCalledTimes(2)
     const full = await extendPlaylistWindow(second, Infinity, () => true)
     expect(full.next_cursor).toBeNull()
     expect(full.items.map(row => row.id)).toEqual(Array.from({ length: total }, (_, index) => String(index)))
-    expect(readPlaylistItems).toHaveBeenCalledTimes(17)
-    expect(readPlaylistItems).toHaveBeenNthCalledWith(17, 'list', 3, '800', true, expect.any(AbortSignal))
+    expect(readPlaylistItems).toHaveBeenCalledTimes(43)
+    expect(readPlaylistItems).toHaveBeenNthCalledWith(43, 'list', 3, '840', true, expect.any(AbortSignal))
   })
 
   it('rejects duplicate positions, source changes and aborted continuations without publishing a partial queue', async () => {

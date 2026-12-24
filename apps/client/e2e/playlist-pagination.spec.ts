@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('large playlist loads and renders 50 tracks at a time but plays all 841 in both modes', async ({ page }, info) => {
+test('large playlist loads and renders 20 tracks at a time but plays all 841 in both modes', async ({ page }, info) => {
   test.setTimeout(75_000)
   await page.setViewportSize({ width: 1866, height: 900 })
   await page.addInitScript(() => {
@@ -27,7 +27,7 @@ test('large playlist loads and renders 50 tracks at a time but plays all 841 in 
           const cursor = args?.cursor as string | null
           calls.cursors.push(cursor)
           const offset = Number(cursor ?? 0)
-          const next = offset + 50
+          const next = offset + 20
           return { playlist, items: items.slice(offset, next), next_cursor: next < items.length ? String(next) : null, cached: Boolean(args?.localOnly) }
         }
         if (name === 'catalog_page') return { items: [], next_cursor: null }
@@ -40,6 +40,7 @@ test('large playlist loads and renders 50 tracks at a time but plays all 841 in 
           generation = Number(args?.generation ?? generation + 1)
           return audio()
         }
+        if (name === 'audio_prefetch_catalog_source') return true
         if (name === 'audio_control') return audio()
         if (name === 'search_music') throw new Error('No external audio search in this fixture')
         if (name === 'download_queue' || name === 'followed_artists' || name === 'saved_albums') return []
@@ -61,21 +62,21 @@ test('large playlist loads and renders 50 tracks at a time but plays all 841 in 
   const calls = () => page.evaluate(() => Reflect.get(window, 'playlistPaginationCalls'))
   const play = page.getByRole('button', { name: 'Воспроизвести по порядку', exact: true })
   const shuffle = page.getByRole('button', { name: 'Воспроизвести в случайном порядке', exact: true })
-  await expect(rows).toHaveCount(50)
-  await expect(rows.last()).toContainText('Fixture track 050')
+  await expect(rows).toHaveCount(20)
+  await expect(rows.last()).toContainText('Fixture track 020')
   await expect(play).toBeEnabled()
   expect((await calls()).cursors.every((cursor: string | null) => cursor === null)).toBe(true)
   await expect(page.getByRole('button', { name: 'Загрузить ещё', exact: true })).toHaveCount(0)
-  await page.screenshot({ path: info.outputPath('playlist-initial-50.png'), animations: 'disabled' })
+  await page.screenshot({ path: info.outputPath('playlist-initial-20.png'), animations: 'disabled' })
 
   await page.locator('main').evaluate(element => { element.scrollTop = element.scrollHeight })
-  await expect(rows).toHaveCount(100)
-  await expect(rows.last()).toContainText('Fixture track 100')
-  expect((await calls()).cursors.filter(Boolean)).toEqual(['50'])
+  await expect(rows).toHaveCount(40)
+  await expect(rows.last()).toContainText('Fixture track 040')
+  expect((await calls()).cursors.filter(Boolean)).toEqual(['20'])
   await page.locator('main').evaluate(element => { element.scrollTop = 0 })
   await play.click()
   await expect.poll(async () => (await calls()).opens.at(-1)).toBe('00000000-0000-4000-8000-000000000001')
-  await expect(rows).toHaveCount(100)
+  await expect(rows).toHaveCount(40)
   const queue = page.locator('#playback-context li')
   await page.locator('#toggle-playback-panel').click()
   await expect(queue).toHaveCount(841)
@@ -88,13 +89,13 @@ test('large playlist loads and renders 50 tracks at a time but plays all 841 in 
   await page.locator('#toggle-playback-panel').click()
   await expect(queue).toHaveCount(841)
   await page.locator('#toggle-playback-panel').click()
-  expect((await calls()).cursors.filter(Boolean)).toEqual(Array.from({ length: 16 }, (_, index) => String((index + 1) * 50)))
+  expect((await calls()).cursors.filter(Boolean)).toEqual(Array.from({ length: 42 }, (_, index) => String((index + 1) * 20)))
 
   await page.locator('main').evaluate(element => { element.scrollTop = element.scrollHeight })
-  await expect(rows).toHaveCount(150)
-  await expect(rows.last()).toContainText('Fixture track 150')
-  expect((await calls()).cursors.filter(Boolean)).toHaveLength(16)
-  await rows.nth(119).getByRole('button', { name: /Fixture track 120/ }).first().click()
-  await expect.poll(async () => (await calls()).opens.at(-1)).toBe('00000000-0000-4000-8000-000000000120')
-  await page.screenshot({ path: info.outputPath('playlist-scroll-150.png'), animations: 'disabled' })
+  await expect(rows).toHaveCount(60)
+  await expect(rows.last()).toContainText('Fixture track 060')
+  expect((await calls()).cursors.filter(Boolean)).toHaveLength(42)
+  await rows.nth(49).getByRole('button', { name: /Fixture track 050/ }).first().click()
+  await expect.poll(async () => (await calls()).opens.at(-1)).toBe('00000000-0000-4000-8000-000000000050')
+  await page.screenshot({ path: info.outputPath('playlist-scroll-60.png'), animations: 'disabled' })
 })

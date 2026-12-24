@@ -5,7 +5,7 @@ import { readPlaylistItems } from '../../../shared/platform'
 export type PlaylistCollection = Awaited<ReturnType<typeof readPlaylistItems>>
 interface ReadScope { signal?: AbortSignal; owner?: object; revision?: number }
 
-export const PLAYLIST_PAGE_SIZE = 50
+export const PLAYLIST_PAGE_SIZE = 20
 
 async function collectPlaylistPages(playlistId: string, version: number | null, initial: readonly PlaylistItem[], cursor: string | null, active: () => boolean, localOnly: boolean, scope: ReadScope = {}, desired = Infinity, expected?: PlaylistCollection) {
   let first = expected

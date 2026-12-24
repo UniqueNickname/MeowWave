@@ -112,6 +112,48 @@ class AccountProjectionTest {
     }
 
     @Test
+    fun selectedPlaylistCoverSurvivesSnapshotPullAndReopen() {
+        try {
+            val playlist = UUID.randomUUID().toString()
+            val first = UUID.randomUUID().toString()
+            val selected = UUID.randomUUID().toString()
+            fun card(cover: String, version: Int) = JSONObject()
+                .put("kind", "playlist").put("key", playlist).put("version", version)
+                .put("payload", JSONObject().put("id", playlist).put("title", "Cover")
+                    .put("revision", version).put("item_count", 2).put("cover", cover)
+                    .put("cover_tracks", JSONArray().put(first).put(selected)))
+                .put("playlist_id", JSONObject.NULL)
+            fun item(recording: String, position: Int): JSONObject {
+                val id = UUID.randomUUID().toString()
+                return JSONObject().put("kind", "playlist_item").put("key", id).put("version", 3)
+                    .put("playlist_id", playlist).put("payload", JSONObject().put("id", id)
+                        .put("playlist_id", playlist).put("recording_id", recording).put("position", position))
+            }
+            val snapshot = openSnapshot()
+            call("stage", JSONObject().put("snapshot_id", snapshot).put("expected_count", 0)
+                .put("expected_page", JSONObject.NULL).put("next_page", JSONObject.NULL).put("bytes", 1000)
+                .put("rows", JSONArray().put(recording(first)).put(recording(selected))
+                    .put(card("auto", 3)).put(item(first, 0)).put(item(selected, 1))))
+            fun checkCover(expected: String) {
+                val page = call("playlist_read", JSONObject().put("entity_id", playlist).put("limit", 1))
+                assertEquals(first, page.getJSONArray("items").getJSONObject(0).getString("recording_id"))
+                assertEquals(expected, page.getJSONObject("playlist").getString("cover_recording_id"))
+                assertEquals(expected, call("playlist_list").getJSONArray("items")
+                    .getJSONObject(0).getString("cover_recording_id"))
+            }
+            checkCover(first)
+            call("pull", JSONObject().put("expected_cursor", "watermark").put("next_cursor", "selected")
+                .put("complete", true).put("rows", JSONArray().put(card(selected, 4))))
+            checkCover(selected)
+            call("pull", JSONObject().put("expected_cursor", "selected").put("next_cursor", "reset")
+                .put("complete", true).put("rows", JSONArray().put(card("auto", 5))))
+            checkCover(first)
+        } finally {
+            call("purge")
+        }
+    }
+
+    @Test
     fun playlistStreamRebasesSuccessorsAndRetriesConflictWithoutChangingOriginal() {
         try {
             val recordingId = UUID.randomUUID().toString()

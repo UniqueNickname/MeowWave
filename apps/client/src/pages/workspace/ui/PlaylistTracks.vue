@@ -139,12 +139,29 @@ function closeOptions() {
   deleteCard.value = undefined
 }
 
+const coverConfirmation = ref<{ id: string; cover: string; revision: number }>()
+watch(playlist, (card) => {
+  const expected = coverConfirmation.value
+  if (!card || !expected || card.id !== expected.id) return
+  if (card.metadata_status === 'conflict') {
+    coverConfirmation.value = undefined
+    notify.error(t('playlistCoverFailed'))
+  } else if (!card.metadata_status && card.revision > expected.revision && card.cover === expected.cover) {
+    coverConfirmation.value = undefined
+    notify.success(t('playlistCoverSaved'))
+  }
+})
 let coverOperation: { cover: string; version: number; id: string } | undefined
 async function changeCover(cover: string) {
   const card = playlist.value
   if (!card || disposed || editDisabled.value) return
   if (coverOperation?.cover !== cover || coverOperation.version !== card.revision) {
     coverOperation = { cover, version: card.revision, id: crypto.randomUUID() }
+  }
+  if (card.cover === cover && !card.metadata_status) {
+    coverOperation = undefined
+    closeOptions()
+    return
   }
   const operation = coverOperation
   const send = () => editPlaylist(card.id, operation.id, operation.version, { cover })
@@ -158,13 +175,17 @@ async function changeCover(cover: string) {
     })
     if (disposed || !updated) return
     coverOperation = undefined
+    coverConfirmation.value = { id: card.id, cover, revision: operation.version }
     playlist.value = updated
     emit('refreshed', updated)
-    notify.success(t('playlistCoverSaved'))
+    if (updated.metadata_status === 'pending') notify.success(t('playlistCoverPending'))
     editing.value = false
     closeOptions()
-    await load()
-    if (!disposed && navigator.onLine) void props.updateLibrary().catch(() => undefined)
+    await load(!navigator.onLine)
+    if (!disposed && navigator.onLine) {
+      await props.updateLibrary().catch(() => undefined)
+      if (!disposed) await load()
+    }
   } catch (reason) {
     if (!disposed) {
       notify.error(t('playlistCoverFailed'))
