@@ -20,7 +20,7 @@ import { applyLocale } from '../shared/i18n'
 import { canAdminister, createPlatformAdapter, getNativeRuntime, isNativeApp, providePlatformAdapter, provideWindowChrome } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
 import { UiAmbientBackground, UiButton, UiNotifications, UiWindowControls, useWindowDragRegion } from '../shared/ui'
-import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
+import { ImportPanel, provideImportJobs, provideLocalAudioImport } from '../widgets/import-panel'
 import { PreferencesPanel } from '../widgets/preferences-panel'
 
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -63,8 +63,12 @@ const updateLibrary = useLibrarySync(
   () => { libraryRevision.value++ },
 )
 const importJobs = provideImportJobs(updateLibrary)
-watch(() => nativeApp && account.value?.status === 'active' ? JSON.stringify([session.serverUrl.value, account.value.id]) : null,
-  key => { void importJobs.setProfile(key) }, { immediate: true, flush: 'sync' })
+const localAudioImport = provideLocalAudioImport()
+const importProfileKey = computed(() => nativeApp && account.value?.status === 'active' ? JSON.stringify([session.serverUrl.value, account.value.id]) : null)
+watch(importProfileKey, (key) => {
+  localAudioImport.setProfile(key)
+  void importJobs.setProfile(key)
+}, { immediate: true, flush: 'sync' })
 const router = useRouter()
 const route = useRoute()
 const section = computed(() => routeSection(route))
@@ -208,7 +212,7 @@ onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop
       <AiSettingsPage v-else-if="section === 'ai-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" />
       <ImportPanel
         v-else-if="account.status === 'active' && (section === 'import' || (section === 'catalog-editor' && localAudioEditorActive))"
-        v-show="section === 'import'" :can-propose-local-audio="canManageRecommendations && !account.network_reauth_required" @local-audio-draft="openLocalAudioDraft"
+        v-show="section === 'import'" :key="importProfileKey ?? 'preview'" :can-propose-local-audio="canManageRecommendations && !account.network_reauth_required" @local-audio-draft="openLocalAudioDraft"
       />
       <AccountPage
         v-else-if="section === 'account'" :account="account" :session="session"

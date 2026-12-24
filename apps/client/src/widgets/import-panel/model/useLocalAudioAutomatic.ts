@@ -20,7 +20,7 @@ export function useLocalAudioAutomatic(
   matches: ReadonlyMap<number, AudioMatch>,
   run: (automatic?: boolean) => Promise<boolean>,
   stop: () => void,
-  enqueue: (request: LocalAudioStart) => void,
+  enqueue: (request: LocalAudioStart) => Promise<boolean>,
 ) {
   const enabled = ref(false)
   const loading = ref(true)
@@ -79,14 +79,11 @@ export function useLocalAudioAutomatic(
       if (!current()) return
       if (reviewed.kind !== 'review' || !reviewed.draft.confirmed?.length) throw new Error('Confirmation unavailable')
       phase.value = 'preparing'
-      enqueue({ id: scan, revision: reviewed.draft.revision, offer_to_storage: offerToStorage })
+      const ok = await enqueue({ id: scan, revision: reviewed.draft.revision, offer_to_storage: offerToStorage })
+      if (current()) phase.value = ok ? 'idle' : 'error'
     } catch {
       if (current()) phase.value = 'error'
     }
-  }
-
-  function queueResult(ok: boolean) {
-    if (phase.value === 'preparing') phase.value = ok ? 'idle' : 'error'
   }
 
   watch(id, () => {
@@ -96,5 +93,5 @@ export function useLocalAudioAutomatic(
     if (id.value) void loadConfig()
   }, { immediate: true })
   onScopeDispose(() => { generation++; configGeneration++ })
-  return { enabled, loading, configError, loadConfig, phase, storage, start, pause, queueResult }
+  return { enabled, loading, configError, loadConfig, phase, storage, start, pause }
 }

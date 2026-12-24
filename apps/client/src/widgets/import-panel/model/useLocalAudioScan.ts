@@ -1,5 +1,5 @@
 import type { ScanPage } from '../../../shared/platform'
-import { computed, onMounted, onScopeDispose, ref, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { localAudioScan } from '../../../shared/platform'
 
 const PAGE = 50
@@ -80,7 +80,7 @@ export function useLocalAudioScan() {
     }
   }
 
-  onMounted(async () => {
+  async function resume() {
     const stamp = generation
     try {
       const result = await localAudioScan({ operation: 'resume' })
@@ -90,7 +90,7 @@ export function useLocalAudioScan() {
     } catch {
       // A previous scan is optional. A new explicit picker still reports errors.
     }
-  })
+  }
 
   onScopeDispose(() => {
     generation++
@@ -99,5 +99,5 @@ export function useLocalAudioScan() {
   })
   const previous = () => page(Math.max(0, (snapshot.value?.offset ?? 0) - PAGE))
   const next = () => page((snapshot.value?.offset ?? 0) + PAGE)
-  return { id, snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize: PAGE }
+  return { id, snapshot, issue, picking, stopping, working, loading, resume, pick, cancel, previous, next, pageSize: PAGE }
 }
