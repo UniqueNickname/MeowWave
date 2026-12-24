@@ -106,7 +106,15 @@ fn event(value: &Value) -> Option<Value> {
     let stage = value["stage"].as_str()?;
     if !matches!(
         stage,
-        "digest" | "cache" | "index" | "ai" | "album" | "catalog" | "provider" | "fallback" | "result"
+        "digest"
+            | "cache"
+            | "index"
+            | "ai"
+            | "album"
+            | "catalog"
+            | "provider"
+            | "fallback"
+            | "result"
     ) {
         return None;
     }
@@ -114,7 +122,9 @@ fn event(value: &Value) -> Option<Value> {
     let count = value["count"].as_u64();
     let timestamp = value["at"].as_str().filter(|value| {
         value.len() <= 32
-            && value.bytes().all(|c| c.is_ascii_digit() || b"-:TZ.+".contains(&c))
+            && value
+                .bytes()
+                .all(|c| c.is_ascii_digit() || b"-:TZ.+".contains(&c))
     });
     let mut result = json!({ "stage": stage, "code": code, "count": count, "at": timestamp });
     if value["candidate"].is_object() {
@@ -217,14 +227,24 @@ impl Report {
             };
             if !matches!(
                 update.state.as_str(),
-                "unique" | "ambiguous" | "unknown" | "duplicate" | "conflict" | "insufficient" | "pending"
+                "unique"
+                    | "ambiguous"
+                    | "unknown"
+                    | "duplicate"
+                    | "conflict"
+                    | "insufficient"
+                    | "pending"
             ) {
                 continue;
             }
-            let issue = update.issue.as_deref().filter(|issue| {
-                matches!(*issue, "offline" | "catalog" | "sources" | "deferred")
-            });
-            let mut events = row["matching"]["events"].as_array().cloned().unwrap_or_default();
+            let issue = update
+                .issue
+                .as_deref()
+                .filter(|issue| matches!(*issue, "offline" | "catalog" | "sources" | "deferred"));
+            let mut events = row["matching"]["events"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             events.extend(update.events.iter().take(MAX_EVENTS).filter_map(event));
             if events.len() > MAX_EVENTS {
                 events.drain(..events.len() - MAX_EVENTS);

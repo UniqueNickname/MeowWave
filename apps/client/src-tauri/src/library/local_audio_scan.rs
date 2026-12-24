@@ -105,10 +105,7 @@ pub(crate) enum Response {
     #[cfg(windows)]
     ReviewRows { items: Vec<serde_json::Value> },
     #[cfg(windows)]
-    Diagnostics {
-        path: Option<String>,
-        failed: bool,
-    },
+    Diagnostics { path: Option<String>, failed: bool },
     #[cfg(windows)]
     ImportStatus {
         job: Option<queue::Status>,

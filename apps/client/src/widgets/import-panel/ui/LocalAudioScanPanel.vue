@@ -50,7 +50,9 @@ function duration(ms: number) {
     </header>
     <p v-if="diagnosticPath" :class="[$style.note, $style['log-path']]">
       {{ t('localAudioFlow.scanLog') }}: {{ diagnosticPath }}
-      <template v-if="diagnosticFailed">· {{ t('localAudioFlow.logFailed') }}</template>
+      <template v-if="diagnosticFailed">
+        · {{ t('localAudioFlow.logFailed') }}
+      </template>
     </p>
     <LocalAudioImportQueue
       :queue="queueState" :scan-id="id" :scan-total="snapshot?.total"
@@ -317,6 +319,7 @@ function duration(ms: number) {
 .details dd {
   margin: 0;
 }
+
 .log-path {
   overflow-wrap: anywhere;
   user-select: text;

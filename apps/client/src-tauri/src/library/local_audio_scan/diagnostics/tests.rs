@@ -33,7 +33,11 @@ fn scan_and_matching_reports_preserve_observed_status_without_private_fields() {
     let mut report = Report::start_enabled(&scope(folder.path()), Uuid::new_v4(), true).unwrap();
     for (name, flags, issues) in [
         ("missing.flac", review::RowFlag::Error, json!(["missing"])),
-        ("already.flac", review::RowFlag::Duplicate, json!(["duplicate"])),
+        (
+            "already.flac",
+            review::RowFlag::Duplicate,
+            json!(["duplicate"]),
+        ),
         ("song.flac", review::RowFlag::Ready, json!([])),
     ] {
         report.scanned(
@@ -42,7 +46,8 @@ fn scan_and_matching_reports_preserve_observed_status_without_private_fields() {
                 "file": {"sha256": "SECRET_DIGEST"},
                 "tags": {"title": " Track ", "album": "Album", "artists": ["Artist"],
                     "duration_ms": 1000, "disc":1,"track":2,"cover": {"sha256":"SECRET_COVER"}}
-            })).unwrap(),
+            }))
+            .unwrap(),
             flags,
         );
     }
@@ -67,7 +72,10 @@ fn scan_and_matching_reports_preserve_observed_status_without_private_fields() {
     assert_eq!(value["files"][1]["scan_status"], "duplicate");
     assert_eq!(value["files"][2]["tags"]["title"], "Track");
     assert_eq!(value["files"][2]["matching"]["state"], "conflict");
-    assert_eq!(value["files"][2]["matching"]["events"][0]["code"], "DURATION_MISMATCH");
+    assert_eq!(
+        value["files"][2]["matching"]["events"][0]["code"],
+        "DURATION_MISMATCH"
+    );
 }
 
 #[test]

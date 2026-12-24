@@ -285,7 +285,11 @@ impl Service {
                         },
                     );
                     if let Ok(mut spool) = job.spool.lock() {
-                        let end = if spool.limit_hit { ScanEnd::LimitReached } else { end };
+                        let end = if spool.limit_hit {
+                            ScanEnd::LimitReached
+                        } else {
+                            end
+                        };
                         spool.end = Some(end);
                         if let Some(report) = &mut spool.diagnostics {
                             report.scan_end(end);
@@ -362,7 +366,11 @@ impl Service {
                     Request::ReviewEdit { revision, edit, .. } => {
                         let Spool { flags, review, .. } = &mut *spool;
                         review.apply(flags, revision, edit)?;
-                        let Spool { review, diagnostics, .. } = &mut *spool;
+                        let Spool {
+                            review,
+                            diagnostics,
+                            ..
+                        } = &mut *spool;
                         if let Some(report) = diagnostics {
                             report.review(review);
                         }

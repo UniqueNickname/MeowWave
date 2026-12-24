@@ -116,6 +116,7 @@ const displayBytes = computed(() => {
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
+
 .log-path {
   overflow-wrap: anywhere;
   user-select: text;
