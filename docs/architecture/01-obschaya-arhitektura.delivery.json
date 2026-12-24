@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "7047f84d-824c-4c35-ac7d-79b9157945a9",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.json",
+  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.html",
+  "specification": {
+    "sha256": "5a706a064cf52ed9249ce69178490fa68d93c4521aa7ad6c49464935ee0fc816",
+    "bytes": 7259
+  },
+  "artifact": {
+    "sha256": "18d1206e28baab439bfdd7aec05ee8b1013cabea39a6a9e0f6f09561245f1d0d",
+    "bytes": 1262975
+  }
+}

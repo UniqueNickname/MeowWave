@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "bb04a44e-2685-4978-beac-3426f411a321",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.json",
+  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
+  "specification": {
+    "sha256": "46dc39a55de7c8b218619465eefdf01b5e8e38c89d26d1d6fc2267d9483d28bc",
+    "bytes": 6437
+  },
+  "artifact": {
+    "sha256": "681140b7c49939264995ca3725fb320c6e8e410058ff7d46c44ae800bfd567d9",
+    "bytes": 1231930
+  }
+}
