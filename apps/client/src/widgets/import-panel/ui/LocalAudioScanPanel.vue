@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AudioImportJob, LocalAudioDraft } from '../../../shared/platform'
+import type { LocalAudioDraft } from '../../../shared/platform'
 import { FolderOpen, ListChecks, Music, Search } from '@lucide/vue'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, onMounted, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDisclosure, UiPanel, UiSwitch } from '../../../shared/ui'
-import { useLocalAudioAutomatic } from '../model/useLocalAudioAutomatic'
-import { useLocalAudioMatching } from '../model/useLocalAudioMatching'
-import { useLocalAudioScan } from '../model/useLocalAudioScan'
+import { useLocalAudioImport } from '../model/localAudioImportSession'
 
 import LocalAudioBulkReview from './LocalAudioBulkReview.vue'
 import LocalAudioImportQueue from './LocalAudioImportQueue.vue'
@@ -16,27 +14,23 @@ import LocalAudioMatchReviewer from './LocalAudioMatchReviewer.vue'
 defineProps<{ canPropose?: boolean }>()
 defineEmits<{ draft: [value: LocalAudioDraft] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { id, snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize } = useLocalAudioScan()
-const { matching, matches, completed, active, attempted, remaining, unavailable, offline, error: matchError, run, stop: stopMatching } = useLocalAudioMatching(id, snapshot)
-const reviewOpen = ref(false)
-const manualMode = ref(false)
-const details = ref(false)
-const queue = ref<AudioImportJob>()
-const queueReady = ref(false)
+const { scan, matching: matchingState, automatic, queue: queueState, startCopy, autoBusy, selectionLocked, reviewOpen, manualMode, details } = useLocalAudioImport().getSession()
+const { id, snapshot, issue, picking, stopping, working, loading, pick, cancel, previous, next, pageSize } = scan
+const { matching, matches, completed, active, attempted, remaining, unavailable, offline, error: matchError, run, stop: stopMatching } = matchingState
+const { job: queue, ready: queueReady, inFlight: importBusy } = queueState
+const { enabled, loading: configLoading, configError, loadConfig, phase, storage, start: startAutomatic, pause: pauseAutomatic } = automatic
+// Refresh idle settings when returning from the AI settings page, without
+// touching the configuration and consent of an active import.
+onMounted(() => {
+  if (id.value && !matching.value && !autoBusy.value && phase.value !== 'paused' && !configLoading.value)
+    void loadConfig()
+})
 const storageId = useId()
 const currentJob = computed(() => !!id.value && queue.value?.scan_id === id.value)
 const readyMatches = computed(() => [...matches.values()].filter(match => match.state === 'unique' && match.candidates[0]?.kind === 'canonical').length)
-const importStart = ref<{ id: string; revision: number; offer_to_storage: boolean }>()
-const importBusy = ref(false)
-const auto = useLocalAudioAutomatic(id, matches, run, stopMatching, request => { importStart.value = request })
-const { enabled, loading: configLoading, configError, loadConfig, phase, storage, start: startAutomatic, pause: pauseAutomatic, queueResult } = auto
-function transferStarted(ok: boolean) {
-  if (ok) reviewOpen.value = false
-  queueResult(ok)
+function startReviewImport(revision: number, offerToStorage: boolean) {
+  if (id.value) void startCopy({ id: id.value, revision, offer_to_storage: offerToStorage })
 }
-const autoBusy = computed(() => phase.value === 'analyzing' || phase.value === 'preparing')
-const selectionLocked = computed(() => working.value || picking.value || matching.value || autoBusy.value || importBusy.value || !queueReady.value)
-watch(id, () => { reviewOpen.value = false; manualMode.value = false; details.value = false; importStart.value = undefined })
 function duration(ms: number) {
   const seconds = Math.floor(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
@@ -54,12 +48,11 @@ function duration(ms: number) {
       </p>
     </header>
     <LocalAudioImportQueue
-      :start="importStart" :scan-id="id" :scan-total="snapshot?.total"
-      @busy="importBusy = $event" @status="queue = $event" @ready="queueReady = $event" @started="transferStarted"
+      :queue="queueState" :scan-id="id" :scan-total="snapshot?.total"
     />
     <LocalAudioBulkReview
       v-if="reviewOpen && id" :id="id" :matches="matches" :can-propose="canPropose"
-      :import-busy="importBusy" :can-match="!!remaining" @match="reviewOpen = false; manualMode = true; run()" @import="(revision, offerToStorage) => { importStart = { id: id!, revision, offer_to_storage: offerToStorage } }"
+      :import-busy="importBusy" :can-match="!!remaining" @match="reviewOpen = false; manualMode = true; run()" @import="startReviewImport"
       @back="reviewOpen = false" @draft="$emit('draft', $event)"
     />
     <template v-else>
@@ -82,7 +75,7 @@ function duration(ms: number) {
           </p>
           <progress v-if="matching || autoBusy || phase === 'paused'" :value="completed" :max="snapshot.total" :aria-label="t('localAudioFlow.analyzing')" />
           <p v-if="phase === 'analyzing'" :class="$style.note">
-            {{ t('localAudioFlow.stayForAnalysis') }}
+            {{ t('localAudioFlow.backgroundAnalysis') }}
           </p>
           <p v-if="matching && active" :class="$style.note" role="status">
             {{ t(active.stage === 'artist' ? 'importYandexArtistProgress' : active.stage === 'track' ? 'importYandexTrackProgress' : 'importYandexPublishProgress', { artist: active.name, title: active.name }) }}
@@ -116,6 +109,9 @@ function duration(ms: number) {
                 : t(`localAudioScan.status.${snapshot.end}`, { count: snapshot.total }) }}
           </p>
           <progress v-if="matching" :value="completed" :max="snapshot.total" :aria-label="t('localAudioMatch.searching', { count: completed, total: snapshot.total })" />
+          <p v-if="matching" :class="$style.note">
+            {{ t('localAudioFlow.backgroundAnalysis') }}
+          </p>
           <p v-if="matching && active" :class="$style.note" role="status">
             {{ t(active.stage === 'artist' ? 'importYandexArtistProgress' : active.stage === 'track' ? 'importYandexTrackProgress' : 'importYandexPublishProgress', { artist: active.name, title: active.name }) }}
           </p>
@@ -156,6 +152,9 @@ function duration(ms: number) {
       </section>
       <p v-else-if="!currentJob && (picking || snapshot)" role="status" :class="$style.note">
         {{ picking ? t('localAudioScan.picking') : snapshot && t(`localAudioScan.status.${snapshot.end ?? 'active'}`, { count: snapshot.total }) }}
+      </p>
+      <p v-if="working" :class="$style.note">
+        {{ t('localAudioFlow.backgroundAnalysis') }}
       </p>
       <p v-if="issue" role="alert" :class="$style.note">
         {{ t(`localAudioScan.error.${issue}`) }}
