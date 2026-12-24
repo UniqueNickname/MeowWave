@@ -87,7 +87,8 @@ async fn playlist_cover_is_a_private_versioned_track_reference() {
     let invalid = json!({"operations":[op(3,"playlist_edit",3,json!({"cover":unrelated}))]});
     let (_, invalid) = sync_push(&router, owner, &invalid).await;
     assert_eq!(invalid["receipts"][0]["code"], "VALIDATION_FAILED");
-    let local_path = json!({"operations":[op(4,"playlist_edit",3,json!({"cover":"file:///local.png"}))]});
+    let local_path =
+        json!({"operations":[op(4,"playlist_edit",3,json!({"cover":"file:///local.png"}))]});
     let (_, invalid) = sync_push(&router, owner, &local_path).await;
     assert_eq!(invalid["receipts"][0]["code"], "VALIDATION_FAILED");
     let edit = json!({"operations":[op(5,"playlist_edit",3,json!({"cover":recording}))]});
@@ -120,7 +121,9 @@ async fn playlist_cover_is_a_private_versioned_track_reference() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|change| change["kind"] == "playlist" && change["payload"]["cover"] == json!(recording)));
+        .any(
+            |change| change["kind"] == "playlist" && change["payload"]["cover"] == json!(recording)
+        ));
     let (_, replay) = sync_push(&router, owner, &edit).await;
     assert_eq!(replay["receipts"][0]["status"], "duplicate");
 
