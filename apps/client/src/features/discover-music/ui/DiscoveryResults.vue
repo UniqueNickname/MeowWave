@@ -24,6 +24,7 @@ import { useDiscographyEvidence } from '../model/useDiscographyEvidence'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useMetadataReleaseAction } from '../model/useMetadataReleaseAction'
 import ArtistDiscography from './ArtistDiscography.vue'
+import CatalogSearchSkeleton from './CatalogSearchSkeleton.vue'
 
 const props = defineProps<{
   result: DiscoveryResult
@@ -488,9 +489,7 @@ async function like(track: DiscoveryTrack) {
     <UiButton v-if="!discography && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}
     </UiButton>
-    <div v-if="metadataLoading && !metadataItems?.length && !result.artists.length && !result.albums.length && !result.tracks.length && !localEntries?.length" role="status" :aria-label="t('loadingContent')">
-      <UiSkeleton />
-    </div>
+    <CatalogSearchSkeleton v-if="search && metadataLoading && !metadataItems?.length && !result.artists.length && !result.albums.length && !result.tracks.length && !localEntries?.length" :filter="filter" />
     <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">
       {{ t('catalogMore') }}
     </UiButton>
