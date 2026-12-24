@@ -143,6 +143,19 @@ export function strictAudioMatch(row: ScanRow, candidate: AudioCandidate) {
     && compatibleAudioDuration(row, candidate)
 }
 
+/** Reports the exact strict predicates separately; album is contextual evidence. */
+export function strictAudioReasons(row: ScanRow, candidate: AudioCandidate): string[] {
+  const tags = row.tags
+  if (!tags?.title) return ['INSUFFICIENT_TAGS']
+  const reasons: string[] = []
+  if (!sameTitle(withoutFeature(tags.title), withoutFeature(candidate.title))) reasons.push('TITLE_MISMATCH')
+  if (!sameAudioCredits(row, candidate)) reasons.push('CREDIT_MISMATCH')
+  if (versions(tags.title) !== versions(candidate.title, candidate.version)) reasons.push('VERSION_MISMATCH')
+  if (!compatibleAudioDuration(row, candidate)) reasons.push('DURATION_MISMATCH')
+  if (tags.album?.trim() && albumTitleKey(tags.album) !== albumTitleKey(candidate.album ?? '')) reasons.push('ALBUM_KEY_DIFFERENT')
+  return reasons
+}
+
 // Compilations can credit only the composer in one catalog and the composer,
 // orchestra and singers in the file. Keep these as suggestions, never identity.
 export function sameReleaseAudioSuggestion(row: ScanRow, candidate: AudioCandidate) {

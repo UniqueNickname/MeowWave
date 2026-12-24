@@ -191,7 +191,7 @@ fn report(job: &Value, id: Uuid) -> Value {
 
 /// Reuse the audio-debug switch; disabled means no path is exposed,
 /// no directory is created and no existing journal is touched.
-pub(super) fn directory(profile_database: &Path, device: Uuid, enabled: bool) -> Option<PathBuf> {
+pub(crate) fn directory(profile_database: &Path, device: Uuid, enabled: bool) -> Option<PathBuf> {
     if !enabled {
         return None;
     }
@@ -209,18 +209,25 @@ pub(super) fn write(root: &Path, rows: &[Value]) -> std::io::Result<()> {
         let Some(id) = job["id"].as_str().and_then(|id| Uuid::parse_str(id).ok()) else {
             continue;
         };
-        let path = root.join(format!("{id}.json"));
-        let bytes = serde_json::to_vec_pretty(&report(job, id)).map_err(std::io::Error::other)?;
-        if fs::metadata(&path).is_ok_and(|metadata| metadata.len() == bytes.len() as u64)
-            && fs::read(&path).is_ok_and(|old| old == bytes)
-        {
-            continue;
-        }
-        let mut tmp = tempfile::NamedTempFile::new_in(root)?;
-        tmp.write_all(&bytes)?;
-        tmp.as_file().sync_all()?;
-        tmp.persist(path).map_err(|error| error.error)?;
+        write_report(&root.join(format!("{id}.json")), &report(job, id))?;
     }
+    Ok(())
+}
+
+/// Atomic replacement shared by playlist and local audio diagnostic reports.
+pub(crate) fn write_report(path: &Path, report: &Value) -> std::io::Result<()> {
+    let root = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    fs::create_dir_all(root)?;
+    let bytes = serde_json::to_vec_pretty(report).map_err(std::io::Error::other)?;
+    if fs::metadata(path).is_ok_and(|metadata| metadata.len() == bytes.len() as u64)
+        && fs::read(path).is_ok_and(|old| old == bytes)
+    {
+        return Ok(());
+    }
+    let mut tmp = tempfile::NamedTempFile::new_in(root)?;
+    tmp.write_all(&bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
 

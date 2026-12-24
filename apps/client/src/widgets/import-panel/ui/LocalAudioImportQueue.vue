@@ -7,7 +7,7 @@ import { UiButton } from '../../../shared/ui'
 
 const props = defineProps<{ queue: ReturnType<typeof useLocalAudioImportQueue>; scanId?: string; scanTotal?: number }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { job, busy, error, refresh, act } = props.queue
+const { job, logPath, busy, error, refresh, act } = props.queue
 const hasScanTotal = computed(() => job.value?.scan_total != null || Boolean(job.value?.scan_id && job.value.scan_id === props.scanId && props.scanTotal))
 const selectedTotal = computed(() => Math.max(job.value?.total ?? 0, job.value?.scan_total
   ?? (job.value?.scan_id && job.value.scan_id === props.scanId ? props.scanTotal ?? 0 : 0)))
@@ -26,6 +26,9 @@ const displayBytes = computed(() => {
 <template>
   <section v-if="job && !previousJob || error" :class="$style.job" :aria-label="t('localAudioImport.heading')">
     <strong>{{ t('localAudioImport.heading') }}</strong>
+    <p v-if="logPath" :class="$style['log-path']">
+      {{ t('localAudioFlow.copyLog') }}: {{ logPath }}
+    </p>
     <p v-if="error" role="alert">
       {{ t('localAudioImport.error') }}
     </p>
@@ -112,5 +115,9 @@ const displayBytes = computed(() => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
+}
+.log-path {
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 </style>
