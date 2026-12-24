@@ -7,6 +7,7 @@ withDefaults(defineProps<{
   previousLabel: string
   nextLabel: string
   size?: 'album' | 'artist'
+  loading?: boolean
 }>(), { size: 'album' })
 const viewport = ref<HTMLElement>()
 const canPrevious = ref(false)
@@ -44,15 +45,15 @@ function scroll(direction: number) {
         <div :class="$style['header-actions']">
           <slot name="header-actions" />
         </div>
-        <button type="button" :aria-label="previousLabel" :title="previousLabel" :disabled="!canPrevious" @click="scroll(-1)">
+        <button type="button" :aria-label="previousLabel" :title="previousLabel" :disabled="loading || !canPrevious" @click="scroll(-1)">
           <ChevronLeft :size="20" aria-hidden="true" />
         </button>
-        <button type="button" :aria-label="nextLabel" :title="nextLabel" :disabled="!canNext" @click="scroll(1)">
+        <button type="button" :aria-label="nextLabel" :title="nextLabel" :disabled="loading || !canNext" @click="scroll(1)">
           <ChevronRight :size="20" aria-hidden="true" />
         </button>
       </div>
     </header>
-    <div ref="viewport" :class="[$style.viewport, $style[size]]" tabindex="0" role="group" :aria-label="title" @scroll.passive="measure">
+    <div ref="viewport" :class="[$style.viewport, $style[size]]" :tabindex="loading ? -1 : 0" role="group" :aria-label="title" @scroll.passive="measure">
       <slot />
     </div>
   </section>

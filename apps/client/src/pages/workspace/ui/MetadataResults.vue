@@ -3,8 +3,9 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogFilter, MetadataCandidate } from '../../../shared/platform'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { CatalogSearchSkeleton } from '../../../features/discover-music'
 import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
-import { UiAlbumCard, UiArtistCard, UiButton, UiField, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { UiAlbumCard, UiArtistCard, UiButton, UiField, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
 const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean }>()
 const emit = defineEmits<{ openCatalog: [destination: CatalogDestination] }>()
@@ -95,9 +96,7 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
 <template>
   <section :aria-label="t('metadataCandidates')" :aria-busy="busy" :class="$style.metadata">
     <h2>{{ t('catalogMoreResults') }}</h2>
-    <div v-if="busy && !items.length" role="status" :aria-label="t('loadingContent')">
-      <UiSkeleton />
-    </div>
+    <CatalogSearchSkeleton v-if="busy && !items.length" :filter="filter" />
     <p v-else-if="failed && !items.length" role="status">
       {{ t('catalogContentUnavailable') }}
     </p>

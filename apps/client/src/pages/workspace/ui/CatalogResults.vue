@@ -9,7 +9,7 @@ import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackSelection, catalogPlaybackTracks } from '../../../entities/playback-queue'
-import { DiscoveryResults, ExternalSearchPanel, releaseCardKey, useAlbumDownloadQueue, useArtistReleaseVisibility, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
+import { CatalogSearchSkeleton, DiscoveryResults, ExternalSearchPanel, releaseCardKey, useAlbumDownloadQueue, useArtistReleaseVisibility, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
 import { CollectionDownloadButton, CollectionTrackDownload, TrackDownloadButton, usePriorityDownloadRows } from '../../../features/manage-downloads'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { readCatalogPage } from '../../../shared/platform'
@@ -63,6 +63,7 @@ const albumDownloads = useAlbumDownloadQueue()
 const matched = ref<CatalogTrack[]>([])
 const permittedQuery = ref<string>()
 const searchTerm = computed(() => props.view.kind === 'search' ? props.view.query : undefined)
+const searchFilter = computed(() => props.view.kind === 'search' ? props.view.filter : undefined)
 const online = ref(navigator.onLine)
 const rawSearch = ref(false)
 const refreshNetwork = () => {
@@ -126,7 +127,7 @@ const onlineSearchPending = computed(() => Boolean(searchTerm.value && online.va
 // the debounce. Subsequent pagination keeps the already published results.
 const searchPublished = ref(false)
 const initialSearchPending = computed(() => Boolean(searchTerm.value && !searchPublished.value))
-watch([searchTerm, online, () => props.searchRevision], () => { searchPublished.value = false }, { flush: 'sync' })
+watch([searchTerm, searchFilter, online, () => props.searchRevision], () => { searchPublished.value = false }, { flush: 'sync' })
 watch([searchTerm, onlineSearchPending, discoveryLoading, metadataLoading, () => props.loading, () => props.refreshing, searchPublished], () => {
   if (searchTerm.value && !searchPublished.value && !onlineSearchPending.value && !discoveryLoading.value
     && !metadataLoading.value && !props.loading && !props.refreshing) searchPublished.value = true
@@ -454,7 +455,8 @@ const filters = [
     <UiButton v-if="!initialSearchPending && showExternal" variant="ghost" @click="rawSearch = false">
       {{ t('catalogResults') }}
     </UiButton>
-    <UiTrackListSkeleton v-if="initialSearchPending || (view.kind !== 'search' && !artistView && (loading || discoveryLoading) && !mergedItems.length && !discovery)" :hide-album="releaseView" />
+    <CatalogSearchSkeleton v-if="initialSearchPending" :filter="searchFilter" />
+    <UiTrackListSkeleton v-if="view.kind !== 'search' && !artistView && (loading || discoveryLoading) && !mergedItems.length && !discovery" :hide-album="releaseView" />
     <p v-if="!initialSearchPending && !artistPending && !mergedItems.length && !discoveryArtistEntries.length && !showExternal && !loading && !onlineSearchPending && !error && !discoveryLoading && !discoveryFailed && !providerSearchFailed && !metadataLoading && !metadataItems.length && !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
       {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : 'catalogEmpty') }}
@@ -475,8 +477,8 @@ const filters = [
       {{ t(error ? 'authRetry' : 'catalogMore') }}
     </UiButton>
     <ExternalSearchPanel
-      v-if="!initialSearchPending && externalQuery && rawSearch"
-      v-show="showExternal"
+      v-if="externalQuery && rawSearch"
+      v-show="!initialSearchPending && showExternal"
       :query="externalQuery" :revision="searchRevision" :audio-busy="audioBusy" :download-items="downloadItems" :queued-downloads="queuedDownloads" :download-busy="downloadBusy" :active-track-key="activeTrackKey" :playing="playing"
       :playlists="playlists"
       :catalog-empty="!mergedItems.length" :catalog-loading="loading" :catalog-failed="Boolean(error)"
