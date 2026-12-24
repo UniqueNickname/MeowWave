@@ -17,7 +17,7 @@ import YandexImportPanel from './YandexImportPanel.vue'
 
 defineProps<{ canProposeLocalAudio?: boolean }>()
 
-defineEmits<{ localAudioDraft: [value: LocalAudioDraft] }>()
+defineEmits<{ localAudioDraft: [value: LocalAudioDraft]; openAccount: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear } = useImportCollection()
 const manager = useImportJobs()
@@ -94,7 +94,7 @@ function submitPasted() {
           {{ t('localAudioScan.title') }}
         </UiButton>
       </div>
-      <YandexImportPanel v-if="source === 'yandex'" />
+      <YandexImportPanel v-if="source === 'yandex'" @open-account="$emit('openAccount')" />
       <LocalAudioScanPanel v-else-if="source === 'local'" :can-propose="canProposeLocalAudio" @draft="$emit('localAudioDraft', $event)" />
       <template v-else>
         <UiPanel :class="$style.panel" aria-labelledby="import-file-heading">

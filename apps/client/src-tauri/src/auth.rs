@@ -417,6 +417,10 @@ impl AuthClient {
         let _suspended = self.wake.switching_profile();
         let mut current = self.session.lock().await;
         *self.work.yandex.lock().await = Default::default();
+        #[cfg(windows)]
+        if let Some((_, cancel)) = self.work.youtube_account.lock().await.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         let Some(session) = current.as_mut() else {
             return Ok(());
         };

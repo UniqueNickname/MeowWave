@@ -109,6 +109,7 @@ fn main() {
             "discovery_artwork",
             "collection_file_pick",
             "yandex_music",
+            "youtube_account",
             "import_preview",
             "import_yandex_analyze",
             "import_confirm",

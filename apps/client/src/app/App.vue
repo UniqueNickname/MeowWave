@@ -208,7 +208,7 @@ onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop
       <AiSettingsPage v-else-if="section === 'ai-settings' && canManageRecommendations" :key="account.id" @expired="session.loadProfile" />
       <ImportPanel
         v-else-if="account.status === 'active' && (section === 'import' || (section === 'catalog-editor' && localAudioEditorActive))"
-        v-show="section === 'import'" :can-propose-local-audio="canManageRecommendations && !account.network_reauth_required" @local-audio-draft="openLocalAudioDraft"
+        v-show="section === 'import'" :can-propose-local-audio="canManageRecommendations && !account.network_reauth_required" @local-audio-draft="openLocalAudioDraft" @open-account="navigate('account')"
       />
       <AccountPage
         v-else-if="section === 'account'" :account="account" :session="session"

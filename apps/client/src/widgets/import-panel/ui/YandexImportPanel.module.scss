@@ -105,32 +105,3 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
-
-.device {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-
-  @include type.text-align-center;
-}
-
-.code {
-  @include type.text-style(title);
-  @include type.text-weight(bold);
-  @include type.text-tabular;
-  @include type.text-device-code-spacing;
-
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-.device-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-sm);
-}

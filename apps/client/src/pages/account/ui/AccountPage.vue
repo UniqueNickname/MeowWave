@@ -12,6 +12,8 @@ import { PlaylistRemovalConflicts } from '../../../features/review-playlist-remo
 import { PlaylistRenameConflicts } from '../../../features/review-playlist-renames'
 import { UiButton, UiPanel } from '../../../shared/ui'
 import UsernameSettings from './UsernameSettings.vue'
+import YandexAccountSettings from './YandexAccountSettings.vue'
+import YoutubeAccountSettings from './YoutubeAccountSettings.vue'
 
 const { account, session, updateLibrary, libraryRevision } = defineProps<{
   account: Account
@@ -76,6 +78,11 @@ function resolvePlaylistMetadata(action: 'discard' | 'retry') {
         {{ t('authRetry') }}
       </UiButton>
     </div>
+    <section v-if="account.status === 'active'" :class="$style.links" :aria-label="t('accountLinkedServices')">
+      <h2>{{ t('accountLinkedServices') }}</h2>
+      <YandexAccountSettings />
+      <YoutubeAccountSettings />
+    </section>
     <AccountDevices v-if="account.status === 'active'" :server-url="session.serverUrl.value" :desktop-authorized="account.desktop_authorized" @expired="session.loadProfile" />
     <section v-if="account.status === 'active'" :class="$style.snapshot" :aria-label="t('syncSnapshotTitle')">
       <p v-if="snapshotStatus" role="status" :class="$style.muted">
@@ -111,6 +118,16 @@ function resolvePlaylistMetadata(action: 'discard' | 'retry') {
 
 .muted {
   color: var(--color-text-secondary);
+}
+
+.links {
+  display: grid;
+  gap: var(--space-md);
+  margin-block: var(--space-md);
+}
+
+.links h2 {
+  margin: 0;
 }
 
 .snapshot {

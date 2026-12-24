@@ -33,3 +33,4 @@ pub(crate) mod storage_audio_sync;
 pub(crate) mod storage_fallback;
 pub(crate) mod sync_snapshot;
 pub(crate) mod yandex;
+pub(crate) mod youtube_account;

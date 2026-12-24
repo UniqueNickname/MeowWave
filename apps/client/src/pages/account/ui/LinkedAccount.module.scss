@@ -1,0 +1,76 @@
+@use '../../../shared/styles/typography' as type;
+
+.panel {
+  display: grid;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+.panel h3, .panel p {
+  margin: 0;
+}
+
+.panel h3 {
+  @include type.text-style(section);
+}
+
+.muted {
+  color: var(--color-text-secondary);
+}
+
+.error {
+  color: var(--color-error);
+}
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.account-copy {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+  gap: var(--space-xs);
+  overflow-wrap: anywhere;
+}
+
+.connected {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--color-success, var(--color-accent));
+
+  @include type.text-style(compact);
+}
+
+.device {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+
+  @include type.text-align-center;
+}
+
+.code {
+  @include type.text-style(title);
+  @include type.text-weight(bold);
+  @include type.text-tabular;
+  @include type.text-device-code-spacing;
+
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+}

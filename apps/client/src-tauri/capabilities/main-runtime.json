@@ -81,6 +81,7 @@
     "allow-discovery-artwork",
     "allow-collection-file-pick",
     "allow-yandex-music",
+    "allow-youtube-account",
     "allow-import-preview",
     "allow-import-yandex-analyze",
     "allow-import-confirm",

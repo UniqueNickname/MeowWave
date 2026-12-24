@@ -260,6 +260,7 @@ pub fn run() {
             library::catalog::artwork::discovery::discovery_artwork,
             library::collection_files::collection_file_pick,
             library::yandex::yandex_music,
+            library::youtube_account::youtube_account,
             library::import_collections::import_preview,
             library::import_collections::import_yandex_analyze,
             library::import_collections::import_confirm,

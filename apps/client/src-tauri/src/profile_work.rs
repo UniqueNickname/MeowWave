@@ -14,6 +14,8 @@ pub(crate) struct ProfileWork {
     pub(crate) snapshot: tokio::sync::Mutex<()>,
     pub(crate) yandex: tokio::sync::Mutex<YandexState>,
     #[cfg(windows)]
+    pub(crate) youtube_account: tokio::sync::Mutex<Option<YoutubePending>>,
+    #[cfg(windows)]
     pub(crate) analysis_activity: std::sync::Mutex<Activity>,
 }
 
@@ -22,6 +24,9 @@ pub(crate) const MAX_ANALYSIS_PARALLELISM: u8 = 20;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Owner(pub(crate) Url, pub(crate) Uuid, pub(crate) Uuid);
+
+#[cfg(windows)]
+pub(crate) type YoutubePending = (Owner, std::sync::Arc<std::sync::atomic::AtomicBool>);
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Link {

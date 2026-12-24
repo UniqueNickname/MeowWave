@@ -58,3 +58,5 @@ export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlayli
 export { type PlaylistRenameConflict, readPlaylistRenameConflicts, resolvePlaylistRename } from './sync'
 
 export { provideWindowChrome, useWindowChrome } from './windowChrome'
+
+export { cancelYoutubeAccount, connectYoutubeAccount, disconnectYoutubeAccount, readYoutubeAccount, type YoutubeAccountStatus, type YoutubeChannel } from './youtube-account'

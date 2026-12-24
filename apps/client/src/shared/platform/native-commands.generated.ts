@@ -180,3 +180,4 @@ export type NativeCommand =
   | 'storage_admin_source_statistics'
   | 'sync_snapshot'
   | 'yandex_music'
+  | 'youtube_account'

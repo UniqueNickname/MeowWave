@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
+import { deviceCodeSeconds, devicePollDelay } from '../src/pages/account/model/deviceLoginTiming'
 import { cancelYandexLogin, openYandexDevicePage, pollYandexLogin, startYandexLogin } from '../src/shared/platform'
-import { deviceCodeSeconds, devicePollDelay } from '../src/widgets/import-panel/model/deviceLoginTiming'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }))
 
