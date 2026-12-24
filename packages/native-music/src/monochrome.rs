@@ -1,6 +1,7 @@
 //! Monochrome conductor adapter: catalog search and lossless FLAC download.
 //! Search and play share one conductor namespace (`x:` track ids); the apiv2
-//! catalogue stays metadata-only. Download-only, like Flacora.
+//! catalogue stays metadata-only and issues the Turnstile session.
+//! Download-only, like Flacora.
 use crate::{
     provider_registry::{diagnostics, DomainRole, ProviderId},
     ExternalTrack, MusicError, MusicProvider, PreparedAudio,
@@ -17,6 +18,8 @@ use std::{
 
 pub const HOST: &str = "conductor.monochrome.st";
 const BASE: &str = "https://conductor.monochrome.st";
+/// Conductor's `/session` rejects valid tokens (403); the session is issued by apiv2.
+const APIV2: &str = "https://apiv2.monochrome.st";
 const MAX_AUDIO: u64 = 512 * 1024 * 1024;
 const SEARCH_TTL: Duration = Duration::from_secs(600);
 const SEARCH_LIMIT: usize = 12;
@@ -197,15 +200,14 @@ async fn get(url: Url) -> Result<reqwest::Response, MusicError> {
     Ok(response)
 }
 
-/// Session expiry from the conductor `expires` field.
+/// Session expiry from the apiv2 `expires` field.
 fn expiry(expires: Option<&Value>) -> Instant {
     const FALLBACK: Duration = Duration::from_secs(600);
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
-    // shortcut: expires unit unconfirmed (Mochy module unavailable);
-    // >1e12 means milliseconds since epoch, otherwise unix seconds.
+    // shortcut: apiv2 confirmed to return unix seconds; >1e12 guards a future ms switch.
     let millis = match expires.and_then(Value::as_u64) {
         Some(value) if value > 1_000_000_000_000 => value.saturating_sub(now_ms),
         Some(value) => value.saturating_mul(1000).saturating_sub(now_ms),
@@ -228,7 +230,7 @@ async fn session() -> Result<String, MusicError> {
     };
     let response = crate::transport::send(
         client()?
-            .post(format!("{BASE}/session"))
+            .post(format!("{APIV2}/session"))
             .json(&json!({"token": token})),
     )
     .await

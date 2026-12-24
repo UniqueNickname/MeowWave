@@ -26,7 +26,7 @@ fn search_fixture() -> Step {
 fn session_fixture() -> Step {
     Step {
         method: "POST",
-        host: HOST,
+        host: "apiv2.monochrome.st",
         path: "/session",
         content_type: "application/json",
         body: serde_json::to_vec(&json!({"session": "s", "expires": 999_999_999u64})).unwrap(),

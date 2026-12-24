@@ -5652,9 +5652,9 @@
     "semantic_hash": ""
   },
   "docs/MUSIC_PROVIDERS.md": {
-    "mtime": 1798125018.3317683,
-    "seen": 1798126021.6179607,
-    "ast_hash": "cf4ac76d64fedb40e02b46939ce09791",
+    "mtime": 1798127211.3137312,
+    "seen": 1798127273.3098178,
+    "ast_hash": "b7e0c329abaa0b8f6be3548b44166607",
     "semantic_hash": ""
   },
   "apps/client/e2e/central-source-policy.spec.ts": {
@@ -10722,20 +10722,20 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/monochrome.rs": {
-    "mtime": 1798124509.700522,
-    "seen": 1798126021.6177561,
-    "ast_hash": "b6ed7fc7f2b67c968121e5b881c75578",
+    "mtime": 1798127200.9438024,
+    "seen": 1798127273.2996614,
+    "ast_hash": "b14be9cd36e7a23cd3a8af4adac41b50",
     "semantic_hash": ""
   },
   "packages/native-music/src/monochrome/tests.rs": {
-    "mtime": 1798124509.700522,
-    "seen": 1798126021.6177578,
-    "ast_hash": "97f8de750abbaa6e798c76388e628f14",
+    "mtime": 1798127200.927252,
+    "seen": 1798127273.2996635,
+    "ast_hash": "1cad6525c956400e0b5577a2cfdcc992",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {
-    "mtime": 1798123685.0890083,
-    "seen": 1798126021.618088,
+    "mtime": 1798126385.8549776,
+    "seen": 1798127273.3167703,
     "ast_hash": "cd13c1b2c744cce1c046966d5b2cc27f",
     "semantic_hash": ""
   },
