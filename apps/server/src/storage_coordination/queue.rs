@@ -271,9 +271,9 @@ async fn renew(
         "UPDATE storage_jobs SET lease_until = ?1
          WHERE id = ?2 AND status = 'running' AND node_id = ?3
            AND lease_generation = ?4 AND fence = ?5 AND lease_until > ?6
-           AND (recording_id IS NULL OR EXISTS (SELECT 1 FROM storage_authorized_audio a
+           AND (recording_id IS NULL OR quality_profile='playback' OR EXISTS (SELECT 1 FROM storage_authorized_audio a
                WHERE a.recording_id=storage_jobs.recording_id))
-           AND (?7 OR EXISTS (
+           AND (?7 OR quality_profile='playback' OR EXISTS (
                SELECT 1 FROM storage_batches b WHERE b.id = storage_jobs.batch_id
                AND b.cancelled_at IS NULL
            ))

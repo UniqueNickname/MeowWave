@@ -16,6 +16,15 @@ node_sources(node_id,provider) AS (
                AND json_extract(n.capabilities,'$.ytdlp')=1)
            OR (s.value='flacora' AND json_extract(n.capabilities,'$.flacora')=1))
 ),
+cache_owners(recording_id,node_id) AS (
+    SELECT c.recording_id,c.node_id FROM storage_cache_entries c
+    JOIN storage_nodes n ON n.id=c.node_id
+    WHERE c.generation=n.generation AND c.expires_at>?5
+      AND n.role='builtin' AND n.enabled=1 AND n.revoked_at IS NULL
+      AND coalesce(json_extract(n.capabilities,'$.ffprobe'),1)=1
+      AND n.forgotten=0 AND n.last_heartbeat>?9 AND n.disk_free_bytes>0
+      AND NOT EXISTS (SELECT 1 FROM storage_deletions d WHERE d.node_id=n.id AND d.completed_at IS NULL)
+),
 compatible_audio(job_id,node_id) AS NOT MATERIALIZED (
     SELECT j.id,s.node_id FROM storage_jobs j CROSS JOIN node_sources s
     WHERE j.recording_id IS NOT NULL AND (
@@ -43,17 +52,25 @@ UPDATE storage_jobs SET status = 'running', attempt = attempt + 1,
 WHERE id = (
     SELECT j.id FROM storage_jobs j
     WHERE (j.kind = ?4 OR (?4 = 'download' AND j.kind IN ('resolve', 'audio')))
-      AND (j.quality_profile='original' OR j.quality_profile LIKE 'improve:%')
+      AND (j.quality_profile IN ('original','playback') OR j.quality_profile LIKE 'improve:%')
       AND j.status IN ('queued', 'retry')
       AND j.next_attempt_at <= ?5 AND j.attempt < ?6
-      AND (?7 OR EXISTS (
+      AND (j.quality_profile<>'original' OR j.kind='artwork' OR NOT EXISTS (
+          SELECT 1 FROM storage_jobs play WHERE play.recording_id=j.recording_id
+            AND play.quality_profile='playback' AND play.status IN ('queued','retry','running')
+      ))
+      AND (j.quality_profile<>'original' OR j.kind='artwork'
+          OR NOT EXISTS (SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id)
+          OR EXISTS (SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id AND c.node_id=?1))
+
+      AND (?7 OR j.quality_profile='playback' OR EXISTS (
           SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id
           AND b.cancelled_at IS NULL
       ))
-    AND (j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
+    AND (j.quality_profile='playback' OR j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
         SELECT 1 FROM storage_local_import_targets local_import
         WHERE local_import.recording_id=j.recording_id))
-    AND (j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
+    AND (j.quality_profile='playback' OR j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
         SELECT 1 FROM preferred p WHERE (p.recording_id=j.recording_id
           OR EXISTS (SELECT 1 FROM release_tracks t
             WHERE t.release_id=j.release_id AND t.recording_id=p.recording_id))
@@ -65,14 +82,16 @@ WHERE id = (
         AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
           WHERE skip.job_id=j.id AND skip.device_id=p.device_id AND skip.until_ms>?5)
       ))
-     AND (j.kind='artwork' OR EXISTS (
+     AND (j.kind='artwork' OR (j.quality_profile='original' AND EXISTS (
+          SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id AND c.node_id=?1
+      )) OR EXISTS (
           SELECT 1 FROM compatible_audio c WHERE c.job_id=j.id AND c.node_id=?1
       ) OR EXISTS (
           SELECT 1 FROM storage_nodes legacy WHERE legacy.id=?1 AND legacy.role='builtin'
             AND json_type(legacy.capabilities,'$.sources') IS NULL
             AND coalesce(json_extract(legacy.capabilities,'$.ffprobe'),1)=1
       ))
-      AND (?8 OR NOT EXISTS (
+      AND (?8 OR (j.quality_profile='original' AND EXISTS (SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id AND c.node_id=?1)) OR NOT EXISTS (
          SELECT 1 FROM storage_nodes n2
          WHERE n2.preferred = 1 AND n2.enabled = 1 AND n2.revoked_at IS NULL
            AND n2.forgotten = 0 AND n2.last_heartbeat > ?9 AND n2.disk_free_bytes > 0
@@ -88,10 +107,10 @@ WHERE id = (
      ))
     ORDER BY
         CASE
-            WHEN j.quality_profile='original' AND EXISTS (SELECT 1 FROM storage_playback_presence now_playing
+            WHEN j.quality_profile IN ('original','playback') AND EXISTS (SELECT 1 FROM storage_playback_presence now_playing
               WHERE now_playing.recording_id=j.recording_id AND now_playing.position=0
                 AND now_playing.last_seen>?5-60000) THEN 0
-            WHEN j.quality_profile='original' AND EXISTS (SELECT 1 FROM storage_playback_presence queued
+            WHEN j.quality_profile IN ('original','playback') AND EXISTS (SELECT 1 FROM storage_playback_presence queued
               WHERE queued.recording_id=j.recording_id AND queued.last_seen>?5-60000) THEN 1
             ELSE 2
         END,

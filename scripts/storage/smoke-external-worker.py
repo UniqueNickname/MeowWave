@@ -259,8 +259,9 @@ elif '--dump-single-json' in args:
 elif '--simulate' in args: print(args[-1].rsplit('=', 1)[-1])
 elif '--output' in args:
     key = args[-1].rsplit('=', 1)[-1]
-    fixture = {'SYNTHETIC02':'parallel-2.m4a','SYNTHETIC03':'parallel-3.m4a','SYNTHETIC04':'parallel-4.m4a'}.get(key,'synthetic.m4a')
+    fixture = {'SYNTHETIC02':'parallel-2.m4a','SYNTHETIC03':'parallel-3.m4a','SYNTHETIC04':'parallel-4.m4a','SYNTHETIC05':'parallel-5.m4a'}.get(key,'synthetic.m4a')
     if fixture.startswith('parallel-'): time.sleep(8)
+    with pathlib.Path(__file__).with_name('extractor.log').open('a') as log: log.write(key+'\\n')
     shutil.copyfile(pathlib.Path(__file__).with_name(fixture),args[args.index('--output')+1].replace('%(ext)s','m4a'))
 else: sys.exit(1)
 """)

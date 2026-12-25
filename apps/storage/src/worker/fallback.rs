@@ -240,10 +240,15 @@ impl Storage {
         .fetch_one(&self.database)
         .await
         .map_err(|error| Failure::classify(&error))?;
-        let budget = self
-            .budget
-            .min(claim.disk_budget_bytes)
-            .saturating_sub(u64::try_from(used).map_err(|_| Failure::DatabaseError)?);
+        let budget = self.budget.min(claim.disk_budget_bytes).saturating_sub(
+            u64::try_from(used)
+                .map_err(|_| Failure::DatabaseError)?
+                .saturating_add(
+                    self.cache_bytes()
+                        .await
+                        .map_err(|error| Failure::classify(error.as_ref()))?,
+                ),
+        );
         let available = fs2::available_space(&self.root)
             .map_err(Failure::io)?
             .saturating_sub(self.reserve)

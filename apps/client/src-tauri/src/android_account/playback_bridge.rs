@@ -179,6 +179,10 @@ enum Request {
         profile: PlaybackProfile,
         recording_id: Uuid,
     },
+    PlaybackGrant {
+        profile: PlaybackProfile,
+        recording_id: Uuid,
+    },
     StorageGrant {
         profile: PlaybackProfile,
         recording_id: Uuid,
@@ -262,6 +266,7 @@ fn dispatch(io: &ServiceIo<'_, '_>, raw: &str) -> Result<Value> {
         Request::BackgroundGrant {profile,kind,id}=>serde_json::to_value(core.background_for(profile,kind,id)?),
         Request::BackgroundLookup {profile,digest,size}=>serde_json::to_value(core.background_lookup(profile,digest,size)?),
         Request::LyricsGrant {profile,recording_id}=>serde_json::to_value(core.lyrics_grant(profile,recording_id)?),
+        Request::PlaybackGrant {profile,recording_id}=>serde_json::to_value(core.playback_grant(profile,recording_id)?),
         Request::StorageGrant {
             profile,
             recording_id,

@@ -3120,6 +3120,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/playback-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Разрешение на онлайн-воспроизведение
+         * @description Активная пользовательская сессия; готовая постоянная копия предпочтительна, иначе выдаётся онлайн-кеш или создаётся временное задание.
+         */
+        post: operations["issueStoragePlaybackTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/cache/evict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Согласование вытеснения онлайн-кеша */
+        post: operations["evictStorageCache"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/artwork-ticket": {
         parameters: {
             query?: never;
@@ -5237,6 +5274,27 @@ export interface components {
             revision: number;
             disk_budget_bytes: number;
             max_concurrent_jobs: number;
+            cache_limit_bytes?: number;
+            cache_ttl_ms?: number;
+            cache_policy?: components["schemas"]["StorageCachePolicy"];
+        };
+        StorageCachePolicy: {
+            limit_bytes: number;
+            ttl_ms: number;
+        };
+        StorageCachePromotion: {
+            digest: string;
+            size_bytes: number;
+            source_id: string;
+            duration_ms: number;
+        };
+        StorageCacheEvictInput: {
+            generation: number;
+            digest: string;
+            missing?: boolean;
+        };
+        StorageCacheEvictResult: {
+            evicted: boolean;
         };
         StoragePairingInput: {
             /** Format: uuid */
@@ -5333,6 +5391,7 @@ export interface components {
             fence: number;
             policy_revision: number;
             disk_budget_bytes: number;
+            cache_policy?: components["schemas"]["StorageCachePolicy"];
         };
         StorageJobClaim: {
             generation: number;
@@ -5413,6 +5472,8 @@ export interface components {
             artist_artwork_url?: string | null;
         };
         StorageJobDescription: {
+            cache_policy?: components["schemas"]["StorageCachePolicy"] | null;
+            cache_candidate?: components["schemas"]["StorageCachePromotion"] | null;
             placement: components["schemas"]["StorageJobPlacement"];
             search_artist: string | null;
             search_artist_aliases: string[];
@@ -5481,6 +5542,7 @@ export interface components {
             recording_id: string | null;
             release_id: string | null;
             kind: string;
+            quality_profile?: string;
             status: string;
             attempt: number;
             next_attempt_at: number;
@@ -5524,6 +5586,8 @@ export interface components {
             missing: number;
             corrupt: number;
             ready_bytes: number;
+            cache_bytes?: number;
+            cache_entries?: number;
         };
         StorageQueue: {
             counts: components["schemas"]["StorageQueueCounts"];
@@ -5656,6 +5720,8 @@ export interface components {
             bit_depth?: number;
         };
         StorageReadGrant: {
+            /** @enum {string} */
+            storage_class?: "cache" | "permanent";
             ticket: string;
             endpoint: string;
             object_key: string;
@@ -5679,6 +5745,7 @@ export interface components {
             job: components["schemas"]["StorageImprovementJob"] | null;
         };
         StorageReadResult: {
+            pending?: boolean;
             grant: components["schemas"]["StorageReadGrant"] | null;
         };
         StorageFallbackNextInput: {
@@ -11770,6 +11837,63 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    issueStoragePlaybackTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageReadInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageReadResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    evictStorageCache: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageCacheEvictInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageCacheEvictResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];
         };
     };

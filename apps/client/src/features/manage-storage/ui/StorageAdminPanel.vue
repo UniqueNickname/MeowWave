@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { StorageNode, StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
+import type { StorageNode, StorageOverview, StoragePairing } from '../../../shared/platform'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -8,6 +8,7 @@ import {
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
 import { notify, UiButton, UiDisclosure, UiField, UiPanel, UiSelect, UiSwitch } from '../../../shared/ui'
+import { useStoragePolicyForm } from '../model/useStoragePolicyForm'
 import StorageJobList from './StorageJobList.vue'
 import StorageNodeDiagnostics from './StorageNodeDiagnostics.vue'
 
@@ -17,9 +18,7 @@ const overview = ref<StorageOverview>()
 const denied = ref(false)
 const busy = ref(false)
 const error = ref<keyof Messages>()
-const budget = ref('')
-const concurrency = ref('')
-const enabled = ref(false)
+const { budget, concurrency, enabled, cacheBudget, cacheTtl, canSave, dirty, applyPolicy, updatedPolicy } = useStoragePolicyForm(overview)
 const revokeId = ref('')
 const forgetId = ref('')
 const showHistory = ref(false)
@@ -49,19 +48,9 @@ const canClearHistory = computed(() => {
   return !!queue && (queue.counts.failed + queue.counts.completed + queue.counts.cancelled > 0
     || queue.batches.some(batch => batch.active_jobs === 0))
 })
-const canSave = computed(() => {
-  const bytes = Math.round(Number(budget.value) * 1e9)
-  const jobs = Number(concurrency.value)
-  return Number.isSafeInteger(bytes) && bytes > 0 && Number.isInteger(jobs) && jobs >= 1 && jobs <= 16
-})
-const dirty = computed(() => {
-  const policy = overview.value?.policy
-  return !!policy && (enabled.value !== policy.auto_fill_enabled
-    || Math.round(Number(budget.value) * 1e9) !== policy.disk_budget_bytes
-    || Number(concurrency.value) !== policy.max_concurrent_jobs)
-})
 const inventory = computed(() => overview.value?.queue.inventory ?? [])
 const stored = computed(() => inventory.value.reduce((sum, item) => sum + item.ready_bytes, 0))
+const cached = computed(() => inventory.value.reduce((sum, item) => sum + (item.cache_bytes ?? 0), 0))
 const verified = computed(() => inventory.value.reduce((sum, item) => sum + item.ready, 0))
 const online = computed(() => overview.value?.nodes.items.filter(node => node.enabled && node.online).length ?? 0)
 const activeJobs = computed(() => {
@@ -78,12 +67,6 @@ const roleOptions = computed(() => [
 ])
 const numberFormat = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }))
 const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }))
-
-function applyPolicy(policy: StoragePolicy) {
-  enabled.value = policy.auto_fill_enabled
-  budget.value = String(policy.disk_budget_bytes / 1e9)
-  concurrency.value = String(policy.max_concurrent_jobs)
-}
 
 async function load() {
   const next = await readStorageOverview()
@@ -179,12 +162,7 @@ function refresh() {
 
 function saveLimits() {
   if (!overview.value || !canSave.value || !dirty.value) return
-  const policy = {
-    ...overview.value.policy,
-    auto_fill_enabled: enabled.value,
-    disk_budget_bytes: Math.round(Number(budget.value) * 1e9),
-    max_concurrent_jobs: Number(concurrency.value),
-  }
+  const policy = updatedPolicy(overview.value.policy)
   return action(async () => {
     await updateStoragePolicy(policy)
     if (!disposed) notify.success(t('storagePolicySaved'))
@@ -258,6 +236,10 @@ onUnmounted(() => {
             <span>{{ t('storageRegisteredUsage') }}</span>
           </div>
           <div :class="$style.stat">
+            <strong>{{ size(cached) }}</strong>
+            <span>{{ t('storageCacheSize') }}</span>
+          </div>
+          <div :class="$style.stat">
             <strong>{{ verified }}</strong>
             <span>{{ t('storageStored') }}</span>
           </div>
@@ -301,6 +283,18 @@ onUnmounted(() => {
               <UiField id="storage-concurrency" v-model="concurrency" :label="t('storageConcurrency')" :disabled="busy" />
               <p :class="$style.muted">
                 {{ t('storageConcurrencyHint') }}
+              </p>
+            </div>
+            <div :class="$style.copy">
+              <UiField id="storage-cache-budget" v-model="cacheBudget" :label="t('storageCacheBudget')" :disabled="busy" />
+              <p :class="$style.muted">
+                {{ t('storageCacheBudgetHint') }}
+              </p>
+            </div>
+            <div :class="$style.copy">
+              <UiField id="storage-cache-ttl" v-model="cacheTtl" :label="t('storageCacheTtl')" :disabled="busy" />
+              <p :class="$style.muted">
+                {{ t('storageCacheTtlHint') }}
               </p>
             </div>
           </div>

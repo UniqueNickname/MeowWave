@@ -37,6 +37,7 @@ struct JobRow {
     recording_id: Option<String>,
     release_id: Option<String>,
     kind: String,
+    quality_profile: String,
     status: String,
     attempt: i64,
     next_attempt_at: i64,
@@ -65,9 +66,9 @@ async fn queue(
     .fetch_all(&mut *tx)
     .await?;
     let mut items: Vec<JobRow> = sqlx::query_as(
-        "SELECT id, recording_id, release_id, kind, status, attempt, next_attempt_at,
+        "SELECT id, recording_id, release_id, kind, quality_profile, status, attempt, next_attempt_at,
                 error_code, batch_id, fence,
-                (kind IN ('resolve','audio') AND status IN ('queued','retry','running','failed')
+                (kind IN ('resolve','audio') AND quality_profile<>'playback' AND status IN ('queued','retry','running','failed')
                   AND EXISTS (SELECT 1 FROM storage_local_import_targets t
                               WHERE t.recording_id=storage_jobs.recording_id)) AS local_import,
                 coalesce(
@@ -104,7 +105,12 @@ async fn queue(
                 count(CASE WHEN o.status = 'missing' AND o.generation = n.generation THEN 1 END) AS missing,
                 count(CASE WHEN o.status = 'corrupt' AND o.generation = n.generation THEN 1 END) AS corrupt,
                 coalesce(sum(CASE WHEN o.status = 'ready' AND o.generation = n.generation
-                    THEN o.size_bytes ELSE 0 END), 0) AS ready_bytes
+                    THEN o.size_bytes ELSE 0 END), 0) AS ready_bytes,
+                (SELECT coalesce(sum(c.size_bytes),0) FROM
+                   (SELECT max(size_bytes) AS size_bytes FROM storage_cache_entries
+                    WHERE node_id=n.id AND generation=n.generation GROUP BY digest) c) AS cache_bytes,
+                (SELECT count(DISTINCT digest) FROM storage_cache_entries
+                    WHERE node_id=n.id AND generation=n.generation) AS cache_entries
          FROM storage_nodes n LEFT JOIN storage_objects o ON o.node_id = n.id
          WHERE n.forgotten = 0
          GROUP BY n.id ORDER BY n.id LIMIT 100",
@@ -301,7 +307,7 @@ async fn mutate(
         "storage_batch_create" => enqueue_batch(&mut tx, now).await?,
         "storage_batch_cancel" => cancel(&mut tx, target, now).await?,
         "storage_job_retry" => retry(&mut tx, target).await?,
-        "storage_job_cancel" => cancel_job_target(&mut tx, target).await?,
+        "storage_job_cancel" => cancel_job_target(&mut tx, target, now).await?,
         "storage_history_clear" => hide_history(&mut tx).await?,
         _ => return Err(AuthFailure::Validation),
     };
@@ -355,7 +361,7 @@ async fn enqueue_batch(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<Val
     .await?;
     super::plan::enqueue_missing(tx, now, Some(&id), true, super::PRIORITY_IMPORT).await?;
     sqlx::query(
-        "UPDATE storage_jobs SET batch_id = ? WHERE status IN ('queued', 'running', 'retry')
+        "UPDATE storage_jobs SET batch_id = ? WHERE quality_profile<>'playback' AND status IN ('queued', 'running', 'retry')
          AND (batch_id IS NULL OR EXISTS (
              SELECT 1 FROM storage_batches b WHERE b.id = storage_jobs.batch_id
              AND b.cancelled_at IS NOT NULL
@@ -407,20 +413,20 @@ async fn cancel(
 async fn cancel_job_target(
     tx: &mut Transaction<'_, Sqlite>,
     job: &str,
+    now: i64,
 ) -> Result<Value, AuthFailure> {
     let changed = sqlx::query(
-        "UPDATE storage_jobs AS j SET status = 'cancelled', error_code = 'OWNER_CANCELLED',
-             node_id = NULL, lease_until = NULL, lease_generation = NULL, next_attempt_at = 0
+        "UPDATE storage_jobs AS j SET status = 'cancelled',
+             error_code = CASE WHEN j.quality_profile='playback' THEN 'CACHE_REQUEST_CANCELLED' ELSE 'OWNER_CANCELLED' END,
+             node_id = NULL, lease_until = NULL, lease_generation = NULL,
+             next_attempt_at = CASE WHEN j.quality_profile='playback' THEN ?2+60000 ELSE 0 END
          WHERE j.status IN ('queued', 'running', 'retry', 'failed')
            AND EXISTS (SELECT 1 FROM storage_jobs k WHERE k.id = ?1
-             AND k.recording_id IS j.recording_id AND k.release_id IS j.release_id)
-           AND EXISTS (SELECT 1 FROM storage_jobs k WHERE k.id = ?1
-             AND k.status IN ('queued', 'running', 'retry', 'failed', 'cancelled'))",
+             AND k.recording_id IS j.recording_id AND k.release_id IS j.release_id
+             AND (k.quality_profile='playback')=(j.quality_profile='playback')
+             AND k.status IN ('queued','running','retry','failed','cancelled'))",
     )
-    .bind(job)
-    .execute(&mut **tx)
-    .await?
-    .rows_affected();
+    .bind(job).bind(now).execute(&mut **tx).await?.rows_affected();
     if changed == 0 {
         return Err(AuthFailure::SyncConflict);
     }
@@ -428,36 +434,29 @@ async fn cancel_job_target(
 }
 
 async fn retry(tx: &mut Transaction<'_, Sqlite>, job: &str) -> Result<Value, AuthFailure> {
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let changed = sqlx::query(
-        "UPDATE storage_jobs AS j SET status = 'queued', attempt = 0,
-             error_code = NULL, next_attempt_at = 0, history_hidden = 0
-         WHERE j.id = ? AND (j.recording_id IS NULL OR EXISTS (
+        "UPDATE storage_jobs AS j SET status='queued',attempt=0,error_code=NULL,next_attempt_at=0,history_hidden=0
+         WHERE j.id=?1 AND ((j.quality_profile<>'playback' AND (j.recording_id IS NULL OR EXISTS (
              SELECT 1 FROM storage_authorized_audio i WHERE i.recording_id=j.recording_id
-         )) AND (j.status = 'failed'
-             OR (j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')) AND NOT EXISTS (
-             SELECT 1 FROM storage_jobs k WHERE k.id <> j.id
-             AND k.kind = j.kind AND k.quality_profile = j.quality_profile
-             AND k.recording_id IS j.recording_id AND k.release_id IS j.release_id
-             AND k.status IN ('queued', 'running', 'retry')
-         )",
-    )
-    .bind(job)
-    .execute(&mut **tx)
-    .await?
-    .rows_affected();
+         ))) OR (j.quality_profile='playback' AND EXISTS (
+             SELECT 1 FROM storage_online_requests r WHERE r.recording_id=j.recording_id AND r.last_seen>?2
+         ))) AND (j.status='failed' OR (j.status='cancelled' AND j.error_code IN ('OWNER_CANCELLED','CACHE_REQUEST_CANCELLED')))
+         AND NOT EXISTS (SELECT 1 FROM storage_jobs k WHERE k.id<>j.id
+           AND k.kind=j.kind AND k.quality_profile=j.quality_profile AND k.recording_id IS j.recording_id
+           AND k.release_id IS j.release_id AND k.status IN ('queued','running','retry'))",
+    ).bind(job).bind(now-60000).execute(&mut **tx).await?.rows_affected();
     if changed == 0 {
         return Err(AuthFailure::SyncConflict);
     }
     sqlx::query(
-        "UPDATE storage_jobs AS j SET error_code = NULL
-         WHERE j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED'
-           AND EXISTS (SELECT 1 FROM storage_jobs k WHERE k.id = ?
-             AND k.recording_id IS j.recording_id AND k.release_id IS j.release_id)",
-    )
-    .bind(job)
-    .execute(&mut **tx)
-    .await?;
-    Ok(json!({"changed": true}))
+        "UPDATE storage_jobs AS j SET error_code=NULL
+         WHERE j.status='cancelled' AND j.error_code IN ('OWNER_CANCELLED','CACHE_REQUEST_CANCELLED')
+         AND EXISTS (SELECT 1 FROM storage_jobs k WHERE k.id=?
+           AND k.recording_id IS j.recording_id AND k.release_id IS j.release_id
+           AND (k.quality_profile='playback')=(j.quality_profile='playback'))",
+    ).bind(job).execute(&mut **tx).await?;
+    Ok(json!({"changed":true}))
 }
 
 async fn hide_history(tx: &mut Transaction<'_, Sqlite>) -> Result<Value, AuthFailure> {

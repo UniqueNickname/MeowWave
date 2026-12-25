@@ -4,6 +4,7 @@ mod external;
 pub(crate) mod failure;
 mod fallback;
 pub(super) mod media;
+mod persist;
 mod quality;
 mod source_statistics;
 mod sources;
@@ -45,6 +46,10 @@ struct Lease<'a> {
 #[derive(Deserialize)]
 struct Target {
     kind: String,
+    #[serde(default)]
+    cache_policy: Option<crate::online_cache::CachePolicy>,
+    #[serde(default)]
+    cache_candidate: Option<crate::online_cache::Promotion>,
     #[serde(default)]
     placement: crate::layout::Placement,
     #[serde(default)]
@@ -158,63 +163,24 @@ async fn refresh_session(
 
 impl Storage {
     async fn acquisition_budget(&self, policy: &Policy) -> std::result::Result<u64, Failure> {
+        // Evictable online cache must not reserve the permanent acquisition
+        // budget. The owning Storage trims it again using measured bytes.
         let used: i64 = sqlx::query_scalar(
-            "SELECT coalesce(sum(size_bytes), 0) FROM staged_objects WHERE state <> 'missing'",
+            "SELECT coalesce(sum(size_bytes),0) FROM staged_objects WHERE state<>'missing'",
         )
         .fetch_one(&self.database)
         .await
         .map_err(|error| Failure::classify(&error))?;
+        let used = u64::try_from(used).map_err(|_| Failure::DatabaseError)?;
         let budget = self
             .budget
             .min(policy.disk_budget_bytes)
-            .saturating_sub(u64::try_from(used).map_err(|_| Failure::DatabaseError)?);
+            .saturating_sub(used);
         let available = fs2::available_space(&self.root)
             .map_err(Failure::io)?
             .saturating_sub(self.reserve)
             / 2;
         Ok(budget.min(available))
-    }
-
-    async fn persist_acquired(
-        &self,
-        kind: Kind,
-        target: &Target,
-        placement: &crate::layout::Placement,
-        acquired: &sources::Acquired,
-        budget: u64,
-    ) -> std::result::Result<(), Failure> {
-        let relative = placement
-            .relative_path(target.title.as_deref(), &acquired.media, &acquired.digest)
-            .map_err(|error| Failure::media(error.as_ref()))?;
-        self.persist_object(
-            kind,
-            &relative,
-            &acquired.path,
-            &acquired.digest,
-            acquired.size,
-            budget,
-        )
-        .await
-    }
-
-    async fn persist_object(
-        &self,
-        kind: Kind,
-        relative: &str,
-        path: &std::path::Path,
-        digest: &str,
-        size: u64,
-        budget: u64,
-    ) -> std::result::Result<(), Failure> {
-        self.register_path(kind, digest, relative)
-            .await
-            .map_err(|error| Failure::classify(error.as_ref()))?;
-        self.quarantine_corrupt(kind, digest, size)
-            .await
-            .map_err(|error| Failure::classify(error.as_ref()))?;
-        self.stage_with_budget(kind, path, digest, budget)
-            .await
-            .map_err(|error| Failure::classify(error.as_ref()))
     }
 
     pub(super) async fn work_once(
@@ -226,6 +192,19 @@ impl Storage {
         writer: &Arc<OwnedSemaphorePermit>,
     ) -> Result<()> {
         // The media lane holds write_slot across housekeeping and acquisition.
+        if let Some(cache) = policy.cache_policy.as_ref() {
+            let _ = self
+                .trim_cache(
+                    client,
+                    credentials,
+                    cache,
+                    policy.disk_budget_bytes,
+                    0,
+                    0,
+                    None,
+                )
+                .await;
+        }
         let kinds = ["resolve", "audio", "artwork"];
         for _ in 0..kinds.len() {
             let kind = kinds[*cursor % kinds.len()];
@@ -252,6 +231,29 @@ impl Storage {
             };
             let target: Target = post(client, credentials, "describe", &lease).await?;
             let artwork = target.kind == "artwork";
+            if let Some(candidate) = target.cache_candidate.as_ref() {
+                let promotion = self.promote_online_cache(
+                    client,
+                    credentials,
+                    &lease,
+                    &target,
+                    candidate,
+                    policy.disk_budget_bytes,
+                );
+                match renew_during(promotion, || {
+                    post::<Value>(client, credentials, "renew", &lease)
+                })
+                .await?
+                {
+                    Ok(()) => {}
+                    Err(error) => {
+                        report_job_failure(client, credentials, &lease, &job, &target, error)
+                            .await?
+                    }
+                }
+                return Ok(());
+            }
+
             let acquisition_budget = match self.acquisition_budget(policy).await {
                 Ok(budget) => budget,
                 Err(error) => {
@@ -259,6 +261,12 @@ impl Storage {
                     return Ok(());
                 }
             };
+            let acquisition_budget = target
+                .cache_policy
+                .as_ref()
+                .map_or(acquisition_budget, |cache| {
+                    acquisition_budget.min(cache.limit_bytes)
+                });
             if acquisition_budget == 0 && !artwork {
                 report_job_failure(
                     client,
@@ -296,7 +304,7 @@ impl Storage {
                 )
                 .await?;
                 let mut placement = target.placement.clone();
-                let images = if artwork {
+                let images = if artwork || target.cache_policy.is_some() {
                     Vec::new()
                 } else {
                     artwork::discover(&target, &mut placement, source_policy).await
@@ -330,13 +338,43 @@ impl Storage {
             // Recheck policy and lease before persisting and publishing.
             let _: Value = post(client, credentials, "renew", &lease).await?;
             let kind = if artwork { Kind::Artwork } else { Kind::Audio };
-            let persist = self.persist_acquired(
-                kind,
-                &target,
-                &placement,
-                &acquired,
-                policy.disk_budget_bytes,
-            );
+            let persist = async {
+                if let Some(cache) = target.cache_policy.as_ref() {
+                    self.persist_cache(
+                        client,
+                        credentials,
+                        cache,
+                        policy.disk_budget_bytes,
+                        &acquired.path,
+                        &acquired.digest,
+                        acquired.size,
+                    )
+                    .await
+                    .map_err(|error| Failure::classify(error.as_ref()))
+                } else {
+                    if let Some(cache) = policy.cache_policy.as_ref() {
+                        self.trim_cache(
+                            client,
+                            credentials,
+                            cache,
+                            policy.disk_budget_bytes,
+                            0,
+                            acquired.size,
+                            None,
+                        )
+                        .await
+                        .map_err(|error| Failure::classify(error.as_ref()))?;
+                    }
+                    self.persist_acquired(
+                        kind,
+                        &target,
+                        &placement,
+                        &acquired,
+                        policy.disk_budget_bytes,
+                    )
+                    .await
+                }
+            };
             if let Err(error) = renew_during(persist, || {
                 post::<Value>(client, credentials, "renew", &lease)
             })
@@ -445,35 +483,4 @@ async fn report_failure(
 }
 
 #[cfg(test)]
-mod lease_tests {
-    use super::*;
-    use std::cell::Cell;
-
-    #[tokio::test(start_paused = true)]
-    async fn renews_while_slow_then_stops_before_expired_work_can_publish() {
-        let attempts = Cell::new(0);
-        let published = Cell::new(false);
-        let result = renew_during(
-            async {
-                tokio::time::sleep(Duration::from_secs(50)).await;
-                published.set(true);
-            },
-            || {
-                let next = attempts.get() + 1;
-                attempts.set(next);
-                std::future::ready(if next == 2 {
-                    Err(Failure::Cancelled.into())
-                } else {
-                    Ok(Value::Null)
-                })
-            },
-        )
-        .await;
-        assert_eq!(attempts.get(), 2);
-        assert_eq!(
-            Failure::classify(result.unwrap_err().as_ref()),
-            Failure::Cancelled
-        );
-        assert!(!published.get());
-    }
-}
+mod lease_tests;

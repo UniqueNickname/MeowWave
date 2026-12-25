@@ -34,7 +34,7 @@ internal class StorageAudioGrant private constructor(
     val duration: Long?
 ) {
     companion object {
-        fun parse(json: JSONObject, artwork:Boolean=false, lyrics:Boolean=false): StorageAudioGrant {
+        fun parse(json: JSONObject, artwork:Boolean=false, lyrics:Boolean=false, allowCache:Boolean=false): StorageAudioGrant {
             require(!artwork || !lyrics)
             val digest = json.getString("object_key")
             require(digest.matches(Regex("[0-9a-f]{64}")))
@@ -45,7 +45,8 @@ internal class StorageAudioGrant private constructor(
             val uri = URI(json.getString("url"))
             require(uri.scheme == "https" && !uri.host.isNullOrBlank() &&
                 uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
-                uri.rawPath == "/v1/objects/${if(lyrics)"lyrics" else if(artwork)"artwork" else "audio"}/$digest")
+                (uri.rawPath == "/v1/objects/${if(lyrics)"lyrics" else if(artwork)"artwork" else "audio"}/$digest" ||
+                    (allowCache && !artwork && !lyrics && uri.rawPath == "/v1/objects/cache/$digest")))
             val ticket = json.getString("ticket")
             require(ticket.length <= 4096 &&
                 ticket.matches(Regex("mw-storage-v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{86}")))

@@ -49,6 +49,8 @@ struct OwnerClaim {
     fence: i64,
     policy_revision: i64,
     disk_budget_bytes: u64,
+    #[serde(default)]
+    cache_policy: Option<crate::online_cache::CachePolicy>,
 }
 
 async fn control<T: DeserializeOwned>(
@@ -187,7 +189,13 @@ impl Storage {
         // Each acquisition receives a conservative share of the temporary
         // budget. The main node independently enforces its own disk budget.
         let budget = match self.acquisition_budget(policy).await {
-            Ok(budget) => budget / u64::from(policy.max_concurrent_jobs),
+            Ok(budget) => {
+                target
+                    .cache_policy
+                    .as_ref()
+                    .map_or(budget, |cache| budget.min(cache.limit_bytes))
+                    / u64::from(policy.max_concurrent_jobs)
+            }
             Err(error) => {
                 report_job_failure(client, credentials, &lease, &job, &target, error).await?;
                 return Ok(());
@@ -374,6 +382,24 @@ impl Storage {
         if !duration_matches(expected, duration as u64) {
             return Err(Failure::InvalidMedia);
         }
+        if let Some(cache) = claim.cache_policy.as_ref() {
+            let cache_incoming = if target.cache_policy.is_some() {
+                size
+            } else {
+                0
+            };
+            self.trim_cache(
+                client,
+                credentials,
+                cache,
+                claim.disk_budget_bytes,
+                cache_incoming,
+                size,
+                target.cache_policy.as_ref().map(|_| digest),
+            )
+            .await
+            .map_err(|error| Failure::classify(error.as_ref()))?;
+        }
         let used: i64 = sqlx::query_scalar(
             "SELECT coalesce(sum(size_bytes),0) FROM staged_objects
              WHERE state<>'missing' AND NOT (kind='audio' AND digest=?)",
@@ -382,10 +408,15 @@ impl Storage {
         .fetch_one(&self.database)
         .await
         .map_err(|error| Failure::classify(&error))?;
-        let budget = self
-            .budget
-            .min(claim.disk_budget_bytes)
-            .saturating_sub(u64::try_from(used).map_err(|_| Failure::DatabaseError)?);
+        let budget = self.budget.min(claim.disk_budget_bytes).saturating_sub(
+            u64::try_from(used)
+                .map_err(|_| Failure::DatabaseError)?
+                .saturating_add(
+                    self.cache_bytes()
+                        .await
+                        .map_err(|error| Failure::classify(error.as_ref()))?,
+                ),
+        );
         let available = fs2::available_space(&self.root)
             .map_err(Failure::io)?
             .saturating_sub(self.reserve)
@@ -403,19 +434,33 @@ impl Storage {
         post::<Value>(client, credentials, "renew", lease)
             .await
             .map_err(|error| Failure::classify(error.as_ref()))?;
-        let relative = target
-            .placement
-            .relative_path(target.title.as_deref(), &media, digest)
-            .map_err(|error| Failure::media(error.as_ref()))?;
-        self.persist_object(
-            Kind::Audio,
-            &relative,
-            &path,
-            digest,
-            size,
-            claim.disk_budget_bytes,
-        )
-        .await?;
+        if let Some(cache) = target.cache_policy.as_ref() {
+            self.persist_cache(
+                client,
+                credentials,
+                cache,
+                claim.disk_budget_bytes,
+                &path,
+                digest,
+                size,
+            )
+            .await
+            .map_err(|error| Failure::classify(error.as_ref()))?;
+        } else {
+            let relative = target
+                .placement
+                .relative_path(target.title.as_deref(), &media, digest)
+                .map_err(|error| Failure::media(error.as_ref()))?;
+            self.persist_object(
+                Kind::Audio,
+                &relative,
+                &path,
+                digest,
+                size,
+                claim.disk_budget_bytes,
+            )
+            .await?;
+        }
         let payload = json!({
             "lease": lease,
             "digest": digest,

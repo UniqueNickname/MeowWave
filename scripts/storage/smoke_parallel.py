@@ -174,3 +174,7 @@ def verify_lease_recovery(root, token, artist, worker, api, sql, wait, restart_w
         "PASS: real Worker loss recovered after lease expiry; new fenced attempt completed",
         flush=True,
     )
+
+    from smoke_online_cache import verify_online_cache
+
+    verify_online_cache(root, token, artist, api, sql, wait)

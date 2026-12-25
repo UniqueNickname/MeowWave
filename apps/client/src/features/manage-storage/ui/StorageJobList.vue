@@ -45,6 +45,7 @@ function failureLabel(code: string): string {
     case 'RIGHTS_UNVERIFIED': return t('storageDiagnostics.rights')
     case 'INTERNAL': return t('storageDiagnostics.internal')
     case 'OWNER_CANCELLED': return t('storageCancelled')
+    case 'CACHE_REQUEST_CANCELLED': return t('storageCancelled')
     default: return code
   }
 }
@@ -58,7 +59,7 @@ function failureLabel(code: string): string {
         <span :class="classes.status">{{ jobStatus(job.status) }}</span>
       </div>
       <p :class="classes.muted">
-        {{ jobKind(job.kind) }}
+        {{ job.quality_profile === 'playback' ? t('storageOnlineCacheJob') : jobKind(job.kind) }}
         <template v-if="job.local_import || ['transferring', 'transferred', 'transfer_failed'].includes(job.diagnostics?.local_state ?? '')">
           · {{ t('storageLocalImport') }}
         </template>
@@ -80,7 +81,7 @@ function failureLabel(code: string): string {
         {{ t('storageDiagnostics.flacoraLocal') }}
       </p>
       <div :class="classes.actions">
-        <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && job.error_code === 'OWNER_CANCELLED')" variant="ghost" :disabled="disabled" @click="emit('retry', job.id)">
+        <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && ['OWNER_CANCELLED', 'CACHE_REQUEST_CANCELLED'].includes(job.error_code ?? ''))" variant="ghost" :disabled="disabled" @click="emit('retry', job.id)">
           {{ t('storageRetryJob') }}
         </UiButton>
         <UiButton v-if="['queued', 'running', 'retry', 'failed'].includes(job.status)" variant="ghost" :disabled="disabled" @click="emit('remove', job.id)">

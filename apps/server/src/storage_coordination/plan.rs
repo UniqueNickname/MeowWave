@@ -17,7 +17,7 @@ pub(super) async fn finish_available_audio(
                JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
                JOIN storage_nodes n ON n.id=o.node_id
                WHERE a.recording_id=j.recording_id
-               AND (j.quality_profile='original' OR j.quality_profile='upgrade:'||a.sha256) AND ",
+               AND (j.quality_profile IN ('original','playback') OR j.quality_profile='upgrade:'||a.sha256) AND ",
         include_str!("ready_audio.sql"),
         ")"
     ))
@@ -30,7 +30,7 @@ pub(super) async fn fence_unpermitted(db: &mut SqliteConnection) -> Result<(), A
     sqlx::query(
         "UPDATE storage_jobs AS j SET status='cancelled', error_code='DOWNLOAD_INTENT_INACTIVE',
          node_id=NULL, lease_generation=NULL, lease_until=NULL, next_attempt_at=0
-         WHERE j.kind IN ('resolve','audio') AND j.status IN ('queued','retry','running','failed')
+         WHERE j.kind IN ('resolve','audio') AND j.quality_profile<>'playback' AND j.status IN ('queued','retry','running','failed')
          AND (NOT EXISTS (SELECT 1 FROM storage_authorized_audio a WHERE a.recording_id=j.recording_id)
            OR (j.quality_profile LIKE 'upgrade:%' AND NOT EXISTS (
                SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id
@@ -38,6 +38,8 @@ pub(super) async fn fence_unpermitted(db: &mut SqliteConnection) -> Result<(), A
     )
     .execute(&mut *db)
     .await?;
+    super::online_cache::fence_expired(db, crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?)
+        .await?;
     super::quality_upgrade::fence_missing(db).await?;
     Ok(())
 }
@@ -150,7 +152,7 @@ pub(super) async fn enqueue_audio(
            ))
            AND NOT EXISTS (
              SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
-             AND j.kind IN ('resolve', 'audio') AND j.status IN ('queued', 'running', 'retry')
+             AND j.kind IN ('resolve', 'audio') AND j.status IN ('queued', 'running', 'retry') AND j.quality_profile<>'playback'
            )
            AND NOT EXISTS (
              SELECT 1 FROM audio_assets a JOIN storage_audio_objects x ON x.asset_id = a.id

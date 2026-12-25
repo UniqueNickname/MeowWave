@@ -489,3 +489,6 @@ mod artwork_override;
 mod background_artwork;
 #[path = "admin_jobs/recording_metadata.rs"]
 mod recording_metadata;
+
+#[path = "admin_jobs/storage_online_cache.rs"]
+mod storage_online_cache;

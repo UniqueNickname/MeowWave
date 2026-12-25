@@ -21,6 +21,7 @@ use crate::operations::respond;
 mod discover;
 pub(super) mod local_artwork;
 mod placement;
+mod publish;
 mod search_identity;
 use placement::placement;
 use search_identity::search_identity;
@@ -80,10 +81,10 @@ async fn target(
          WHERE j.id = ?1 AND j.fence = ?2 AND j.node_id = ?3
            AND j.lease_generation = ?4 AND j.lease_until > ?5
            AND j.status = 'running' AND p.revision = ?6
-           AND (j.recording_id IS NULL OR EXISTS (
-               SELECT 1 FROM storage_authorized_audio a WHERE a.recording_id=j.recording_id))
+           AND (j.recording_id IS NULL OR (j.quality_profile='playback' AND EXISTS (SELECT 1 FROM storage_online_requests p2 JOIN devices d ON d.id=p2.device_id JOIN users u ON u.id=d.user_id WHERE p2.recording_id=j.recording_id AND p2.last_seen>?7 AND d.revoked_at IS NULL AND u.status='active')) OR (j.quality_profile<>'playback' AND EXISTS (
+               SELECT 1 FROM storage_authorized_audio a WHERE a.recording_id=j.recording_id)))
            AND n.last_heartbeat > ?7
-           AND (p.auto_fill_enabled = 1 OR EXISTS (
+           AND (p.auto_fill_enabled = 1 OR j.quality_profile='playback' OR EXISTS (
                SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id
                AND b.cancelled_at IS NULL
            )) AND (r.id IS NULL OR r.merged_to IS NULL)",
@@ -146,10 +147,22 @@ async fn describe(
         &target.quality_profile,
     )
     .await?;
+    let cache_policy = if target.quality_profile == "playback" {
+        Some(super::online_cache::policy(&mut tx).await?)
+    } else {
+        None
+    };
+    let cache_candidate = if target.quality_profile == "original" {
+        super::online_cache::promotion(&mut tx, target.recording_id.as_deref(), &node, now).await?
+    } else {
+        None
+    };
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
         Some(json!({
+            "cache_policy": cache_policy,
+            "cache_candidate": cache_candidate,
             "placement": placement,
             "search_artist": identity.artist,
             "search_artist_aliases": identity.aliases,
@@ -425,53 +438,11 @@ async fn complete(
         input.media.quality(),
     )
     .await?;
-    let asset = save_asset(&mut tx, &input, &target).await?;
-    let (kind, link_sql) = match input.media {
-        Media::Audio { .. } => (
-            "audio",
-            "INSERT INTO storage_audio_objects VALUES (?, ?, ?)
-             ON CONFLICT(asset_id, node_id) DO UPDATE SET object_key = excluded.object_key",
-        ),
-        Media::Artwork { .. } => (
-            "artwork",
-            "INSERT INTO storage_artwork_objects VALUES (?, ?, ?)
-             ON CONFLICT(asset_id, node_id) DO UPDATE SET object_key = excluded.object_key",
-        ),
+    let asset = if target.quality_profile == super::online_cache::PROFILE {
+        publish::cache(&mut tx, &input, &target, &node, now).await?
+    } else {
+        publish::permanent(&mut tx, &input, &target, &node, now).await?
     };
-    let changed = sqlx::query(
-        "INSERT INTO storage_objects (node_id, object_key, size_bytes, generation, status, verified_at)
-         VALUES (?, ?, ?, ?, 'ready', ?)
-         ON CONFLICT(node_id, object_key) DO UPDATE SET generation = excluded.generation,
-             status = 'ready', verified_at = excluded.verified_at
-         WHERE storage_objects.size_bytes = excluded.size_bytes",
-    )
-    .bind(&node)
-    .bind(&input.digest)
-    .bind(input.size_bytes)
-    .bind(lease.generation)
-    .bind(now)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    if changed != 1 {
-        return Err(AuthFailure::SyncConflict);
-    }
-    sqlx::query(link_sql)
-        .bind(&asset)
-        .bind(&node)
-        .bind(&input.digest)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query(
-        "INSERT INTO storage_asset_permissions VALUES (?, ?, ?, ?)
-         ON CONFLICT(asset_id) DO NOTHING",
-    )
-    .bind(&asset)
-    .bind(kind)
-    .bind(&input.provenance)
-    .bind(now)
-    .execute(&mut *tx)
-    .await?;
     sqlx::query("INSERT INTO storage_job_completions VALUES (?, ?, ?, ?, ?, ?)")
         .bind(&lease.job_id)
         .bind(lease.fence)

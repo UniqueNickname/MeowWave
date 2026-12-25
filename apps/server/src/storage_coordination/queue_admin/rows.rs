@@ -17,6 +17,8 @@ pub(super) struct InventoryRow {
     missing: i64,
     corrupt: i64,
     ready_bytes: i64,
+    cache_bytes: i64,
+    cache_entries: i64,
 }
 
 #[derive(Serialize, sqlx::FromRow)]

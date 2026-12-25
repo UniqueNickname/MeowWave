@@ -21,6 +21,8 @@ use crate::{audio::AudioError, music::PreparedAudio};
 #[derive(Deserialize)]
 struct Reply {
     grant: Option<Grant>,
+    #[serde(default)]
+    pending: bool,
 }
 
 #[derive(Deserialize)]
@@ -37,6 +39,8 @@ struct Grant {
     local_file: bool,
     #[serde(default)]
     declared_import_origin: Option<String>,
+    #[serde(default)]
+    storage_class: Option<String>,
 }
 
 pub(crate) struct SharedAudio {
@@ -64,13 +68,14 @@ fn digest_bytes(value: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-fn object_url(endpoint: &str, digest: &str) -> Option<Url> {
+fn object_url(endpoint: &str, digest: &str, cache: bool) -> Option<Url> {
     digest_bytes(digest)?;
     let endpoint = server_url(endpoint).ok()?;
     if endpoint.path() != "/" {
         return None;
     }
-    endpoint.join(&format!("v1/objects/audio/{digest}")).ok()
+    let kind = if cache { "cache" } else { "audio" };
+    endpoint.join(&format!("v1/objects/{kind}/{digest}")).ok()
 }
 
 async fn transfer(
@@ -96,7 +101,8 @@ async fn transfer(
     {
         return None;
     }
-    let url = object_url(&grant.endpoint, &grant.object_key)?;
+    let cache = grant.storage_class.as_deref() == Some("cache");
+    let url = object_url(&grant.endpoint, &grant.object_key, cache)?;
     let expected = digest_bytes(&grant.object_key)?;
     let etag = format!("\"{}\"", grant.object_key);
     let http = Client::builder()
@@ -264,6 +270,58 @@ pub(crate) async fn fetch_excluding(
     excluded: &[String],
     progress: impl Fn(u64) -> bool,
 ) -> Result<Option<SharedAudio>, AudioError> {
+    fetch_for(
+        state,
+        recording,
+        byte_budget,
+        expected_scope,
+        excluded,
+        progress,
+        false,
+    )
+    .await
+}
+
+pub(crate) async fn fetch_playback(
+    state: &AuthClient,
+    recording: Uuid,
+    expected_scope: &ProfileScope,
+) -> Result<Option<SharedAudio>, AudioError> {
+    // The generation-select in the playback controller cancels this wait
+    // when the user chooses another track or changes profile.
+    for attempt in 0..30 {
+        match fetch_for(
+            state,
+            recording,
+            i64::MAX as u64,
+            Some(expected_scope),
+            &[],
+            |_| true,
+            true,
+        )
+        .await
+        {
+            Ok(Some(shared)) => return Ok(Some(shared)),
+            Ok(None) => {}
+            Err(AudioError::ExternalAudioUnavailable) => return Ok(None),
+            Err(error) => return Err(error),
+        }
+        if attempt < 29 {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    }
+    Ok(None)
+}
+
+async fn fetch_for(
+    state: &AuthClient,
+    recording: Uuid,
+    byte_budget: u64,
+    expected_scope: Option<&ProfileScope>,
+    excluded: &[String],
+    progress: impl Fn(u64) -> bool,
+    playback: bool,
+) -> Result<Option<SharedAudio>, AudioError> {
     let (grant, track, scope) = {
         let mut current = state.lock_session().await;
         let session = current
@@ -278,15 +336,37 @@ pub(crate) async fn fetch_excluding(
             return Err(AudioError::AudioProfileUnavailable);
         }
         let reply: Result<Reply, _> = session
-            .request_json(state, "v1/storage/read-ticket", 8192, |url| {
-                state.http.post(url).json(&serde_json::json!({
-                    "recording_id": recording,
-                }))
-            })
+            .request_json(
+                state,
+                if playback {
+                    "v1/storage/playback-ticket"
+                } else {
+                    "v1/storage/read-ticket"
+                },
+                8192,
+                |url| {
+                    state.http.post(url).json(&serde_json::json!({
+                        "recording_id": recording,
+                    }))
+                },
+            )
             .await;
-        let Some(grant) = reply.ok().and_then(|reply| reply.grant) else {
+        let reply = match reply {
+            Ok(reply) => reply,
+            Err(_) if playback => return Err(AudioError::ExternalAudioUnavailable),
+            Err(_) => return Ok(None),
+        };
+        let Some(grant) = reply.grant else {
+            if playback && !reply.pending {
+                return Err(AudioError::ExternalAudioUnavailable);
+            }
             return Ok(None);
         };
+        if !matches!(grant.storage_class.as_deref(), None | Some("permanent"))
+            && !(playback && grant.storage_class.as_deref() == Some("cache"))
+        {
+            return Ok(None);
+        }
         if excluded.contains(&grant.object_key) {
             return Ok(None);
         }
@@ -357,15 +437,21 @@ mod tests {
     fn object_url_is_digest_only_and_rejects_untrusted_transport() {
         let digest = "a".repeat(64);
         assert_eq!(
-            object_url("https://storage.example", &digest)
+            object_url("https://storage.example", &digest, false)
                 .unwrap()
                 .as_str(),
             format!("https://storage.example/v1/objects/audio/{digest}")
         );
-        assert!(object_url("http://127.0.0.1:8788", &digest).is_some());
-        assert!(object_url("http://storage.example", &digest).is_none());
-        assert!(object_url("https://storage.example/other", &digest).is_none());
-        assert!(object_url("https://user:secret@storage.example", &digest).is_none());
-        assert!(object_url("https://storage.example", "../secret").is_none());
+        assert!(object_url("http://127.0.0.1:8788", &digest, false).is_some());
+        assert_eq!(
+            object_url("https://storage.example", &digest, true)
+                .unwrap()
+                .path(),
+            format!("/v1/objects/cache/{digest}")
+        );
+        assert!(object_url("http://storage.example", &digest, false).is_none());
+        assert!(object_url("https://storage.example/other", &digest, false).is_none());
+        assert!(object_url("https://user:secret@storage.example", &digest, false).is_none());
+        assert!(object_url("https://storage.example", "../secret", false).is_none());
     }
 }

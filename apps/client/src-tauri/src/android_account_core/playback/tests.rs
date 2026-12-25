@@ -140,3 +140,29 @@ fn lyrics_grant_uses_ready_read_only_route_and_rejects_audio_mime() {
         Some(AccountError::UNEXPECTED)
     );
 }
+
+#[test]
+fn cache_grant_is_available_to_playback_but_not_to_offline_downloads() {
+    let io = FakeIo::new();
+    let p = login(&io);
+    let core = AccountCore(&io);
+    let mut value = response();
+    value["grant"]["storage_class"] = json!("cache");
+    verify_online(&io, p);
+    io.reply(200, value.clone());
+    let grant = core.playback_grant(p, Uuid::new_v4()).unwrap().unwrap();
+    let rendered = serde_json::to_value(grant).unwrap();
+    assert_eq!(
+        rendered["url"],
+        format!(
+            "https://storage.example.test:8443/v1/objects/cache/{}",
+            "a".repeat(64)
+        )
+    );
+    verify_online(&io, p);
+    io.reply(200, value);
+    assert_eq!(
+        core.storage_grant(p, Uuid::new_v4()).err(),
+        Some(AccountError::UNEXPECTED)
+    );
+}

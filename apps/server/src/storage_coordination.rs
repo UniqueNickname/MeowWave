@@ -23,6 +23,7 @@ mod media;
 mod monochrome_session;
 mod node_admin;
 mod nodes;
+mod online_cache;
 mod plan;
 mod playback;
 mod provenance;
@@ -76,6 +77,7 @@ pub(crate) fn router(
         .merge(queue_admin::router())
         .merge(read::router())
         .merge(playback::router())
+        .merge(online_cache::router())
         .merge(artwork_override::router())
         .merge(background_artwork::router())
         .merge(lyrics::router())

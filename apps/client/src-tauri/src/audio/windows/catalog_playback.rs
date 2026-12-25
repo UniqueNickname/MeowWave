@@ -44,10 +44,11 @@ pub(in crate::audio) async fn open_catalog_source(
         let scope = profile_scope(auth)
             .await
             .map_err(|_| AudioError::AudioProfileUnavailable)?;
+        emit_phase(search_app, generation, "searching");
         if let Some(shared) =
-            crate::library::catalog::storage::fetch(auth, recording, i64::MAX as u64, |_| true)
-                .await?
+            crate::library::catalog::storage::fetch_playback(auth, recording, &scope).await?
         {
+            emit_phase(search_app, generation, "opening");
             let _lease = crate::library::local_profile::hold_profile_scope(auth, &shared.scope)
                 .await
                 .map_err(|_| AudioError::AudioProfileUnavailable)?;

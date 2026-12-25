@@ -206,10 +206,12 @@ async fn receive(
         sqlx::query_as("SELECT disk_budget_bytes FROM storage_policy WHERE singleton = 1")
             .fetch_one(&mut *tx)
             .await?;
+    let cache_policy = super::online_cache::policy(&mut tx).await?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
         Some(json!({
+            "cache_policy":cache_policy,
             "job_id": job_id,
             "fence": fence,
             "policy_revision": claims.policy_revision,

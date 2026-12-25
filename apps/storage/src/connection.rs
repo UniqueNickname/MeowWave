@@ -42,6 +42,8 @@ pub struct Policy {
     pub disk_budget_bytes: u64,
     pub max_concurrent_jobs: u32,
     pub source_policy: Option<SourceSnapshot>,
+    #[serde(default)]
+    pub(crate) cache_policy: Option<crate::online_cache::CachePolicy>,
 }
 
 fn valid_token(token: &str) -> bool {

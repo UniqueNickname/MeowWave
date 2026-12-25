@@ -372,10 +372,12 @@ pub(super) async fn heartbeat(
         meowwave_native_music::provider_registry::central::SourceSurface::Storage,
     )
     .await?;
+    let cache_policy = super::online_cache::policy(&mut tx).await?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
         Some(json!({
+            "cache_policy":cache_policy,
             "auto_fill_enabled": policy.0,
             "revision": policy.1,
             "disk_budget_bytes": policy.2,

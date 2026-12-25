@@ -24,6 +24,7 @@ mod inventory;
 mod layout;
 pub use layout::RepairSummary;
 mod lyrics;
+mod online_cache;
 mod session;
 mod worker;
 
@@ -223,6 +224,9 @@ impl Storage {
         )
         .execute(&database)
         .await?;
+        sqlx::raw_sql(online_cache::SCHEMA)
+            .execute(&database)
+            .await?;
         sqlx::query("INSERT INTO identity VALUES (1, ?) ON CONFLICT(singleton) DO NOTHING")
             .bind(Uuid::new_v4().to_string())
             .execute(&database)
@@ -316,6 +320,12 @@ impl Storage {
                     .bind(&digest)
                     .execute(&self.database)
                     .await?;
+                if kind == "audio" && state != "verified_bytes" {
+                    sqlx::query("UPDATE online_cache_entries SET linked=0 WHERE digest=?")
+                        .bind(&digest)
+                        .execute(&self.database)
+                        .await?;
+                }
                 *after = Some((kind, digest));
             }
         }
@@ -356,7 +366,10 @@ impl Storage {
             .bind(digest)
             .fetch_one(&self.database)
             .await?;
-            if u64::try_from(used)?.saturating_add(size) > self.budget.min(budget)
+            if u64::try_from(used)?
+                .saturating_add(self.cache_bytes().await?)
+                .saturating_add(size)
+                > self.budget.min(budget)
                 || fs2::available_space(&self.root)? < size.saturating_add(self.reserve)
             {
                 return Err(Failure::DiskFull.into());
@@ -420,6 +433,12 @@ impl Storage {
         .bind(state)
         .execute(&self.database)
         .await?;
+        if kind == "audio" && state != "verified_bytes" {
+            sqlx::query("UPDATE online_cache_entries SET linked=0 WHERE digest=?")
+                .bind(digest)
+                .execute(&self.database)
+                .await?;
+        }
         Ok(())
     }
 

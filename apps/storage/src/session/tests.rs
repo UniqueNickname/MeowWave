@@ -9,6 +9,7 @@ fn policy(revision: i64) -> Policy {
         disk_budget_bytes: 1024,
         max_concurrent_jobs: 1,
         source_policy: None,
+        cache_policy: None,
     }
 }
 

@@ -66,6 +66,10 @@ pub(crate) struct StoragePolicy {
     revision: i64,
     disk_budget_bytes: i64,
     max_concurrent_jobs: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cache_limit_bytes: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cache_ttl_ms: Option<i64>,
 }
 
 #[tauri::command]
