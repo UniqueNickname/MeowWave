@@ -7,7 +7,8 @@ async fn uploads_fixture_bytes_with_ticket_and_identity() {
     let app = axum::Router::new().route(
         "/v1/objects/audio/download",
         axum::routing::put(|headers: HeaderMap, body: axum::body::Bytes| async move {
-            assert_eq!(headers[header::AUTHORIZATION], "Bearer fixture-ticket");
+            let ticket = &headers[header::AUTHORIZATION];
+            assert!(ticket == "Bearer fixture-ticket" || ticket == "Bearer revoked");
             assert_eq!(headers[header::CONTENT_LENGTH], "3");
             assert_eq!(headers["x-meowwave-source-id"], "fixture-source");
             assert_eq!(headers["x-meowwave-duration-ms"], "1000");
@@ -16,7 +17,11 @@ async fn uploads_fixture_bytes_with_ticket_and_identity() {
                 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
             );
             assert_eq!(body.as_ref(), b"abc");
-            StatusCode::NO_CONTENT
+            if ticket == "Bearer revoked" {
+                StatusCode::CONFLICT
+            } else {
+                StatusCode::NO_CONTENT
+            }
         }),
     );
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -38,6 +43,22 @@ async fn uploads_fixture_bytes_with_ticket_and_identity() {
         )
         .await,
         Ok(())
+    );
+    let revoked = Destination {
+        endpoint: destination.endpoint.clone(),
+        ticket: "revoked".into(),
+    };
+    assert_eq!(
+        upload_file(
+            &revoked,
+            &file,
+            3,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "fixture-source",
+            1000,
+        )
+        .await,
+        Err(Failure::Cancelled)
     );
     server.abort();
 }
@@ -82,6 +103,7 @@ fn synthetic_wav() -> Vec<u8> {
 #[derive(Default)]
 struct FixtureControl {
     used: std::sync::Mutex<std::collections::HashSet<String>>,
+    rejected: std::sync::Mutex<Vec<String>>,
     completed: std::sync::Mutex<Vec<Value>>,
     failed: std::sync::Mutex<Vec<Value>>,
 }
@@ -111,6 +133,7 @@ fn fixture_control(state: Arc<FixtureControl>) -> axum::Router {
                     let ticket = input["ticket"].as_str().unwrap();
                     if ticket == "revoked" || !state.used.lock().unwrap().insert(ticket.to_owned())
                     {
+                        state.rejected.lock().unwrap().push(ticket.to_owned());
                         return (StatusCode::CONFLICT, Json(json!({})));
                     }
                     (
@@ -211,12 +234,14 @@ async fn two_node_upload_remeasures_and_persists_only_verified_audio() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
     let receiver = Arc::clone(&storage);
+    let receiver_credentials = Arc::clone(&credentials);
+    let receiver_client = client.clone();
     let app = axum::Router::new().route(
         "/v1/objects/audio/download",
         axum::routing::put(move |headers: HeaderMap, body: Body| {
             let storage = Arc::clone(&receiver);
-            let credentials = Arc::clone(&credentials);
-            let client = client.clone();
+            let credentials = Arc::clone(&receiver_credentials);
+            let client = receiver_client.clone();
             async move {
                 storage
                     .upload_download(&client, &credentials, headers, body)
@@ -245,18 +270,55 @@ async fn two_node_upload_remeasures_and_persists_only_verified_audio() {
             endpoint: endpoint.clone(),
             ticket: ticket.into(),
         };
-        assert_eq!(
-            upload_file(
-                &destination,
-                &file,
-                size,
-                &supplied_digest,
-                "fixture-source",
-                1000
-            )
-            .await,
-            expected
-        );
+        let actual = upload_file(
+            &destination,
+            &file,
+            size,
+            &supplied_digest,
+            "fixture-source",
+            1000,
+        )
+        .await;
+        if expected == Err(Failure::Cancelled) {
+            // HTTP/1 can close the connection with an unread streaming body.
+            // If the peer's 409 races the remaining PUT bytes, the sender may
+            // receive a transport error rather than the response status.
+            // In either case it must fail; the owner must reject *before*
+            // reading or writing bytes. Verify that contract independently
+            // with a body that panics if polled.
+            assert!(
+                matches!(actual, Err(Failure::Cancelled | Failure::Network)),
+                "rejected ticket {ticket}: {actual:?}"
+            );
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                header::AUTHORIZATION,
+                format!("Bearer {ticket}").parse().unwrap(),
+            );
+            headers.insert(header::CONTENT_LENGTH, size.to_string().parse().unwrap());
+            headers.insert("x-meowwave-sha256", supplied_digest.parse().unwrap());
+            headers.insert("x-meowwave-duration-ms", "1000".parse().unwrap());
+            headers.insert("x-meowwave-source-id", "fixture-source".parse().unwrap());
+            let unreadable = Body::from_stream(futures_util::stream::poll_fn::<
+                std::result::Result<axum::body::Bytes, std::io::Error>,
+                _,
+            >(|_| {
+                panic!("a revoked or replayed ticket must not read the body")
+            }));
+            let rejected_before = control.rejected.lock().unwrap().len();
+            assert_eq!(
+                storage
+                    .upload_download(&client, &credentials, headers, unreadable)
+                    .await,
+                StatusCode::CONFLICT,
+                "rejected ticket {ticket}"
+            );
+            assert!(control.rejected.lock().unwrap()[rejected_before..]
+                .iter()
+                .any(|value| value == ticket));
+        } else {
+            assert_eq!(actual, expected, "ticket {ticket}");
+        }
     }
 
     let completed = control.completed.lock().unwrap().clone();
