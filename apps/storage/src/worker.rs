@@ -46,6 +46,10 @@ struct Target {
     kind: String,
     #[serde(default)]
     placement: crate::layout::Placement,
+    #[serde(default)]
+    search_artist: Option<String>,
+    #[serde(default)]
+    search_artist_aliases: Vec<String>,
     title: Option<String>,
     release_mbid: Option<String>,
     release_group_mbid: Option<String>,

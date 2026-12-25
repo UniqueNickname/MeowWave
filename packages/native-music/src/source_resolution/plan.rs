@@ -31,7 +31,12 @@ pub fn descriptor_provider(provider: &str, key: &str) -> Option<MusicProvider> {
 }
 
 /// A worker needs canonical artist, title and duration before admitting a new descriptor.
-pub fn storage_search_plan(artist: &str, title: &str, duration_ms: u64) -> Option<SearchPlan> {
+pub fn storage_search_plan(
+    artist: &str,
+    title: &str,
+    duration_ms: u64,
+    aliases: &[String],
+) -> Option<SearchPlan> {
     if artist.trim().is_empty()
         || title.trim().is_empty()
         || !(1..=1_200_000).contains(&duration_ms)
@@ -42,7 +47,10 @@ pub fn storage_search_plan(artist: &str, title: &str, duration_ms: u64) -> Optio
         artist,
         title,
         duration_ms,
-        [],
+        aliases
+            .iter()
+            .filter(|alias| !alias.trim().is_empty())
+            .map(|alias| (alias.clone(), title.to_owned())),
         None,
         SearchPolicy::Download,
     ))
@@ -391,10 +399,12 @@ mod tests {
 
     #[test]
     fn storage_plan_requires_canonical_identity_and_duration() {
-        assert!(storage_search_plan("", "Synthetic Song", 180_000).is_none());
-        assert!(storage_search_plan("Synthetic Artist", "", 180_000).is_none());
-        assert!(storage_search_plan("Synthetic Artist", "Synthetic Song", 0).is_none());
-        assert!(storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000).is_some());
+        assert!(storage_search_plan("", "Synthetic Song", 180_000, &[]).is_none());
+        assert!(storage_search_plan("Synthetic Artist", "", 180_000, &[]).is_none());
+        assert!(storage_search_plan("Synthetic Artist", "Synthetic Song", 0, &[]).is_none());
+        assert!(
+            storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000, &[]).is_some()
+        );
         assert_eq!(
             descriptor_provider("monochrome", &format!("x:{}", "a".repeat(43))),
             Some(MusicProvider::Monochrome)

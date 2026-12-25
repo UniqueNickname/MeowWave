@@ -1,5 +1,5 @@
 //! Register independently discovered descriptors only for a live audio lease.
-use super::{authenticate_node, json, now_ms, placement, respond, target, Lease, StorageState};
+use super::{authenticate_node, json, now_ms, respond, search_identity, target, Lease, StorageState};
 use crate::auth::{local_peer, AuthFailure};
 use axum::{
     extract::{rejection::JsonRejection, ConnectInfo, State},
@@ -33,6 +33,7 @@ fn matches(
     artist: &str,
     title: &str,
     duration_ms: i64,
+    aliases: &[String],
     candidate: &ExternalTrack,
     measured: i64,
 ) -> bool {
@@ -46,7 +47,7 @@ fn matches(
         && candidate.artists.iter().all(|artist| bounded_text(artist))
         && u64::try_from(duration_ms)
             .ok()
-            .and_then(|duration| storage_search_plan(artist, title, duration))
+            .and_then(|duration| storage_search_plan(artist, title, duration, aliases))
             .is_some_and(|plan| plan.matches(candidate))
 }
 
@@ -115,14 +116,15 @@ pub(super) async fn register(
     if !matches!(item.kind.as_str(), "resolve" | "audio") {
         return Err(AuthFailure::Validation);
     }
-    let metadata = placement(&mut tx, Some(recording), None).await?;
-    let artist = metadata.artist.as_deref().ok_or(AuthFailure::Validation)?;
+    let identity = search_identity(&mut tx, Some(recording)).await?;
+    let artist = identity.artist.as_deref().ok_or(AuthFailure::Validation)?;
     let title = item.title.as_deref().ok_or(AuthFailure::Validation)?;
     let duration = item.duration_ms.ok_or(AuthFailure::Validation)?;
     if !matches(
         artist,
         title,
         duration,
+        &identity.aliases,
         &input.candidate,
         input.measured_duration_ms,
     ) {
@@ -169,12 +171,16 @@ mod tests {
                 "Synthetic Artist",
                 "Synthetic Song",
                 180_000,
+                &["Approved Alias".into()],
                 track,
                 measured,
             )
         };
         assert!(admit(&good, 180_000));
         assert!(!admit(&good, 186_000));
+        let mut alias = good.clone();
+        alias.artists = vec!["Approved Alias".into()];
+        assert!(admit(&alias, 180_000));
         let mut wrong = good.clone();
         wrong.title.push_str(" (Remix)");
         assert!(!admit(&wrong, 180_000));

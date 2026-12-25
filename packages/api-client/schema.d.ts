@@ -5391,6 +5391,8 @@ export interface components {
         };
         StorageJobDescription: {
             placement: components["schemas"]["StorageJobPlacement"];
+            search_artist: string | null;
+            search_artist_aliases: string[];
             kind: string;
             recording_id: string | null;
             release_id: string | null;

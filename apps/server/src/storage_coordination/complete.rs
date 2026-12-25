@@ -21,7 +21,9 @@ use crate::operations::respond;
 mod discover;
 pub(super) mod local_artwork;
 mod placement;
+mod search_identity;
 use placement::placement;
+use search_identity::search_identity;
 
 use local_artwork::Media;
 
@@ -136,11 +138,14 @@ async fn describe(
         target.release_id.as_deref(),
     )
     .await?;
+    let identity = search_identity(&mut tx, target.recording_id.as_deref()).await?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
         Some(json!({
             "placement": placement,
+            "search_artist": identity.artist,
+            "search_artist_aliases": identity.aliases,
             "kind": target.kind,
             "recording_id": target.recording_id,
             "release_id": target.release_id,

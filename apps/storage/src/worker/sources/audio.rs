@@ -101,7 +101,7 @@ impl Download<'_> {
     ) -> Result<Acquired, Failure> {
         let started = Instant::now();
         let hint = search_query(
-            self.target.placement.artist.as_deref().unwrap_or(""),
+            self.target.search_artist.as_deref().unwrap_or(""),
             self.target.title.as_deref().unwrap_or(""),
         );
         let temporary = self.storage.root.join("temporary");
@@ -308,9 +308,10 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         return Err(attempts.failure());
     };
     let Some(plan) = storage_search_plan(
-        target.placement.artist.as_deref().unwrap_or(""),
+        target.search_artist.as_deref().unwrap_or(""),
         target.title.as_deref().unwrap_or(""),
         duration,
+        &target.search_artist_aliases,
     ) else {
         return Err(attempts.failure());
     };
@@ -402,7 +403,8 @@ mod tests {
 
     #[test]
     fn search_admits_only_matched_new_descriptors_with_bounded_candidates() {
-        let plan = storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000).unwrap();
+        let plan =
+            storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000, &[]).unwrap();
         let mut observed = ObservedCandidates::default();
         let mut seen = Seen::new();
         seen.insert(("soundcloud", "1".into()));
