@@ -27,7 +27,7 @@ pub(super) async fn read_items(
             |mut url| {
                 url.query_pairs_mut()
                     .append_pair("version", &version.to_string())
-                    .append_pair("limit", "50");
+                    .append_pair("limit", &ITEM_PAGE_SIZE.to_string());
                 if let Some(cursor) = cursor {
                     url.query_pairs_mut().append_pair("cursor", cursor);
                 }

@@ -2,7 +2,7 @@
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
-import { Ban, ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Pencil, Radio, Trash2, UserRound, X } from '@lucide/vue'
+import { Ban, ChevronDown, ChevronUp, Disc3, FolderOpen, Image as ImageIcon, Link2, ListEnd, ListPlus, ListStart, Pencil, Radio, Trash2, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
@@ -261,7 +261,10 @@ onUnmounted(() => {
           {{ t('trackArtistUnavailable') }}
         </p>
       </div>
-      <button v-if="mode === 'actions' && target.playlistRemove" data-context-divider type="button" role="menuitem" :disabled="busy || target.playlistRemove.disabled()" @click="target.playlistRemove.run(); close()">
+      <button v-if="mode === 'actions' && target.playlistCover && menuArtwork" data-context-divider type="button" role="menuitem" :disabled="busy || target.playlistCover.disabled()" @click="target.playlistCover.run(); close()">
+        <ImageIcon :size="20" aria-hidden="true" /> {{ t('playlistUseTrackCover') }}
+      </button>
+      <button v-if="mode === 'actions' && target.playlistRemove" :data-context-divider="!(target.playlistCover && menuArtwork) || undefined" type="button" role="menuitem" :disabled="busy || target.playlistRemove.disabled()" @click="target.playlistRemove.run(); close()">
         <Trash2 :size="20" aria-hidden="true" /> {{ t('playlistRemoveTrack') }}
       </button>
     </div>

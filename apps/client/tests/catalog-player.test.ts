@@ -88,7 +88,7 @@ describe('catalog and playback', () => {
     expect(mount.querySelector('#playback-panel')).not.toBeNull()
   })
 
-  it('hides the empty local library and filters and paginates server search results', async () => {
+  it('hides the empty local library and filters the first server search results without paging', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command !== 'catalog_page') return defaultInvoke(command, args)
@@ -110,10 +110,9 @@ describe('catalog and playback', () => {
     expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: { kind: 'recent' } }))
     enter('#catalog-query', 'moon')
     submit('#catalog-search')
-    await vi.waitFor(() => expect(mount.querySelector('#catalog-more')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#catalog-more')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon at Dawn'))
-    expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon' }, cursor: 'search-cursor', requestId: expect.any(String) })
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal'))
+    expect(mount.querySelector('#catalog-more')).toBeNull()
+    expect(invoke).not.toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon' }, cursor: 'search-cursor', requestId: expect.any(String) })
     mount.querySelector<HTMLButtonElement>('[data-catalog-filter=artist]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Meadow Lines'))
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal'))
@@ -126,7 +125,7 @@ describe('catalog and playback', () => {
     history.back()
     await vi.waitFor(() => expect(location.hash).toContain('filter=artist'))
     history.back()
-    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon at Dawn'))
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal'))
     expect(mount.querySelector('#local-player')).toBe(player)
     expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'catalog_page')).toHaveLength(requests)
     history.forward()
@@ -166,7 +165,7 @@ describe('catalog and playback', () => {
     const second = { ...recording.recording, id: '7b30b7df-2c27-4a0a-84ac-6bb694771184', title: 'Another canonical track' }
     const secondSource = { ...known, external_id: '0123456789A' }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'catalog_page') return { items: [], next_cursor: null }
       if (command === 'search_music') return (args as { query: string }).query === 'moon' ? [known, unknown, secondSource, known] : []
       if (command === 'lookup_music_sources') return [
         { external_key: known.external_id, recording: recording.recording },
@@ -401,7 +400,7 @@ describe('catalog and playback', () => {
     expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
   })
 
-  it('shows cached recordings without a technical notice and restarts paging when they change', async () => {
+  it('shows cached recordings without a technical notice or pagination control', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const latest = { ...recording, recording: { ...recording.recording, id: 'latest', title: 'Moon at Dawn' } }
     let updated = false
@@ -422,9 +421,9 @@ describe('catalog and playback', () => {
     await openCatalogSearch()
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal'))
     expect(mount.querySelector('main')?.textContent).not.toContain('Showing the local copy.')
-    mount.querySelector<HTMLButtonElement>('#catalog-more')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon at Dawn'))
-    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
+    expect(mount.querySelector('#catalog-more')).toBeNull()
+    expect(updated).toBe(false)
+    expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal')
   })
 
   it('ignores a late response from a superseded search', async () => {

@@ -112,9 +112,11 @@ const discoveryAlbum = computed(() => {
 })
 const emptyDiscovery: DiscoveryResult = { artists: [], albums: [], tracks: [], partial: false, next_offset: null }
 const unifiedQuery = computed(() => networkPermitted.value ? searchTerm.value : undefined)
-const { items: metadataItems, loading: metadataLoading, failed: metadataFailed, more: metadataMore, load: loadMetadata } = useUnifiedMetadata(() => unifiedQuery.value, () => props.searchRevision)
+const { items: metadataItems, loading: metadataLoading, failed: metadataFailed, load: loadMetadata } = useUnifiedMetadata(() => unifiedQuery.value, () => props.searchRevision)
 const discoverySearchFailed = computed(() => discoveryFailed.value || (!discoveryLoading.value && discovery.value?.partial === true))
 const providerSearchFailed = computed(() => discoverySearchFailed.value || metadataFailed.value)
+const searchHasResults = computed(() => Boolean(props.items.length || metadataItems.value.length
+  || discovery.value?.artists.length || discovery.value?.albums.length || discovery.value?.tracks.length))
 function retrySearchSources() {
   if (discoverySearchFailed.value) void loadDiscovery()
   if (metadataFailed.value) void loadMetadata()
@@ -363,11 +365,11 @@ const filters = [
     <DiscoveryResults
       v-if="!initialSearchPending && (discovery || view.kind === 'search' || artistView)" ref="discoveryResults" :result="artistPending ? emptyDiscovery : discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
       :artist-actions-target="artistActionsTarget" :artist-key="artistView && 'id' in view ? view.id : undefined" :artist-more="artistView && artistMore ? (artistMoreRetry ? 'retry' : true) : false" :merge-artist-id="mergeArtistId" :visibility-scope="visibilityScope" :visibility="visibility" :artist-popular="view.kind === 'artist' ? popularDiscovery : undefined" :artist-downloaded-count="downloaded.rows.value.length" :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :grouped-artist="showGroupPopular" :local-entries="artistPending ? [] : view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
-      :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-more="metadataMore"
+      :metadata-items="metadataItems" :metadata-loading="metadataLoading"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :prioritize-downloads="usePriorityDownloadRows" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="artistPending || discoveryLoading" :releases-loading="artistPending" :hide-tracks="showExternal || (view.kind === 'artist' && !showGroupPopular)" :active-track-key="activeTrackKey" :playing="playing"
       :audio-resolving="audioResolving"
-      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @releases-merged="discographyEditRevision++" @artist-downloaded="downloaded.show" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
+      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @releases-merged="discographyEditRevision++" @artist-downloaded="downloaded.show" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="(subtitle, artists) => $emit('collectionSubtitle', subtitle, artists)"
       @collection-artwork="(destination, artwork) => $emit('collectionArtwork', destination, artwork)"
     >
@@ -443,13 +445,13 @@ const filters = [
       v-if="!artistPending && discoveryFailed && view.kind === 'discovery'" :has-content="!!(discoveryArtistEntries.length || visibleTracks.length || discovery?.albums.length || discovery?.tracks.length)"
       @retry="loadDiscovery()"
     />
-    <div v-if="!initialSearchPending && view.kind === 'search' && providerSearchFailed" role="status" :class="$style.feedback">
+    <div v-if="!initialSearchPending && view.kind === 'search' && !searchHasResults && providerSearchFailed" role="status" :class="$style.feedback">
       {{ t('discoveryPartial') }}
       <UiButton variant="ghost" @click="retrySearchSources()">
         {{ t('authRetry') }}
       </UiButton>
     </div>
-    <UiButton v-if="!initialSearchPending && externalQuery && !rawSearch && view.kind === 'search' && (!view.filter || view.filter === 'recording')" id="search-audio-files" variant="ghost" @click="rawSearch = true">
+    <UiButton v-if="!initialSearchPending && externalQuery && !rawSearch && !searchHasResults && view.kind === 'search' && (!view.filter || view.filter === 'recording')" id="search-audio-files" variant="ghost" @click="rawSearch = true">
       {{ t('discoverySearchFiles') }}
     </UiButton>
     <UiButton v-if="!initialSearchPending && showExternal" variant="ghost" @click="rawSearch = false">
@@ -468,7 +470,7 @@ const filters = [
       {{ t(likeError) }}
     </p>
     <UiButton
-      v-if="!initialSearchPending && ((cursor && !['release', 'liked'].includes(view.kind)) || (error && error !== 'catalogInvalidQuery'))"
+      v-if="!initialSearchPending && ((cursor && !['search', 'release', 'liked'].includes(view.kind)) || (error && error !== 'catalogInvalidQuery' && (view.kind !== 'search' || !searchHasResults)))"
       id="catalog-more"
       variant="ghost"
       :disabled="loading || refreshing"
