@@ -5199,6 +5199,9 @@ export interface components {
             /** Format: uuid */
             node_id: string;
             endpoint: string;
+            /** @enum {string} */
+            role?: "builtin" | "external";
+            display_name?: string | null;
         };
         StoragePairingCreated: {
             token: string;
@@ -5247,6 +5250,7 @@ export interface components {
             items: components["schemas"]["StorageNode"][];
         };
         StorageNodeSettings: {
+            /** @description Null keeps the current display name. */
             display_name?: string | null;
             preferred?: boolean | null;
             max_concurrent_jobs?: number | null;
