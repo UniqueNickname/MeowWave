@@ -18,7 +18,6 @@ pub(crate) use windows::AudioService;
 pub(crate) enum AudioError {
     AudioUnavailable,
     ExternalProviderUnavailable,
-    ExternalYtDlpMissing,
     ExternalProviderAuthenticationRequired,
     ExternalAudioUnavailable,
     PlaybackStoragePending,
@@ -37,7 +36,6 @@ pub(crate) enum AudioError {
     DownloadQualityUnknown,
     DownloadStoragePending,
     DownloadStorageWaiting,
-    DownloadSourceReviewRequired,
     DownloadTrailingSilenceNotFound,
     FfmpegUnavailable,
     DownloadDirectoryInvalid,
