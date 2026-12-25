@@ -48,9 +48,10 @@ pub(super) async fn enqueue_missing(
     now: i64,
     batch: Option<&str>,
     retry_terminal: bool,
+    priority: i64,
 ) -> Result<(), AuthFailure> {
     fence_unpermitted(tx).await?;
-    enqueue_audio(tx, now, batch, retry_terminal, None).await?;
+    enqueue_audio(tx, now, batch, retry_terminal, None, priority).await?;
     // A permanent local download also requests its preferred album cover,
     // even if the user did not separately like the whole album. Use the same
     // canonical release ordering as Storage placement, not every edition.
@@ -124,14 +125,11 @@ pub(super) async fn enqueue_audio(
     batch: Option<&str>,
     retry_terminal: bool,
     recording: Option<&str>,
+    priority: i64,
 ) -> Result<(), AuthFailure> {
     sqlx::query(concat!(
         "INSERT INTO storage_jobs (id, recording_id, kind, created_at, batch_id, priority)
-         SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve', ?1, ?2,
-                CASE WHEN EXISTS (
-                    SELECT 1 FROM device_availability d WHERE d.recording_id = i.recording_id
-                    AND d.state = 'available'
-                ) THEN 10 ELSE 0 END
+         SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve', ?1, ?2, ?5
          FROM storage_authorized_audio i JOIN recordings r ON r.id = i.recording_id
          WHERE r.merged_to IS NULL AND (?4 IS NULL OR i.recording_id=?4)
            AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
@@ -166,6 +164,7 @@ pub(super) async fn enqueue_audio(
     .bind(batch)
     .bind(retry_terminal)
     .bind(recording)
+    .bind(priority)
     .execute(db)
     .await?;
     Ok(())

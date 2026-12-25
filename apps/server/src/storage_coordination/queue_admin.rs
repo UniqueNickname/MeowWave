@@ -353,7 +353,7 @@ async fn enqueue_batch(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<Val
     .bind(now)
     .execute(&mut **tx)
     .await?;
-    super::plan::enqueue_missing(tx, now, Some(&id), true).await?;
+    super::plan::enqueue_missing(tx, now, Some(&id), true, super::PRIORITY_IMPORT).await?;
     sqlx::query(
         "UPDATE storage_jobs SET batch_id = ? WHERE status IN ('queued', 'running', 'retry')
          AND (batch_id IS NULL OR EXISTS (

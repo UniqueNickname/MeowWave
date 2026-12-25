@@ -48,6 +48,7 @@ pub(crate) async fn request(
     account: &ActiveAccount,
     recording: &str,
     liked_generation: Option<i64>,
+    priority: i64,
 ) -> Result<bool, AuthFailure> {
     let canonical = canonical_recording(db, recording).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -79,7 +80,15 @@ pub(crate) async fn request(
     if changed != 0 || liked_generation.is_none() {
         // A deliberate manual request can retry a failed job, but still
         // respects owner cancellation, pending deletions and ready copies.
-        plan::enqueue_audio(db, now, None, liked_generation.is_none(), Some(&canonical)).await?;
+        plan::enqueue_audio(
+            db,
+            now,
+            None,
+            liked_generation.is_none(),
+            Some(&canonical),
+            priority,
+        )
+        .await?;
     }
     Ok(changed != 0)
 }
@@ -145,7 +154,7 @@ pub(crate) async fn request_local_import(
         .execute(&mut *db)
         .await?;
     }
-    request(db, account, &canonical, None).await?;
+    request(db, account, &canonical, None, super::PRIORITY_IMPORT).await?;
     Ok(changed)
 }
 
@@ -165,7 +174,7 @@ pub(crate) async fn request_quality_upgrade(
     // already carries this intent. A ready copy must not suppress an upgrade.
     let queued = sqlx::query(concat!(
         "INSERT INTO storage_jobs(id,recording_id,kind,quality_profile,priority,created_at)
-         SELECT lower(hex(randomblob(16))),?1,'audio','upgrade:'||?2,20,?3
+         SELECT lower(hex(randomblob(16))),?1,'audio','upgrade:'||?2,?4,?3
          WHERE NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id=?1
              AND j.status='cancelled' AND j.error_code='OWNER_CANCELLED')
          AND NOT EXISTS (SELECT 1 FROM storage_deletions d JOIN audio_assets aa ON aa.sha256=d.object_key
@@ -180,6 +189,7 @@ pub(crate) async fn request_quality_upgrade(
         include_str!("ready_audio.sql"),
         ") ON CONFLICT DO NOTHING"
     ))
-    .bind(&canonical).bind(digest).bind(now).execute(db).await?.rows_affected();
+    .bind(&canonical).bind(digest).bind(now).bind(super::PRIORITY_UPGRADE)
+    .execute(db).await?.rows_affected();
     Ok(changed || queued != 0)
 }

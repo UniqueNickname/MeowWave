@@ -99,6 +99,60 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn storage_priority_migration_maps_legacy_values_onto_the_unified_scale() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("legacy-priority.sqlite");
+        let database = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(sqlite_options(&path))
+            .await
+            .unwrap();
+        let previous = Migrator {
+            migrations: Cow::Owned(
+                MIGRATIONS
+                    .iter()
+                    .filter(|m| m.version < 159)
+                    .cloned()
+                    .collect(),
+            ),
+            ..Migrator::DEFAULT
+        };
+        previous.run(&database).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+             VALUES ('upgrade','Upgrade','upgrade','original',0,1),
+                    ('available','Available','available','original',0,1),
+                    ('default','Default','default','original',0,1);
+             INSERT INTO storage_jobs (id,recording_id,kind,created_at,status,priority)
+             VALUES ('job-upgrade','upgrade','resolve',0,'queued',20),
+                    ('job-available','available','resolve',0,'queued',10),
+                    ('job-default','default','resolve',0,'queued',0);",
+        )
+        .execute(&database)
+        .await
+        .unwrap();
+        database.close().await;
+        let upgraded = open_database(&path).await.unwrap();
+        let priorities: Vec<(String, i64)> =
+            sqlx::query_as("SELECT id,priority FROM storage_jobs ORDER BY id")
+                .fetch_all(&upgraded)
+                .await
+                .unwrap();
+        assert_eq!(
+            priorities,
+            [
+                ("job-available".into(), 20),
+                ("job-default".into(), 20),
+                ("job-upgrade".into(), 10),
+            ]
+        );
+        sqlx::query("INSERT INTO storage_playback_presence VALUES ('device',0,'upgrade',1)")
+            .execute(&upgraded)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
     async fn fixed_radio_migration_preserves_legacy_station_stream_and_queue() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("legacy-radio.sqlite");

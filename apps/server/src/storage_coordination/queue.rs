@@ -21,6 +21,15 @@ const LEASE_MS: i64 = 60_000;
 const HEARTBEAT_MS: i64 = 60_000;
 const MAX_ATTEMPTS: i64 = 6;
 
+/// Unified audio acquisition priority scale, highest first. Live playback
+/// presence outranks every stored priority in `claim`; see playback.rs.
+pub(crate) const PRIORITY_CURRENT_TRACK: i64 = 100;
+pub(crate) const PRIORITY_PRELOAD: i64 = 80;
+pub(crate) const PRIORITY_MANUAL_DOWNLOAD: i64 = 60;
+pub(crate) const PRIORITY_IMPORT: i64 = 40;
+pub(crate) const PRIORITY_AUTO_DOWNLOAD: i64 = 20;
+pub(crate) const PRIORITY_UPGRADE: i64 = 10;
+
 pub(super) fn router() -> Router<Arc<StorageState>> {
     Router::new()
         .route("/v1/storage/jobs/claim", post(claim))
@@ -188,11 +197,22 @@ async fn claim(
                          WHERE t.release_id=j.release_id AND t.recording_id=p.recording_id))
                      AND (j.created_at > ?5-30000 OR EXISTS (
                        SELECT 1 FROM storage_client_upload_presence live
-                       WHERE live.device_id=p.device_id AND live.last_seen>?5-60000))
+                       WHERE live.device_id=p.device_id AND live.last_seen>?5-60000)
+                       OR EXISTS (SELECT 1 FROM storage_playback_presence play
+                         WHERE play.recording_id=j.recording_id AND play.last_seen>?5-60000))
                      AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
                        WHERE skip.job_id=j.id AND skip.device_id=p.device_id AND skip.until_ms>?5)
                    )
-                 ORDER BY j.priority DESC, j.created_at, j.id LIMIT 1
+                 ORDER BY
+                     CASE
+                         WHEN EXISTS (SELECT 1 FROM storage_playback_presence now_playing
+                           WHERE now_playing.recording_id=j.recording_id AND now_playing.position=0
+                             AND now_playing.last_seen>?5-60000) THEN 0
+                         WHEN EXISTS (SELECT 1 FROM storage_playback_presence queued
+                           WHERE queued.recording_id=j.recording_id AND queued.last_seen>?5-60000) THEN 1
+                         ELSE 2
+                     END,
+                     j.priority DESC, j.created_at, j.id LIMIT 1
              )
              RETURNING id, recording_id, release_id, kind, quality_profile,
                        attempt, fence, lease_until",

@@ -21,12 +21,16 @@ mod lyrics;
 mod media;
 mod nodes;
 mod plan;
+mod playback;
 mod provenance;
 mod queue;
 mod queue_admin;
 mod read;
 mod statistics;
 pub(crate) use lyrics::enabled as shared_lyrics_enabled;
+pub(crate) use queue::{
+    PRIORITY_AUTO_DOWNLOAD, PRIORITY_IMPORT, PRIORITY_MANUAL_DOWNLOAD, PRIORITY_UPGRADE,
+};
 
 struct StorageState {
     database: SqlitePool,
@@ -60,6 +64,7 @@ pub(crate) fn router(
         .merge(queue::router())
         .merge(queue_admin::router())
         .merge(read::router())
+        .merge(playback::router())
         .merge(artwork_override::router())
         .merge(background_artwork::router())
         .merge(lyrics::router())

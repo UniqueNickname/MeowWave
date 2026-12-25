@@ -270,7 +270,14 @@ pub(super) async fn heartbeat(
     if policy.0 && input.disk_free_bytes > 0 {
         let retry_terminal = catchup_revision != Some(policy.1)
             || last_heartbeat.is_none_or(|last| last <= now - HEARTBEAT_TTL_MS);
-        super::plan::enqueue_missing(&mut tx, now, None, retry_terminal).await?;
+        super::plan::enqueue_missing(
+            &mut tx,
+            now,
+            None,
+            retry_terminal,
+            super::PRIORITY_AUTO_DOWNLOAD,
+        )
+        .await?;
         if retry_terminal {
             sqlx::query("UPDATE storage_nodes SET catchup_revision = ? WHERE id = ?")
                 .bind(policy.1)

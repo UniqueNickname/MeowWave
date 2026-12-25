@@ -170,6 +170,9 @@ mod storage_nodes;
 #[path = "admin_jobs/storage_queue.rs"]
 mod storage_queue;
 
+#[path = "admin_jobs/storage_presence.rs"]
+mod storage_presence;
+
 #[path = "admin_jobs/storage_batches.rs"]
 mod storage_batches;
 

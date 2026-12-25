@@ -1,5 +1,5 @@
 use super::*;
-use crate::storage_coordination::download_requests;
+use crate::storage_coordination::{download_requests, PRIORITY_MANUAL_DOWNLOAD};
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -54,9 +54,18 @@ pub(super) async fn apply(
         (0, Ok(Action::QualityUpgrade { digest })) => {
             download_requests::request_quality_upgrade(database, account, &id, &digest).await
         }
-        (0, Ok(Action::Explicit)) => download_requests::request(database, account, &id, None).await,
+        (0, Ok(Action::Explicit)) => {
+            download_requests::request(database, account, &id, None, PRIORITY_MANUAL_DOWNLOAD).await
+        }
         (0, Ok(Action::Liked { generation })) if generation > 0 => {
-            download_requests::request(database, account, &id, Some(generation)).await
+            download_requests::request(
+                database,
+                account,
+                &id,
+                Some(generation),
+                PRIORITY_MANUAL_DOWNLOAD,
+            )
+            .await
         }
         _ => Err(AuthFailure::Validation),
     };

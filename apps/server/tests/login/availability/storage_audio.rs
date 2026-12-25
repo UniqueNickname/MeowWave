@@ -141,6 +141,68 @@ async fn explicit_audio_and_device_opt_in_survive_replay_without_conflating_reas
 }
 
 #[tokio::test]
+async fn unified_priority_scale_marks_manual_and_import_jobs_and_deduplicates_requests() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, profile) = login(&router, "127.0.0.1:1234", "Владелец", PASSWORD, device).await;
+    let token = profile["access_token"].as_str().unwrap();
+    let [manual, imported] = std::array::from_fn(|_| Uuid::new_v4());
+    for track in [manual, imported] {
+        sqlx::query(
+            "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+             VALUES (?,'Track','track','original',0,1)",
+        )
+        .bind(track.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+    let op = |seq, entity: Uuid, payload| {
+        json!({"operations":[{"op_id":Uuid::new_v4(),"local_seq":seq,"kind":"storage_audio",
+                 "entity_id":entity,"base_version":0,"payload":payload}]})
+    };
+    let db = &database;
+    let priority_of = |track: Uuid| async move {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT priority FROM storage_jobs WHERE recording_id=?1
+             AND status IN ('queued','running','retry')",
+        )
+        .bind(track.to_string())
+        .fetch_one(db)
+        .await
+        .unwrap()
+    };
+    let (_, first) = sync_push(&router, token, &op(1, manual, json!({"action":"explicit"}))).await;
+    assert_eq!(first["receipts"][0]["status"], "applied");
+    assert_eq!(priority_of(manual).await, 60);
+    // A repeated deliberate request keeps the single queued job (dedup).
+    let (_, again) = sync_push(&router, token, &op(2, manual, json!({"action":"explicit"}))).await;
+    assert_eq!(again["receipts"][0]["status"], "duplicate");
+    let active: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM storage_jobs WHERE recording_id=?1
+         AND status IN ('queued','running','retry')",
+    )
+    .bind(manual.to_string())
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(active, 1);
+    let (_, imported_reply) = sync_push(
+        &router,
+        token,
+        &op(
+            3,
+            imported,
+            json!({"action":"local_import","digest":"a".repeat(64)}),
+        ),
+    )
+    .await;
+    assert_eq!(imported_reply["receipts"][0]["status"], "applied");
+    assert_eq!(priority_of(imported).await, 40);
+}
+
+#[tokio::test]
 async fn android_storage_is_read_only_without_population_or_upload_intents() {
     use axum::{
         body::{to_bytes, Body},
