@@ -354,15 +354,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/en/common.json": {
-    "mtime": 1798160049.380824,
-    "seen": 1798163286.5147543,
-    "ast_hash": "ee5a5f8dda5bf63fba6b279c7a3a900d",
+    "mtime": 1798177210.7658756,
+    "seen": 1798177332.6220238,
+    "ast_hash": "c2ca236e389559b30d376c3be03dd78d",
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/ru/common.json": {
-    "mtime": 1798160049.3818588,
-    "seen": 1798163286.5147555,
-    "ast_hash": "54f35eeaba374988870d9a9fb8140c12",
+    "mtime": 1798177210.7669022,
+    "seen": 1798177332.6220267,
+    "ast_hash": "35c575439ff63db6ac9aa8b552404feb",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/audio.ts": {
@@ -1416,9 +1416,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/windows.rs": {
-    "mtime": 1798111667.8379269,
-    "seen": 1798163286.5140805,
-    "ast_hash": "a825e1daca7a42a7dcc246d6b42f5aff",
+    "mtime": 1798177210.7628362,
+    "seen": 1798177332.530529,
+    "ast_hash": "0ff818ff925742285cfd871e4f8d676f",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/lyrics.rs": {
@@ -1506,15 +1506,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadsPanel.vue": {
-    "mtime": 1798160049.370888,
-    "seen": 1798163286.5145082,
-    "ast_hash": "34cc438940a9e4df8dc0fc9bce560412",
+    "mtime": 1798177210.7638571,
+    "seen": 1798177332.585416,
+    "ast_hash": "e40b3e572152f81da69475c46e16c9d7",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/downloads.ts": {
-    "mtime": 1798111667.914608,
-    "seen": 1798163286.5147848,
-    "ast_hash": "ef11f2393f5ed0ace7e2413130660c60",
+    "mtime": 1798177210.767411,
+    "seen": 1798177332.6254354,
+    "ast_hash": "5d16500310ae81cfe97c1ca5e363a69c",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/music.ts": {
@@ -3966,9 +3966,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/models.rs": {
-    "mtime": 1798111667.8374245,
-    "seen": 1798163286.5140777,
-    "ast_hash": "951e825d94a671e024ae734dc52e8a56",
+    "mtime": 1798177210.7618322,
+    "seen": 1798177332.5301855,
+    "ast_hash": "811fd66c61312a83a4e9221a281e83d5",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/library.rs": {
@@ -4692,9 +4692,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/downloads/windows/job_run.rs": {
-    "mtime": 1798111667.8389308,
-    "seen": 1798163286.514087,
-    "ast_hash": "d7aae876904e7306722f8db4a65583d5",
+    "mtime": 1798177210.7633474,
+    "seen": 1798177332.5311644,
+    "ast_hash": "7a7573d7ed8fdb3eab88fd74c8be3e68",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/profile_work/wake.rs": {
@@ -4764,9 +4764,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/model/useDownloadInventory.ts": {
-    "mtime": 1797749231.9425333,
-    "seen": 1798163286.5144873,
-    "ast_hash": "204ad33ff8999ddd3f21cb545e685b77",
+    "mtime": 1798177210.7638571,
+    "seen": 1798177332.5824628,
+    "ast_hash": "0258c302911c951fde4881ce2166ba62",
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/model/useDownloadPages.ts": {
@@ -5838,9 +5838,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/downloads-page.test.ts": {
-    "mtime": 1797511550.535262,
-    "seen": 1798163286.515075,
-    "ast_hash": "7e8656ba73b456d49931f7f31bb75c15",
+    "mtime": 1798177227.72631,
+    "seen": 1798177332.6634772,
+    "ast_hash": "d81411a42408f176c63df45a394beba7",
     "semantic_hash": ""
   },
   "apps/client/tests/file-upload.test.ts": {
@@ -6546,9 +6546,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/download-inventory.test.ts": {
-    "mtime": 1797749231.95359,
-    "seen": 1798163286.515071,
-    "ast_hash": "3e98d23cd9b4b42950f5a6e79c27aee6",
+    "mtime": 1798177210.7684276,
+    "seen": 1798177332.6631382,
+    "ast_hash": "26501a0d3fcbc0e84c490480f662e5d6",
     "semantic_hash": ""
   },
   "packages/native-music/src/audio_quality.rs": {
@@ -14802,9 +14802,9 @@
     "semantic_hash": ""
   },
   "TASK-STORAGE-DOWNLOADS.md": {
-    "mtime": 1798176088.656346,
-    "seen": 1798176131.381235,
-    "ast_hash": "29ab47442f83ef2e08ceb40008ff72cc",
+    "mtime": 1798177292.6128845,
+    "seen": 1798177332.8315692,
+    "ast_hash": "e0c8a03c133b61ebdb710eca01f06bbd",
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/monochrome_session.rs": {
