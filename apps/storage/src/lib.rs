@@ -19,6 +19,7 @@ use uuid::Uuid;
 mod connection;
 mod deletion;
 mod delivery;
+pub mod dependencies;
 mod inventory;
 mod layout;
 pub use layout::RepairSummary;

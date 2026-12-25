@@ -5,8 +5,8 @@ use crate::{search_trace, ExternalTrack, MusicSearchProvider};
 
 mod plan;
 pub use plan::{
-    descriptor_provider, new_source, search_query, ObservedCandidates, SearchPlan, SearchPolicy,
-    CANDIDATES_PER_QUERY, STORAGE_DESCRIPTOR_LIMIT,
+    descriptor_provider, new_source, search_query, storage_search_plan, ObservedCandidates,
+    SearchPlan, SearchPolicy, CANDIDATES_PER_QUERY, STORAGE_DESCRIPTOR_LIMIT,
 };
 
 /// One bounded, title-focused retry after the ordinary provider chain.

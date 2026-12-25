@@ -1,23 +1,15 @@
-//! Resolve stable catalog identifiers directly through the native adapters.
+//! Acquire registered descriptors or freshly matched audio through native adapters.
 use std::{
     fs::File,
     future::Future,
     io::Write,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
-    time::{Duration, Instant},
+    sync::Arc,
+    time::Duration,
 };
 
 use meowwave_native_music::provider_registry::central::{
     SourceId, SourceOperation, SourceSnapshot,
-};
-use meowwave_native_music::{
-    source_resolution::{descriptor_provider, search_query, STORAGE_DESCRIPTOR_LIMIT},
-    source_statistics::StorageOutcome,
-    MusicError, MusicProvider,
 };
 use reqwest::{Client, StatusCode, Url};
 use serde_json::Value;
@@ -28,11 +20,12 @@ use uuid::Uuid;
 use super::{
     failure::Failure,
     media,
-    source_statistics::{from_music, Samples},
-    Target,
+    source_statistics::Samples,
+    Credentials, Lease, Target,
 };
 use crate::{hash_file_async, safe_metadata, Storage};
 
+mod audio;
 pub(super) mod local_artwork;
 
 pub(super) struct Acquired {
@@ -42,158 +35,6 @@ pub(super) struct Acquired {
     pub(super) provenance: String,
     pub(super) media: Value,
     _directory: TempDir,
-}
-
-struct Cancel(Arc<AtomicBool>);
-
-impl Drop for Cancel {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-}
-
-async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
-    storage: &Storage,
-    target: &Target,
-    budget: u64,
-    writer: &Arc<OwnedSemaphorePermit>,
-    samples: &mut Samples,
-    central: &SourceSnapshot,
-    still_current: impl Fn() -> F + Send,
-) -> Result<Acquired, Failure> {
-    let effective = storage
-        .source_policy
-        .descriptors
-        .intersect(central, SourceOperation::Download);
-    let mut invalid_media = false;
-    let mut network_failure = false;
-    let mut auth_required = false;
-    let mut sources: Vec<_> = target
-        .sources
-        .iter()
-        .filter_map(|source| {
-            if let Some(provider) = descriptor_provider(&source.provider, &source.external_key) {
-                if !effective.enabled(provider) {
-                    samples.note(provider, StorageOutcome::Disabled, Instant::now());
-                    return None;
-                }
-                return Some((source, provider));
-            }
-            if let Some(provider) = MusicProvider::from_name(&source.provider) {
-                samples.note(provider, StorageOutcome::Unsupported, Instant::now());
-            }
-            None
-        })
-        .collect();
-    effective.order(&mut sources, |(_, provider)| *provider);
-    for (source, provider) in sources.into_iter().take(STORAGE_DESCRIPTOR_LIMIT) {
-        let started = Instant::now();
-        let Some(duration) = target
-            .duration_ms
-            .or(source.observed_duration_ms)
-            .filter(|value| (1..=1_205_000).contains(value))
-        else {
-            samples.note(provider, StorageOutcome::Mismatch, started);
-            invalid_media = true;
-            continue;
-        };
-        // A previous adapter may have failed after the admin changed its
-        // policy. Fence the next external operation before it starts.
-        still_current().await?;
-        let key = source.external_key.clone();
-        // Flacora keeps no search cache on Storage: an "artist title" hint
-        // lets a cold node rediscover the catalog entry before downloading
-        // the exact descriptor ID. Other adapters ignore the hint.
-        let hint = search_query(
-            target.placement.artist.as_deref().unwrap_or(""),
-            target.title.as_deref().unwrap_or(""),
-        );
-        let temporary = storage.root.join("temporary");
-        let cancel = Cancel(Arc::new(AtomicBool::new(false)));
-        let stopped = cancel.0.clone();
-        // Detect a local staging failure before the coarse provider API.
-        tempfile::tempdir_in(&temporary)
-            .map_err(Failure::io)?
-            .close()
-            .map_err(Failure::io)?;
-        // Cancellation asks the native downloader to stop. Hold the same
-        // writer permit until its temporary-file activity actually ends.
-        let writer = Arc::clone(writer);
-        let prepared = tokio::task::spawn_blocking(move || {
-            let _writer = writer;
-            let exceeded = AtomicBool::new(false);
-            let result = provider.prepare_exact_download(&key, &hint, &temporary, |bytes| {
-                if bytes > budget {
-                    exceeded.store(true, Ordering::Relaxed);
-                    return false;
-                }
-                !stopped.load(Ordering::Relaxed)
-            });
-            (result, exceeded.load(Ordering::Relaxed))
-        })
-        .await
-        .map_err(|_| Failure::Internal)?;
-        let prepared = match prepared {
-            (Ok(prepared), _) => prepared,
-            (Err(_), true) => {
-                samples.note(provider, StorageOutcome::LocalFailure, started);
-                return Err(Failure::DiskFull);
-            }
-            (Err(error), false) => {
-                network_failure |= matches!(
-                    error,
-                    MusicError::ProviderTimeout | MusicError::DiscoveryBusy
-                );
-                auth_required |= matches!(
-                    error,
-                    MusicError::ProviderAuthenticationRequired | MusicError::AuthRequired
-                );
-                samples.note(provider, from_music(error), started);
-                continue;
-            }
-        };
-        let media = match media::audio(&prepared.path, source.id.clone(), Some(duration)).await {
-            Ok(media) => media,
-            Err(error) => {
-                let failure = Failure::media(error.as_ref());
-                if failure != Failure::InvalidMedia {
-                    samples.note(provider, StorageOutcome::LocalFailure, started);
-                    return Err(failure);
-                }
-                samples.note(provider, StorageOutcome::Mismatch, started);
-                invalid_media = true;
-                continue;
-            }
-        };
-        let (digest, size) = match verified_bytes(&prepared.path, budget).await {
-            Ok(value) => value,
-            Err(error) => {
-                samples.note(provider, StorageOutcome::LocalFailure, started);
-                return Err(error);
-            }
-        };
-        samples.note(provider, StorageOutcome::Success, started);
-        return Ok(Acquired {
-            path: prepared.path,
-            digest,
-            size,
-            provenance: format!(
-                "configured authorized library; provider={}",
-                source.provider
-            ),
-            media,
-            _directory: prepared.directory,
-        });
-    }
-    Err(if auth_required {
-        Failure::AuthRequired
-    } else if network_failure {
-        Failure::Network
-    } else if invalid_media {
-        Failure::InvalidMedia
-    } else {
-        Failure::SourceUnavailable
-    })
 }
 
 async fn verified_bytes(path: &Path, limit: u64) -> Result<(String, u64), Failure> {
@@ -305,6 +146,9 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
     Err(Failure::SourceUnavailable)
 }
 
+pub(super) type SearchContext<'a, 'b> = (&'a Client, &'a Credentials, &'a Lease<'b>);
+
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
     storage: &Storage,
     target: &Target,
@@ -312,6 +156,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
     writer: &Arc<OwnedSemaphorePermit>,
     samples: &mut Samples,
     central: &SourceSnapshot,
+    search: Option<SearchContext<'_, '_>>,
     still_current: impl Fn() -> F + Send,
 ) -> Result<Acquired, Failure> {
     if target.kind == "artwork" {
@@ -324,13 +169,14 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         still_current().await?;
         artwork(&storage.root, target, budget).await
     } else {
-        audio(
+        audio::acquire(
             storage,
             target,
             budget,
             writer,
             samples,
             central,
+            search,
             still_current,
         )
         .await
@@ -340,6 +186,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::Ordering;
 
     #[tokio::test]
     async fn bytes_are_bounded_and_hashed_without_a_manifest() {
@@ -395,6 +242,7 @@ mod tests {
             &writer,
             &mut Samples::default(),
             &central,
+            None,
             || async { Ok(()) },
         )
         .await;
@@ -424,6 +272,7 @@ mod tests {
             &writer,
             &mut Samples::default(),
             &SourceSnapshot::unavailable(),
+            None,
             || async { panic!("a denied plan must not dispatch any source") },
         )
         .await;
@@ -468,6 +317,7 @@ mod tests {
             &writer,
             &mut Samples::default(),
             &policy,
+            None,
             || async {
                 attempts.fetch_add(1, Ordering::Relaxed);
                 Err(Failure::Network)

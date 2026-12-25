@@ -1,5 +1,6 @@
 //! Automatic acquisition from stable catalog sources on an authorized Storage node.
 mod artwork;
+mod external;
 pub(crate) mod failure;
 mod fallback;
 pub(super) mod media;
@@ -121,12 +122,13 @@ async fn post_with_origin<T: DeserializeOwned>(
 /// Shares the newest client-resolved Monochrome session with the adapter
 /// before an audio job. A missing or expired session only costs one attempt:
 /// the adapter reports AUTH_REQUIRED and the client solves Turnstile again.
-async fn refresh_session(client: &Client, credentials: &Credentials, target: &Target) {
-    if !target
-        .sources
-        .iter()
-        .any(|source| source.provider == "monochrome")
-    {
+async fn refresh_session(
+    client: &Client,
+    credentials: &Credentials,
+    policy: &meowwave_native_music::provider_registry::central::SourceSnapshot,
+) {
+    use meowwave_native_music::provider_registry::central::{SourceId, SourceOperation};
+    if !policy.allows(SourceOperation::Download, SourceId::Monochrome) {
         return;
     }
     let reply: Result<Value> = post(
@@ -269,7 +271,7 @@ impl Storage {
             let source_policy = source_policy.unwrap_or(&unavailable);
             let lease_ref = &lease;
             let acquisition = async {
-                refresh_session(client, credentials, &target).await;
+                refresh_session(client, credentials, source_policy).await;
                 let acquired = sources::acquire(
                     self,
                     &target,
@@ -277,6 +279,7 @@ impl Storage {
                     writer,
                     &mut samples,
                     source_policy,
+                    Some((client, credentials, lease_ref)),
                     || async move {
                         post::<Value>(client, credentials, "renew", lease_ref)
                             .await

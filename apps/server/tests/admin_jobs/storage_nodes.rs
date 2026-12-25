@@ -433,6 +433,9 @@ async fn capabilities_are_validated_and_a_silent_heartbeat_clears_them() {
         json!({"ffmpeg": true, "bogus": 1}),
         json!({"sources": "youtube"}),
         json!({"sources": [1]}),
+        json!({"platform": 1}),
+        json!({"architecture": ""}),
+        json!({"version": "x".repeat(65)}),
     ] {
         assert_eq!(
             beat(&router, &credential, 1, Some(invalid)).await,
@@ -465,3 +468,9 @@ async fn capabilities_are_validated_and_a_silent_heartbeat_clears_them() {
     .await;
     assert!(nodes["items"][0]["capabilities"].is_null());
 }
+
+#[path = "storage_node_settings.rs"]
+mod storage_node_settings;
+
+#[path = "storage_node_diagnostics.rs"]
+mod storage_node_diagnostics;

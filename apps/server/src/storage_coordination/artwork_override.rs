@@ -76,7 +76,7 @@ async fn issue(
     let node: Node = sqlx::query_as(
         "SELECT n.id,n.generation,n.endpoint,p.disk_budget_bytes
          FROM storage_nodes n CROSS JOIN storage_policy p
-         WHERE n.enabled=1 AND n.revoked_at IS NULL AND n.forgotten=0
+         WHERE n.enabled=1 AND n.revoked_at IS NULL AND n.forgotten=0 AND n.role='builtin'
            AND n.last_heartbeat>? AND n.disk_free_bytes>=? AND p.disk_budget_bytes>=?
            AND NOT EXISTS(SELECT 1 FROM storage_deletions d WHERE d.node_id=n.id AND d.completed_at IS NULL)
          ORDER BY n.last_heartbeat DESC,n.id LIMIT 1",

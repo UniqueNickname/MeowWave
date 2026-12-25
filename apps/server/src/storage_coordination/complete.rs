@@ -2,7 +2,7 @@
 use std::{net::SocketAddr, sync::Arc};
 
 use axum::{
-    extract::{rejection::JsonRejection, ConnectInfo, State},
+    extract::{rejection::JsonRejection, ConnectInfo, DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode},
     response::Response,
     routing::post,
@@ -19,6 +19,7 @@ use crate::auth::{local_peer, now_ms, AuthFailure};
 use crate::operations::respond;
 
 pub(super) mod local_artwork;
+mod discover;
 mod placement;
 use placement::placement;
 
@@ -27,6 +28,10 @@ use local_artwork::Media;
 pub(super) fn router() -> Router<Arc<StorageState>> {
     Router::new()
         .route("/v1/storage/jobs/describe", post(describe))
+        .route(
+            "/v1/storage/jobs/register-source",
+            post(discover::register).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
         .route("/v1/storage/jobs/complete", post(complete))
 }
 
@@ -119,7 +124,7 @@ async fn describe(
          SELECT s.id, s.provider, s.external_key, o.duration_ms AS observed_duration_ms
          FROM recording_sources s JOIN linked ON linked.id = s.recording_id
          LEFT JOIN storage_source_observations o ON o.source_id = s.id
-         WHERE s.provider NOT IN ('khinsider','monochrome')
+         WHERE s.provider NOT IN ('khinsider','soulseek')
          ORDER BY o.observed_at IS NULL, o.observed_at DESC, s.id LIMIT 32",
     )
     .bind(&target.recording_id)
@@ -358,6 +363,14 @@ async fn complete(
     let lease = &input.lease;
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let node = authenticate_node(&mut tx, &headers, lease.generation).await?;
+    let builtin: bool =
+        sqlx::query_scalar("SELECT role='builtin' FROM storage_nodes WHERE id=?")
+            .bind(&node)
+            .fetch_one(&mut *tx)
+            .await?;
+    if !builtin {
+        return Err(AuthFailure::Forbidden);
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let payload = serde_json::to_vec(&input).map_err(|_| AuthFailure::Validation)?;
     let hash = Sha256::digest(payload).to_vec();

@@ -9,6 +9,7 @@ import {
 } from '../../../shared/platform'
 import { notify, UiButton, UiDisclosure, UiField, UiPanel, UiSelect, UiSwitch } from '../../../shared/ui'
 import StorageJobList from './StorageJobList.vue'
+import StorageNodeDiagnostics from './StorageNodeDiagnostics.vue'
 
 const emit = defineEmits<{ expired: [] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -330,9 +331,7 @@ onUnmounted(() => {
                 {{ t(node.enabled ? (node.online ? 'storageOnline' : 'storageOffline') : 'storageRevoked') }}
               </span>
             </div>
-            <p v-if="node.capabilities?.sources?.length" :class="$style.muted">
-              {{ t('storageNodeSources', { sources: node.capabilities?.sources.join(', ') }) }}
-            </p>
+            <StorageNodeDiagnostics :node="node" :muted-class="$style.muted" :error-class="$style.error" />
             <template v-if="node.disk_free_bytes !== null && node.disk_total_bytes !== null">
               <p :class="$style.muted">
                 {{ t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) }) }}

@@ -228,19 +228,13 @@ async fn change_storage_node(state: &AuthClient, path: &str) -> Result<(), AuthE
 pub(crate) async fn storage_admin_update_node(
     state: State<'_, AuthClient>,
     node_id: Uuid,
-    display_name: Option<String>,
-    preferred: Option<bool>,
-    max_concurrent_jobs: Option<i64>,
+    settings: Value,
 ) -> Result<(), AuthError> {
-    let body = json!({
-        "display_name": display_name,
-        "preferred": preferred,
-        "max_concurrent_jobs": max_concurrent_jobs,
-    });
+    // Forward the object intact: omitted fields and explicit null both matter.
     send_node_request(
         &state,
         &format!("v1/admin/storage/nodes/{node_id}"),
-        |access, url| state.http.put(url).json(&body).bearer_auth(access),
+        |access, url| state.http.put(url).json(&settings).bearer_auth(access),
     )
     .await
 }

@@ -19,7 +19,7 @@ pub enum SearchPolicy {
     Prefetch,
 }
 
-/// Storage consumes only supplied descriptors, not search results.
+/// Storage only accepts valid descriptors from supported download adapters.
 pub fn descriptor_provider(provider: &str, key: &str) -> Option<MusicProvider> {
     MusicProvider::from_name(provider).filter(|provider| {
         use crate::provider_registry::{Capability, Platform};
@@ -28,6 +28,24 @@ pub fn descriptor_provider(provider: &str, key: &str) -> Option<MusicProvider> {
                 .definition()
                 .supports(Platform::Storage, Capability::Download)
     })
+}
+
+/// A worker needs canonical artist, title and duration before admitting a new descriptor.
+pub fn storage_search_plan(artist: &str, title: &str, duration_ms: u64) -> Option<SearchPlan> {
+    if artist.trim().is_empty()
+        || title.trim().is_empty()
+        || !(1..=1_200_000).contains(&duration_ms)
+    {
+        return None;
+    }
+    Some(SearchPlan::new(
+        artist,
+        title,
+        duration_ms,
+        [],
+        None,
+        SearchPolicy::Download,
+    ))
 }
 
 pub fn search_query(artist: &str, title: &str) -> String {
@@ -369,6 +387,18 @@ mod tests {
                 assert_eq!(plan.rank(&candidate), baseline);
             }
         }
+    }
+
+    #[test]
+    fn storage_plan_requires_canonical_identity_and_duration() {
+        assert!(storage_search_plan("", "Synthetic Song", 180_000).is_none());
+        assert!(storage_search_plan("Synthetic Artist", "", 180_000).is_none());
+        assert!(storage_search_plan("Synthetic Artist", "Synthetic Song", 0).is_none());
+        assert!(storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000).is_some());
+        assert_eq!(
+            descriptor_provider("monochrome", &format!("x:{}", "a".repeat(43))),
+            Some(MusicProvider::Monochrome)
+        );
     }
 
     #[test]

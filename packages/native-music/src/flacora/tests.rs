@@ -21,6 +21,26 @@ fn fake(root: &Path, id: &str, kind: &str, catalog: bool) {
     let manifest = json!({"id":id,"package_format":3,"kind":kind,"catalog":catalog,"hosts":["deezer.com","tidal.com"],"executable":executables,"args":if kind=="downloader"{vec!["{url}","--output","{output}"]}else{vec!["{url}"]},"options":if kind=="downloader"{json!([{"choices":[{"value":"cd","audio_quality":"cd"},{"value":"hires","audio_quality":"hires"},{"value":"best","audio_quality":"best"}],"args":["--quality","{value}"],"default":"cd"}])}else{json!([])}});
     std::fs::write(dir.join("extension.json"), manifest.to_string()).unwrap();
 }
+#[cfg(unix)]
+fn install_script(program: &Path, script: &str) {
+    use std::{os::unix::fs::PermissionsExt, process::Command};
+
+    // Write a new inode in a child, not in the parallel test process. A
+    // concurrently forked child can otherwise inherit the writable
+    // descriptor despite CLOEXEC and a subsequent exec can hit ETXTBSY
+    // (https://github.com/rust-lang/rust/issues/114554).
+    let staging = program.with_extension("script-tmp");
+    let write = r#"printf '%s' "$1" > "$2""#;
+    let status = Command::new("/bin/sh")
+        .args(["-c", write, "write-fixture", script])
+        .arg(&staging)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::rename(staging, program).unwrap();
+}
+
 #[test]
 fn extension_contract_is_explicit_and_quality_is_maximum() {
     let dir = tempfile::tempdir().unwrap();
@@ -187,7 +207,6 @@ fn accepts_only_verified_tagged_flac_inside_private_output() {
 #[cfg(unix)]
 #[test]
 fn actual_cli_search_resolve_and_download_accepts_only_its_verified_file() {
-    use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     fake(root.path(), "catalog", "metadata", true);
     fake(root.path(), "resolver", "resolver", false);
@@ -200,8 +219,7 @@ fn actual_cli_search_resolve_and_download_accepts_only_its_verified_file() {
             _ => &config.downloaders[0],
         };
         let exe = ext.program.clone();
-        std::fs::write(&exe, script).unwrap();
-        std::fs::set_permissions(exe, std::fs::Permissions::from_mode(0o700)).unwrap();
+        install_script(&exe, script);
     };
     install(
         "catalog",
@@ -250,7 +268,6 @@ printf '@flacora {"event":"saved","path":"%s/audio.flac"}\n' "$3" >&2
 #[cfg(unix)]
 #[test]
 fn storage_prepare_rediscovers_a_cold_catalog_by_the_artist_title_hint() {
-    use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     fake(root.path(), "catalog", "metadata", true);
     fake(root.path(), "downloader", "downloader", false);
@@ -260,8 +277,7 @@ fn storage_prepare_rediscovers_a_cold_catalog_by_the_artist_title_hint() {
             "catalog" => config.catalog[0].program.clone(),
             _ => config.downloaders[0].program.clone(),
         };
-        std::fs::write(&exe, script).unwrap();
-        std::fs::set_permissions(exe, std::fs::Permissions::from_mode(0o700)).unwrap();
+        install_script(&exe, script);
     };
     install(
         "catalog",
@@ -317,16 +333,17 @@ fn public_deezer_evidence_requires_exact_recording_id_and_real_duration() {
 #[cfg(unix)]
 #[test]
 fn catalog_without_duration_uses_exact_public_metadata_before_resolver() {
-    use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     fake(root.path(), "catalog", "metadata", true);
     fake(root.path(), "downloader", "downloader", false);
     let config = Config::load(root.path().into(), "catalog,downloader").unwrap();
     let program = &config.catalog[0].program;
-    std::fs::write(program, r#"#!/bin/sh
+    install_script(
+        program,
+        r#"#!/bin/sh
 printf '%s\n' '@flacora {"event":"catalog","page":{"items":[{"kind":"track","title":"more than words","detail":"Hitsujibungaku","url":"https://www.deezer.com/track/2411439855"}]}}'
-"#).unwrap();
-    std::fs::set_permissions(program, std::fs::Permissions::from_mode(0o700)).unwrap();
+"#,
+    );
     let tracks = search_with(&config, "Hitsujibungaku more than words", &["more than words".into()], &|| true, |url, _| {
         let id = metadata::deezer_id(url)?;
         metadata::parse_deezer(id, &json!({"id":2411439855_u64,"title":"more than words","artist":{"name":"Hitsujibungaku"},"duration":289}))

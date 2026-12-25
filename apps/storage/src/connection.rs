@@ -5,7 +5,7 @@ use std::{fs, io::Write, time::Duration};
 use meowwave_native_music::provider_registry::central::SourceSnapshot;
 use reqwest::{Client, Response, StatusCode, Url};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
 use super::{check_optional, Result, Storage};
@@ -147,10 +147,53 @@ impl Storage {
         Ok(credentials)
     }
 
+    pub(super) async fn capabilities(&self) -> Value {
+        use meowwave_native_music::provider_registry::{Capability, Platform, Runtime, REGISTRY};
+
+        // Dependency checks can launch processes; do not block async work or
+        // prevent the node from connecting if a dependency is broken.
+        let report = tokio::time::timeout(
+            Duration::from_secs(10),
+            tokio::task::spawn_blocking(crate::dependencies::probe_dependencies),
+        )
+        .await
+        .ok()
+        .and_then(std::result::Result::ok);
+        let ffmpeg = report.as_ref().is_some_and(|r| r.ffmpeg.available);
+        let ffprobe = report.as_ref().is_some_and(|r| r.ffprobe.available);
+        let ytdlp = report.as_ref().is_some_and(|r| r.ytdlp.available);
+        let flacora = report.as_ref().is_some_and(|r| r.flacora);
+        let sources: Vec<_> = REGISTRY
+            .iter()
+            .filter(|provider| {
+                ffprobe
+                    && provider.supports(Platform::Storage, Capability::Download)
+                    && (provider.runtime != Runtime::YtDlp || ytdlp)
+            })
+            .filter_map(|provider| provider.source)
+            .filter(|provider| {
+                self.source_policy.descriptors.enabled(*provider)
+                    && (provider.as_str() != "flacora" || flacora)
+            })
+            .map(|provider| provider.as_str())
+            .collect();
+        json!({
+            "platform": std::env::consts::OS,
+            "architecture": std::env::consts::ARCH,
+            "version": env!("CARGO_PKG_VERSION"),
+            "ffmpeg": ffmpeg,
+            "ffprobe": ffprobe,
+            "ytdlp": ytdlp,
+            "flacora": flacora,
+            "sources": sources,
+        })
+    }
+
     pub(super) async fn heartbeat(
         &self,
         client: &Client,
         credentials: &Credentials,
+        capabilities: &Value,
     ) -> Result<Option<Policy>> {
         let endpoint = server_origin(&credentials.server)?.join("/v1/storage/heartbeat")?;
         let total = fs2::total_space(&self.root).map_err(|_| "disk query failed")?;
@@ -162,6 +205,7 @@ impl Storage {
                 "generation": credentials.generation,
                 "disk_total_bytes": total,
                 "disk_free_bytes": free.min(total),
+                "capabilities": capabilities,
             }))
             .send()
             .await

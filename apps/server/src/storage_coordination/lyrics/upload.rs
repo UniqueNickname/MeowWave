@@ -62,7 +62,7 @@ const CANDIDATES: &str = "
     FROM storage_lyrics_candidates c JOIN available a ON a.id=c.recording_id
     JOIN storage_nodes n ON n.id=c.node_id
     LEFT JOIN storage_lyrics l ON l.node_id=c.node_id AND l.asset_id=c.asset_id
-    WHERE n.forgotten=0 AND c.last_heartbeat>?3-60000 AND length(c.query)<=4096
+    WHERE n.role='builtin' AND n.forgotten=0 AND c.last_heartbeat>?3-60000 AND length(c.query)<=4096
       AND (l.asset_id IS NULL OR l.generation<>c.generation OR l.query<>c.query OR l.status<>'ready')
       AND NOT EXISTS (SELECT 1 FROM storage_deletions d WHERE d.node_id=c.node_id
                       AND d.object_key=c.audio_digest AND d.completed_at IS NULL)

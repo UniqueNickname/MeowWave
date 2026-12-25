@@ -38,6 +38,8 @@ struct DownloadClaims {
     fence: i64,
     node_id: String,
     generation: i64,
+    destination_id: String,
+    destination_generation: i64,
     policy_revision: i64,
     expires_at_ms: i64,
 }
@@ -73,8 +75,25 @@ async fn claim(
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let gate = gate(&mut tx, &node, input.policy_revision, now).await?;
+    if gate.role != "external" {
+        return Err(AuthFailure::Forbidden);
+    }
+    let has_sources: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM storage_nodes n
+         JOIN json_each(n.capabilities, '$.sources') src WHERE n.id = ?)",
+    )
+    .bind(&node)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !has_sources {
+        tx.commit().await?;
+        return Ok(respond(
+            StatusCode::OK,
+            Some(json!({"job": null, "download": null})),
+        ));
+    }
     expire_leases(&mut tx, now).await?;
-    let job = claim_job(&mut tx, &node, input.generation, Kind::Audio, &gate, now).await?;
+    let job = claim_job(&mut tx, &node, input.generation, Kind::Download, &gate, now).await?;
     let Some(job) = job else {
         tx.commit().await?;
         return Ok(respond(
@@ -82,14 +101,18 @@ async fn claim(
             Some(json!({"job": null, "download": null})),
         ));
     };
-    let endpoint: Option<String> = sqlx::query_scalar(
-        "SELECT endpoint FROM storage_nodes
+    let destination: Option<(String, i64, String)> = sqlx::query_as(
+        "SELECT id, generation, endpoint FROM storage_nodes
          WHERE forgotten = 0 AND role = 'builtin' AND enabled = 1 AND revoked_at IS NULL
-         ORDER BY id LIMIT 1",
+           AND last_heartbeat > ? AND disk_free_bytes > 0
+           AND NOT EXISTS (SELECT 1 FROM storage_deletions d WHERE d.node_id = storage_nodes.id
+               AND d.completed_at IS NULL)
+         ORDER BY disk_free_bytes DESC, id LIMIT 1",
     )
+    .bind(now - 60_000)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some(endpoint) = endpoint else {
+    let Some((destination_id, destination_generation, endpoint)) = destination else {
         return Err(AuthFailure::SyncConflict);
     };
     let claims = DownloadClaims {
@@ -98,6 +121,8 @@ async fn claim(
         fence: job.fence,
         node_id: node,
         generation: input.generation,
+        destination_id,
+        destination_generation,
         policy_revision: gate.revision,
         expires_at_ms: now + TTL_MS,
     };
@@ -142,14 +167,23 @@ async fn receive(
     {
         return Err(AuthFailure::Forbidden);
     }
-    gate(&mut tx, &node, claims.policy_revision, now).await?;
+    let gate = gate(&mut tx, &node, claims.policy_revision, now).await?;
+    if gate.role != "builtin"
+        || node != claims.destination_id
+        || input.generation != claims.destination_generation
+    {
+        return Err(AuthFailure::Forbidden);
+    }
     // Takeover only while the worker's lease is still the current one: an
     // expired lease was already moved to retry by the next claim.
     let updated: Option<(String, i64)> = sqlx::query_as(
         "UPDATE storage_jobs SET status = 'running', fence = fence + 1,
             node_id = ?1, lease_generation = ?2, lease_until = ?3, error_code = NULL
          WHERE id = ?4 AND status = 'running' AND node_id = ?5 AND fence = ?6
-           AND lease_generation = ?7 AND lease_until > ?8 AND kind = 'audio'
+           AND lease_generation = ?7 AND lease_until > ?8 AND kind IN ('resolve','audio')
+           AND EXISTS (SELECT 1 FROM storage_nodes w WHERE w.id = ?5
+             AND w.generation = ?7 AND w.enabled = 1 AND w.revoked_at IS NULL
+             AND w.forgotten = 0 AND w.role = 'external')
          RETURNING id, fence",
     )
     .bind(&node)

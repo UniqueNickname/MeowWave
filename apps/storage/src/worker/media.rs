@@ -5,6 +5,7 @@ use meowwave_native_music::matching::duration_matches;
 use serde_json::{json, Value};
 
 use super::super::Result;
+use crate::dependencies::ffprobe_path;
 
 pub(crate) fn artwork(path: &Path) -> Result<Value> {
     let mut reader = ImageReader::new(BufReader::new(File::open(path)?)).with_guessed_format()?;
@@ -50,7 +51,7 @@ pub(super) async fn audio(
     source_id: String,
     expected_duration: Option<i64>,
 ) -> Result<Value> {
-    let mut command = tokio::process::Command::new("ffprobe");
+    let mut command = tokio::process::Command::new(ffprobe_path());
     command
         .kill_on_drop(true)
         .stdin(Stdio::null())

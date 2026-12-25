@@ -37,6 +37,11 @@ struct Node {
     preferred: bool,
     max_concurrent_jobs: Option<i64>,
     capabilities: Option<String>,
+    last_heartbeat: Option<i64>,
+    active_jobs: i64,
+    active_job_details: String,
+    free_slots: i64,
+    last_error_code: Option<String>,
 }
 
 pub(super) async fn list(
@@ -49,11 +54,44 @@ pub(super) async fn list(
     require_owner(&mut tx, &headers).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let nodes: Vec<Node> = sqlx::query_as(
-        "SELECT id, endpoint, generation, enabled, disk_total_bytes, disk_free_bytes,
-            role, display_name, preferred, max_concurrent_jobs, capabilities,
-            coalesce(enabled = 1 AND revoked_at IS NULL AND last_heartbeat > ?, 0) AS online
-         FROM storage_nodes WHERE forgotten = 0 ORDER BY id LIMIT 250",
+        "WITH live_jobs AS (
+            SELECT j.node_id, count(*) AS active_jobs,
+                json_group_array(json_object(
+                    'id', j.id, 'kind', j.kind, 'title', coalesce(r.title, a.title, j.id)
+                )) AS active_job_details
+            FROM storage_jobs j
+            JOIN storage_nodes n ON n.id = j.node_id
+            LEFT JOIN recordings r ON r.id = j.recording_id
+            LEFT JOIN releases a ON a.id = j.release_id
+            WHERE j.status = 'running' AND j.lease_until > ?1
+              AND j.lease_generation = n.generation
+              AND n.enabled = 1 AND n.revoked_at IS NULL AND n.forgotten = 0
+            GROUP BY j.node_id
+         ), queue_load AS (
+            SELECT coalesce(sum(active_jobs), 0) AS running FROM live_jobs
+         )
+         SELECT n.id, n.endpoint, n.generation, n.enabled, n.disk_total_bytes, n.disk_free_bytes,
+            n.role, n.display_name, n.preferred, n.max_concurrent_jobs, n.capabilities,
+            n.last_heartbeat,
+            coalesce(n.enabled = 1 AND n.revoked_at IS NULL
+                     AND n.last_heartbeat > ?2, 0) AS online,
+            coalesce(l.active_jobs, 0) AS active_jobs,
+            coalesce(l.active_job_details, '[]') AS active_job_details,
+            CASE WHEN n.enabled = 1 AND n.revoked_at IS NULL AND n.last_heartbeat > ?2
+                AND n.disk_free_bytes > 0 AND NOT EXISTS (
+                    SELECT 1 FROM storage_deletions d WHERE d.node_id = n.id
+                    AND d.completed_at IS NULL
+                ) THEN max(0, min(p.max_concurrent_jobs - q.running,
+                    min(p.max_concurrent_jobs, coalesce(n.max_concurrent_jobs, p.max_concurrent_jobs))
+                    - coalesce(l.active_jobs, 0)))
+                ELSE 0 END AS free_slots,
+            (SELECT r.error_code FROM storage_job_reports r WHERE r.node_id = n.id
+                AND r.generation = n.generation ORDER BY r.rowid DESC LIMIT 1) AS last_error_code
+         FROM storage_nodes n CROSS JOIN storage_policy p CROSS JOIN queue_load q
+         LEFT JOIN live_jobs l ON l.node_id = n.id
+         WHERE n.forgotten = 0 AND p.singleton = 1 ORDER BY n.id LIMIT 250",
     )
+    .bind(now)
     .bind(now - HEARTBEAT_TTL_MS)
     .fetch_all(&mut *tx)
     .await?;
@@ -62,6 +100,12 @@ pub(super) async fn list(
         .into_iter()
         .map(|node| {
             let mut value = json!(node);
+            if let Some(text) = value
+                .get("active_job_details")
+                .and_then(serde_json::Value::as_str)
+            {
+                value["active_job_details"] = serde_json::from_str(text).unwrap_or(json!([]));
+            }
             if let Some(text) = value
                 .get("capabilities")
                 .and_then(serde_json::Value::as_str)
@@ -75,15 +119,32 @@ pub(super) async fn list(
     Ok(respond(StatusCode::OK, Some(json!({"items": items}))))
 }
 
-#[derive(Deserialize)]
+// Missing fields use the outer None; explicit null is Some(None).
+fn present_nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NodeSettingsInput {
-    #[serde(default)]
-    display_name: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    display_name: Option<Option<String>>,
     #[serde(default)]
     preferred: Option<bool>,
-    #[serde(default)]
-    max_concurrent_jobs: Option<i64>,
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    max_concurrent_jobs: Option<Option<i64>>,
 }
 
 pub(super) async fn update_node(
@@ -100,21 +161,15 @@ pub(super) async fn update_node(
     let Path(node) = path.map_err(|_| AuthFailure::Validation)?;
     let node = node.to_string();
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
-    if input
-        .display_name
-        .as_deref()
-        .is_some_and(|name| !valid_display_name(name))
-        || input
-            .max_concurrent_jobs
-            .is_some_and(|max| !(1..=16).contains(&max))
+    let display_name = input.display_name.as_ref().and_then(Option::as_deref);
+    let max_concurrent_jobs = input.max_concurrent_jobs.flatten();
+    if display_name.is_some_and(|name| !valid_display_name(name))
+        || max_concurrent_jobs.is_some_and(|max| !(1..=16).contains(&max))
     {
         return Err(AuthFailure::Validation);
     }
-    let body = json!({
-        "display_name": input.display_name,
-        "preferred": input.preferred,
-        "max_concurrent_jobs": input.max_concurrent_jobs,
-    });
+    // Preserve omission versus null in the idempotency digest, too.
+    let body = serde_json::to_value(&input).map_err(|_| AuthFailure::Unavailable)?;
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let (actor, device) = require_owner(&mut tx, &headers).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -138,14 +193,16 @@ pub(super) async fn update_node(
     }
     let changed = sqlx::query(
         "UPDATE storage_nodes SET
-            display_name = coalesce(?, display_name),
+            display_name = CASE WHEN ? THEN ? ELSE display_name END,
             preferred = coalesce(?, preferred),
-            max_concurrent_jobs = coalesce(?, max_concurrent_jobs)
+            max_concurrent_jobs = CASE WHEN ? THEN ? ELSE max_concurrent_jobs END
          WHERE id = ? AND forgotten = 0",
     )
-    .bind(input.display_name.as_deref())
+    .bind(input.display_name.is_some())
+    .bind(display_name)
     .bind(input.preferred.map(|preferred| preferred as i64))
-    .bind(input.max_concurrent_jobs)
+    .bind(input.max_concurrent_jobs.is_some())
+    .bind(max_concurrent_jobs)
     .bind(&node)
     .execute(&mut *tx)
     .await?

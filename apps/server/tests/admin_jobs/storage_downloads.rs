@@ -62,10 +62,10 @@ async fn download_claim_returns_the_job_a_ticket_and_the_builtin_endpoint() {
     let (status, empty) = call_key(
         &router,
         Method::POST,
-        "/v1/storage/jobs/claim",
+        "/v1/storage/download/claim",
         Some(&worker_credential),
         None,
-        Some(&json!({"generation": 1, "policy_revision": 2, "kind": "audio"})),
+        Some(&json!({"generation": 1, "policy_revision": 2})),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -240,14 +240,53 @@ async fn download_receive_rejects_unknown_and_reused_tickets() {
         .0,
         StatusCode::FORBIDDEN
     );
-    // The worker may receive its own bytes back: the job stays with it and the
-    // lease is renewed under a new fence.
+    // A worker cannot publish bytes to itself, or move ownership to another node.
     assert_eq!(
         call_key(
             &router,
             Method::POST,
             receive,
             Some(&worker_credential),
+            None,
+            Some(&json!({"generation": 1, "ticket": ticket})),
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let other = Uuid::new_v4();
+    let other_credential = paired_node(
+        &router,
+        &owner,
+        other,
+        "https://other-storage.local",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        beat(&router, &other_credential, 1, None).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            receive,
+            Some(&other_credential),
+            None,
+            Some(&json!({"generation": 1, "ticket": ticket})),
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            receive,
+            Some(&builtin_credential),
             None,
             Some(&json!({"generation": 1, "ticket": ticket})),
         )
@@ -269,4 +308,43 @@ async fn download_receive_rejects_unknown_and_reused_tickets() {
         .0,
         StatusCode::CONFLICT
     );
+}
+
+#[tokio::test]
+async fn worker_without_usable_sources_does_not_consume_a_job() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    let worker = Uuid::new_v4();
+    let credential = paired_node(
+        &router,
+        &owner,
+        worker,
+        "https://worker.example",
+        Some("external"),
+        None,
+    )
+    .await;
+    policy(&database, 2, 1).await;
+    assert_eq!(
+        beat(&router, &credential, 1, Some(json!({"sources": []}))).await,
+        StatusCode::OK
+    );
+    queue_audio_job(&database, "job-a", "track-a", "youtube").await;
+    let (status, reply) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/download/claim",
+        Some(&credential),
+        None,
+        Some(&json!({"generation": 1, "policy_revision": 2})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(reply["job"].is_null());
+    let attempt: i64 = sqlx::query_scalar("SELECT attempt FROM storage_jobs WHERE id='job-a'")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(attempt, 0);
 }

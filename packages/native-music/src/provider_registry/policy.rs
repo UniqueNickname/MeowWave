@@ -234,7 +234,7 @@ impl DeviceSourcePolicies {
     }
 }
 
-/// Storage only attempts server-supplied descriptors, never client searches.
+/// Local Storage policy applies to known and independently discovered descriptors.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StorageSourcePolicy {

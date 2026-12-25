@@ -2731,7 +2731,7 @@ export interface paths {
         put?: never;
         /**
          * Heartbeat узла Storage
-         * @description Отдельная credential узла и текущая generation.
+         * @description Отдельная credential узла и текущая generation. В ответе max_concurrent_jobs — эффективный лимит узла с учётом общей политики.
          */
         post: operations["storageHeartbeat"];
         delete?: never;
@@ -2914,6 +2914,26 @@ export interface paths {
          * @description Требуются credential узла и generation; lease ограничен fence.
          */
         post: operations["describeStorageJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/jobs/register-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Зарегистрировать найденный аудиоисточник
+         * @description Требуется действующий lease узла; проверяются идентичность, длительность и политика источников.
+         */
+        post: operations["registerStorageSource"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5223,6 +5243,9 @@ export interface components {
             ytdlp?: boolean;
             flacora?: boolean;
             sources?: string[];
+            platform?: string;
+            architecture?: string;
+            version?: string;
         };
         StorageHeartbeat: {
             generation: number;
@@ -5245,14 +5268,24 @@ export interface components {
             preferred: boolean;
             max_concurrent_jobs: number | null;
             capabilities: components["schemas"]["StorageCapabilities"] | null;
+            last_heartbeat: number | null;
+            active_jobs: number;
+            active_job_details: {
+                id: string;
+                kind: string;
+                title: string;
+            }[];
+            free_slots: number;
+            last_error_code: string | null;
         };
         StorageNodeList: {
             items: components["schemas"]["StorageNode"][];
         };
         StorageNodeSettings: {
-            /** @description Null keeps the current display name. */
+            /** @description Omit to keep the current display name; null clears it. */
             display_name?: string | null;
             preferred?: boolean | null;
+            /** @description Omit to keep the current limit; null inherits the global limit. */
             max_concurrent_jobs?: number | null;
         };
         StorageDownloadClaimInput: {
@@ -5366,6 +5399,23 @@ export interface components {
             release_mbid: string | null;
             release_group_mbid: string | null;
             sources: components["schemas"]["StorageSourceDescriptor"][];
+        };
+        StorageSourceCandidate: {
+            /** @enum {string} */
+            provider: "youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "flacora" | "monochrome";
+            external_id: string;
+            title: string;
+            channel?: string | null;
+            artists?: string[];
+            duration_ms: number;
+        };
+        StorageSourceRegistration: {
+            lease: components["schemas"]["StorageJobLease"];
+            candidate: components["schemas"]["StorageSourceCandidate"];
+            measured_duration_ms: number;
+        };
+        StorageSourceRegistered: {
+            source_id: string | null;
         };
         StorageCompletedAudio: {
             /** @enum {string} */
@@ -11368,6 +11418,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StorageJobDescription"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    registerStorageSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageSourceRegistration"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageSourceRegistered"];
                 };
             };
             400: components["responses"]["Error400"];

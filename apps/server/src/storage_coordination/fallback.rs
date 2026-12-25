@@ -102,7 +102,7 @@ const CANDIDATES: &str = "
       AND j.next_attempt_at<=?3 AND n.enabled=1 AND n.revoked_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
           WHERE skip.job_id=j.id AND skip.device_id=?2 AND skip.until_ms>?3)
-      AND n.forgotten=0 AND n.last_heartbeat>?4 AND n.disk_free_bytes>0
+      AND n.role='builtin' AND n.forgotten=0 AND n.last_heartbeat>?4 AND n.disk_free_bytes>0
       AND (p.auto_fill_enabled=1 OR EXISTS (
           SELECT 1 FROM storage_batches b WHERE b.id=j.batch_id AND b.cancelled_at IS NULL
       ))

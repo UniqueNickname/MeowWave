@@ -60,12 +60,7 @@ export type StorageNodeSettings = components['schemas']['StorageNodeSettings']
 export type StorageNode = components['schemas']['StorageNode']
 
 export function updateStorageNode(nodeId: string, settings: StorageNodeSettings): Promise<void> {
-  return invoke('storage_admin_update_node', {
-    nodeId,
-    displayName: settings.display_name,
-    preferred: settings.preferred,
-    maxConcurrentJobs: settings.max_concurrent_jobs,
-  })
+  return invoke('storage_admin_update_node', { nodeId, settings })
 }
 
 export type StorageDeleteCandidate = components['schemas']['StorageDeleteCandidate']

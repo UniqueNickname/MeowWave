@@ -4070,7 +4070,7 @@
     "post":
       "operationId": "storageHeartbeat"
       "summary": "Heartbeat узла Storage"
-      "description": "Отдельная credential узла и текущая generation."
+      "description": "Отдельная credential узла и текущая generation. В ответе max_concurrent_jobs — эффективный лимит узла с учётом общей политики."
       "security": [{"storageNodeToken":[]}]
       "requestBody":
         "required": true
@@ -4358,6 +4358,37 @@
             "application/json":
               "schema":
                 "$ref": "#/components/schemas/StorageJobDescription"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/register-source":
+    "post":
+      "operationId": "registerStorageSource"
+      "summary": "Зарегистрировать найденный аудиоисточник"
+      "description": "Требуется действующий lease узла; проверяются идентичность, длительность и политика источников."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageSourceRegistration"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageSourceRegistered"
         "400":
           "$ref": "#/components/responses/Error400"
         "401":
@@ -7779,11 +7810,11 @@
     "StoragePairingCreated": {"type":"object","additionalProperties":false,"properties":{"token":{"type":"string"},"expires_at_ms":{"type":"integer"}},"required":["token","expires_at_ms"]}
     "StoragePairInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"token":{"type":"string"}},"required":["node_id","token"]}
     "StoragePaired": {"type":"object","additionalProperties":false,"properties":{"credential":{"type":"string"},"generation":{"type":"integer"},"read_public_key":{"type":"string"}},"required":["credential","generation","read_public_key"]}
-    "StorageCapabilities": {"type":"object","additionalProperties":false,"properties":{"ffmpeg":{"type":"boolean"},"ffprobe":{"type":"boolean"},"ytdlp":{"type":"boolean"},"flacora":{"type":"boolean"},"sources":{"type":"array","items":{"type":"string"}}}}
+    "StorageCapabilities": {"type":"object","additionalProperties":false,"properties":{"ffmpeg":{"type":"boolean"},"ffprobe":{"type":"boolean"},"ytdlp":{"type":"boolean"},"flacora":{"type":"boolean"},"sources":{"type":"array","items":{"type":"string"}},"platform":{"type":"string","maxLength":64,"minLength":1},"architecture":{"type":"string","maxLength":64,"minLength":1},"version":{"type":"string","maxLength":64,"minLength":1}}}
     "StorageHeartbeat": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"disk_total_bytes":{"type":"integer"},"disk_free_bytes":{"type":"integer"},"capabilities":{"$ref":"#/components/schemas/StorageCapabilities"}},"required":["generation","disk_total_bytes","disk_free_bytes"]}
-    "StorageNode": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"},"generation":{"type":"integer"},"online":{"type":"boolean"},"enabled":{"type":"boolean"},"disk_total_bytes":{"type":["integer","null"]},"disk_free_bytes":{"type":["integer","null"]},"role":{"type":"string","enum":["builtin","external"]},"display_name":{"type":["string","null"]},"preferred":{"type":"boolean"},"max_concurrent_jobs":{"type":["integer","null"]},"capabilities":{"oneOf":[{"$ref":"#/components/schemas/StorageCapabilities"},{"type":"null"}]}},"required":["id","endpoint","generation","online","enabled","disk_total_bytes","disk_free_bytes","role","display_name","preferred","max_concurrent_jobs","capabilities"]}
+    "StorageNode": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"},"generation":{"type":"integer"},"online":{"type":"boolean"},"enabled":{"type":"boolean"},"disk_total_bytes":{"type":["integer","null"]},"disk_free_bytes":{"type":["integer","null"]},"role":{"type":"string","enum":["builtin","external"]},"display_name":{"type":["string","null"]},"preferred":{"type":"boolean"},"max_concurrent_jobs":{"type":["integer","null"]},"capabilities":{"oneOf":[{"$ref":"#/components/schemas/StorageCapabilities"},{"type":"null"}]},"last_heartbeat":{"type":["integer","null"]},"active_jobs":{"type":"integer"},"active_job_details":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"kind":{"type":"string"},"title":{"type":"string"}},"required":["id","kind","title"]}},"free_slots":{"type":"integer"},"last_error_code":{"type":["string","null"]}},"required":["id","endpoint","generation","online","enabled","disk_total_bytes","disk_free_bytes","role","display_name","preferred","max_concurrent_jobs","capabilities","last_heartbeat","active_jobs","active_job_details","free_slots","last_error_code"]}
     "StorageNodeList": {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/StorageNode"}}},"required":["items"]}
-    "StorageNodeSettings": {"type":"object","additionalProperties":false,"properties":{"display_name":{"description":"Null keeps the current display name.","type":["string","null"]},"preferred":{"type":["boolean","null"]},"max_concurrent_jobs":{"type":["integer","null"]}}}
+    "StorageNodeSettings": {"type":"object","additionalProperties":false,"properties":{"display_name":{"description":"Omit to keep the current display name; null clears it.","type":["string","null"]},"preferred":{"type":["boolean","null"]},"max_concurrent_jobs":{"description":"Omit to keep the current limit; null inherits the global limit.","type":["integer","null"]}}}
     "StorageDownloadClaimInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"policy_revision":{"type":"integer"}},"required":["generation","policy_revision"]}
     "StorageDownloadTicket": {"type":"object","additionalProperties":false,"properties":{"endpoint":{"type":"string"},"ticket":{"type":"string"}},"required":["endpoint","ticket"]}
     "StorageDownloadClaimResult": {"type":"object","additionalProperties":false,"properties":{"job":{"oneOf":[{"$ref":"#/components/schemas/StorageLeasedJob"},{"type":"null"}]},"policy_revision":{"type":"integer"},"download":{"oneOf":[{"$ref":"#/components/schemas/StorageDownloadTicket"},{"type":"null"}]}},"required":["job","download"]}
@@ -7803,6 +7834,9 @@
     "StorageSourceDescriptor": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"provider":{"type":"string"},"external_key":{"type":"string"},"observed_duration_ms":{"type":["integer","null"]}},"required":["id","provider","external_key","observed_duration_ms"]}
     "StorageJobPlacement": {"type":"object","additionalProperties":false,"properties":{"artist":{"type":["string","null"]},"album":{"type":["string","null"]},"release_date":{"type":["string","null"]},"disc":{"type":["integer","null"]},"track":{"type":["integer","null"]},"artwork_url":{"type":["string","null"]},"artist_artwork_url":{"type":["string","null"]}},"required":["artist","album","release_date","disc","track"]}
     "StorageJobDescription": {"type":"object","additionalProperties":false,"properties":{"placement":{"$ref":"#/components/schemas/StorageJobPlacement"},"kind":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"duration_ms":{"type":["integer","null"]},"title":{"type":["string","null"]},"release_mbid":{"type":["string","null"]},"release_group_mbid":{"type":["string","null"]},"sources":{"type":"array","items":{"$ref":"#/components/schemas/StorageSourceDescriptor"}}},"required":["placement","kind","recording_id","release_id","duration_ms","title","release_mbid","release_group_mbid","sources"]}
+    "StorageSourceCandidate": {"type":"object","additionalProperties":false,"properties":{"provider":{"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","flacora","monochrome"]},"external_id":{"type":"string"},"title":{"type":"string"},"channel":{"type":["string","null"]},"artists":{"type":"array","items":{"type":"string"}},"duration_ms":{"type":"integer","minimum":1,"maximum":1205000}},"required":["provider","external_id","title","duration_ms"]}
+    "StorageSourceRegistration": {"type":"object","additionalProperties":false,"properties":{"lease":{"$ref":"#/components/schemas/StorageJobLease"},"candidate":{"$ref":"#/components/schemas/StorageSourceCandidate"},"measured_duration_ms":{"type":"integer","minimum":1,"maximum":1205000}},"required":["lease","candidate","measured_duration_ms"]}
+    "StorageSourceRegistered": {"type":"object","additionalProperties":false,"properties":{"source_id":{"type":["string","null"]}},"required":["source_id"]}
     "StorageCompletedAudio": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["audio"]},"source_id":{"type":["string","null"]},"container":{"type":"string"},"codec":{"type":"string"},"bitrate":{"type":"integer"},"sample_rate":{"type":"integer"},"bit_depth":{"type":"integer","minimum":1,"maximum":64},"duration_ms":{"type":"integer"}},"required":["kind","source_id","container","codec","bitrate","sample_rate","duration_ms"]}
     "StorageCompletedArtwork": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["artwork"]},"mime_type":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"}},"required":["kind","mime_type","width","height"]}
     "StorageJobCompletion": {"type":"object","additionalProperties":false,"properties":{"lease":{"$ref":"#/components/schemas/StorageJobLease"},"digest":{"type":"string"},"size_bytes":{"type":"integer"},"provenance":{"type":"string"},"media":{"oneOf":[{"$ref":"#/components/schemas/StorageCompletedAudio"},{"$ref":"#/components/schemas/StorageCompletedArtwork"}]}},"required":["lease","digest","size_bytes","provenance","media"]}

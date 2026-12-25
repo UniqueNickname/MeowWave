@@ -64,25 +64,32 @@ pub(super) fn valid_display_name(name: &str) -> bool {
     !name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control)
 }
 
-// Capabilities are a small JSON object: dependency flags plus supported
+// Capabilities contain dependency flags, platform details and supported
 // sources. Only known keys are accepted so typos cannot slip through.
 fn valid_capabilities(value: &serde_json::Value) -> bool {
     let Some(object) = value.as_object() else {
         return false;
     };
+    let dependencies = ["ffmpeg", "ffprobe", "ytdlp", "flacora"];
+    let details = ["platform", "architecture", "version"];
     if !object.keys().all(|key| {
-        matches!(
-            key.as_str(),
-            "ffmpeg" | "ffprobe" | "ytdlp" | "flacora" | "sources"
-        )
+        dependencies.contains(&key.as_str()) || details.contains(&key.as_str()) || key == "sources"
     }) {
         return false;
     }
-    for key in ["ffmpeg", "ffprobe", "ytdlp", "flacora"] {
+    for key in dependencies {
         if let Some(flag) = object.get(key) {
             if !flag.is_boolean() {
                 return false;
             }
+        }
+    }
+    for key in details {
+        if object
+            .get(key)
+            .is_some_and(|value| !value.as_str().is_some_and(valid_display_name))
+        {
+            return false;
         }
     }
     match object.get("sources") {
@@ -334,9 +341,11 @@ pub(super) async fn heartbeat(
     .execute(&mut *tx)
     .await?;
     let policy: (bool, i64, i64, i64) = sqlx::query_as(
-        "SELECT auto_fill_enabled, revision, disk_budget_bytes, max_concurrent_jobs
-         FROM storage_policy WHERE singleton = 1",
+        "SELECT p.auto_fill_enabled, p.revision, p.disk_budget_bytes,
+                min(p.max_concurrent_jobs, coalesce(n.max_concurrent_jobs, p.max_concurrent_jobs))
+         FROM storage_policy p CROSS JOIN storage_nodes n WHERE p.singleton = 1 AND n.id = ?",
     )
+    .bind(&node)
     .fetch_one(&mut *tx)
     .await?;
     if policy.0 && input.disk_free_bytes > 0 {

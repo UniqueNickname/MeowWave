@@ -355,6 +355,29 @@ async fn upload(State(state): State<Arc<ReadState>>, headers: HeaderMap, body: B
     )
 }
 
+async fn upload_download(
+    State(state): State<Arc<ReadState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if !state.session.writes_ready() {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let Some(policy) = state.session.current() else {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    let upload = state
+        .storage
+        .upload_download(&state.http, &state.credentials, headers, body);
+    no_store(
+        state
+            .session
+            .guard(&policy, upload)
+            .await
+            .unwrap_or(StatusCode::CONFLICT),
+    )
+}
+
 async fn upload_lyrics(
     State(state): State<Arc<ReadState>>,
     headers: HeaderMap,
@@ -396,6 +419,7 @@ impl Storage {
         let app = Router::new()
             .route("/v1/objects/{kind}/{digest}", get(read).head(read))
             .route("/v1/objects/audio/fallback", put(upload))
+            .route("/v1/objects/audio/download", put(upload_download))
             .route("/v1/objects/artwork/fallback", put(upload))
             .route(
                 "/v1/objects/artwork/override",

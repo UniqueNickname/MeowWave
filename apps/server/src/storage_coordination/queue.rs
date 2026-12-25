@@ -42,6 +42,8 @@ pub(super) enum Kind {
     Resolve,
     Audio,
     Artwork,
+    #[serde(skip)]
+    Download,
 }
 
 impl Kind {
@@ -50,6 +52,7 @@ impl Kind {
             Self::Resolve => "resolve",
             Self::Audio => "audio",
             Self::Artwork => "artwork",
+            Self::Download => "download",
         }
     }
 }
@@ -90,6 +93,7 @@ pub(super) struct Gate {
     pub(super) revision: i64,
     pub(super) node_max_concurrent_jobs: Option<i64>,
     pub(super) preferred: bool,
+    pub(super) role: String,
 }
 
 pub(super) async fn gate(
@@ -100,7 +104,7 @@ pub(super) async fn gate(
 ) -> Result<Gate, AuthFailure> {
     let gate: Gate = sqlx::query_as(
         "SELECT p.auto_fill_enabled, p.max_concurrent_jobs, p.revision,
-                n.max_concurrent_jobs AS node_max_concurrent_jobs, n.preferred
+                n.max_concurrent_jobs AS node_max_concurrent_jobs, n.preferred, n.role
          FROM storage_policy p CROSS JOIN storage_nodes n
          WHERE p.singleton = 1 AND n.id = ? AND n.last_heartbeat > ?
            AND n.disk_free_bytes > 0",
@@ -155,6 +159,12 @@ async fn claim(
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let gate = gate(&mut tx, &node, input.policy_revision, now).await?;
+    // The local Storage claim can resolve recordings, download directly and
+    // store artwork. External audio workers must use the ticketed download
+    // claim so the built-in Storage retains ownership of published objects.
+    if gate.role != "builtin" {
+        return Err(AuthFailure::Forbidden);
+    }
     expire_leases(&mut tx, now).await?;
     let job = claim_job(&mut tx, &node, input.generation, input.kind, &gate, now).await?;
     tx.commit().await?;
@@ -163,7 +173,9 @@ async fn claim(
 
 /// Shared queue selection for the built-in claim and the download workers:
 /// lease recovery, per-node and global limits, preferred nodes and live
-/// playback presence all apply identically.
+/// playback presence all apply identically. A preferred node only reserves
+/// work that its role can actually claim: built-in Storage claims any kind,
+/// whereas external download workers take resolve and audio work, not artwork.
 pub(super) async fn claim_job(
     tx: &mut Transaction<'_, Sqlite>,
     node: &str,
@@ -220,7 +232,8 @@ pub(super) async fn claim_job(
                  lease_until = ?3, error_code = NULL
              WHERE id = (
                  SELECT j.id FROM storage_jobs j
-                 WHERE j.kind = ?4 AND j.quality_profile='original' AND j.status IN ('queued', 'retry')
+                 WHERE (j.kind = ?4 OR (?4 = 'download' AND j.kind IN ('resolve', 'audio')))
+                   AND j.quality_profile='original' AND j.status IN ('queued', 'retry')
                    AND j.next_attempt_at <= ?5 AND j.attempt < ?6
                    AND (?7 OR EXISTS (
                        SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id
@@ -245,6 +258,7 @@ pub(super) async fn claim_job(
                       WHERE n2.preferred = 1 AND n2.enabled = 1 AND n2.revoked_at IS NULL
                         AND n2.forgotten = 0 AND n2.last_heartbeat > ?9 AND n2.disk_free_bytes > 0
                         AND n2.id <> ?1
+                        AND (n2.role = 'builtin' OR (n2.role = 'external' AND j.kind IN ('resolve', 'audio')))
                         AND (SELECT count(*) FROM storage_jobs rj
                              WHERE rj.status = 'running' AND rj.node_id = n2.id)
                             < min(?10, coalesce(n2.max_concurrent_jobs, ?10))
