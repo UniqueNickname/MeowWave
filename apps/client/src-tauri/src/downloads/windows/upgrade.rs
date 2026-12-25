@@ -166,6 +166,22 @@ fn terminal_error(status: &str, code: Option<&str>) -> Option<AudioError> {
     }
 }
 
+pub(super) async fn compare(job: &Job, path: &Path) -> Result<Option<MeasuredAudio>, AudioError> {
+    let Some(baseline) = &job.upgrade else {
+        return Ok(None);
+    };
+    let path = path.to_owned();
+    let measured = tauri::async_runtime::spawn_blocking(move || measure_quality(&path))
+        .await
+        .map_err(|_| AudioError::DownloadNoBetterQuality)?
+        .ok_or(AudioError::DownloadNoBetterQuality)?;
+    if meowwave_native_music::audio_quality::strictly_better(&baseline.quality, &measured) {
+        Ok(Some(measured))
+    } else {
+        Err(AudioError::DownloadNoBetterQuality)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,21 +203,5 @@ mod tests {
             terminal_error("cancelled", None),
             Some(AudioError::DownloadCanceled)
         );
-    }
-}
-
-pub(super) async fn compare(job: &Job, path: &Path) -> Result<Option<MeasuredAudio>, AudioError> {
-    let Some(baseline) = &job.upgrade else {
-        return Ok(None);
-    };
-    let path = path.to_owned();
-    let measured = tauri::async_runtime::spawn_blocking(move || measure_quality(&path))
-        .await
-        .map_err(|_| AudioError::DownloadNoBetterQuality)?
-        .ok_or(AudioError::DownloadNoBetterQuality)?;
-    if meowwave_native_music::audio_quality::strictly_better(&baseline.quality, &measured) {
-        Ok(Some(measured))
-    } else {
-        Err(AudioError::DownloadNoBetterQuality)
     }
 }
