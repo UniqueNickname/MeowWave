@@ -14,10 +14,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use super::{
-    queue::{PRIORITY_CURRENT_TRACK, PRIORITY_PRELOAD},
-    StorageState,
-};
+use super::StorageState;
 use crate::{
     auth::{authenticate, local_peer, now_ms, AuthFailure},
     operations::respond,
@@ -70,22 +67,9 @@ async fn report(
         .bind(now)
         .execute(&mut *tx)
         .await?;
-        // Raise queued work for the live window; claim re-orders by presence,
-        // so a stale high priority never delays the current track.
-        let bump = if position == 0 {
-            PRIORITY_CURRENT_TRACK
-        } else {
-            PRIORITY_PRELOAD
-        };
-        sqlx::query(
-            "UPDATE storage_jobs SET priority = MAX(priority, ?2)
-             WHERE recording_id = ?1 AND status IN ('queued', 'retry')",
-        )
-        .bind(recording.to_string())
-        .bind(bump)
-        .execute(&mut *tx)
-        .await?;
     }
+    // The stored acquisition priorities stay untouched: claim re-orders by
+    // live presence, so the boost is temporary and expires with the TTL.
     sqlx::query("DELETE FROM storage_playback_presence WHERE last_seen <= ?1")
         .bind(now - PRESENCE_TTL_MS)
         .execute(&mut *tx)

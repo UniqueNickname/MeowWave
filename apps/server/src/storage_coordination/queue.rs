@@ -21,10 +21,9 @@ const LEASE_MS: i64 = 60_000;
 const HEARTBEAT_MS: i64 = 60_000;
 const MAX_ATTEMPTS: i64 = 6;
 
-/// Unified audio acquisition priority scale, highest first. Live playback
-/// presence outranks every stored priority in `claim`; see playback.rs.
-pub(crate) const PRIORITY_CURRENT_TRACK: i64 = 100;
-pub(crate) const PRIORITY_PRELOAD: i64 = 80;
+/// Stored audio acquisition priorities, highest first (full scale is
+/// documented in migration 0159). Live playback presence re-orders `claim`
+/// above every stored value; see playback.rs.
 pub(crate) const PRIORITY_MANUAL_DOWNLOAD: i64 = 60;
 pub(crate) const PRIORITY_IMPORT: i64 = 40;
 pub(crate) const PRIORITY_AUTO_DOWNLOAD: i64 = 20;

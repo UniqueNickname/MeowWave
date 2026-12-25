@@ -103,6 +103,14 @@ async fn claim_orders_by_priority_then_live_playback_presence() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    // The presence boost is temporary: stored acquisition priorities stay.
+    let next_priority: i64 =
+        sqlx::query_scalar("SELECT priority FROM storage_jobs WHERE recording_id=?1")
+            .bind(next_track.to_string())
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(next_priority, 20);
     let (status, second) = claim(&router, credential, &input).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(second["job"]["recording_id"], next_track.to_string());
