@@ -17,12 +17,7 @@ use tempfile::TempDir;
 use tokio::sync::OwnedSemaphorePermit;
 use uuid::Uuid;
 
-use super::{
-    failure::Failure,
-    media,
-    source_statistics::Samples,
-    Credentials, Lease, Target,
-};
+use super::{failure::Failure, media, source_statistics::Samples, Credentials, Lease, Target};
 use crate::{hash_file_async, safe_metadata, Storage};
 
 mod audio;

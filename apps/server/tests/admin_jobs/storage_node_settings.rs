@@ -45,14 +45,8 @@ async fn nullable_worker_settings_can_be_cleared_without_resetting_omitted_field
             json!({"max_concurrent_jobs": null}),
             json!(["Renamed", true, null]),
         ),
-        (
-            json!({"preferred": false}),
-            json!(["Renamed", false, null]),
-        ),
-        (
-            json!({"preferred": null}),
-            json!(["Renamed", false, null]),
-        ),
+        (json!({"preferred": false}), json!(["Renamed", false, null])),
+        (json!({"preferred": null}), json!(["Renamed", false, null])),
     ] {
         let (status, _) = call_key(
             &router,

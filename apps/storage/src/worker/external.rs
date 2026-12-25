@@ -194,8 +194,15 @@ impl Storage {
             }
         };
         if budget == 0 {
-            report_job_failure(client, credentials, &lease, &job, &target, Failure::DiskFull)
-                .await?;
+            report_job_failure(
+                client,
+                credentials,
+                &lease,
+                &job,
+                &target,
+                Failure::DiskFull,
+            )
+            .await?;
             return Ok(());
         }
         let unavailable =
@@ -222,10 +229,8 @@ impl Storage {
             )
             .await
         };
-        let result = renew_during(work, || {
-            post::<Value>(client, credentials, "renew", &lease)
-        })
-        .await?;
+        let result =
+            renew_during(work, || post::<Value>(client, credentials, "renew", &lease)).await?;
         samples.report(client, credentials, &lease).await;
         let acquired = match result {
             Ok(acquired) => acquired,

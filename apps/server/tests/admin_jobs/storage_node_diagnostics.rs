@@ -16,8 +16,15 @@ async fn node_list_reports_capabilities_capacity_activity_and_errors() {
         Some("Worker"),
     )
     .await;
-    let builtin_credential =
-        paired_node(&router, &owner, builtin, "https://storage.example", None, None).await;
+    let builtin_credential = paired_node(
+        &router,
+        &owner,
+        builtin,
+        "https://storage.example",
+        None,
+        None,
+    )
+    .await;
     policy(&database, 2, 3).await;
     let capabilities = json!({
         "platform": "linux",

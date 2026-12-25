@@ -18,8 +18,8 @@ use super::{nodes::authenticate_node, StorageState};
 use crate::auth::{local_peer, now_ms, AuthFailure};
 use crate::operations::respond;
 
-pub(super) mod local_artwork;
 mod discover;
+pub(super) mod local_artwork;
 mod placement;
 use placement::placement;
 
@@ -363,11 +363,10 @@ async fn complete(
     let lease = &input.lease;
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let node = authenticate_node(&mut tx, &headers, lease.generation).await?;
-    let builtin: bool =
-        sqlx::query_scalar("SELECT role='builtin' FROM storage_nodes WHERE id=?")
-            .bind(&node)
-            .fetch_one(&mut *tx)
-            .await?;
+    let builtin: bool = sqlx::query_scalar("SELECT role='builtin' FROM storage_nodes WHERE id=?")
+        .bind(&node)
+        .fetch_one(&mut *tx)
+        .await?;
     if !builtin {
         return Err(AuthFailure::Forbidden);
     }

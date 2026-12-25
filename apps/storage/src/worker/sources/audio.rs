@@ -161,11 +161,13 @@ impl Download<'_> {
         let (digest, size) = match verified_bytes(&prepared.path, budget).await {
             Ok(value) => value,
             Err(error) => {
-                self.samples.note(provider, StorageOutcome::LocalFailure, started);
+                self.samples
+                    .note(provider, StorageOutcome::LocalFailure, started);
                 return Err(error);
             }
         };
-        self.samples.note(provider, StorageOutcome::Success, started);
+        self.samples
+            .note(provider, StorageOutcome::Success, started);
         Ok(Acquired {
             path: prepared.path,
             digest,
@@ -339,9 +341,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         let results = match results {
             Ok(results) => results,
             Err(error) => {
-                download
-                    .samples
-                    .note(provider, from_music(error), started);
+                download.samples.note(provider, from_music(error), started);
                 attempts.retry(provider_failure(error))?;
                 continue;
             }

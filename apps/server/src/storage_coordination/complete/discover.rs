@@ -108,7 +108,10 @@ pub(super) async fn register(
     let node = authenticate_node(&mut tx, &headers, input.lease.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let item = target(&mut tx, &input.lease, &node, now).await?;
-    let recording = item.recording_id.as_deref().ok_or(AuthFailure::Validation)?;
+    let recording = item
+        .recording_id
+        .as_deref()
+        .ok_or(AuthFailure::Validation)?;
     if !matches!(item.kind.as_str(), "resolve" | "audio") {
         return Err(AuthFailure::Validation);
     }
@@ -162,7 +165,13 @@ mod tests {
     fn registration_requires_identity_and_measured_duration() {
         let good = candidate();
         let admit = |track: &ExternalTrack, measured| {
-            matches("Synthetic Artist", "Synthetic Song", 180_000, track, measured)
+            matches(
+                "Synthetic Artist",
+                "Synthetic Song",
+                180_000,
+                track,
+                measured,
+            )
         };
         assert!(admit(&good, 180_000));
         assert!(!admit(&good, 186_000));
@@ -203,12 +212,10 @@ mod tests {
                 .unwrap(),
             Some(first.clone())
         );
-        assert!(
-            record_source(&mut tx, "b", &track, 181_000, 30)
-                .await
-                .unwrap()
-                .is_none()
-        );
+        assert!(record_source(&mut tx, "b", &track, 181_000, 30)
+            .await
+            .unwrap()
+            .is_none());
         let row: (String, i64, i64) = sqlx::query_as(
             "SELECT s.recording_id, o.duration_ms, o.observed_at
              FROM recording_sources s JOIN storage_source_observations o ON o.source_id=s.id
