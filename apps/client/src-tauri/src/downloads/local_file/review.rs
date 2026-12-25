@@ -251,9 +251,6 @@ pub(crate) async fn download_review_decide(
         .iter()
         .find(|item| item.video_id == video_id)
         .ok_or(AudioError::ExternalSourceMissing)?;
-    if mode != "reject" && crate::storage_delivery::ready_only() {
-        return Err(AudioError::StorageAudioNotReady);
-    }
     if mode == "reject" {
         sqlx::query(
             "UPDATE duration_source_reviews SET rejected=1 WHERE device_id=?1

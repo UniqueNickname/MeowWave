@@ -17,7 +17,6 @@ pub(crate) use windows::AudioService;
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum AudioError {
     AudioUnavailable,
-    StorageAudioNotReady,
     ExternalProviderUnavailable,
     ExternalYtDlpMissing,
     ExternalProviderAuthenticationRequired,
@@ -225,9 +224,6 @@ pub(crate) async fn audio_open_external(
     context: Option<ListeningContext>,
     preview: Option<PreviewPlayback>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    if crate::storage_delivery::ready_only() {
-        return Err(AudioError::StorageAudioNotReady);
-    }
     if let Some(preview) = preview {
         return windows::open_external_preview(
             &service,

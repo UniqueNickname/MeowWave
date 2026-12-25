@@ -22,8 +22,6 @@ mod lyrics;
 mod music;
 #[cfg(not(target_os = "android"))]
 mod profile_work;
-#[cfg(not(target_os = "android"))]
-mod storage_delivery;
 
 #[derive(Serialize)]
 struct RuntimeCapabilities {

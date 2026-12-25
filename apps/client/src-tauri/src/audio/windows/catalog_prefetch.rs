@@ -59,9 +59,6 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     if storage::has_available(auth, recording).await {
         return Ok(current());
     }
-    if crate::storage_delivery::ready_only() {
-        return Ok(false);
-    }
     let policy =
         crate::music::provider_policy::effective(auth, &scope, SourceOperation::Playback).await;
     if verified_sources::read(&scope, recording)
