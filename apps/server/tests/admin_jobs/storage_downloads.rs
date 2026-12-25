@@ -40,15 +40,8 @@ async fn download_claim_returns_the_job_a_ticket_and_the_builtin_endpoint() {
     // A receiver without FFprobe cannot verify the incoming bytes, even if it
     // has more available disk than the healthy Storage.
     let broken = Uuid::new_v4();
-    let broken_credential = paired_node(
-        &router,
-        &owner,
-        broken,
-        "https://broken.local",
-        None,
-        None,
-    )
-    .await;
+    let broken_credential =
+        paired_node(&router, &owner, broken, "https://broken.local", None, None).await;
     assert_eq!(
         beat(
             &router,
