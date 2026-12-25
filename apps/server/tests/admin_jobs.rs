@@ -155,6 +155,110 @@ async fn create_user(router: &Router, token: &str, username: &str) -> String {
     created["user"]["id"].as_str().unwrap().to_owned()
 }
 
+async fn paired_node(
+    router: &Router,
+    owner: &str,
+    node: Uuid,
+    endpoint: &str,
+    role: Option<&str>,
+    display_name: Option<&str>,
+) -> String {
+    let mut pairing = json!({"node_id": node, "endpoint": endpoint});
+    if let Some(role) = role {
+        pairing["role"] = json!(role);
+    }
+    if let Some(display_name) = display_name {
+        pairing["display_name"] = json!(display_name);
+    }
+    let (status, token) = call_key(
+        router,
+        Method::POST,
+        "/v1/admin/storage/pairings",
+        Some(owner),
+        Some(Uuid::new_v4()),
+        Some(&pairing),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, paired) = call_key(
+        router,
+        Method::POST,
+        "/v1/storage/pair",
+        None,
+        None,
+        Some(&json!({"node_id": node, "token": token["token"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    paired["credential"].as_str().unwrap().to_owned()
+}
+
+async fn beat(
+    router: &Router,
+    credential: &str,
+    generation: i64,
+    capabilities: Option<Value>,
+) -> StatusCode {
+    let mut body = json!({
+        "generation": generation, "disk_total_bytes": 10000, "disk_free_bytes": 9000
+    });
+    if let Some(capabilities) = capabilities {
+        body["capabilities"] = capabilities;
+    }
+    call_key(
+        router,
+        Method::POST,
+        "/v1/storage/heartbeat",
+        Some(credential),
+        None,
+        Some(&body),
+    )
+    .await
+    .0
+}
+
+async fn policy(database: &SqlitePool, revision: i64, max_concurrent_jobs: i64) {
+    sqlx::query(
+        "UPDATE storage_policy
+         SET auto_fill_enabled = 1, revision = ?, max_concurrent_jobs = ?",
+    )
+    .bind(revision)
+    .bind(max_concurrent_jobs)
+    .execute(database)
+    .await
+    .unwrap();
+}
+
+async fn queue_audio_job(database: &SqlitePool, id: &str, recording: &str, provider: &str) {
+    // recording_sources enforces UNIQUE(provider, external_key), so derive a
+    // valid key per recording instead of reusing one fixed value.
+    let external_key: String = recording
+        .chars()
+        .take(11)
+        .chain(std::iter::repeat('x'))
+        .take(11)
+        .collect();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+         VALUES ('{recording}', '{recording}', '{recording}', 'studio', 0, 1);
+         INSERT INTO recording_sources (id,recording_id,provider,external_key)
+         VALUES ('src-{recording}', '{recording}', '{provider}', '{external_key}');
+         INSERT INTO storage_manual_requests VALUES ('{recording}', 0);
+         INSERT INTO storage_jobs (id,recording_id,kind,created_at)
+         VALUES ('{id}', '{recording}', 'audio', 0);"
+    )))
+    .execute(database)
+    .await
+    .unwrap();
+}
+
+fn worker_capabilities() -> Value {
+    serde_json::from_str(
+        r#"{"ffmpeg":true,"ffprobe":true,"ytdlp":true,"flacora":false,"sources":["youtube"]}"#,
+    )
+    .unwrap()
+}
+
 #[path = "admin_jobs/enqueue.rs"]
 mod enqueue;
 
@@ -166,6 +270,12 @@ mod storage_policy;
 
 #[path = "admin_jobs/storage_nodes.rs"]
 mod storage_nodes;
+
+#[path = "admin_jobs/storage_workers.rs"]
+mod storage_workers;
+
+#[path = "admin_jobs/storage_downloads.rs"]
+mod storage_downloads;
 
 #[path = "admin_jobs/storage_queue.rs"]
 mod storage_queue;

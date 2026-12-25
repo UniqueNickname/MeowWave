@@ -81,7 +81,7 @@ fn doctor() {
         ("yt-dlp", &ytdlp),
     ] {
         let status = Command::new(program)
-            .arg("-version")
+            .arg("--version")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();

@@ -17,7 +17,7 @@ use super::{nodes::authenticate_node, StorageState};
 use crate::auth::{local_peer, now_ms, AuthFailure};
 use crate::operations::respond;
 
-const LEASE_MS: i64 = 60_000;
+pub(super) const LEASE_MS: i64 = 60_000;
 const HEARTBEAT_MS: i64 = 60_000;
 const MAX_ATTEMPTS: i64 = 6;
 
@@ -38,14 +38,14 @@ pub(super) fn router() -> Router<Arc<StorageState>> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Kind {
+pub(super) enum Kind {
     Resolve,
     Audio,
     Artwork,
 }
 
 impl Kind {
-    fn as_str(&self) -> &'static str {
+    pub(super) fn as_str(&self) -> &'static str {
         match self {
             Self::Resolve => "resolve",
             Self::Audio => "audio",
@@ -72,32 +72,35 @@ struct LeaseInput {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-struct Job {
-    id: String,
-    recording_id: Option<String>,
-    release_id: Option<String>,
-    kind: String,
-    quality_profile: String,
-    attempt: i64,
-    fence: i64,
-    lease_until: i64,
+pub(super) struct Job {
+    pub(super) id: String,
+    pub(super) recording_id: Option<String>,
+    pub(super) release_id: Option<String>,
+    pub(super) kind: String,
+    pub(super) quality_profile: String,
+    pub(super) attempt: i64,
+    pub(super) fence: i64,
+    pub(super) lease_until: i64,
 }
 
 #[derive(sqlx::FromRow)]
-struct Gate {
-    auto_fill_enabled: bool,
-    max_concurrent_jobs: i64,
-    revision: i64,
+pub(super) struct Gate {
+    pub(super) auto_fill_enabled: bool,
+    pub(super) max_concurrent_jobs: i64,
+    pub(super) revision: i64,
+    pub(super) node_max_concurrent_jobs: Option<i64>,
+    pub(super) preferred: bool,
 }
 
-async fn gate(
+pub(super) async fn gate(
     tx: &mut Transaction<'_, Sqlite>,
     node: &str,
     policy_revision: i64,
     now: i64,
 ) -> Result<Gate, AuthFailure> {
     let gate: Gate = sqlx::query_as(
-        "SELECT p.auto_fill_enabled, p.max_concurrent_jobs, p.revision
+        "SELECT p.auto_fill_enabled, p.max_concurrent_jobs, p.revision,
+                n.max_concurrent_jobs AS node_max_concurrent_jobs, n.preferred
          FROM storage_policy p CROSS JOIN storage_nodes n
          WHERE p.singleton = 1 AND n.id = ? AND n.last_heartbeat > ?
            AND n.disk_free_bytes > 0",
@@ -113,7 +116,10 @@ async fn gate(
     Ok(gate)
 }
 
-async fn expire_leases(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<(), AuthFailure> {
+pub(super) async fn expire_leases(
+    tx: &mut Transaction<'_, Sqlite>,
+    now: i64,
+) -> Result<(), AuthFailure> {
     // Recovery includes revoked nodes and replaced credentials, not just timeouts.
     sqlx::query(
         "UPDATE storage_jobs SET
@@ -149,23 +155,55 @@ async fn claim(
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let gate = gate(&mut tx, &node, input.policy_revision, now).await?;
-    super::plan::fence_unpermitted(&mut tx).await?;
     expire_leases(&mut tx, now).await?;
-    if !matches!(input.kind, Kind::Artwork) {
-        super::plan::finish_available_audio(&mut tx).await?;
+    let job = claim_job(&mut tx, &node, input.generation, input.kind, &gate, now).await?;
+    tx.commit().await?;
+    Ok(respond(StatusCode::OK, Some(json!({"job": job}))))
+}
+
+/// Shared queue selection for the built-in claim and the download workers:
+/// lease recovery, per-node and global limits, preferred nodes and live
+/// playback presence all apply identically.
+pub(super) async fn claim_job(
+    tx: &mut Transaction<'_, Sqlite>,
+    node: &str,
+    generation: i64,
+    kind: Kind,
+    gate: &Gate,
+    now: i64,
+) -> Result<Option<Job>, AuthFailure> {
+    super::plan::fence_unpermitted(tx).await?;
+    if !matches!(kind, Kind::Artwork) {
+        super::plan::finish_available_audio(tx).await?;
     }
     let running: i64 =
         sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'running'")
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut **tx)
             .await?;
+    let node_running: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM storage_jobs WHERE status = 'running' AND node_id = ?",
+    )
+    .bind(node)
+    .fetch_one(&mut **tx)
+    .await?;
+    // The node limit is capped by the global policy: a node never raises the
+    // shared ceiling, only lowers its own share of it.
+    let node_limit = gate
+        .node_max_concurrent_jobs
+        .map_or(gate.max_concurrent_jobs, |max| {
+            max.min(gate.max_concurrent_jobs)
+        });
     let deleting: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM storage_deletions WHERE node_id = ?
          AND completed_at IS NULL)",
     )
-    .bind(&node)
-    .fetch_one(&mut *tx)
+    .bind(node)
+    .fetch_one(&mut **tx)
     .await?;
-    let job: Option<Job> = if deleting || running >= gate.max_concurrent_jobs {
+    let job: Option<Job> = if deleting
+        || running >= gate.max_concurrent_jobs
+        || node_running >= node_limit
+    {
         None
     } else {
         sqlx::query_as(
@@ -202,6 +240,26 @@ async fn claim(
                      AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
                        WHERE skip.job_id=j.id AND skip.device_id=p.device_id AND skip.until_ms>?5)
                    )
+                  AND (?8 OR NOT EXISTS (
+                      SELECT 1 FROM storage_nodes n2
+                      WHERE n2.preferred = 1 AND n2.enabled = 1 AND n2.revoked_at IS NULL
+                        AND n2.forgotten = 0 AND n2.last_heartbeat > ?9 AND n2.disk_free_bytes > 0
+                        AND n2.id <> ?1
+                        AND (SELECT count(*) FROM storage_jobs rj
+                             WHERE rj.status = 'running' AND rj.node_id = n2.id)
+                            < min(?10, coalesce(n2.max_concurrent_jobs, ?10))
+                        AND (j.recording_id IS NULL OR EXISTS (
+                            SELECT 1 FROM recording_sources s
+                            WHERE s.recording_id = j.recording_id
+                              AND EXISTS (SELECT 1 FROM json_each(n2.capabilities, '$.sources') src
+                                          WHERE src.value = s.provider)
+                              AND (s.provider NOT IN ('youtube', 'soundcloud', 'flacora')
+                                   OR (s.provider IN ('youtube', 'soundcloud')
+                                       AND json_extract(n2.capabilities, '$.ytdlp') = 1)
+                                   OR (s.provider = 'flacora'
+                                       AND json_extract(n2.capabilities, '$.flacora') = 1))
+                        ))
+                  ))
                  ORDER BY
                      CASE
                          WHEN EXISTS (SELECT 1 FROM storage_playback_presence now_playing
@@ -216,18 +274,20 @@ async fn claim(
              RETURNING id, recording_id, release_id, kind, quality_profile,
                        attempt, fence, lease_until",
         )
-        .bind(&node)
-        .bind(input.generation)
+        .bind(node)
+        .bind(generation)
         .bind(now + LEASE_MS)
-        .bind(input.kind.as_str())
+        .bind(kind.as_str())
         .bind(now)
         .bind(MAX_ATTEMPTS)
         .bind(gate.auto_fill_enabled)
-        .fetch_optional(&mut *tx)
+        .bind(gate.preferred)
+        .bind(now - HEARTBEAT_MS)
+        .bind(gate.max_concurrent_jobs)
+        .fetch_optional(&mut **tx)
         .await?
     };
-    tx.commit().await?;
-    Ok(respond(StatusCode::OK, Some(json!({"job": job}))))
+    Ok(job)
 }
 
 pub(super) fn valid_lease(job: &str, fence: i64) -> bool {

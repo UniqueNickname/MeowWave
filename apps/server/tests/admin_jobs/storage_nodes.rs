@@ -342,3 +342,126 @@ async fn connecting_storage_recovers_local_library_without_repeating_every_heart
             .unwrap();
     assert_eq!(queued, 0);
 }
+
+#[tokio::test]
+async fn downloader_settings_are_copied_at_pairing_and_repairs_reset_capabilities() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    let node = Uuid::new_v4();
+    let credential = paired_node(
+        &router,
+        &owner,
+        node,
+        "https://worker.example",
+        Some("external"),
+        Some("Worker One"),
+    )
+    .await;
+    assert_eq!(
+        beat(&router, &credential, 1, Some(worker_capabilities())).await,
+        StatusCode::OK
+    );
+    let (_, nodes) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/nodes",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    let item = &nodes["items"][0];
+    assert_eq!(item["role"], "external");
+    assert_eq!(item["display_name"], "Worker One");
+    assert_eq!(item["capabilities"]["ytdlp"], true);
+    assert_eq!(item["capabilities"]["sources"], json!(["youtube"]));
+    // A repair re-pair copies the owner's new settings and clears stale
+    // capabilities until the node reports them again.
+    let credential = paired_node(
+        &router,
+        &owner,
+        node,
+        "https://worker2.example",
+        Some("external"),
+        Some("Worker Two"),
+    )
+    .await;
+    let (_, nodes) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/nodes",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    let item = &nodes["items"][0];
+    assert_eq!(item["endpoint"], "https://worker2.example/");
+    assert_eq!(item["display_name"], "Worker Two");
+    assert!(item["capabilities"].is_null());
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            "/v1/storage/heartbeat",
+            Some(&credential),
+            None,
+            Some(&json!({"generation": 1, "disk_total_bytes": 1, "disk_free_bytes": 1}))
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let database: (String,) = sqlx::query_as("SELECT role FROM storage_nodes WHERE id = ?")
+        .bind(node.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(database.0, "external");
+}
+
+#[tokio::test]
+async fn capabilities_are_validated_and_a_silent_heartbeat_clears_them() {
+    let directory = tempfile::tempdir().unwrap();
+    let (_database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    let node = Uuid::new_v4();
+    let credential = paired_node(&router, &owner, node, "https://worker.example", None, None).await;
+    for invalid in [
+        json!({"ffmpeg": "yes"}),
+        json!({"ffmpeg": true, "bogus": 1}),
+        json!({"sources": "youtube"}),
+        json!({"sources": [1]}),
+    ] {
+        assert_eq!(
+            beat(&router, &credential, 1, Some(invalid)).await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        beat(&router, &credential, 1, Some(worker_capabilities())).await,
+        StatusCode::OK
+    );
+    let (_, nodes) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/nodes",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(nodes["items"][0]["capabilities"], worker_capabilities());
+    assert_eq!(beat(&router, &credential, 1, None).await, StatusCode::OK);
+    let (_, nodes) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/nodes",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    assert!(nodes["items"][0]["capabilities"].is_null());
+}

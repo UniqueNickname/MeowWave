@@ -1,7 +1,7 @@
 use crate::auth::OfflineGrant;
 use axum::{
     extract::DefaultBodyLimit,
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
     Router,
 };
 use chacha20poly1305::XChaCha20Poly1305;
@@ -14,12 +14,14 @@ mod background_artwork;
 mod client_priority;
 mod complete;
 mod delete;
+pub(crate) mod download;
 pub(crate) mod download_requests;
 mod fallback;
 mod inventory;
 mod lyrics;
 mod media;
 mod monochrome_session;
+mod node_admin;
 mod nodes;
 mod plan;
 mod playback;
@@ -45,8 +47,11 @@ pub(crate) fn router(
 ) -> Router {
     Router::new()
         .route("/v1/admin/storage/pairings", post(nodes::create_pairing))
-        .route("/v1/admin/storage/nodes", get(nodes::list))
-        .route("/v1/admin/storage/nodes/{node_id}", delete(nodes::revoke))
+        .route("/v1/admin/storage/nodes", get(node_admin::list))
+        .route(
+            "/v1/admin/storage/nodes/{node_id}",
+            put(node_admin::update_node).delete(nodes::revoke),
+        )
         .route(
             "/v1/admin/storage/nodes/{node_id}/forget",
             delete(nodes::forget),
@@ -63,6 +68,7 @@ pub(crate) fn router(
             post(statistics::report::record).layer(DefaultBodyLimit::max(4096)),
         )
         .merge(queue::router())
+        .merge(download::router())
         .merge(monochrome_session::router())
         .merge(queue_admin::router())
         .merge(read::router())
