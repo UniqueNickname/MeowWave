@@ -219,9 +219,14 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
     assert_eq!(job["quality_profile"], quality_profile);
     let lease = json!({"generation":1,"policy_revision":2,"job_id":job["id"],"fence":job["fence"]});
     let (status, description) = call_key(
-        &router, Method::POST, "/v1/storage/jobs/describe",
-        Some(&worker_credential), None, Some(&lease),
-    ).await;
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/describe",
+        Some(&worker_credential),
+        None,
+        Some(&lease),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(description["quality_baseline"]["asset_id"], linked);
     assert_eq!(description["quality_baseline"]["digest"], digest);
@@ -242,8 +247,15 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
     // A different digest alone is not a quality improvement.
     assert_eq!(
         call_key(
-            &router, Method::POST, complete, Some(&builtin_credential), None, Some(&payload)
-        ).await.0,
+            &router,
+            Method::POST,
+            complete,
+            Some(&builtin_credential),
+            None,
+            Some(&payload)
+        )
+        .await
+        .0,
         StatusCode::CONFLICT
     );
     let (status, still_ready) = call_key(
@@ -253,7 +265,8 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
         Some(&owner),
         None,
         Some(&json!({"recording_id":recording})),
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(still_ready["grant"]["object_key"], digest);
 
@@ -297,8 +310,15 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
     payload["size_bytes"] = json!(22044);
     assert_eq!(
         call_key(
-            &router, Method::POST, complete, Some(&builtin_credential), None, Some(&payload)
-        ).await.0,
+            &router,
+            Method::POST,
+            complete,
+            Some(&builtin_credential),
+            None,
+            Some(&payload)
+        )
+        .await
+        .0,
         StatusCode::CONFLICT
     );
     payload["media"]["sample_rate"] = json!(16000);
@@ -306,8 +326,14 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
     payload["media"]["stream_bitrate"] = json!(256000);
     payload["size_bytes"] = json!(32044);
     let (status, published) = call_key(
-        &router, Method::POST, complete, Some(&builtin_credential), None, Some(&payload)
-    ).await;
+        &router,
+        Method::POST,
+        complete,
+        Some(&builtin_credential),
+        None,
+        Some(&payload),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_ne!(published["asset_id"], linked);
     let (status, upgraded_read) = call_key(
@@ -317,12 +343,14 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
         Some(&owner),
         None,
         Some(&json!({"recording_id": recording})),
-    ).await;
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(upgraded_read["grant"]["object_key"], payload["digest"]);
-    let ready: i64 = sqlx::query_scalar("SELECT count(*) FROM storage_objects WHERE status='ready'")
-        .fetch_one(&database)
-        .await
-        .unwrap();
+    let ready: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM storage_objects WHERE status='ready'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(ready, 3, "old copies must not be deleted");
 }

@@ -331,7 +331,9 @@ impl Storage {
                     .await;
                 }
                 match error {
-                    Failure::InvalidMedia | Failure::NoBetterQuality => StatusCode::UNPROCESSABLE_ENTITY,
+                    Failure::InvalidMedia | Failure::NoBetterQuality => {
+                        StatusCode::UNPROCESSABLE_ENTITY
+                    }
                     Failure::DiskFull => StatusCode::INSUFFICIENT_STORAGE,
                     Failure::Cancelled => StatusCode::CONFLICT,
                     _ => StatusCode::SERVICE_UNAVAILABLE,
