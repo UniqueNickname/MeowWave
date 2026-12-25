@@ -26,8 +26,15 @@ cleanup() {
     if [[ "${ANDROID_SERIAL:-}" == emulator-5554 ]]; then
       timeout 15 "$adb" logcat -d -s MeowWaveRuntime AndroidRuntime chromium art libc DEBUG || true
       timeout 15 "$adb" logcat -b crash -d || true
-      timeout 10 "$adb" shell dumpsys activity exit-info app.meowwave.client || true
-      timeout 10 "$adb" shell cat /sdcard/meowwave-window.xml || true
+      # API 29 has no ApplicationExitInfo. Keep the system's actual kill/ANR
+      # evidence and memory state, not just application-level logcat tags.
+      timeout 15 "$adb" logcat -b events -d -s am_kill am_proc_died am_crash am_anr am_low_memory || true
+      timeout 15 "$adb" logcat -b system -d -s ActivityManager ActivityTaskManager lmkd WindowManager || true
+      timeout 10 "$adb" shell cat /proc/meminfo || true
+      timeout 10 "$adb" shell dumpsys meminfo app.meowwave.client || true
+      if timeout 20 "$adb" shell uiautomator dump /sdcard/meowwave-failure-window.xml >/dev/null 2>&1; then
+        timeout 10 "$adb" shell cat /sdcard/meowwave-failure-window.xml || true
+      fi
       mkdir -p "${RUNNER_TEMP:-/tmp}/meowwave-android-ui"
       while IFS= read -r name; do
         [[ "$name" == meowwave-ui-*.png ]] || continue
@@ -61,7 +68,11 @@ grep -Fxq "$avd" <<<"$avds" || { echo "Emulator cannot find AVD: $avds" >&2; exi
 # waiting indefinitely for an arbitrary device.
 "$adb" start-server
 export ANDROID_SERIAL=emulator-5554
-"$emulator" -avd "$avd" -port 5554 -accel on -cores 2 -memory 2048 \
+# Native projection, WebView and Media3 checks run on the same guest. Leave
+# headroom for system services and the renderer after the instrumentation suite.
+# This changes only the CI device, never app heap settings or test assertions.
+free -m
+"$emulator" -avd "$avd" -port 5554 -accel on -cores 2 -memory 4096 \
   -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader \
   -feature -Vulkan -camera-back none -camera-front none > "$emulator_log" 2>&1 &
 emu=$!
@@ -145,7 +156,7 @@ instrument=$(timeout 240 "$adb" shell am instrument -w \
   -e class app.meowwave.client.AccountProjectionTest,app.meowwave.client.PlaybackNativeTest,app.meowwave.client.DownloadNativeTest,app.meowwave.client.PersonalAssetsNativeTest \
   -e notClass "$scheduler_case" "$runner")
 printf '%s\n' "$instrument"
-grep -Fq 'OK (21 tests)' <<<"$instrument"
+grep -Fq 'OK (22 tests)' <<<"$instrument"
 # Run the real registration and cancellation test in its own fresh process.
 "$adb" shell am force-stop app.meowwave.client
 scheduler=$(timeout 240 "$adb" shell am instrument -w -e class "$scheduler_case" "$runner")
@@ -157,6 +168,7 @@ grep -Fq 'OK (1 test)' <<<"$scheduler"
 "$adb" shell am force-stop app.meowwave.client
 "$adb" shell wm density 160
 "$adb" shell wm size 390x844
+echo "Native visual fixture: 390x844"
 ui_status=0
 ui=$(timeout 240 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner") || ui_status=$?
 printf '%s\n' "$ui"
@@ -170,6 +182,7 @@ for screen in home library playlist radio-stations radio lyrics history statisti
 done
 "$adb" shell am force-stop app.meowwave.client
 "$adb" shell wm size 320x640
+echo "Native visual fixture: 320x640"
 ui_status=0
 ui=$(timeout 240 "$adb" shell am instrument -w -e class app.meowwave.client.AmbientNativeUiTest "$runner") || ui_status=$?
 printf '%s\n' "$ui"

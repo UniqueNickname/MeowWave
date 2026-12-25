@@ -113,6 +113,13 @@ pub(super) async fn process(
     queue::finish(&mut db, &work, result)
         .await
         .map_err(storage_error)?;
+    crate::library::local_audio_scan::diagnostics::copy_report(
+        &scope,
+        &mut db,
+        &work.job_id,
+        false,
+    )
+    .await;
     Ok(true)
 }
 

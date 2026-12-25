@@ -5,6 +5,8 @@ use uuid::Uuid;
 use super::AuthClient;
 
 #[cfg(windows)]
+pub(crate) mod diagnostics;
+#[cfg(windows)]
 mod evidence;
 #[cfg(windows)]
 mod inventory;
@@ -40,6 +42,13 @@ pub(crate) enum Request {
         offset: usize,
     },
     Resume,
+    #[cfg(windows)]
+    Diagnostics {
+        id: Uuid,
+        #[serde(default)]
+        rows: Vec<diagnostics::RowUpdate>,
+        phase: Option<diagnostics::Phase>,
+    },
     Review {
         id: Uuid,
     },
@@ -96,7 +105,12 @@ pub(crate) enum Response {
     #[cfg(windows)]
     ReviewRows { items: Vec<serde_json::Value> },
     #[cfg(windows)]
-    ImportStatus { job: Option<queue::Status> },
+    Diagnostics { path: Option<String>, failed: bool },
+    #[cfg(windows)]
+    ImportStatus {
+        job: Option<queue::Status>,
+        log_path: Option<String>,
+    },
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
