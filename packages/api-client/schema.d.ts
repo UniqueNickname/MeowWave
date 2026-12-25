@@ -5426,6 +5426,7 @@ export interface components {
             container: string;
             codec: string;
             bitrate: number;
+            stream_bitrate?: number;
             sample_rate: number;
             bit_depth?: number;
             duration_ms: number;

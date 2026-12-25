@@ -24,6 +24,7 @@ mod monochrome_session;
 mod node_admin;
 mod nodes;
 mod plan;
+mod quality_measurements;
 mod playback;
 mod provenance;
 mod queue;

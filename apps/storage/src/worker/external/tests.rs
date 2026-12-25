@@ -269,6 +269,7 @@ async fn two_node_upload_remeasures_and_persists_only_verified_audio() {
     assert_eq!(published["media"]["codec"], "pcm_s16le");
     assert_eq!(published["media"]["duration_ms"], 1000);
     assert_eq!(published["media"]["sample_rate"], 8000);
+    assert_eq!(published["media"]["stream_bitrate"], 128000);
     let failed = control.failed.lock().unwrap().clone();
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0]["job_id"], "corrupt");

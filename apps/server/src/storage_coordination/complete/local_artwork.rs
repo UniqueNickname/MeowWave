@@ -8,6 +8,8 @@ pub(super) enum Media {
         container: String,
         codec: String,
         bitrate: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stream_bitrate: Option<i64>,
         sample_rate: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bit_depth: Option<u8>,

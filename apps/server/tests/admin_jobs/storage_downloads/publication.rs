@@ -87,7 +87,7 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
         "provenance": "synthetic transfer fixture",
         "media": {"kind": "audio", "source_id": format!("src-{recording}"),
             "container": "wav", "codec": "pcm_s16le", "bitrate": 128000,
-            "sample_rate": 8000, "bit_depth": 16, "duration_ms": 1000}
+            "sample_rate": 8000, "bit_depth": 16, "stream_bitrate": 128000, "duration_ms": 1000}
     });
     let complete = "/v1/storage/jobs/complete";
     for (credential, expected) in [
@@ -114,6 +114,27 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
         .unwrap();
     assert_eq!(count, 0);
     payload["lease"]["fence"] = json!(2);
+    payload["media"]["stream_bitrate"] = json!(999999);
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            complete,
+            Some(&builtin_credential),
+            None,
+            Some(&payload)
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let measurements: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM storage_audio_stream_measurements")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(measurements, 0);
+    payload["media"]["stream_bitrate"] = json!(128000);
     let (status, asset) = call_key(
         &router,
         Method::POST,
@@ -139,6 +160,14 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
         .await
         .unwrap();
     assert_eq!(asset["asset_id"], linked);
+    let bitrate: i64 = sqlx::query_scalar(
+        "SELECT bitrate FROM storage_audio_stream_measurements WHERE asset_id=?",
+    )
+    .bind(&linked)
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(bitrate, 128000);
     assert_eq!(read["grant"]["endpoint"], "https://storage.local/");
     assert_eq!(read["grant"]["object_key"], digest);
     assert_eq!(read["grant"]["size_bytes"], 16044);

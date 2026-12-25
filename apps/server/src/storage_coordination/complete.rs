@@ -183,6 +183,7 @@ impl Complete {
                     container,
                     codec,
                     bitrate,
+                    stream_bitrate,
                     sample_rate,
                     bit_depth,
                     duration_ms,
@@ -190,6 +191,7 @@ impl Complete {
                 } => {
                     super::media::supported(container, codec)
                         && (1..=20_000_000).contains(bitrate)
+                        && stream_bitrate.is_none_or(|measured| measured == *bitrate)
                         && (8_000..=384_000).contains(sample_rate)
                         && bit_depth.is_none_or(|depth| (1..=64).contains(&depth))
                         && (1..=1_205_000).contains(duration_ms)
@@ -222,6 +224,7 @@ async fn save_asset(
             container,
             codec,
             bitrate,
+            stream_bitrate,
             sample_rate,
             bit_depth,
             duration_ms,
@@ -304,6 +307,9 @@ async fn save_asset(
             .fetch_optional(&mut **tx)
             .await?
             .ok_or(AuthFailure::SyncConflict)?;
+            if let Some(bitrate) = stream_bitrate {
+                super::quality_measurements::record(tx, &id, *bitrate).await?;
+            }
             provenance.save_label(tx, &id).await?;
             Ok(id)
         }
