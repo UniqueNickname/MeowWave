@@ -1,5 +1,6 @@
 //! Owner-only Storage operations through the existing native account session.
 //! No long-lived node credential is returned to the webview.
+use reqwest::{RequestBuilder, Url};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::State;
@@ -187,28 +188,60 @@ pub(crate) async fn storage_admin_forget(
     change_storage_node(&state, &format!("v1/admin/storage/nodes/{node_id}/forget")).await
 }
 
-async fn change_storage_node(state: &AuthClient, path: &str) -> Result<(), AuthError> {
+async fn send_node_request(
+    state: &AuthClient,
+    path: &str,
+    request: impl Fn(&str, Url) -> RequestBuilder,
+) -> Result<(), AuthError> {
     let mut current = state.lock_session().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
     let url = endpoint(&session.origin, path)?;
     let key = Uuid::new_v4().to_string();
-    let request = |access: &str| {
-        state
-            .http
-            .delete(url.clone())
-            .header("Idempotency-Key", &key)
-            .bearer_auth(access)
-    };
-    let result = match send_empty(request(&session.access)).await {
+    let make = |access: &str| request(access, url.clone()).header("Idempotency-Key", &key);
+    let result = match send_empty(make(&session.access)).await {
         Err(AuthError::AuthSessionExpired) => {
             match session.rotate(&state.http, &state.data_root).await {
-                Ok(()) => send_empty(request(&session.access)).await,
+                Ok(()) => send_empty(make(&session.access)).await,
                 Err(error) => Err(error),
             }
         }
         result => result,
     };
     session.handle_auth_result(&state.data_root, result)
+}
+
+async fn change_storage_node(state: &AuthClient, path: &str) -> Result<(), AuthError> {
+    send_node_request(state, path, |access, url| {
+        state.http.delete(url).bearer_auth(access)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn storage_admin_update_node(
+    state: State<'_, AuthClient>,
+    node_id: Uuid,
+    display_name: Option<String>,
+    preferred: Option<bool>,
+    max_concurrent_jobs: Option<i64>,
+) -> Result<(), AuthError> {
+    let body = json!({
+        "display_name": display_name,
+        "preferred": preferred,
+        "max_concurrent_jobs": max_concurrent_jobs,
+    });
+    send_node_request(
+        &state,
+        &format!("v1/admin/storage/nodes/{node_id}"),
+        |access, url| {
+            state
+                .http
+                .put(url)
+                .json(&body)
+                .bearer_auth(access)
+        },
+    )
+    .await
 }
 
 #[tauri::command]

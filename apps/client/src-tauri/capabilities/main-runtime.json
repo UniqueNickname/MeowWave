@@ -45,6 +45,7 @@
     "allow-storage-admin-pairing",
     "allow-storage-admin-revoke",
     "allow-storage-admin-forget",
+    "allow-storage-admin-update-node",
     "allow-storage-admin-delete-object",
     "allow-catalog-page",
     "allow-catalog-metadata",

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
+import type { StorageNode, StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   cancelStorageJob, clearStorageHistory, createStoragePairing, forgetStorageNode, readStorageOverview,
-  requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
+  requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
 import { notify, UiButton, UiDisclosure, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import StorageJobDetails from './StorageJobDetails.vue'
@@ -25,6 +25,7 @@ const showHistory = ref(false)
 const nodeId = ref('')
 const endpoint = ref('')
 const pairing = ref<StoragePairing>()
+const nodeSettings = ref<Record<string, { name: string; preferred: boolean; maxJobs: string }>>({})
 let disposed = false
 let pairingTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -90,6 +91,36 @@ async function load() {
   revokeId.value = ''
   forgetId.value = ''
   applyPolicy(next.policy)
+  const settings: Record<string, { name: string; preferred: boolean; maxJobs: string }> = {}
+  for (const node of next.nodes.items) {
+    settings[node.id] = {
+      name: node.display_name ?? '',
+      preferred: node.preferred,
+      maxJobs: node.max_concurrent_jobs === null ? '' : String(node.max_concurrent_jobs),
+    }
+  }
+  nodeSettings.value = settings
+}
+
+function nodeCanSave(node: StorageNode) {
+  const settings = nodeSettings.value[node.id]
+  if (!settings) return false
+  if (settings.maxJobs === '') return true
+  const jobs = Number(settings.maxJobs)
+  return Number.isInteger(jobs) && jobs >= 1 && jobs <= 16
+}
+
+function saveNode(node: StorageNode) {
+  const settings = nodeSettings.value[node.id]
+  if (!settings || !nodeCanSave(node)) return
+  return action(async () => {
+    await updateStorageNode(node.id, {
+      display_name: settings.name.trim() || null,
+      preferred: settings.preferred,
+      max_concurrent_jobs: settings.maxJobs === '' ? null : Number(settings.maxJobs),
+    })
+    if (!disposed) notify.success(t('storageNodeSaved'))
+  })
 }
 
 function fail(reason: unknown) {
@@ -322,11 +353,14 @@ function failureLabel(code: string): string {
         <ul v-else :class="$style.items">
           <li v-for="node in overview.nodes.items" :key="node.id">
             <div :class="$style.row">
-              <strong :class="$style.copy">{{ node.endpoint }}</strong>
+              <strong :class="$style.copy">{{ node.display_name || node.endpoint }}</strong>
               <span :class="[$style.status, node.enabled && node.online && $style.online]">
                 {{ t(node.enabled ? (node.online ? 'storageOnline' : 'storageOffline') : 'storageRevoked') }}
               </span>
             </div>
+            <p v-if="node.capabilities?.sources?.length" :class="$style.muted">
+              {{ t('storageNodeSources', { sources: node.capabilities?.sources.join(', ') }) }}
+            </p>
             <template v-if="node.disk_free_bytes !== null && node.disk_total_bytes !== null">
               <p :class="$style.muted">
                 {{ t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) }) }}
@@ -342,6 +376,36 @@ function failureLabel(code: string): string {
                 {{ t('storageHealthy') }}
               </p>
             </div>
+            <UiDisclosure :label="t('storageNodeSettings')" :class="$style.details" compact>
+              <form v-if="nodeSettings[node.id]" :class="$style.group" @submit.prevent="saveNode(node)">
+                <UiField
+                  :id="`storage-node-name-${node.id}`" v-model="nodeSettings[node.id].name"
+                  :label="t('storageNodeName')" :disabled="busy" :max-length="64"
+                />
+                <p :class="$style.muted">
+                  {{ t('storageNodeNameHint') }}
+                </p>
+                <UiSwitch
+                  :id="`storage-node-preferred-${node.id}`" v-model="nodeSettings[node.id].preferred"
+                  :label="t('storageNodePreferred')" :disabled="busy"
+                />
+                <p :class="$style.muted">
+                  {{ t('storageNodePreferredHint') }}
+                </p>
+                <UiField
+                  :id="`storage-node-max-jobs-${node.id}`" v-model="nodeSettings[node.id].maxJobs"
+                  :label="t('storageNodeMaxJobs')" :disabled="busy" :max-length="2"
+                />
+                <p :class="$style.muted">
+                  {{ t('storageNodeMaxJobsHint') }}
+                </p>
+                <div :class="$style.actions">
+                  <UiButton variant="primary" type="submit" :disabled="busy || !nodeCanSave(node)">
+                    {{ t('storageSave') }}
+                  </UiButton>
+                </div>
+              </form>
+            </UiDisclosure>
             <div v-if="!node.enabled" :class="$style.actions">
               <UiButton v-if="forgetId !== node.id" variant="ghost" :disabled="busy || dirty" @click="forgetId = node.id">
                 {{ t('storageForgetNode') }}

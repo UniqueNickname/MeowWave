@@ -3988,6 +3988,33 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+    "put":
+      "operationId": "updateStorageNode"
+      "summary": "Настройки узла Storage"
+      "description": "Имя, приоритет и собственный лимит параллельных заданий."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"node_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageNodeSettings"
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/storage/nodes/{node_id}/forget":
     "delete":
       "operationId": "forgetStorageNode"
@@ -4058,6 +4085,64 @@
             "application/json":
               "schema":
                 "$ref": "#/components/schemas/StoragePolicy"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/download/claim":
+    "post":
+      "operationId": "claimStorageDownload"
+      "summary": "Взять аудио-задачу внешнему загрузчику"
+      "description": "Общая очередь с per-node лимитом; пустая очередь отвечает null-полями."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageDownloadClaimInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageDownloadClaimResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/download/receive":
+    "post":
+      "operationId": "receiveStorageDownload"
+      "summary": "Передать байты встроенному узлу"
+      "description": "Тикет scope audio:download; задание переназначается встроенному узлу."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageDownloadReceiveInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageDownloadReceived"
         "400":
           "$ref": "#/components/responses/Error400"
         "401":
@@ -7694,9 +7779,16 @@
     "StoragePairingCreated": {"type":"object","additionalProperties":false,"properties":{"token":{"type":"string"},"expires_at_ms":{"type":"integer"}},"required":["token","expires_at_ms"]}
     "StoragePairInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"token":{"type":"string"}},"required":["node_id","token"]}
     "StoragePaired": {"type":"object","additionalProperties":false,"properties":{"credential":{"type":"string"},"generation":{"type":"integer"},"read_public_key":{"type":"string"}},"required":["credential","generation","read_public_key"]}
-    "StorageHeartbeat": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"disk_total_bytes":{"type":"integer"},"disk_free_bytes":{"type":"integer"}},"required":["generation","disk_total_bytes","disk_free_bytes"]}
-    "StorageNode": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"},"generation":{"type":"integer"},"online":{"type":"boolean"},"enabled":{"type":"boolean"},"disk_total_bytes":{"type":["integer","null"]},"disk_free_bytes":{"type":["integer","null"]}},"required":["id","endpoint","generation","online","enabled","disk_total_bytes","disk_free_bytes"]}
+    "StorageCapabilities": {"type":"object","additionalProperties":false,"properties":{"ffmpeg":{"type":"boolean"},"ffprobe":{"type":"boolean"},"ytdlp":{"type":"boolean"},"flacora":{"type":"boolean"},"sources":{"type":"array","items":{"type":"string"}}}}
+    "StorageHeartbeat": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"disk_total_bytes":{"type":"integer"},"disk_free_bytes":{"type":"integer"},"capabilities":{"$ref":"#/components/schemas/StorageCapabilities"}},"required":["generation","disk_total_bytes","disk_free_bytes"]}
+    "StorageNode": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"},"generation":{"type":"integer"},"online":{"type":"boolean"},"enabled":{"type":"boolean"},"disk_total_bytes":{"type":["integer","null"]},"disk_free_bytes":{"type":["integer","null"]},"role":{"type":"string","enum":["builtin","external"]},"display_name":{"type":["string","null"]},"preferred":{"type":"boolean"},"max_concurrent_jobs":{"type":["integer","null"]},"capabilities":{"oneOf":[{"$ref":"#/components/schemas/StorageCapabilities"},{"type":"null"}]}},"required":["id","endpoint","generation","online","enabled","disk_total_bytes","disk_free_bytes","role","display_name","preferred","max_concurrent_jobs","capabilities"]}
     "StorageNodeList": {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/StorageNode"}}},"required":["items"]}
+    "StorageNodeSettings": {"type":"object","additionalProperties":false,"properties":{"display_name":{"type":["string","null"]},"preferred":{"type":["boolean","null"]},"max_concurrent_jobs":{"type":["integer","null"]}}}
+    "StorageDownloadClaimInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"policy_revision":{"type":"integer"}},"required":["generation","policy_revision"]}
+    "StorageDownloadTicket": {"type":"object","additionalProperties":false,"properties":{"endpoint":{"type":"string"},"ticket":{"type":"string"}},"required":["endpoint","ticket"]}
+    "StorageDownloadClaimResult": {"type":"object","additionalProperties":false,"properties":{"job":{"oneOf":[{"$ref":"#/components/schemas/StorageLeasedJob"},{"type":"null"}]},"policy_revision":{"type":"integer"},"download":{"oneOf":[{"$ref":"#/components/schemas/StorageDownloadTicket"},{"type":"null"}]}},"required":["job","download"]}
+    "StorageDownloadReceiveInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"ticket":{"type":"string"}},"required":["generation","ticket"]}
+    "StorageDownloadReceived": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"},"fence":{"type":"integer"},"policy_revision":{"type":"integer"},"disk_budget_bytes":{"type":"integer"}},"required":["job_id","fence","policy_revision","disk_budget_bytes"]}
     "StorageJobClaim": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"policy_revision":{"type":"integer"},"kind":{"type":"string","enum":["resolve","audio","artwork"]}},"required":["generation","policy_revision","kind"]}
     "StorageJobLease": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"policy_revision":{"type":"integer"},"job_id":{"type":"string"},"fence":{"type":"integer"}},"required":["generation","policy_revision","job_id","fence"]}
     "StorageJobFailure": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"job_id":{"type":"string"},"fence":{"type":"integer"},"error_code":{"type":"string","enum":["SOURCE_UNAVAILABLE","RIGHTS_UNVERIFIED","INVALID_MEDIA","DISK_FULL","PERMISSION_DENIED","IO_ERROR","DATABASE_ERROR","NETWORK","CANCELLED","INTERNAL"]},"retryable":{"type":"boolean"}},"required":["generation","job_id","fence","error_code","retryable"]}

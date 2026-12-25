@@ -262,6 +262,7 @@ pub fn run() {
             library::storage_admin::storage_admin_pairing,
             library::storage_admin::storage_admin_revoke,
             library::storage_admin::storage_admin_forget,
+            library::storage_admin::storage_admin_update_node,
             library::storage_admin::storage_admin_delete_object,
             library::catalog::catalog_page,
             library::catalog::projection::catalog_metadata,

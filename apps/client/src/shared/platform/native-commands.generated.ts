@@ -178,5 +178,6 @@ export type NativeCommand =
   | 'storage_admin_retry'
   | 'storage_admin_revoke'
   | 'storage_admin_source_statistics'
+  | 'storage_admin_update_node'
   | 'sync_snapshot'
   | 'yandex_music'

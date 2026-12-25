@@ -73,6 +73,7 @@ fn main() {
             "storage_admin_pairing",
             "storage_admin_revoke",
             "storage_admin_forget",
+            "storage_admin_update_node",
             "storage_admin_delete_object",
             "catalog_page",
             "catalog_metadata",

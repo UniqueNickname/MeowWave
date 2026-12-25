@@ -50,6 +50,19 @@ export function forgetStorageNode(nodeId: string): Promise<void> {
   return invoke('storage_admin_forget', { nodeId })
 }
 
+export type StorageNodeSettings = components['schemas']['StorageNodeSettings']
+
+export type StorageNode = components['schemas']['StorageNode']
+
+export function updateStorageNode(nodeId: string, settings: StorageNodeSettings): Promise<void> {
+  return invoke('storage_admin_update_node', {
+    nodeId,
+    displayName: settings.display_name,
+    preferred: settings.preferred,
+    maxConcurrentJobs: settings.max_concurrent_jobs,
+  })
+}
+
 export type StorageDeleteCandidate = components['schemas']['StorageDeleteCandidate']
 
 export function deleteStorageObject(item: StorageDeleteCandidate): Promise<components['schemas']['StorageQueueChanged']> {

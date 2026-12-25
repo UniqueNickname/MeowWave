@@ -2664,7 +2664,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Настройки узла Storage
+         * @description Имя, приоритет и собственный лимит параллельных заданий.
+         */
+        put: operations["updateStorageNode"];
         post?: never;
         /**
          * Отозвать узел Storage
@@ -2730,6 +2734,46 @@ export interface paths {
          * @description Отдельная credential узла и текущая generation.
          */
         post: operations["storageHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/download/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Взять аудио-задачу внешнему загрузчику
+         * @description Общая очередь с per-node лимитом; пустая очередь отвечает null-полями.
+         */
+        post: operations["claimStorageDownload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/download/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Передать байты встроенному узлу
+         * @description Тикет scope audio:download; задание переназначается встроенному узлу.
+         */
+        post: operations["receiveStorageDownload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5170,10 +5214,18 @@ export interface components {
             generation: number;
             read_public_key: string;
         };
+        StorageCapabilities: {
+            ffmpeg?: boolean;
+            ffprobe?: boolean;
+            ytdlp?: boolean;
+            flacora?: boolean;
+            sources?: string[];
+        };
         StorageHeartbeat: {
             generation: number;
             disk_total_bytes: number;
             disk_free_bytes: number;
+            capabilities?: components["schemas"]["StorageCapabilities"];
         };
         StorageNode: {
             /** Format: uuid */
@@ -5184,9 +5236,43 @@ export interface components {
             enabled: boolean;
             disk_total_bytes: number | null;
             disk_free_bytes: number | null;
+            /** @enum {string} */
+            role: "builtin" | "external";
+            display_name: string | null;
+            preferred: boolean;
+            max_concurrent_jobs: number | null;
+            capabilities: components["schemas"]["StorageCapabilities"] | null;
         };
         StorageNodeList: {
             items: components["schemas"]["StorageNode"][];
+        };
+        StorageNodeSettings: {
+            display_name?: string | null;
+            preferred?: boolean | null;
+            max_concurrent_jobs?: number | null;
+        };
+        StorageDownloadClaimInput: {
+            generation: number;
+            policy_revision: number;
+        };
+        StorageDownloadTicket: {
+            endpoint: string;
+            ticket: string;
+        };
+        StorageDownloadClaimResult: {
+            job: components["schemas"]["StorageLeasedJob"] | null;
+            policy_revision?: number;
+            download: components["schemas"]["StorageDownloadTicket"] | null;
+        };
+        StorageDownloadReceiveInput: {
+            generation: number;
+            ticket: string;
+        };
+        StorageDownloadReceived: {
+            job_id: string;
+            fence: number;
+            policy_revision: number;
+            disk_budget_bytes: number;
         };
         StorageJobClaim: {
             generation: number;
@@ -10874,6 +10960,38 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    updateStorageNode: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageNodeSettings"];
+            };
+        };
+        responses: {
+            /** @description Успешно, без тела */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     revokeStorageNode: {
         parameters: {
             query?: never;
@@ -10979,6 +11097,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoragePolicy"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    claimStorageDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageDownloadClaimInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageDownloadClaimResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    receiveStorageDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageDownloadReceiveInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageDownloadReceived"];
                 };
             };
             400: components["responses"]["Error400"];
