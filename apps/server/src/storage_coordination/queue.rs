@@ -290,6 +290,7 @@ enum FailureCode {
     DatabaseError,
     Network,
     Cancelled,
+    AuthRequired,
     Internal,
 }
 
@@ -305,6 +306,7 @@ impl FailureCode {
             Self::DatabaseError => "DATABASE_ERROR",
             Self::Network => "NETWORK",
             Self::Cancelled => "CANCELLED",
+            Self::AuthRequired => "AUTH_REQUIRED",
             Self::Internal => "INTERNAL",
         }
     }

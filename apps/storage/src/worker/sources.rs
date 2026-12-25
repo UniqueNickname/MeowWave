@@ -67,6 +67,7 @@ async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
         .intersect(central, SourceOperation::Download);
     let mut invalid_media = false;
     let mut network_failure = false;
+    let mut auth_required = false;
     let mut sources: Vec<_> = target
         .sources
         .iter()
@@ -143,6 +144,10 @@ async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
                     error,
                     MusicError::ProviderTimeout | MusicError::DiscoveryBusy
                 );
+                auth_required |= matches!(
+                    error,
+                    MusicError::ProviderAuthenticationRequired | MusicError::AuthRequired
+                );
                 samples.note(provider, from_music(error), started);
                 continue;
             }
@@ -180,7 +185,9 @@ async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
             _directory: prepared.directory,
         });
     }
-    Err(if network_failure {
+    Err(if auth_required {
+        Failure::AuthRequired
+    } else if network_failure {
         Failure::Network
     } else if invalid_media {
         Failure::InvalidMedia

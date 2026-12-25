@@ -11,6 +11,7 @@ pub(crate) enum Failure {
     DatabaseError,
     Network,
     Cancelled,
+    AuthRequired,
     Internal,
 }
 
@@ -25,6 +26,7 @@ impl Failure {
             Self::DatabaseError => "DATABASE_ERROR",
             Self::Network => "NETWORK",
             Self::Cancelled => "CANCELLED",
+            Self::AuthRequired => "AUTH_REQUIRED",
             Self::Internal => "INTERNAL",
         }
     }

@@ -3,13 +3,13 @@ use crate::{
     ExternalTrack, MusicError, MusicProvider, PreparedAudio,
 };
 use reqwest::{Client, StatusCode, Url};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::{
     collections::VecDeque,
     io::Write,
     path::Path,
     sync::{Mutex, TryLockError},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime},
 };
 
 pub const HOST: &str = "conductor.monochrome.st";
@@ -28,13 +28,10 @@ struct Candidate {
 
 static CACHE: Mutex<VecDeque<(Candidate, Instant)>> = Mutex::new(VecDeque::new());
 static WORK: Mutex<()> = Mutex::new(());
-static SESSION: Mutex<Option<(String, Instant)>> = Mutex::new(None);
-type ChallengeHook = Box<dyn Fn() -> Result<String, MusicError> + Send + Sync>;
-static CHALLENGE: Mutex<Option<ChallengeHook>> = Mutex::new(None);
 
-pub fn set_challenge(hook: impl Fn() -> Result<String, MusicError> + Send + Sync + 'static) {
-    *CHALLENGE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(hook));
-}
+mod session;
+use session::{cached_session, session, CHALLENGE, EXTERNAL, SESSION};
+pub use session::{exchange_challenge, set_challenge, set_session};
 
 fn lock() -> Result<std::sync::MutexGuard<'static, ()>, MusicError> {
     match WORK.try_lock() {
@@ -76,6 +73,9 @@ fn candidate(id: &str) -> Option<Candidate> {
 
 pub(super) fn probe_download(id: &str) -> Result<(), MusicError> {
     candidate(id).ok_or(MusicError::ProviderUnavailable)?;
+    if cached_session(&EXTERNAL).is_some() {
+        return Ok(());
+    }
     match CHALLENGE.lock() {
         Ok(guard) if guard.is_some() => Ok(()),
         _ => Err(MusicError::ProviderAuthenticationRequired),
@@ -191,57 +191,6 @@ async fn get(url: Url) -> Result<reqwest::Response, MusicError> {
     Ok(response)
 }
 
-/// Session expiry from the apiv2 `expires` field.
-fn expiry(expires: Option<&Value>) -> Instant {
-    const FALLBACK: Duration = Duration::from_secs(600);
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
-    // shortcut: apiv2 confirmed to return unix seconds; >1e12 guards a future ms switch.
-    let millis = match expires.and_then(Value::as_u64) {
-        Some(value) if value > 1_000_000_000_000 => value.saturating_sub(now_ms),
-        Some(value) => value.saturating_mul(1000).saturating_sub(now_ms),
-        None => FALLBACK.as_millis() as u64,
-    };
-    Instant::now() + Duration::from_millis(millis.max(1_000))
-}
-
-async fn session() -> Result<String, MusicError> {
-    if let Some((token, expires)) = SESSION.lock().ok().and_then(|s| s.clone()) {
-        if Instant::now() < expires {
-            return Ok(token);
-        }
-    }
-    let token = match CHALLENGE.lock() {
-        Ok(guard) => guard
-            .as_ref()
-            .ok_or(MusicError::ProviderAuthenticationRequired)?()?,
-        Err(_) => return Err(MusicError::ProviderFailed),
-    };
-    let response = crate::transport::send(
-        client()?
-            .post(format!("{APIV2}/session"))
-            .json(&json!({"token": token})),
-    )
-    .await
-    .map_err(|_| MusicError::ProviderFailed)?;
-    match response.status() {
-        StatusCode::OK => {
-            let value: Value = response
-                .json()
-                .await
-                .map_err(|_| MusicError::ProviderFailed)?;
-            let session = clean(&value["session"], 512).ok_or(MusicError::ProviderFailed)?;
-            let expires = expiry(value.get("expires"));
-            *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = Some((session.clone(), expires));
-            Ok(session)
-        }
-        StatusCode::FORBIDDEN => Err(MusicError::ProviderAuthenticationRequired),
-        _ => Err(MusicError::ProviderFailed),
-    }
-}
-
 async fn play(id: &str, failed: Option<&str>) -> Result<(Url, String), MusicError> {
     let mut token = session().await?;
     let mut refreshed = false;
@@ -284,6 +233,7 @@ async fn play(id: &str, failed: Option<&str>) -> Result<(Url, String), MusicErro
             }
             StatusCode::UNAUTHORIZED if !refreshed => {
                 *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                *EXTERNAL.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 token = session().await?;
                 refreshed = true;
             }

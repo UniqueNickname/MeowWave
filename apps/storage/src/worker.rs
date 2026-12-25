@@ -118,6 +118,35 @@ async fn post_with_origin<T: DeserializeOwned>(
     decode(response).await
 }
 
+/// Shares the newest client-resolved Monochrome session with the adapter
+/// before an audio job. A missing or expired session only costs one attempt:
+/// the adapter reports AUTH_REQUIRED and the client solves Turnstile again.
+async fn refresh_session(client: &Client, credentials: &Credentials, target: &Target) {
+    if !target
+        .sources
+        .iter()
+        .any(|source| source.provider == "monochrome")
+    {
+        return;
+    }
+    let reply: Result<Value> = post(
+        client,
+        credentials,
+        "monochrome-session",
+        &json!({"generation": credentials.generation}),
+    )
+    .await;
+    let session = reply.ok().and_then(|value| {
+        value["session"].as_str().map(|session| {
+            (
+                session.to_owned(),
+                value["expires_at"].as_u64().unwrap_or_default(),
+            )
+        })
+    });
+    meowwave_native_music::set_session(session);
+}
+
 impl Storage {
     async fn acquisition_budget(&self, policy: &Policy) -> std::result::Result<u64, Failure> {
         let used: i64 = sqlx::query_scalar(
@@ -240,6 +269,7 @@ impl Storage {
             let source_policy = source_policy.unwrap_or(&unavailable);
             let lease_ref = &lease;
             let acquisition = async {
+                refresh_session(client, credentials, &target).await;
                 let acquired = sources::acquire(
                     self,
                     &target,

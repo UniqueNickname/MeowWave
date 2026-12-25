@@ -116,10 +116,48 @@ fn challenge_token(app: &tauri::AppHandle) -> Result<String, meowwave_native_mus
         let _ = window.eval(CHALLENGE_SCRIPT);
     })
     .map_err(|_| meowwave_native_music::MusicError::ProviderFailed)?;
-    receiver
+    let token = receiver
         .recv()
         .map_err(|_| meowwave_native_music::MusicError::ProviderFailed)?
-        .ok_or(meowwave_native_music::MusicError::ProviderAuthenticationRequired)
+        .ok_or(meowwave_native_music::MusicError::ProviderAuthenticationRequired)?;
+    share_session(app, &token);
+    Ok(token)
+}
+
+/// Exchanges the one-time Turnstile token once, caches the resulting session
+/// for local playback and shares it with Storage through Server. The adapter
+/// then reuses the shared session instead of spending the token again.
+#[cfg(windows)]
+fn share_session(app: &tauri::AppHandle, token: &str) {
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(_) => return,
+    };
+    let Ok((session, expires_at)) =
+        runtime.block_on(meowwave_native_music::exchange_challenge(token))
+    else {
+        return;
+    };
+    meowwave_native_music::set_session(Some((session.clone(), expires_at)));
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let auth = handle.state::<auth::AuthClient>();
+        let mut current = auth.lock_session().await;
+        let Some(account) = current.as_mut() else {
+            return;
+        };
+        let _: Result<serde_json::Value, _> = account
+            .request_json(&auth, "v1/storage/monochrome-session", 1024, |url| {
+                auth.http.post(url).json(&serde_json::json!({
+                    "session": session,
+                    "expires_at": expires_at,
+                }))
+            })
+            .await;
+    });
 }
 
 #[tauri::command]

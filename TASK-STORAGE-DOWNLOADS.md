@@ -14,7 +14,7 @@ Storage становится единственным механизмом за�
 - [ ] Кроссплатформенность: Windows x64, Linux x64, Linux ARM64, Android ARM64 (Termux); без жёстких Windows-путей; обнаружение FFmpeg/yt-dlp/расширений с диагностикой; недоступность одного загрузчика не ломает Storage.
 - [ ] Архитектурная возможность внешнего Download Worker (без реализации сейчас).
 - [ ] Сохранены: ручное скачивание, альбомы, импорт, автозагрузка, улучшение качества (сначала новый файл, затем замена), повторный поиск, настройки, очередь, прогресс, онлайн/офлайн, синхронизация, обложки.
-- [ ] Клиентские загрузчики удалены после проверки новой реализации (Monochrome и VK — клиентские fallback-загрузчики; остальные удалены).
+- [ ] Клиентские загрузчики удалены после проверки новой реализации (VK — клиентский fallback-загрузчик; Monochrome грузится через Storage с общей сессией; остальные удалены).
 - [ ] Тесты (~16 сценариев) и сборки Server/Storage/Windows/Android.
 - [ ] README и профильная документация актуализированы.
 - [ ] Отчёт: изменения, результаты тестов, ограничения, совместимость загрузчиков с платформами.
@@ -23,7 +23,8 @@ Storage становится единственным механизмом за�
 
 | Вопрос | Решение |
 | --- | --- |
-| Что удалить у клиентов? | Monochrome и VK остаются клиентскими (Turnstile только в GUI; manual API). Flacora и прочие — удаляются с клиента, работают через Storage. Без флага STORAGE_ONLY. |
+| Что удалить у клиентов? | VK остаётся клиентским (manual API). Flacora и прочие — удаляются с клиента, работают через Storage. Monochrome: капча решается на клиенте, сессия передаётся на Storage через Server. Без флага STORAGE_ONLY. |
+| Обмен сессией Monochrome | Клиент решает Turnstile, меняет токен на сессию (`exchange_challenge`) и пушит её account-scoped (`storage_monochrome_sessions`, миграция 0160). Storage забирает свежайшую неистёкшую сессию по Bearer-токену узла и инжектирует адаптеру (`set_session`). При истечении воркер получает `AUTH_REQUIRED` (retryable) — клиент повторно решает Turnstile. Сессия не привязана к IP/UA. |
 | Шкала приоритетов | `storage_jobs.priority`: 100 текущий трек / 80 предзагрузка очереди / 60 ручное скачивание / 40 импорт / 20 фоновая автозагрузка / 10 фоновое улучшение. Миграция 0159: 20→10 (upgrade), 10→20, 0→20 одним CASE. |
 | Промежуточный файл | `TASK-STORAGE-DOWNLOADS.md` в корне (по конвенции `TASK-MUSIC-SOURCES-05.md`). |
 | Поднятие приоритета | Новый серверный эндпоинт `POST /v1/storage/playback-presence` (список треков, позиция 0 = сейчас играет, ≤8, TTL 60с), таблица `storage_playback_presence`; в claim — сортировка CASE (now-playing → queued → остальные) поверх `priority DESC`; при подаче presence приоритет задания поднимается через `MAX(priority, …)` (100/80). |
@@ -54,37 +55,46 @@ Storage становится единственным механизмом за�
 - [x] Тесты: холодный кеш Flacora переоткрывается подсказкой (`storage_prepare_rediscovers_a_cold_catalog_by_the_artist_title_hint`, unix).
 - [x] Проверки и commit.
 
-### Этап 3 — Windows: Storage-only воспроизведение
+### Этап 3 — Monochrome: обмен общей сессией
+
+- [x] Адаптер native-music: внешний кеш сессии `EXTERNAL` + `set_session(Option<(String, u64)>)`; `exchange_challenge(turnstile) -> (session, expires_unix_ms)`; 401 сбрасывает оба кеша; после хука капчи сессия переиспользуется (одноразовый токен не тратится дважды). Тесты: 166 passed.
+- [x] Сервер: миграция `0160_storage_monochrome_sessions.sql` (account-scoped, `user_id` PK); роуты `POST /v1/storage/monochrome-session` (клиентский пуш, Bearer сессии) и `POST /v1/storage/jobs/monochrome-session` (node-fetch, Bearer узла + generation; отдаёт свежайшую неистёкшую).
+- [x] Клиент: после решения Turnstile `share_session` меняет токен на сессию, кешет локально и пушит на Server (`v1/storage/monochrome-session`).
+- [x] Storage: воркер забирает сессию перед аудио-задачкой с источником monochrome и инжектирует `set_session`; отсутствие сессии не ломает загрузку.
+- [x] Код ошибки `AUTH_REQUIRED` (retryable) в `worker/failure.rs` и `queue.rs`; маппинг `ProviderAuthenticationRequired`/`AuthRequired` → приоритет над сетевыми ошибками.
+- [x] Тесты сервера (`monochrome_session.rs` — node читает свежайшую неистёкшую сессию после пуша клиента) и commit.
+
+### Этап 4 — Windows: Storage-only воспроизведение
 
 - [ ] Удаление клиентских загрузчиков (кроме Monochrome/VK).
 - [ ] `catalog_playback.rs`: Storage-first путь.
 - [ ] Visual acceptance UI.
 
-### Этап 4 — кеш и постоянное хранилище
+### Этап 5 — кеш и постоянное хранилище
 
 - [x] Автоочистка кеша с лимитом.
 - [ ] Разделение: временный кеш / постоянное хранилище / локальные копии клиента.
 - [ ] Проверка и commit.
 
-### Этап 5 — внешний Download Worker (архитектура)
+### Этап 6 — внешний Download Worker (архитектура)
 
 - [ ] Архитектурная возможность без реализации распределённой системы.
 
-### Этап 6 — удаление устаревших клиентских загрузчиков
+### Этап 7 — удаление устаревших клиентских загрузчиков
 
 - [ ] Проверка новой реализации.
 - [ ] Удаление кода.
 
-### Этап 7 — тесты и сборки
+### Этап 8 — тесты и сборки
 
 - [ ] ~16 сценариев тестов.
 - [ ] Сборки Server, Storage, Windows Client, Android Client.
 
-### Этап 8 — документация
+### Этап 9 — документация
 
 - [ ] README, профильная документация.
 
-### Этап 9 — финальные проверки
+### Этап 10 — финальные проверки
 
 - [ ] Форматирование, lint, типы, архитектура, контракты, размер файлов, сборка.
 - [ ] `graphify update .`
@@ -103,3 +113,7 @@ Storage становится единственным механизмом за�
 | 2026-12-25 | `cargo clippy -p meowwave-native-music -p meowwave-storage -p meowwave-server --all-targets -D warnings` | ok |
 | 2026-12-25 | `cargo test --locked -p meowwave-server -j 2` | ok; единственный сбой — предсуществующий time-dependent `weekly_releases_use_the_first_confirmed_day_and_canonical_group` (воспроизводится на `main`) |
 | 2026-12-25 | `meowwave-storage doctor` | ok (ffmpeg/ffprobe ok; yt-dlp и flacora — missing в текущем окружении) |
+| 2026-12-25 | Этап 3 (Monochrome): `cargo test -p meowwave-server --test monochrome_session` | ok (1 passed) |
+| 2026-12-25 | Этап 3: `cargo test --locked -p meowwave-server -j 2` | ok (346 unit + все интеграционные цели, 0 failed) |
+| 2026-12-25 | Этап 3: `cargo test --locked -p meowwave-native-music` / `-p meowwave-storage` / `-p meowwave-client` | ok (166+3+2 / 29+3 / 258, 0 failed) |
+| 2026-12-25 | Этап 3: fmt + clippy (server, storage, native-music, client) + check-file-length | ok |

@@ -16,7 +16,7 @@ pub mod lyrics;
 pub mod matching;
 pub mod media_layout;
 mod monochrome;
-pub use monochrome::set_challenge;
+pub use monochrome::{exchange_challenge, set_challenge, set_session};
 pub mod monochrome_artwork;
 mod netease;
 pub mod netease_artwork;

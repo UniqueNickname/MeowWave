@@ -19,6 +19,7 @@ mod fallback;
 mod inventory;
 mod lyrics;
 mod media;
+mod monochrome_session;
 mod nodes;
 mod plan;
 mod playback;
@@ -62,6 +63,7 @@ pub(crate) fn router(
             post(statistics::report::record).layer(DefaultBodyLimit::max(4096)),
         )
         .merge(queue::router())
+        .merge(monochrome_session::router())
         .merge(queue_admin::router())
         .merge(read::router())
         .merge(playback::router())

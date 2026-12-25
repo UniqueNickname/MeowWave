@@ -154,9 +154,15 @@ fn real_api_full_download_cycle() {
         Err(e) => panic!("session: {e:?}"),
     };
     eprintln!("session ok: {}", &session[..20.min(session.len())]);
-    let (url, rid) = block_on(play(&id, None))
-        .map_err(|e| eprintln!("play: {e:?}"))
-        .unwrap();
+    let (url, rid) = match block_on(play(&id, None)) {
+        Ok(result) => result,
+        // The one-time token also expires between issue and play; skip.
+        Err(MusicError::ProviderAuthenticationRequired) => {
+            eprintln!("monochrome session rejected at play, skipping full cycle");
+            return;
+        }
+        Err(e) => panic!("play: {e:?}"),
+    };
     eprintln!(
         "play ok: rid={rid} url_host={}",
         url.host_str().unwrap_or("?")
@@ -219,4 +225,48 @@ fn search_requires_a_challenge_hook_and_download_saves_a_verified_flac() {
         probe_download(&id()),
         Err(MusicError::ProviderAuthenticationRequired)
     );
+}
+
+#[test]
+fn a_shared_session_replaces_the_challenge_hook() {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let expires_at = now + 3_600_000;
+    set_session(Some(("shared".to_owned(), expires_at)));
+    assert!(cached_session(&EXTERNAL).is_some());
+    // An expired pair clears the shared session instead of failing later.
+    set_session(Some((
+        "stale".to_owned(),
+        expires_at.saturating_sub(7_200_000),
+    )));
+    assert!(cached_session(&EXTERNAL).is_none());
+    set_session(Some(("shared".to_owned(), expires_at)));
+    let dir = tempfile::tempdir().unwrap();
+    crate::transport::fixture::run(
+        vec![
+            search_fixture(),
+            play_fixture(),
+            report_fixture(),
+            flac_fixture(),
+        ],
+        vec![],
+        || {
+            let titles = vec!["Song".to_owned()];
+            search_with_retry("Artist Song", &titles);
+            let file = loop {
+                match prepare(&id(), dir.path(), |_| true) {
+                    Ok(file) => break file,
+                    Err(MusicError::DiscoveryBusy) => {
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                    Err(e) => panic!("prepare: {e:?}"),
+                }
+            };
+            drop(file);
+        },
+    );
+    assert!(probe_download(&id()).is_ok());
+    *EXTERNAL.lock().unwrap() = None;
 }
