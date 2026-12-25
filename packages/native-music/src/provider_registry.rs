@@ -264,7 +264,7 @@ pub static REGISTRY: &[Provider] = &[
         search_surfaces: &[MusicSearchProvider::Flacora],
         runtime: Runtime::Native,
         windows: &[Capability::Search, Capability::Download],
-        storage: &[],
+        storage: &[Capability::Download],
         android: &[],
         declared_domains: &[
             target("api.deezer.com", DomainRole::Descriptor),
@@ -358,7 +358,7 @@ mod tests {
                 assert_eq!(serde_json::to_value(source).unwrap(), source.as_str());
                 assert_eq!(
                     provider.supports(Platform::Storage, Capability::Download),
-                    source != MusicProvider::Flacora && source != MusicProvider::Monochrome
+                    source != MusicProvider::Monochrome
                 );
                 if matches!(source, MusicProvider::Flacora | MusicProvider::Monochrome) {
                     assert!(provider.supports(Platform::Windows, Capability::Download));
@@ -372,5 +372,16 @@ mod tests {
         assert!(MusicProvider::HitmosFm.definition().default_automatic);
         assert!(REGISTRY[7].supports(Platform::Windows, Capability::Manual));
         assert!(!REGISTRY[7].supports(Platform::Storage, Capability::Manual));
+    }
+
+    #[test]
+    fn flacora_is_a_storage_download_source_with_catalog_sha_descriptors() {
+        use central::{definitions, resolve, SourceId, SourceOperation};
+        let id = "a".repeat(64);
+        assert!(crate::source_resolution::descriptor_provider("flacora", &id).is_some());
+        assert!(crate::source_resolution::descriptor_provider("flacora", "12345").is_none());
+        let default = resolve(1, &[], &definitions(), |_, _| true);
+        assert!(default.allows(SourceOperation::Download, SourceId::Flacora));
+        assert!(!default.allows(SourceOperation::Playback, SourceId::Flacora));
     }
 }

@@ -48,9 +48,11 @@ Storage становится единственным механизмом за�
 
 ### Этап 2 — Storage: Flacora и диагностика
 
-- [ ] Обнаружение FFmpeg/yt-dlp/расширений с диагностикой.
-- [ ] Flacora-загрузка через Storage (кроссплатформенно).
-- [ ] Недоступность одного загрузчика не останавливает Storage.
+- [x] Обнаружение FFmpeg/yt-dlp/расширений с диагностикой: команда `meowwave-storage doctor` (ffmpeg/ffprobe из `MEOWWAVE_FFMPEG_PATH` или PATH, yt-dlp из `MEOWWAVE_YTDLP_PATH` или PATH, конфигурация Flacora-расширений); публичный `flacora_configured()` в native-music.
+- [x] Flacora-загрузка через Storage (кроссплатформенно): Flacora объявлена источником `Storage+Download`; `prepare` принимает подсказку «artist title» и переоткрывает каталог при холодном кеше Storage; серверный `describe` включает flacora-дескрипторы; flacora-сэмплы статистики не отсеиваются.
+- [x] Недоступность одного загрузчика не останавливает Storage: `SourceUnavailable` → следующий источник (покрыто тестами `source_unavailable_falls_through_to_the_next_source` и цепочкой worker); `doctor` диагностирует без остановки.
+- [x] Тесты: холодный кеш Flacora переоткрывается подсказкой (`storage_prepare_rediscovers_a_cold_catalog_by_the_artist_title_hint`, unix).
+- [x] Проверки и commit.
 
 ### Этап 3 — Windows: Storage-only воспроизведение
 
@@ -96,3 +98,8 @@ Storage становится единственным механизмом за�
 | 2026-12-25 | `cargo test --locked -p meowwave-server` | ok; единственный сбой `recommendations::collections::weekly_releases_use_the_first_confirmed_day_and_canonical_group` воспроизводится на `main` (time-dependent: `date('now','-305 minutes')` уводит границу недельного окна при запуске до 05:05 UTC) |
 | 2026-12-25 | `cargo clippy --locked -p meowwave-server --all-targets -- -D warnings` | ok |
 | 2026-12-25 | `python scripts/check-file-length.py` | ok (1821 файл, лимит 500) |
+| 2026-12-25 | `cargo test --locked -p meowwave-native-music` | ok (165+3+2; unix-тесты выполняются в CI) |
+| 2026-12-25 | `cargo test --locked -p meowwave-storage` | ok (29+3) |
+| 2026-12-25 | `cargo clippy -p meowwave-native-music -p meowwave-storage -p meowwave-server --all-targets -D warnings` | ok |
+| 2026-12-25 | `cargo test --locked -p meowwave-server -j 2` | ok; единственный сбой — предсуществующий time-dependent `weekly_releases_use_the_first_confirmed_day_and_canonical_group` (воспроизводится на `main`) |
+| 2026-12-25 | `meowwave-storage doctor` | ok (ffmpeg/ffprobe ok; yt-dlp и flacora — missing в текущем окружении) |

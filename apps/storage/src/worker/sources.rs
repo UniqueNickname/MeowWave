@@ -15,7 +15,7 @@ use meowwave_native_music::provider_registry::central::{
     SourceId, SourceOperation, SourceSnapshot,
 };
 use meowwave_native_music::{
-    source_resolution::{descriptor_provider, STORAGE_DESCRIPTOR_LIMIT},
+    source_resolution::{descriptor_provider, search_query, STORAGE_DESCRIPTOR_LIMIT},
     source_statistics::StorageOutcome,
     MusicError, MusicProvider,
 };
@@ -100,6 +100,13 @@ async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
         // policy. Fence the next external operation before it starts.
         still_current().await?;
         let key = source.external_key.clone();
+        // Flacora keeps no search cache on Storage: an "artist title" hint
+        // lets a cold node rediscover the catalog entry before downloading
+        // the exact descriptor ID. Other adapters ignore the hint.
+        let hint = search_query(
+            target.placement.artist.as_deref().unwrap_or(""),
+            target.title.as_deref().unwrap_or(""),
+        );
         let temporary = storage.root.join("temporary");
         let cancel = Cancel(Arc::new(AtomicBool::new(false)));
         let stopped = cancel.0.clone();
@@ -114,8 +121,7 @@ async fn audio<F: Future<Output = Result<(), Failure>> + Send>(
         let prepared = tokio::task::spawn_blocking(move || {
             let _writer = writer;
             let exceeded = AtomicBool::new(false);
-            // A Storage job authorizes an exact descriptor, not a title search.
-            let result = provider.prepare_exact_download(&key, &temporary, |bytes| {
+            let result = provider.prepare_exact_download(&key, &hint, &temporary, |bytes| {
                 if bytes > budget {
                     exceeded.store(true, Ordering::Relaxed);
                     return false;

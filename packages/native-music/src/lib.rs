@@ -155,6 +155,11 @@ pub fn probe_youtube_duration(id: &str) -> Result<u64, MusicError> {
     ytdlp::probe_youtube_duration(id)
 }
 
+/// Diagnostics: whether the local Flacora extension configuration is usable.
+pub fn flacora_configured() -> bool {
+    flacora::configured()
+}
+
 impl MusicProvider {
     pub fn download_quality_rank(self, id: &str) -> u64 {
         if self == Self::Flacora {
@@ -274,14 +279,16 @@ impl MusicProvider {
         }
     }
 
-    /// Storage may open the supplied source, but cannot rediscover it by title.
+    /// Storage may open the supplied source; Flacora rediscovers a cold cache
+    /// by an "artist title" hint, other adapters need only the descriptor.
     pub fn prepare_exact_download(
         self,
         external_id: &str,
+        title_hint: &str,
         directory: &std::path::Path,
         progress: impl Fn(u64) -> bool,
     ) -> Result<PreparedAudio, MusicError> {
-        self.prepare_download(external_id, "", directory, progress)
+        self.prepare_download(external_id, title_hint, directory, progress)
     }
 
     pub fn prepare_download(
@@ -297,7 +304,7 @@ impl MusicProvider {
         );
         let result = match self {
             Self::Bandcamp => bandcamp::prepare(external_id, Some(directory), progress),
-            Self::Flacora => flacora::prepare(external_id, directory, progress),
+            Self::Flacora => flacora::prepare(external_id, title_hint, directory, progress),
             Self::Monochrome => monochrome::prepare(external_id, directory, progress),
             Self::Netease => netease::prepare(external_id, Some(directory), progress),
             Self::HitmosFm => {

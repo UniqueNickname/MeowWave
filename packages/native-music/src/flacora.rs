@@ -60,6 +60,9 @@ pub(super) fn probe_download(id: &str) -> Result<(), MusicError> {
     candidate(id).ok_or(MusicError::ProviderUnavailable)?;
     Config::read().map(|_| ())
 }
+pub(crate) fn configured() -> bool {
+    Config::read().is_ok()
+}
 
 fn clean(value: &Value, max: usize) -> Option<String> {
     let text = value.as_str()?.trim();
@@ -381,10 +384,17 @@ fn verify(path: &Path, c: &Candidate) -> Result<(), MusicError> {
 }
 pub(super) fn prepare(
     id: &str,
+    hint: &str,
     directory: &Path,
     progress: impl Fn(u64) -> bool,
 ) -> Result<PreparedAudio, MusicError> {
     let _guard = lock()?;
+    if candidate(id).is_none() && !hint.trim().is_empty() {
+        // Storage keeps no search cache; rediscover the catalog entry by an
+        // "artist title" query before downloading the exact descriptor ID.
+        let current = || progress(0);
+        search_with(&Config::read()?, hint, &[], &current, metadata::fetch)?;
+    }
     let c = candidate(id).ok_or(MusicError::ProviderUnavailable)?;
     let config = Config::read()?;
     prepare_with(&config, &c, directory, progress)

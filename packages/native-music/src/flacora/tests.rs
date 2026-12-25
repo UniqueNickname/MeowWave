@@ -247,6 +247,56 @@ printf '@flacora {"event":"saved","path":"%s/audio.flac"}\n' "$3" >&2
     assert_eq!(std::fs::read_dir(dest.path()).unwrap().count(), 0);
 }
 
+#[cfg(unix)]
+#[test]
+fn storage_prepare_rediscovers_a_cold_catalog_by_the_artist_title_hint() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    fake(root.path(), "catalog", "metadata", true);
+    fake(root.path(), "downloader", "downloader", false);
+    let install = |id: &str, script: &str| {
+        let config = Config::load(root.path().into(), "catalog,downloader").unwrap();
+        let exe = match id {
+            "catalog" => config.catalog[0].program.clone(),
+            _ => config.downloaders[0].program.clone(),
+        };
+        std::fs::write(&exe, script).unwrap();
+        std::fs::set_permissions(exe, std::fs::Permissions::from_mode(0o700)).unwrap();
+    };
+    install(
+        "catalog",
+        r#"#!/bin/sh
+[ "$1" = "--search" ] && [ "$2" = "Artist Song" ] || exit 2
+printf '%s\n' '@flacora {"event":"catalog","page":{"items":[{"kind":"track","title":"Song","detail":"Artist","duration_ms":2000,"url":"https://deezer.com/track/777"}]}}'
+"#,
+    );
+    install(
+        "downloader",
+        r#"#!/bin/sh
+[ "$1" = "https://deezer.com/track/777" ] && [ "$2" = "--output" ] && [ "$4" = "--quality" ] && [ "$5" = "best" ] || exit 2
+cp fixture.flac "$3/audio.flac" || exit 3
+printf '@flacora {"event":"saved","path":"%s/audio.flac"}\n' "$3" >&2
+"#,
+    );
+    let config = Config::load(root.path().into(), "catalog,downloader").unwrap();
+    let bytes = STANDARD
+        .decode(include_str!("../../tests/fixtures/audio-quality/flacora-tagged.flac.b64").trim())
+        .unwrap();
+    std::fs::write(config.downloaders[0].data.join("fixture.flac"), &bytes).unwrap();
+    std::env::set_var("MEOWWAVE_FLACORA_HOME", root.path());
+    std::env::set_var("MEOWWAVE_FLACORA_EXTENSIONS", "catalog,downloader");
+    // Storage keeps no search cache: the "Artist Song" hint alone must
+    // rediscover the exact descriptor before downloading it.
+    let id: String = Sha256::digest(b"https://deezer.com/track/777")
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert!(candidate(&id).is_none());
+    let dest = tempfile::tempdir().unwrap();
+    let result = prepare(&id, "Artist Song", dest.path(), |_| true).unwrap();
+    assert_eq!(std::fs::read(&result.path).unwrap(), bytes);
+}
+
 #[test]
 fn public_deezer_evidence_requires_exact_recording_id_and_real_duration() {
     let url = track_url("https://www.deezer.com/track/2411439855").unwrap();

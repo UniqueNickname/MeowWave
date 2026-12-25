@@ -119,7 +119,7 @@ async fn describe(
          SELECT s.id, s.provider, s.external_key, o.duration_ms AS observed_duration_ms
          FROM recording_sources s JOIN linked ON linked.id = s.recording_id
          LEFT JOIN storage_source_observations o ON o.source_id = s.id
-         WHERE s.provider NOT IN ('khinsider','flacora','monochrome')
+         WHERE s.provider NOT IN ('khinsider','monochrome')
          ORDER BY o.observed_at IS NULL, o.observed_at DESC, s.id LIMIT 32",
     )
     .bind(&target.recording_id)
