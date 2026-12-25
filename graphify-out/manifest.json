@@ -2346,9 +2346,9 @@
     "semantic_hash": ""
   },
   "apps/storage/src/main.rs": {
-    "mtime": 1798111668.0538251,
-    "seen": 1798163286.5159402,
-    "ast_hash": "b0368168c1069adb85590f7cb1a5f998",
+    "mtime": 1798164723.931654,
+    "seen": 1798165769.5463104,
+    "ast_hash": "13df89e913ca71079480ec5d89cef355",
     "semantic_hash": ""
   },
   "apps/storage/src/worker.rs": {
@@ -2370,9 +2370,9 @@
     "semantic_hash": ""
   },
   "apps/storage/src/worker/sources.rs": {
-    "mtime": 1798111654.7253642,
-    "seen": 1798163286.5159543,
-    "ast_hash": "3a88989a02321e7faff78f3863521683",
+    "mtime": 1798164255.7374318,
+    "seen": 1798165769.547757,
+    "ast_hash": "b1362d226befd37085d54038cbe8b59c",
     "semantic_hash": ""
   },
   "apps/storage/tests/staging.rs": {
@@ -2400,9 +2400,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/lib.rs": {
-    "mtime": 1798160049.8304348,
-    "seen": 1798163286.5160668,
-    "ast_hash": "f67354687239d693feac0b6bc266304a",
+    "mtime": 1798164415.4335816,
+    "seen": 1798165769.5622551,
+    "ast_hash": "471a15a6869a92f61bf1695f3758e23f",
     "semantic_hash": ""
   },
   "packages/native-music/src/matching.rs": {
@@ -3876,9 +3876,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/complete.rs": {
-    "mtime": 1798160049.4088805,
-    "seen": 1798163286.5156887,
-    "ast_hash": "bd717c2bc1d0ef9862dd24af8d836262",
+    "mtime": 1798164259.628745,
+    "seen": 1798165769.514563,
+    "ast_hash": "a2f89efd1fcf0c14c001703eff274c83",
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/complete/local_artwork.rs": {
@@ -4878,9 +4878,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/provider_registry.rs": {
-    "mtime": 1798160049.8334744,
-    "seen": 1798163286.516119,
-    "ast_hash": "987f8005b3a1685bf285a0d78dbbe386",
+    "mtime": 1798164953.4345589,
+    "seen": 1798165769.5685778,
+    "ast_hash": "d68853a05284f690c580c3291daefc9e",
     "semantic_hash": ""
   },
   "packages/native-music/src/provider_registry/diagnostics.rs": {
@@ -5022,9 +5022,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/storage_coordination/statistics/report.rs": {
-    "mtime": 1798160049.4114056,
-    "seen": 1798163286.5157194,
-    "ast_hash": "57a9a7e440e327e9bbe0d84a71b7ffc2",
+    "mtime": 1798164259.628745,
+    "seen": 1798165769.518425,
+    "ast_hash": "388e7b1c7e316e5d0b2ae177a76fb906",
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/source_statistics.rs": {
@@ -5628,8 +5628,8 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/provider_registry/central.rs": {
-    "mtime": 1798160049.8344784,
-    "seen": 1798163286.5161204,
+    "mtime": 1798164943.604905,
+    "seen": 1798165769.568581,
     "ast_hash": "72df6b1fb47cdfe57d12d73e56103d79",
     "semantic_hash": ""
   },
@@ -6504,9 +6504,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/source_flow_tests.rs": {
-    "mtime": 1797749232.0038435,
-    "seen": 1798163286.5161316,
-    "ast_hash": "d119d301d71607eee5c379342b7363ef",
+    "mtime": 1798164243.3958313,
+    "seen": 1798165769.5697548,
+    "ast_hash": "5a54c850d3fd54de9afb5715bf250fe1",
     "semantic_hash": ""
   },
   "packages/native-music/src/transport.rs": {
@@ -9672,9 +9672,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora.rs": {
-    "mtime": 1798111668.1407917,
-    "seen": 1798163286.5160484,
-    "ast_hash": "573f4218a40b20aa7541b2e1958a871c",
+    "mtime": 1798164411.7088764,
+    "seen": 1798165769.5600157,
+    "ast_hash": "41ce9e10eb90ca861a2ce9db82e5ed15",
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/manifest.rs": {
@@ -9696,9 +9696,9 @@
     "semantic_hash": ""
   },
   "packages/native-music/src/flacora/tests.rs": {
-    "mtime": 1798111668.1423163,
-    "seen": 1798163286.5160546,
-    "ast_hash": "0e8f6b8cac676d25f309bb4ab4953aa1",
+    "mtime": 1798164537.0895033,
+    "seen": 1798165769.5605295,
+    "ast_hash": "f6547a8260dd8d651efbb00b9f659ea2",
     "semantic_hash": ""
   },
   "apps/client/e2e/library-downloaded.spec.ts": {
@@ -14802,9 +14802,9 @@
     "semantic_hash": ""
   },
   "TASK-STORAGE-DOWNLOADS.md": {
-    "mtime": 1798163042.8805602,
-    "seen": 1798163286.5163312,
-    "ast_hash": "7a7df468bb1a9e523210fcce9d3d8cdd",
+    "mtime": 1798165724.3021855,
+    "seen": 1798165769.595326,
+    "ast_hash": "01d02368f1b2e59cedd1ab10ffb2e11e",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {
