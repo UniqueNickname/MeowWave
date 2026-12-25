@@ -212,6 +212,40 @@ pub(crate) async fn ready_digest(
     Ok(reply.grant.map(|grant| grant.object_key))
 }
 
+#[derive(Deserialize)]
+struct ImprovementReply {
+    job: Option<ImprovementJob>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ImprovementJob {
+    pub(crate) status: String,
+    pub(crate) error_code: Option<String>,
+}
+
+pub(crate) async fn improvement_status(
+    state: &AuthClient,
+    expected: &ProfileScope,
+    op_id: &str,
+) -> Result<Option<ImprovementJob>, AudioError> {
+    let mut current = state.lock_session().await;
+    let session = current
+        .as_mut()
+        .filter(|session| {
+            session.can_read_offline()
+                && session.device == expected.device
+                && profile_path(&state.data_root, &session.origin, session.user.id) == expected.path
+        })
+        .ok_or(AudioError::AudioProfileUnavailable)?;
+    let path = format!("v1/storage/improvements/{op_id}");
+    let reply: Result<ImprovementReply, _> = session
+        .request_json(state, &path, 8192, |url| state.http.get(url))
+        .await;
+    // The durable outbox and the existing waiting deadline cover temporary
+    // transport failure; never invent a terminal result from a failed poll.
+    Ok(reply.ok().and_then(|reply| reply.job))
+}
+
 pub(crate) async fn fetch(
     state: &AuthClient,
     recording: Uuid,

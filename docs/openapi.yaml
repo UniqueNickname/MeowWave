@@ -4622,6 +4622,34 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/improvements/{op_id}":
+    "get":
+      "operationId": "getStorageImprovement"
+      "summary": "Статус запроса автономного улучшения качества"
+      "description": "Возвращает только состояние задания, связанного с sync op_id текущего пользователя и устройства. Неизвестный или чужой op_id возвращает null."
+      "security": [{"deviceToken":[]}]
+      "parameters":
+        - "name": "op_id"
+          "in": "path"
+          "required": true
+          "schema": {"type":"string","format":"uuid"}
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageImprovementResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/storage/read-ticket":
     "post":
       "operationId": "issueStorageReadTicket"
@@ -7923,6 +7951,8 @@
     "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider","vk_music","flacora","monochrome"]},"external_key":{"type":"string","maxLength":213},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
     "MeasuredAudio": {"type":"object","additionalProperties":false,"properties":{"container":{"type":"string","maxLength":32},"codec":{"type":"string","maxLength":32},"bitrate":{"type":["integer","null"],"minimum":1},"sample_rate":{"type":["integer","null"],"minimum":1},"bit_depth":{"type":"integer","minimum":1,"maximum":64}},"required":["container","codec"]}
     "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"origin":{"oneOf":[{"$ref":"#/components/schemas/AudioOrigin"},{"type":"null"}]},"measured_audio":{"oneOf":[{"$ref":"#/components/schemas/MeasuredAudio"},{"type":"null"}]},"local_file":{"type":"boolean","description":"Исходная копия была локальным импортом."},"declared_import_origin":{"type":["string","null"],"maxLength":80,"description":"Ручная метка конкретного файла, только при выдаче разрешения тому же пользователю."},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
+    "StorageImprovementJob": {"type":"object","additionalProperties":false,"properties":{"status":{"type":"string","enum":["queued","running","retry","failed","completed","cancelled"]},"error_code":{"type":["string","null"]}},"required":["status","error_code"]}
+    "StorageImprovementResult": {"type":"object","additionalProperties":false,"properties":{"job":{"oneOf":[{"$ref":"#/components/schemas/StorageImprovementJob"},{"type":"null"}]}},"required":["job"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
     "StorageFallbackNextInput": {"type":"object","additionalProperties":false,"properties":{"after_job":{"type":"string","maxLength":64},"unavailable_job":{"type":["string","null"],"maxLength":64},"unavailable_reason":{"type":["string","null"],"enum":["copy_unavailable","invalid_endpoint","invalid_offer","network_connect","network_timeout","network_error","invalid_media","upload_rejected","storage_unavailable","claim_conflict","storage_disk_full",null]}},"required":["after_job"]}
     "StorageFallbackGrant": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"},"recording_id":{"type":"string","format":"uuid"},"release_id":{"type":["string","null"]},"endpoint":{"type":"string"},"ticket":{"type":"string"}},"required":["job_id","recording_id","release_id","endpoint","ticket"]}

@@ -56,7 +56,7 @@ pub(super) async fn apply(
             download_requests::request_quality_upgrade(database, account, &id, &digest).await
         }
         (0, Ok(Action::ImproveQuality)) => {
-            download_requests::request_quality_improvement(database, &id).await
+            download_requests::request_quality_improvement(database, account, op.op_id, &id).await
         }
         (0, Ok(Action::Explicit)) => {
             download_requests::request(database, account, &id, None, PRIORITY_MANUAL_DOWNLOAD).await

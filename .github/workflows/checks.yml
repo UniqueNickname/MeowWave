@@ -110,7 +110,7 @@ jobs:
         timeout-minutes: 10
         run: |
           cargo +${{ env.RUST_VERSION }} build --locked -p meowwave-server -p meowwave-storage
-          python3 scripts/storage/smoke-external-worker.py
+          python3 -B scripts/storage/smoke-external-worker.py
       - run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
 

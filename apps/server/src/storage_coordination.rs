@@ -69,6 +69,7 @@ pub(crate) fn router(
             "/v1/storage/jobs/source-statistics",
             post(statistics::report::record).layer(DefaultBodyLimit::max(4096)),
         )
+        .merge(quality_upgrade::router())
         .merge(queue::router())
         .merge(download::router())
         .merge(monochrome_session::router())

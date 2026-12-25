@@ -203,7 +203,7 @@ async fn publishes_new_download_quality_from_real_file_without_preseeded_metadat
     assert_ne!(replaced.sha256, repaired.sha256);
     let (actual, new_path) = profile.verified_managed(recording).await.unwrap().unwrap();
     assert_eq!(actual.asset_id, replaced.asset_id);
-    assert_eq!(fs::read(new_path).unwrap(), fs::read(flac).unwrap());
+    assert_eq!(fs::read(new_path).unwrap(), fs::read(&flac).unwrap());
     assert!(!old_path.exists());
     let digest: String = sqlx::query_scalar("SELECT json_extract(payload,'$.digest') FROM outbox WHERE kind='storage_audio' AND json_extract(payload,'$.action')='quality_upgrade'")
         .fetch_one(&mut profile.database).await.unwrap();

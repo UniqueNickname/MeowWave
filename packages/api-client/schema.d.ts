@@ -3080,6 +3080,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/improvements/{op_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Статус запроса автономного улучшения качества
+         * @description Возвращает только состояние задания, связанного с sync op_id текущего пользователя и устройства. Неизвестный или чужой op_id возвращает null.
+         */
+        get: operations["getStorageImprovement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/read-ticket": {
         parameters: {
             query?: never;
@@ -5649,6 +5669,14 @@ export interface components {
             /** @description Ручная метка конкретного файла, только при выдаче разрешения тому же пользователю. */
             declared_import_origin?: string | null;
             expires_at_ms: number;
+        };
+        StorageImprovementJob: {
+            /** @enum {string} */
+            status: "queued" | "running" | "retry" | "failed" | "completed" | "cancelled";
+            error_code: string | null;
+        };
+        StorageImprovementResult: {
+            job: components["schemas"]["StorageImprovementJob"] | null;
         };
         StorageReadResult: {
             grant: components["schemas"]["StorageReadGrant"] | null;
@@ -11685,6 +11713,33 @@ export interface operations {
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getStorageImprovement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                op_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageImprovementResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };

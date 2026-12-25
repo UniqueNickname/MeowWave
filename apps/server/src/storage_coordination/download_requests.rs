@@ -196,10 +196,12 @@ pub(crate) async fn request_quality_upgrade(
 
 pub(crate) async fn request_quality_improvement(
     db: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op_id: uuid::Uuid,
     recording: &str,
 ) -> Result<bool, AuthFailure> {
     let canonical = canonical_recording(db, recording).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     plan::fence_unpermitted(db).await?;
-    super::quality_upgrade::request(db, &canonical, now).await
+    super::quality_upgrade::request(db, account, op_id, &canonical, now).await
 }

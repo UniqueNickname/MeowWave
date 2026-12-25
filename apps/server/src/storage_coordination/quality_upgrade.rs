@@ -3,7 +3,20 @@
 use meowwave_native_music::{audio_provenance::MeasuredAudio, audio_quality::QualityBaseline};
 use sqlx::{Sqlite, SqliteConnection, Transaction};
 
-use crate::auth::AuthFailure;
+use super::StorageState;
+use crate::auth::{local_peer, require_active, ActiveAccount, AuthFailure};
+use crate::operations::respond;
+use axum::{
+    extract::{rejection::PathRejection, ConnectInfo, Path, State},
+    http::{HeaderMap, StatusCode},
+    response::Response,
+    routing::get,
+    Router,
+};
+use serde::Serialize;
+use serde_json::json;
+use std::{net::SocketAddr, sync::Arc};
+use uuid::Uuid;
 
 const PREFIX: &str = "improve:";
 
@@ -66,6 +79,8 @@ async fn ready(
 
 pub(super) async fn request(
     database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op_id: Uuid,
     recording: &str,
     now: i64,
 ) -> Result<bool, AuthFailure> {
@@ -96,10 +111,64 @@ pub(super) async fn request(
     .bind(profile)
     .bind(super::PRIORITY_UPGRADE)
     .bind(now)
-    .execute(database)
+    .execute(&mut *database)
     .await?
     .rows_affected();
+    let job: String = sqlx::query_scalar(
+        "SELECT id FROM storage_jobs WHERE recording_id=? AND quality_profile LIKE 'improve:%'
+           AND status IN ('queued','running','retry') ORDER BY created_at,id LIMIT 1",
+    )
+    .bind(recording)
+    .fetch_optional(&mut *database)
+    .await?
+    .ok_or(AuthFailure::SyncConflict)?;
+    sqlx::query(
+        "INSERT INTO storage_improvement_requests(user_id,device_id,op_id,job_id)
+         VALUES(?,?,?,?) ON CONFLICT(user_id,device_id,op_id) DO NOTHING",
+    )
+    .bind(&account.user_id)
+    .bind(&account.device_id)
+    .bind(op_id.to_string())
+    .bind(job)
+    .execute(database)
+    .await?;
     Ok(queued != 0)
+}
+
+pub(super) fn router() -> Router<Arc<StorageState>> {
+    Router::new().route("/v1/storage/improvements/{op_id}", get(status))
+}
+
+#[derive(sqlx::FromRow, Serialize)]
+struct ImprovementStatus {
+    status: String,
+    error_code: Option<String>,
+}
+
+async fn status(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<StorageState>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(peer)?;
+    let Path(op_id) = path.map_err(|_| AuthFailure::Validation)?;
+    let mut tx = state.database.begin().await?;
+    let account = require_active(&mut *tx, &headers).await?;
+    let job: Option<ImprovementStatus> = sqlx::query_as(
+        "SELECT j.status,j.error_code FROM storage_improvement_requests r
+         JOIN storage_jobs j ON j.id=r.job_id
+         WHERE r.user_id=? AND r.device_id=? AND r.op_id=?",
+    )
+    .bind(account.user_id)
+    .bind(account.device_id)
+    .bind(op_id.to_string())
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    // Unknown or another device's operation is indistinguishable from an
+    // outbox request that has not reached Server yet.
+    Ok(respond(StatusCode::OK, Some(json!({"job":job}))))
 }
 
 pub(super) async fn baseline_for(

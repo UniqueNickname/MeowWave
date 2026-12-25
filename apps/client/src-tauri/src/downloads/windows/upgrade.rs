@@ -138,10 +138,55 @@ async fn improve_shared(
                 request = Some(profile.request_storage_improvement(recording).await?);
             }
         }
+        if let Some(op_id) = &request {
+            if let Some(status) = storage::improvement_status(auth, &job.scope, op_id).await? {
+                if let Some(error) = terminal_error(&status.status, status.error_code.as_deref()) {
+                    return Err(error);
+                }
+            }
+        }
         if tokio::time::Instant::now() >= deadline {
             return Err(AudioError::DownloadStoragePending);
         }
         tokio::time::sleep(STORAGE_WAIT_POLL).await;
+    }
+}
+
+fn terminal_error(status: &str, code: Option<&str>) -> Option<AudioError> {
+    match (status, code) {
+        ("failed", Some("NO_BETTER_QUALITY")) => Some(AudioError::DownloadNoBetterQuality),
+        ("failed", Some("AUTH_REQUIRED")) => {
+            Some(AudioError::ExternalProviderAuthenticationRequired)
+        }
+        ("failed", _) => Some(AudioError::ExternalAudioUnavailable),
+        ("cancelled", _) => Some(AudioError::DownloadCanceled),
+        // Completed is not a local replacement: only independently verified
+        // bytes prove the managed file was successfully committed.
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_terminal_server_result_can_report_no_better_quality() {
+        for active in ["queued", "running", "retry", "completed"] {
+            assert_eq!(terminal_error(active, Some("NO_BETTER_QUALITY")), None);
+        }
+        assert_eq!(
+            terminal_error("failed", Some("NO_BETTER_QUALITY")),
+            Some(AudioError::DownloadNoBetterQuality)
+        );
+        assert_eq!(
+            terminal_error("failed", Some("AUTH_REQUIRED")),
+            Some(AudioError::ExternalProviderAuthenticationRequired)
+        );
+        assert_eq!(
+            terminal_error("cancelled", None),
+            Some(AudioError::DownloadCanceled)
+        );
     }
 }
 

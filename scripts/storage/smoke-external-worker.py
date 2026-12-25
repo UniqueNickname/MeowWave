@@ -26,6 +26,8 @@ import urllib.error
 import urllib.request
 import uuid
 
+from smoke_parallel import verify_parallel, verify_lease_recovery
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(
     "--bin-dir",
@@ -142,7 +144,9 @@ def pty_cmd(program, args, prompts, env=ENV):
 
 def run(program, args, name, env=ENV):
     log = open(ROOT / (name + ".log"), "wb")
-    p = sp.Popen([program, *args], cwd=ROOT, env=env, stdout=log, stderr=sp.STDOUT)
+    p = sp.Popen(
+        [program, *args], cwd=ROOT, env=env, stdout=log, stderr=sp.STDOUT, start_new_session=True
+    )
     PROCS.append(p)
     log.close()
     return p
@@ -247,13 +251,17 @@ def main():
     )
     adapter = ROOT / "synthetic-adapter"
     adapter.write_text("""#!/usr/bin/env python3
-import sys, json, pathlib, shutil
+import sys, json, pathlib, shutil, time
 args = sys.argv[1:]
 if '--version' in args: print('synthetic-fixture-1')
 elif '--dump-single-json' in args:
     print(json.dumps({'entries':[{'id':'SYNTHETIC01','title':'Synthetic Artist - Silence Fixture','track':'Silence Fixture','artist':'Synthetic Artist','artists':['Synthetic Artist'],'channel':'Synthetic Artist','duration':1,'live_status':'not_live'}]}))
-elif '--simulate' in args: print('SYNTHETIC01')
-elif '--output' in args: shutil.copyfile(pathlib.Path(__file__).with_name('synthetic.m4a'),args[args.index('--output')+1].replace('%(ext)s','m4a'))
+elif '--simulate' in args: print(args[-1].rsplit('=', 1)[-1])
+elif '--output' in args:
+    key = args[-1].rsplit('=', 1)[-1]
+    fixture = {'SYNTHETIC02':'parallel-2.m4a','SYNTHETIC03':'parallel-3.m4a','SYNTHETIC04':'parallel-4.m4a'}.get(key,'synthetic.m4a')
+    if fixture.startswith('parallel-'): time.sleep(8)
+    shutil.copyfile(pathlib.Path(__file__).with_name(fixture),args[args.index('--output')+1].replace('%(ext)s','m4a'))
 else: sys.exit(1)
 """)
     adapter.chmod(0o700)
@@ -279,7 +287,7 @@ else: sys.exit(1)
     )
     sql("UPDATE storage_policy SET auto_fill_enabled=1, revision=2, max_concurrent_jobs=2")
     run(STORAGE, ["serve", *owner_args, f"127.0.0.1:{OWNER_PORT}"], "owner", owner_env)
-    run(STORAGE, ["worker", *worker_args], "worker", worker_env)
+    worker_process = run(STORAGE, ["worker", *worker_args], "worker", worker_env)
     wait(
         lambda: len([row for row in sql("SELECT last_heartbeat FROM storage_nodes") if row[0]]) == 2
     )
@@ -392,13 +400,14 @@ else: sys.exit(1)
     assert improved_digest != old_digest
 
     def request_improvement(seq):
+        op_id = str(uuid.uuid4())
         reply = api(
             "/v1/sync/push",
             {
                 "operations": [
                     {
                         "local_seq": seq,
-                        "op_id": str(uuid.uuid4()),
+                        "op_id": op_id,
                         "kind": "storage_audio",
                         "entity_id": recording,
                         "base_version": 0,
@@ -409,8 +418,9 @@ else: sys.exit(1)
             token,
         )
         assert reply["receipts"][0]["status"] == "applied", reply
+        return op_id
 
-    request_improvement(2)
+    improvement = request_improvement(2)
 
     def better_grant():
         result = api("/v1/storage/read-ticket", {"recording_id": recording}, token).get("grant")
@@ -431,16 +441,17 @@ else: sys.exit(1)
         "SELECT count(*) FROM storage_objects WHERE status='ready' AND object_key IN (?,?)",
         (old_digest, improved_digest),
     ) == [(2,)]
+    assert (
+        api("/v1/storage/improvements/" + improvement, token=token)["job"]["status"] == "completed"
+    )
     print("PASS: actual improvement publication retains the old file", flush=True)
 
     # Repeating the request with unchanged fixture must end without replacing
     # or duplicating the better bytes.
-    request_improvement(3)
+    no_better = request_improvement(3)
     wait(
-        lambda: sql(
-            "SELECT id FROM storage_jobs WHERE recording_id=? AND quality_profile LIKE 'improve:%' AND status='failed' AND error_code='NO_BETTER_QUALITY'",
-            (recording,),
-        ),
+        lambda: api("/v1/storage/improvements/" + no_better, token=token)["job"]
+        == {"status": "failed", "error_code": "NO_BETTER_QUALITY"},
         timeout=120,
     )
     assert (
@@ -455,6 +466,14 @@ else: sys.exit(1)
         "PASS: equal candidate rejected; both verified copies remain available",
         flush=True,
     )
+    verify_parallel(ROOT, token, artist, worker, api, sql, wait)
+
+    def restart_worker():
+        os.killpg(worker_process.pid, signal.SIGKILL)
+        worker_process.wait(timeout=10)
+        run(STORAGE, ["worker", *worker_args], "worker-restarted", worker_env)
+
+    verify_lease_recovery(ROOT, token, artist, worker, api, sql, wait, restart_worker)
 
 
 try:

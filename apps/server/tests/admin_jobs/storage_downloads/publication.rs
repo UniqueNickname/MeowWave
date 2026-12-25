@@ -182,7 +182,9 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
 
     // A deliberate desktop quality request has no candidate digest. It queues
     // a separate job against the current ready asset, even though a copy exists.
-    for (seq, expected) in [(1, "applied"), (2, "duplicate")] {
+    let improvement_ops = [Uuid::new_v4(), Uuid::new_v4()];
+    for (index, expected) in ["applied", "duplicate"].into_iter().enumerate() {
+        let op_id = improvement_ops[index];
         let (status, reply) = call_key(
             &router,
             Method::POST,
@@ -190,14 +192,38 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
             Some(&owner),
             None,
             Some(&json!({"operations":[{
-                "op_id":Uuid::new_v4(),"local_seq":seq,"kind":"storage_audio",
+                "op_id":op_id,"local_seq":index+1,"kind":"storage_audio",
                 "entity_id":recording,"base_version":0,"payload":{"action":"improve_quality"}
             }]})),
         )
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(reply["receipts"][0]["status"], expected);
+        let (status, current) = call_key(
+            &router,
+            Method::GET,
+            &format!("/v1/storage/improvements/{op_id}"),
+            Some(&owner),
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(current["job"]["status"], "queued");
+        assert!(current["job"]["error_code"].is_null());
     }
+    let alternate = owner_token(&router).await;
+    let (status, foreign) = call_key(
+        &router,
+        Method::GET,
+        &format!("/v1/storage/improvements/{}", improvement_ops[0]),
+        Some(&alternate),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(foreign["job"].is_null());
     let (quality_profile, priority): (String, i64) =
         sqlx::query_as("SELECT quality_profile,priority FROM storage_jobs WHERE status='queued'")
             .fetch_one(&database)
@@ -353,4 +379,18 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
             .await
             .unwrap();
     assert_eq!(ready, 3, "old copies must not be deleted");
+    for op_id in improvement_ops {
+        let (status, current) = call_key(
+            &router,
+            Method::GET,
+            &format!("/v1/storage/improvements/{op_id}"),
+            Some(&owner),
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(current["job"]["status"], "completed");
+        assert!(current["job"]["error_code"].is_null());
+    }
 }
