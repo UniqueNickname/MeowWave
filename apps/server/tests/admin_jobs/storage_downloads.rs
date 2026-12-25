@@ -1,5 +1,6 @@
 use super::*;
 
+#[path = "storage_downloads/publication.rs"]
 mod publication;
 
 #[tokio::test]
