@@ -112,6 +112,58 @@ class AccountProjectionTest {
     }
 
     @Test
+    fun selectedPlaylistCoverSurvivesSnapshotPullAndReopen() {
+        try {
+            val playlist = UUID.randomUUID().toString()
+            val first = UUID.randomUUID().toString()
+            val selected = UUID.randomUUID().toString()
+            fun card(cover: String, version: Int) = JSONObject()
+                .put("kind", "playlist").put("key", playlist).put("version", version)
+                .put("payload", JSONObject().put("id", playlist).put("title", "Cover")
+                    .put("revision", version).put("item_count", 2).put("cover", cover)
+                    .put("cover_tracks", JSONArray().put(first).put(selected)))
+                .put("playlist_id", JSONObject.NULL)
+            val firstItem = UUID.randomUUID().toString()
+            val selectedItem = UUID.randomUUID().toString()
+            fun item(id: String, recording: String, position: Int, version: Int): JSONObject {
+                return JSONObject().put("kind", "playlist_item").put("key", id).put("version", version)
+                    .put("playlist_id", playlist).put("payload", JSONObject().put("id", id)
+                        .put("playlist_id", playlist).put("recording_id", recording).put("position", position))
+            }
+            val snapshot = openSnapshot()
+            call("stage", JSONObject().put("snapshot_id", snapshot).put("expected_count", 0)
+                .put("expected_page", JSONObject.NULL).put("next_page", JSONObject.NULL).put("bytes", 1000)
+                .put("rows", JSONArray().put(recording(first)).put(recording(selected))
+                    .put(card("auto", 3)).put(item(firstItem, first, 0, 3)).put(item(selectedItem, selected, 1, 3))))
+            fun checkCover(expected: String) {
+                val page = call("playlist_read", JSONObject().put("entity_id", playlist).put("limit", 1))
+                assertEquals(1, page.getJSONArray("items").length())
+                assertEquals(first, page.getJSONArray("items").getJSONObject(0).getString("recording_id"))
+                assertEquals(1, page.getInt("next_offset"))
+                val nextPage = call("playlist_read", JSONObject().put("entity_id", playlist).put("offset", 1).put("limit", 1))
+                assertEquals(selected, nextPage.getJSONArray("items").getJSONObject(0).getString("recording_id"))
+                assertTrue(nextPage.isNull("next_offset"))
+                assertEquals(expected, page.getJSONObject("playlist").getString("cover_recording_id"))
+                assertEquals(expected, call("playlist_list").getJSONArray("items")
+                    .getJSONObject(0).getString("cover_recording_id"))
+            }
+            // Android sync expands every playlist change into a card and its
+            // complete, version-matched positions before calling projection pull.
+            fun updateRows(cover: String, version: Int) = JSONArray().put(card(cover, version))
+                .put(item(firstItem, first, 0, version)).put(item(selectedItem, selected, 1, version))
+            checkCover(first)
+            call("pull", JSONObject().put("expected_cursor", "watermark").put("next_cursor", "selected")
+                .put("complete", true).put("rows", updateRows(selected, 4)))
+            checkCover(selected)
+            call("pull", JSONObject().put("expected_cursor", "selected").put("next_cursor", "reset")
+                .put("complete", true).put("rows", updateRows("auto", 5)))
+            checkCover(first)
+        } finally {
+            call("purge")
+        }
+    }
+
+    @Test
     fun playlistStreamRebasesSuccessorsAndRetriesConflictWithoutChangingOriginal() {
         try {
             val recordingId = UUID.randomUUID().toString()

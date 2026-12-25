@@ -106,6 +106,22 @@ internal object ProjectionPlaylist {
         return local
     }
 
+    private fun coverRecording(local: Local): String? {
+        val members = local.items.mapTo(hashSetOf()) { it.getString("recording_id") }
+        fun valid(value: String): Boolean = value in members &&
+            runCatching { java.util.UUID.fromString(value).toString() == value }.getOrDefault(false)
+        val explicit = local.card?.optString("cover").orEmpty()
+        if (valid(explicit)) return explicit
+        val fallback = local.card?.optJSONArray("cover_tracks")
+        if (fallback != null) {
+            for (i in 0 until fallback.length()) {
+                val candidate = fallback.optString(i)
+                if (valid(candidate)) return candidate
+            }
+        }
+        return local.items.firstOrNull { valid(it.getString("recording_id")) }?.getString("recording_id")
+    }
+
     private fun view(db: SQLiteDatabase, local: Local, id: String, offset: Int, limit: Int): JSObject {
         require(offset >= 0 && limit in 1..100)
         val list = JSONArray()
@@ -117,7 +133,7 @@ internal object ProjectionPlaylist {
         }
         return JSObject().apply {
             put("playlist_id", id)
-            put("playlist", local.card?.put("cover_recording_id",local.items.firstOrNull()?.optString("recording_id") ?: JSONObject.NULL) ?: JSONObject.NULL)
+            put("playlist", local.card?.put("cover_recording_id",coverRecording(local) ?: JSONObject.NULL) ?: JSONObject.NULL)
             put("items", list)
             put("next_offset", if (end < local.items.size) end else JSONObject.NULL)
             put("pending", local.pending)
@@ -201,7 +217,7 @@ internal object ProjectionPlaylist {
         for (id in ids) {
             val local = load(db, id)
             local.card?.let { card ->
-                cards.add(card.put("pending", local.pending).put("conflict", local.conflict).put("cover_recording_id",local.items.firstOrNull()?.optString("recording_id") ?: JSONObject.NULL))
+                cards.add(card.put("pending", local.pending).put("conflict", local.conflict).put("cover_recording_id",coverRecording(local) ?: JSONObject.NULL))
             }
         }
         cards.sortWith(compareByDescending<JSONObject> { it.optLong("revision") == 0L }.thenByDescending { it.optString("created_at") })
