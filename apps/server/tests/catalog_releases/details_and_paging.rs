@@ -249,3 +249,42 @@ async fn cursors_never_cross_entities_or_users() {
     assert_eq!(error["code"], "VALIDATION_FAILED");
     database.close().await;
 }
+
+#[tokio::test]
+async fn archived_releases_disappear_from_artist_release_pages() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    seed_catalog(&database).await;
+    let (_, session) = login(&router, "Владелец", PASSWORD, Uuid::new_v4()).await;
+    let token = session["access_token"].as_str().unwrap();
+
+    sqlx::query(
+        "INSERT INTO admin_catalog_entities(kind, entity_id, revision, created_manually, archived_at, updated_at, updated_by)
+         VALUES ('release', ?1, 1, 0, 1, 1, NULL)",
+    )
+    .bind(RELEASE_TWO)
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let (status, page) = protected(
+        &router,
+        Method::GET,
+        &format!("/v1/catalog/artists/{ARTIST_A}/releases"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids(&page["items"]), [RELEASE_ONE]);
+
+    let (status, artist_b) = protected(
+        &router,
+        Method::GET,
+        &format!("/v1/catalog/artists/{ARTIST_B}/releases"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids(&artist_b["items"]), [RELEASE_ONE, RELEASE_THREE]);
+    database.close().await;
+}

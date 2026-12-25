@@ -268,7 +268,10 @@ pub(super) async fn list_artist_releases(
              WHERE rt.release_id = r.id
                AND coalesce((SELECT canonical_id FROM artist_identity_members WHERE member_id=c.artist_id),c.artist_id) = ",
     );
-    select.push_bind(artist_id.to_string()).push("))");
+    select.push_bind(artist_id.to_string()).push(
+        ")) AND NOT EXISTS(SELECT 1 FROM admin_catalog_entities e
+             WHERE e.kind='release' AND e.entity_id=r.id AND e.archived_at IS NOT NULL)",
+    );
     if let Some(decoded) = decode_cursor(&catalog, query.cursor, &context)? {
         let after: Uuid = serde_json::from_value(decoded).map_err(|_| AuthFailure::Validation)?;
         select.push(
