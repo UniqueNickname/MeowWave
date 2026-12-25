@@ -403,8 +403,7 @@ mod tests {
 
     #[test]
     fn search_admits_only_matched_new_descriptors_with_bounded_candidates() {
-        let plan =
-            storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000, &[]).unwrap();
+        let plan = storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000, &[]).unwrap();
         let mut observed = ObservedCandidates::default();
         let mut seen = Seen::new();
         seen.insert(("soundcloud", "1".into()));

@@ -402,9 +402,7 @@ mod tests {
         assert!(storage_search_plan("", "Synthetic Song", 180_000, &[]).is_none());
         assert!(storage_search_plan("Synthetic Artist", "", 180_000, &[]).is_none());
         assert!(storage_search_plan("Synthetic Artist", "Synthetic Song", 0, &[]).is_none());
-        assert!(
-            storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000, &[]).is_some()
-        );
+        assert!(storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000, &[]).is_some());
         assert_eq!(
             descriptor_provider("monochrome", &format!("x:{}", "a".repeat(43))),
             Some(MusicProvider::Monochrome)

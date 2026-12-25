@@ -1,5 +1,7 @@
 //! Register independently discovered descriptors only for a live audio lease.
-use super::{authenticate_node, json, now_ms, respond, search_identity, target, Lease, StorageState};
+use super::{
+    authenticate_node, json, now_ms, respond, search_identity, target, Lease, StorageState,
+};
 use crate::auth::{local_peer, AuthFailure};
 use axum::{
     extract::{rejection::JsonRejection, ConnectInfo, State},
