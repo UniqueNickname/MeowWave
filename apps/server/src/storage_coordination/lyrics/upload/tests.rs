@@ -11,7 +11,7 @@ async fn local_copy_precedes_provider_and_absent_copy_does_not_block() {
          CREATE TABLE users(id TEXT PRIMARY KEY,status TEXT);
          CREATE TABLE device_availability(user_id TEXT,device_id TEXT,recording_id TEXT,state TEXT);
          CREATE TABLE recordings(id TEXT,merged_to TEXT);
-         CREATE TABLE storage_nodes(id TEXT,forgotten INTEGER);
+         CREATE TABLE storage_nodes(id TEXT,forgotten INTEGER,role TEXT);
          CREATE TABLE storage_lyrics_candidates(asset_id TEXT,recording_id TEXT,
             audio_digest TEXT,query TEXT,node_id TEXT,generation INTEGER,endpoint TEXT,last_heartbeat INTEGER);
          CREATE TABLE storage_lyrics(node_id TEXT,asset_id TEXT,generation INTEGER,query TEXT,
@@ -23,7 +23,7 @@ async fn local_copy_precedes_provider_and_absent_copy_does_not_block() {
          INSERT INTO users VALUES ('user','active');
          INSERT INTO recordings VALUES ('old','recording'),('recording',NULL);
          INSERT INTO device_availability VALUES ('user','device','old','available');
-         INSERT INTO storage_nodes VALUES ('node',0);
+         INSERT INTO storage_nodes VALUES ('node',0,'builtin');
          INSERT INTO storage_lyrics_candidates
             VALUES ('asset','recording','audio','{}','node',1,'https://storage.example',100000);
          INSERT INTO storage_audio_objects VALUES ('asset','node');
@@ -48,6 +48,25 @@ async fn local_copy_precedes_provider_and_absent_copy_does_not_block() {
         .await
         .unwrap();
     assert_eq!(grant.unwrap().recording_id, "recording");
+    // An audio-only Worker cannot receive a client lyrics upload.
+    sqlx::query("UPDATE storage_nodes SET role='external' WHERE id='node'")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let external: Option<Candidate> = sqlx::query_as(CANDIDATES)
+        .bind("user")
+        .bind("device")
+        .bind(100000_i64)
+        .bind(None::<String>)
+        .bind("")
+        .fetch_optional(&mut db)
+        .await
+        .unwrap();
+    assert!(external.is_none());
+    sqlx::query("UPDATE storage_nodes SET role='builtin' WHERE id='node'")
+        .execute(&mut db)
+        .await
+        .unwrap();
     let other: Option<Candidate> = sqlx::query_as(CANDIDATES)
         .bind("user")
         .bind("other")
