@@ -44,6 +44,7 @@ impl Drop for Cancel {
 #[derive(Default)]
 struct Attempts {
     invalid_media: bool,
+    no_better: bool,
     network: bool,
     auth: bool,
 }
@@ -52,6 +53,7 @@ impl Attempts {
     fn retry(&mut self, failure: Failure) -> Result<(), Failure> {
         match failure {
             Failure::InvalidMedia => self.invalid_media = true,
+            Failure::NoBetterQuality => self.no_better = true,
             Failure::Network => self.network = true,
             Failure::AuthRequired => self.auth = true,
             Failure::SourceUnavailable => {}
@@ -65,6 +67,8 @@ impl Attempts {
             Failure::AuthRequired
         } else if self.network {
             Failure::Network
+        } else if self.no_better {
+            Failure::NoBetterQuality
         } else if self.invalid_media {
             Failure::InvalidMedia
         } else {
@@ -168,6 +172,7 @@ impl Download<'_> {
         };
         self.samples
             .note(provider, StorageOutcome::Success, started);
+        super::super::quality::accept(self.target.quality_baseline.as_ref(), &digest, &media)?;
         Ok(Acquired {
             path: prepared.path,
             digest,

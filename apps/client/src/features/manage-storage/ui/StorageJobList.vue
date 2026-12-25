@@ -38,6 +38,7 @@ function failureLabel(code: string): string {
     case 'DATABASE_ERROR': return t('storageDatabaseError')
     case 'SOURCE_UNAVAILABLE': return t('storageDiagnostics.sourceUnavailable')
     case 'INVALID_MEDIA': return t('storageDiagnostics.invalidMedia')
+    case 'NO_BETTER_QUALITY': return t('storageDiagnostics.noBetterQuality')
     case 'NETWORK': return t('storageDiagnostics.network')
     case 'DISK_FULL': return t('storageDiagnostics.diskFull')
     case 'LEASE_EXPIRED': return t('storageDiagnostics.leaseExpired')

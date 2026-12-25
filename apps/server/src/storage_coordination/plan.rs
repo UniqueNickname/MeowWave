@@ -36,8 +36,9 @@ pub(super) async fn fence_unpermitted(db: &mut SqliteConnection) -> Result<(), A
                SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id
                  AND j.quality_profile='upgrade:'||t.digest)))",
     )
-    .execute(db)
+    .execute(&mut *db)
     .await?;
+    super::quality_upgrade::fence_missing(db).await?;
     Ok(())
 }
 
@@ -136,7 +137,8 @@ pub(super) async fn enqueue_audio(
              AND j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')
            AND (?3 OR coalesce((
              SELECT CASE WHEN j.error_code IN ('DOWNLOAD_INTENT_INACTIVE','UNCONFIRMED_DOWNLOAD_INTENT') THEN '' ELSE j.status END FROM storage_jobs j WHERE j.recording_id = i.recording_id
-             AND j.kind IN ('resolve', 'audio') ORDER BY j.created_at DESC, j.id DESC LIMIT 1
+             AND j.kind IN ('resolve', 'audio') AND j.quality_profile='original'
+             ORDER BY j.created_at DESC, j.id DESC LIMIT 1
            ), '') NOT IN ('failed', 'cancelled'))
            AND (?2 IS NOT NULL OR NOT EXISTS (
              SELECT 1 FROM storage_deletions d JOIN audio_assets a ON a.sha256 = d.object_key

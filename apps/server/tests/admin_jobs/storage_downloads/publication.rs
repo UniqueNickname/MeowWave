@@ -179,4 +179,150 @@ async fn download_receive_reassigns_the_job_to_the_builtin_node() {
             .unwrap();
     assert_eq!(node_id, builtin.to_string());
     assert_eq!(status, "ready");
+
+    // A deliberate desktop quality request has no candidate digest. It queues
+    // a separate job against the current ready asset, even though a copy exists.
+    for (seq, expected) in [(1, "applied"), (2, "duplicate")] {
+        let (status, reply) = call_key(
+            &router,
+            Method::POST,
+            "/v1/sync/push",
+            Some(&owner),
+            None,
+            Some(&json!({"operations":[{
+                "op_id":Uuid::new_v4(),"local_seq":seq,"kind":"storage_audio",
+                "entity_id":recording,"base_version":0,"payload":{"action":"improve_quality"}
+            }]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(reply["receipts"][0]["status"], expected);
+    }
+    let (quality_profile, priority): (String, i64) =
+        sqlx::query_as("SELECT quality_profile,priority FROM storage_jobs WHERE status='queued'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(quality_profile, format!("improve:{linked}"));
+    assert_eq!(priority, 10);
+    let (status, improved) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/download/claim",
+        Some(&worker_credential),
+        None,
+        Some(&json!({"generation":1,"policy_revision":2})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let job = &improved["job"];
+    assert_eq!(job["quality_profile"], quality_profile);
+    let lease = json!({"generation":1,"policy_revision":2,"job_id":job["id"],"fence":job["fence"]});
+    let (status, description) = call_key(
+        &router, Method::POST, "/v1/storage/jobs/describe",
+        Some(&worker_credential), None, Some(&lease),
+    ).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(description["quality_baseline"]["asset_id"], linked);
+    assert_eq!(description["quality_baseline"]["digest"], digest);
+    assert_eq!(description["quality_baseline"]["quality"]["bit_depth"], 16);
+    let (status, takeover) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/download/receive",
+        Some(&builtin_credential),
+        None,
+        Some(&json!({"generation":1,"ticket":improved["download"]["ticket"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    payload["lease"] = json!({"generation":1,"policy_revision":2,
+        "job_id":takeover["job_id"],"fence":takeover["fence"]});
+    payload["digest"] = json!("d".repeat(64));
+    // A different digest alone is not a quality improvement.
+    assert_eq!(
+        call_key(
+            &router, Method::POST, complete, Some(&builtin_credential), None, Some(&payload)
+        ).await.0,
+        StatusCode::CONFLICT
+    );
+    let (status, still_ready) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/read-ticket",
+        Some(&owner),
+        None,
+        Some(&json!({"recording_id":recording})),
+    ).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(still_ready["grant"]["object_key"], digest);
+
+    // Another verified asset may arrive while the Worker is searching.
+    // Publication must compare against that current best, not just its snapshot.
+    let concurrent_asset = Uuid::new_v4().to_string();
+    let concurrent_digest = "e".repeat(64);
+    sqlx::query(
+        "INSERT INTO audio_assets(id,recording_id,originating_source_id,sha256,size_bytes,
+         container,codec,bitrate,sample_rate,duration_ms,verification_state,provenance)
+         SELECT ?,recording_id,originating_source_id,?,24044,container,codec,192000,12000,
+           duration_ms,verification_state,provenance FROM audio_assets WHERE id=?",
+    )
+    .bind(&concurrent_asset)
+    .bind(&concurrent_digest)
+    .bind(&linked)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO storage_objects VALUES (?,?,24044,1,'ready',1)")
+        .bind(builtin.to_string())
+        .bind(&concurrent_digest)
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO storage_audio_objects VALUES (?,?,?)")
+        .bind(&concurrent_asset)
+        .bind(builtin.to_string())
+        .bind(&concurrent_digest)
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO storage_asset_permissions VALUES (?,'audio','synthetic fixture',1)")
+        .bind(&concurrent_asset)
+        .execute(&database)
+        .await
+        .unwrap();
+    payload["media"]["sample_rate"] = json!(11000);
+    payload["media"]["bitrate"] = json!(176000);
+    payload["media"]["stream_bitrate"] = json!(176000);
+    payload["size_bytes"] = json!(22044);
+    assert_eq!(
+        call_key(
+            &router, Method::POST, complete, Some(&builtin_credential), None, Some(&payload)
+        ).await.0,
+        StatusCode::CONFLICT
+    );
+    payload["media"]["sample_rate"] = json!(16000);
+    payload["media"]["bitrate"] = json!(256000);
+    payload["media"]["stream_bitrate"] = json!(256000);
+    payload["size_bytes"] = json!(32044);
+    let (status, published) = call_key(
+        &router, Method::POST, complete, Some(&builtin_credential), None, Some(&payload)
+    ).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(published["asset_id"], linked);
+    let (status, upgraded_read) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/read-ticket",
+        Some(&owner),
+        None,
+        Some(&json!({"recording_id": recording})),
+    ).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(upgraded_read["grant"]["object_key"], payload["digest"]);
+    let ready: i64 = sqlx::query_scalar("SELECT count(*) FROM storage_objects WHERE status='ready'")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(ready, 3, "old copies must not be deleted");
 }

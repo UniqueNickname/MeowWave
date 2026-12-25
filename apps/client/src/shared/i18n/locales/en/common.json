@@ -1445,6 +1445,7 @@
   "storageDiagnostics": {
     "sourceUnavailable": "No compatible source is available for this Storage object.",
     "invalidMedia": "The file failed format, duration or checksum verification.",
+    "noBetterQuality": "No measurably better file was found. The current copy was kept.",
     "network": "Could not retrieve the file over the network.",
     "diskFull": "Insufficient space or the Storage limit was reached.",
     "leaseExpired": "The transfer authorization expired.",

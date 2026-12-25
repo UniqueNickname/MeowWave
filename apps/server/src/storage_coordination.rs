@@ -27,6 +27,7 @@ mod plan;
 mod playback;
 mod provenance;
 mod quality_measurements;
+mod quality_upgrade;
 mod queue;
 mod queue_admin;
 mod read;

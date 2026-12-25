@@ -4955,6 +4955,9 @@ export interface components {
                 digest: string;
             } | {
                 /** @constant */
+                action: "improve_quality";
+            } | {
+                /** @constant */
                 action: "liked";
                 generation: number;
             } | {
@@ -5328,7 +5331,7 @@ export interface components {
             job_id: string;
             fence: number;
             /** @enum {string} */
-            error_code: "SOURCE_UNAVAILABLE" | "RIGHTS_UNVERIFIED" | "INVALID_MEDIA" | "DISK_FULL" | "PERMISSION_DENIED" | "IO_ERROR" | "DATABASE_ERROR" | "NETWORK" | "CANCELLED" | "INTERNAL";
+            error_code: "SOURCE_UNAVAILABLE" | "RIGHTS_UNVERIFIED" | "INVALID_MEDIA" | "NO_BETTER_QUALITY" | "DISK_FULL" | "PERMISSION_DENIED" | "IO_ERROR" | "DATABASE_ERROR" | "NETWORK" | "CANCELLED" | "AUTH_REQUIRED" | "INTERNAL";
             retryable: boolean;
         };
         StorageLeasedJob: {
@@ -5393,6 +5396,11 @@ export interface components {
             placement: components["schemas"]["StorageJobPlacement"];
             search_artist: string | null;
             search_artist_aliases: string[];
+            quality_baseline?: {
+                asset_id: string;
+                digest: string;
+                quality: components["schemas"]["MeasuredAudio"];
+            } | null;
             kind: string;
             recording_id: string | null;
             release_id: string | null;
@@ -5625,6 +5633,7 @@ export interface components {
             codec: string;
             bitrate?: number | null;
             sample_rate?: number | null;
+            bit_depth?: number;
         };
         StorageReadGrant: {
             ticket: string;

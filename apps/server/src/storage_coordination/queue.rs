@@ -233,15 +233,17 @@ pub(super) async fn claim_job(
              WHERE id = (
                  SELECT j.id FROM storage_jobs j
                  WHERE (j.kind = ?4 OR (?4 = 'download' AND j.kind IN ('resolve', 'audio')))
-                   AND j.quality_profile='original' AND j.status IN ('queued', 'retry')
+                   AND (j.quality_profile='original' OR j.quality_profile LIKE 'improve:%')
+                   AND j.status IN ('queued', 'retry')
                    AND j.next_attempt_at <= ?5 AND j.attempt < ?6
                    AND (?7 OR EXISTS (
                        SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id
                        AND b.cancelled_at IS NULL
                    ))
-                 AND NOT EXISTS (SELECT 1 FROM storage_local_import_targets local_import
-                     WHERE local_import.recording_id=j.recording_id)
-                 AND NOT EXISTS (
+                 AND (j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
+                     SELECT 1 FROM storage_local_import_targets local_import
+                     WHERE local_import.recording_id=j.recording_id))
+                 AND (j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
                      SELECT 1 FROM preferred p WHERE (p.recording_id=j.recording_id
                        OR EXISTS (SELECT 1 FROM release_tracks t
                          WHERE t.release_id=j.release_id AND t.recording_id=p.recording_id))
@@ -252,7 +254,7 @@ pub(super) async fn claim_job(
                          WHERE play.recording_id=j.recording_id AND play.last_seen>?5-60000))
                      AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
                        WHERE skip.job_id=j.id AND skip.device_id=p.device_id AND skip.until_ms>?5)
-                   )
+                   ))
                   AND (?8 OR NOT EXISTS (
                       SELECT 1 FROM storage_nodes n2
                       WHERE n2.preferred = 1 AND n2.enabled = 1 AND n2.revoked_at IS NULL
@@ -276,10 +278,10 @@ pub(super) async fn claim_job(
                   ))
                  ORDER BY
                      CASE
-                         WHEN EXISTS (SELECT 1 FROM storage_playback_presence now_playing
+                         WHEN j.quality_profile='original' AND EXISTS (SELECT 1 FROM storage_playback_presence now_playing
                            WHERE now_playing.recording_id=j.recording_id AND now_playing.position=0
                              AND now_playing.last_seen>?5-60000) THEN 0
-                         WHEN EXISTS (SELECT 1 FROM storage_playback_presence queued
+                         WHEN j.quality_profile='original' AND EXISTS (SELECT 1 FROM storage_playback_presence queued
                            WHERE queued.recording_id=j.recording_id AND queued.last_seen>?5-60000) THEN 1
                          ELSE 2
                      END,
@@ -325,6 +327,7 @@ async fn renew(
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let gate = gate(&mut tx, &node, input.policy_revision, now).await?;
+    super::plan::fence_unpermitted(&mut tx).await?;
     let lease: i64 = sqlx::query_scalar(
         "UPDATE storage_jobs SET lease_until = ?1
          WHERE id = ?2 AND status = 'running' AND node_id = ?3
@@ -357,6 +360,7 @@ enum FailureCode {
     SourceUnavailable,
     RightsUnverified,
     InvalidMedia,
+    NoBetterQuality,
     DiskFull,
     PermissionDenied,
     IoError,
@@ -373,6 +377,7 @@ impl FailureCode {
             Self::SourceUnavailable => "SOURCE_UNAVAILABLE",
             Self::RightsUnverified => "RIGHTS_UNVERIFIED",
             Self::InvalidMedia => "INVALID_MEDIA",
+            Self::NoBetterQuality => "NO_BETTER_QUALITY",
             Self::DiskFull => "DISK_FULL",
             Self::PermissionDenied => "PERMISSION_DENIED",
             Self::IoError => "IO_ERROR",

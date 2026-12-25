@@ -4,6 +4,7 @@ mod external;
 pub(crate) mod failure;
 mod fallback;
 pub(super) mod media;
+mod quality;
 mod source_statistics;
 mod sources;
 
@@ -50,6 +51,8 @@ struct Target {
     search_artist: Option<String>,
     #[serde(default)]
     search_artist_aliases: Vec<String>,
+    #[serde(default)]
+    quality_baseline: Option<meowwave_native_music::audio_quality::QualityBaseline>,
     title: Option<String>,
     release_mbid: Option<String>,
     release_group_mbid: Option<String>,

@@ -200,6 +200,14 @@ async fn unified_priority_scale_marks_manual_and_import_jobs_and_deduplicates_re
     .await;
     assert_eq!(imported_reply["receipts"][0]["status"], "applied");
     assert_eq!(priority_of(imported).await, 40);
+    // Without a verified ready asset there is no baseline to improve on.
+    let (_, reply) = sync_push(
+        &router,
+        token,
+        &op(4, manual, json!({"action":"improve_quality"})),
+    )
+    .await;
+    assert_eq!(reply["receipts"][0]["status"], "conflict");
 }
 
 #[tokio::test]
@@ -258,6 +266,7 @@ async fn android_storage_is_read_only_without_population_or_upload_intents() {
             track.to_string(),
             json!({"action":"quality_upgrade","digest":"b".repeat(64)}),
         ),
+        (track.to_string(), json!({"action":"improve_quality"})),
     ]
     .into_iter()
     .enumerate()
@@ -284,7 +293,7 @@ async fn android_storage_is_read_only_without_population_or_upload_intents() {
     }
     // Availability reports and personal likes are still allowed.
     let (_,result)=sync_push(&router,token,&json!({"operations":[{"op_id":Uuid::new_v4(),
-        "local_seq":6,"kind":"availability","entity_id":track,"base_version":0,"payload":{"state":"available"}}]})).await;
+        "local_seq":7,"kind":"availability","entity_id":track,"base_version":0,"payload":{"state":"available"}}]})).await;
     assert_eq!(result["receipts"][0]["status"], "applied");
     let (_, pc) = login(
         &router,

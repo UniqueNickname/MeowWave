@@ -5,6 +5,7 @@ use std::{error::Error, fmt, io};
 pub(crate) enum Failure {
     SourceUnavailable,
     InvalidMedia,
+    NoBetterQuality,
     DiskFull,
     PermissionDenied,
     IoError,
@@ -20,6 +21,7 @@ impl Failure {
         match self {
             Self::SourceUnavailable => "SOURCE_UNAVAILABLE",
             Self::InvalidMedia => "INVALID_MEDIA",
+            Self::NoBetterQuality => "NO_BETTER_QUALITY",
             Self::DiskFull => "DISK_FULL",
             Self::PermissionDenied => "PERMISSION_DENIED",
             Self::IoError => "IO_ERROR",
@@ -34,7 +36,7 @@ impl Failure {
     pub(super) fn retryable(self) -> bool {
         !matches!(
             self,
-            Self::InvalidMedia | Self::PermissionDenied | Self::Cancelled
+            Self::InvalidMedia | Self::NoBetterQuality | Self::PermissionDenied | Self::Cancelled
         )
     }
 

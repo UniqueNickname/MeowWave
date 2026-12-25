@@ -8,6 +8,7 @@ enum Action {
     Explicit,
     LocalImport { digest: String },
     QualityUpgrade { digest: String },
+    ImproveQuality,
     Liked { generation: i64 },
 }
 
@@ -53,6 +54,9 @@ pub(super) async fn apply(
         }
         (0, Ok(Action::QualityUpgrade { digest })) => {
             download_requests::request_quality_upgrade(database, account, &id, &digest).await
+        }
+        (0, Ok(Action::ImproveQuality)) => {
+            download_requests::request_quality_improvement(database, &id).await
         }
         (0, Ok(Action::Explicit)) => {
             download_requests::request(database, account, &id, None, PRIORITY_MANUAL_DOWNLOAD).await

@@ -51,6 +51,7 @@ struct Target {
     recording_id: Option<String>,
     release_id: Option<String>,
     kind: String,
+    quality_profile: String,
     title: Option<String>,
     duration_ms: Option<i64>,
     client_fallback: bool,
@@ -65,7 +66,7 @@ async fn target(
     now: i64,
 ) -> Result<Target, AuthFailure> {
     sqlx::query_as(
-        "SELECT j.recording_id, j.release_id, j.kind, r.title, r.duration_ms,
+        "SELECT j.recording_id, j.release_id, j.kind, j.quality_profile, r.title, r.duration_ms,
                 coalesce(j.error_code='SOURCE_UNAVAILABLE',0) AS client_fallback,
                 (SELECT external_id FROM catalog_external_ids
                  WHERE release_id = j.release_id AND provider = 'musicbrainz') AS release_mbid,
@@ -139,6 +140,12 @@ async fn describe(
     )
     .await?;
     let identity = search_identity(&mut tx, target.recording_id.as_deref()).await?;
+    let baseline = super::quality_upgrade::baseline_for(
+        &mut tx,
+        target.recording_id.as_deref(),
+        &target.quality_profile,
+    )
+    .await?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
@@ -146,6 +153,7 @@ async fn describe(
             "placement": placement,
             "search_artist": identity.artist,
             "search_artist_aliases": identity.aliases,
+            "quality_baseline": baseline,
             "kind": target.kind,
             "recording_id": target.recording_id,
             "release_id": target.release_id,
@@ -409,6 +417,14 @@ async fn complete(
         return Err(AuthFailure::SyncConflict);
     }
     let target = target(&mut tx, lease, &node, now).await?;
+    super::quality_upgrade::validate_publication(
+        &mut tx,
+        target.recording_id.as_deref(),
+        &target.quality_profile,
+        &input.digest,
+        input.media.quality(),
+    )
+    .await?;
     let asset = save_asset(&mut tx, &input, &target).await?;
     let (kind, link_sql) = match input.media {
         Media::Audio { .. } => (

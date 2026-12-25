@@ -321,10 +321,17 @@ impl Storage {
             Ok(()) => StatusCode::NO_CONTENT,
             Err(error) => {
                 if error != Failure::Cancelled {
-                    let _ = report_failure(client, credentials, &lease, error.code(), true).await;
+                    let _ = report_failure(
+                        client,
+                        credentials,
+                        &lease,
+                        error.code(),
+                        error != Failure::NoBetterQuality,
+                    )
+                    .await;
                 }
                 match error {
-                    Failure::InvalidMedia => StatusCode::UNPROCESSABLE_ENTITY,
+                    Failure::InvalidMedia | Failure::NoBetterQuality => StatusCode::UNPROCESSABLE_ENTITY,
                     Failure::DiskFull => StatusCode::INSUFFICIENT_STORAGE,
                     Failure::Cancelled => StatusCode::CONFLICT,
                     _ => StatusCode::SERVICE_UNAVAILABLE,
@@ -390,6 +397,7 @@ impl Storage {
         let media = media::audio(&path, source.id.clone(), Some(expected as i64))
             .await
             .map_err(|error| Failure::media(error.as_ref()))?;
+        super::quality::accept(target.quality_baseline.as_ref(), digest, &media)?;
         post::<Value>(client, credentials, "renew", lease)
             .await
             .map_err(|error| Failure::classify(error.as_ref()))?;
