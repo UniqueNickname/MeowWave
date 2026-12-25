@@ -104,7 +104,7 @@ jobs:
           ffprobe -version
           if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
       - name: Test Worker to Storage transfer with real media probing
-        run: cargo +${{ env.RUST_VERSION }} test --locked -p meowwave-storage --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
+        run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
       - run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
 
