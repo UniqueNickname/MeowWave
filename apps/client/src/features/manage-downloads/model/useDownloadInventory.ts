@@ -8,7 +8,7 @@ import { isPendingDownload, readDownloadInventorySnapshot, readDownloadQueue } f
 import { PRIORITY_DOWNLOAD_LIMIT, usePriorityDownloadPresence } from './usePriorityDownloadPresence'
 
 const STABLE_RECONCILE_MS = 30_000
-const ACTIVE_PHASES = new Set(['resolving', 'downloading', 'verifying', 'committing'])
+const ACTIVE_PHASES = new Set(['resolving', 'waiting', 'downloading', 'verifying', 'committing'])
 
 /** Single owner of the download registry, job status and presence for a workspace profile. */
 export function useDownloadInventory(profile = () => '') {

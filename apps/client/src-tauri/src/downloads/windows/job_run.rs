@@ -125,4 +125,31 @@ mod tests {
         assert!(!worker.progress(10));
         assert!(Arc::strong_count(&job) > 1);
     }
+
+    #[test]
+    fn waiting_for_storage_keeps_progress_until_cancel_or_ready_object() {
+        let job = Arc::new(Job {
+            statistics_id: uuid::Uuid::new_v4(),
+            scope: super::super::ProfileScope {
+                path: "local-test.sqlite".into(),
+                device: uuid::Uuid::new_v4(),
+            },
+            state: std::sync::Mutex::new(DownloadStatus {
+                recording_id: uuid::Uuid::new_v4(),
+                phase: Phase::Resolving,
+                bytes: 0,
+                error: None,
+                attempt: None,
+            }),
+            byte_budget: 100,
+            automatic: false,
+            ignore_duration: false,
+            upgrade: None,
+        });
+        job.attempt(Phase::Waiting, Some(DownloadAttempt::Storage)).unwrap();
+        assert!(running(Phase::Waiting));
+        assert!(job.progress(10));
+        drop(JobRun(job.clone()));
+        assert_eq!(lock(&job.state).unwrap().phase, Phase::Canceled);
+    }
 }

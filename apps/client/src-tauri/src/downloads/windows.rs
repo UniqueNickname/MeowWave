@@ -8,6 +8,7 @@ use crate::library::local_profile::{profile_scope, ProfileScope};
 use std::{
     path::Path,
     sync::{Arc, Mutex, MutexGuard},
+    time::Duration,
 };
 
 use uuid::Uuid;
@@ -47,7 +48,7 @@ fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, AudioError> {
 fn running(phase: Phase) -> bool {
     matches!(
         phase,
-        Phase::Resolving | Phase::Downloading | Phase::Verifying | Phase::Committing
+        Phase::Resolving | Phase::Waiting | Phase::Downloading | Phase::Verifying | Phase::Committing
     )
 }
 
@@ -241,7 +242,7 @@ impl DownloadService {
         if state.recording_id != recording
             || !matches!(
                 state.phase,
-                Phase::Resolving | Phase::Downloading | Phase::Verifying
+                Phase::Resolving | Phase::Waiting | Phase::Downloading | Phase::Verifying
             )
         {
             return Ok(false);
@@ -251,6 +252,58 @@ impl DownloadService {
     }
 }
 
+// Storage may still be fetching the file; wait a bounded time before
+// falling back to a direct client download.
+const STORAGE_WAIT_POLL: Duration = Duration::from_secs(5);
+const STORAGE_WAIT_TIMEOUT: Duration = Duration::from_secs(120);
+
+async fn fetch_storage_audio(
+    auth: &AuthClient,
+    job: &Arc<Job>,
+    recording: Uuid,
+) -> Result<Option<crate::library::catalog::storage::SharedAudio>, AudioError> {
+    crate::library::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
+        job.transfer_progress(bytes)
+    })
+    .await
+}
+
+async fn commit_shared_audio(
+    auth: &AuthClient,
+    job: &Arc<Job>,
+    shared: crate::library::catalog::storage::SharedAudio,
+) -> Result<(), AudioError> {
+    if shared.scope != job.scope {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    let metadata = Metadata::prepare(
+        auth,
+        &job.scope,
+        shared.recording,
+        shared.artist.as_deref(),
+        &shared.audio.path,
+    )
+    .await;
+    let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+    if profile.device != job.scope.device {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    job.check_commit_budget(&mut profile, &shared.audio.path)
+        .await?;
+    job.advance(Phase::Committing)?;
+    profile
+        .commit_managed(
+            shared.recording,
+            shared.title,
+            &shared.audio.path,
+            shared.duration_ms,
+            &metadata,
+            crate::library::local_audio::managed::CommitOrigin::new(shared.provenance),
+        )
+        .await?;
+    Ok(())
+}
+
 async fn run(
     auth: &AuthClient,
     job: &Arc<Job>,
@@ -258,41 +311,19 @@ async fn run(
     youtube_id: Option<&str>,
 ) -> Result<(), AudioError> {
     job.attempt(Phase::Resolving, Some(DownloadAttempt::Storage))?;
-    if let Some(shared) =
-        crate::library::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
-            job.transfer_progress(bytes)
-        })
-        .await?
-    {
-        if shared.scope != job.scope {
-            return Err(AudioError::AudioProfileUnavailable);
+    if let Some(shared) = fetch_storage_audio(auth, job, recording).await? {
+        return commit_shared_audio(auth, job, shared).await;
+    }
+    job.attempt(Phase::Waiting, Some(DownloadAttempt::Storage))?;
+    let deadline = tokio::time::Instant::now() + STORAGE_WAIT_TIMEOUT;
+    while tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(STORAGE_WAIT_POLL).await;
+        if lock(&job.state)?.phase == Phase::Canceled {
+            return Err(AudioError::DownloadCanceled);
         }
-        let metadata = Metadata::prepare(
-            auth,
-            &job.scope,
-            shared.recording,
-            shared.artist.as_deref(),
-            &shared.audio.path,
-        )
-        .await;
-        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
-        if profile.device != job.scope.device {
-            return Err(AudioError::AudioProfileUnavailable);
+        if let Some(shared) = fetch_storage_audio(auth, job, recording).await? {
+            return commit_shared_audio(auth, job, shared).await;
         }
-        job.check_commit_budget(&mut profile, &shared.audio.path)
-            .await?;
-        job.advance(Phase::Committing)?;
-        profile
-            .commit_managed(
-                shared.recording,
-                shared.title,
-                &shared.audio.path,
-                shared.duration_ms,
-                &metadata,
-                crate::library::local_audio::managed::CommitOrigin::new(shared.provenance),
-            )
-            .await?;
-        return Ok(());
     }
     job.attempt(Phase::Resolving, None)?;
     if let Some(id) = youtube_id {

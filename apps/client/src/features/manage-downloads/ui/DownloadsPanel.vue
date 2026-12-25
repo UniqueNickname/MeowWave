@@ -256,7 +256,7 @@ onScopeDispose(() => { disposed = true })
               </template>
               <template #actions>
                 <UiIconButton
-                  v-if="['resolving', 'downloading', 'verifying'].includes(visibleStatus.phase)"
+                  v-if="['resolving', 'waiting', 'downloading', 'verifying'].includes(visibleStatus.phase)"
                   id="cancel-active-download" compact :label="t('downloadCancel')" @click="cancel"
                 >
                   <X :size="17" aria-hidden="true" />

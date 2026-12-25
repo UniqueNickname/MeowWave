@@ -66,9 +66,10 @@ Storage становится единственным механизмом за�
 
 ### Этап 4 — Windows: Storage-only воспроизведение
 
-- [ ] Удаление клиентских загрузчиков (кроме Monochrome/VK).
-- [ ] `catalog_playback.rs`: Storage-first путь.
-- [ ] Visual acceptance UI.
+- [x] Фаза `Waiting`: если ready-объекта Storage нет, джоба ждёт его (поллинг `catalog::storage::fetch` каждые 5 с, таймаут 120 с) и лишь затем падает на прямую клиентскую загрузку; отмена работает в любой момент. `Phase::Waiting` в `downloads/models.rs`, `running()`/`cancel()` в `downloads/windows.rs`, фронтенд `DownloadPhase`/`ACTIVE_PHASES`/кнопка отмены, i18n `download_waiting` ru/en. Регрессии: `job_run.rs` (waiting активна и отменяема), `download-inventory.test.ts` (waiting — активная загрузка), `downloads-page.test.ts` (рендер «Waiting for Storage» + кнопка отмены).
+- [x] `catalog_playback.rs`: Storage-first путь уже реализован в `main` (локальная копия → `storage::fetch` по signed ticket → `OpenExternal`; далее дескрипторы и поиск). Изменений не потребовалось.
+- [ ] Удаление клиентских загрузчиков (кроме Monochrome/VK) — этап 7.
+- [~] Visual acceptance UI: фаза `waiting` проверена рендер-тестом DOM (en, светлая тема по умолчанию); полная визуальная приёмка WebView2 RU/EN Light/Dark остаётся открытой.
 
 ### Этап 5 — кеш и постоянное хранилище
 
@@ -117,3 +118,8 @@ Storage становится единственным механизмом за�
 | 2026-12-25 | Этап 3: `cargo test --locked -p meowwave-server -j 2` | ok (346 unit + все интеграционные цели, 0 failed) |
 | 2026-12-25 | Этап 3: `cargo test --locked -p meowwave-native-music` / `-p meowwave-storage` / `-p meowwave-client` | ok (166+3+2 / 29+3 / 258, 0 failed) |
 | 2026-12-25 | Этап 3: fmt + clippy (server, storage, native-music, client) + check-file-length | ok |
+| 2026-12-25 | Этап 4: `cargo test` client (262 запущено, 259 passed + 3 ignored; новый регрессионный тест waiting-фазы) | ok |
+| 2026-12-25 | Этап 4: `cargo clippy --all-targets -D warnings` (client) + `cargo fmt --check` + check-file-length (1825 файлов) | ok |
+| 2026-12-25 | Этап 4: `npm run typecheck` + `npm run lint` + `check:i18n` (2196 сообщений) + vitest 612/612 | ok |
+| 2026-12-25 | Этап 4: `npm run test:e2e -- preview.spec.ts` | 2 предсуществующих падения `page.goto` (таймаут 15 с в данном окружении; воспроизводятся без изменений ветки) |
+| 2026-12-25 | Этап 4: визуальная приёмка waiting-фазы | рендер-тест DOM (en): «Waiting for Storage», «Shared Storage», кнопка отмены; полная приёмка WebView2 остаётся открытой |

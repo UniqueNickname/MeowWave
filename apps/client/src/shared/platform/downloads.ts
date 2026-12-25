@@ -3,7 +3,7 @@ import type { MusicProvider } from './music'
 import { Channel } from '@tauri-apps/api/core'
 import { invoke } from './invoke'
 
-export type DownloadPhase = 'resolving' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
+export type DownloadPhase = 'resolving' | 'waiting' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
 
 export type DownloadProvider = MusicProvider | 'vk_music'
 

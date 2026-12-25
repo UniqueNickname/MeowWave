@@ -1167,6 +1167,7 @@
   "download_retry": "Ошибка — ожидает повторной попытки",
   "downloadErrorCode": "Код ошибки: {code}",
   "download_resolving": "Поиск источника",
+  "download_waiting": "Ожидает Storage",
   "download_downloading": "Загрузка аудио",
   "download_verifying": "Проверка файла",
   "download_committing": "Сохранение",

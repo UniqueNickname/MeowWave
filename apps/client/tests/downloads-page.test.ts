@@ -70,6 +70,29 @@ it('shows actionable download errors beside the affected track and the timestamp
   expect(invoke).not.toHaveBeenCalledWith('download_remove', expect.anything())
 })
 
+it('shows the storage waiting phase as an active download with a cancel action', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_status') return {
+      recording_id: 'active', phase: 'waiting', bytes: 0, error: null,
+      attempt: { kind: 'storage' },
+    }
+    if (command === 'download_list') return []
+    if (command === 'download_queue') return []
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const panel = () => mount.querySelector('#downloads-panel')
+  await vi.waitFor(() => {
+    const row = panel()?.querySelector('#download-queue-list li')
+    expect(row?.textContent).toContain('Waiting for Storage')
+    expect(row?.textContent).toContain('Shared Storage')
+    expect(panel()?.querySelector('#cancel-active-download')).not.toBeNull()
+  })
+})
+
 it('clears only download history, persists it across navigation and keeps new downloads visible', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   const saved = { recording_id: 'saved', title: 'Saved track', size_bytes: 1048576, duration_ms: 90000, saved_at: 1700000000 }

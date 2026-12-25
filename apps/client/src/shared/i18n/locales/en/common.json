@@ -1167,6 +1167,7 @@
   "download_retry": "Failed — waiting to retry",
   "downloadErrorCode": "Error code: {code}",
   "download_resolving": "Resolving source",
+  "download_waiting": "Waiting for Storage",
   "download_downloading": "Downloading audio",
   "download_verifying": "Verifying file",
   "download_committing": "Saving",

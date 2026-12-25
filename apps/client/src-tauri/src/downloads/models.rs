@@ -10,6 +10,7 @@ use super::file_details::FileDetails;
 #[serde(rename_all = "snake_case")]
 pub(super) enum Phase {
     Resolving,
+    Waiting,
     Downloading,
     Verifying,
     Committing,
