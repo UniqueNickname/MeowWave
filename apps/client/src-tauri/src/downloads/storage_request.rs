@@ -22,3 +22,27 @@ pub(crate) async fn request_storage_downloads(
         Err(AudioError::AudioUnavailable)
     }
 }
+
+#[tauri::command]
+pub(crate) async fn queue_discovery_download(
+    auth: State<'_, AuthClient>,
+    discovery_id: String,
+    youtube_id: Option<String>,
+    ignore_duration: Option<bool>,
+) -> Result<String, AudioError> {
+    #[cfg(windows)]
+    {
+        local_audio::auto_download::storage_discovery::enqueue(
+            &auth,
+            &discovery_id,
+            youtube_id.as_deref(),
+            ignore_duration.unwrap_or(false),
+        )
+        .await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, discovery_id, youtube_id, ignore_duration);
+        Err(AudioError::AudioUnavailable)
+    }
+}

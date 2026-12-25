@@ -232,7 +232,7 @@ export function provideAlbumDownloadQueue(
         jobs.delete(id)
       } else if (row && isPendingDownload(row)) {
         job.observed = true
-      } else if (job.owners.size && !job.youtubeId && isDownloadSourceError(row?.error) && job.tried.length === 1) {
+      } else if (job.owners.size && !job.youtubeId && job.source !== 'storage' && isDownloadSourceError(row?.error) && job.tried.length === 1) {
         job.phase = 'queued'
       } else if (row?.error) {
         jobs.delete(id)

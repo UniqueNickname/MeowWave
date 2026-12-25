@@ -28,6 +28,7 @@ cache_owners(recording_id,node_id) AS (
 compatible_audio(job_id,node_id) AS NOT MATERIALIZED (
     SELECT j.id,s.node_id FROM storage_jobs j CROSS JOIN node_sources s
     WHERE j.recording_id IS NOT NULL AND (
+      (j.manual_youtube_id IS NOT NULL AND s.provider='youtube') OR (j.manual_youtube_id IS NULL AND (
         EXISTS (
             SELECT 1 FROM recordings r
             JOIN recording_credits c ON c.recording_id=r.id AND c.role='credited'
@@ -44,7 +45,7 @@ compatible_audio(job_id,node_id) AS NOT MATERIALIZED (
             SELECT 1 FROM recording_sources d JOIN linked l ON d.recording_id=l.id
             WHERE d.provider=s.provider
         )
-    )
+    )))
 )
 UPDATE storage_jobs SET status = 'running', attempt = attempt + 1,
     fence = fence + 1, node_id = ?1, lease_generation = ?2,
@@ -59,7 +60,7 @@ WHERE id = (
           SELECT 1 FROM storage_jobs play WHERE play.recording_id=j.recording_id
             AND play.quality_profile='playback' AND play.status IN ('queued','retry','running')
       ))
-      AND (j.quality_profile<>'original' OR j.kind='artwork'
+      AND (j.quality_profile<>'original' OR j.kind='artwork' OR j.manual_youtube_id IS NOT NULL
           OR NOT EXISTS (SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id)
           OR EXISTS (SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id AND c.node_id=?1))
 
@@ -82,16 +83,16 @@ WHERE id = (
         AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
           WHERE skip.job_id=j.id AND skip.device_id=p.device_id AND skip.until_ms>?5)
       ))
-     AND (j.kind='artwork' OR (j.quality_profile='original' AND EXISTS (
+     AND (j.kind='artwork' OR (j.quality_profile='original' AND j.manual_youtube_id IS NULL AND EXISTS (
           SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id AND c.node_id=?1
       )) OR EXISTS (
           SELECT 1 FROM compatible_audio c WHERE c.job_id=j.id AND c.node_id=?1
-      ) OR EXISTS (
+      ) OR (j.manual_youtube_id IS NULL AND EXISTS (
           SELECT 1 FROM storage_nodes legacy WHERE legacy.id=?1 AND legacy.role='builtin'
             AND json_type(legacy.capabilities,'$.sources') IS NULL
             AND coalesce(json_extract(legacy.capabilities,'$.ffprobe'),1)=1
-      ))
-      AND (?8 OR (j.quality_profile='original' AND EXISTS (SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id AND c.node_id=?1)) OR NOT EXISTS (
+      )))
+      AND (?8 OR (j.quality_profile='original' AND j.manual_youtube_id IS NULL AND EXISTS (SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id AND c.node_id=?1)) OR NOT EXISTS (
          SELECT 1 FROM storage_nodes n2
          WHERE n2.preferred = 1 AND n2.enabled = 1 AND n2.revoked_at IS NULL
            AND n2.forgotten = 0 AND n2.last_heartbeat > ?9 AND n2.disk_free_bytes > 0

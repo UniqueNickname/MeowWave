@@ -32,22 +32,11 @@ pub(crate) async fn request_external_action(
         return Err(AuthError::ValidationFailed);
     }
     let scope = crate::library::local_profile::profile_scope(state).await?;
-    if manual_youtube {
-        if provider != MusicProvider::Youtube || !provider.valid_id(&external_id) {
-            return Err(AuthError::ValidationFailed);
-        }
-        let expected = duration_ms.ok_or(AuthError::ValidationFailed)?;
-        let key = external_id.clone();
-        let actual = tauri::async_runtime::spawn_blocking(move || {
-            meowwave_native_music::probe_youtube_duration(&key)
-        })
-        .await
-        .map_err(|_| AuthError::ServiceUnavailable)?
-        .map_err(|_| AuthError::ServiceUnavailable)?;
-        if !ignore_duration && actual.abs_diff(expected) > 5_000 {
-            return Err(AuthError::ValidationFailed);
-        }
+    if manual_youtube && (provider != MusicProvider::Youtube || !provider.valid_id(&external_id)) {
+        return Err(AuthError::ValidationFailed);
     }
+    // The chosen link's actual media duration is verified by Storage, even
+    // when this desktop has no extractor installed.
     let _lease = hold_profile_scope(state, &scope).await?;
     let mut db = open_database(&scope.path).await?;
     let mut tx = db

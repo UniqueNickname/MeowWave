@@ -48,6 +48,14 @@ struct ReadInput {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct PlaybackInput {
+    recording_id: Uuid,
+    #[serde(default)]
+    prefetch: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ArtworkInput {
     release_id: Uuid,
 }
@@ -91,18 +99,26 @@ async fn issue(
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
-    issue_for(&state, &headers, input.recording_id, false, false).await
+    issue_for(&state, &headers, input.recording_id, false, false, false).await
 }
 
 async fn issue_playback(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(state): State<Arc<StorageState>>,
     headers: HeaderMap,
-    input: Result<Json<ReadInput>, JsonRejection>,
+    input: Result<Json<PlaybackInput>, JsonRejection>,
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
-    issue_for(&state, &headers, input.recording_id, false, true).await
+    issue_for(
+        &state,
+        &headers,
+        input.recording_id,
+        false,
+        true,
+        input.prefetch,
+    )
+    .await
 }
 
 async fn issue_artwork(
@@ -113,7 +129,7 @@ async fn issue_artwork(
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
-    issue_for(&state, &headers, input.release_id, true, false).await
+    issue_for(&state, &headers, input.release_id, true, false, false).await
 }
 
 async fn issue_artwork_override(

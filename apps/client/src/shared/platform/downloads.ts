@@ -63,6 +63,10 @@ export function requestStorageDownloads(recordingIds: string[]): Promise<void> {
   return invoke('request_storage_downloads', { recordingIds })
 }
 
+export function queueDiscoveryDownload(discoveryId: string, youtubeId?: string, ignoreDuration = false): Promise<string> {
+  return invoke('queue_discovery_download', { discoveryId, ...(youtubeId ? { youtubeId, ignoreDuration } : {}) })
+}
+
 export function startDownload(recordingId: string, youtubeId?: string, ignoreDuration = false): Promise<void> {
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }

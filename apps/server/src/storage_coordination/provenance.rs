@@ -90,11 +90,22 @@ pub(super) async fn publication(
     lease: &super::complete::Lease,
     digest: &str,
     size: i64,
+    manual_selection: bool,
 ) -> Result<PublishedProvenance, AuthFailure> {
     let (delivery, origin, local_file, label) = if let Some(id) = source_id {
         (
             Delivery::Direct,
-            descriptor(tx, id, crate::auth::now_ms()).await?,
+            descriptor(
+                tx,
+                id,
+                crate::auth::now_ms(),
+                if manual_selection {
+                    Method::ManualSelection
+                } else {
+                    Method::ProviderDownload
+                },
+            )
+            .await?,
             false,
             None,
         )
@@ -138,6 +149,7 @@ async fn descriptor(
     tx: &mut Transaction<'_, Sqlite>,
     id: &str,
     observed_at_ms: Option<i64>,
+    method: Method,
 ) -> Result<Option<AudioOrigin>, AuthFailure> {
     let fields: Option<(String, String)> =
         sqlx::query_as("SELECT provider, external_key FROM recording_sources WHERE id=?")
@@ -148,7 +160,7 @@ async fn descriptor(
         AudioOrigin::descriptor(
             MusicProvider::from_name(&provider)?,
             &key,
-            Method::ProviderDownload,
+            method,
             observed_at_ms,
         )
     }))
@@ -202,7 +214,7 @@ pub(super) async fn read_asset(
             .and_then(AudioOrigin::validated)
     } else if let Some(id) = row.originating_source_id {
         // This FK belongs to the concrete asset; never guess by recording.
-        descriptor(tx, &id, None).await?
+        descriptor(tx, &id, None, Method::ProviderDownload).await?
     } else {
         None
     };

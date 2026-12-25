@@ -14,6 +14,7 @@ export function message(reason: unknown): keyof Messages {
     case 'EXTERNAL_SOURCE_MISSING': return 'musicSourceMissing'
     case 'EXTERNAL_PROVIDER_UNAVAILABLE': return 'musicProviderUnavailable'
     case 'EXTERNAL_YT_DLP_MISSING': return 'musicProviderMissing'
+    case 'PLAYBACK_STORAGE_PENDING': return 'playbackStoragePending'
     case 'EXTERNAL_AUDIO_UNAVAILABLE': return 'musicPlaybackUnavailable'
     case 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED': return 'musicProviderAuthenticationRequired'
     case 'FILE_MISSING': return 'audioFileUnavailable'

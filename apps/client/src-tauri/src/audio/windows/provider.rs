@@ -1,78 +1,83 @@
 use super::*;
-use crate::audio::journal::SourceRef;
-use crate::library::catalog::external::{ResolvedSource, SourceInput};
+use crate::library::catalog::{
+    external::SourceInput,
+    storage::external::{exact_source_audio, materialize_source},
+};
 use crate::library::local_profile::{hold_profile_scope, profile_scope, ProfileScope};
-use tauri::{AppHandle, Manager};
 
-// Save the verified identity before returning to the UI. The existing durable
-// outbox retries publication after outages; an online client need not wait for
-// the next periodic sync tick to share the source with other devices.
-pub(super) async fn remember_playable(
-    auth: &AuthClient,
-    resolved: ResolvedSource,
-    observed: Option<u64>,
-    app: Option<&AppHandle>,
-) {
-    use crate::library::catalog::verified_sources;
-    if let Err(error) = verified_sources::remember(auth, &resolved, observed).await {
-        eprintln!("meowwave: could not remember playable source: {error:?}");
-        return;
-    }
-    if let Some(app) = app.cloned() {
-        tauri::async_runtime::spawn(async move {
-            let auth = app.state::<AuthClient>();
-            let _ = verified_sources::publish(&auth, &resolved).await;
-        });
-    }
-}
-
+#[allow(clippy::too_many_arguments)]
 pub(in crate::audio) async fn open_external(
     service: &AudioService,
     auth: &AuthClient,
     provider: crate::music::MusicProvider,
     external_id: String,
     title: String,
+    duration_ms: Option<u64>,
     generation: Option<u64>,
     context: ListeningContext,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    if title.trim().is_empty() || title.chars().count() > 300 || title.chars().any(char::is_control)
-    {
-        return Err(AudioError::ExternalAudioUnavailable);
-    }
     let mut current = service.playback_generation();
     let generation = generation.unwrap_or(*current.borrow());
     let play = async {
         let scope = profile_scope(auth)
             .await
             .map_err(|_| AudioError::AudioProfileUnavailable)?;
-        let result = open_provider_audio(
-            service,
+        if !crate::music::provider_policy::effective(
             auth,
-            SourceInput {
-                provider,
-                external_key: external_id.clone(),
-            },
-            title.clone(),
-            scope.clone(),
-            None,
-            PlaybackLaunch {
-                generation,
-                context,
-            },
+            &scope,
+            meowwave_native_music::provider_registry::central::SourceOperation::Playback,
         )
-        .await;
+        .await
+        .enabled(provider)
+        {
+            return Err(AudioError::ExternalProviderUnavailable);
+        }
+        let source = SourceInput {
+            provider,
+            external_key: external_id.clone(),
+        };
+        let source_title = title.clone();
+        let recording = materialize_source(auth, &scope, &source, &title, duration_ms).await?;
+        if profile_scope(auth).await.ok().as_ref() != Some(&scope) {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        match open_managed(service, auth, recording, Some(generation), context).await {
+            Err(AudioError::FileMissing) => {}
+            result => return result,
+        }
+        let shared = crate::library::catalog::storage::fetch_playback(auth, recording, &scope)
+            .await?
+            .ok_or(AudioError::ExternalAudioUnavailable)?;
+        let lease = hold_profile_scope(auth, &shared.scope)
+            .await
+            .map_err(|_| AudioError::AudioProfileUnavailable)?;
+        let result = service
+            .request(Request::OpenExternal {
+                audio: Arc::new(shared.audio),
+                title,
+                generation,
+                target: Some(Target {
+                    path: scope.path.clone(),
+                    device: scope.device,
+                    recording: shared.recording,
+                    source: None,
+                    context,
+                }),
+            })
+            .await;
+        drop(lease);
         if let Some(snapshot) = result
             .as_ref()
             .ok()
             .and_then(Option::as_ref)
-            .filter(|snapshot| snapshot.error.is_none())
+            .filter(|s| s.error.is_none())
         {
             let _ = crate::library::catalog::observations::enqueue(
                 auth,
                 &scope,
                 provider,
                 &external_id,
-                &title,
+                &source_title,
                 snapshot.duration_ms,
             )
             .await;
@@ -84,129 +89,6 @@ pub(in crate::audio) async fn open_external(
         _ = current.wait_for(|epoch| *epoch != generation) => Ok(None),
         result = play => result,
     }
-}
-
-pub(super) async fn open_provider_audio(
-    service: &AudioService,
-    auth: &AuthClient,
-    source: SourceInput,
-    title: String,
-    scope: ProfileScope,
-    recording: Option<Uuid>,
-    launch: PlaybackLaunch,
-) -> Result<Option<AudioSnapshot>, AudioError> {
-    use crate::music::MusicError;
-
-    let PlaybackLaunch {
-        generation,
-        context,
-    } = launch;
-
-    let current = service.playback_generation();
-    if *current.borrow() != generation {
-        return Ok(None);
-    }
-    if profile_scope(auth)
-        .await
-        .map_err(|_| AudioError::AudioProfileUnavailable)?
-        != scope
-    {
-        return Err(AudioError::AudioProfileUnavailable);
-    }
-    let observation = recording.is_none().then(|| SourceRef {
-        provider: source.provider,
-        external_key: source.external_key.clone(),
-        title: title.clone(),
-    });
-    let title_hint = title.clone();
-    let provider = source.provider;
-    if !crate::music::provider_policy::effective(
-        auth,
-        &scope,
-        meowwave_native_music::provider_registry::central::SourceOperation::Playback,
-    )
-    .await
-    .enabled(provider)
-    {
-        return Err(AudioError::ExternalProviderUnavailable);
-    }
-    let cached = service.recent_audio.lock().await.get(&scope, &source);
-    let audio = if let Some(audio) = cached {
-        eprintln!("meowwave: playback {provider:?}: reusing temporary audio");
-        audio
-    } else {
-        eprintln!("meowwave: playback {provider:?}: preparing audio");
-        let input = source.clone();
-        let prepared = tauri::async_runtime::spawn_blocking(move || {
-            let audio =
-                input
-                    .provider
-                    .prepare_playback(&input.external_key, &title_hint, |_| {
-                        *current.borrow() == generation
-                    })?;
-            if let Some(expected) = audio.expected_duration_ms {
-                crate::downloads::inspect(&audio.path, expected)
-                    .map_err(|_| MusicError::ProviderUnavailable)?;
-            }
-            Ok::<_, MusicError>(audio)
-        })
-        .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?
-        .map_err(|error| {
-            eprintln!("meowwave: playback {provider:?}: {error:?}");
-            match error {
-                MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
-                MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
-                MusicError::ProviderAuthenticationRequired => {
-                    AudioError::ExternalProviderAuthenticationRequired
-                }
-                _ => AudioError::ExternalAudioUnavailable,
-            }
-        })?;
-        Arc::new(prepared)
-    };
-    let _lease = hold_profile_scope(auth, &scope)
-        .await
-        .map_err(|_| AudioError::AudioProfileUnavailable)?;
-    // Never wait for a metadata network request before opening audio.
-    // Unknown sources journal locally until their canonical ID is confirmed.
-    if recording.is_some() {
-        crate::library::profile_db::open_database(&scope.path)
-            .await
-            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-    }
-    let target = Some(Target {
-        path: scope.path.clone(),
-        device: scope.device,
-        recording: recording.unwrap_or_else(Uuid::new_v4),
-        source: observation,
-        context,
-    });
-    let result = service
-        .request(Request::OpenExternal {
-            audio: audio.clone(),
-            title,
-            generation,
-            target,
-        })
-        .await;
-    if let Ok(Some(snapshot)) = &result {
-        if snapshot.error.is_none() {
-            service.recent_audio.lock().await.put(&scope, source, audio);
-        } else {
-            service.recent_audio.lock().await.remove(&scope, &source);
-        }
-    } else if result.is_err() {
-        service.recent_audio.lock().await.remove(&scope, &source);
-    }
-    match &result {
-        Err(error) => eprintln!("meowwave: playback {provider:?}: {error:?}"),
-        Ok(Some(snapshot)) if snapshot.error.is_some() => {
-            eprintln!("meowwave: playback {provider:?}: {:?}", snapshot.error);
-        }
-        _ => {}
-    }
-    result
 }
 
 pub(in crate::audio) async fn open_external_preview(
@@ -250,10 +132,7 @@ pub(in crate::audio) async fn open_external_preview(
             },
             preview.title,
             scope,
-            PlaybackLaunch {
-                generation,
-                context: ListeningContext::default(),
-            },
+            generation,
             preview.expected_ms,
         )
         .await
@@ -265,19 +144,18 @@ pub(in crate::audio) async fn open_external_preview(
     }
 }
 
-// An uncertain candidate may be auditioned, but must never become a verified
-// source, discovery observation, managed download or canonical journal entry.
-pub(super) async fn open_preview(
+// An uncertain candidate may be auditioned through its own provider identity,
+// never asserted as the source for the intended recording or journal entry.
+async fn open_preview(
     service: &AudioService,
     auth: &AuthClient,
     candidate: crate::music::ExternalTrack,
     title: String,
     scope: ProfileScope,
-    launch: PlaybackLaunch,
+    generation: u64,
     expected: u64,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let current = service.playback_generation();
-    let generation = launch.generation;
     if *current.borrow() != generation {
         return Ok(None);
     }
@@ -288,7 +166,6 @@ pub(super) async fn open_preview(
     {
         return Err(AudioError::AudioProfileUnavailable);
     }
-    let title_hint = title.clone();
     if !crate::music::provider_policy::effective(
         auth,
         &scope,
@@ -299,27 +176,26 @@ pub(super) async fn open_preview(
     {
         return Err(AudioError::ExternalProviderUnavailable);
     }
+    let actual = candidate
+        .duration_ms
+        .ok_or(AudioError::ExternalSourceMissing)?;
+    let shared = exact_source_audio(
+        auth,
+        &scope,
+        candidate.provider,
+        &candidate.external_id,
+        &candidate.title,
+        actual,
+    )
+    .await?;
     let prepared = tauri::async_runtime::spawn_blocking(move || {
         let active = || *current.borrow() == generation;
-        let mut audio =
-            candidate
-                .provider
-                .prepare_playback(&candidate.external_id, &title_hint, |_| active())?;
-        if let Some(actual) = candidate.duration_ms {
-            super::preview_audio::trim_edges(&mut audio, actual, expected, active);
-        }
-        Ok::<_, crate::music::MusicError>(audio)
+        let mut audio = shared.audio;
+        super::preview_audio::trim_edges(&mut audio, actual, expected, active);
+        audio
     })
     .await
-    .map_err(|_| AudioError::ExternalAudioUnavailable)?
-    .map_err(|error| match error {
-        crate::music::MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
-        crate::music::MusicError::YtDlpMissing => AudioError::ExternalYtDlpMissing,
-        crate::music::MusicError::ProviderAuthenticationRequired => {
-            AudioError::ExternalProviderAuthenticationRequired
-        }
-        _ => AudioError::ExternalAudioUnavailable,
-    })?;
+    .map_err(|_| AudioError::ExternalAudioUnavailable)?;
     let _lease = hold_profile_scope(auth, &scope)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;

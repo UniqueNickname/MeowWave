@@ -118,19 +118,35 @@ pub(super) async fn register(
     if !matches!(item.kind.as_str(), "resolve" | "audio") {
         return Err(AuthFailure::Validation);
     }
-    let identity = search_identity(&mut tx, Some(recording)).await?;
-    let artist = identity.artist.as_deref().ok_or(AuthFailure::Validation)?;
-    let title = item.title.as_deref().ok_or(AuthFailure::Validation)?;
-    let duration = item.duration_ms.ok_or(AuthFailure::Validation)?;
-    if !matches(
-        artist,
-        title,
-        duration,
-        &identity.aliases,
-        &input.candidate,
-        input.measured_duration_ms,
-    ) {
-        return Err(AuthFailure::Validation);
+    if let Some(selected) = item.manual_youtube_id.as_deref() {
+        // This is the explicitly chosen descriptor, not a discovery result.
+        // A duration override is available only on this exact fenced job.
+        if input.candidate.provider != meowwave_native_music::MusicProvider::Youtube
+            || input.candidate.external_id != selected
+            || !input.candidate.provider.valid_id(selected)
+            || !(1..=1_205_000).contains(&input.measured_duration_ms)
+            || (!item.manual_ignore_duration
+                && !item
+                    .duration_ms
+                    .is_some_and(|expected| expected.abs_diff(input.measured_duration_ms) <= 5000))
+        {
+            return Err(AuthFailure::Validation);
+        }
+    } else {
+        let identity = search_identity(&mut tx, Some(recording)).await?;
+        let artist = identity.artist.as_deref().ok_or(AuthFailure::Validation)?;
+        let title = item.title.as_deref().ok_or(AuthFailure::Validation)?;
+        let duration = item.duration_ms.ok_or(AuthFailure::Validation)?;
+        if !matches(
+            artist,
+            title,
+            duration,
+            &identity.aliases,
+            &input.candidate,
+            input.measured_duration_ms,
+        ) {
+            return Err(AuthFailure::Validation);
+        }
     }
     let policy = crate::source_policy::for_surface(&mut tx, SourceSurface::Storage).await?;
     if !policy.allows(SourceOperation::Download, input.candidate.provider.into()) {

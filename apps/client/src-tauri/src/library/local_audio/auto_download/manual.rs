@@ -2,6 +2,9 @@ use super::*;
 
 pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
+    if let Some(candidate) = super::storage_discovery::next(&mut profile).await? {
+        return Ok(Some(candidate));
+    }
     let id = next_manual_row(&mut profile.database, profile.device).await?;
     let Some((id, youtube_id, ignore_duration, discovery_id)) = id else {
         return Ok(None);
@@ -24,6 +27,7 @@ pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, 
         discovery_id,
         youtube_id,
         ignore_duration,
+        storage_operation: None,
     }))
 }
 
@@ -66,6 +70,12 @@ pub(crate) async fn finish_manual(
     if profile.device != candidate.scope.device {
         return Err(AudioError::AudioProfileUnavailable);
     }
+    if candidate.storage_operation.is_some() {
+        super::storage_discovery::finish(&mut profile, candidate, result).await?;
+        if result.is_err() {
+            return Ok(());
+        }
+    }
     finish_rows(
         &mut profile.database,
         profile.device,
@@ -84,7 +94,10 @@ async fn finish_rows(
     result: &Result<(), AudioError>,
 ) -> Result<(), AudioError> {
     let done = matches!(result, Ok(()) | Err(AudioError::DownloadCanceled));
-    let delay = if matches!(result, Err(AudioError::DownloadBusy)) {
+    let delay = if matches!(
+        result,
+        Err(AudioError::DownloadBusy | AudioError::DownloadStorageWaiting)
+    ) {
         15
     } else {
         300
@@ -104,7 +117,12 @@ async fn finish_rows(
         result
             .as_ref()
             .err()
-            .filter(|error| **error != AudioError::DownloadBusy)
+            .filter(|error| {
+                !matches!(
+                    **error,
+                    AudioError::DownloadBusy | AudioError::DownloadStorageWaiting
+                )
+            })
             .map(crate::downloads::error_code),
     )
     .bind(device.to_string())
@@ -162,8 +180,14 @@ async fn queue_rows(
          LEFT JOIN auto_download_intents i ON i.device_id=?1 AND i.recording_id=l.recording_id
          WHERE coalesce(i.suppressed,0)=0
            AND NOT EXISTS (SELECT 1 FROM managed_audio m WHERE m.recording_id=l.recording_id)
+           AND NOT EXISTS (SELECT 1 FROM storage_discovery_downloads d WHERE d.device_id=?1 AND d.recording_id=l.recording_id)
            AND NOT EXISTS (SELECT 1 FROM provider_observations o WHERE o.device_id=?1
                AND o.recording_id=l.recording_id AND o.download_requested=1)
+         UNION ALL
+         SELECT operation_id,recording_id,title,artist,NULL,NULL,
+                CASE WHEN error IS NOT NULL THEN 'retry' ELSE 'queued' END,error,
+                CASE WHEN youtube_id IS NULL THEN 'storage' ELSE 'external:youtube:'||youtube_id END,discovery_id,duration_ms
+         FROM storage_discovery_downloads WHERE device_id=?1
          UNION ALL
          SELECT operation_id,recording_id,title,artist,album,NULL,
                 CASE WHEN error IS NOT NULL THEN 'retry'
@@ -180,6 +204,9 @@ async fn queue_rows(
 
 pub(crate) async fn retry(auth: &AuthClient, operation: &str) -> Result<bool, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
+    if operation.starts_with("storage:") {
+        return super::storage_discovery::retry(&mut profile, operation).await;
+    }
     let device = profile.device.to_string();
     let changed = if operation.starts_with("local-file:") {
         sqlx::query(
@@ -191,14 +218,23 @@ pub(crate) async fn retry(auth: &AuthClient, operation: &str) -> Result<bool, Au
         .await
     } else if let Some(recording) = operation.strip_prefix("auto:") {
         let id = Uuid::parse_str(recording).map_err(|_| AudioError::AudioUnavailable)?;
-        sqlx::query(
+        let mut tx=profile.database.begin_with("BEGIN IMMEDIATE").await.map_err(storage_error)?;
+        let updated=sqlx::query(
             "UPDATE auto_download_intents SET next_attempt_at=0, download_error=NULL
              WHERE device_id=? AND recording_id=? AND suppressed=0 AND download_error IS NOT NULL",
         )
         .bind(&device)
         .bind(id.to_string())
-        .execute(&mut profile.database)
-        .await
+        .execute(&mut *tx)
+        .await.map_err(storage_error)?.rows_affected();
+        if updated!=0 {
+            let op=crate::library::storage_audio_sync::explicit(&mut tx,profile.device,id).await.map_err(storage_error)?;
+            sqlx::query("INSERT INTO storage_audio_sync_sent(device_id,recording_id,generation,op_id) VALUES(?,?,0,?) ON CONFLICT(device_id,recording_id,generation) DO UPDATE SET op_id=excluded.op_id")
+                .bind(&device).bind(id.to_string()).bind(op).execute(&mut *tx).await.map_err(storage_error)?;
+        }
+        tx.commit().await.map_err(storage_error)?;
+        auth.wake.notice(crate::profile_work::wake::Lane::Reports);
+        return Ok(updated!=0);
     } else {
         sqlx::query(
             "UPDATE provider_observations SET download_after=0, next_attempt_at=0, download_error=NULL
@@ -227,7 +263,10 @@ pub(super) async fn discard_row(
     operation: &str,
 ) -> Result<bool, AudioError> {
     let device = device.to_string();
-    let changed = if operation.starts_with("local-file:") {
+    let changed = if operation.starts_with("storage:") {
+        sqlx::query("DELETE FROM storage_discovery_downloads WHERE device_id=? AND operation_id=?")
+            .bind(&device).bind(operation).execute(db).await
+    } else if operation.starts_with("local-file:") {
         sqlx::query(
             "DELETE FROM local_file_queue WHERE device_id=? AND operation_id=? AND processing=0",
         )
@@ -264,6 +303,29 @@ pub(super) async fn discard_row(
 mod tests {
     use super::*;
     use crate::library::profile_db::open_database;
+
+    #[tokio::test]
+    async fn canonical_storage_queue_is_device_scoped_and_can_be_discarded() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut db = open_database(&directory.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let recording = Uuid::new_v4();
+        for (id, operation) in [(device, "storage:first"), (other, "storage:other")] {
+            sqlx::query("INSERT INTO storage_discovery_downloads(device_id,recording_id,operation_id,sync_op_id,discovery_id,title) VALUES(?,?,?,?,?,?)")
+                .bind(id.to_string()).bind(recording.to_string()).bind(operation).bind(Uuid::new_v4().to_string()).bind("123").bind("Synthetic recording")
+                .execute(&mut db).await.unwrap();
+        }
+        let rows = serde_json::to_value(queue_rows(&mut db, device).await.unwrap()).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), 1);
+        assert_eq!(rows[0]["source_key"], "storage");
+        assert!(!discard_row(&mut db, device, "storage:other").await.unwrap());
+        assert!(discard_row(&mut db, device, "storage:first").await.unwrap());
+        assert!(queue_rows(&mut db, device).await.unwrap().is_empty());
+        assert_eq!(queue_rows(&mut db, other).await.unwrap().len(), 1);
+    }
 
     #[tokio::test]
     async fn failed_transfers_wait_for_explicit_retry_and_local_files_take_precedence() {

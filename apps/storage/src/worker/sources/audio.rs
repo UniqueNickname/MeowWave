@@ -101,7 +101,8 @@ impl Download<'_> {
         provider: MusicProvider,
         key: &str,
         source_id: String,
-        duration: i64,
+        duration: Option<i64>,
+        manual_ignore_duration: bool,
     ) -> Result<Acquired, Failure> {
         let started = Instant::now();
         let hint = search_query(
@@ -146,22 +147,25 @@ impl Download<'_> {
                 return Err(provider_failure(error));
             }
         };
-        let media = match media::audio(&prepared.path, source_id, Some(duration)).await {
-            Ok(media) => media,
-            Err(error) => {
-                let failure = Failure::media(error.as_ref());
-                self.samples.note(
-                    provider,
-                    if failure == Failure::InvalidMedia {
-                        StorageOutcome::Mismatch
-                    } else {
-                        StorageOutcome::LocalFailure
-                    },
-                    started,
-                );
-                return Err(failure);
-            }
-        };
+        let media =
+            match media::manual_audio(&prepared.path, source_id, duration, manual_ignore_duration)
+                .await
+            {
+                Ok(media) => media,
+                Err(error) => {
+                    let failure = Failure::media(error.as_ref());
+                    self.samples.note(
+                        provider,
+                        if failure == Failure::InvalidMedia {
+                            StorageOutcome::Mismatch
+                        } else {
+                            StorageOutcome::LocalFailure
+                        },
+                        started,
+                    );
+                    return Err(failure);
+                }
+            };
         let (digest, size) = match verified_bytes(&prepared.path, budget).await {
             Ok(value) => value,
             Err(error) => {
@@ -254,6 +258,45 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         .source_policy
         .descriptors
         .intersect(central, SourceOperation::Download);
+    if let Some(selected) = target.manual_youtube_id.as_deref() {
+        let provider = MusicProvider::Youtube;
+        if !effective.enabled(provider) || !provider.valid_id(selected) {
+            samples.note(provider, StorageOutcome::Disabled, Instant::now());
+            return Err(Failure::SourceUnavailable);
+        }
+        let context = search.ok_or(Failure::Internal)?;
+        let mut download = Download {
+            storage,
+            target,
+            budget,
+            writer,
+            samples,
+        };
+        still_current().await?;
+        let mut acquired = download
+            .attempt(
+                provider,
+                selected,
+                String::new(),
+                target.duration_ms,
+                target.manual_ignore_duration,
+            )
+            .await?;
+        // The Server validates the explicit selection, not inferred metadata.
+        let candidate = ExternalTrack {
+            provider,
+            external_id: selected.into(),
+            title: target.title.clone().unwrap_or_default(),
+            channel: None,
+            artists: vec![],
+            duration_ms: acquired.media["duration_ms"].as_u64(),
+        };
+        still_current().await?;
+        if register(context, &candidate, &mut acquired).await? {
+            return Ok(acquired);
+        }
+        return Err(Failure::InvalidMedia);
+    }
     let mut attempts = Attempts::default();
     let mut seen = Seen::new();
     let mut sources: Vec<_> = target
@@ -299,7 +342,13 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         }
         still_current().await?;
         match download
-            .attempt(provider, &source.external_key, source.id.clone(), duration)
+            .attempt(
+                provider,
+                &source.external_key,
+                source.id.clone(),
+                Some(duration),
+                false,
+            )
             .await
         {
             Ok(acquired) => return Ok(acquired),
@@ -369,7 +418,8 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
                     provider,
                     &candidate.external_id,
                     String::new(),
-                    duration as i64,
+                    Some(duration as i64),
+                    false,
                 )
                 .await
             {

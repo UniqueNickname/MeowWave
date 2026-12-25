@@ -374,11 +374,20 @@ impl Storage {
             .iter()
             .find(|source| source.id == source_id)
             .ok_or(Failure::InvalidMedia)?;
-        let expected = target
-            .duration_ms
-            .or(source.observed_duration_ms)
-            .and_then(|value| u64::try_from(value).ok())
-            .ok_or(Failure::InvalidMedia)?;
+        let expected = if let Some(selected) = target.manual_youtube_id.as_deref() {
+            if source.provider != "youtube" || source.external_key != selected {
+                return Err(Failure::InvalidMedia);
+            }
+            if target.manual_ignore_duration {
+                source.observed_duration_ms
+            } else {
+                target.duration_ms.or(source.observed_duration_ms)
+            }
+        } else {
+            target.duration_ms.or(source.observed_duration_ms)
+        }
+        .and_then(|value| u64::try_from(value).ok())
+        .ok_or(Failure::InvalidMedia)?;
         if !duration_matches(expected, duration as u64) {
             return Err(Failure::InvalidMedia);
         }

@@ -64,112 +64,8 @@ fn native_runtime() -> RuntimeInfo {
     }
 }
 
-/// Pending Turnstile token for the Monochrome challenge overlay; `None` means
-/// the overlay failed before delivering a token.
-static CHALLENGE_PENDING: std::sync::Mutex<Option<std::sync::mpsc::Sender<Option<String>>>> =
-    std::sync::Mutex::new(None);
-
-/// Shows the Monochrome challenge page in an overlay inside the main window;
-/// the sitekey is bound to monochrome.st, so the widget renders in an iframe
-/// and the solved token arrives via postMessage.
-const CHALLENGE_SCRIPT: &str = r#"
-(() => {
-  const OVERLAY_ID = 'meowwave-turnstile-overlay';
-  const onMessage = (event) => {
-    const data = event.data;
-    if (!data || data.type !== 'monochrome-challenge') return;
-    if (data.state !== 'done' && data.state !== 'error') return;
-    window.removeEventListener('message', onMessage);
-    document.getElementById(OVERLAY_ID)?.remove();
-    window.__TAURI_INTERNALS__.invoke('monochrome_challenge_done', { token: data.token ?? null });
-  };
-  if (document.getElementById(OVERLAY_ID)) return;
-  window.addEventListener('message', onMessage);
-  const overlay = document.createElement('div');
-  overlay.id = OVERLAY_ID;
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);';
-  const panel = document.createElement('div');
-  panel.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:var(--space-md,1rem);padding:var(--space-lg,1.5rem);background:var(--color-elevated,#16161c);color:var(--color-text-primary,#fff);border:var(--border-width,1px) solid var(--color-border,#3a3a44);border-radius:var(--radius-panel,1rem);';
-  const title = document.createElement('div');
-  title.textContent = 'Monochrome';
-  title.style.cssText = 'font-size:.875rem;font-weight:600;';
-  const frame = document.createElement('iframe');
-  frame.src = 'https://monochrome.st/challenge';
-  frame.style.cssText = 'width:304px;height:74px;border:0;';
-  panel.append(title, frame);
-  overlay.appendChild(panel);
-  document.body.appendChild(overlay);
-})();
-"#;
-
-#[cfg(windows)]
-fn challenge_token(app: &tauri::AppHandle) -> Result<String, meowwave_native_music::MusicError> {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    *CHALLENGE_PENDING
-        .lock()
-        .unwrap_or_else(|error| error.into_inner()) = Some(sender);
-    let window_app = app.clone();
-    app.run_on_main_thread(move || {
-        let Some(window) = window_app.get_webview_window("main") else {
-            return;
-        };
-        let _ = window.eval(CHALLENGE_SCRIPT);
-    })
-    .map_err(|_| meowwave_native_music::MusicError::ProviderFailed)?;
-    let token = receiver
-        .recv()
-        .map_err(|_| meowwave_native_music::MusicError::ProviderFailed)?
-        .ok_or(meowwave_native_music::MusicError::ProviderAuthenticationRequired)?;
-    share_session(app, &token);
-    Ok(token)
-}
-
-/// Exchanges the one-time Turnstile token once, caches the resulting session
-/// for local playback and shares it with Storage through Server. The adapter
-/// then reuses the shared session instead of spending the token again.
-#[cfg(windows)]
-fn share_session(app: &tauri::AppHandle, token: &str) {
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(runtime) => runtime,
-        Err(_) => return,
-    };
-    let Ok((session, expires_at)) =
-        runtime.block_on(meowwave_native_music::exchange_challenge(token))
-    else {
-        return;
-    };
-    meowwave_native_music::set_session(Some((session.clone(), expires_at)));
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let auth = handle.state::<auth::AuthClient>();
-        let mut current = auth.lock_session().await;
-        let Some(account) = current.as_mut() else {
-            return;
-        };
-        let _: Result<serde_json::Value, _> = account
-            .request_json(&auth, "v1/storage/monochrome-session", 1024, |url| {
-                auth.http.post(url).json(&serde_json::json!({
-                    "session": session,
-                    "expires_at": expires_at,
-                }))
-            })
-            .await;
-    });
-}
-
-#[tauri::command]
-fn monochrome_challenge_done(token: Option<String>) {
-    let pending = CHALLENGE_PENDING
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .take();
-    if let Some(sender) = pending {
-        let _ = sender.send(token);
-    }
-}
+#[cfg(not(target_os = "android"))]
+mod monochrome_auth;
 
 #[cfg(not(target_os = "android"))]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -218,15 +114,14 @@ pub fn run() {
             #[cfg(windows)]
             {
                 app.manage(audio::AudioService::new()?);
-                let handle = app.handle().clone();
-                meowwave_native_music::set_challenge(move || challenge_token(&handle));
             }
             app.manage(background::Background::start(app.handle(), data_root));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             native_runtime,
-            monochrome_challenge_done,
+            monochrome_auth::monochrome_challenge_done,
+            monochrome_auth::monochrome_authorize_storage,
             ambient_background::ambient_background_read,
             ambient_background::ambient_background_save,
             ambient_background::ambient_background_clear,
@@ -339,6 +234,7 @@ pub fn run() {
             music::source_hints::remember_discovery_source,
             downloads::download_start,
             downloads::storage_request::request_storage_downloads,
+            downloads::storage_request::queue_discovery_download,
             downloads::local_file::download_import_file,
             downloads::local_file::review::download_review_candidates,
             downloads::local_file::review::download_review_open,

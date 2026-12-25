@@ -93,6 +93,101 @@ pub(crate) async fn request(
     Ok(changed != 0)
 }
 
+pub(crate) async fn request_with_status(
+    db: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op_id: uuid::Uuid,
+    recording: &str,
+    liked_generation: Option<i64>,
+    priority: i64,
+) -> Result<bool, AuthFailure> {
+    let canonical = canonical_recording(db, recording).await?;
+    let applied = request(db, account, &canonical, liked_generation, priority).await?;
+    // A superseded liked policy must not manufacture a new status intent.
+    let active_duplicate = if let Some(generation) = liked_generation {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM storage_liked_requests r JOIN storage_liked_policy p
+             ON p.user_id=r.user_id AND p.device_id=r.device_id AND p.generation=r.generation AND p.enabled=1
+             WHERE r.user_id=? AND r.device_id=? AND r.recording_id=? AND r.generation=?)",
+        ).bind(&account.user_id).bind(&account.device_id).bind(&canonical).bind(generation)
+            .fetch_one(&mut *db).await?
+    } else {
+        false
+    };
+    if liked_generation.is_none() || applied || active_duplicate {
+        super::download_status::remember(db, account, op_id, &canonical).await?;
+    }
+    Ok(applied)
+}
+
+/// A confirmed desktop link fixes the source for this acquisition. Do not
+/// register it in the catalog before the leased Worker verifies the bytes.
+pub(crate) async fn request_manual_youtube(
+    db: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op_id: uuid::Uuid,
+    recording: &str,
+    youtube_id: &str,
+    ignore_duration: bool,
+) -> Result<bool, AuthFailure> {
+    use meowwave_native_music::{
+        provider_registry::central::{SourceOperation, SourceSurface},
+        MusicProvider,
+    };
+    if !MusicProvider::Youtube.valid_id(youtube_id) {
+        return Err(AuthFailure::Validation);
+    }
+    let canonical = canonical_recording(db, recording).await?;
+    let policy = crate::source_policy::for_surface(db, SourceSurface::Storage).await?;
+    if !policy.allows(SourceOperation::Download, MusicProvider::Youtube.into()) {
+        return Err(AuthFailure::Validation);
+    }
+    let conflicting: bool = sqlx::query_scalar(
+        "WITH RECURSIVE linked(id) AS (
+           SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked l ON r.merged_to=l.id
+         )
+         SELECT EXISTS(SELECT 1 FROM recording_sources s
+           WHERE s.provider='youtube' AND s.external_key=?2 AND s.recording_id NOT IN (SELECT id FROM linked))
+         OR EXISTS(SELECT 1 FROM storage_jobs j WHERE j.recording_id=?1
+           AND j.quality_profile='original' AND j.kind IN ('resolve','audio')
+           AND j.status IN ('queued','retry','running') AND j.manual_youtube_id IS NOT NULL
+           AND (j.manual_youtube_id<>?2 OR j.manual_ignore_duration<>?3))",
+    )
+    .bind(&canonical).bind(youtube_id).bind(ignore_duration)
+    .fetch_one(&mut *db).await?;
+    if conflicting {
+        return Err(AuthFailure::SyncConflict);
+    }
+    let changed = request_with_status(
+        db,
+        account,
+        op_id,
+        &canonical,
+        None,
+        super::PRIORITY_MANUAL_DOWNLOAD,
+    )
+    .await?;
+    // Revoke an older ordinary lease, without modifying an already ready
+    // asset. Repeating the same selection leaves an in-flight lease intact.
+    let selected = sqlx::query(
+        "UPDATE storage_jobs SET manual_youtube_id=?2,manual_ignore_duration=?3,
+          status='queued',attempt=0,fence=fence+1,node_id=NULL,lease_generation=NULL,
+          lease_until=NULL,next_attempt_at=0,error_code=NULL,priority=max(priority,?4)
+         WHERE recording_id=?1 AND quality_profile='original' AND kind IN ('resolve','audio')
+           AND status IN ('queued','retry','running') AND manual_youtube_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=?1)",
+    )
+    .bind(&canonical)
+    .bind(youtube_id)
+    .bind(ignore_duration)
+    .bind(super::PRIORITY_MANUAL_DOWNLOAD)
+    .execute(db)
+    .await?
+    .rows_affected()
+        != 0;
+    Ok(changed || selected)
+}
+
 async fn canonical_recording(
     db: &mut SqliteConnection,
     recording: &str,

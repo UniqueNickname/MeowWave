@@ -35,7 +35,7 @@ describe('known discovery playback', () => {
   it('opens known catalog audio before provider search even without an inventory snapshot', async () => {
     expect(await engine.openTrack(entry, options())).toEqual(opened)
     expect(invoke).toHaveBeenCalledWith('player_recording', { discoveryId: '123' })
-    expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: id, generation: 1 })
+    expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: id, generation: 1, searchUnregistered: true })
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
     expect(invoke).not.toHaveBeenCalledWith('audio_open_external', expect.anything())
   })
@@ -43,7 +43,7 @@ describe('known discovery playback', () => {
   it('checks Storage after the saved local file fails', async () => {
     expect(await engine.openTrack(entry, { ...options(), savedId: id })).toEqual(opened)
     expect(invoke).toHaveBeenCalledWith('audio_open_managed', { recordingId: id, generation: 1 })
-    expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: id, generation: 1 })
+    expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: id, generation: 1, searchUnregistered: true })
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
   })
 
@@ -56,7 +56,7 @@ describe('known discovery playback', () => {
         useQueueSourcePrefetch(playback, () => ({ profile: 'one', generation: 1, downloaded: new Set(), downloads: [] }), engine.prepare)
       })
       await nextTick()
-      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_prefetch_catalog_source', { recordingId: id, generation: 1, allowSearch: false }))
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_prefetch_catalog_source', { recordingId: id, generation: 1 }))
       expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
       expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.anything())
     } finally {

@@ -48,45 +48,72 @@ impl DownloadService {
             recording,
             budget,
             false,
-            false,
             Some(QualityUpgrade {
                 recording,
                 asset_id: asset.asset_id,
                 quality,
             }),
         )?;
-        let result = if shared.is_some() {
+        let result = async {
+            if shared.is_none() {
+                publish_baseline(auth, &job, recording, &asset.sha256).await?;
+            }
             improve_shared(auth, &job, recording, digest).await
-        } else {
-            // Transitional local-only baseline; remove with the remaining
-            // direct client loaders in stage 8.
-            legacy_upgrade(auth, &job, recording).await
-        };
+        }
+        .await;
         job.finish(&result);
         result
     }
 }
 
-async fn legacy_upgrade(
+async fn publish_baseline(
     auth: &AuthClient,
     job: &Arc<Job>,
     recording: Uuid,
+    digest: &[u8],
 ) -> Result<(), AudioError> {
-    let (known, search) = load_playback_sources(auth, recording)
-        .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-    let result = if search.is_some() {
-        sources::acquire(auth, job, Vec::new(), search).await
-    } else {
-        sources::acquire(auth, job, known, None).await
-    };
-    result.map_err(|error| {
-        if sources::retry_source(error) {
-            AudioError::DownloadNoBetterQuality
-        } else {
-            error
+    use crate::library::catalog::storage;
+
+    // The local file stays committed throughout. Reuse the exact-byte upload
+    // protocol and wait until a verified shared baseline is readable before
+    // requesting autonomous improvement.
+    let op_id = {
+        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+        if profile.device != job.scope.device {
+            return Err(AudioError::AudioProfileUnavailable);
         }
-    })
+        let (asset, _) = profile
+            .verified_managed(recording)
+            .await?
+            .ok_or(AudioError::FileMissing)?;
+        if asset.sha256 != digest {
+            return Err(AudioError::DownloadCanceled);
+        }
+        profile.offer_storage_baseline(recording, digest).await?
+    };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(300);
+    loop {
+        job.attempt(Phase::Waiting, Some(DownloadAttempt::Storage))?;
+        {
+            let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+            if profile.device != job.scope.device {
+                return Err(AudioError::AudioProfileUnavailable);
+            }
+            if profile.storage_request_conflicted(&op_id).await? {
+                return Err(AudioError::ExternalAudioUnavailable);
+            }
+        }
+        if storage::ready_digest(auth, &job.scope, recording)
+            .await?
+            .is_some()
+        {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(AudioError::DownloadStoragePending);
+        }
+        tokio::time::sleep(STORAGE_WAIT_POLL).await;
+    }
 }
 
 async fn improve_shared(
@@ -130,7 +157,7 @@ async fn improve_shared(
                 return Err(AudioError::AudioProfileUnavailable);
             }
             if let Some(op_id) = &request {
-                if profile.storage_improvement_conflicted(op_id).await? {
+                if profile.storage_request_conflicted(op_id).await? {
                     return Err(AudioError::ExternalAudioUnavailable);
                 }
             } else {
@@ -155,7 +182,7 @@ async fn improve_shared(
 fn terminal_error(status: &str, code: Option<&str>) -> Option<AudioError> {
     match (status, code) {
         ("failed", Some("NO_BETTER_QUALITY")) => Some(AudioError::DownloadNoBetterQuality),
-        ("failed", Some("AUTH_REQUIRED")) => {
+        ("failed" | "retry", Some("AUTH_REQUIRED")) => {
             Some(AudioError::ExternalProviderAuthenticationRequired)
         }
         ("failed", _) => Some(AudioError::ExternalAudioUnavailable),

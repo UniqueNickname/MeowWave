@@ -177,6 +177,7 @@ async fn online_only_bytes_are_fenced_separate_and_promoted_without_external_cla
     .await;
     assert_eq!(reply["grant"]["storage_class"], "cache");
     assert_eq!(reply["grant"]["object_key"], digest);
+    assert_eq!(reply["grant"]["origin"]["external_key"], "SYNTHCACHE1");
     let (status, authorized) = call_key(
         &router,
         Method::POST,
@@ -330,4 +331,73 @@ async fn cancelling_playback_does_not_cancel_or_block_permanent_collection_jobs(
             ("permanent".into(), "queued".into(), None),
         ]
     );
+}
+
+#[tokio::test]
+async fn next_track_prefetch_does_not_replace_current_online_demand() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    let [first, next] = [Uuid::new_v4(), Uuid::new_v4()];
+    for id in [first, next] {
+        sqlx::query("INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision,duration_ms) VALUES(?,'Fixture','fixture','original',0,1,1000)")
+            .bind(id.to_string()).execute(&database).await.unwrap();
+    }
+    for (recording, prefetch) in [(first, false), (next, true)] {
+        let (status, reply) = call_key(
+            &router,
+            Method::POST,
+            "/v1/storage/playback-ticket",
+            Some(&owner),
+            None,
+            Some(&json!({"recording_id":recording,"prefetch":prefetch})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(reply["pending"].as_bool().unwrap());
+    }
+    let slots: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT position,recording_id FROM storage_online_requests ORDER BY position",
+    )
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(slots, vec![(0, first.to_string()), (1, next.to_string())]);
+    let jobs:Vec<(String,i64)> = sqlx::query_as("SELECT recording_id,priority FROM storage_jobs WHERE quality_profile='playback' ORDER BY priority DESC")
+        .fetch_all(&database).await.unwrap();
+    assert_eq!(jobs, vec![(first.to_string(), 100), (next.to_string(), 80)]);
+    sqlx::query(
+        "UPDATE storage_jobs SET status='retry', error_code='AUTH_REQUIRED' WHERE recording_id=?",
+    )
+    .bind(first.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    let (_, reply) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/playback-ticket",
+        Some(&owner),
+        None,
+        Some(&json!({"recording_id":first})),
+    )
+    .await;
+    assert_eq!(reply["error_code"], "AUTH_REQUIRED");
+    let (_, reply) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/playback-ticket",
+        Some(&owner),
+        None,
+        Some(&json!({"recording_id":next})),
+    )
+    .await;
+    assert_eq!(reply["pending"], true);
+    let promoted: i64 =
+        sqlx::query_scalar("SELECT priority FROM storage_jobs WHERE recording_id=?")
+            .bind(next.to_string())
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(promoted, 100);
 }

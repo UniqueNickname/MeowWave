@@ -56,6 +56,8 @@ struct Target {
     title: Option<String>,
     duration_ms: Option<i64>,
     client_fallback: bool,
+    manual_youtube_id: Option<String>,
+    manual_ignore_duration: bool,
     release_mbid: Option<String>,
     release_group_mbid: Option<String>,
 }
@@ -69,6 +71,7 @@ async fn target(
     sqlx::query_as(
         "SELECT j.recording_id, j.release_id, j.kind, j.quality_profile, r.title, r.duration_ms,
                 coalesce(j.error_code='SOURCE_UNAVAILABLE',0) AS client_fallback,
+                j.manual_youtube_id,j.manual_ignore_duration,
                 (SELECT external_id FROM catalog_external_ids
                  WHERE release_id = j.release_id AND provider = 'musicbrainz') AS release_mbid,
                 (SELECT e.external_id FROM catalog_external_ids e JOIN releases rel
@@ -129,9 +132,11 @@ async fn describe(
          FROM recording_sources s JOIN linked ON linked.id = s.recording_id
          LEFT JOIN storage_source_observations o ON o.source_id = s.id
          WHERE s.provider NOT IN ('khinsider','soulseek')
+         AND (?2 IS NULL OR (s.provider='youtube' AND s.external_key=?2))
          ORDER BY o.observed_at IS NULL, o.observed_at DESC, s.id LIMIT 32",
     )
     .bind(&target.recording_id)
+    .bind(&target.manual_youtube_id)
     .fetch_all(&mut *tx)
     .await?;
     let placement = placement(
@@ -152,7 +157,9 @@ async fn describe(
     } else {
         None
     };
-    let cache_candidate = if target.quality_profile == "original" {
+    let cache_candidate = if target.quality_profile == "original"
+        && target.manual_youtube_id.is_none()
+    {
         super::online_cache::promotion(&mut tx, target.recording_id.as_deref(), &node, now).await?
     } else {
         None
@@ -167,6 +174,8 @@ async fn describe(
             "search_artist": identity.artist,
             "search_artist_aliases": identity.aliases,
             "quality_baseline": baseline,
+            "manual_youtube_id": target.manual_youtube_id,
+            "manual_ignore_duration": target.manual_ignore_duration,
             "kind": target.kind,
             "recording_id": target.recording_id,
             "release_id": target.release_id,
@@ -269,6 +278,18 @@ async fn save_asset(
                     input.size_bytes,
                 )
                 .await?
+            } else if let Some(selected) = target.manual_youtube_id.as_deref() {
+                let observed: Option<i64> = sqlx::query_scalar(
+                    "SELECT o.duration_ms FROM recording_sources s JOIN storage_source_observations o ON o.source_id=s.id
+                     WHERE s.id=? AND s.provider='youtube' AND s.external_key=?",
+                )
+                .bind(source_id.as_deref()).bind(selected).fetch_optional(&mut **tx).await?;
+                let observed = observed.ok_or(AuthFailure::Validation)?;
+                if target.manual_ignore_duration {
+                    Some(observed)
+                } else {
+                    target.duration_ms.or(Some(observed))
+                }
             } else {
                 target.duration_ms
             };
@@ -290,6 +311,7 @@ async fn save_asset(
                 &input.lease,
                 &input.digest,
                 input.size_bytes,
+                target.manual_youtube_id.is_some(),
             )
             .await?;
             if bit_depth.is_some() {

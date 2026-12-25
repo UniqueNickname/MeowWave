@@ -178,3 +178,7 @@ def verify_lease_recovery(root, token, artist, worker, api, sql, wait, restart_w
     from smoke_online_cache import verify_online_cache
 
     verify_online_cache(root, token, artist, api, sql, wait)
+
+    from smoke_manual_source import verify_manual_source
+
+    verify_manual_source(root, token, artist, api, sql, wait)

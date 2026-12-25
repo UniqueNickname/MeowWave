@@ -102,7 +102,6 @@ mod tests {
     #[test]
     fn dropping_a_run_cancels_producer_without_forgetting_the_active_lease() {
         let job = Arc::new(Job {
-            statistics_id: uuid::Uuid::new_v4(),
             scope: super::super::ProfileScope {
                 path: "local-test.sqlite".into(),
                 device: uuid::Uuid::new_v4(),
@@ -116,7 +115,6 @@ mod tests {
             }),
             byte_budget: 100,
             automatic: false,
-            ignore_duration: false,
             upgrade: None,
         });
         let worker = job.clone();
@@ -129,7 +127,6 @@ mod tests {
     #[test]
     fn waiting_for_storage_keeps_progress_until_cancel_or_ready_object() {
         let job = Arc::new(Job {
-            statistics_id: uuid::Uuid::new_v4(),
             scope: super::super::ProfileScope {
                 path: "local-test.sqlite".into(),
                 device: uuid::Uuid::new_v4(),
@@ -143,7 +140,6 @@ mod tests {
             }),
             byte_budget: 100,
             automatic: false,
-            ignore_duration: false,
             upgrade: None,
         });
         job.attempt(Phase::Waiting, Some(DownloadAttempt::Storage))

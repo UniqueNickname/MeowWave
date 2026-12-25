@@ -38,12 +38,6 @@ use crate::{auth::AuthClient, library::local_audio::LocalAudioProfile};
 
 const TICKS_PER_MS: u64 = 10_000;
 
-#[derive(Clone, Copy)]
-struct PlaybackLaunch {
-    generation: u64,
-    context: ListeningContext,
-}
-
 enum Request {
     Open {
         path: Vec<u16>,
@@ -89,7 +83,6 @@ pub(crate) struct AudioService {
     picker: Mutex<()>,
     playback_generation: watch::Receiver<u64>,
     playback_activity: watch::Receiver<bool>,
-    recent_audio: Mutex<recent_audio::RecentAudio>,
 }
 
 impl AudioService {
@@ -161,7 +154,6 @@ impl AudioService {
             picker: Mutex::new(()),
             playback_generation,
             playback_activity,
-            recent_audio: Mutex::new(recent_audio::RecentAudio::default()),
         })
     }
 
@@ -392,14 +384,11 @@ mod tests;
 
 mod catalog_playback;
 mod catalog_prefetch;
-mod catalog_search;
 mod engine;
 mod maintenance;
 mod preview_audio;
 mod provider;
-mod recent_audio;
 pub(super) use catalog_playback::open_catalog_source;
 pub(super) use catalog_prefetch::prefetch_catalog_source;
 use engine::Engine;
-use provider::open_provider_audio;
 pub(super) use provider::{open_external, open_external_preview};

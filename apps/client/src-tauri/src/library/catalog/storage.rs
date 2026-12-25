@@ -1,16 +1,18 @@
-//! Native-only direct Storage download. A failed transfer is discarded whole;
-//! it never resumes against another asset or exposes a ticket to the webview.
+//! Native-only direct Storage download, with bounded same-object Range retries.
+//! No read ticket or partially verified audio is exposed to the webview.
+pub(crate) mod external;
+mod transfer;
+use transfer::transfer;
+
 use crate::library::local_profile::{profile_scope, ProfileScope};
-use std::{io::Write, time::Duration};
+use std::time::Duration;
 
 use meowwave_native_music::audio_provenance::{
     AudioOrigin, AudioProvenance, Delivery, MeasuredAudio,
 };
-use reqwest::{header, Client, StatusCode, Url};
+use reqwest::Url;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
-use zeroize::Zeroizing;
 
 use super::{
     super::{api::server_url, profile_db::profile_path, AuthClient},
@@ -23,6 +25,8 @@ struct Reply {
     grant: Option<Grant>,
     #[serde(default)]
     pending: bool,
+    #[serde(default)]
+    error_code: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -76,96 +80,6 @@ fn object_url(endpoint: &str, digest: &str, cache: bool) -> Option<Url> {
     }
     let kind = if cache { "cache" } else { "audio" };
     endpoint.join(&format!("v1/objects/{kind}/{digest}")).ok()
-}
-
-async fn transfer(
-    grant: Grant,
-    byte_budget: u64,
-    progress: &impl Fn(u64) -> bool,
-) -> Option<PreparedAudio> {
-    let extension = match grant.mime_type.as_str() {
-        "audio/mp4" => "m4a",
-        "audio/flac" => "flac",
-        "audio/mpeg" => "mp3",
-        "audio/wav" => "wav",
-        "audio/aac" => "aac",
-        "audio/ogg" => "ogg",
-        _ => return None,
-    };
-    let ticket = Zeroizing::new(grant.ticket);
-    if ticket.len() > 4096
-        || grant.size_bytes == 0
-        || grant.size_bytes > byte_budget
-        || i64::try_from(grant.size_bytes).is_err()
-        || !progress(0)
-    {
-        return None;
-    }
-    let cache = grant.storage_class.as_deref() == Some("cache");
-    let url = object_url(&grant.endpoint, &grant.object_key, cache)?;
-    let expected = digest_bytes(&grant.object_key)?;
-    let etag = format!("\"{}\"", grant.object_key);
-    let http = Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(2))
-        .read_timeout(Duration::from_secs(20))
-        .timeout(Duration::from_secs(300))
-        .build()
-        .ok()?;
-    let mut response = http
-        .get(url)
-        .bearer_auth(ticket.as_str())
-        .send()
-        .await
-        .ok()?;
-    if response.status() != StatusCode::OK
-        || response.content_length() != Some(grant.size_bytes)
-        || response.headers().get(header::ETAG)?.to_str().ok()? != etag
-        || response
-            .headers()
-            .get(header::CONTENT_TYPE)?
-            .to_str()
-            .ok()?
-            != grant.mime_type
-    {
-        return None;
-    }
-    let directory = tempfile::Builder::new()
-        .prefix("meowwave-shared-")
-        .tempdir()
-        .ok()?;
-    if !crate::library::local_audio::auto_download::free_bytes(directory.path())
-        .is_some_and(|free| free >= grant.size_bytes)
-    {
-        return None;
-    }
-    let path = directory.path().join(format!("audio.{extension}"));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .ok()?;
-    let mut hash = Sha256::new();
-    let mut size = 0_u64;
-    while let Some(chunk) = response.chunk().await.ok()? {
-        size = size.checked_add(chunk.len() as u64)?;
-        if size > grant.size_bytes || !progress(size) {
-            return None;
-        }
-        hash.update(&chunk);
-        file.write_all(&chunk).ok()?;
-    }
-    if size != grant.size_bytes || hash.finalize().as_slice() != expected.as_slice() {
-        return None;
-    }
-    file.flush().ok()?;
-    drop(file);
-    Some(PreparedAudio {
-        path,
-        directory,
-        expected_duration_ms: None,
-    })
 }
 
 // Check the read capability only; do not request the object or persist the ticket.
@@ -234,6 +148,23 @@ pub(crate) async fn improvement_status(
     expected: &ProfileScope,
     op_id: &str,
 ) -> Result<Option<ImprovementJob>, AudioError> {
+    operation_status(state, expected, op_id, "improvements").await
+}
+
+pub(crate) async fn download_status(
+    state: &AuthClient,
+    expected: &ProfileScope,
+    op_id: &str,
+) -> Result<Option<ImprovementJob>, AudioError> {
+    operation_status(state, expected, op_id, "downloads").await
+}
+
+async fn operation_status(
+    state: &AuthClient,
+    expected: &ProfileScope,
+    op_id: &str,
+    kind: &str,
+) -> Result<Option<ImprovementJob>, AudioError> {
     let mut current = state.lock_session().await;
     let session = current
         .as_mut()
@@ -243,22 +174,13 @@ pub(crate) async fn improvement_status(
                 && profile_path(&state.data_root, &session.origin, session.user.id) == expected.path
         })
         .ok_or(AudioError::AudioProfileUnavailable)?;
-    let path = format!("v1/storage/improvements/{op_id}");
+    let path = format!("v1/storage/{kind}/{op_id}");
     let reply: Result<ImprovementReply, _> = session
         .request_json(state, &path, 8192, |url| state.http.get(url))
         .await;
     // The durable outbox and the existing waiting deadline cover temporary
     // transport failure; never invent a terminal result from a failed poll.
     Ok(reply.ok().and_then(|reply| reply.job))
-}
-
-pub(crate) async fn fetch(
-    state: &AuthClient,
-    recording: Uuid,
-    byte_budget: u64,
-    progress: impl Fn(u64) -> bool,
-) -> Result<Option<SharedAudio>, AudioError> {
-    fetch_excluding(state, recording, byte_budget, None, &[], progress).await
 }
 
 /// Skip bytes already possessed or independently rejected by the client.
@@ -303,14 +225,13 @@ pub(crate) async fn fetch_playback(
         {
             Ok(Some(shared)) => return Ok(Some(shared)),
             Ok(None) => {}
-            Err(AudioError::ExternalAudioUnavailable) => return Ok(None),
             Err(error) => return Err(error),
         }
         if attempt < 29 {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     }
-    Ok(None)
+    Err(AudioError::PlaybackStoragePending)
 }
 
 async fn fetch_for(
@@ -357,8 +278,17 @@ async fn fetch_for(
             Err(_) => return Ok(None),
         };
         let Some(grant) = reply.grant else {
-            if playback && !reply.pending {
-                return Err(AudioError::ExternalAudioUnavailable);
+            if playback {
+                if reply.error_code.as_deref() == Some("AUTH_REQUIRED") {
+                    return Err(AudioError::ExternalProviderAuthenticationRequired);
+                }
+                if !reply.pending {
+                    return Err(match reply.error_code.as_deref() {
+                        Some("INVALID_MEDIA") => AudioError::AudioFormatUnsupported,
+                        Some("SOURCE_UNAVAILABLE") => AudioError::ExternalSourceMissing,
+                        _ => AudioError::ExternalAudioUnavailable,
+                    });
+                }
             }
             return Ok(None);
         };

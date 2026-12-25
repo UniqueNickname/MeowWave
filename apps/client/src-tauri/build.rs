@@ -4,6 +4,7 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "native_runtime",
             "monochrome_challenge_done",
+            "monochrome_authorize_storage",
             "android_auth_status",
             "android_auth_login",
             "android_auth_scan",
@@ -150,6 +151,7 @@ fn main() {
             "remember_discovery_source",
             "download_start",
             "request_storage_downloads",
+            "queue_discovery_download",
             "download_import_file",
             "download_review_candidates",
             "download_review_open",

@@ -59,12 +59,16 @@ export async function openPlaybackAudio(
   // the webview inventory has loaded. Known catalog audio includes Storage.
   const knownId = options.savedId ?? (await transport.readDiscoveryRecording(entry.track.id).catch(() => null))?.id
   if (!current()) return null
-  if (knownId) {
+  const canonicalId = knownId ?? (await transport.materializeDiscovery(entry.track.id).catch(() => null))?.id
+  if (!current()) return null
+  if (canonicalId) {
     phase('opening')
-    const saved = await transport.openCatalog(knownId, generation, false, entry.listeningContext).catch(() => null)
-    if (!current()) return null
-    if (saved?.title && !saved.error && saved.state !== 'error') return saved
+    // A materialized recording is resolved by Storage's own SearchPlan.
+    // Do not retry its failed acquisition with a second client search.
+    return transport.openCatalog(canonicalId, generation, true, entry.listeningContext)
   }
+  // Metadata providers can lack an importable canonical identity. Match a
+  // descriptor as metadata only; openExternal now acquires through Storage.
   phase('opening')
   let snapshot: AudioSnapshot | null = null
   const attempted = new Set<string>()

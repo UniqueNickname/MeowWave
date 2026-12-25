@@ -47,6 +47,10 @@ struct Lease<'a> {
 struct Target {
     kind: String,
     #[serde(default)]
+    manual_youtube_id: Option<String>,
+    #[serde(default)]
+    manual_ignore_duration: bool,
+    #[serde(default)]
     cache_policy: Option<crate::online_cache::CachePolicy>,
     #[serde(default)]
     cache_candidate: Option<crate::online_cache::Promotion>,

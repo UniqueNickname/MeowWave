@@ -3,104 +3,16 @@ use crate::library::local_profile::{hold_profile_scope, profile_scope, ProfileSc
 use serde_json::json;
 use uuid::Uuid;
 
-use super::{
-    external::{ResolvedSource, SourceInput},
-    AuthClient, AuthError, Recording,
-};
-use crate::{library::profile_db::open_database, music::MusicProvider};
+use super::{AuthClient, AuthError, Recording};
+use crate::library::profile_db::open_database;
 
 fn storage_error(_: sqlx::Error) -> AuthError {
     AuthError::SyncStorageUnavailable
 }
 
-fn verified_duration(expected: Option<u64>, observed: Option<u64>) -> Option<u64> {
-    let duration = observed.filter(|value| *value > 0).or(expected)?;
-    if !(1..=1_205_000).contains(&duration)
-        || expected.is_some_and(|expected| expected.abs_diff(duration) > 5000)
-    {
-        return None;
-    }
-    Some(duration)
-}
-
-pub(crate) async fn remember(
-    auth: &AuthClient,
-    resolved: &ResolvedSource,
-    observed: Option<u64>,
-) -> Result<(), AuthError> {
-    let duration =
-        verified_duration(resolved.duration_ms, observed).ok_or(AuthError::ValidationFailed)?;
-    let _lease = hold_profile_scope(auth, &resolved.scope).await?;
-    let mut db = open_database(&resolved.scope.path).await?;
-    sqlx::query(
-        "INSERT INTO verified_catalog_sources
-         (device_id,recording_id,title,artist,duration_ms,provider,external_key,operation_id,pending)
-         VALUES (?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(device_id,recording_id) DO UPDATE SET
-         title=excluded.title,artist=excluded.artist,duration_ms=excluded.duration_ms,
-         provider=excluded.provider,external_key=excluded.external_key,
-         operation_id=excluded.operation_id,pending=excluded.pending,retry_after=0
-         WHERE verified_catalog_sources.provider<>excluded.provider
-            OR verified_catalog_sources.external_key<>excluded.external_key
-            OR verified_catalog_sources.pending=0 AND verified_catalog_sources.retry_after<=unixepoch()",
-    )
-    .bind(resolved.scope.device.to_string())
-    .bind(resolved.recording.to_string())
-    .bind(&resolved.title)
-    .bind(&resolved.artist)
-    .bind(duration as i64)
-    .bind(resolved.source.provider.as_str())
-    .bind(&resolved.source.external_key)
-    .bind(Uuid::new_v4().to_string())
-    .bind(true)
-    .execute(&mut db)
-    .await
-    .map_err(storage_error)?;
-    #[cfg(windows)]
-    auth.wake.notice(crate::profile_work::wake::Lane::Reports);
-    Ok(())
-}
-
-pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<ResolvedSource> {
-    let mut db = open_database(&scope.path).await.ok()?;
-    let (title, artist, duration, provider, key, pending): (String, Option<String>, i64, String, String, bool) =
-        sqlx::query_as(
-            "SELECT title,artist,duration_ms,provider,external_key,pending FROM verified_catalog_sources
-             WHERE device_id=? AND recording_id=?",
-        )
-        .bind(scope.device.to_string())
-        .bind(recording.to_string())
-        .fetch_optional(&mut db)
-        .await
-        .ok()??;
-    let provider = MusicProvider::from_name(&provider)?;
-    if !provider.valid_id(&key) {
-        return None;
-    }
-    Some(ResolvedSource {
-        recording,
-        title,
-        artist,
-        duration_ms: u64::try_from(duration).ok(),
-        source: SourceInput {
-            provider,
-            external_key: key,
-        },
-        scope: scope.clone(),
-        registered: !pending,
-    })
-}
-
 pub(crate) async fn flush(auth: &AuthClient) -> Result<bool, AuthError> {
     let scope = profile_scope(auth).await?;
     flush_pending(auth, &scope, None).await
-}
-
-pub(crate) async fn publish(auth: &AuthClient, resolved: &ResolvedSource) -> Result<(), AuthError> {
-    flush_pending(auth, &resolved.scope, Some(resolved.recording))
-        .await
-        .map(|_| ())
-        .map_err(AuthError::without_retry_after)
 }
 
 async fn flush_pending(
@@ -168,21 +80,4 @@ async fn flush_pending(
         eprintln!("meowwave: could not publish verified playback source: {error:?}");
     }
     result.map(|_| true)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::verified_duration;
-
-    #[test]
-    fn opening_without_native_duration_uses_matched_metadata() {
-        assert_eq!(verified_duration(Some(100_000), None), Some(100_000));
-        assert_eq!(verified_duration(Some(100_000), Some(0)), Some(100_000));
-        assert_eq!(
-            verified_duration(Some(100_000), Some(102_000)),
-            Some(102_000)
-        );
-        assert_eq!(verified_duration(Some(100_000), Some(106_000)), None);
-        assert_eq!(verified_duration(None, None), None);
-    }
 }

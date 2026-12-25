@@ -492,3 +492,6 @@ mod recording_metadata;
 
 #[path = "admin_jobs/storage_online_cache.rs"]
 mod storage_online_cache;
+
+#[path = "admin_jobs/storage_download_status.rs"]
+mod storage_download_status;

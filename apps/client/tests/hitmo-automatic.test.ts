@@ -17,6 +17,7 @@ beforeEach(() => { calls.mockReset() })
 
 function setup(download: object, skipped = {}) {
   calls.mockImplementation(async (command, args) => {
+    if (command === 'queue_discovery_download') throw new Error('EXTERNAL_PROVIDER_UNAVAILABLE')
     if (command === 'music_source_settings') return { policy: { download, playback: {} }, skipped }
     if (command === 'music_search_trace') return { enabled: true }
     if (command === 'search_music') return (args as { provider: string }).provider === 'hitmos_fm' ? [hit] : []
@@ -58,4 +59,13 @@ it('reports each denial even when the plan has no queries', async () => {
   expect(invoke).toHaveBeenCalledWith('music_search_trace', expect.objectContaining({
     event: expect.objectContaining({ provider: 'hitmos_fm', operation: 'download', reason: 'central_disabled' }),
   }))
+})
+
+it('sends a materialized discovery track directly to Storage without any provider probes', async () => {
+  calls.mockImplementation(async (command) => {
+    if (command === 'queue_discovery_download') return 'storage'
+    throw new Error(`unexpected client action: ${command}`)
+  })
+  expect(await submitDiscoveryAction(track, 'download', () => true)).toBe('storage')
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('queue_discovery_download', { discoveryId: track.id })
 })

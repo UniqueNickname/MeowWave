@@ -47,6 +47,9 @@ beforeEach(async () => {
   localStorage.clear()
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    // Existing discovery fallback fixtures model metadata providers that do
+    // not expose a canonical import. New Storage-path tests override this.
+    if (command === 'queue_discovery_download') throw new Error('EXTERNAL_PROVIDER_UNAVAILABLE')
     if (command === 'download_inventory_snapshot') {
       // Preserve the test's local-file fixtures while modelling the real
       // IPC's unchanged-revision and separate availability responses.

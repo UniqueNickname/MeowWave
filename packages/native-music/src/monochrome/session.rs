@@ -78,13 +78,13 @@ pub(super) async fn session() -> Result<String, MusicError> {
     if let Some(token) = cached_session(&EXTERNAL) {
         return Ok(token);
     }
-    let (token, _) = exchange(&turnstile).await?;
+    let (token, _) = exchange(&turnstile, true).await?;
     Ok(token)
 }
 
 /// Exchanges a Turnstile token for a Monochrome session at apiv2 and caches
 /// it for local playback.
-async fn exchange(turnstile: &str) -> Result<(String, Instant), MusicError> {
+async fn exchange(turnstile: &str, retain: bool) -> Result<(String, Instant), MusicError> {
     let response = crate::transport::send(
         client()?
             .post(format!("{APIV2}/session"))
@@ -100,7 +100,10 @@ async fn exchange(turnstile: &str) -> Result<(String, Instant), MusicError> {
                 .map_err(|_| MusicError::ProviderFailed)?;
             let session = clean(&value["session"], 512).ok_or(MusicError::ProviderFailed)?;
             let expires = expiry(value.get("expires"));
-            *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = Some((session.clone(), expires));
+            if retain {
+                *SESSION.lock().unwrap_or_else(|e| e.into_inner()) =
+                    Some((session.clone(), expires));
+            }
             Ok((session, expires))
         }
         StatusCode::FORBIDDEN => Err(MusicError::ProviderAuthenticationRequired),
@@ -108,11 +111,11 @@ async fn exchange(turnstile: &str) -> Result<(String, Instant), MusicError> {
     }
 }
 
-/// Solves the apiv2 exchange for a Turnstile token resolved in the client
+/// Exchanges a user-provided Turnstile token resolved in the client
 /// overlay and returns `(session, expires_unix_millis)` so the client can
-/// share the session with Storage through Server.
+/// share the session with Storage through Server without caching it locally.
 pub async fn exchange_challenge(turnstile: &str) -> Result<(String, u64), MusicError> {
-    let (session, expires) = exchange(turnstile).await?;
+    let (session, expires) = exchange(turnstile, false).await?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

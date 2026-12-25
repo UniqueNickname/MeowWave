@@ -74,6 +74,26 @@ pub(super) async fn audio(
     source_id: String,
     expected_duration: Option<i64>,
 ) -> Result<Value> {
+    probe_audio(path, source_id, expected_duration, false).await
+}
+
+/// A missing expectation is allowed only for a user-confirmed exact manual
+/// descriptor. The receiver still verifies the independently measured duration.
+pub(super) async fn manual_audio(
+    path: &Path,
+    source_id: String,
+    expected_duration: Option<i64>,
+    ignore_duration: bool,
+) -> Result<Value> {
+    probe_audio(path, source_id, expected_duration, ignore_duration).await
+}
+
+async fn probe_audio(
+    path: &Path,
+    source_id: String,
+    expected_duration: Option<i64>,
+    ignore_duration: bool,
+) -> Result<Value> {
     let mut command = tokio::process::Command::new(ffprobe_path());
     command
         .kill_on_drop(true)
@@ -114,9 +134,10 @@ pub(super) async fn audio(
         return Err("invalid audio duration".into());
     }
     let duration_ms = (duration * 1000.0).round() as i64;
-    if !expected_duration
-        .and_then(|expected| u64::try_from(expected).ok())
-        .is_some_and(|expected| duration_matches(expected, duration_ms as u64))
+    if !ignore_duration
+        && !expected_duration
+            .and_then(|expected| u64::try_from(expected).ok())
+            .is_some_and(|expected| duration_matches(expected, duration_ms as u64))
     {
         return Err("duration mismatch".into());
     }

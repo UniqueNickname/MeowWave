@@ -38,6 +38,17 @@ pub(in crate::storage_coordination) async fn cache_grant(
     .bind(&c.object_key)
     .execute(&mut **tx)
     .await?;
+    let source: (String, String) = sqlx::query_as(
+        "SELECT s.provider,s.external_key FROM storage_cache_entries c JOIN recording_sources s ON s.id=c.source_id WHERE c.id=?",
+    ).bind(&c.asset_id).fetch_one(&mut **tx).await?;
+    let origin = meowwave_native_music::MusicProvider::from_name(&source.0).and_then(|provider| {
+        meowwave_native_music::audio_provenance::AudioOrigin::descriptor(
+            provider,
+            &source.1,
+            meowwave_native_music::audio_provenance::Method::ProviderDownload,
+            Some(now),
+        )
+    });
     let claims = Claims {
         issuer: state.grant.storage_public_key(),
         scope: "cache:read".into(),
@@ -57,7 +68,7 @@ pub(in crate::storage_coordination) async fn cache_grant(
     Ok(Some(
         json!({"ticket":state.grant.sign_storage(&payload),"endpoint":c.endpoint,
         "object_key":claims.object_key,"size_bytes":claims.size_bytes,"mime_type":claims.mime_type,
-        "duration_ms":c.duration_ms,"expires_at_ms":claims.expires_at_ms,"storage_class":"cache"}),
+        "duration_ms":c.duration_ms,"origin":origin,"expires_at_ms":claims.expires_at_ms,"storage_class":"cache"}),
     ))
 }
 

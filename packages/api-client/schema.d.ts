@@ -3080,6 +3080,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/downloads/{op_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Статус запроса постоянной загрузки
+         * @description Возвращает только состояние задания, связанного с sync op_id текущего пользователя и устройства. Неизвестный или чужой op_id возвращает null.
+         */
+        get: operations["getStorageDownloadStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/improvements/{op_id}": {
         parameters: {
             query?: never;
@@ -5004,6 +5024,11 @@ export interface components {
                 action: "explicit";
             } | {
                 /** @constant */
+                action: "manual_youtube";
+                youtube_id: string;
+                ignore_duration: boolean;
+            } | {
+                /** @constant */
                 action: "local_import";
                 digest: string;
             } | {
@@ -5472,6 +5497,8 @@ export interface components {
             artist_artwork_url?: string | null;
         };
         StorageJobDescription: {
+            manual_youtube_id?: string | null;
+            manual_ignore_duration?: boolean;
             cache_policy?: components["schemas"]["StorageCachePolicy"] | null;
             cache_candidate?: components["schemas"]["StorageCachePromotion"] | null;
             placement: components["schemas"]["StorageJobPlacement"];
@@ -5744,8 +5771,15 @@ export interface components {
         StorageImprovementResult: {
             job: components["schemas"]["StorageImprovementJob"] | null;
         };
+        StoragePlaybackInput: {
+            /** Format: uuid */
+            recording_id: string;
+            /** @description Optional next-track preparation, without replacing the current playback demand. */
+            prefetch?: boolean;
+        };
         StorageReadResult: {
             pending?: boolean;
+            error_code?: string | null;
             grant: components["schemas"]["StorageReadGrant"] | null;
         };
         StorageFallbackNextInput: {
@@ -11784,6 +11818,33 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    getStorageDownloadStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                op_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageImprovementResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     getStorageImprovement: {
         parameters: {
             query?: never;
@@ -11849,7 +11910,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StorageReadInput"];
+                "application/json": components["schemas"]["StoragePlaybackInput"];
             };
         };
         responses: {

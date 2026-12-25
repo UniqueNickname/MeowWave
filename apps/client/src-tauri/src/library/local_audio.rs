@@ -17,6 +17,8 @@ pub(crate) mod local_file_queue;
 pub(crate) mod lyrics;
 pub(crate) mod managed;
 pub(crate) mod retention;
+#[cfg(windows)]
+mod storage_requests;
 
 pub(crate) struct LocalAudioProfile<'a> {
     _session: MutexGuard<'a, Option<Session>>,
@@ -74,34 +76,6 @@ impl<'a> LocalAudioProfile<'a> {
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         self.wake.notice(crate::profile_work::wake::Lane::Reports);
         Ok(())
-    }
-
-    #[cfg(windows)]
-    pub(crate) async fn request_storage_improvement(
-        &mut self,
-        recording: Uuid,
-    ) -> Result<String, AudioError> {
-        let op_id =
-            super::storage_audio_sync::improve_quality(&mut self.database, self.device, recording)
-                .await
-                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        self.wake.notice(crate::profile_work::wake::Lane::Reports);
-        Ok(op_id)
-    }
-
-    #[cfg(windows)]
-    pub(crate) async fn storage_improvement_conflicted(
-        &mut self,
-        op_id: &str,
-    ) -> Result<bool, AudioError> {
-        sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM outbox WHERE kind='storage_audio'
-             AND op_id=? AND state='conflict')",
-        )
-        .bind(op_id)
-        .fetch_one(&mut self.database)
-        .await
-        .map_err(|_| AudioError::AudioLinkStorageUnavailable)
     }
 
     fn managed_committed(&self) {

@@ -7,6 +7,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload } from '../../../shared/platform'
 import { discardDownload, importDownloadFile, retryDownload, startDownload } from '../../../shared/platform/downloads'
+import { authorizeStorageMonochrome } from '../../../shared/platform/music'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
@@ -63,6 +64,15 @@ const visibleStatus = computed(() => {
   return job
 })
 const failedCount = computed(() => pending.value.filter(item => item.error).length + (visibleStatus.value?.error ? 1 : 0))
+let disposed = false
+const authorizing = ref(false)
+const needsAuthorization = computed(() => visibleStatus.value?.error === 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED' || pending.value.some(item => item.error === 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'))
+async function authorize() {
+  authorizing.value = true
+  try { await authorizeStorageMonochrome(); notify.success(t('monochromeSessionShared')) }
+  catch { notify.error(t('musicProviderAuthenticationRequired')) }
+  finally { authorizing.value = false; if (!disposed) await inventory.refreshJobs() }
+}
 const canClearHistory = computed(() => listComplete.value && (visibleItems.value.length > 0 || failedCount.value > 0 || visibleStatus.value?.phase === 'canceled' || visibleStatus.value?.phase === 'failed'))
 const retrying = ref<string>()
 const discarding = ref<string>()
@@ -91,7 +101,6 @@ function submitManualSource(id: string, ignoreDuration: boolean) {
   if (accepted && live?.source_key?.startsWith('local-file')) void discardDownload(live.operation_id).catch(() => {})
   return accepted
 }
-let disposed = false
 async function submitManualFile(vkId?: string) {
   const live = liveManualTarget()
   if (!live || !canManual(live)) throw new Error('stale')
@@ -207,6 +216,11 @@ onScopeDispose(() => { disposed = true })
         </UiButton>
       </div>
 
+      <div v-if="needsAuthorization" :class="$style.notice">
+        <UiButton variant="ghost" :disabled="authorizing" @click="authorize">
+          {{ t('monochromeAuthorize') }}
+        </UiButton>
+      </div>
       <div v-if="canClearHistory" :class="$style.toolbar">
         <UiButton id="clear-download-history" variant="ghost" @click="clearHistory">
           <Trash2 :size="17" aria-hidden="true" />

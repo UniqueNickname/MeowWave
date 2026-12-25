@@ -33,6 +33,7 @@ function fixture() {
     prepareCatalog: vi.fn(async () => true),
     checkSource: vi.fn(async () => true),
     readDiscoveryRecording: vi.fn(async (): Promise<typeof recording | null> => null),
+    materializeDiscovery: vi.fn(async (): Promise<typeof recording> => { throw new Error('metadata missing') }),
     observeResolution: vi.fn<PlaybackTransport['observeResolution']>(async (phase) => {
       phase(7, 'searching')
       phase(8, 'searching')
@@ -84,9 +85,9 @@ describe('injected playback transport', () => {
     playback.readDiscoveryRecording.mockResolvedValueOnce(recording)
     await expect(engine.openTrack(discovery, { ...context, savedId: 'recording' })).resolves.toBe(snapshot)
     expect(playback.openManaged).toHaveBeenCalledWith('recording', 8, undefined)
-    expect(playback.openCatalog).toHaveBeenCalledWith('recording', 8, false, undefined)
+    expect(playback.openCatalog).toHaveBeenCalledWith('recording', 8, true, undefined)
     await expect(engine.prepare(discovery, 8, context.current)).resolves.toBe(true)
-    expect(playback.prepareCatalog).toHaveBeenCalledWith('recording', 8, false)
+    expect(playback.prepareCatalog).toHaveBeenCalledWith('recording', 8, true)
     expect(playback.sources.searchMusic).not.toHaveBeenCalled()
     await expect(engine.prepare(discovery, 8, context.current)).resolves.toEqual(source)
     expect(playback.checkSource).toHaveBeenCalledWith(source, false, undefined, 'playback')
@@ -97,6 +98,20 @@ describe('injected playback transport', () => {
     expect(playback.openExternal).toHaveBeenCalledOnce()
     expect(invoke).not.toHaveBeenCalled()
     expect(listen).not.toHaveBeenCalled()
+  })
+
+  it('materializes discovery metadata and leaves acquisition and prefetch to Storage', async () => {
+    const { engine, playback } = fixture()
+    playback.materializeDiscovery.mockResolvedValue(recording)
+    await expect(engine.openTrack(discovery, context)).resolves.toBe(snapshot)
+    await expect(engine.prepare(discovery, 8, context.current)).resolves.toBe(true)
+    expect(playback.openCatalog).toHaveBeenCalledWith('recording', 8, true, undefined)
+    expect(playback.prepareCatalog).toHaveBeenCalledWith('recording', 8, true)
+    expect(playback.sources.searchMusic).not.toHaveBeenCalled()
+    expect(playback.openExternal).not.toHaveBeenCalled()
+    playback.openCatalog.mockRejectedValueOnce('PLAYBACK_STORAGE_PENDING')
+    await expect(engine.openTrack(discovery, context)).rejects.toBe('PLAYBACK_STORAGE_PENDING')
+    expect(playback.openExternal).not.toHaveBeenCalled()
   })
 
   it('rechecks playback settings before prefetch and opening a previously prepared source', async () => {

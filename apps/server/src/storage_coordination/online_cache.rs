@@ -46,7 +46,8 @@ pub(super) async fn request(
     session: &Session,
     id: Uuid,
     now: i64,
-) -> Result<(Option<serde_json::Value>, bool), AuthFailure> {
+    prefetch: bool,
+) -> Result<(Option<serde_json::Value>, bool, Option<String>), AuthFailure> {
     let Some(recording): Option<String> = sqlx::query_scalar(
         "WITH RECURSIVE linked(id,merged_to) AS (
          SELECT id,merged_to FROM recordings WHERE id=?1
@@ -57,17 +58,17 @@ pub(super) async fn request(
     .fetch_optional(&mut **tx)
     .await?
     else {
-        return Ok((None, false));
+        return Ok((None, false, None));
     };
     sqlx::query(
-        "INSERT INTO storage_online_requests(device_id,recording_id,last_seen) VALUES(?,?,?)
-         ON CONFLICT(device_id) DO UPDATE SET recording_id=excluded.recording_id,last_seen=excluded.last_seen")
-        .bind(&session.device_id).bind(&recording).bind(now).execute(&mut **tx).await?;
+        "INSERT INTO storage_online_requests(device_id,position,recording_id,last_seen) VALUES(?,?,?,?)
+         ON CONFLICT(device_id,position) DO UPDATE SET recording_id=excluded.recording_id,last_seen=excluded.last_seen")
+        .bind(&session.device_id).bind(i64::from(prefetch)).bind(&recording).bind(now).execute(&mut **tx).await?;
     let cache_policy = policy(tx).await?;
     let grant =
         super::read::cache_grant(state, tx, session, &recording, now, cache_policy.ttl_ms).await?;
     if grant.is_none() && cache_policy.limit_bytes > 0 {
-        enqueue(tx, &recording, now).await?;
+        enqueue(tx, &recording, now, if prefetch { 80 } else { 100 }).await?;
     }
     let pending = grant.is_none()
         && sqlx::query_scalar::<_, bool>(
@@ -78,20 +79,31 @@ pub(super) async fn request(
         .bind(&recording)
         .fetch_one(&mut **tx)
         .await?;
-    Ok((grant, pending))
+    let error = if grant.is_none() {
+        sqlx::query_scalar(
+            "SELECT error_code FROM storage_jobs WHERE recording_id=? AND kind IN ('resolve','audio')
+             AND quality_profile IN ('original','playback') AND status IN ('failed','retry')
+             AND error_code IS NOT NULL AND created_at>=? ORDER BY created_at DESC,id DESC LIMIT 1",
+        )
+        .bind(&recording).bind(now - REQUEST_TTL).fetch_optional(&mut **tx).await?
+    } else {
+        None
+    };
+    Ok((grant, pending, error))
 }
 
 async fn enqueue(
     tx: &mut Transaction<'_, Sqlite>,
     recording: &str,
     now: i64,
+    priority: i64,
 ) -> Result<(), AuthFailure> {
     // Permanent demand wins. It must not be reclassified as ephemeral.
     // Retry an expired/cancelled request, but do not spin on terminal failure
     // while the same live demand is polling.
     sqlx::query(
         "INSERT INTO storage_jobs(id,recording_id,kind,quality_profile,priority,created_at)
-         SELECT lower(hex(randomblob(16))),?1,'resolve','playback',100,?2
+         SELECT lower(hex(randomblob(16))),?1,'resolve','playback',?3,?2
          WHERE NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id=?1
            AND j.kind IN ('resolve','audio') AND j.status IN ('queued','retry','running')
            AND (j.quality_profile='playback' OR (j.quality_profile='original' AND (j.status='running' OR (SELECT auto_fill_enabled FROM storage_policy WHERE singleton=1)=1 OR EXISTS(SELECT 1 FROM storage_batches b WHERE b.id=j.batch_id AND b.cancelled_at IS NULL)))))
@@ -100,8 +112,11 @@ async fn enqueue(
     )
     .bind(recording)
     .bind(now)
+    .bind(priority)
     .execute(&mut **tx)
     .await?;
+    sqlx::query("UPDATE storage_jobs SET priority=max(priority,?2) WHERE recording_id=?1 AND quality_profile='playback' AND status IN ('queued','retry')")
+        .bind(recording).bind(priority).execute(&mut **tx).await?;
     Ok(())
 }
 

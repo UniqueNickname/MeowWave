@@ -6,6 +6,7 @@ pub(super) async fn issue_for(
     id: Uuid,
     artwork: bool,
     playback: bool,
+    prefetch: bool,
 ) -> Result<Response, AuthFailure> {
     let mut tx = state.database.begin().await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -65,17 +66,19 @@ pub(super) async fn issue_for(
         .fetch_optional(&mut *tx)
         .await?;
     if playback && candidate.is_none() {
-        let (grant, pending) =
-            super::super::online_cache::request(state, &mut tx, &session, id, now).await?;
+        let (grant, pending, error_code) =
+            super::super::online_cache::request(state, &mut tx, &session, id, now, prefetch)
+                .await?;
         tx.commit().await?;
         return Ok(respond(
             StatusCode::OK,
-            Some(json!({"grant":grant,"pending":pending})),
+            Some(json!({"grant":grant,"pending":pending,"error_code":error_code})),
         ));
     }
     if playback {
-        sqlx::query("DELETE FROM storage_online_requests WHERE device_id=?")
+        sqlx::query("DELETE FROM storage_online_requests WHERE device_id=? AND position=?")
             .bind(&session.device_id)
+            .bind(i64::from(prefetch))
             .execute(&mut *tx)
             .await?;
     }

@@ -16,6 +16,7 @@ mod complete;
 mod delete;
 pub(crate) mod download;
 pub(crate) mod download_requests;
+mod download_status;
 mod fallback;
 mod inventory;
 mod lyrics;
@@ -73,6 +74,7 @@ pub(crate) fn router(
         .merge(quality_upgrade::router())
         .merge(queue::router())
         .merge(download::router())
+        .merge(download_status::router())
         .merge(monochrome_session::router())
         .merge(queue_admin::router())
         .merge(read::router())

@@ -1,6 +1,7 @@
 import type { controlAudio, observeAudioResolution, openAudioFile } from './audio'
 import type { connectAccount, logoutAccount, readAccount } from './auth'
 import type { readDiscoveryRecording } from './catalog'
+import type { importDiscoveryRecording } from './discovery'
 import type { cancelDownload, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
 import type { pickCollectionFile, PickedCollectionFile } from './files'
 import type { checkMusicSource, openCatalogSource, openExternalAudio, prefetchCatalogSource } from './music'
@@ -16,6 +17,7 @@ export interface PlaybackTransport {
   prepareCatalog: typeof prefetchCatalogSource
   checkSource: typeof checkMusicSource
   readDiscoveryRecording: typeof readDiscoveryRecording
+  materializeDiscovery: typeof importDiscoveryRecording
   observeResolution: typeof observeAudioResolution
   sources: PlaybackSources
 }

@@ -245,7 +245,12 @@ pub(crate) async fn finish(
         let error = result
             .as_ref()
             .err()
-            .filter(|error| **error != AudioError::DownloadBusy)
+            .filter(|error| {
+                !matches!(
+                    **error,
+                    AudioError::DownloadBusy | AudioError::DownloadStorageWaiting
+                )
+            })
             .map(crate::downloads::error_code);
         sqlx::query(
             "UPDATE local_file_queue SET processing=0,error=? WHERE device_id=? AND operation_id=?",
