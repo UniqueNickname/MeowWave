@@ -146,7 +146,8 @@ mod tests {
             ignore_duration: false,
             upgrade: None,
         });
-        job.attempt(Phase::Waiting, Some(DownloadAttempt::Storage)).unwrap();
+        job.attempt(Phase::Waiting, Some(DownloadAttempt::Storage))
+            .unwrap();
         assert!(running(Phase::Waiting));
         assert!(job.progress(10));
         drop(JobRun(job.clone()));

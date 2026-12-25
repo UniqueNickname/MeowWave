@@ -48,7 +48,11 @@ fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, AudioError> {
 fn running(phase: Phase) -> bool {
     matches!(
         phase,
-        Phase::Resolving | Phase::Waiting | Phase::Downloading | Phase::Verifying | Phase::Committing
+        Phase::Resolving
+            | Phase::Waiting
+            | Phase::Downloading
+            | Phase::Verifying
+            | Phase::Committing
     )
 }
 

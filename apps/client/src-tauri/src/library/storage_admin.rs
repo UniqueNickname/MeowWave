@@ -240,13 +240,7 @@ pub(crate) async fn storage_admin_update_node(
     send_node_request(
         &state,
         &format!("v1/admin/storage/nodes/{node_id}"),
-        |access, url| {
-            state
-                .http
-                .put(url)
-                .json(&body)
-                .bearer_auth(access)
-        },
+        |access, url| state.http.put(url).json(&body).bearer_auth(access),
     )
     .await
 }
