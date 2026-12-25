@@ -40,6 +40,7 @@ struct Grant {
 }
 
 pub(crate) struct SharedAudio {
+    pub(crate) digest: String,
     pub(crate) audio: PreparedAudio,
     pub(crate) recording: Uuid,
     pub(crate) title: String,
@@ -181,10 +182,52 @@ pub(crate) async fn has_available(state: &AuthClient, recording: Uuid) -> bool {
     reply.is_ok_and(|reply| reply.grant.is_some())
 }
 
+/// Distinguish an unavailable shared copy from a failed server request. An
+/// explicit quality upgrade must not silently switch to client acquisition on
+/// a transport error or after changing accounts.
+#[cfg(windows)]
+pub(crate) async fn ready_digest(
+    state: &AuthClient,
+    expected: &ProfileScope,
+    recording: Uuid,
+) -> Result<Option<String>, AudioError> {
+    let mut current = state.lock_session().await;
+    let session = current
+        .as_mut()
+        .filter(|session| {
+            session.can_read_offline()
+                && session.device == expected.device
+                && profile_path(&state.data_root, &session.origin, session.user.id) == expected.path
+        })
+        .ok_or(AudioError::AudioProfileUnavailable)?;
+    let reply: Reply = session
+        .request_json(state, "v1/storage/read-ticket", 8192, |url| {
+            state
+                .http
+                .post(url)
+                .json(&serde_json::json!({"recording_id": recording}))
+        })
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    Ok(reply.grant.map(|grant| grant.object_key))
+}
+
 pub(crate) async fn fetch(
     state: &AuthClient,
     recording: Uuid,
     byte_budget: u64,
+    progress: impl Fn(u64) -> bool,
+) -> Result<Option<SharedAudio>, AudioError> {
+    fetch_excluding(state, recording, byte_budget, None, &[], progress).await
+}
+
+/// Skip bytes already possessed or independently rejected by the client.
+pub(crate) async fn fetch_excluding(
+    state: &AuthClient,
+    recording: Uuid,
+    byte_budget: u64,
+    expected_scope: Option<&ProfileScope>,
+    excluded: &[String],
     progress: impl Fn(u64) -> bool,
 ) -> Result<Option<SharedAudio>, AudioError> {
     let (grant, track, scope) = {
@@ -197,6 +240,9 @@ pub(crate) async fn fetch(
             path: profile_path(&state.data_root, &session.origin, session.user.id),
             device: session.device,
         };
+        if expected_scope.is_some_and(|expected| expected != &scope) {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
         let reply: Result<Reply, _> = session
             .request_json(state, "v1/storage/read-ticket", 8192, |url| {
                 state.http.post(url).json(&serde_json::json!({
@@ -207,6 +253,9 @@ pub(crate) async fn fetch(
         let Some(grant) = reply.ok().and_then(|reply| reply.grant) else {
             return Ok(None);
         };
+        if excluded.contains(&grant.object_key) {
+            return Ok(None);
+        }
         let path = format!("v1/catalog/recordings/{recording}");
         let track: Result<Recording, _> = session
             .request_json(state, &path, 64 * 1024, |url| state.http.get(url))
@@ -234,6 +283,7 @@ pub(crate) async fn fetch(
     let provenance = AudioProvenance::new(Delivery::Storage, grant.origin.clone())
         .with_measured_audio(grant.measured_audio.clone())
         .with_local_file(grant.local_file, grant.declared_import_origin.as_deref());
+    let digest = grant.object_key.clone();
     let Some(audio) = transfer(grant, byte_budget, &progress).await else {
         eprintln!("meowwave: shared audio transfer or digest verification failed");
         return Ok(None);
@@ -254,6 +304,7 @@ pub(crate) async fn fetch(
         return Err(AudioError::AudioProfileUnavailable);
     }
     Ok(Some(SharedAudio {
+        digest,
         audio,
         recording: track.id,
         title: track.title,

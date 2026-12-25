@@ -212,97 +212,36 @@ pub(super) async fn claim_job(
     .bind(node)
     .fetch_one(&mut **tx)
     .await?;
-    let job: Option<Job> = if deleting
-        || running >= gate.max_concurrent_jobs
-        || node_running >= node_limit
-    {
-        None
-    } else {
-        sqlx::query_as(
-            "WITH RECURSIVE preferred(recording_id,device_id) AS (
-                 SELECT d.recording_id,d.device_id FROM device_availability d
-                 JOIN devices dev ON dev.id=d.device_id AND dev.revoked_at IS NULL
-                 JOIN users u ON u.id=d.user_id AND u.status='active'
-                 WHERE d.state='available'
-                 UNION SELECT r.merged_to,p.device_id FROM preferred p
-                 JOIN recordings r ON r.id=p.recording_id WHERE r.merged_to IS NOT NULL
-             )
-             UPDATE storage_jobs SET status = 'running', attempt = attempt + 1,
-                 fence = fence + 1, node_id = ?1, lease_generation = ?2,
-                 lease_until = ?3, error_code = NULL
-             WHERE id = (
-                 SELECT j.id FROM storage_jobs j
-                 WHERE (j.kind = ?4 OR (?4 = 'download' AND j.kind IN ('resolve', 'audio')))
-                   AND (j.quality_profile='original' OR j.quality_profile LIKE 'improve:%')
-                   AND j.status IN ('queued', 'retry')
-                   AND j.next_attempt_at <= ?5 AND j.attempt < ?6
-                   AND (?7 OR EXISTS (
-                       SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id
-                       AND b.cancelled_at IS NULL
-                   ))
-                 AND (j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
-                     SELECT 1 FROM storage_local_import_targets local_import
-                     WHERE local_import.recording_id=j.recording_id))
-                 AND (j.quality_profile LIKE 'improve:%' OR NOT EXISTS (
-                     SELECT 1 FROM preferred p WHERE (p.recording_id=j.recording_id
-                       OR EXISTS (SELECT 1 FROM release_tracks t
-                         WHERE t.release_id=j.release_id AND t.recording_id=p.recording_id))
-                     AND (j.created_at > ?5-30000 OR EXISTS (
-                       SELECT 1 FROM storage_client_upload_presence live
-                       WHERE live.device_id=p.device_id AND live.last_seen>?5-60000)
-                       OR EXISTS (SELECT 1 FROM storage_playback_presence play
-                         WHERE play.recording_id=j.recording_id AND play.last_seen>?5-60000))
-                     AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
-                       WHERE skip.job_id=j.id AND skip.device_id=p.device_id AND skip.until_ms>?5)
-                   ))
-                  AND (?8 OR NOT EXISTS (
-                      SELECT 1 FROM storage_nodes n2
-                      WHERE n2.preferred = 1 AND n2.enabled = 1 AND n2.revoked_at IS NULL
-                        AND n2.forgotten = 0 AND n2.last_heartbeat > ?9 AND n2.disk_free_bytes > 0
-                        AND n2.id <> ?1
-                        AND (n2.role = 'builtin' OR (n2.role = 'external' AND j.kind IN ('resolve', 'audio')))
-                        AND (SELECT count(*) FROM storage_jobs rj
-                             WHERE rj.status = 'running' AND rj.node_id = n2.id)
-                            < min(?10, coalesce(n2.max_concurrent_jobs, ?10))
-                        AND (j.recording_id IS NULL OR EXISTS (
-                            SELECT 1 FROM recording_sources s
-                            WHERE s.recording_id = j.recording_id
-                              AND EXISTS (SELECT 1 FROM json_each(n2.capabilities, '$.sources') src
-                                          WHERE src.value = s.provider)
-                              AND (s.provider NOT IN ('youtube', 'soundcloud', 'flacora')
-                                   OR (s.provider IN ('youtube', 'soundcloud')
-                                       AND json_extract(n2.capabilities, '$.ytdlp') = 1)
-                                   OR (s.provider = 'flacora'
-                                       AND json_extract(n2.capabilities, '$.flacora') = 1))
-                        ))
-                  ))
-                 ORDER BY
-                     CASE
-                         WHEN j.quality_profile='original' AND EXISTS (SELECT 1 FROM storage_playback_presence now_playing
-                           WHERE now_playing.recording_id=j.recording_id AND now_playing.position=0
-                             AND now_playing.last_seen>?5-60000) THEN 0
-                         WHEN j.quality_profile='original' AND EXISTS (SELECT 1 FROM storage_playback_presence queued
-                           WHERE queued.recording_id=j.recording_id AND queued.last_seen>?5-60000) THEN 1
-                         ELSE 2
-                     END,
-                     j.priority DESC, j.created_at, j.id LIMIT 1
-             )
-             RETURNING id, recording_id, release_id, kind, quality_profile,
-                       attempt, fence, lease_until",
-        )
-        .bind(node)
-        .bind(generation)
-        .bind(now + LEASE_MS)
-        .bind(kind.as_str())
-        .bind(now)
-        .bind(MAX_ATTEMPTS)
-        .bind(gate.auto_fill_enabled)
-        .bind(gate.preferred)
-        .bind(now - HEARTBEAT_MS)
-        .bind(gate.max_concurrent_jobs)
-        .fetch_optional(&mut **tx)
-        .await?
-    };
+    let job: Option<Job> =
+        if deleting || running >= gate.max_concurrent_jobs || node_running >= node_limit {
+            None
+        } else {
+            use meowwave_native_music::provider_registry::{
+                central::{SourceOperation, SourceSurface},
+                REGISTRY,
+            };
+            let policy = crate::source_policy::for_surface(tx, SourceSurface::Storage).await?;
+            let sources: Vec<_> = REGISTRY
+                .iter()
+                .filter_map(|definition| definition.source)
+                .filter(|provider| policy.allows(SourceOperation::Download, (*provider).into()))
+                .map(|provider| provider.as_str())
+                .collect();
+            sqlx::query_as(include_str!("claim_job.sql"))
+                .bind(node)
+                .bind(generation)
+                .bind(now + LEASE_MS)
+                .bind(kind.as_str())
+                .bind(now)
+                .bind(MAX_ATTEMPTS)
+                .bind(gate.auto_fill_enabled)
+                .bind(gate.preferred)
+                .bind(now - HEARTBEAT_MS)
+                .bind(gate.max_concurrent_jobs)
+                .bind(serde_json::to_string(&sources).map_err(|_| AuthFailure::Unavailable)?)
+                .fetch_optional(&mut **tx)
+                .await?
+        };
     Ok(job)
 }
 

@@ -69,8 +69,9 @@ export function usePlayerDownloadRemoval(
         const error = reason instanceof Error ? reason.message : reason
         failed(error === 'DOWNLOAD_NO_BETTER_QUALITY' ? 'downloadNoBetterQuality'
           : error === 'DOWNLOAD_QUALITY_UNKNOWN' ? 'downloadQualityUnknown'
-            : error === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
-              : error === 'DOWNLOAD_BUSY' ? 'downloadBusy' : 'downloadUpgradeFailed')
+            : error === 'DOWNLOAD_STORAGE_PENDING' ? 'downloadStoragePending'
+              : error === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
+                : error === 'DOWNLOAD_BUSY' ? 'downloadBusy' : 'downloadUpgradeFailed')
         void inventory.refresh()
       }
     } finally {

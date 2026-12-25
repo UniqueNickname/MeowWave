@@ -215,4 +215,63 @@ async fn publishes_new_download_quality_from_real_file_without_preseeded_metadat
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     );
+
+    // A centrally acquired better copy uses the same guarded replacement,
+    // but does not offer already published bytes back to Storage.
+    let recording = Uuid::new_v4();
+    let old = profile
+        .commit_managed(
+            recording,
+            "Shared fixture".into(),
+            &source,
+            280,
+            &layout::Metadata::default(),
+            CommitOrigin::default(),
+        )
+        .await
+        .unwrap();
+    let baseline = QualityUpgrade {
+        recording,
+        asset_id: old.asset_id,
+        quality: baseline.quality.clone(),
+    };
+    let (_, old_path) = profile.verified_managed(recording).await.unwrap().unwrap();
+    let origin = || CommitOrigin {
+        upgrade: Some(baseline.clone()),
+        ..CommitOrigin::new(AudioProvenance::new(Delivery::Storage, None))
+    };
+    assert!(matches!(
+        profile
+            .commit_managed(
+                recording,
+                "Shared fixture".into(),
+                &source,
+                280,
+                &layout::Metadata::default(),
+                origin(),
+            )
+            .await,
+        Err(AudioError::DownloadNoBetterQuality)
+    ));
+    assert!(old_path.exists());
+    let saved = profile
+        .commit_managed(
+            recording,
+            "Shared fixture".into(),
+            &flac,
+            280,
+            &layout::Metadata::default(),
+            origin(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(saved.sha256, old.sha256);
+    let offers: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE kind='storage_audio'
+         AND json_extract(payload,'$.action')='quality_upgrade'",
+    )
+    .fetch_one(&mut profile.database)
+    .await
+    .unwrap();
+    assert_eq!(offers, 1);
 }

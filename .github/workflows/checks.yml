@@ -87,7 +87,7 @@ jobs:
       - name: Install FFprobe for the Storage transfer test (Linux)
         if: runner.os == 'Linux'
         run: |
-          if ! command -v ffprobe >/dev/null; then
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
@@ -105,6 +105,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
       - name: Test Worker to Storage transfer with real media probing
         run: cargo +${{ env.RUST_VERSION }} test --locked --workspace --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
+      - name: Smoke test real Server, Worker and Storage processes (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          cargo +${{ env.RUST_VERSION }} build --locked -p meowwave-server -p meowwave-storage
+          python3 scripts/storage/smoke-external-worker.py
       - run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
 

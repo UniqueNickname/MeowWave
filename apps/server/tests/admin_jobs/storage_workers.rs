@@ -474,3 +474,6 @@ async fn preferred_builtin_artwork_only_needs_free_capacity() {
         }
     }
 }
+
+#[path = "storage_workers/search_dispatch.rs"]
+mod search_dispatch;

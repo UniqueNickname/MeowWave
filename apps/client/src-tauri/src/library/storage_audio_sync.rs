@@ -18,6 +18,25 @@ pub(crate) async fn explicit(
     Ok(())
 }
 
+/// Durable autonomous improvement, distinct from an exact-file upload.
+#[cfg(windows)]
+pub(crate) async fn improve_quality(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: Uuid,
+) -> Result<String, sqlx::Error> {
+    let op_id = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO outbox(op_id,kind,entity_id,base_version,payload)
+         VALUES (?,'storage_audio',?,0,'{\"action\":\"improve_quality\"}')",
+    )
+    .bind(&op_id)
+    .bind(format!("{device}/{recording}"))
+    .execute(db)
+    .await?;
+    Ok(op_id)
+}
+
 /// Bulk import sends the existing explicit intent only for a confirmed choice
 /// and a committed copy. The outbox row and exact-byte marker share a transaction.
 #[cfg(windows)]
@@ -355,6 +374,31 @@ mod tests {
             serde_json::json!({"action":"policy","enabled":false,"generation":2})
         );
     }
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn autonomous_improvement_is_a_distinct_durable_intent() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut db = open_database(&temp.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let recording = Uuid::new_v4();
+        let op_id = improve_quality(&mut db, device, recording).await.unwrap();
+        let (entity, payload, state): (String, String, String) = sqlx::query_as(
+            "SELECT entity_id,payload,state FROM outbox WHERE kind='storage_audio' AND op_id=?",
+        )
+        .bind(op_id)
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(entity, format!("{device}/{recording}"));
+        assert_eq!(state, "pending");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&payload).unwrap(),
+            serde_json::json!({"action":"improve_quality"})
+        );
+    }
+
     #[cfg(windows)]
     #[tokio::test]
     async fn bulk_offer_is_once_per_device_recording_and_exact_bytes() {

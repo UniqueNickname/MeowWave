@@ -280,6 +280,7 @@ async fn commit_shared_audio(
     if shared.scope != job.scope {
         return Err(AudioError::AudioProfileUnavailable);
     }
+    job.advance(Phase::Verifying)?;
     let metadata = Metadata::prepare(
         auth,
         &job.scope,
@@ -297,12 +298,17 @@ async fn commit_shared_audio(
     job.advance(Phase::Committing)?;
     profile
         .commit_managed(
-            shared.recording,
+            job.upgrade
+                .as_ref()
+                .map_or(shared.recording, |target| target.recording),
             shared.title,
             &shared.audio.path,
             shared.duration_ms,
             &metadata,
-            crate::library::local_audio::managed::CommitOrigin::new(shared.provenance),
+            crate::library::local_audio::managed::CommitOrigin {
+                upgrade: job.upgrade.clone(),
+                ..crate::library::local_audio::managed::CommitOrigin::new(shared.provenance)
+            },
         )
         .await?;
     Ok(())
