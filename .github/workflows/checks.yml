@@ -84,6 +84,27 @@ jobs:
       - run: cargo +${{ env.RUST_VERSION }} test --locked --workspace
         env:
           MEOWWAVE_DEEZER_ENABLED: "false"
+      - name: Install FFprobe for the Storage transfer test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffprobe -version
+      - name: Install FFprobe for the Storage transfer test (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          if (!(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            $env:PATH += ";$env:ChocolateyInstall\bin"
+            "$env:ChocolateyInstall\bin" >> $env:GITHUB_PATH
+          }
+          ffprobe -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFprobe unavailable' }
+      - name: Test Worker to Storage transfer with real media probing
+        run: cargo +${{ env.RUST_VERSION }} test --locked -p meowwave-storage --lib worker::external::tests::two_node_upload_remeasures_and_persists_only_verified_audio -- --ignored --exact
       - run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
 

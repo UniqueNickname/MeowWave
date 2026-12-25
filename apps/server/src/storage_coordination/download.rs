@@ -105,6 +105,7 @@ async fn claim(
         "SELECT id, generation, endpoint FROM storage_nodes
          WHERE forgotten = 0 AND role = 'builtin' AND enabled = 1 AND revoked_at IS NULL
            AND last_heartbeat > ? AND disk_free_bytes > 0
+           AND coalesce(json_extract(capabilities, '$.ffprobe'), 1) = 1
            AND NOT EXISTS (SELECT 1 FROM storage_deletions d WHERE d.node_id = storage_nodes.id
                AND d.completed_at IS NULL)
          ORDER BY disk_free_bytes DESC, id LIMIT 1",
@@ -181,6 +182,8 @@ async fn receive(
             node_id = ?1, lease_generation = ?2, lease_until = ?3, error_code = NULL
          WHERE id = ?4 AND status = 'running' AND node_id = ?5 AND fence = ?6
            AND lease_generation = ?7 AND lease_until > ?8 AND kind IN ('resolve','audio')
+           AND EXISTS (SELECT 1 FROM storage_nodes receiver WHERE receiver.id = ?1
+             AND coalesce(json_extract(receiver.capabilities, '$.ffprobe'), 1) = 1)
            AND EXISTS (SELECT 1 FROM storage_nodes w WHERE w.id = ?5
              AND w.generation = ?7 AND w.enabled = 1 AND w.revoked_at IS NULL
              AND w.forgotten = 0 AND w.role = 'external')

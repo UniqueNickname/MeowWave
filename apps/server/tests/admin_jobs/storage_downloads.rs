@@ -1,5 +1,7 @@
 use super::*;
 
+mod publication;
+
 #[tokio::test]
 async fn download_claim_returns_the_job_a_ticket_and_the_builtin_endpoint() {
     let directory = tempfile::tempdir().unwrap();
@@ -34,6 +36,33 @@ async fn download_claim_returns_the_job_a_ticket_and_the_builtin_endpoint() {
         beat(&router, &worker_credential, 1, Some(worker_capabilities())).await,
         StatusCode::OK
     );
+    // A receiver without FFprobe cannot verify the incoming bytes, even if it
+    // has more available disk than the healthy Storage.
+    let broken = Uuid::new_v4();
+    let broken_credential = paired_node(
+        &router,
+        &owner,
+        broken,
+        "https://broken.local",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        beat(
+            &router,
+            &broken_credential,
+            1,
+            Some(json!({"ffprobe": false}))
+        )
+        .await,
+        StatusCode::OK
+    );
+    sqlx::query("UPDATE storage_nodes SET disk_free_bytes=10000 WHERE id=?")
+        .bind(broken.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
     queue_audio_job(&database, "job-a", "track-a", "youtube").await;
     let (status, claimed) = call_key(
         &router,
@@ -106,78 +135,6 @@ async fn download_claim_without_a_builtin_node_conflicts() {
         .0,
         StatusCode::CONFLICT
     );
-}
-
-#[tokio::test]
-async fn download_receive_reassigns_the_job_to_the_builtin_node() {
-    let directory = tempfile::tempdir().unwrap();
-    let (database, router) = setup(directory.path()).await;
-    let owner = owner_token(&router).await;
-    let builtin = Uuid::new_v4();
-    let worker = Uuid::new_v4();
-    let builtin_credential = paired_node(
-        &router,
-        &owner,
-        builtin,
-        "https://storage.local",
-        None,
-        None,
-    )
-    .await;
-    let worker_credential = paired_node(
-        &router,
-        &owner,
-        worker,
-        "https://worker.example",
-        Some("external"),
-        None,
-    )
-    .await;
-    policy(&database, 2, 1).await;
-    assert_eq!(
-        beat(&router, &builtin_credential, 1, None).await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        beat(&router, &worker_credential, 1, Some(worker_capabilities())).await,
-        StatusCode::OK
-    );
-    queue_audio_job(&database, "job-a", "track-a", "youtube").await;
-    let (status, claimed) = call_key(
-        &router,
-        Method::POST,
-        "/v1/storage/download/claim",
-        Some(&worker_credential),
-        None,
-        Some(&json!({"generation": 1, "policy_revision": 2})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let ticket = claimed["download"]["ticket"].as_str().unwrap().to_owned();
-    let (status, received) = call_key(
-        &router,
-        Method::POST,
-        "/v1/storage/download/receive",
-        Some(&builtin_credential),
-        None,
-        Some(&json!({"generation": 1, "ticket": ticket})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(received["job_id"], "job-a");
-    assert_eq!(received["fence"], 2);
-    assert_eq!(received["policy_revision"], 2);
-    assert_eq!(received["disk_budget_bytes"], 80_000_000_000_i64);
-    let (node_id, running, fence, generation): (String, String, i64, i64) = sqlx::query_as(
-        "SELECT node_id, status, fence, lease_generation FROM storage_jobs WHERE id = 'job-a'",
-    )
-    .fetch_one(&database)
-    .await
-    .unwrap();
-    assert_eq!(node_id, builtin.to_string());
-    assert_eq!(running, "running");
-    assert_eq!(fence, 2);
-    assert_eq!(generation, 1);
 }
 
 #[tokio::test]
@@ -280,6 +237,41 @@ async fn download_receive_rejects_unknown_and_reused_tickets() {
         .await
         .0,
         StatusCode::FORBIDDEN
+    );
+    // A dependency can disappear between issue and redemption. Preserve the
+    // worker's live lease so it can retry rather than assigning an unusable owner.
+    assert_eq!(
+        beat(
+            &router,
+            &builtin_credential,
+            1,
+            Some(json!({"ffprobe": false}))
+        )
+        .await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            receive,
+            Some(&builtin_credential),
+            None,
+            Some(&json!({"generation": 1, "ticket": ticket})),
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        beat(
+            &router,
+            &builtin_credential,
+            1,
+            Some(json!({"ffprobe": true}))
+        )
+        .await,
+        StatusCode::OK
     );
     assert_eq!(
         call_key(
