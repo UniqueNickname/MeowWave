@@ -105,7 +105,7 @@ Storage становится единственным механизмом за�
 
 - [x] Сервер: миграция 0161 (`storage_nodes`: `role`, `display_name`, `preferred`, `max_concurrent_jobs`, `capabilities`); pairing с `role`+`display_name`; heartbeat репортит capabilities; per-node лимит + preferred в `queue.rs::gate`; `download-claim` (привязка задания владельцу); `Node` struct + list.
 - [ ] Storage: режим внешнего Worker (claim → download → PUT в основной Storage); репорт зависимостей/источников в heartbeat.
-- [x] Админка: раздел «Загрузчики» (`StorageAdminPanel.vue`, `storage_admin.rs`, i18n); openapi + schema.d.ts (`role`/`display_name` в pairing, описание `display_name` в настройках узла).
+- [x] Админка: раздел «Загрузчики» (`StorageAdminPanel.vue`, `storage_admin.rs`, i18n); форма pairing передаёт `role`+`display_name`; openapi + schema.d.ts (`role`/`display_name` в pairing, описание `display_name` в настройках узла).
 - [ ] Тесты (~12 сценариев) и проверки.
 
 ### Этап 7 — кеш онлайн-воспроизведения (переработка хранения после этапа 5)

@@ -38,8 +38,13 @@ export function retryStorageJob(jobId: string): Promise<components['schemas']['S
   return invoke('storage_admin_retry', { jobId })
 }
 
-export function createStoragePairing(nodeId: string, storageEndpoint: string): Promise<StoragePairing> {
-  return invoke('storage_admin_pairing', { nodeId, storageEndpoint })
+export function createStoragePairing(
+  nodeId: string,
+  storageEndpoint: string,
+  role: 'builtin' | 'external',
+  displayName: string | null,
+): Promise<StoragePairing> {
+  return invoke('storage_admin_pairing', { nodeId, storageEndpoint, role, displayName })
 }
 
 export function revokeStorageNode(nodeId: string): Promise<void> {

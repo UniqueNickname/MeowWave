@@ -7,7 +7,7 @@ import {
   cancelStorageJob, clearStorageHistory, createStoragePairing, forgetStorageNode, readStorageOverview,
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
-import { notify, UiButton, UiDisclosure, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
+import { notify, UiButton, UiDisclosure, UiField, UiPanel, UiSelect, UiSwitch } from '../../../shared/ui'
 import StorageJobDetails from './StorageJobDetails.vue'
 
 const emit = defineEmits<{ expired: [] }>()
@@ -24,6 +24,8 @@ const forgetId = ref('')
 const showHistory = ref(false)
 const nodeId = ref('')
 const endpoint = ref('')
+const role = ref<'builtin' | 'external'>('builtin')
+const pairName = ref('')
 const pairing = ref<StoragePairing>()
 const nodeSettings = ref<Record<string, { name: string; preferred: boolean; maxJobs: string }>>({})
 let disposed = false
@@ -69,6 +71,10 @@ const visibleJobs = computed(() => (overview.value?.queue.items ?? []).filter(jo
   showHistory.value || !['completed', 'cancelled'].includes(job.status)))
 const nodeIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const canPair = computed(() => nodeIdPattern.test(nodeId.value.trim()) && !!endpoint.value.trim())
+const roleOptions = computed(() => [
+  { value: 'builtin' as const, label: t('storageRoleBuiltin') },
+  { value: 'external' as const, label: t('storageRoleExternal') },
+])
 const numberFormat = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }))
 const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }))
 
@@ -193,7 +199,12 @@ function pair() {
   if (!canPair.value) return
   clearPairing()
   return action(async () => {
-    const result = await createStoragePairing(nodeId.value.trim(), endpoint.value.trim())
+    const result = await createStoragePairing(
+      nodeId.value.trim(),
+      endpoint.value.trim(),
+      role.value,
+      pairName.value.trim() || null,
+    )
     if (disposed) return
     pairing.value = result
     pairingTimer = setTimeout(clearPairing, Math.max(0, result.expires_at_ms - Date.now()))
@@ -450,6 +461,14 @@ function failureLabel(code: string): string {
           <form :class="$style.group" @submit.prevent="pair">
             <UiField id="storage-node-id" v-model="nodeId" :label="t('storageNodeId')" :disabled="busy" :max-length="36" />
             <UiField id="storage-endpoint" v-model="endpoint" :label="t('storageEndpoint')" type="url" :disabled="busy" :max-length="2048" />
+            <UiSelect id="storage-node-role" v-model="role" :label="t('storageNodeRole')" :options="roleOptions" :disabled="busy" />
+            <p :class="$style.muted">
+              {{ t('storageNodeRoleHint') }}
+            </p>
+            <UiField id="storage-node-pair-name" v-model="pairName" :label="t('storageNodeName')" :disabled="busy" :max-length="64" />
+            <p :class="$style.muted">
+              {{ t('storageNodePairNameHint') }}
+            </p>
             <UiButton type="submit" :disabled="busy || !canPair">
               {{ t('storageCreatePairing') }}
             </UiButton>

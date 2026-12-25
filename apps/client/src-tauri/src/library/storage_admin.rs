@@ -163,11 +163,18 @@ pub(crate) async fn storage_admin_pairing(
     state: State<'_, AuthClient>,
     node_id: Uuid,
     storage_endpoint: String,
+    role: Option<String>,
+    display_name: Option<String>,
 ) -> Result<Value, AuthError> {
     post(
         &state,
         "v1/admin/storage/pairings",
-        json!({"node_id": node_id, "endpoint": storage_endpoint}),
+        json!({
+            "node_id": node_id,
+            "endpoint": storage_endpoint,
+            "role": role,
+            "display_name": display_name,
+        }),
     )
     .await
 }
