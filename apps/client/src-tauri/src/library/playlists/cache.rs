@@ -5,7 +5,7 @@ use sqlx::{Connection, Transaction};
 
 use super::{
     AuthClient, AuthError, ItemsPage, Playlist, PlaylistContents, PlaylistItem, PlaylistPage, Uuid,
-    PAGE_SIZE,
+    ITEM_PAGE_SIZE, PAGE_SIZE,
 };
 use crate::{
     auth::Session,
@@ -109,7 +109,7 @@ async fn load_list(
     .into_iter()
     .map(decode)
     .collect::<Result<_, _>>()?;
-    let next_cursor = page.next(&mut rows);
+    let next_cursor = page.next(&mut rows, PAGE_SIZE);
     Ok(PlaylistPage {
         items: rows,
         next_cursor,
@@ -196,14 +196,14 @@ async fn load_items(
          ORDER BY sort_position, entity_id LIMIT ? OFFSET ?",
         )
         .bind(&id)
-        .bind(PAGE_SIZE + 1)
+        .bind(ITEM_PAGE_SIZE + 1)
         .bind(page.offset)
         .fetch_all(&mut **transaction)
         .await
         .map_err(storage_error)?
     };
     let mut rows: Vec<PlaylistItem> = payloads.into_iter().map(decode).collect::<Result<_, _>>()?;
-    let next_cursor = page.next(&mut rows);
+    let next_cursor = page.next(&mut rows, ITEM_PAGE_SIZE);
     for (index, row) in rows.iter_mut().enumerate() {
         if pending_moves || playlist.pending_insertions > 0 {
             row.position = page.offset as u64 + index as u64;
@@ -272,7 +272,7 @@ async fn reordered_page(
         .into_iter()
         .filter_map(|id| visible.remove(id))
         .skip(offset as usize)
-        .take(PAGE_SIZE as usize + 1)
+        .take(ITEM_PAGE_SIZE as usize + 1)
         .collect())
 }
 
@@ -382,10 +382,10 @@ impl LocalPage {
         Ok(Self { tag, offset })
     }
 
-    fn next<T>(&self, rows: &mut Vec<T>) -> Option<String> {
-        let more = rows.len() > PAGE_SIZE as usize;
-        rows.truncate(PAGE_SIZE as usize);
-        more.then(|| format!("{PREFIX}{}:{}", self.tag, self.offset + PAGE_SIZE))
+    fn next<T>(&self, rows: &mut Vec<T>, size: i64) -> Option<String> {
+        let more = rows.len() > size as usize;
+        rows.truncate(size as usize);
+        more.then(|| format!("{PREFIX}{}:{}", self.tag, self.offset + size))
     }
 }
 

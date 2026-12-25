@@ -1,6 +1,6 @@
 import type { Playlist, PlaylistItem } from '../src/shared/platform'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { playlistDuration, playlistPlayback, readCompletePlaylistItems, readPlaylistCollection } from '../src/pages/workspace/model/playlistCollection'
+import { extendPlaylistWindow, playlistDuration, playlistPlayback, readCompletePlaylistItems, readPlaylistCollection, readPlaylistWindow } from '../src/pages/workspace/model/playlistCollection'
 import { readPlaylistItems } from '../src/shared/platform'
 
 vi.mock('../src/shared/platform', () => ({ readPlaylistItems: vi.fn() }))
@@ -65,7 +65,7 @@ describe('complete playlist collection', () => {
 
   it('retains every position in a large playlist including repeated recordings', async () => {
     const total = 8000
-    const perPage = 50
+    const perPage = 20
     const card = { ...playlist, item_count: total }
     vi.mocked(readPlaylistItems).mockImplementation(async (_id, _revision, cursor) => {
       const offset = Number(cursor ?? 0)
@@ -89,6 +89,44 @@ describe('complete playlist collection', () => {
     })
     await expect(readPlaylistCollection('list', () => true)).rejects.toThrow('Collection item budget exceeded')
     expect(readPlaylistItems).toHaveBeenCalledTimes(1)
+  })
+
+  it('fetches 20, then 20 more on demand and walks the remaining 801 only for a complete action', async () => {
+    const total = 841
+    const card = { ...playlist, item_count: total }
+    vi.mocked(readPlaylistItems).mockImplementation(async (_id, _version, cursor, localOnly) => {
+      const offset = Number(cursor ?? 0)
+      return { playlist: card, items: Array.from({ length: Math.min(20, total - offset) }, (_, index) => item(String(offset + index))),
+        next_cursor: offset + 20 < total ? String(offset + 20) : null, cached: Boolean(localOnly) }
+    })
+    const first = await readPlaylistWindow('list', 20, () => true, true)
+    expect(first.items).toHaveLength(20)
+    expect(first.next_cursor).toBe('20')
+    expect(readPlaylistItems).toHaveBeenCalledTimes(1)
+    const second = await extendPlaylistWindow(first, 40, () => true)
+    expect(second.items).toHaveLength(40)
+    expect(second.next_cursor).toBe('40')
+    expect(readPlaylistItems).toHaveBeenCalledTimes(2)
+    const full = await extendPlaylistWindow(second, Infinity, () => true)
+    expect(full.next_cursor).toBeNull()
+    expect(full.items.map(row => row.id)).toEqual(Array.from({ length: total }, (_, index) => String(index)))
+    expect(readPlaylistItems).toHaveBeenCalledTimes(43)
+    expect(readPlaylistItems).toHaveBeenNthCalledWith(43, 'list', 3, '840', true, expect.any(AbortSignal))
+  })
+
+  it('rejects duplicate positions, source changes and aborted continuations without publishing a partial queue', async () => {
+    const first = { playlist, items: [item('a')], next_cursor: 'next', cached: true }
+    vi.mocked(readPlaylistItems).mockResolvedValueOnce({ playlist, items: [item('b')], next_cursor: null, cached: false })
+    await expect(extendPlaylistWindow(first, Infinity, () => true)).rejects.toThrow('Playlist changed')
+    vi.mocked(readPlaylistItems).mockResolvedValueOnce({ playlist, items: [item('a')], next_cursor: null, cached: true })
+    await expect(extendPlaylistWindow(first, Infinity, () => true)).rejects.toThrow('Incomplete playlist')
+    const controller = new AbortController()
+    vi.mocked(readPlaylistItems).mockImplementationOnce(async () => {
+      controller.abort()
+      return { playlist, items: [item('b')], next_cursor: null, cached: true }
+    })
+    await expect(extendPlaylistWindow(first, Infinity, () => true, { signal: controller.signal })).rejects.toThrow()
+    expect(first.items.map(row => row.id)).toEqual(['a'])
   })
 
   it('starts on the selected item in the complete queue, skipping unavailable recordings', () => {
