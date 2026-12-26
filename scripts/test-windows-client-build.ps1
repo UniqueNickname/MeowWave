@@ -58,3 +58,7 @@ finally {
     }
     Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# Negative-path assertions deliberately leave LASTEXITCODE non-zero. All
+# assertions and cleanup succeeded if execution reaches this point.
+exit 0
