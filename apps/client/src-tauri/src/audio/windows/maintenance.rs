@@ -9,13 +9,11 @@ impl AudioService {
         auth: &AuthClient,
         root: Option<String>,
         progress: tauri::ipc::Channel<crate::library::local_audio::directory::DirectoryProgress>,
-    ) -> Result<bool, AudioError> {
+    ) -> Result<crate::downloads::AutoDownloadSettings, AudioError> {
         let _picker = self
             .picker
             .try_lock()
             .map_err(|_| AudioError::DownloadBusy)?;
-        self.control(crate::audio::Action::Stop { media_from: None })
-            .await?;
         crate::library::local_audio::directory::change(auth, root, progress).await
     }
 

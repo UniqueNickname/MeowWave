@@ -46,9 +46,10 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
             session.user.id,
             session.device,
         ));
-        let mut database = open_database(&profile_path(directory.path(), &origin, session.user.id))
-            .await
-            .unwrap();
+        let mut database =
+            open_database(&profile_path(directory.path(), &origin, session.user.id).unwrap())
+                .await
+                .unwrap();
         sqlx::query("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 10)
                      INSERT INTO cached_entities
                      SELECT 'recording', id, 1, json_object('id', id, 'title', 'Track ' || i,

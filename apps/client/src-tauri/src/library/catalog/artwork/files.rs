@@ -282,30 +282,47 @@ fn prune(directory: &Path, now: SystemTime, budget: u64) {
     }
 }
 
-pub(crate) fn maintain(root: &Path, stopped: impl Fn() -> bool) {
+#[cfg(windows)]
+fn profile_directories(root: &Path) -> Vec<PathBuf> {
+    crate::library::profile_db::location::profile_directories(root)
+}
+
+#[cfg(not(windows))]
+fn profile_directories(root: &Path) -> Vec<PathBuf> {
     let profiles = root.join("profiles");
     if !safe_directory(&profiles) {
-        return;
+        return Vec::new();
     }
     let Ok(entries) = fs::read_dir(profiles) else {
-        return;
+        return Vec::new();
     };
-    for entry in entries.flatten() {
+    entries
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| Uuid::parse_str(name).is_ok())
+        })
+        .map(|entry| entry.path())
+        .collect()
+}
+
+pub(crate) fn maintain(root: &Path, stopped: impl Fn() -> bool) {
+    // Resolve each active profile exactly once. A relocated profile must not
+    // escape cache maintenance or cause the old backup to be modified.
+    for directory in profile_directories(root) {
         if stopped() {
             return;
         }
-        if !entry
-            .file_name()
-            .to_str()
-            .is_some_and(|name| Uuid::parse_str(name).is_ok())
-        {
+        if !safe_directory(&directory) {
             continue;
         }
         let Ok(_guard) = CACHE_LOCK.lock() else {
             return;
         };
         prune(
-            &entry.path().join("artwork-cache"),
+            &directory.join("artwork-cache"),
             SystemTime::now(),
             CACHE_BUDGET,
         );
@@ -315,6 +332,8 @@ pub(crate) fn maintain(root: &Path, stopped: impl Fn() -> bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    mod relocated;
 
     #[test]
     fn raster_cache_survives_reopen_and_uses_actual_extension() {

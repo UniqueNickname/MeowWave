@@ -40,7 +40,8 @@ impl<'a> LocalAudioProfile<'a> {
             .as_ref()
             .filter(|session| session.can_read_offline())
             .ok_or(AudioError::AudioProfileUnavailable)?;
-        let path = profile_db::profile_path(&state.data_root, &session.origin, session.user.id);
+        let path = profile_db::profile_path(&state.data_root, &session.origin, session.user.id)
+            .map_err(|_| AudioError::AudioProfileUnavailable)?;
         if expected.is_some_and(|expected| expected != path) {
             return Err(AudioError::AudioProfileUnavailable);
         }
@@ -58,6 +59,10 @@ impl<'a> LocalAudioProfile<'a> {
             managed_root,
             legacy_layout,
         })
+    }
+
+    pub(crate) fn custom_audio_root(&self) -> Option<&Path> {
+        self.managed_root.as_deref()
     }
 
     pub(crate) async fn request_storage_audio(&mut self, ids: &[Uuid]) -> Result<(), AudioError> {
@@ -231,7 +236,7 @@ mod tests {
                 .into_session(origin.clone(), device, None)
                 .unwrap()
             };
-            let previous_path = profile_db::profile_path(root, &origin, owner);
+            let previous_path = profile_db::profile_path(root, &origin, owner).unwrap();
             std::fs::create_dir_all(previous_path.parent().unwrap()).unwrap();
             let mut previous = SqliteConnection::connect_with(
                 &SqliteConnectOptions::new()

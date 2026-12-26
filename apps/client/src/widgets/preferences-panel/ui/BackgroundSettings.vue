@@ -8,6 +8,7 @@ import { useBackgroundPreferences } from '../../../shared/background'
 import { isNativeApp } from '../../../shared/platform'
 import { UiButton, UiPanel, UiSwitch } from '../../../shared/ui'
 
+defineProps<{ nonDefaultBackground: boolean }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const input = ref<HTMLInputElement>()
 const error = ref('')
@@ -58,7 +59,7 @@ function update(name: keyof BackgroundSettings, value: boolean) {
         <UiButton :disabled="!nativeApp || busy" @click="input?.click()">
           <ImagePlus :size="18" aria-hidden="true" />{{ t('background.choose') }}
         </UiButton>
-        <UiButton variant="soft" :disabled="busy || (!customImage && !settings.onTrack && !settings.onCollection)" @click="reset">
+        <UiButton v-if="nonDefaultBackground" variant="soft" :disabled="busy" @click="reset">
           <RotateCcw :size="16" aria-hidden="true" />{{ t('background.reset') }}
         </UiButton>
         <p :class="$style.description" role="status">

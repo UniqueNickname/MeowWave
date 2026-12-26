@@ -70,7 +70,10 @@ pub(super) async fn flush(
             .as_mut()
             .filter(|session| session.can_read_offline())
             .ok_or(AuthError::AuthSessionExpired)?;
-        if profile_path(&state.data_root, &session.origin, session.user.id) != scope.path
+        if profile_path(&state.data_root, &session.origin, session.user.id)
+            .ok()
+            .as_ref()
+            != Some(&scope.path)
             || session.device != scope.device
         {
             return Err(AuthError::AuthSessionExpired);

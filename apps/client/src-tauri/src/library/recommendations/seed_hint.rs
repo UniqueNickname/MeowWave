@@ -6,7 +6,7 @@ pub(super) async fn read(
     profile: &Profile,
     recording: Uuid,
 ) -> Option<(Option<String>, Option<String>)> {
-    let path = profile_db::profile_path(&state.data_root, &profile.origin, profile.account);
+    let path = profile_db::profile_path(&state.data_root, &profile.origin, profile.account).ok()?;
     if !path.exists() {
         return None;
     }

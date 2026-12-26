@@ -161,6 +161,8 @@ fn main() {
             "auto_download_policy",
             "set_auto_download_policy",
             "set_download_directory",
+            "restart_for_directory_migration",
+            "cancel_directory_migration",
             "download_status",
             "embedding_analysis_status",
             "set_embedding_parallelism",

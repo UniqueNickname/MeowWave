@@ -119,7 +119,7 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                 device,
             ),
         ));
-        let mut cache = Cache::open(&profile_path(directory.path(), &origin, account))
+        let mut cache = Cache::open(&profile_path(directory.path(), &origin, account).unwrap())
             .await
             .unwrap();
         let mut base = vec![serde_json::from_value(json!({
@@ -269,7 +269,7 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                 .await
                 .unwrap();
         assert_eq!(pending, 11);
-        cache = Cache::open(&profile_path(directory.path(), &origin, account))
+        cache = Cache::open(&profile_path(directory.path(), &origin, account).unwrap())
             .await
             .unwrap();
         let local: (String, String) = sqlx::query_as(

@@ -76,7 +76,7 @@ pub(crate) async fn flush_availability(
             .ok_or(AuthError::AuthSessionExpired)?;
         (
             crate::auth::api::ReadProfile::new(session),
-            profile_path(&state.data_root, &session.origin, session.user.id),
+            profile_path(&state.data_root, &session.origin, session.user.id)?,
             session.device,
         )
     };
@@ -133,7 +133,7 @@ pub(super) async fn update_for_profile(
         require_profile(session, &session.origin, session.user.id)?;
         (session.origin.clone(), session.user.id)
     };
-    let path = profile_path(&state.data_root, &origin, account);
+    let path = profile_path(&state.data_root, &origin, account)?;
     let mut cache = Cache::open(&path).await?;
     let conflicted = outbox::replay(state, &mut cache.database, &origin, account).await?;
     let checkpoint: Option<(String, bool)> = sqlx::query_as(

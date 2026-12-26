@@ -30,7 +30,9 @@ pub(crate) async fn resolve(
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
     if device != scope.device
         || crate::library::profile_db::profile_path(&state.data_root, &origin, account)
-            != scope.path
+            .ok()
+            .as_ref()
+            != Some(&scope.path)
     {
         return Err(AudioError::AudioProfileUnavailable);
     }

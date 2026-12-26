@@ -1,15 +1,15 @@
 //! Profile-local music location and verified relocation.
-mod migration;
+pub(crate) mod migration;
 pub(crate) use migration::DirectoryProgress;
 use std::{
     fs,
-    os::windows::{ffi::OsStringExt, fs::MetadataExt},
+    os::windows::fs::MetadataExt,
     path::{Component, Path, PathBuf, Prefix},
 };
 
 use sqlx::SqliteConnection;
 
-use super::{AuthClient, LocalAudioProfile};
+use super::AuthClient;
 use crate::audio::AudioError;
 
 const ERROR: AudioError = AudioError::AudioLinkStorageUnavailable;
@@ -71,7 +71,7 @@ pub(crate) fn managed_path(
     }
 }
 
-fn local_root(value: &str) -> Result<PathBuf, AudioError> {
+pub(crate) fn local_root(value: &str) -> Result<PathBuf, AudioError> {
     let path = PathBuf::from(value);
     if value.is_empty()
         || value.len() > 1024
@@ -104,7 +104,7 @@ fn local_root(value: &str) -> Result<PathBuf, AudioError> {
     Ok(path)
 }
 
-fn empty_directory(path: &Path) -> bool {
+pub(crate) fn empty_directory(path: &Path) -> bool {
     match fs::symlink_metadata(path) {
         Ok(metadata) => {
             metadata.is_dir()
@@ -119,82 +119,24 @@ pub(crate) async fn change(
     auth: &AuthClient,
     root: Option<String>,
     progress: tauri::ipc::Channel<DirectoryProgress>,
-) -> Result<bool, AudioError> {
-    let mut profile = LocalAudioProfile::open(auth, None).await?;
-    let root = root.as_deref().map(local_root).transpose()?;
-    if root == profile.managed_root {
-        return Ok(false);
-    }
-    let source = profile.managed_directory()?;
-    let target = managed_path(&profile.path, root.as_deref(), false)?;
-    super::layout::check_parents(&source)?;
-    super::layout::check_parents(&target)?;
-    let parent = target.parent().ok_or(ERROR)?;
-    super::layout::ensure_directory(parent)?;
-    let source_key = migration::directory_key(&source)?;
-    let target_key = migration::directory_key(&target)?;
-    if source_key == target_key {
-        return Ok(false);
-    }
-    if source_key.starts_with(&target_key) || target_key.starts_with(&source_key) {
-        return Err(AudioError::DownloadDirectoryInvalid);
-    }
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM managed_audio")
-        .fetch_one(&mut profile.database)
-        .await
-        .map_err(|_| ERROR)?;
-    if count > 0 && !source.is_dir() {
-        return Err(ERROR);
-    }
-    // A manually linked file is not owned by the download directory migration.
-    let links: Vec<Vec<u8>> = sqlx::query_scalar("SELECT windows_path FROM local_audio_links")
-        .fetch_all(&mut profile.database)
-        .await
-        .map_err(|_| ERROR)?;
-    for bytes in links {
-        let wide: Vec<u16> = bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|pair| u16::from_le_bytes(*pair))
-            .collect();
-        let path = PathBuf::from(std::ffi::OsString::from_wide(&wide));
-        if migration::directory_key(&path)
-            .is_ok_and(|key| key.starts_with(&source_key) || key.starts_with(&target_key))
-        {
-            return Err(AudioError::DownloadDirectoryInvalid);
+) -> Result<crate::downloads::AutoDownloadSettings, AudioError> {
+    use crate::library::profile_db::location::relocation;
+    let id = relocation::request(auth, root).await?;
+    // Reading the policy can initialize SQLite state, so do it BEFORE the
+    // checkpoint and copy. No database re-open after prepare.
+    let settings = match crate::library::local_audio::auto_download::read(auth).await {
+        Ok(settings) => settings,
+        Err(error) => {
+            if let Some(id) = id {
+                relocation::abort_live(&auth.data_root, id, error);
+            }
+            return Err(error);
         }
+    };
+    if let Some(id) = id {
+        relocation::prepare_live(auth.data_root.clone(), id, progress).await?;
     }
-
-    // The session lock and download/audio maintenance leases remain held.
-    // Copy and verify off the async executor; never delete the old tree before
-    // the database has committed the new root.
-    let prepared =
-        tauri::async_runtime::spawn_blocking(move || migration::prepare(source, target, progress))
-            .await
-            .map_err(|_| ERROR)??;
-
-    if let Some(root) = root {
-        let root = root.to_str().ok_or(AudioError::DownloadDirectoryInvalid)?;
-        sqlx::query("INSERT INTO local_audio_directory (singleton,root,layout) VALUES (1,?,1) ON CONFLICT(singleton) DO UPDATE SET root=excluded.root,layout=1")
-            .bind(root)
-            .execute(&mut profile.database)
-            .await
-            .map_err(|_| ERROR)?;
-    } else {
-        sqlx::query("DELETE FROM local_audio_directory WHERE singleton=1")
-            .execute(&mut profile.database)
-            .await
-            .map_err(|_| ERROR)?;
-    }
-
-    // If cleanup fails, the new verified directory is already authoritative.
-    // Report the leftover copy instead of pretending the move fully completed.
-    Ok(
-        tauri::async_runtime::spawn_blocking(move || prepared.cleanup())
-            .await
-            .unwrap_or(true),
-    )
+    Ok(settings)
 }
 
 #[cfg(test)]

@@ -8,6 +8,8 @@ use uuid::Uuid;
 
 use crate::auth::{AuthClient, AuthError, Session};
 
+#[cfg(windows)]
+pub(crate) mod location;
 mod migration_compat;
 
 static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!();
@@ -17,20 +19,30 @@ static MIGRATION_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(()
 
 pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthError> {
     let parent = path.parent().ok_or(AuthError::SyncStorageUnavailable)?;
-    std::fs::create_dir_all(parent).map_err(|error| {
-        eprintln!("meowwave: profile directory creation failed: {error}");
-        AuthError::SyncStorageUnavailable
-    })?;
+    #[cfg(windows)]
+    let existing = location::requires_existing(path)?;
+    #[cfg(not(windows))]
+    let existing = false;
+    if !existing {
+        std::fs::create_dir_all(parent).map_err(|error| {
+            eprintln!("meowwave: profile directory creation failed: {error}");
+            AuthError::SyncStorageUnavailable
+        })?;
+    }
     // Existing profiles need only a read of the complete migration ledger.
     if let Some(database) = open_current(path).await {
         return Ok(database);
     }
     // Serialize creation and migration, not ordinary profile reads.
     let _migration = MIGRATION_GATE.lock().await;
+    #[cfg(windows)]
+    if existing {
+        location::requires_existing(path)?;
+    }
     let mut database = SqliteConnection::connect_with(
         &SqliteConnectOptions::new()
             .filename(path)
-            .create_if_missing(true)
+            .create_if_missing(!existing)
             .busy_timeout(Duration::from_secs(5)),
     )
     .await
@@ -103,7 +115,7 @@ pub(crate) async fn open_offline_database(
             AuthError::ServerUnreachable
         });
     }
-    let path = profile_path(&state.data_root, &session.origin, session.user.id);
+    let path = profile_path(&state.data_root, &session.origin, session.user.id)?;
     if !path
         .try_exists()
         .map_err(|_| AuthError::SyncStorageUnavailable)?
@@ -113,14 +125,26 @@ pub(crate) async fn open_offline_database(
     open_database(&path).await
 }
 
-pub(crate) fn profile_path(root: &Path, origin: &Url, account: Uuid) -> PathBuf {
-    let key = Uuid::new_v5(
+pub(crate) fn profile_key(origin: &Url, account: Uuid) -> Uuid {
+    Uuid::new_v5(
         &Uuid::NAMESPACE_URL,
         format!("{origin}\0{account}").as_bytes(),
-    );
-    root.join("profiles")
-        .join(key.to_string())
-        .join("sync.sqlite")
+    )
+}
+
+pub(crate) fn profile_path(root: &Path, origin: &Url, account: Uuid) -> Result<PathBuf, AuthError> {
+    let key = profile_key(origin, account);
+    #[cfg(windows)]
+    {
+        location::resolve(root, key)
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(root
+            .join("profiles")
+            .join(key.to_string())
+            .join("sync.sqlite"))
+    }
 }
 
 #[cfg(test)]

@@ -141,7 +141,7 @@ async fn get(
             session.user.id,
             session.device,
             session.access.clone(),
-            profile_path(&state.data_root, &session.origin, session.user.id),
+            profile_path(&state.data_root, &session.origin, session.user.id)?,
         )
     };
     if expected.is_some_and(|scope| scope.path != path || scope.device != device) {

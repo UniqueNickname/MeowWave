@@ -51,7 +51,10 @@ async fn flush_pending(
             &auth.data_root,
             &session.origin,
             session.user.id,
-        ) != scope.path
+        )
+        .ok()
+        .as_ref()
+            != Some(&scope.path)
             || session.device != scope.device
         {
             return Err(AuthError::AuthSessionExpired);

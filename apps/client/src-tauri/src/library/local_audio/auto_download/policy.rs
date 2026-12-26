@@ -47,22 +47,50 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AutoDownloadSettings, Audi
     let directory = profile.managed_directory()?;
     let storage_directory_available = ensure_directory(&directory);
     let storage_directory = directory.to_string_lossy().into_owned();
+    let profile_directory = profile
+        .path
+        .parent()
+        .ok_or(AudioError::AudioProfileUnavailable)?
+        .to_string_lossy()
+        .into_owned();
+    let id = uuid::Uuid::parse_str(
+        profile
+            .path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|v| v.to_str())
+            .ok_or(AudioError::AudioProfileUnavailable)?,
+    )
+    .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    let legacy_audio_only = profile.managed_root.is_some();
+    let location = crate::library::profile_db::location::read_location(&auth.data_root, id)?;
+    let migration =
+        crate::library::profile_db::location::relocation::status(&auth.data_root, &profile.path)?;
+    let storage_root = location
+        .and_then(|location| location.base)
+        .or_else(|| profile.managed_root.clone())
+        .map(|root| root.to_string_lossy().into_owned());
     Ok(AutoDownloadSettings {
         policy,
         used_bytes,
         storage_directory,
         storage_directory_available,
-        migration_cleanup_pending: false,
-        storage_root: profile
-            .managed_root
-            .as_ref()
-            .map(|root| root.to_string_lossy().into_owned()),
+        migration_cleanup_pending: migration.cleanup_pending,
+        storage_root,
+        profile_directory,
+        device_id: profile.device,
+        legacy_audio_only,
+        directory_migration_pending: migration.pending,
+        directory_move_error: migration.error,
+        directory_migration_target: migration.target,
     })
 }
 
 pub(crate) async fn write(
     auth: &AuthClient,
     policy: AutoDownloadPolicy,
+    expected_profile_directory: Option<&str>,
+    expected_device_id: Option<Uuid>,
 ) -> Result<AutoDownloadPolicy, AudioError> {
     if !(0..=1_099_511_627_776).contains(&policy.max_managed_bytes)
         || !(0..=1_099_511_627_776).contains(&policy.reserve_free_bytes)
@@ -71,6 +99,18 @@ pub(crate) async fn write(
     }
     let _suspension = (!policy.auto_cleanup_enabled).then(|| auth.wake.suspend_cleanup());
     let mut profile = LocalAudioProfile::open(auth, None).await?;
+    if expected_device_id.is_some_and(|expected| expected != profile.device)
+        || expected_profile_directory.is_some_and(|expected| {
+            profile
+                .path
+                .parent()
+                .map(|path| path.to_string_lossy())
+                .as_deref()
+                != Some(expected)
+        })
+    {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
     write_row(&mut profile.database, profile.device, &policy).await?;
     auth.wake.notice(crate::profile_work::wake::Lane::Reports);
     auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
@@ -192,6 +232,72 @@ mod tests {
             write_row(&mut db, first, &policy).await.unwrap();
             assert!(cleanup_enabled(&mut db, first).await.unwrap());
         });
+    }
+
+    #[tokio::test]
+    async fn stale_autosave_cannot_write_after_profile_or_device_changes() {
+        use crate::auth::{
+            offline::tests::signed_grant, OfflineAccess, Role, Session, Status, User,
+        };
+        use zeroize::Zeroizing;
+        let root = tempfile::tempdir().unwrap();
+        let auth = AuthClient::new(root.path().join("client")).unwrap();
+        let user = User {
+            id: Uuid::new_v4(),
+            username: "fixture".into(),
+            role: Role::User,
+            status: Status::Active,
+            version: 1,
+        };
+        let device = Uuid::new_v4();
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+        let grant = signed_grant(user.id, device, now, now + 600, 1);
+        let offline = OfflineAccess::from_reply(None, Some(grant), user.id, device);
+        *auth.lock_session().await = Some(Session::fixture(
+            "http://127.0.0.1:8787/".parse().unwrap(),
+            device,
+            Zeroizing::new(String::new()),
+            Zeroizing::new(String::new()),
+            user,
+            offline,
+        ));
+        let original = read(&auth).await.unwrap();
+        let changed = || AutoDownloadPolicy {
+            enabled: !original.policy.enabled,
+            auto_cleanup_enabled: original.policy.auto_cleanup_enabled,
+            max_managed_bytes: original.policy.max_managed_bytes,
+            reserve_free_bytes: original.policy.reserve_free_bytes,
+        };
+        assert!(matches!(
+            write(
+                &auth,
+                changed(),
+                Some(&original.profile_directory),
+                Some(Uuid::new_v4())
+            )
+            .await,
+            Err(AudioError::AudioProfileUnavailable)
+        ));
+        assert!(matches!(
+            write(&auth, changed(), Some("wrong-profile"), Some(device)).await,
+            Err(AudioError::AudioProfileUnavailable)
+        ));
+        assert_eq!(
+            read(&auth).await.unwrap().policy.enabled,
+            original.policy.enabled
+        );
+        write(
+            &auth,
+            changed(),
+            Some(&original.profile_directory),
+            Some(device),
+        )
+        .await
+        .unwrap();
+        assert_ne!(
+            read(&auth).await.unwrap().policy.enabled,
+            original.policy.enabled
+        );
     }
 
     #[test]

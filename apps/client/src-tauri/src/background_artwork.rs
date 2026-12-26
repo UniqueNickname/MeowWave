@@ -109,7 +109,10 @@ fn matching_session<'a>(
                     &state.data_root,
                     &session.origin,
                     session.user.id,
-                ) == scope.path
+                )
+                .ok()
+                .as_ref()
+                    == Some(&scope.path)
         })
         .ok_or(AuthError::AuthSessionExpired)
 }

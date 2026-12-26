@@ -18,12 +18,28 @@ pub(crate) struct Background {
     stop: watch::Sender<bool>,
     tasks: Mutex<Vec<Task>>,
     exit: AtomicU8,
+    #[cfg(windows)]
+    profile_move: tokio::sync::Mutex<()>,
 }
 
 impl Background {
     pub(crate) fn start(app: &AppHandle, root: std::path::PathBuf) -> Self {
-        let (stop, exit) = watch::channel(false);
-        let mut tasks = vec![tauri::async_runtime::spawn(artwork(root, exit))];
+        let (stop, _) = watch::channel(false);
+        let tasks = Self::workers(app, root, &stop);
+        Self {
+            stop,
+            tasks: Mutex::new(tasks),
+            exit: AtomicU8::new(0),
+            #[cfg(windows)]
+            profile_move: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    fn workers(app: &AppHandle, root: std::path::PathBuf, stop: &watch::Sender<bool>) -> Vec<Task> {
+        let mut tasks = vec![tauri::async_runtime::spawn(artwork(
+            root.clone(),
+            stop.subscribe(),
+        ))];
         tasks.push(tauri::async_runtime::spawn(
             crate::background_artwork::synchronize(app.clone(), stop.subscribe()),
         ));
@@ -39,13 +55,66 @@ impl Background {
                 stop.subscribe(),
             )));
         }
-        #[cfg(not(windows))]
-        let _ = app;
-        Self {
-            stop,
-            tasks: Mutex::new(tasks),
-            exit: AtomicU8::new(0),
+        #[cfg(windows)]
+        tasks.push(tauri::async_runtime::spawn(async move {
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                crate::library::profile_db::location::relocation::cleanup_committed(&root)
+            })
+            .await;
+        }));
+        tasks
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn profile_move_guard(
+        &self,
+    ) -> Result<tokio::sync::MutexGuard<'_, ()>, crate::audio::AudioError> {
+        self.profile_move
+            .try_lock()
+            .map_err(|_| crate::audio::AudioError::DownloadBusy)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn moving_profile(&self) -> bool {
+        self.exit.load(Ordering::Acquire) == 3
+    }
+
+    #[cfg(windows)]
+    pub(crate) async fn pause_for_profile_move(&self) -> Result<(), crate::audio::AudioError> {
+        use crate::audio::AudioError;
+        self.exit
+            .compare_exchange(0, 3, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| AudioError::DownloadBusy)?;
+        self.stop.send_replace(true);
+        let tasks = std::mem::take(&mut *self.tasks.lock().unwrap_or_else(|e| e.into_inner()));
+        // Do not abort a database or file commit mid-flight. The existing
+        // worker cancellation paths drain in-progress publication.
+        for task in tasks {
+            let _ = task.await;
         }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn resume_after_profile_move(&self, app: &AppHandle, root: std::path::PathBuf) {
+        let mut tasks = self.tasks.lock().unwrap_or_else(|e| e.into_inner());
+        if self
+            .exit
+            .compare_exchange(3, 0, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            self.stop.send_replace(false);
+            *tasks = Self::workers(app, root, &self.stop);
+        }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn allow_profile_restart(&self) {
+        // Playback and workers are already quiescent; do not checkpoint the
+        // old session after the new profile pointer has committed.
+        let _ = self
+            .exit
+            .compare_exchange(3, 2, Ordering::AcqRel, Ordering::Acquire);
     }
 
     pub(crate) fn exiting(&self) -> bool {

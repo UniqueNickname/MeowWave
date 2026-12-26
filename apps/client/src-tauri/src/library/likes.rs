@@ -109,7 +109,7 @@ pub(crate) async fn like_conflicts(
 ) -> Result<Vec<LikeConflict>, AuthError> {
     let current = state.lock_session().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
-    let path = super::profile_db::profile_path(&state.data_root, &session.origin, session.user.id);
+    let path = super::profile_db::profile_path(&state.data_root, &session.origin, session.user.id)?;
     if !path
         .try_exists()
         .map_err(|_| AuthError::SyncStorageUnavailable)?

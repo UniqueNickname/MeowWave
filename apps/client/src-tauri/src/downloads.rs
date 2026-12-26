@@ -340,6 +340,12 @@ pub(crate) struct AutoDownloadSettings {
     pub(crate) storage_directory_available: bool,
     pub(crate) storage_root: Option<String>,
     pub(crate) migration_cleanup_pending: bool,
+    pub(crate) profile_directory: String,
+    pub(crate) device_id: uuid::Uuid,
+    pub(crate) legacy_audio_only: bool,
+    pub(crate) directory_migration_pending: bool,
+    pub(crate) directory_move_error: Option<String>,
+    pub(crate) directory_migration_target: Option<String>,
 }
 
 #[tauri::command]
@@ -357,47 +363,26 @@ pub(crate) async fn auto_download_policy(
     }
 }
 
-#[cfg(windows)]
-#[tauri::command]
-pub(crate) async fn set_download_directory(
-    service: State<'_, DownloadService>,
-    auth: State<'_, AuthClient>,
-    root: Option<String>,
-    audio: State<'_, crate::audio::AudioService>,
-    progress: tauri::ipc::Channel<local_audio::directory::DirectoryProgress>,
-) -> Result<AutoDownloadSettings, AudioError> {
-    let _lease = service
-        .maintenance_guard()
-        .ok_or(AudioError::DownloadBusy)?;
-    let cleanup_pending = audio
-        .migrate_download_directory(&auth, root, progress)
-        .await?;
-    let mut settings = local_audio::auto_download::read(&auth).await?;
-    settings.migration_cleanup_pending = cleanup_pending;
-    Ok(settings)
-}
-
-#[cfg(not(windows))]
-#[tauri::command]
-pub(crate) async fn set_download_directory(
-    root: Option<String>,
-) -> Result<AutoDownloadSettings, AudioError> {
-    let _ = root;
-    Err(AudioError::AudioUnavailable)
-}
-
 #[tauri::command]
 pub(crate) async fn set_auto_download_policy(
     auth: State<'_, AuthClient>,
     policy: AutoDownloadPolicy,
+    expected_profile_directory: Option<String>,
+    expected_device_id: Option<uuid::Uuid>,
 ) -> Result<AutoDownloadPolicy, AudioError> {
     #[cfg(windows)]
     {
-        local_audio::auto_download::write(&auth, policy).await
+        local_audio::auto_download::write(
+            &auth,
+            policy,
+            expected_profile_directory.as_deref(),
+            expected_device_id,
+        )
+        .await
     }
     #[cfg(not(windows))]
     {
-        let _ = (auth, policy);
+        let _ = (auth, policy, expected_profile_directory, expected_device_id);
         Err(AudioError::AudioUnavailable)
     }
 }
@@ -476,3 +461,5 @@ pub(crate) async fn set_embedding_parallelism(
         Err(AudioError::AudioUnavailable)
     }
 }
+
+pub(crate) mod profile_location;

@@ -30,3 +30,4 @@ tasks.*.json
 
 # Local Penpot visual QA artifacts
 .design/qa/
+.serena

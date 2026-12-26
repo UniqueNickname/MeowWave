@@ -1,14 +1,17 @@
 use std::{
-    fs::{self, File},
-    io::{self, Read},
+    fs, io,
     path::{Path, PathBuf},
 };
+#[cfg(test)]
+use std::{fs::File, io::Read};
 
 use serde::Serialize;
+#[cfg(test)]
 use sha2::{Digest, Sha256};
-use tauri::ipc::Channel;
 
-use super::{empty_directory, AudioError, MetadataExt, ERROR};
+#[cfg(test)]
+use super::{empty_directory, MetadataExt};
+use super::{AudioError, ERROR};
 
 #[derive(Clone, Serialize)]
 pub(crate) struct DirectoryProgress {
@@ -19,13 +22,41 @@ pub(crate) struct DirectoryProgress {
     bytes_total: u64,
 }
 
+impl DirectoryProgress {
+    pub(crate) fn phase(phase: &'static str) -> Self {
+        Self {
+            phase,
+            files_done: 0,
+            files_total: 0,
+            bytes_done: 0,
+            bytes_total: 0,
+        }
+    }
+
+    pub(crate) fn copy(
+        files_done: usize,
+        files_total: usize,
+        bytes_done: u64,
+        bytes_total: u64,
+    ) -> Self {
+        Self {
+            phase: "copying",
+            files_done,
+            files_total,
+            bytes_done,
+            bytes_total,
+        }
+    }
+}
+
+#[cfg(test)]
 #[derive(Default)]
 struct Manifest {
     directories: Vec<PathBuf>,
     files: Vec<(PathBuf, u64)>,
 }
 
-pub(super) fn directory_key(path: &Path) -> Result<PathBuf, AudioError> {
+pub(crate) fn directory_key(path: &Path) -> Result<PathBuf, AudioError> {
     let canonical = match fs::canonicalize(path) {
         Ok(path) => path,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -37,6 +68,7 @@ pub(super) fn directory_key(path: &Path) -> Result<PathBuf, AudioError> {
     Ok(PathBuf::from(canonical.to_string_lossy().to_lowercase()))
 }
 
+#[cfg(test)]
 fn scan(root: &Path, relative: &Path, manifest: &mut Manifest) -> Result<(), AudioError> {
     let path = root.join(relative);
     let metadata = match fs::symlink_metadata(&path) {
@@ -65,6 +97,7 @@ fn scan(root: &Path, relative: &Path, manifest: &mut Manifest) -> Result<(), Aud
     Ok(())
 }
 
+#[cfg(test)]
 fn fingerprint(path: &Path) -> Result<Vec<u8>, AudioError> {
     let metadata = fs::symlink_metadata(path).map_err(|_| ERROR)?;
     if !metadata.is_file() || metadata.file_attributes() & 0x400 != 0 {
@@ -83,12 +116,14 @@ fn fingerprint(path: &Path) -> Result<Vec<u8>, AudioError> {
     Ok(hash.finalize().to_vec())
 }
 
+#[cfg(test)]
 pub(super) struct PreparedMove {
     source: PathBuf,
     target: PathBuf,
     manifest: Manifest,
 }
 
+#[cfg(test)]
 impl PreparedMove {
     // Remove only verified copies, never the whole selected base folder.
     pub(super) fn cleanup(self) -> bool {
@@ -116,16 +151,7 @@ impl PreparedMove {
     }
 }
 
-pub(super) fn prepare(
-    source: PathBuf,
-    target: PathBuf,
-    progress: Channel<DirectoryProgress>,
-) -> Result<PreparedMove, AudioError> {
-    prepare_with(source, target, |event| {
-        let _ = progress.send(event);
-    })
-}
-
+#[cfg(test)]
 fn prepare_with(
     source: PathBuf,
     target: PathBuf,

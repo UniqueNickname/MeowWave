@@ -2,7 +2,9 @@
 import { ref, watch } from 'vue'
 
 const props = defineProps<{ candidates: readonly string[]; defaultImage: string }>()
+const emit = defineEmits<{ displayed: [source: string] }>()
 const image = ref('')
+watch(image, source => emit('displayed', source))
 
 watch(() => props.candidates, async (candidates, _, onCleanup) => {
   let current = true

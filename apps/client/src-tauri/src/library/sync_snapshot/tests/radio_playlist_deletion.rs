@@ -160,7 +160,7 @@ async fn radio_playlist_can_be_deleted_before_it_reaches_the_local_projection() 
     let playlist: Uuid = serde_json::from_value(saved["id"].clone()).unwrap();
     assert_eq!(saved["revision"], 2);
     let profile_url = api::server_url(&service.origin).unwrap();
-    let path = profile_path(&root, &profile_url, owner);
+    let path = profile_path(&root, &profile_url, owner).unwrap();
     let mut projection = open_projection(&path).await.unwrap();
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM playlist_cards WHERE entity_id=?)")
@@ -289,7 +289,8 @@ async fn deletion_before_the_first_snapshot_does_not_hide_other_online_playlists
         &service.directory.path().join("without-snapshot"),
         &origin,
         account,
-    );
+    )
+    .unwrap();
     let mut projection = open_projection(&path).await.unwrap();
     let has_snapshot: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sync_state WHERE scope='library')")

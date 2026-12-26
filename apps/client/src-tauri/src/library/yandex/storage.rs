@@ -11,12 +11,12 @@ use zeroize::Zeroizing;
 use super::{valid_id, AuthError, Link, Owner};
 use crate::{auth::vault::crypt, library::profile_db::profile_path};
 
-fn path(root: &Path, owner: &Owner) -> PathBuf {
-    profile_path(root, &owner.0, owner.1).with_file_name(format!("yandex-{}.dpapi", owner.2))
+fn path(root: &Path, owner: &Owner) -> Result<PathBuf, AuthError> {
+    Ok(profile_path(root, &owner.0, owner.1)?.with_file_name(format!("yandex-{}.dpapi", owner.2)))
 }
 
 pub(super) fn load(root: &Path, owner: &Owner) -> Result<Option<Link>, AuthError> {
-    let file = match File::open(path(root, owner)) {
+    let file = match File::open(path(root, owner)?) {
         Ok(file) => file,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(AuthError::CredentialStorageUnavailable),
@@ -42,7 +42,7 @@ pub(super) fn load(root: &Path, owner: &Owner) -> Result<Option<Link>, AuthError
 }
 
 pub(super) fn update(root: &Path, owner: &Owner, link: Option<&Link>) -> Result<(), AuthError> {
-    let path = path(root, owner);
+    let path = path(root, owner)?;
     let Some(link) = link else {
         return match fs::remove_file(path) {
             Ok(()) => Ok(()),

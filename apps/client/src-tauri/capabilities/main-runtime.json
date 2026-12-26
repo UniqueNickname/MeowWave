@@ -133,6 +133,8 @@
     "allow-auto-download-policy",
     "allow-set-auto-download-policy",
     "allow-set-download-directory",
+    "allow-restart-for-directory-migration",
+    "allow-cancel-directory-migration",
     "allow-download-status",
     "allow-embedding-analysis-status",
     "allow-set-embedding-parallelism",
