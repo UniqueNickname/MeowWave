@@ -3,6 +3,36 @@ use crate::transport::fixture::Step;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::json;
 
+// HTTP fixtures are thread-local, but Monochrome's session, challenge and
+// candidate caches are global. Hold this guard across the entire scenario,
+// including setup and assertions outside the HTTP fixture.
+static FIXTURE_LOCK: Mutex<()> = Mutex::new(());
+
+struct FixtureState {
+    _guard: std::sync::MutexGuard<'static, ()>,
+}
+
+fn reset_fixture_state() {
+    *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *EXTERNAL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *CHALLENGE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+impl FixtureState {
+    fn acquire() -> Self {
+        let guard = FIXTURE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_fixture_state();
+        Self { _guard: guard }
+    }
+}
+
+impl Drop for FixtureState {
+    fn drop(&mut self) {
+        reset_fixture_state();
+    }
+}
+
 fn search_fixture() -> Step {
     Step {
         method: "GET",
@@ -128,6 +158,7 @@ fn real_api_full_download_cycle() {
     if token.is_empty() {
         return;
     }
+    let _fixture = FixtureState::acquire();
     let challenge_token = token.clone();
     set_challenge(move || Ok(challenge_token.clone()));
     let dir = tempfile::tempdir().unwrap();
@@ -186,6 +217,7 @@ fn real_api_full_download_cycle() {
 
 #[test]
 fn search_requires_a_challenge_hook_and_download_saves_a_verified_flac() {
+    let _fixture = FixtureState::acquire();
     assert!(valid_id(&id()));
     assert!(!valid_id("x:short"));
     set_challenge(|| Ok("cf-token".to_owned()));
@@ -229,6 +261,7 @@ fn search_requires_a_challenge_hook_and_download_saves_a_verified_flac() {
 
 #[test]
 fn a_shared_session_replaces_the_challenge_hook() {
+    let _fixture = FixtureState::acquire();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
