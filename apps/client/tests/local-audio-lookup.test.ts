@@ -59,6 +59,27 @@ describe('local file metadata lookup', () => {
     expect(await matchLocalAudio(row, [digest], context())).toMatchObject({ state: 'conflict' })
   })
 
+  it('checks a verified saved edition before AI can publish a duplicate', async () => {
+    const tagged = { ...row, tags: { ...row.tags!, mbid: null } }
+    const candidate = { id: 'mc-t-9', kind: 'discovery' as const, evidence: 'provider' as const, provider: 'monochrome',
+      title: 'Tokyo song', artists: ['東京'], duration: 180_000, album: 'Album',
+      edition: { id: 'mc-a-1', title: 'Album', artist: '東京', equivalence: 'proven', preferredSavedIds: ['550065052'] } }
+    const ai = vi.fn()
+    const confirmFallback = vi.fn().mockResolvedValue(undefined)
+    const albums = new Map([['album', Promise.resolve({ tracks: [candidate], incomplete: true })]])
+    expect(await matchLocalAudio(tagged, [], { ...context(), albums, ai, confirmFallback })).toMatchObject({ state: 'ambiguous', candidates: [{ id: candidate.id }] })
+    expect(confirmFallback).toHaveBeenCalledExactlyOnceWith(tagged, [candidate])
+    expect(ai).not.toHaveBeenCalled()
+  })
+
+  it('defers a missing track in an unavailable verified saved edition instead of publishing a sibling', async () => {
+    const tagged = { ...row, tags: { ...row.tags!, mbid: null } }
+    const ai = vi.fn()
+    const albums = new Map([['album', Promise.resolve({ tracks: [], incomplete: true, protectedSavedEdition: true })]])
+    expect(await matchLocalAudio(tagged, [], { ...context(), albums, ai })).toEqual({ state: 'pending', candidates: [], issue: 'sources' })
+    expect(ai).not.toHaveBeenCalled()
+  })
+
   it('does not query turned-off sources or turn absence into a confirmation', async () => {
     calls.catalog.mockResolvedValue(empty())
     calls.providers.mockResolvedValue([])

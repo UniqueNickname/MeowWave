@@ -11,6 +11,29 @@ pub(crate) fn label(value: &str) -> String {
         .join(" ")
 }
 
+// Keep the full edition qualifier. Only expand the conventional abbreviation
+// when it terminates an explicit parenthesized or bracketed qualifier.
+pub(crate) fn track_title_label(value: &str) -> String {
+    let v = value.trim();
+    let open = if v.ends_with(')') {
+        '('
+    } else if v.ends_with(']') {
+        '['
+    } else {
+        return label(value);
+    };
+    let Some((main, qualifier)) = v[..v.len() - 1].rsplit_once(open) else {
+        return label(value);
+    };
+    let mut qualifier = label(qualifier);
+    if qualifier == "ver" {
+        qualifier = "version".into();
+    } else if let Some(prefix) = qualifier.strip_suffix(" ver") {
+        qualifier = format!("{prefix} version");
+    }
+    label(&format!("{main} {qualifier}"))
+}
+
 pub(crate) fn japanese_or_chinese(text: &str) -> bool {
     text.chars()
         .any(|c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}'))
@@ -73,7 +96,8 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
     if code_pair.is_some_and(|(x, y)| x != y) {
         return None;
     }
-    let typography_only = |x: &Track, y: &Track| label(&x.title) == label(&y.title);
+    let typography_only =
+        |x: &Track, y: &Track| track_title_label(&x.title) == track_title_label(&y.title);
     let mut titles = HashSet::new();
     let mut credited_tracks = 0;
     let mut all_titles = true;
@@ -97,8 +121,8 @@ pub(crate) fn compare(a: &Release, b: &Release) -> Option<Match> {
         {
             return None;
         }
-        if typography_only(x, y) && !label(&x.title).is_empty() {
-            titles.insert(label(&x.title));
+        if typography_only(x, y) && !track_title_label(&x.title).is_empty() {
+            titles.insert(track_title_label(&x.title));
             matching_positions += 1;
         } else {
             all_titles = false;
@@ -244,6 +268,23 @@ mod tests {
         b.standard_id = Some("4984995907499".into());
         x.standard_id = Some("4582783639296".into());
         assert!(compare(&x, &b).is_none());
+    }
+
+    #[test]
+    fn version_abbreviation_keeps_the_complete_qualifier() {
+        let mut a = score();
+        a.tracks[0].title = "Movement 0 (Game ver.)".into();
+        let mut b = a.clone();
+        b.tracks[0].title = "Movement 0 (Game Version)".into();
+        assert!(compare(&a, &b) == Some(Match::Confirmed));
+        b.tracks[0].title = "Movement 0".into();
+        assert!(compare(&a, &b).is_none());
+        b.tracks[0].title = "Movement 0 (Other Version)".into();
+        assert!(compare(&a, &b).is_none());
+        assert_ne!(
+            track_title_label("Movement 0 (Live ver.)"),
+            track_title_label("Movement 0 (Studio version)")
+        );
     }
 
     #[test]

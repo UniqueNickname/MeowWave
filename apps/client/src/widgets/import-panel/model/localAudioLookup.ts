@@ -117,6 +117,25 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
       return exact
     }
   }
+  // An existing exact album recording or a verified saved edition must be
+  // considered before the AI can materialize another provider recording.
+  let protectedSavedEdition = false
+  const fromAlbum = context.albums && !context.signal.aborted
+    ? await albumAudioCandidates(row, context.albums, offline, context.signal, () => { issue ??= 'sources' }, log, () => { protectedSavedEdition = true })
+    : []
+  if (context.signal.aborted) return { state: 'pending', candidates: [] }
+  const anchoredEdition = fromAlbum.some(candidate => candidate.kind === 'canonical' && strictAudioMatch(row, candidate)
+    || candidate.edition?.preferredSavedIds?.length || candidate.edition?.savedStateUnavailable)
+  const reviewAlbum = async (): Promise<AudioMatch> => {
+    const confirmed = await context.confirmFallback?.(row, fromAlbum)
+    log?.('album', confirmed ? 'ALBUM_MATCH_ACCEPTED' : 'ALBUM_SUGGESTIONS_REMAIN', fromAlbum.length, confirmed?.candidates[0] ?? fromAlbum[0])
+    return confirmed ?? { state: 'ambiguous', candidates: fromAlbum }
+  }
+  if (anchoredEdition) return reviewAlbum()
+  if (protectedSavedEdition) {
+    log?.('album', 'SAVED_EQUIVALENT_TRACK_UNVERIFIED', fromAlbum.length)
+    return fromAlbum.length ? { state: 'ambiguous', candidates: fromAlbum } : { state: 'pending', candidates: [], issue: issue ?? 'sources' }
+  }
   if (context.ai && sufficientAudioTags(row) && !offline && !context.signal.aborted) {
     log?.('ai', 'AI_LOOKUP_STARTED')
     const choice = await context.ai(row)
@@ -128,14 +147,7 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
     }
     log?.('ai', 'NO_ACCEPTED_AI_CHOICE')
   }
-  if (context.albums && !context.signal.aborted) {
-    const fromAlbum = await albumAudioCandidates(row, context.albums, offline, context.signal, () => { issue ??= 'sources' }, log)
-    if (fromAlbum.length) {
-      const confirmed = await context.confirmFallback?.(row, fromAlbum)
-      log?.('album', confirmed ? 'ALBUM_MATCH_ACCEPTED' : 'ALBUM_SUGGESTIONS_REMAIN', fromAlbum.length, confirmed?.candidates[0] ?? fromAlbum[0])
-      return confirmed ?? { state: 'ambiguous', candidates: fromAlbum }
-    }
-  }
+  if (fromAlbum.length && !context.signal.aborted) return reviewAlbum()
   if (initial.state === 'insufficient') return issue ? { state: 'pending', candidates: [], issue } : initial
   if (!offline && tags.isrc && isrcPattern.test(tags.isrc)) await search(tags.isrc.toUpperCase(), 'isrc')
   if (!offline) await search(title, 'catalog', false)

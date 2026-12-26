@@ -17,7 +17,7 @@ export interface AudioAlbum {
   preferredSavedIds?: string[]
   savedStateUnavailable?: boolean
 }
-interface AlbumLookup { tracks: AudioCandidate[]; incomplete: boolean }
+interface AlbumLookup { tracks: AudioCandidate[]; incomplete: boolean; protectedSavedEdition?: boolean }
 export type AlbumCache = Map<string, Promise<AlbumLookup>>
 const MAX_ALBUMS = 12
 const MAX_EDITIONS = 4
@@ -249,10 +249,11 @@ async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal)
     || (a.priority ?? Infinity) - (b.priority ?? Infinity)).slice(0, MAX_EDITIONS)
   const profiles: CreditProfiles = new Map()
   const remote = await Promise.all(selected.map(album => discoveryTracks(album, signal, profiles)))
-  return { tracks: [...localTracks, ...remote.flatMap(result => result.tracks)], incomplete: incomplete || remote.some(result => result.incomplete) }
+  return { tracks: [...localTracks, ...remote.flatMap(result => result.tracks)], incomplete: incomplete || remote.some(result => result.incomplete),
+    protectedSavedEdition: [...editions.values()].some(edition => edition.preferredSavedIds?.length || edition.savedStateUnavailable) }
 }
 
-export async function albumAudioCandidates(row: ScanRow, cache: AlbumCache, offline: boolean, signal: AbortSignal, onIncomplete?: () => void, log?: LogMatch) {
+export async function albumAudioCandidates(row: ScanRow, cache: AlbumCache, offline: boolean, signal: AbortSignal, onIncomplete?: () => void, log?: LogMatch, onProtectedSavedEdition?: () => void) {
   const album = row.tags?.album?.replaceAll(control, ' ').trim()
   if (!album || urlPrefix.test(album) || Array.from(album).length > 200) { log?.('album', 'ALBUM_TAG_UNUSABLE'); return [] }
   const key = albumTitleKey(album)
@@ -263,9 +264,10 @@ export async function albumAudioCandidates(row: ScanRow, cache: AlbumCache, offl
     lookup = loadAlbum(album, offline, signal)
     cache.set(key, lookup)
   }
-  const { tracks, incomplete } = await lookup
+  const { tracks, incomplete, protectedSavedEdition } = await lookup
   if (signal.aborted) return []
   if (incomplete) { onIncomplete?.(); log?.('album', 'PARTIAL_TRACKLIST') }
+  if (protectedSavedEdition) onProtectedSavedEdition?.()
   logCandidates(log, row, 'album', tracks)
   const seen = new Set<string>()
   const candidates = tracks.filter((candidate) => {
