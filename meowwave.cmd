@@ -58,6 +58,11 @@ if not "%~2"=="" if /i not "%~2"=="release" (
     echo Usage: meowwave.cmd build-apk [release]
     goto failed
 )
+rem Only a local debug build may use the saved private-LAN trust overlay.
+set "MEOWWAVE_ANDROID_DEBUG_OVERLAY="
+if /i not "%~2"=="release" (
+    call :local_apk_trust || goto failed
+)
 if not defined ANDROID_HOME if defined ANDROID_SDK_ROOT set "ANDROID_HOME=%ANDROID_SDK_ROOT%"
 if not defined ANDROID_HOME set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
 if not defined NDK_HOME set "NDK_HOME=%ANDROID_HOME%\ndk\28.2.13676358"
@@ -80,6 +85,24 @@ goto finish
 :build_apk_release
 call npm.cmd run tauri -- android build --ci --apk --target aarch64 --split-per-abi
 goto finish
+
+:local_apk_trust
+set "local_apk_trust_dir=%LOCALAPPDATA%\MeowWave\deploy\m51-debug"
+if not exist "%local_apk_trust_dir%\" (
+    echo Local HTTPS trust overlay not found; building with the default debug sources.
+    exit /b 0
+)
+if not exist "%local_apk_trust_dir%\AndroidManifest.xml" goto incomplete_apk_trust
+if not exist "%local_apk_trust_dir%\res\xml\*.xml" goto incomplete_apk_trust
+if not exist "%local_apk_trust_dir%\res\raw\" goto incomplete_apk_trust
+set "MEOWWAVE_ANDROID_DEBUG_OVERLAY=%local_apk_trust_dir%"
+echo Using local HTTPS trust overlay for debug APK.
+exit /b 0
+
+:incomplete_apk_trust
+echo Local HTTPS trust overlay is incomplete: "%local_apk_trust_dir%"
+echo Restore the AndroidManifest.xml and res directory from your saved deployment settings.
+exit /b 1
 
 :package
 cd apps\client || goto failed

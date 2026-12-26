@@ -4,3 +4,6 @@
 /tauri.build.gradle.kts
 /proguard-tauri.pro
 /tauri.properties
+
+# Machine-local Android HTTPS trust overlay (including previously copied files).
+/src/debug/

@@ -141,7 +141,7 @@ Storage запускается отдельно. Параметры `MEOWWAVE_ST
 | Тесты Rust workspace | `cargo test --locked --workspace` |
 | Тесты интерфейса | `npm.cmd --prefix apps/client test` |
 
-Команды `build-exe` и `build-apk` собирают только клиент из текущей ветки; сервер, Storage, их данные и запущенные процессы не затрагиваются. EXE находится в `apps/client/src-tauri/target/release/`, APK — в `apps/client/src-tauri/gen/android/app/build/outputs/apk/`. Для APK потребуется установленное Android-окружение; при обновлении телефона используйте прежний сертификат (см. [MOBILE.md](docs/MOBILE.md#android-01-сборка-и-проверка-основания)).
+Команды `build-exe` и `build-apk` собирают только клиент из текущей ветки; сервер, Storage, их данные и запущенные процессы не затрагиваются. EXE находится в `apps/client/src-tauri/target/release/`, APK — в `apps/client/src-tauri/gen/android/app/build/outputs/apk/`. Для APK потребуется установленное Android-окружение. Debug-сборка автоматически использует сохранённое локальное HTTPS-доверие из `%LOCALAPPDATA%\MeowWave\deploy\m51-debug`, если папка существует; сертификаты не копируются в Git. Release-сборка не использует этот overlay. При обновлении телефона сохраняйте прежний ключ подписи APK (см. [MOBILE.md](docs/MOBILE.md#android-01-сборка-и-проверка-основания)).
 
 Установщики по умолчанию появляются в `apps/client/src-tauri/target/release/bundle`. При прямом запуске Tauri передавайте настройки клиенту через окружение процесса. Подробнее в [руководстве по клиенту](apps/client/README.md).
 
