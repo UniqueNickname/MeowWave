@@ -12,10 +12,13 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         return Ok(());
     }
     let [command, root, budget, reserve, rest @ ..] = args.as_slice() else {
-        return Err("Usage: meowwave-storage doctor; check|repair-layout|run|worker ROOT BUDGET_BYTES RESERVE_BYTES; serve ROOT BUDGET_BYTES RESERVE_BYTES LOOPBACK_ADDRESS; pair ROOT BUDGET_BYTES RESERVE_BYTES SERVER_ORIGIN; stage ROOT BUDGET_BYTES RESERVE_BYTES KIND FILE SHA256".into());
+        return Err("Usage: meowwave-storage doctor; check|deploy-check|repair-layout|run|worker ROOT BUDGET_BYTES RESERVE_BYTES; serve ROOT BUDGET_BYTES RESERVE_BYTES LOOPBACK_ADDRESS; pair ROOT BUDGET_BYTES RESERVE_BYTES SERVER_ORIGIN; stage ROOT BUDGET_BYTES RESERVE_BYTES KIND FILE SHA256".into());
     };
     let (budget, reserve) = (budget.parse()?, reserve.parse()?);
-    let mut storage = if matches!(command.as_str(), "run" | "serve" | "worker") {
+    let mut storage = if matches!(
+        command.as_str(),
+        "run" | "serve" | "worker" | "deploy-check"
+    ) {
         Storage::open_runtime(Path::new(root), budget, reserve).await?
     } else {
         Storage::open(Path::new(root), budget, reserve).await?
@@ -31,6 +34,11 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
                 storage.close().await;
                 return Err("Storage layout repair has unfinished entries; run again after resolving the issue".into());
             }
+        }
+        ("deploy-check", []) => {
+            // Open a disposable registry snapshot without scanning media,
+            // loading credentials, accepting requests or starting workers.
+            println!("Deployment Storage registry check passed.");
         }
         ("check", []) => {
             println!(

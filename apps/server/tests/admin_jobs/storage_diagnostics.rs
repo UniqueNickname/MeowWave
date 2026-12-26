@@ -1,5 +1,26 @@
 use super::*;
 
+#[tokio::test]
+async fn monochrome_challenge_is_visible_beyond_queue_page_size() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    sqlx::raw_sql(
+        "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<100)
+         INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+         SELECT 'track-'||i,'Track','track','studio',i,1 FROM n;
+         INSERT INTO storage_jobs (id,recording_id,kind,status,error_code,created_at)
+         SELECT id,id,'resolve',CASE WHEN added_at=0 THEN 'retry' ELSE 'failed' END,
+                CASE WHEN added_at=0 THEN 'MONOCHROME_AUTH_REQUIRED' ELSE 'NETWORK' END,added_at
+         FROM recordings WHERE id LIKE 'track-%';",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    let row = job(&router, &owner, &json!("track-0")).await;
+    assert_eq!(row["error_code"], "MONOCHROME_AUTH_REQUIRED");
+}
+
 async fn job(router: &axum::Router, owner: &str, id: &serde_json::Value) -> serde_json::Value {
     let (status, queue) = call_key(
         router,

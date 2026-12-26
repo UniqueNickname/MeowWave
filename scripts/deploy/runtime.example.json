@@ -1,0 +1,15 @@
+{
+  "runtime": "proot",
+  "distro": "debian",
+  "data": {"server": "data/server", "storage": "data/storage"},
+  "ports": {"server": 8787, "storage": 8788},
+  "internal_ports": {"server": 18787, "storage": 18788},
+  "storage_budget": 80000000000,
+  "storage_reserve": 5000000000,
+  "keep_releases": 3,
+  "keep_snapshots": 5,
+  "health_timeout": 120,
+  "env": {},
+  "server_env": {},
+  "storage_env": {}
+}

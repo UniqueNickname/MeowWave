@@ -1,3 +1,4 @@
 apps/server/migrations/*.sql text eol=lf
 packages/api-client/schema.d.ts text eol=lf
 apps/client/src-tauri/migrations/*.sql text eol=lf
+scripts/deploy/*.sh text eol=lf
