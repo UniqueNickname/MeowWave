@@ -3,6 +3,8 @@ import type { MusicProvider } from './music'
 import { Channel } from '@tauri-apps/api/core'
 import { invoke } from './invoke'
 
+export { beginProfileMove, endProfileMove } from './invoke'
+
 export type DownloadPhase = 'resolving' | 'waiting' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
 
 export type DownloadProvider = MusicProvider | 'vk_music'
@@ -208,7 +210,7 @@ export async function readDownloadQueue(): Promise<QueuedDownload[]> {
 }
 
 export interface DirectoryProgress {
-  phase: 'copying' | 'finishing'
+  phase: 'preparing' | 'copying' | 'verifying' | 'finishing'
   files_done: number
   files_total: number
   bytes_done: number

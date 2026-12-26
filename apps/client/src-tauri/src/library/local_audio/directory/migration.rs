@@ -22,6 +22,33 @@ pub(crate) struct DirectoryProgress {
     bytes_total: u64,
 }
 
+impl DirectoryProgress {
+    pub(crate) fn phase(phase: &'static str) -> Self {
+        Self {
+            phase,
+            files_done: 0,
+            files_total: 0,
+            bytes_done: 0,
+            bytes_total: 0,
+        }
+    }
+
+    pub(crate) fn copy(
+        files_done: usize,
+        files_total: usize,
+        bytes_done: u64,
+        bytes_total: u64,
+    ) -> Self {
+        Self {
+            phase: "copying",
+            files_done,
+            files_total,
+            bytes_done,
+            bytes_total,
+        }
+    }
+}
+
 #[cfg(test)]
 #[derive(Default)]
 struct Manifest {

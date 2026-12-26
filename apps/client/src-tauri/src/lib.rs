@@ -81,6 +81,22 @@ pub fn run() {
     }));
     #[cfg(windows)]
     let builder = builder.on_window_event(|window, event| {
+        if window
+            .app_handle()
+            .try_state::<background::Background>()
+            .is_some_and(|background| background.moving_profile() || background.exiting())
+        {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window
+                    .app_handle()
+                    .try_state::<background::Background>()
+                    .is_some_and(|background| background.moving_profile())
+                {
+                    api.prevent_close();
+                }
+            }
+            return;
+        }
         if matches!(event, tauri::WindowEvent::Focused(false)) {
             let app = window.app_handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -240,7 +256,7 @@ pub fn run() {
             music::source_hints::remember_duration_candidates,
             downloads::auto_download_policy,
             downloads::set_auto_download_policy,
-            downloads::set_download_directory,
+            downloads::profile_location::set_download_directory,
             downloads::profile_location::restart_for_directory_migration,
             downloads::profile_location::cancel_directory_migration,
             downloads::download_status,

@@ -1,7 +1,10 @@
 use super::*;
 use crate::{auth::AuthClient, library::local_audio::LocalAudioProfile};
 
-pub(crate) async fn request(auth: &AuthClient, root: Option<String>) -> Result<(), AudioError> {
+pub(crate) async fn request(
+    auth: &AuthClient,
+    root: Option<String>,
+) -> Result<Option<Uuid>, AudioError> {
     let profile = LocalAudioProfile::open(auth, None).await?;
     let id = profile_of(&profile.path)?;
     let base = root.as_deref().map(directory::local_root).transpose()?;
@@ -16,7 +19,7 @@ pub(crate) async fn request(auth: &AuthClient, root: Option<String>) -> Result<(
     }
     if same_base && !legacy {
         // Already at this authoritative full-profile location. No-op.
-        return Ok(());
+        return Ok(None);
     }
     let destination = directory_path(&auth.data_root, id, target.base.as_deref());
     let source = profile.path.parent().ok_or(ERROR)?;
@@ -42,6 +45,7 @@ pub(crate) async fn request(auth: &AuthClient, root: Option<String>) -> Result<(
             target,
             phase: Phase::Pending,
             in_place: same_dir,
+            live_prepare: true,
             media: None,
             profile_digest: None,
             media_digest: None,
@@ -49,13 +53,17 @@ pub(crate) async fn request(auth: &AuthClient, root: Option<String>) -> Result<(
             error: None,
             cleanup_pending: false,
         },
-    )
+    )?;
+    Ok(Some(id))
 }
 
 pub(crate) async fn cancel(auth: &AuthClient) -> Result<(), AudioError> {
     let profile = LocalAudioProfile::open(auth, None).await?;
     let id = profile_of(&profile.path)?;
     if let Some(mut value) = read_move(&auth.data_root, id)? {
+        if value.live_prepare && value.phase == Phase::Pending {
+            return Err(AudioError::DownloadBusy);
+        }
         // A stage or completed target may contain data: cancelling the journal
         // does not delete it. Pointer state, not the journal, owns the profile.
         if value.phase == Phase::Done {
@@ -68,6 +76,9 @@ pub(crate) async fn cancel(auth: &AuthClient) -> Result<(), AudioError> {
         )? {
             return Err(AudioError::DownloadBusy);
         }
+        if value.live_prepare && value.phase == Phase::Prepared {
+            return live::cancel_prepared(&auth.data_root, value).await;
+        }
         if value.cleanup_pending {
             value.phase = Phase::Done;
             value.error = None;
@@ -75,14 +86,6 @@ pub(crate) async fn cancel(auth: &AuthClient) -> Result<(), AudioError> {
         } else {
             fs::remove_file(journal_path(&auth.data_root, id)).map_err(|_| ERROR)?;
         }
-    }
-    Ok(())
-}
-
-pub(crate) async fn may_restart(auth: &AuthClient) -> Result<(), AudioError> {
-    let profile = LocalAudioProfile::open(auth, None).await?;
-    if !status(&auth.data_root, &profile.path)?.pending {
-        return Err(AudioError::DownloadBusy);
     }
     Ok(())
 }

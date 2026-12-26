@@ -118,11 +118,25 @@ pub(crate) fn empty_directory(path: &Path) -> bool {
 pub(crate) async fn change(
     auth: &AuthClient,
     root: Option<String>,
-    _progress: tauri::ipc::Channel<DirectoryProgress>,
-) -> Result<bool, AudioError> {
-    // Relocation runs before any profile opens on a subsequent process start.
-    crate::library::profile_db::location::relocation::request(auth, root).await?;
-    Ok(false)
+    progress: tauri::ipc::Channel<DirectoryProgress>,
+) -> Result<crate::downloads::AutoDownloadSettings, AudioError> {
+    use crate::library::profile_db::location::relocation;
+    let id = relocation::request(auth, root).await?;
+    // Reading the policy can initialize SQLite state, so do it BEFORE the
+    // checkpoint and copy. No database re-open after prepare.
+    let settings = match crate::library::local_audio::auto_download::read(auth).await {
+        Ok(settings) => settings,
+        Err(error) => {
+            if let Some(id) = id {
+                relocation::abort_live(&auth.data_root, id, error);
+            }
+            return Err(error);
+        }
+    };
+    if let Some(id) = id {
+        relocation::prepare_live(auth.data_root.clone(), id, progress).await?;
+    }
+    Ok(settings)
 }
 
 #[cfg(test)]

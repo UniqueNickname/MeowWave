@@ -226,7 +226,7 @@ impl Tree {
         target: &Path,
         partial: &Path,
         map: impl Fn(&Path) -> Option<PathBuf>,
-        mut progress: impl FnMut(),
+        mut progress: impl FnMut(u64, bool),
     ) -> Result<(), AudioError> {
         for relative in &self.dirs {
             if let Some(mapped) = map(relative) {
@@ -235,7 +235,7 @@ impl Tree {
         }
         for entry in &self.files {
             let Some(mapped) = map(&entry.path) else {
-                progress();
+                progress(entry.size, true);
                 continue;
             };
             let from = source.join(&entry.path);
@@ -248,7 +248,9 @@ impl Tree {
             // An interrupted staging copy may be reused only if that exact
             // file is already complete and identical to the captured source.
             match fs::symlink_metadata(&to) {
-                Ok(_) if fingerprint(&to)? == (entry.size, entry.hash) => {}
+                Ok(_) if fingerprint(&to)? == (entry.size, entry.hash) => {
+                    progress(entry.size, false)
+                }
                 Ok(_) => return Err(AudioError::DownloadDirectoryNotEmpty),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                     let mut input = open_regular(&from)?;
@@ -268,6 +270,7 @@ impl Tree {
                         output.write_all(&buf[..n]).map_err(|_| ERROR)?;
                         hash.update(&buf[..n]);
                         bytes += n as u64;
+                        progress(n as u64, false);
                     }
                     output.sync_all().map_err(|_| ERROR)?;
                     drop(output);
@@ -284,7 +287,7 @@ impl Tree {
                 }
                 Err(_) => return Err(ERROR),
             }
-            progress();
+            progress(0, true);
         }
         Ok(())
     }

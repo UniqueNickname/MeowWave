@@ -363,33 +363,6 @@ pub(crate) async fn auto_download_policy(
     }
 }
 
-#[cfg(windows)]
-#[tauri::command]
-pub(crate) async fn set_download_directory(
-    service: State<'_, DownloadService>,
-    auth: State<'_, AuthClient>,
-    root: Option<String>,
-    audio: State<'_, crate::audio::AudioService>,
-    progress: tauri::ipc::Channel<local_audio::directory::DirectoryProgress>,
-) -> Result<AutoDownloadSettings, AudioError> {
-    let _lease = service
-        .maintenance_guard()
-        .ok_or(AudioError::DownloadBusy)?;
-    audio
-        .migrate_download_directory(&auth, root, progress)
-        .await?;
-    local_audio::auto_download::read(&auth).await
-}
-
-#[cfg(not(windows))]
-#[tauri::command]
-pub(crate) async fn set_download_directory(
-    root: Option<String>,
-) -> Result<AutoDownloadSettings, AudioError> {
-    let _ = root;
-    Err(AudioError::AudioUnavailable)
-}
-
 #[tauri::command]
 pub(crate) async fn set_auto_download_policy(
     auth: State<'_, AuthClient>,

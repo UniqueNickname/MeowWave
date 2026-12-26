@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AutoDownloadPolicy, AutoDownloadSettings } from '../../../shared/platform/downloads'
+import type { AutoDownloadPolicy, AutoDownloadSettings, DirectoryProgress } from '../../../shared/platform/downloads'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { cancelDirectoryMigration, readAutoDownloadPolicy, restartForDirectoryMigration, setAutoDownloadPolicy, setDownloadDirectory } from '../../../shared/platform/downloads'
+import { beginProfileMove, cancelDirectoryMigration, endProfileMove, readAutoDownloadPolicy, restartForDirectoryMigration, setAutoDownloadPolicy, setDownloadDirectory } from '../../../shared/platform/downloads'
 import { UiButton, UiPanel, UiSwitch } from '../../../shared/ui'
+import ProfileDirectoryMoveDialog from './ProfileDirectoryMoveDialog.vue'
 
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const original = ref<AutoDownloadPolicy>()
@@ -18,6 +19,9 @@ const rootDraft = ref('')
 const changingDirectory = ref(false)
 const directoryError = ref('')
 const restarting = ref(false)
+const moveDialog = ref(false)
+const moveProgress = ref<DirectoryProgress>({ phase: 'preparing', files_done: 0, files_total: 0, bytes_done: 0, bytes_total: 0 })
+let moveSuspended = false
 const busy = ref(false)
 const saveFailed = ref(false)
 const gb = 1000000000
@@ -79,7 +83,7 @@ function updateDirectory(policy: AutoDownloadSettings, resetDraft = false) {
   if (resetDraft || clean) rootDraft.value = policy.storage_root ?? ''
 }
 async function refresh() {
-  if (refreshing || changingDirectory.value || restarting.value) return
+  if (refreshing || moveDialog.value || changingDirectory.value || restarting.value) return
   refreshing = true
   const revision = directoryRevision
   try {
@@ -107,7 +111,7 @@ function clearDebounce() {
 }
 function scheduleSave() {
   clearDebounce()
-  if (disposed || changingDirectory.value || restarting.value || saving || !dirty.value || !valid.value || saveFailed.value) return
+  if (disposed || moveDialog.value || changingDirectory.value || restarting.value || saving || !dirty.value || !valid.value || saveFailed.value) return
   debounce = setTimeout(() => { void savePolicy() }, 300)
 }
 watch([enabled, autoCleanupEnabled, budget, reserve], () => {
@@ -153,7 +157,7 @@ async function flushPolicy() {
   return !dirty.value
 }
 const removeNavigationGuard = router.beforeEach(async () => {
-  if (changingDirectory.value || restarting.value) return false
+  if (moveDialog.value || changingDirectory.value || restarting.value) return false
   // Ordinary navigation flushes pending valid changes. Invalid input is not persisted.
   if (dirty.value && valid.value) return flushPolicy()
   return true
@@ -167,6 +171,7 @@ onUnmounted(() => {
   clearDebounce()
   clearInterval(timer)
   removeNavigationGuard()
+  if (moveSuspended) endProfileMove()
 })
 
 function migrationError(code: string) {
@@ -193,28 +198,84 @@ async function directoryAction(action: () => Promise<AutoDownloadSettings>, flus
     scheduleSave()
   }
 }
-function saveDirectory() {
-  if (!directoryDirty.value || pending.value) return
+async function saveDirectory() {
+  if (!directoryDirty.value || pending.value || changingDirectory.value) return
   const root = rootDraft.value.trim() || null
-  void directoryAction(() => setDownloadDirectory(root, () => {}))
+  changingDirectory.value = true
+  directoryRevision++
+  directoryError.value = ''
+  moveProgress.value = { phase: 'preparing', files_done: 0, files_total: 0, bytes_done: 0, bytes_total: 0 }
+  moveDialog.value = true
+  try {
+    if (!await flushPolicy()) {
+      moveDialog.value = false
+      return
+    }
+    await beginProfileMove()
+    moveSuspended = true
+    const result = await setDownloadDirectory(root, (progress) => {
+      moveProgress.value = progress.phase === 'copying'
+        ? progress
+        : { ...moveProgress.value, phase: progress.phase }
+    })
+    if (!disposed) updateDirectory(result, !result.directory_migration_pending)
+    if (!result.directory_migration_pending) closeMove()
+  } catch (reason) {
+    directoryError.value = migrationError(reason instanceof Error ? reason.message : String(reason))
+    releaseMove()
+  } finally {
+    changingDirectory.value = false
+    scheduleSave()
+  }
 }
-function cancelMove() {
-  void directoryAction(cancelDirectoryMigration, false)
+function releaseMove() {
+  if (moveSuspended) {
+    endProfileMove()
+    moveSuspended = false
+  }
+}
+function closeMove() {
+  releaseMove()
+  moveDialog.value = false
+  void refresh()
+}
+async function cancelMove() {
+  if (!moveDialog.value) {
+    await directoryAction(cancelDirectoryMigration, false)
+    return
+  }
+  if (changingDirectory.value || restarting.value) return
+  changingDirectory.value = true
+  moveProgress.value = { ...moveProgress.value, phase: 'finishing' }
+  directoryError.value = ''
+  try {
+    const result = await cancelDirectoryMigration()
+    if (!disposed) updateDirectory(result, true)
+    closeMove()
+  } catch (reason) {
+    directoryError.value = migrationError(reason instanceof Error ? reason.message : String(reason))
+  } finally {
+    changingDirectory.value = false
+    scheduleSave()
+  }
 }
 async function restart() {
   if (!pending.value || changingDirectory.value || restarting.value) return
   restarting.value = true
   directoryError.value = ''
   try {
-    if (!await flushPolicy()) return
+    // All policy writes were flushed before staging; no database read or
+    // write is permitted between the verified copy and cutover.
     await restartForDirectoryMigration()
+    // Keep the modal and IPC suspension until the process actually exits.
   } catch {
-    if (!disposed) directoryError.value = t('autoDownloadRestartFailed')
-  } finally {
+    directoryError.value = t('autoDownloadRestartFailed')
     restarting.value = false
-    scheduleSave()
+    releaseMove()
+    directorySettings.value = directorySettings.value ? { ...directorySettings.value, directory_migration_pending: false } : undefined
   }
 }
+
 </script>
 
 <template>
@@ -295,15 +356,12 @@ async function restart() {
             {{ t('autoDownloadDirectoryChange') }}
           </UiButton>
         </div>
-        <template v-if="pending">
+        <template v-if="pending && !moveDialog">
           <p role="status" :class="$style.hint">
             {{ t('autoDownloadMigrationPending') }}
           </p>
           <code v-if="directorySettings.directory_migration_target" :class="$style.path">{{ directorySettings.directory_migration_target }}</code>
           <div :class="$style['directory-actions']">
-            <UiButton id="restart-directory-migration" variant="primary" :disabled="changingDirectory || restarting || !valid || saveFailed" @click="restart">
-              {{ t('autoDownloadRestart') }}
-            </UiButton>
             <UiButton id="cancel-directory-migration" :disabled="changingDirectory || restarting" @click="cancelMove">
               {{ t('autoDownloadCancelMove') }}
             </UiButton>
@@ -329,127 +387,11 @@ async function restart() {
       </div>
     </form>
   </UiPanel>
+  <ProfileDirectoryMoveDialog
+    v-if="moveDialog" :progress="moveProgress" :ready="pending && !changingDirectory && !restarting"
+    :busy="changingDirectory || restarting" :restarting="restarting" :error="directoryError"
+    :source="directorySettings?.profile_directory" :target="directorySettings?.directory_migration_target || rootDraft"
+    @restart="restart" @cancel="cancelMove" @close="closeMove"
+  />
 </template>
-<style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
-.form, .usage, .copy {
-  display: grid;
-  gap: var(--space-sm);
-}
-
-.form {
-  gap: var(--space-lg);
-  margin-block-start: var(--space-lg);
-}
-
-.usage {
-  padding: var(--space-md);
-  margin-block-start: var(--space-md);
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-}
-
-.copy {
-  flex: 1;
-  min-inline-size: min(100%, 12rem);
-}
-
-.hint {
-  margin: 0;
-  color: var(--color-text-secondary);
-
-  @include type.text-style(secondary);
-}
-
-.progress {
-  appearance: none;
-  inline-size: 100%;
-  block-size: 0.5rem;
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--color-hover);
-  color: var(--color-accent);
-}
-
-.progress::-webkit-progress-bar {
-  background: var(--color-hover);
-}
-
-.progress::-webkit-progress-value {
-  border-radius: var(--radius-pill);
-  background: var(--color-accent);
-}
-
-.progress::-moz-progress-bar {
-  border-radius: var(--radius-pill);
-  background: var(--color-accent);
-}
-
-.form input[type='number'] {
-  min-inline-size: 0;
-  inline-size: 8rem;
-  min-block-size: var(--control-size);
-  padding: var(--space-sm);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text-primary);
-  background: var(--color-field);
-
-  @include type.text-inherit;
-}
-
-.form input[type='number']:focus {
-  border-color: var(--color-focus);
-  outline: none;
-}
-
-.path {
-  display: block;
-  padding: var(--space-sm);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-text-secondary);
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-.root-input {
-  inline-size: 100%;
-  min-block-size: var(--control-size);
-  padding: var(--space-sm);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-text-primary);
-
-  @include type.text-inherit;
-}
-
-.directory-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-sm);
-}
-
-.footer {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-sm);
-}
-
-.error {
-  color: var(--color-error);
-}
-</style>
+<style module lang="scss" src="./AutoDownloadSettings.module.scss" />
