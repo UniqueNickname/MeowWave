@@ -6,10 +6,9 @@ use reqwest::{Client, StatusCode, Url};
 use serde_json::Value;
 use std::{
     collections::VecDeque,
-    io::Write,
     path::Path,
     sync::{Mutex, TryLockError},
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 
 pub const HOST: &str = "conductor.monochrome.st";
@@ -29,15 +28,20 @@ struct Candidate {
 static CACHE: Mutex<VecDeque<(Candidate, Instant)>> = Mutex::new(VecDeque::new());
 static WORK: Mutex<()> = Mutex::new(());
 
+mod diag;
+mod media_transport;
 mod session;
+use media_transport::{play, stream};
 use session::{cached_session, session, CHALLENGE, EXTERNAL, SESSION};
 pub use session::{exchange_challenge, set_challenge, set_session};
 
 fn lock() -> Result<std::sync::MutexGuard<'static, ()>, MusicError> {
     match WORK.try_lock() {
         Ok(guard) => Ok(guard),
-        Err(TryLockError::WouldBlock) => Err(MusicError::DiscoveryBusy),
-        Err(TryLockError::Poisoned(_)) => Err(MusicError::ProviderFailed),
+        Err(TryLockError::WouldBlock) => {
+            Err(diag::error("adapter", "busy", MusicError::DiscoveryBusy))
+        }
+        Err(TryLockError::Poisoned(_)) => Err(diag::failure("adapter", "lock_poisoned")),
     }
 }
 
@@ -47,7 +51,13 @@ fn block_on<T>(
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|_| MusicError::ProviderUnavailable)?
+        .map_err(|_| {
+            diag::error(
+                "adapter",
+                "runtime_create_failed",
+                MusicError::ProviderUnavailable,
+            )
+        })?
         .block_on(future)
 }
 
@@ -175,121 +185,7 @@ fn client() -> Result<Client, MusicError> {
         }))
         .user_agent("MeowWave/0.1")
         .build()
-        .map_err(|_| MusicError::ProviderFailed)
-}
-
-async fn get(url: Url) -> Result<reqwest::Response, MusicError> {
-    if !media_host(&url) {
-        return Err(MusicError::ProviderFailed);
-    }
-    let response = crate::transport::send(client()?.get(url))
-        .await
-        .map_err(|_| MusicError::ProviderFailed)?;
-    if let Some(host) = response.url().host_str() {
-        diagnostics::record(ProviderId::Monochrome, DomainRole::Media, host);
-    }
-    Ok(response)
-}
-
-async fn play(id: &str, failed: Option<&str>) -> Result<(Url, String), MusicError> {
-    let mut token = session().await?;
-    let mut refreshed = false;
-    let mut attempts = 0;
-    loop {
-        attempts += 1;
-        if attempts > 3 {
-            return Err(MusicError::ProviderFailed);
-        }
-        let mut url = Url::parse(&format!("{BASE}/v2/play/{}", id))
-            .map_err(|_| MusicError::ProviderFailed)?;
-        url.query_pairs_mut()
-            .append_pair("q", "lossless")
-            .append_pair("s", &token);
-        if let Some(rid) = failed {
-            url.query_pairs_mut().append_pair("failed", rid);
-        }
-        let response = get(url).await?;
-        match response.status() {
-            StatusCode::OK => {
-                let value: Value = response
-                    .json()
-                    .await
-                    .map_err(|_| MusicError::ProviderFailed)?;
-                let rid = clean(&value["rid"], 128).ok_or(MusicError::ProviderFailed)?;
-                let raw = clean(&value["url"], 2048).ok_or(MusicError::ProviderFailed)?;
-                let url = if raw.starts_with("http://") || raw.starts_with("https://") {
-                    Url::parse(&raw).map_err(|_| MusicError::ProviderFailed)?
-                } else {
-                    Url::parse(BASE)
-                        .map_err(|_| MusicError::ProviderFailed)?
-                        .join(&raw)
-                        .map_err(|_| MusicError::ProviderFailed)?
-                };
-                if !media_host(&url) {
-                    return Err(MusicError::ProviderFailed);
-                }
-                report(&rid).await;
-                return Ok((url, rid));
-            }
-            StatusCode::UNAUTHORIZED if !refreshed => {
-                *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = None;
-                *EXTERNAL.lock().unwrap_or_else(|e| e.into_inner()) = None;
-                token = session().await?;
-                refreshed = true;
-            }
-            StatusCode::TOO_MANY_REQUESTS => {
-                let delay = crate::retry_after::delay(response.headers(), SystemTime::now())
-                    .unwrap_or(Duration::from_secs(30))
-                    .min(Duration::from_secs(60));
-                tokio::time::sleep(delay).await;
-            }
-            _ => return Err(MusicError::ProviderFailed),
-        }
-    }
-}
-
-/// Best-effort play report; its failure never blocks the download.
-async fn report(rid: &str) {
-    if let Ok(client) = client() {
-        let _ = crate::transport::send(client.post(format!("{BASE}/v2/report/{rid}"))).await;
-    }
-}
-
-async fn stream(url: Url, path: &Path, progress: impl Fn(u64) -> bool) -> Result<(), MusicError> {
-    let mut response = get(url).await?;
-    let expected = response.content_length();
-    if expected.is_some_and(|length| length == 0 || i64::try_from(length).is_err()) {
-        return Err(MusicError::ProviderFailed);
-    }
-    let mut output = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|_| MusicError::ProviderFailed)?;
-    let mut size = 0_u64;
-    let mut signature = Vec::with_capacity(4);
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| MusicError::ProviderFailed)?
-    {
-        size = size
-            .checked_add(chunk.len() as u64)
-            .ok_or(MusicError::ProviderFailed)?;
-        if i64::try_from(size).is_err() || !(1..=MAX_AUDIO).contains(&size) || !progress(size) {
-            return Err(MusicError::ProviderFailed);
-        }
-        signature.extend_from_slice(&chunk[..chunk.len().min(4 - signature.len())]);
-        output
-            .write_all(&chunk)
-            .map_err(|_| MusicError::ProviderFailed)?;
-    }
-    if signature != b"fLaC" || expected.is_some_and(|length| size != length) || !progress(size) {
-        return Err(MusicError::ProviderFailed);
-    }
-    output.flush().map_err(|_| MusicError::ProviderFailed)?;
-    drop(output);
-    Ok(())
+        .map_err(|_| diag::failure("adapter", "http_client_setup_failed"))
 }
 
 /// The play stream arrives without Vorbis comments, so write the catalog
@@ -306,36 +202,50 @@ fn tag(path: &Path, c: &Candidate) -> Result<(), MusicError> {
         tag.insert_text(ItemKey::Isrc, isrc.clone());
     }
     tag.save_to_path(path, WriteOptions::default())
-        .map_err(|_| MusicError::ProviderFailed)
+        .map_err(|_| diag::failure("tagging", "write_tags_failed"))
 }
 
 fn verify(path: &Path, c: &Candidate) -> Result<(), MusicError> {
-    let open = || std::fs::File::open(path).map_err(|_| MusicError::ProviderFailed);
-    let audio = crate::audio_quality::measure(open()?).ok_or(MusicError::ProviderFailed)?;
+    let open = || std::fs::File::open(path).map_err(|error| diag::io("verification_open", &error));
+    let audio = crate::audio_quality::measure(open()?)
+        .ok_or_else(|| diag::failure("verification", "media_measurement_failed"))?;
     if audio.codec != "flac" || audio.container != "flac" {
-        return Err(MusicError::ProviderFailed);
+        return Err(diag::failure("verification", "unexpected_audio_format"));
     }
-    let tags =
-        crate::local_audio_scan::read_layout_tags(open()?).ok_or(MusicError::ProviderFailed)?;
+    let tags = crate::local_audio_scan::read_layout_tags(open()?)
+        .ok_or_else(|| diag::failure("verification", "read_tags_failed"))?;
     let actual = ExternalTrack {
         provider: MusicProvider::Monochrome,
         external_id: c.track.external_id.clone(),
-        title: tags.title.ok_or(MusicError::ProviderFailed)?,
+        title: tags
+            .title
+            .ok_or_else(|| diag::failure("verification", "missing_title_tag"))?,
         channel: None,
         artists: tags.artists,
         duration_ms: tags.duration_ms,
     };
-    if !crate::matching::matches_track(
-        &c.track.artists[0],
-        &c.track.title,
-        c.track.duration_ms.ok_or(MusicError::ProviderFailed)?,
-        &actual,
-    ) || c
+    let expected_ms = c
+        .track
+        .duration_ms
+        .ok_or_else(|| diag::failure("verification", "missing_expected_duration"))?;
+    let matched =
+        crate::matching::matches_track(&c.track.artists[0], &c.track.title, expected_ms, &actual);
+    let isrc_mismatch = c
         .isrc
         .as_ref()
-        .is_some_and(|expected| tags.isrc.as_ref().is_some_and(|actual| actual != expected))
-    {
-        return Err(MusicError::ProviderFailed);
+        .is_some_and(|expected| tags.isrc.as_ref().is_some_and(|actual| actual != expected));
+    crate::search_trace::event("monochrome_verification", || {
+        serde_json::json!({
+            "expected_ms": expected_ms, "actual_ms": actual.duration_ms,
+            "duration_matches": actual.duration_ms.is_some_and(|ms| crate::matching::duration_matches(expected_ms, ms)),
+            "matched": matched, "isrc_mismatch": isrc_mismatch,
+        })
+    });
+    if !matched {
+        return Err(diag::failure("verification", "recording_mismatch"));
+    }
+    if isrc_mismatch {
+        return Err(diag::failure("verification", "isrc_mismatch"));
     }
     Ok(())
 }
@@ -352,30 +262,31 @@ pub(super) fn search(
     let _guard = lock()?;
     block_on(async {
         let mut url = Url::parse(&format!("{BASE}/catalog/search/tracks"))
-            .map_err(|_| MusicError::ProviderFailed)?;
+            .map_err(|_| diag::failure("search", "request_setup_failed"))?;
         url.query_pairs_mut()
             .append_pair("q", query)
             .append_pair("limit", "12");
         let response = crate::transport::send(client()?.get(url))
             .await
-            .map_err(|_| MusicError::ProviderFailed)?;
+            .map_err(|error| diag::transport("search", &error))?;
         if let Some(host) = response.url().host_str() {
             diagnostics::record(ProviderId::Monochrome, DomainRole::Search, host);
         }
+        diag::http("search", response.status());
         if response.status() != StatusCode::OK {
-            return Err(MusicError::ProviderFailed);
+            return Err(diag::failure("search", "unexpected_http_status"));
         }
         let value: Value = response
             .json()
             .await
-            .map_err(|_| MusicError::ProviderFailed)?;
+            .map_err(|_| diag::failure("search", "invalid_response_json"))?;
         let tracks = value["tracks"]
             .as_array()
-            .ok_or(MusicError::ProviderFailed)?;
+            .ok_or_else(|| diag::failure("search", "missing_tracks_array"))?;
         let mut candidates = vec![];
         for item in tracks.iter().take(SEARCH_LIMIT) {
             if !current() {
-                return Err(MusicError::ProviderFailed);
+                return Err(diag::failure("search", "cancelled"));
             }
             if let Some(c) = build_candidate(item, titles) {
                 candidates.push(c);
@@ -392,25 +303,36 @@ pub(super) fn prepare(
     progress: impl Fn(u64) -> bool,
 ) -> Result<PreparedAudio, MusicError> {
     let _guard = lock()?;
-    let c = candidate(id).ok_or(MusicError::ProviderUnavailable)?;
+    let c = candidate(id).ok_or_else(|| {
+        diag::error(
+            "prepare",
+            "candidate_cache_missing",
+            MusicError::ProviderUnavailable,
+        )
+    })?;
     block_on(async {
         if !progress(0) {
-            return Err(MusicError::ProviderFailed);
+            return Err(diag::failure("prepare", "progress_rejected"));
         }
         let temp = tempfile::Builder::new()
             .prefix("monochrome-")
             .tempdir_in(directory)
-            .map_err(|_| MusicError::ProviderFailed)?;
+            .map_err(|error| diag::io("prepare_temporary_directory", &error))?;
         let path = temp.path().join("audio.flac");
         let mut failed: Option<String> = None;
         let mut last = MusicError::ProviderFailed;
-        for _ in 0..3 {
+        for attempt in 1..=3 {
+            crate::search_trace::event(
+                "monochrome_attempt_started",
+                || serde_json::json!({"attempt": attempt}),
+            );
             if !progress(0) {
-                return Err(MusicError::ProviderFailed);
+                return Err(diag::failure("prepare", "progress_rejected"));
             }
             let (url, rid) = match play(&c.track.external_id, failed.as_deref()).await {
                 Ok(result) => result,
                 Err(error) => {
+                    diag::attempt(attempt, "play", Some(error));
                     last = error;
                     failed = None;
                     continue;
@@ -418,23 +340,27 @@ pub(super) fn prepare(
             };
             match stream(url, &path, &progress).await {
                 Ok(()) => {
-                    if tag(&path, &c).is_ok()
-                        && verify(&path, &c).is_ok()
-                        && progress(
-                            std::fs::metadata(&path)
-                                .map_err(|_| MusicError::ProviderFailed)?
-                                .len(),
-                        )
-                    {
-                        return Ok(PreparedAudio {
-                            path,
-                            directory: temp,
-                            expected_duration_ms: c.track.duration_ms,
-                        });
+                    if tag(&path, &c).is_ok() && verify(&path, &c).is_ok() {
+                        let size = std::fs::metadata(&path)
+                            .map_err(|error| diag::io("prepare_file_metadata", &error))?
+                            .len();
+                        if progress(size) {
+                            diag::attempt(attempt, "verified", None);
+                            return Ok(PreparedAudio {
+                                path,
+                                directory: temp,
+                                expected_duration_ms: c.track.duration_ms,
+                            });
+                        }
+                        diag::failure("prepare", "progress_rejected");
                     }
                     last = MusicError::ProviderFailed;
+                    diag::attempt(attempt, "verification", Some(last));
                 }
-                Err(error) => last = error,
+                Err(error) => {
+                    diag::attempt(attempt, "stream", Some(error));
+                    last = error;
+                }
             }
             failed = Some(rid);
             let _ = std::fs::remove_file(&path);

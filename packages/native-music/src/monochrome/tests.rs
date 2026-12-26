@@ -303,3 +303,5 @@ fn a_shared_session_replaces_the_challenge_hook() {
     assert!(probe_download(&id()).is_ok());
     *EXTERNAL.lock().unwrap() = None;
 }
+
+mod diagnostics;

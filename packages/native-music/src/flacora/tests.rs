@@ -454,3 +454,6 @@ fn tidal_public_page_confirms_exact_id_duration_and_isrc() {
         &c.track
     ));
 }
+
+#[cfg(unix)]
+mod diagnostics;

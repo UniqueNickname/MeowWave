@@ -7,7 +7,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Mutex, TryLockError},
     time::{Duration, Instant},
 };
@@ -15,6 +15,8 @@ use std::{
 mod manifest;
 mod metadata;
 mod process;
+mod validation;
+use validation::{selected_file, verify};
 #[cfg(test)]
 mod tests;
 
@@ -303,85 +305,6 @@ pub(super) fn search(
     search_with(&Config::read()?, query, titles, current, metadata::fetch)
 }
 
-fn selected_file(output: &Path, events: &[Value]) -> Result<PathBuf, MusicError> {
-    let saved: Vec<_> = events
-        .iter()
-        .filter(|e| e["event"] == "saved")
-        .filter_map(|e| e["path"].as_str())
-        .collect();
-    let [saved] = saved.as_slice() else {
-        return Err(MusicError::ProviderFailed);
-    };
-    let path = PathBuf::from(saved);
-    let root = output
-        .canonicalize()
-        .map_err(|_| MusicError::ProviderFailed)?;
-    let path = if path.is_absolute() {
-        path
-    } else {
-        root.join(path)
-    };
-    let canonical = path
-        .canonicalize()
-        .map_err(|_| MusicError::ProviderFailed)?;
-    let meta = std::fs::symlink_metadata(&path).map_err(|_| MusicError::ProviderFailed)?;
-    if !canonical.starts_with(&root)
-        || !meta.is_file()
-        || meta.file_type().is_symlink()
-        || !(1..=MAX_AUDIO).contains(&meta.len())
-        || canonical
-            .extension()
-            .and_then(|x| x.to_str())
-            .is_none_or(|x| !x.eq_ignore_ascii_case("flac"))
-    {
-        return Err(MusicError::ProviderFailed);
-    }
-    // canonicalize() returns a verbatim \\?\ path on Windows. Keep it
-    // for the confinement check, but hand the player a normal path rooted
-    // at our own output directory, not an extension-supplied path.
-    let relative = canonical
-        .strip_prefix(&root)
-        .map_err(|_| MusicError::ProviderFailed)?;
-    let selected = output.join(relative);
-    if selected
-        .canonicalize()
-        .map_err(|_| MusicError::ProviderFailed)?
-        != canonical
-    {
-        return Err(MusicError::ProviderFailed);
-    }
-    Ok(selected)
-}
-fn verify(path: &Path, c: &Candidate) -> Result<(), MusicError> {
-    let open = || std::fs::File::open(path).map_err(|_| MusicError::ProviderFailed);
-    let audio = crate::audio_quality::measure(open()?).ok_or(MusicError::ProviderFailed)?;
-    if audio.codec != "flac" || audio.container != "flac" {
-        return Err(MusicError::ProviderFailed);
-    }
-    let tags =
-        crate::local_audio_scan::read_layout_tags(open()?).ok_or(MusicError::ProviderFailed)?;
-    let actual = ExternalTrack {
-        provider: MusicProvider::Flacora,
-        external_id: c.track.external_id.clone(),
-        title: tags.title.ok_or(MusicError::ProviderFailed)?,
-        channel: None,
-        artists: tags.artists,
-        duration_ms: tags.duration_ms,
-    };
-    if !crate::matching::matches_track(
-        &c.track.artists[0],
-        &c.track.title,
-        c.track.duration_ms.ok_or(MusicError::ProviderFailed)?,
-        &actual,
-    ) || c
-        .isrc
-        .as_ref()
-        .is_some_and(|expected| tags.isrc.as_ref().is_some_and(|actual| actual != expected))
-    {
-        return Err(MusicError::ProviderFailed);
-    }
-    Ok(())
-}
 pub(super) fn prepare(
     id: &str,
     hint: &str,
@@ -414,16 +337,27 @@ fn prepare_with(
             }
         }
     }
+    crate::search_trace::event("flacora_download_plan", || {
+        serde_json::json!({
+            "compatible_choices": choices.len(), "limit": 4,
+        })
+    });
     choices.sort_by_key(|(rank, _, _)| std::cmp::Reverse(*rank));
     for (_, ext, url) in choices.into_iter().take(4) {
         if !progress(0) {
-            return Err(MusicError::ProviderFailed);
+            return Err(validation::failure("prepare", "progress_rejected"));
         }
         let temp = tempfile::Builder::new()
             .prefix("flacora-")
             .tempdir_in(directory)
-            .map_err(|_| MusicError::ProviderFailed)?;
+            .map_err(|_| validation::failure("prepare", "temporary_directory_failed"))?;
         let Some((_, args)) = ext.download_args(url, temp.path()) else {
+            crate::search_trace::event("flacora_download_attempt", || {
+                serde_json::json!({
+                    "extension": ext.id(), "service": manifest::service_name(url),
+                    "result": "invalid_extension_arguments",
+                })
+            });
             continue;
         };
         let trace = |result: &str| {
@@ -450,10 +384,10 @@ fn prepare_with(
         trace("verified");
         if !progress(
             path.metadata()
-                .map_err(|_| MusicError::ProviderFailed)?
+                .map_err(|_| validation::failure("prepare", "file_metadata_failed"))?
                 .len(),
         ) {
-            return Err(MusicError::ProviderFailed);
+            return Err(validation::failure("prepare", "progress_rejected"));
         }
         return Ok(PreparedAudio {
             path,

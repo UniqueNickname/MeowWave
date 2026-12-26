@@ -1,7 +1,7 @@
 //! Monochrome session lifecycle: the internal exchange cache, the client
 //! shared session (Turnstile solved on a client and relayed through Server)
 //! and the challenge hook used when no session is available yet.
-use super::{clean, client, APIV2};
+use super::{clean, client, diag, APIV2};
 use crate::MusicError;
 use reqwest::StatusCode;
 use serde_json::{json, Value};
@@ -62,16 +62,23 @@ fn expiry(expires: Option<&Value>) -> Instant {
 
 pub(super) async fn session() -> Result<String, MusicError> {
     if let Some(token) = cached_session(&SESSION) {
+        crate::search_trace::event("monochrome_session", || json!({"source": "local_cache"}));
         return Ok(token);
     }
     if let Some(token) = cached_session(&EXTERNAL) {
+        crate::search_trace::event("monochrome_session", || json!({"source": "shared_cache"}));
         return Ok(token);
     }
     let turnstile = match CHALLENGE.lock() {
-        Ok(guard) => guard
-            .as_ref()
-            .ok_or(MusicError::ProviderAuthenticationRequired)?()?,
-        Err(_) => return Err(MusicError::ProviderFailed),
+        Ok(guard) => guard.as_ref().ok_or_else(|| {
+            diag::error(
+                "session",
+                "authentication_required",
+                MusicError::ProviderAuthenticationRequired,
+            )
+        })?()
+        .map_err(|error| diag::error("session", "authentication_hook_failed", error))?,
+        Err(_) => return Err(diag::failure("session", "authentication_state_failed")),
     };
     // The client overlay may have exchanged the one-time token itself and
     // shared the session; reuse it instead of spending the token twice.
@@ -91,14 +98,16 @@ async fn exchange(turnstile: &str, retain: bool) -> Result<(String, Instant), Mu
             .json(&json!({"token": turnstile})),
     )
     .await
-    .map_err(|_| MusicError::ProviderFailed)?;
+    .map_err(|error| diag::transport("session_exchange", &error))?;
+    diag::http("session_exchange", response.status());
     match response.status() {
         StatusCode::OK => {
             let value: Value = response
                 .json()
                 .await
-                .map_err(|_| MusicError::ProviderFailed)?;
-            let session = clean(&value["session"], 512).ok_or(MusicError::ProviderFailed)?;
+                .map_err(|_| diag::failure("session_exchange", "invalid_response_json"))?;
+            let session = clean(&value["session"], 512)
+                .ok_or_else(|| diag::failure("session_exchange", "missing_session"))?;
             let expires = expiry(value.get("expires"));
             if retain {
                 *SESSION.lock().unwrap_or_else(|e| e.into_inner()) =
@@ -106,8 +115,12 @@ async fn exchange(turnstile: &str, retain: bool) -> Result<(String, Instant), Mu
             }
             Ok((session, expires))
         }
-        StatusCode::FORBIDDEN => Err(MusicError::ProviderAuthenticationRequired),
-        _ => Err(MusicError::ProviderFailed),
+        StatusCode::FORBIDDEN => Err(diag::error(
+            "session_exchange",
+            "authentication_required",
+            MusicError::ProviderAuthenticationRequired,
+        )),
+        _ => Err(diag::failure("session_exchange", "unexpected_http_status")),
     }
 }
 

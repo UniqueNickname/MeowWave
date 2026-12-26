@@ -50,6 +50,11 @@ impl SearchTrace {
         Some(Self::at(&directory, title, artist, expected_ms))
     }
 
+    #[cfg(test)]
+    pub(crate) fn for_test(directory: &Path) -> Self {
+        Self::at(directory, "Synthetic Song", "Synthetic Artist", Some(2000))
+    }
+
     fn at(directory: &Path, title: &str, artist: &str, expected_ms: Option<u64>) -> Self {
         let title = label(title, 300);
         let artist = label(artist, 128);

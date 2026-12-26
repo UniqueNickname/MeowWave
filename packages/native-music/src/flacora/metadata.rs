@@ -123,11 +123,23 @@ pub(super) fn parse_tidal(id: u64, html: &str) -> Option<Vec<Value>> {
 pub(super) fn fetch(url: &Url, remaining: Duration) -> Option<Vec<Value>> {
     let (host, id) = if let Some(id) = deezer_id(url) {
         (DEEZER_HOST, id)
+    } else if let Some(id) = tidal_id(url) {
+        (TIDAL_HOST, id)
     } else {
-        (TIDAL_HOST, tidal_id(url)?)
+        crate::search_trace::event("flacora_metadata_lookup", || {
+            json!({
+                "service": super::manifest::service_name(url), "result": "direct_lookup_unsupported",
+            })
+        });
+        return None;
     };
     let timeout = remaining.min(Duration::from_secs(4));
     if timeout.is_zero() {
+        crate::search_trace::event("flacora_metadata_lookup", || {
+            json!({
+                "service": super::manifest::service_name(url), "result": "time_budget_exhausted",
+            })
+        });
         return None;
     }
     tokio::runtime::Builder::new_current_thread()
@@ -143,13 +155,21 @@ pub(super) fn fetch(url: &Url, remaining: Duration) -> Option<Vec<Value>> {
                 .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .ok()?;
-            let mut response = client
+            let response = client
                 .get(format!("https://{host}/track/{id}"))
                 .send()
                 .await
-                .ok()?
-                .error_for_status()
+                .map_err(|error| {
+                    crate::search_trace::event("flacora_metadata_lookup", || json!({
+                        "service": super::manifest::service_name(url),
+                        "result": if error.is_timeout() { "timeout" } else if error.is_connect() { "connect_failed" } else { "transport_failed" },
+                    }));
+                })
                 .ok()?;
+            crate::search_trace::event("flacora_metadata_http_response", || json!({
+                "service": super::manifest::service_name(url), "status": response.status().as_u16(),
+            }));
+            let mut response = response.error_for_status().ok()?;
             if response.url().host_str() != Some(host) {
                 return None;
             }
