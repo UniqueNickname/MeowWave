@@ -11,6 +11,38 @@ impl Download<'_> {
         duration: Option<i64>,
         manual_ignore_duration: bool,
     ) -> Result<Acquired, Failure> {
+        self.trace.record("worker_download_attempt", || {
+            json!({
+                "provider": provider, "external_id": search_trace::source_id(provider, key),
+                "expected_ms": duration, "manual_ignore_duration": manual_ignore_duration,
+            })
+        });
+        let result = self
+            .attempt_inner(
+                context,
+                provider,
+                key,
+                source_id,
+                duration,
+                manual_ignore_duration,
+            )
+            .await;
+        self.trace.record("worker_download_outcome", || json!({
+            "provider": provider, "external_id": search_trace::source_id(provider, key),
+            "accepted": result.is_ok(), "error_code": result.as_ref().err().map(|error| error.code()),
+        }));
+        result
+    }
+
+    async fn attempt_inner(
+        &mut self,
+        context: Option<SearchContext<'_, '_>>,
+        provider: MusicProvider,
+        key: &str,
+        source_id: String,
+        duration: Option<i64>,
+        manual_ignore_duration: bool,
+    ) -> Result<Acquired, Failure> {
         use crate::worker::progress;
         use meowwave_native_music::source_statistics::StorageProgressStage as Stage;
         use std::{sync::atomic::AtomicU64, time::Duration};
@@ -34,16 +66,19 @@ impl Download<'_> {
         let writer = Arc::clone(self.writer);
         let downloaded = Arc::new(AtomicU64::new(0));
         let progress_bytes = Arc::clone(&downloaded);
+        let trace = self.trace.clone();
         let mut pending = tokio::task::spawn_blocking(move || {
             let _writer = writer;
             let exceeded = AtomicBool::new(false);
-            let result = provider.prepare_exact_download(&key, &hint, &temporary, |bytes| {
-                progress_bytes.store(bytes, Ordering::Relaxed);
-                if bytes > budget {
-                    exceeded.store(true, Ordering::Relaxed);
-                    return false;
-                }
-                !stopped.load(Ordering::Relaxed)
+            let result = trace.scoped(|| {
+                provider.prepare_exact_download(&key, &hint, &temporary, |bytes| {
+                    progress_bytes.store(bytes, Ordering::Relaxed);
+                    if bytes > budget {
+                        exceeded.store(true, Ordering::Relaxed);
+                        return false;
+                    }
+                    !stopped.load(Ordering::Relaxed)
+                })
             });
             (result, exceeded.load(Ordering::Relaxed))
         });
@@ -76,8 +111,19 @@ impl Download<'_> {
         )
         .await;
         let media =
-            match media::manual_audio(&prepared.path, source_id, duration, manual_ignore_duration)
-                .await
+            match media::manual_audio(
+                &prepared.path,
+                source_id,
+                duration,
+                manual_ignore_duration,
+                |measured_ms, accepted| {
+                    self.trace.record("worker_duration_check", || json!({
+                    "provider": provider, "expected_ms": duration, "measured_ms": measured_ms,
+                    "accepted": accepted, "ignored": manual_ignore_duration,
+                }));
+                },
+            )
+            .await
             {
                 Ok(media) => media,
                 Err(error) => {
@@ -104,6 +150,12 @@ impl Download<'_> {
         };
         self.samples
             .note(provider, StorageOutcome::Success, started);
+        self.trace.record("worker_media_verified", || json!({
+            "provider": provider, "size_bytes": size, "duration_ms": media["duration_ms"],
+            "container": media["container"], "codec": media["codec"], "bitrate": media["bitrate"],
+            "stream_bitrate": media["stream_bitrate"], "sample_rate": media["sample_rate"],
+            "bit_depth": media["bit_depth"],
+        }));
         crate::worker::quality::accept(self.target.quality_baseline.as_ref(), &digest, &media)?;
         Ok(Acquired {
             path: prepared.path,

@@ -27,6 +27,7 @@ import urllib.request
 import uuid
 
 from smoke_parallel import verify_parallel, verify_lease_recovery
+from smoke_trace import verify_trace
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument(
@@ -35,6 +36,7 @@ parser.add_argument(
     default=pathlib.Path(__file__).resolve().parents[2] / "target/debug",
 )
 parser.add_argument("--keep", action="store_true", help="keep synthetic test data for debugging")
+parser.add_argument("--without-search-logs", action="store_true", help="verify opt-out of search diagnostics")
 args = parser.parse_args()
 BIN = args.bin_dir.resolve()
 ROOT = pathlib.Path(tempfile.mkdtemp(prefix="mw-synthetic-"))
@@ -275,6 +277,7 @@ else: sys.exit(1)
         **ENV,
         "MEOWWAVE_STORAGE_AUDIO_SOURCES": policy(["youtube"]),
         "MEOWWAVE_YTDLP_PATH": str(adapter),
+        "MEOWWAVE_AUDIO_SEARCH_DEBUG": "false" if args.without_search_logs else "true",
     }
     owner, owner_args = setup_node(ROOT / "owner", "builtin", OWNER, token, owner_env)
     worker, worker_args = setup_node(
@@ -344,12 +347,9 @@ else: sys.exit(1)
     assert sql("SELECT status FROM storage_jobs WHERE recording_id=?", (recording,)) == [
         ("completed",)
     ]
-    assert not list((ROOT / "worker").rglob("*.m4a"))
-    assert list((ROOT / "owner").rglob("*.m4a"))
-    print(
-        "PASS: autonomous SearchPlan with no descriptor -> synthetic adapter -> external Worker -> real HTTP ticket -> Storage verifies/publishes -> client reads exact bytes",
-        flush=True,
-    )
+    verify_trace(ROOT, args.without_search_logs)
+    if args.without_search_logs:
+        return
     nodes = api("/v1/admin/storage/nodes", token=token)["items"]
     info = {node["id"]: node for node in nodes}
     for node_id, role in [(owner, "builtin"), (worker, "external")]:

@@ -74,7 +74,7 @@ pub(super) async fn audio(
     source_id: String,
     expected_duration: Option<i64>,
 ) -> Result<Value> {
-    probe_audio(path, source_id, expected_duration, false).await
+    probe_audio(path, source_id, expected_duration, false, |_, _| {}).await
 }
 
 /// A missing expectation is allowed only for a user-confirmed exact manual
@@ -84,8 +84,16 @@ pub(super) async fn manual_audio(
     source_id: String,
     expected_duration: Option<i64>,
     ignore_duration: bool,
+    measured: impl FnOnce(i64, bool),
 ) -> Result<Value> {
-    probe_audio(path, source_id, expected_duration, ignore_duration).await
+    probe_audio(
+        path,
+        source_id,
+        expected_duration,
+        ignore_duration,
+        measured,
+    )
+    .await
 }
 
 async fn probe_audio(
@@ -93,6 +101,7 @@ async fn probe_audio(
     source_id: String,
     expected_duration: Option<i64>,
     ignore_duration: bool,
+    measured: impl FnOnce(i64, bool),
 ) -> Result<Value> {
     let mut command = tokio::process::Command::new(ffprobe_path());
     command
@@ -134,11 +143,12 @@ async fn probe_audio(
         return Err("invalid audio duration".into());
     }
     let duration_ms = (duration * 1000.0).round() as i64;
-    if !ignore_duration
-        && !expected_duration
+    let duration_ok = ignore_duration
+        || expected_duration
             .and_then(|expected| u64::try_from(expected).ok())
-            .is_some_and(|expected| duration_matches(expected, duration_ms as u64))
-    {
+            .is_some_and(|expected| duration_matches(expected, duration_ms as u64));
+    measured(duration_ms, duration_ok);
+    if !duration_ok {
         return Err("duration mismatch".into());
     }
     let sample_rate: i64 = stream["sample_rate"]

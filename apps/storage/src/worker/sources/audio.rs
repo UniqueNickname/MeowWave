@@ -14,6 +14,7 @@ use meowwave_native_music::{
         central::{SourceOperation, SourceSnapshot},
         Capability, Platform,
     },
+    search_trace,
     source_resolution::{
         descriptor_provider, new_source, search_query, storage_search_plan, ObservedCandidates,
         SearchPlan, CANDIDATES_PER_QUERY, STORAGE_DESCRIPTOR_LIMIT,
@@ -32,7 +33,9 @@ use super::{
         post,
         source_statistics::{from_music, Samples},
     },
-    media, verified_bytes, Acquired, Failure, SearchContext, Storage, Target,
+    media,
+    trace::Trace,
+    verified_bytes, Acquired, Failure, SearchContext, Storage, Target,
 };
 
 struct Cancel(Arc<AtomicBool>);
@@ -95,6 +98,7 @@ struct Download<'a> {
     budget: u64,
     writer: &'a Arc<OwnedSemaphorePermit>,
     samples: &'a mut Samples,
+    trace: &'a Trace,
 }
 
 #[derive(Deserialize)]
@@ -134,8 +138,20 @@ fn candidates(
     mut results: Vec<ExternalTrack>,
     observed: &mut ObservedCandidates,
     seen: &mut Seen,
+    trace: &Trace,
 ) -> Vec<ExternalTrack> {
+    for candidate in &results {
+        trace.record("metadata_match", || plan.trace_fields(candidate));
+    }
+    let count = results.len();
     observed.retain_new(&mut results);
+    if results.len() < count {
+        trace.record("duplicate_candidates_skipped", || {
+            json!({
+                "provider": provider, "count": count - results.len(),
+            })
+        });
+    }
     plan.sort_candidates(&mut results);
     results
         .into_iter()
@@ -144,7 +160,15 @@ fn candidates(
             descriptor_provider(candidate.provider.as_str(), &candidate.external_id).is_some()
                 && plan.matches(candidate)
         })
-        .filter(|candidate| new_source(seen, candidate))
+        .filter(|candidate| {
+            let fresh = new_source(seen, candidate);
+            if !fresh {
+                trace.record("candidate_skipped", || json!({
+                    "candidate": search_trace::candidate_fields(candidate), "reason": "already_attempted",
+                }));
+            }
+            fresh
+        })
         .take(CANDIDATES_PER_QUERY)
         .collect()
 }
@@ -159,11 +183,13 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
     central: &SourceSnapshot,
     search: Option<SearchContext<'_, '_>>,
     still_current: impl Fn() -> F + Send,
+    trace: &Trace,
 ) -> Result<Acquired, Failure> {
     let effective = storage
         .source_policy
         .descriptors
         .intersect(central, SourceOperation::Download);
+    trace.policy(&effective);
     if let Some(selected) = target.manual_youtube_id.as_deref() {
         let provider = MusicProvider::Youtube;
         if !effective.enabled(provider) || !provider.valid_id(selected) {
@@ -177,6 +203,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
             budget,
             writer,
             samples,
+            trace,
         };
         still_current().await?;
         let mut acquired = download
@@ -213,12 +240,23 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
             if let Some(provider) = descriptor_provider(&source.provider, &source.external_key) {
                 if !effective.enabled(provider) {
                     samples.note(provider, StorageOutcome::Disabled, Instant::now());
+                    trace.record("descriptor_skipped", || {
+                        json!({
+                            "provider": provider, "reason": effective.disabled_reason(provider),
+                            "external_id": search_trace::source_id(provider, &source.external_key),
+                        })
+                    });
                     return None;
                 }
                 return Some((source, provider));
             }
             if let Some(provider) = MusicProvider::from_name(&source.provider) {
                 samples.note(provider, StorageOutcome::Unsupported, Instant::now());
+                trace.record("descriptor_skipped", || {
+                    json!({
+                        "provider": provider, "reason": "invalid_or_unsupported_descriptor",
+                    })
+                });
             }
             None
         })
@@ -230,6 +268,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         budget,
         writer,
         samples,
+        trace,
     };
     for (source, provider) in sources.into_iter().take(STORAGE_DESCRIPTOR_LIMIT) {
         let Some(duration) = target
@@ -240,6 +279,12 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
             download
                 .samples
                 .note(provider, StorageOutcome::Mismatch, Instant::now());
+            trace.record("descriptor_skipped", || {
+                json!({
+                    "provider": provider, "reason": "missing_or_invalid_duration",
+                    "external_id": search_trace::source_id(provider, &source.external_key),
+                })
+            });
             attempts.invalid_media = true;
             continue;
         };
@@ -264,9 +309,17 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         }
     }
     let Some(context) = search else {
+        trace.record(
+            "search_plan_skipped",
+            || json!({"reason": "missing_server_context"}),
+        );
         return Err(attempts.failure());
     };
     let Some(duration) = target.duration_ms.and_then(|ms| u64::try_from(ms).ok()) else {
+        trace.record(
+            "search_plan_skipped",
+            || json!({"reason": "missing_duration"}),
+        );
         return Err(attempts.failure());
     };
     let Some(plan) = storage_search_plan(
@@ -275,9 +328,19 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         duration,
         &target.search_artist_aliases,
     ) else {
+        trace.record(
+            "search_plan_skipped",
+            || json!({"reason": "invalid_canonical_identity"}),
+        );
         return Err(attempts.failure());
     };
     let plan = plan.with_provider_policy(&effective);
+    trace.record("search_plan_started", || {
+        json!({
+            "queries": plan.queries().len(),
+            "aliases": target.search_artist_aliases.len(),
+        })
+    });
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();
     let mut discovered = 0;
@@ -303,8 +366,10 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         let surface = *surface;
         let query = query.clone();
         let titles = titles.clone();
+        let query_trace = trace.clone();
         let results = tokio::task::spawn_blocking(move || {
-            surface.search_for(&query, &titles, || !stopped.load(Ordering::Relaxed))
+            query_trace
+                .scoped(|| surface.search_for(&query, &titles, || !stopped.load(Ordering::Relaxed)))
         })
         .await
         .map_err(|_| Failure::Internal)?;
@@ -316,7 +381,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
                 continue;
             }
         };
-        let found = candidates(&plan, provider, results, &mut observed, &mut seen);
+        let found = candidates(&plan, provider, results, &mut observed, &mut seen, trace);
         if found.is_empty() {
             download
                 .samples
@@ -324,6 +389,10 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         }
         for candidate in found {
             if discovered >= STORAGE_DESCRIPTOR_LIMIT {
+                trace.record(
+                    "search_plan_exhausted",
+                    || json!({"reason": "attempt_limit"}),
+                );
                 return Err(attempts.failure());
             }
             discovered += 1;
@@ -342,7 +411,11 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
                 Ok(mut acquired) => {
                     // Recheck the live lease after byte/duration validation.
                     still_current().await?;
-                    if register(context, &candidate, &mut acquired).await? {
+                    let registered = register(context, &candidate, &mut acquired).await?;
+                    trace.record("source_registration", || json!({
+                        "candidate": search_trace::candidate_fields(&candidate), "accepted": registered,
+                    }));
+                    if registered {
                         return Ok(acquired);
                     }
                     download
@@ -354,6 +427,10 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
             }
         }
     }
+    trace.record(
+        "search_plan_exhausted",
+        || json!({"reason": "no_usable_candidate"}),
+    );
     Err(attempts.failure())
 }
 
@@ -394,6 +471,7 @@ mod tests {
             ],
             &mut observed,
             &mut seen,
+            &Trace::default(),
         );
         assert_eq!(found.len(), CANDIDATES_PER_QUERY);
         assert!(found

@@ -22,6 +22,7 @@ use crate::{hash_file_async, safe_metadata, Storage};
 
 mod audio;
 pub(super) mod local_artwork;
+mod trace;
 
 pub(super) struct Acquired {
     pub(super) path: PathBuf,
@@ -164,7 +165,18 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         still_current().await?;
         artwork(&storage.root, target, budget).await
     } else {
-        audio::acquire(
+        let trace = trace::Trace::new(storage, target);
+        trace.record("worker_acquisition_started", || {
+            serde_json::json!({
+                "job_id": search.map(|(_, _, lease)| lease.job_id),
+                "fence": search.map(|(_, _, lease)| lease.fence),
+                "kind": target.kind,
+                "known_descriptors": target.sources.len(),
+                "manual": target.manual_youtube_id.is_some(),
+                "quality_upgrade": target.quality_baseline.is_some(),
+            })
+        });
+        let result = audio::acquire(
             storage,
             target,
             budget,
@@ -173,8 +185,16 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
             central,
             search,
             still_current,
+            &trace,
         )
-        .await
+        .await;
+        trace.record("worker_acquisition_finished", || {
+            serde_json::json!({
+                "accepted": result.is_ok(),
+                "error_code": result.as_ref().err().map(|error| error.code()),
+            })
+        });
+        result
     }
 }
 
