@@ -4,6 +4,38 @@ MeowWave — частный музыкальный сервис с локаль�
 
 Для первого запуска каталога и уже сохранённой локальной медиатеки достаточно Server и Windows-клиента. Для получения новых аудиофайлов и онлайн-воспроизведения нужен Storage; анализатор опционален.
 
+## Локальный деплой Server и Storage на старый Android
+
+Для подготовленного Galaxy M51 используйте `.\meowwave.cmd deploy status`
+и `.\meowwave.cmd deploy` из корня проекта. Для сборки другой локальной
+ветки укажите `.\meowwave.cmd deploy --branch main`. Повторять `init` и
+`migrate` при обновлении не нужно. [Сеть, данные и восстановление на M51](docs/server-migration.md#galaxy-m51).
+
+Сборка ARM64 выполняется на ПК в WSL 2, а телефон запускает Linux-бинарники
+через Debian в Termux. GitHub Releases и облачная сборка не нужны.
+Подключение по SSH через локальную сеть, отдельные версии, проверка SHA-256,
+согласованный снимок БД и автоматический откат при неудачном старте.
+
+```powershell
+.\meowwave.cmd deploy setup
+.\meowwave.cmd deploy build
+.\meowwave.cmd deploy build --branch main --server
+# После подключения телефона и настройки SSH:
+.\meowwave.cmd deploy init
+.\meowwave.cmd deploy
+.\meowwave.cmd deploy --branch main --storage
+.\meowwave.cmd deploy status
+.\meowwave.cmd deploy logs
+.\meowwave.cmd deploy restart
+.\meowwave.cmd deploy rollback
+```
+
+Полная инструкция по WSL, SSH, первоначальному окружению, безопасному
+переносу существующей БД, медиа и конфигурации, обновлениям, подключению
+Windows/Android клиентов и восстановлению после замены телефона:
+[docs/server-migration.md](docs/server-migration.md).
+На этапе подготовки сборка не требует телефона и не меняет локальные данные.
+
 ## Первый запуск на Windows
 
 **Требования:** Windows x64, Node.js 24 LTS с npm, Rust для `x86_64-pc-windows-msvc`, Visual Studio Build Tools с C++ и Windows SDK, WebView2 Runtime. CI использует Rust 1.100.1. Для первой сборки нужен доступ к реестрам Cargo и npm либо заполненный локальный кеш.

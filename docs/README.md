@@ -13,7 +13,7 @@ MeowWave — частный музыкальный сервис. Сервер х
 | Каталог и источники | [METADATA](METADATA.md), [ARTWORK](ARTWORK.md), [TRACK_IDENTIFICATION](TRACK_IDENTIFICATION.md), [MUSIC_PROVIDERS](MUSIC_PROVIDERS.md), [LYRICS](LYRICS.md), [IMPORT](IMPORT.md) |
 | Персонализация | [LISTENING_STATS](LISTENING_STATS.md), [TASTE_PROFILE](TASTE_PROFILE.md), [EMBEDDINGS](EMBEDDINGS.md), [RECOMMENDATIONS](RECOMMENDATIONS.md), [MY_WAVE](MY_WAVE.md), [DAILY_MIX](DAILY_MIX.md), [WEEKLY_RELEASES](WEEKLY_RELEASES.md), [RADIO](RADIO.md), [THEMATIC_PLAYLISTS](THEMATIC_PLAYLISTS.md) |
 | Интерфейс | [FRONTEND_ARCHITECTURE](FRONTEND_ARCHITECTURE.md), [UI_KIT](UI_KIT.md), [UI_GUIDELINES](UI_GUIDELINES.md), [UI_DESKTOP](UI_DESKTOP.md), [UI_MOBILE](UI_MOBILE.md) |
-| Эксплуатация | [SCHEDULER](SCHEDULER.md), [ADMIN](ADMIN.md), [DEPLOYMENT](DEPLOYMENT.md), [TESTING](TESTING.md) |
+| Эксплуатация | [SCHEDULER](SCHEDULER.md), [ADMIN](ADMIN.md), [DEPLOYMENT](DEPLOYMENT.md), [локальный деплой и переезд](server-migration.md), [TESTING](TESTING.md) |
 | Управление разработкой | [IMPLEMENTATION_PROGRESS](IMPLEMENTATION_PROGRESS.md), [ROADMAP](ROADMAP.md), [DECISIONS](DECISIONS.md), [CATALOG_STORAGE_PLAN](CATALOG_STORAGE_PLAN.md), [OPEN_QUESTIONS](OPEN_QUESTIONS.md), [AGENTS](AGENTS.md) |
 | Служебные результаты | [Исторический итог и аудит спецификации](REPORT.md), [Наблюдения](research/OBSERVATIONS.md), [Проверка лицензий](research/LICENSES.md), [Источники исследования](research/PROVIDERS.md) |
 

@@ -1,6 +1,7 @@
 @echo off
 setlocal DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
+if /i "%~1"=="deploy" goto deploy
 call :load_env
 
 if /i "%~1"=="build" goto build
@@ -22,8 +23,17 @@ echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
 echo        meowwave.cmd desktop-enroll ^<username^>
 echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices ^| artwork-upscale-setup
 echo        meowwave.cmd storage-build ^| storage-check ^| storage-repair-layout ^| storage-pair ^| storage
+echo        meowwave.cmd deploy [init^|build^|status^|logs^|restart^|rollback] [--branch BRANCH] [--server^|--storage]
 popd
 exit /b 2
+
+:deploy
+if /i "%~2"=="setup" (
+    wsl.exe -- bash scripts/deploy/setup-wsl.sh
+    goto finish
+)
+wsl.exe -- python3 scripts/deploy/host.py --from-cmd %*
+goto finish
 
 :build
 cargo build --locked -p meowwave-server --bin meowwave-server || goto failed

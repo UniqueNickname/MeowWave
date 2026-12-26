@@ -184,6 +184,7 @@ onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop
     <WorkspacePage
       v-if="account" :key="JSON.stringify([session.serverUrl.value, account.id])"
       :account="account"
+      :monitor-storage="desktopAdmin === true && canManageStorage && account.desktop_authorized === true && !account.network_reauth_required"
       :session="session"
       :section="section"
       :update-library="updateLibrary"

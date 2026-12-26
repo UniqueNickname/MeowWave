@@ -80,7 +80,8 @@ async fn queue(
                      WHERE r.id = storage_jobs.release_id)
                 ) AS title
          FROM storage_visible_jobs AS storage_jobs
-         ORDER BY CASE WHEN status='running' THEN 0 WHEN status='failed' THEN 1
+         ORDER BY CASE WHEN status IN ('retry','failed') AND error_code='MONOCHROME_AUTH_REQUIRED' THEN -1
+                  WHEN status='running' THEN 0 WHEN status='failed' THEN 1
                   WHEN status='retry' AND waiting_for_source=0 THEN 2 WHEN status='queued' THEN 3
                   WHEN status='retry' THEN 4 ELSE 5 END,
                   created_at DESC, id DESC LIMIT 100",
