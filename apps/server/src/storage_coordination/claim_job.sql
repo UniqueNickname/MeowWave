@@ -29,7 +29,7 @@ compatible_audio(job_id,node_id) AS NOT MATERIALIZED (
     SELECT j.id,s.node_id FROM storage_jobs j CROSS JOIN node_sources s
     WHERE j.recording_id IS NOT NULL AND (
       (j.manual_youtube_id IS NOT NULL AND s.provider='youtube') OR (j.manual_youtube_id IS NULL AND (
-        EXISTS (
+        (j.waiting_for_source=0 AND EXISTS (
             SELECT 1 FROM recordings r
             JOIN recording_credits c ON c.recording_id=r.id AND c.role='credited'
               AND c.position=(SELECT min(position) FROM recording_credits
@@ -37,19 +37,21 @@ compatible_audio(job_id,node_id) AS NOT MATERIALIZED (
             JOIN artists a ON a.id=c.artist_id
             WHERE r.id=j.recording_id AND r.duration_ms BETWEEN 1 AND 1200000
               AND length(trim(r.title))>0 AND length(trim(a.name)) BETWEEN 1 AND 200
-        ) OR EXISTS (
+        )) OR EXISTS (
             WITH RECURSIVE linked(id) AS (
                 SELECT j.recording_id UNION SELECT r.id FROM recordings r
                 JOIN linked l ON r.merged_to=l.id
             )
             SELECT 1 FROM recording_sources d JOIN linked l ON d.recording_id=l.id
-            WHERE d.provider=s.provider
+            WHERE d.provider=s.provider AND (j.waiting_for_source=0
+                OR EXISTS (SELECT 1 FROM storage_source_observations o WHERE o.source_id=d.id)
+                OR EXISTS (SELECT 1 FROM playback_source_observations o WHERE o.source_id=d.id))
         )
     )))
 )
 UPDATE storage_jobs SET status = 'running', attempt = attempt + 1,
     fence = fence + 1, node_id = ?1, lease_generation = ?2,
-    lease_until = ?3, error_code = NULL
+    lease_until = ?3, error_code = NULL, waiting_for_source=0
 WHERE id = (
     SELECT j.id FROM storage_jobs j
     WHERE (j.kind = ?4 OR (?4 = 'download' AND j.kind IN ('resolve', 'audio')))
@@ -91,6 +93,16 @@ WHERE id = (
           SELECT 1 FROM storage_nodes legacy WHERE legacy.id=?1 AND legacy.role='builtin'
             AND json_type(legacy.capabilities,'$.sources') IS NULL
             AND coalesce(json_extract(legacy.capabilities,'$.ffprobe'),1)=1
+            AND (j.waiting_for_source=0 OR EXISTS (
+                WITH RECURSIVE linked(id) AS (
+                    SELECT j.recording_id UNION SELECT r.id FROM recordings r
+                    JOIN linked l ON r.merged_to=l.id
+                )
+                SELECT 1 FROM recording_sources d JOIN linked l ON d.recording_id=l.id
+                JOIN json_each(?11) enabled ON enabled.value=d.provider
+                WHERE EXISTS (SELECT 1 FROM storage_source_observations o WHERE o.source_id=d.id)
+                   OR EXISTS (SELECT 1 FROM playback_source_observations o WHERE o.source_id=d.id)
+            ))
       )))
       AND (?8 OR (j.quality_profile='original' AND j.manual_youtube_id IS NULL AND EXISTS (SELECT 1 FROM cache_owners c WHERE c.recording_id=j.recording_id AND c.node_id=?1)) OR NOT EXISTS (
          SELECT 1 FROM storage_nodes n2

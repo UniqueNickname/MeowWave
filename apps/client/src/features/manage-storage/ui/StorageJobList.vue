@@ -9,7 +9,13 @@ defineProps<{ jobs: StorageQueue['items'], disabled: boolean, classes: Record<st
 const emit = defineEmits<{ retry: [id: string], remove: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
-function jobStatus(status: string) {
+function waitingForSource(job: StorageQueue['items'][number]) {
+  return job.status === 'retry' && job.error_code === 'WAITING_FOR_SOURCE'
+}
+
+function jobStatus(job: StorageQueue['items'][number]) {
+  if (waitingForSource(job)) return t('storageWaitingForSource')
+  const status = job.status
   switch (status) {
     case 'queued': return t('storageQueued')
     case 'running': return t('storageRunning')
@@ -56,7 +62,7 @@ function failureLabel(code: string): string {
     <li v-for="job in jobs" :key="job.id">
       <div :class="classes.row">
         <strong :class="classes.copy">{{ job.title || t('storageUnknownTarget') }}</strong>
-        <span :class="classes.status">{{ jobStatus(job.status) }}</span>
+        <span :class="classes.status">{{ jobStatus(job) }}</span>
       </div>
       <p :class="classes.muted">
         {{ job.quality_profile === 'playback' ? t('storageOnlineCacheJob') : jobKind(job.kind) }}
@@ -74,14 +80,17 @@ function failureLabel(code: string): string {
           · {{ t(`storageDiagnostics.reason.${job.diagnostics.local_reason}`) }}
         </template>
       </p>
-      <p v-if="job.error_code && !(job.status === 'running' && job.diagnostics?.local_state === 'transferring' && job.error_code === 'SOURCE_UNAVAILABLE')" :class="classes.error">
+      <p v-if="waitingForSource(job)" :class="classes.muted">
+        {{ t('storageWaitingForSourceHint') }}
+      </p>
+      <p v-else-if="job.error_code && !(job.status === 'running' && job.diagnostics?.local_state === 'transferring' && job.error_code === 'SOURCE_UNAVAILABLE')" :class="classes.error">
         {{ job.diagnostics?.local_state === 'transfer_failed' && job.error_code === 'SOURCE_UNAVAILABLE' ? t('storageDiagnostics.local.transfer_failed') : failureLabel(job.error_code) }}
       </p>
       <p v-if="job.error_code === 'SOURCE_UNAVAILABLE' && job.diagnostics?.known_sources.length === 1 && job.diagnostics.known_sources[0] === 'flacora' && job.diagnostics.local_state !== 'transferring'" :class="classes.muted">
         {{ t('storageDiagnostics.flacoraLocal') }}
       </p>
       <div :class="classes.actions">
-        <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && ['OWNER_CANCELLED', 'CACHE_REQUEST_CANCELLED'].includes(job.error_code ?? ''))" variant="ghost" :disabled="disabled" @click="emit('retry', job.id)">
+        <UiButton v-if="waitingForSource(job) || job.status === 'failed' || (job.status === 'cancelled' && ['OWNER_CANCELLED', 'CACHE_REQUEST_CANCELLED'].includes(job.error_code ?? ''))" variant="ghost" :disabled="disabled" @click="emit('retry', job.id)">
           {{ t('storageRetryJob') }}
         </UiButton>
         <UiButton v-if="['queued', 'running', 'retry', 'failed'].includes(job.status)" variant="ghost" :disabled="disabled" @click="emit('remove', job.id)">

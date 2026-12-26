@@ -257,3 +257,66 @@ describe('profile download inventory', () => {
     }
   })
 })
+
+describe('native download reconciliation', () => {
+  it('reads status after native queue cleanup and retires stale errors without trusting registry rows', async () => {
+    const { inventory, scope } = setup()
+    const old = { operation_id: 'old', recording_id: track.recording_id, title: track.title, phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' }
+    let retired = false
+    let currentStatus: { recording_id: string, phase: 'failed', bytes: number, error: string } | null = {
+      recording_id: track.recording_id, phase: 'failed', bytes: 0, error: old.error,
+    }
+    const heldPresence = later<DownloadInventorySnapshot>()
+    native.inventory.mockImplementation(async (known, reconcile) => reconcile
+      ? heldPresence.promise
+      : known === 'registry' ? { revision: 'registry' } : { revision: 'registry', items: [track] })
+    native.status.mockImplementation(async () => currentStatus)
+    native.queue.mockImplementation(async () => {
+      if (!retired) return [old]
+      await Promise.resolve()
+      currentStatus = null
+      return []
+    })
+    try {
+      inventory.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.items.value).toEqual([track])
+      expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(false)
+      expect(inventory.queuedDownloads.value).toEqual([old])
+      expect(inventory.status.value?.error).toBe(old.error)
+      retired = true
+      await inventory.refreshJobs()
+      expect(inventory.queuedDownloads.value).toEqual([])
+      expect(inventory.status.value).toBeNull()
+      // The durable queue changed, but availability must wait for actual proof.
+      expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(false)
+      heldPresence.resolve({ revision: 'registry', unavailable_ids: [] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.downloadedIds.value.has(track.recording_id)).toBe(true)
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('does not reinsert an old failure after an acknowledged retry or erase independent file tasks', async () => {
+    const { inventory, scope } = setup()
+    const failed = { operation_id: 'storage:old', recording_id: track.recording_id, title: track.title, phase: 'retry' as const, error: 'EXTERNAL_SOURCE_MISSING', source_key: 'storage' }
+    const manual = { ...failed, operation_id: 'local-file:other', source_key: 'local-file', error: 'INVALID_MEDIA' }
+    const accepted = { ...failed, phase: 'queued' as const, error: null }
+    native.queue.mockResolvedValue([failed, manual])
+    const held = later<typeof failed[]>()
+    try {
+      await inventory.refreshJobs()
+      native.queue.mockReturnValueOnce(held.promise).mockResolvedValue([accepted, manual])
+      const old = inventory.refreshJobs()
+      inventory.acknowledge(accepted)
+      expect(inventory.queuedDownloads.value).toEqual([accepted, manual])
+      held.resolve([failed, manual])
+      await old
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.queuedDownloads.value).toEqual([accepted, manual])
+    } finally {
+      scope.stop()
+    }
+  })
+})

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 for (const variant of [
-  { width: 1360, locale: 'ru', theme: 'dark', history: 'История задач', label: 'Передача локального файла', external: 'Поиск источника', audio: 'Аудио', cover: 'Обложка', technical: 'Технические сведения', connect: 'Не удалось соединиться со Storage' },
-  { width: 700, locale: 'en', theme: 'light', history: 'Task history', label: 'Transfer local file', external: 'Resolve source', audio: 'Audio', cover: 'Artwork', technical: 'Technical details', connect: 'Could not connect to Storage' },
+  { width: 1360, locale: 'ru', theme: 'dark', history: 'История задач', label: 'Передача локального файла', external: 'Поиск источника', audio: 'Аудио', cover: 'Обложка', technical: 'Технические сведения', connect: 'Не удалось соединиться со Storage', parked: 'Ожидает источник или локальную копию' },
+  { width: 700, locale: 'en', theme: 'light', history: 'Task history', label: 'Transfer local file', external: 'Resolve source', audio: 'Audio', cover: 'Artwork', technical: 'Technical details', connect: 'Could not connect to Storage', parked: 'Waiting for a source' },
 ]) {
   test(`storage local import is distinct from provider resolution: ${variant.locale}`, async ({ page }, info) => {
     await page.addInitScript(({ locale, theme }) => {
@@ -18,11 +18,12 @@ for (const variant of [
           if (name === 'storage_admin_overview') return {
             policy: { auto_fill_enabled: true, revision: 1, disk_budget_bytes: 100000000000, max_concurrent_jobs: 2 },
             nodes: { items: [] },
-            queue: { counts: { queued: 1, running: 0, retry: 0, failed: 2, completed: 0, cancelled: 0 },
+            queue: { counts: { queued: 1, running: 0, retry: 1, failed: 2, completed: 0, cancelled: 0 },
               items: [{ ...pending, id: 'local', title: '9Lana — BALALAIKA Acoustic Version', local_import: true },
                 { ...pending, id: 'external', title: 'Other artist — Song', status: 'failed', attempt: 6, error_code: 'SOURCE_UNAVAILABLE',
                   diagnostics: { local_state: 'client_deferred', local_reason: 'network_connect', known_sources: ['flacora', 'youtube'],
                     source_attempts: [{ provider: 'youtube', outcome: 'timeout', elapsed_ms: 80 }] } },
+                { ...pending, id: 'parked', title: 'Waiting fixture', kind: 'audio', status: 'retry', error_code: 'WAITING_FOR_SOURCE' },
                 { ...pending, id: 'cover', title: 'Album cover', recording_id: null, release_id: 'release', kind: 'artwork', status: 'failed', error_code: 'SOURCE_UNAVAILABLE' }],
               batches: [], inventory: [], deletion_candidates: [] },
           }
@@ -53,6 +54,10 @@ for (const variant of [
     await external.getByText(variant.technical, { exact: true }).click()
     await expect(external.getByText(/Flacora/)).toBeVisible()
     await expect(external.getByText(/YouTube.*80/)).toBeVisible()
+    const parked = page.getByRole('listitem').filter({ hasText: 'Waiting fixture' })
+    await expect(parked.getByText(variant.parked, { exact: true })).toBeVisible()
+    await parked.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath('storage-waiting-for-source.png') })
     await local.scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath('storage-local-import.png') })
   })

@@ -20,6 +20,9 @@ struct Local {
     audio: storage_fallback::Cursor,
     lyrics: lyrics_storage::upload::Cursor,
     model: analysis::ModelProbe,
+    availability: crate::library::local_audio::managed::reconcile::Cursor,
+    availability_synced: Option<std::time::Instant>,
+    waiting_downloads: crate::library::local_audio::auto_download::waiting::Cursor,
 }
 
 pub(super) async fn run(app: AppHandle, lane: Lane, mut stop: watch::Receiver<bool>) {
@@ -151,18 +154,55 @@ async fn step(
         Lane::Reports => {
             let first = catalog::verified_sources::flush(auth).await;
             if auth.wake.offline() && first.is_err() {
+                local.availability_synced = None;
                 return auth_outcome(lane, first);
             }
             let second = catalog::observations::flush_one(auth).await;
             // Keep admission and policy revocation moving on reconnect even if
             // a source lookup failed; these are independent durable reports.
             let storage = crate::library::storage_audio_sync::flush(auth).await;
-            match (first, second, storage) {
-                (Ok(a), Ok(b), Ok(c)) => work(a || b || c),
-                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => auth_outcome(lane, Err(e)),
+            let refresh = local
+                .availability_synced
+                .is_none_or(|last| last.elapsed() >= Duration::from_secs(900));
+            let availability =
+                crate::library::sync_snapshot::flush_availability(auth, refresh).await;
+            if (refresh && availability.is_ok()) || matches!(&availability, Ok(true)) {
+                local.availability_synced = Some(std::time::Instant::now());
+            }
+            match (first, second, storage, availability) {
+                (Ok(a), Ok(b), Ok(c), Ok(d)) => work(a || b || c || d),
+                (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                    auth_outcome(lane, Err(e))
+                }
             }
         }
         Lane::Downloads => {
+            // Repair only verified local files, even when offline. Report and
+            // queue reconciliation are bounded so neither blocks new work.
+            if let Some(_lease) = downloads.maintenance_guard() {
+                match crate::library::local_audio::managed::reconcile::step(
+                    auth,
+                    &mut local.availability,
+                )
+                .await
+                {
+                    Ok(_) if local.availability.has_more() => return Outcome::Progress,
+                    Ok(_) => {}
+                    Err(error) => log(lane, &downloads::error_code(&error)),
+                }
+            }
+            if !auth.wake.offline() && !auth.network_reauth_required() {
+                match crate::library::local_audio::auto_download::waiting::step(
+                    auth,
+                    &mut local.waiting_downloads,
+                )
+                .await
+                {
+                    Ok(_) if local.waiting_downloads.has_more() => return Outcome::Progress,
+                    Ok(_) => {}
+                    Err(error) => log(lane, &downloads::error_code(&error)),
+                }
+            }
             // Existing imports and explicit queued requests still run. Do
             // not start speculative like/playlist downloads during playback.
             match downloads
@@ -175,7 +215,10 @@ async fn step(
                 Ok(progress) => work(progress),
                 // The durable intent remains pending; yield the local slot so
                 // another ready recording can be copied without error backoff.
-                Err(crate::audio::AudioError::DownloadStorageWaiting) => Outcome::Progress,
+                Err(
+                    crate::audio::AudioError::DownloadStorageWaiting
+                    | crate::audio::AudioError::DownloadWaitingForSource,
+                ) => Outcome::Progress,
                 Err(crate::audio::AudioError::DownloadBusy) => Outcome::Deferred,
                 Err(error) => {
                     log(lane, &downloads::error_code(&error));

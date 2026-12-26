@@ -172,7 +172,7 @@ pub(crate) async fn request_manual_youtube(
     let selected = sqlx::query(
         "UPDATE storage_jobs SET manual_youtube_id=?2,manual_ignore_duration=?3,
           status='queued',attempt=0,fence=fence+1,node_id=NULL,lease_generation=NULL,
-          lease_until=NULL,next_attempt_at=0,error_code=NULL,priority=max(priority,?4)
+          lease_until=NULL,next_attempt_at=0,error_code=NULL,waiting_for_source=0,priority=max(priority,?4)
          WHERE recording_id=?1 AND quality_profile='original' AND kind IN ('resolve','audio')
            AND status IN ('queued','retry','running') AND manual_youtube_id IS NULL
            AND NOT EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=?1)",

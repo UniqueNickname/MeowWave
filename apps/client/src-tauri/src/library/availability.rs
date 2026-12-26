@@ -85,14 +85,20 @@ pub(super) async fn enqueue_report(
     sqlx::query(
         "WITH latest AS (
              SELECT coalesce(confirmed_revision, base_version) AS version, payload
-             FROM outbox WHERE kind = 'availability' AND entity_id = ?1 ORDER BY local_seq DESC LIMIT 1
+             FROM outbox WHERE kind = 'availability' AND entity_id = ?1
+               AND (state <> 'acknowledged' OR coalesce(confirmed_revision,0) >= coalesce(
+                   (SELECT version FROM cached_entities WHERE kind='availability' AND entity_id=?1),0))
+             ORDER BY local_seq DESC LIMIT 1
          ), cached AS (
              SELECT version, json_object('state', json_extract(payload, '$.state')) AS payload
              FROM cached_entities WHERE kind = 'availability' AND entity_id = ?1
          )
          INSERT INTO outbox (op_id, kind, entity_id, base_version, payload)
-         SELECT ?2, 'availability', ?1, coalesce(?4, (SELECT version FROM latest), (SELECT version FROM cached), 0), ?3
-         WHERE ?4 IS NOT NULL OR coalesce((SELECT payload FROM latest), (SELECT payload FROM cached), '') <> ?3",
+         SELECT ?2, 'availability', ?1, coalesce(?4,(SELECT version FROM latest),(SELECT version FROM cached),0), ?3
+         WHERE ?4 IS NOT NULL OR CASE
+             WHEN json_type(?3,'$.download') IS NULL THEN coalesce(json_extract(
+                 coalesce((SELECT payload FROM latest),(SELECT payload FROM cached),'{}'),'$.state'),'') <> json_extract(?3,'$.state')
+             ELSE coalesce((SELECT payload FROM latest),(SELECT payload FROM cached),'') <> ?3 END",
     )
     .bind(id)
     .bind(uuid::Uuid::new_v4().to_string())
@@ -101,4 +107,40 @@ pub(super) async fn enqueue_report(
     .execute(&mut **transaction)
     .await?;
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use sqlx::Connection;
+
+    #[tokio::test]
+    async fn verified_ready_file_repairs_a_newer_missing_snapshot_without_duplicate_reports() {
+        let root = tempfile::tempdir().unwrap();
+        let mut db = crate::library::profile_db::open_database(&root.path().join("sync.sqlite"))
+            .await
+            .unwrap();
+        let device = uuid::Uuid::new_v4();
+        let recording = uuid::Uuid::new_v4();
+        let key = format!("{device}/{recording}");
+        sqlx::query("INSERT INTO cached_entities(kind,entity_id,version,payload) VALUES('availability',?,7,'{\"state\":\"missing\"}')")
+            .bind(&key).execute(&mut db).await.unwrap();
+        sqlx::query("INSERT INTO outbox(op_id,kind,entity_id,base_version,payload,state,confirmed_revision) VALUES(?,'availability',?,1,'{\"state\":\"available\"}','acknowledged',2)")
+            .bind(uuid::Uuid::new_v4().to_string()).bind(&key).execute(&mut db).await.unwrap();
+        for _ in 0..2 {
+            let mut tx = db.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            enqueue(&mut tx, device, recording, FileState::Available)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+        let reports: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT base_version,payload FROM outbox WHERE state='pending' AND entity_id=?",
+        )
+        .bind(key)
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(reports, vec![(7, "{\"state\":\"available\"}".into())]);
+    }
 }

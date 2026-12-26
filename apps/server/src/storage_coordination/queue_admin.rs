@@ -60,11 +60,10 @@ async fn queue(
     local_peer(source)?;
     let mut tx = state.database.begin().await?;
     require_owner(&mut tx, &headers).await?;
-    let counts: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT status, count(*) FROM storage_jobs WHERE history_hidden = 0 GROUP BY status",
-    )
-    .fetch_all(&mut *tx)
-    .await?;
+    let counts: Vec<(String, i64)> =
+        sqlx::query_as("SELECT status, count(*) FROM storage_visible_jobs GROUP BY status")
+            .fetch_all(&mut *tx)
+            .await?;
     let mut items: Vec<JobRow> = sqlx::query_as(
         "SELECT id, recording_id, release_id, kind, quality_profile, status, attempt, next_attempt_at,
                 error_code, batch_id, fence,
@@ -80,9 +79,10 @@ async fn queue(
                     (SELECT substr(r.title, 1, 200) FROM releases r
                      WHERE r.id = storage_jobs.release_id)
                 ) AS title
-         FROM storage_jobs WHERE history_hidden = 0
-         ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'failed' THEN 1
-                  WHEN 'retry' THEN 2 WHEN 'queued' THEN 3 ELSE 4 END,
+         FROM storage_visible_jobs AS storage_jobs
+         ORDER BY CASE WHEN status='running' THEN 0 WHEN status='failed' THEN 1
+                  WHEN status='retry' AND waiting_for_source=0 THEN 2 WHEN status='queued' THEN 3
+                  WHEN status='retry' THEN 4 ELSE 5 END,
                   created_at DESC, id DESC LIMIT 100",
     )
     .fetch_all(&mut *tx)
@@ -399,9 +399,9 @@ async fn cancel(
     // Cancel the manual override, not the durable automatic intent.
     // A running worker loses its lease and cannot publish using that fence.
     sqlx::query(
-        "UPDATE storage_jobs SET status = 'queued', node_id = NULL, lease_until = NULL,
+        "UPDATE storage_jobs SET status = CASE WHEN waiting_for_source=1 THEN 'retry' ELSE 'queued' END, node_id = NULL, lease_until = NULL,
              lease_generation = NULL, next_attempt_at = 0, attempt = max(0, attempt - 1),
-             error_code = 'BATCH_CANCELLED'
+             error_code = CASE WHEN waiting_for_source=1 THEN 'WAITING_FOR_SOURCE' ELSE 'BATCH_CANCELLED' END
          WHERE batch_id = ? AND status = 'running'",
     )
     .bind(batch)
@@ -416,7 +416,7 @@ async fn cancel_job_target(
     now: i64,
 ) -> Result<Value, AuthFailure> {
     let changed = sqlx::query(
-        "UPDATE storage_jobs AS j SET status = 'cancelled',
+        "UPDATE storage_jobs AS j SET status = 'cancelled', waiting_for_source=0,
              error_code = CASE WHEN j.quality_profile='playback' THEN 'CACHE_REQUEST_CANCELLED' ELSE 'OWNER_CANCELLED' END,
              node_id = NULL, lease_until = NULL, lease_generation = NULL,
              next_attempt_at = CASE WHEN j.quality_profile='playback' THEN ?2+60000 ELSE 0 END
@@ -436,14 +436,16 @@ async fn cancel_job_target(
 async fn retry(tx: &mut Transaction<'_, Sqlite>, job: &str) -> Result<Value, AuthFailure> {
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let changed = sqlx::query(
-        "UPDATE storage_jobs AS j SET status='queued',attempt=0,error_code=NULL,next_attempt_at=0,history_hidden=0
+        "UPDATE storage_jobs AS j SET status='queued',attempt=0,error_code=NULL,next_attempt_at=0,history_hidden=0,waiting_for_source=0
          WHERE j.id=?1 AND ((j.quality_profile<>'playback' AND (j.recording_id IS NULL OR EXISTS (
              SELECT 1 FROM storage_authorized_audio i WHERE i.recording_id=j.recording_id
          ))) OR (j.quality_profile='playback' AND EXISTS (
              SELECT 1 FROM storage_online_requests r WHERE r.recording_id=j.recording_id AND r.last_seen>?2
-         ))) AND (j.status='failed' OR (j.status='cancelled' AND j.error_code IN ('OWNER_CANCELLED','CACHE_REQUEST_CANCELLED')))
+         ))) AND (j.status='failed' OR (j.status='retry' AND j.waiting_for_source=1)
+             OR (j.status='cancelled' AND j.error_code IN ('OWNER_CANCELLED','CACHE_REQUEST_CANCELLED')))
          AND NOT EXISTS (SELECT 1 FROM storage_jobs k WHERE k.id<>j.id
-           AND k.kind=j.kind AND k.quality_profile=j.quality_profile AND k.recording_id IS j.recording_id
+           AND (k.kind=j.kind OR (k.kind IN ('resolve','audio') AND j.kind IN ('resolve','audio')))
+           AND k.quality_profile=j.quality_profile AND k.recording_id IS j.recording_id
            AND k.release_id IS j.release_id AND k.status IN ('queued','running','retry'))",
     ).bind(job).bind(now-60000).execute(&mut **tx).await?.rows_affected();
     if changed == 0 {

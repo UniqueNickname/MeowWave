@@ -127,10 +127,11 @@ pub(super) async fn expire_leases(
     // Recovery includes revoked nodes and replaced credentials, not just timeouts.
     sqlx::query(
         "UPDATE storage_jobs SET
-             status = CASE WHEN attempt >= ?1 THEN 'failed' ELSE 'retry' END,
+             status = CASE WHEN waiting_for_source=1 THEN 'retry' WHEN attempt >= ?1 THEN 'failed' ELSE 'retry' END,
              next_attempt_at = ?2 + min(300000, 1000 * (1 << min(attempt, 8)))
                                + abs(random() % 1000),
-             error_code = CASE WHEN error_code = 'SOURCE_UNAVAILABLE' THEN error_code ELSE 'LEASE_EXPIRED' END,
+             error_code = CASE WHEN waiting_for_source=1 THEN 'WAITING_FOR_SOURCE'
+                               WHEN error_code = 'SOURCE_UNAVAILABLE' THEN error_code ELSE 'LEASE_EXPIRED' END,
              node_id = NULL, lease_until = NULL, lease_generation = NULL
          WHERE status = 'running' AND (
              lease_until <= ?2 OR NOT EXISTS (
@@ -297,6 +298,7 @@ async fn renew(
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 enum FailureCode {
     SourceUnavailable,
+    WaitingForSource,
     RightsUnverified,
     InvalidMedia,
     NoBetterQuality,
@@ -315,6 +317,7 @@ impl FailureCode {
     fn as_str(&self) -> &'static str {
         match self {
             Self::SourceUnavailable => "SOURCE_UNAVAILABLE",
+            Self::WaitingForSource => "WAITING_FOR_SOURCE",
             Self::RightsUnverified => "RIGHTS_UNVERIFIED",
             Self::InvalidMedia => "INVALID_MEDIA",
             Self::NoBetterQuality => "NO_BETTER_QUALITY",
@@ -388,12 +391,40 @@ async fn fail(
         ));
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    // A worker reports an exhausted search, not authority to disable an
+    // arbitrary task. Recheck exact intent and linked descriptors at the fence.
+    // Legacy generic source-unavailable reports get their bounded attempts,
+    // then wait if no descriptor exists; network failures retain backoff.
+    // A client upload lease preserves an already parked intent if it fails.
+    let park: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM storage_jobs j WHERE j.id=?1
+           AND j.kind IN ('resolve','audio') AND j.quality_profile='original'
+           AND j.manual_youtube_id IS NULL AND (
+             j.waiting_for_source=1 OR ((?2 OR (?3 AND j.attempt>=?4)) AND NOT EXISTS (
+               WITH RECURSIVE linked(id) AS (
+                 SELECT j.recording_id UNION SELECT r.id FROM recordings r
+                 JOIN linked l ON r.merged_to=l.id
+               )
+               SELECT 1 FROM recording_sources s JOIN linked l ON l.id=s.recording_id
+             ))
+           ))",
+    )
+    .bind(&input.job_id)
+    .bind(code == "WAITING_FOR_SOURCE")
+    .bind(code == "SOURCE_UNAVAILABLE")
+    .bind(MAX_ATTEMPTS)
+    .fetch_one(&mut *tx)
+    .await?;
     let result: (String, i64) = sqlx::query_as(
         "UPDATE storage_jobs SET
-             status = CASE WHEN ?1 AND attempt < ?2 THEN 'retry' ELSE 'failed' END,
-             next_attempt_at = ?3 + min(300000, 1000 * (1 << min(attempt, 8)))
-                               + abs(random() % 1000),
-             error_code = ?4, node_id = NULL, lease_until = NULL, lease_generation = NULL
+             status = CASE WHEN ?9 OR (?1 AND attempt < ?2) THEN 'retry' ELSE 'failed' END,
+             next_attempt_at = CASE WHEN ?9 AND waiting_for_source=0 THEN 0
+                 ELSE ?3 + min(300000, 1000 * (1 << min(attempt, 8))) + abs(random() % 1000) END,
+             attempt=CASE WHEN ?9 THEN 0 ELSE attempt END,
+             waiting_for_source=?9,
+             error_code = CASE WHEN ?9 THEN 'WAITING_FOR_SOURCE'
+                 WHEN ?4='WAITING_FOR_SOURCE' THEN 'SOURCE_UNAVAILABLE' ELSE ?4 END,
+             node_id = NULL, lease_until = NULL, lease_generation = NULL
          WHERE id = ?5 AND status = 'running' AND node_id = ?6 AND lease_generation = ?7
            AND fence = ?8 AND lease_until > ?3
          RETURNING status, next_attempt_at",
@@ -406,6 +437,7 @@ async fn fail(
     .bind(&node)
     .bind(input.generation)
     .bind(input.fence)
+    .bind(park)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AuthFailure::SyncConflict)?;

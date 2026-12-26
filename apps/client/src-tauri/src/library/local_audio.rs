@@ -85,7 +85,12 @@ impl<'a> LocalAudioProfile<'a> {
 
     fn managed_committed(&self) {
         use crate::profile_work::wake::Lane;
-        for lane in [Lane::Analysis, Lane::AudioOffer, Lane::LyricsOffer] {
+        for lane in [
+            Lane::Reports,
+            Lane::Analysis,
+            Lane::AudioOffer,
+            Lane::LyricsOffer,
+        ] {
             self.wake.notice(lane);
         }
     }

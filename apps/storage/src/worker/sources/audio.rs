@@ -86,6 +86,21 @@ impl Attempts {
     }
 }
 
+fn exhausted_without_source(
+    target: &Target,
+    successful_search: bool,
+    search_failed: bool,
+    discovered: usize,
+) -> bool {
+    target.sources.is_empty()
+        && target.manual_youtube_id.is_none()
+        && target.quality_baseline.is_none()
+        && target.cache_policy.is_none()
+        && successful_search
+        && !search_failed
+        && discovered == 0
+}
+
 fn provider_failure(provider: MusicProvider, error: MusicError) -> Failure {
     match error {
         MusicError::ProviderTimeout | MusicError::DiscoveryBusy => Failure::Network,
@@ -352,6 +367,8 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
     let titles = plan.titles();
     let mut observed = ObservedCandidates::default();
     let mut discovered = 0;
+    let mut successful_search = false;
+    let mut search_failed = false;
     for (surface, query) in plan.queries() {
         let provider = surface.source();
         if !provider
@@ -382,8 +399,12 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         .await
         .map_err(|_| Failure::Internal)?;
         let results = match results {
-            Ok(results) => results,
+            Ok(results) => {
+                successful_search = true;
+                results
+            }
             Err(error) => {
+                search_failed = true;
                 download.samples.note(provider, from_music(error), started);
                 attempts.retry(provider_failure(provider, error))?;
                 continue;
@@ -439,6 +460,9 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         "search_plan_exhausted",
         || json!({"reason": "no_usable_candidate"}),
     );
+    if exhausted_without_source(target, successful_search, search_failed, discovered) {
+        return Err(Failure::WaitingForSource);
+    }
     Err(attempts.failure())
 }
 
@@ -447,48 +471,5 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
 mod auth_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn track(id: &str, title: &str) -> ExternalTrack {
-        ExternalTrack {
-            provider: MusicProvider::Soundcloud,
-            external_id: id.into(),
-            title: title.into(),
-            channel: None,
-            artists: vec!["Synthetic Artist".into()],
-            duration_ms: Some(180_000),
-        }
-    }
-
-    #[test]
-    fn search_admits_only_matched_new_descriptors_with_bounded_candidates() {
-        let plan = storage_search_plan("Synthetic Artist", "Synthetic Song", 180_000, &[]).unwrap();
-        let mut observed = ObservedCandidates::default();
-        let mut seen = Seen::new();
-        seen.insert(("soundcloud", "1".into()));
-        let mut wrong_provider = track("44", "Synthetic Song");
-        wrong_provider.provider = MusicProvider::Netease;
-        let found = candidates(
-            &plan,
-            MusicProvider::Soundcloud,
-            vec![
-                track("1", "Synthetic Song"),
-                track("2", "Synthetic Song (Remix)"),
-                track("3", "Synthetic Song"),
-                track("3", "Synthetic Song"),
-                track("4", "Synthetic Song"),
-                track("5", "Synthetic Song"),
-                wrong_provider,
-            ],
-            &mut observed,
-            &mut seen,
-            &Trace::default(),
-        );
-        assert_eq!(found.len(), CANDIDATES_PER_QUERY);
-        assert!(found
-            .iter()
-            .all(|track| ["3", "4", "5"].contains(&track.external_id.as_str())));
-        assert!(found.iter().all(|track| plan.matches(track)));
-    }
-}
+#[path = "audio/search_tests.rs"]
+mod tests;

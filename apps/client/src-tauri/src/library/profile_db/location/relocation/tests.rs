@@ -254,3 +254,73 @@ async fn same_legacy_base_consolidates_audio_and_offline_outbox_without_touching
     assert_eq!(fs::read(other.join("cache/cache.bin")).unwrap(), b"cache");
     assert!(!base.path().join(id.to_string()).exists());
 }
+
+#[tokio::test]
+async fn relocation_preserves_the_complete_storage_transfer_receipt() {
+    use crate::library::{
+        catalog::storage::{recovery, tests::hex_digest},
+        local_profile::ProfileScope,
+        profile_db::{profile_key, profile_path},
+    };
+    use meowwave_native_music::audio_provenance::{AudioProvenance, Delivery};
+    let root = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let origin = reqwest::Url::parse("https://server.example/").unwrap();
+    let account = Uuid::new_v4();
+    let id = profile_key(&origin, account);
+    let source = fixture(root.path(), id, None).await;
+    let device = Uuid::new_v4();
+    let recording = Uuid::new_v4();
+    let operation = Uuid::new_v4().to_string();
+    let scope = ProfileScope {
+        path: profile_path(root.path(), &origin, account).unwrap(),
+        device,
+    };
+    let bytes = b"synthetic complete transfer fixture";
+    let receipt = recovery::Receipt {
+        device,
+        operation_id: Some(operation.clone()),
+        requested: recording,
+        recording,
+        title: "Test".into(),
+        artist: None,
+        object_key: hex_digest(bytes),
+        size_bytes: bytes.len() as u64,
+        mime_type: "audio/wav".into(),
+        expected_ms: 1000,
+        provenance: AudioProvenance::new(Delivery::Storage, None),
+    };
+    let stage = recovery::stage(&scope, &receipt).unwrap();
+    fs::write(stage.path().join("audio.wav"), bytes).unwrap();
+    let old_stage = stage.keep();
+    assert!(recovery::list(&scope)[0].verified_digest().is_some());
+
+    let value = pending(id, None, Some(base.path().to_owned()), false);
+    save(root.path(), &value).unwrap();
+    run_pending(root.path()).await;
+
+    let relocated = ProfileScope {
+        path: profile_path(root.path(), &origin, account).unwrap(),
+        device,
+    };
+    assert_eq!(
+        relocated.path,
+        destination(root.path(), &value).join("sync.sqlite")
+    );
+    assert!(!source.exists());
+    assert!(!old_stage.exists());
+    assert!(recovery::list(&scope).is_empty());
+    let recovered = recovery::list(&relocated).pop().unwrap();
+    assert_eq!(
+        recovered.receipt.operation_id.as_deref(),
+        Some(operation.as_str())
+    );
+    assert_eq!(recovered.receipt.recording, recording);
+    assert_eq!(recovered.receipt.object_key, receipt.object_key);
+    assert!(recovered.verified_digest().is_some());
+    assert!(recovery::list(&ProfileScope {
+        path: relocated.path,
+        device: Uuid::new_v4(),
+    })
+    .is_empty());
+}
