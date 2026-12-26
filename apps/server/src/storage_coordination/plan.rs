@@ -58,7 +58,7 @@ pub(super) async fn enqueue_missing(
 ) -> Result<(), AuthFailure> {
     fence_unpermitted(tx).await?;
     finish_available_audio(tx).await?;
-    enqueue_audio(tx, now, batch, retry_terminal, None, priority).await?;
+    enqueue_audio(tx, now, batch, retry_terminal, None, priority, None).await?;
     // A permanent local download also requests its preferred album cover,
     // even if the user did not separately like the whole album. Use the same
     // canonical release ordering as Storage placement, not every edition.
@@ -133,10 +133,15 @@ pub(super) async fn enqueue_audio(
     retry_terminal: bool,
     recording: Option<&str>,
     priority: i64,
+    source_preferences: Option<&str>,
 ) -> Result<(), AuthFailure> {
     sqlx::query(concat!(
-        "INSERT INTO storage_jobs (id, recording_id, kind, created_at, batch_id, priority)
-         SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve', ?1, ?2, ?5
+        "INSERT INTO storage_jobs (id, recording_id, kind, created_at, batch_id, priority, source_preferences, waiting_for_source, error_code, status)
+         SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve',
+           max(?1, coalesce((SELECT max(j.created_at)+1 FROM storage_jobs j WHERE j.recording_id=i.recording_id
+             AND j.error_code='SOURCE_PREFERENCE_SUPERSEDED'),?1)), ?2, ?5, ?6, coalesce(json_array_length(?6)=0,0),
+           CASE WHEN json_array_length(?6)=0 THEN 'WAITING_FOR_SOURCE' END,
+           CASE WHEN json_array_length(?6)=0 THEN 'retry' ELSE 'queued' END
          FROM storage_authorized_audio i JOIN recordings r ON r.id = i.recording_id
          WHERE r.merged_to IS NULL AND (?4 IS NULL OR i.recording_id=?4)
            AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
@@ -173,6 +178,7 @@ pub(super) async fn enqueue_audio(
     .bind(retry_terminal)
     .bind(recording)
     .bind(priority)
+    .bind(source_preferences)
     .execute(db)
     .await?;
     Ok(())

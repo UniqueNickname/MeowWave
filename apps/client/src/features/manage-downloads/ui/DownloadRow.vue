@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Music2 } from '@lucide/vue'
+import { Check, CircleAlert, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { queueRowArtwork, rowArtworkCache, useRowVisibility, useTrackMetadata, useTrackMetadataStore } from '../../../entities/catalog-entry'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
@@ -13,6 +13,9 @@ const props = defineProps<{
   recordingId?: string | null
   durationMs?: number | null
   status: string
+  source?: string
+  sourceDescription?: string
+  sourceDetail?: string
   tone?: 'active' | 'ready' | 'error'
   selected?: boolean
   knownMetadata?: boolean
@@ -66,18 +69,30 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
 
 <template>
   <div ref="row" :class="[$style.row, tone && $style[tone], { [$style.selected]: selected }]">
-    <div :class="$style.cover">
-      <img v-if="artwork" :src="artwork" alt="" loading="lazy" @error="artwork = null">
-      <Music2 v-else :size="21" aria-hidden="true" />
+    <div :class="$style.identity">
+      <div :class="$style.cover">
+        <img v-if="artwork" :src="artwork" alt="" loading="lazy" @error="artwork = null">
+        <Music2 v-else :size="21" aria-hidden="true" />
+      </div>
+      <div :class="$style.body">
+        <strong :class="$style.title" :title="track?.title ?? title">{{ track?.title ?? title }}</strong>
+        <span v-if="metadata" :class="$style.metadata" :title="metadata">{{ metadata }}</span>
+      </div>
     </div>
-    <div :class="$style.body">
-      <strong :class="$style.title">{{ track?.title ?? title }}</strong>
-      <span v-if="metadata" :class="$style.metadata">{{ metadata }}</span>
-      <div :class="$style.details">
-        <span :class="$style.badge">
-          <Check v-if="tone === 'ready'" :size="13" aria-hidden="true" />
-          {{ status }}
-        </span>
+    <div :class="$style.source" :title="sourceDescription">
+      <span v-if="source" :aria-hidden="sourceDescription ? 'true' : undefined">{{ source }}</span>
+      <span v-else aria-hidden="true">—</span>
+      <span v-if="sourceDescription" :class="$style['visually-hidden']">{{ sourceDescription }}</span>
+      <span v-if="sourceDetail" :class="$style['source-detail']" :aria-hidden="sourceDescription ? 'true' : undefined">{{ sourceDetail }}</span>
+    </div>
+    <div :class="$style.state">
+      <div :class="$style.badge">
+        <Check v-if="tone === 'ready'" :size="19" aria-hidden="true" />
+        <CircleAlert v-else-if="tone === 'error'" :size="19" aria-hidden="true" />
+        <span v-else :class="$style.dot" aria-hidden="true" />
+        <span>{{ status }}</span>
+      </div>
+      <div v-if="$slots.default" :class="$style.details">
         <slot />
       </div>
       <slot name="feedback" />
@@ -93,34 +108,42 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
 
 .row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--space-sm) var(--space-md);
+  grid-template-columns: minmax(0, 35%) minmax(0, 21%) minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
   min-inline-size: 0;
-  padding: var(--space-sm);
+  min-block-size: 4.5rem;
+  padding: 0.625rem var(--space-xs);
   border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: var(--ag-row-radius, var(--radius-control));
 }
 
 .row:hover, .row:focus-within, .selected {
-  background: var(--color-hover);
+  background: var(--ag-row-hover, var(--color-hover));
 }
 
 .active {
-  border-color: var(--color-panel-border);
-  background: var(--color-elevated);
+  border-color: var(--glass-border);
+  background: var(--ag-row-active, var(--color-elevated));
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-inline-size: 0;
 }
 
 .cover {
-  position: relative;
   display: grid;
+  flex: none;
   place-items: center;
-  inline-size: clamp(2.75rem, 8vw, 3.5rem);
+  inline-size: 3.125rem;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: calc(var(--radius-control) * 0.75);
-  background: var(--color-field);
-  color: var(--color-text-secondary);
+  border-radius: 0.625rem;
+  background: var(--ag-control-fill, var(--color-field));
+  color: var(--color-iris, var(--color-text-secondary));
 }
 
 .cover img {
@@ -131,24 +154,40 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
 
 .body {
   display: grid;
-  justify-items: start;
-  gap: var(--space-xs);
+  gap: 0.0625rem;
   min-inline-size: 0;
-  padding-block: 0.0625rem;
 }
 
 .title, .metadata {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .title {
   @include type.text-style(track-title);
+  @include type.text-weight(extra-bold);
 }
 
-.metadata {
+.metadata, .source {
   color: var(--color-text-secondary);
 
-  @include type.text-style(secondary);
+  @include type.text-style(body);
+}
+
+.source, .state {
+  display: grid;
+  min-inline-size: 0;
+  align-content: center;
+  gap: var(--space-xs);
+  overflow-wrap: anywhere;
+}
+
+.source-detail, .details {
+  color: var(--color-text-muted);
+
+  @include type.text-style(compact);
+  @include type.text-tabular;
 }
 
 .details {
@@ -156,56 +195,85 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs) var(--space-sm);
-  color: var(--color-text-muted);
-
-  @include type.text-style(compact);
-  @include type.text-tabular;
 }
 
 .badge {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--space-xs);
-  padding: 0.125rem var(--space-sm);
-  border-radius: var(--radius-pill);
-  background: var(--color-field);
+  gap: var(--space-sm);
   color: var(--color-text-secondary);
 
+  @include type.text-style(body);
   @include type.text-weight(bold);
 }
 
+.badge svg {
+  flex: none;
+}
+
+.dot {
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline: 0.3rem;
+  border-radius: var(--radius-pill);
+  background: currentcolor;
+}
+
 .ready .badge, .active .badge {
-  background: var(--color-selected);
   color: var(--color-accent);
 }
 
+.active .dot {
+  box-shadow: 0 0 0 0.35rem color-mix(in srgb, currentcolor 18%, transparent);
+}
+
 .error .badge {
-  background: color-mix(in srgb, var(--color-error) 12%, var(--color-surface));
   color: var(--color-error);
 }
 
 .actions {
   display: flex;
-  align-self: center;
+  flex-wrap: nowrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-xs);
 }
 
-@media (width <= 38rem) {
-  .row {
-    column-gap: var(--space-sm);
-    padding-inline: var(--space-xs);
-  }
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-@container (max-width: 25rem) {
+@container (max-width: 39rem) {
   .row {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-sm);
+    padding-inline: var(--space-sm);
+  }
+
+  .identity {
+    grid-column: 1 / -1;
+  }
+
+  .source, .state {
+    grid-column: 1;
+    margin-inline-start: 4rem;
   }
 
   .actions {
     grid-column: 2;
-    justify-self: end;
+    grid-row: 2 / span 2;
+    align-self: start;
+  }
+
+  .title, .metadata {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 </style>

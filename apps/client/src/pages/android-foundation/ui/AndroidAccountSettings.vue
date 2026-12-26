@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidDevice } from '../../../shared/platform'
-import { ref, watch } from 'vue'
+import { Monitor, Smartphone } from '@lucide/vue'
+import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
 import { UiButton, UiDisclosure, UiField } from '../../../shared/ui'
@@ -16,7 +17,7 @@ const props = defineProps<{
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const address = ref(props.serverUrl)
 const addressOpen = ref(false)
-const devicesOpen = ref(false)
+const devicesOpen = ref(true)
 const password = ref('')
 const deviceBusy = ref(false)
 const devices = ref<AndroidDevice[]>()
@@ -29,7 +30,10 @@ watch(() => props.serverUrl, (url) => {
   devices.value = undefined
   cursor.value = null
   confirmId.value = undefined
+  devicesOpen.value = true
+  void loadDevices()
 })
+onMounted(() => { void loadDevices() })
 
 function toggleSection(section: 'address' | 'devices', event: Event) {
   if (!(event.target instanceof HTMLDetailsElement)) return
@@ -39,7 +43,10 @@ function toggleSection(section: 'address' | 'devices', event: Event) {
     if (open) devicesOpen.value = false
   } else {
     devicesOpen.value = open
-    if (open) addressOpen.value = false
+    if (open) {
+      addressOpen.value = false
+      if (!devices.value) void loadDevices()
+    }
   }
 }
 
@@ -55,15 +62,20 @@ async function loadDevices(more = false) {
   if (deviceBusy.value) return
   deviceBusy.value = true
   failure.value = ''
+  const server = props.serverUrl
   try {
     const page = await androidAccount.devices(more ? cursor.value : null)
+    if (server !== props.serverUrl) return
     const previous = more ? devices.value ?? [] : []
     devices.value = [...previous, ...page.items.filter(item => !previous.some(old => old.id === item.id))]
     cursor.value = page.next_cursor
   } catch (reason) {
-    failure.value = accountError(typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : null) || 'deviceLoadFailed'
+    if (server === props.serverUrl) {
+      failure.value = accountError(typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : null) || 'deviceLoadFailed'
+    }
   } finally {
     deviceBusy.value = false
+    if (server !== props.serverUrl && devicesOpen.value) void loadDevices()
   }
 }
 
@@ -86,7 +98,7 @@ async function revoke(id: string) {
 </script>
 
 <template>
-  <UiDisclosure :label="t('androidAccount.changeServer')" :open="addressOpen" @toggle="toggleSection('address', $event)">
+  <UiDisclosure :class="$style.card" :label="t('androidAccount.changeServer')" :open="addressOpen" @toggle="toggleSection('address', $event)">
     <p :class="$style.hint">
       {{ t('androidAccount.changeServerHint') }}
     </p>
@@ -98,7 +110,7 @@ async function revoke(id: string) {
       </UiButton>
     </form>
   </UiDisclosure>
-  <UiDisclosure :label="t('deviceHeading')" :open="devicesOpen" @toggle="toggleSection('devices', $event)">
+  <UiDisclosure :class="$style.card" :label="t('deviceHeading')" :open="devicesOpen" @toggle="toggleSection('devices', $event)">
     <UiButton :disabled="deviceBusy || busy" @click="loadDevices()">
       {{ t('androidAccount.loadDevices') }}
     </UiButton>
@@ -113,17 +125,27 @@ async function revoke(id: string) {
     </p>
     <ul v-if="devices?.length" :class="$style.devices">
       <li v-for="device in devices" :key="device.id" :class="$style.device">
-        <strong>{{ device.name }}</strong>
-        <span>{{ device.platform }} · {{ device.revoked_at ? t('deviceRevoked') : device.id === deviceId ? t('deviceCurrent') : new Date(device.last_seen_at).toLocaleDateString() }}</span>
+        <span :class="$style['device-icon']" aria-hidden="true">
+          <Smartphone v-if="device.platform.toLowerCase() === 'android' || device.platform.toLowerCase() === 'ios'" :size="22" />
+          <Monitor v-else :size="22" />
+        </span>
+        <div :class="$style['device-label']">
+          <strong>{{ device.name }}</strong>
+          <span :class="{ [$style.current]: device.id === deviceId && !device.revoked_at }">{{ device.platform }} · {{ device.revoked_at ? t('deviceRevoked') : device.id === deviceId ? t('deviceCurrent') : new Date(device.last_seen_at).toLocaleDateString() }}</span>
+        </div>
         <template v-if="!device.revoked_at && device.id !== deviceId">
           <template v-if="confirmId === device.id">
-            <p>{{ t('deviceRevokeNamed', { name: device.name }) }}?</p>
-            <UiButton :disabled="deviceBusy || busy" @click="revoke(device.id)">
-              {{ t('deviceRevoke') }}
-            </UiButton>
-            <UiButton variant="ghost" :disabled="deviceBusy" @click="confirmId = undefined">
-              {{ t('devicePairCancel') }}
-            </UiButton>
+            <p :class="$style.confirm">
+              {{ t('deviceRevokeNamed', { name: device.name }) }}?
+            </p>
+            <div :class="$style.confirm">
+              <UiButton :disabled="deviceBusy || busy" @click="revoke(device.id)">
+                {{ t('deviceRevoke') }}
+              </UiButton>
+              <UiButton variant="ghost" :disabled="deviceBusy" @click="confirmId = undefined">
+                {{ t('devicePairCancel') }}
+              </UiButton>
+            </div>
           </template>
           <UiButton v-else variant="ghost" :disabled="deviceBusy || busy" @click="confirmId = device.id">
             {{ t('deviceRevoke') }}
@@ -140,13 +162,13 @@ async function revoke(id: string) {
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
 
-.hint, .device span {
+.hint, .device-label span {
   color: var(--color-text-secondary);
 
   @include type.text-style(secondary);
 }
 
-.form, .devices, .device {
+.form, .devices, .device-label {
   display: grid;
   gap: var(--space-sm);
   min-inline-size: 0;
@@ -158,10 +180,72 @@ async function revoke(id: string) {
   list-style: none;
 }
 
+.card {
+  border-radius: var(--radius-panel);
+  border-color: var(--glass-border);
+  background: var(--workspace-surface, var(--color-surface));
+  background-image: var(--fill-panel);
+  overflow: hidden;
+}
+
+.card :global(summary) {
+  min-block-size: 52px;
+  padding-inline: 18px;
+  background: transparent;
+
+  @include type.text-style(lead);
+  @include type.text-weight(bold);
+}
+
+.card > :global(div) {
+  padding: 8px 18px 16px;
+  border-color: var(--glass-border);
+}
+
 .device {
-  padding: var(--space-sm);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-block: var(--space-sm);
   border-block-end: var(--border-width) solid var(--color-border);
   overflow-wrap: anywhere;
+}
+
+.device:last-child {
+  border-block-end: 0;
+}
+
+.device-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+  color: var(--color-accent);
+}
+
+.device-label {
+  gap: 2px;
+}
+
+.device-label .current {
+  color: var(--color-accent);
+}
+
+.device :global(button) {
+  min-block-size: 48px;
+}
+
+.confirm {
+  grid-column: 1 / -1;
+}
+
+div.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
 }
 
 .error {

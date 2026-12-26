@@ -131,6 +131,9 @@ Storage запускается отдельно. Параметры `MEOWWAVE_ST
 | Задача | Команда из корня |
 | --- | --- |
 | Отладочная сборка сервера и клиента | `.\meowwave.cmd build` |
+| Только Windows-клиент, release EXE без установщика | `.\meowwave.cmd build-exe` |
+| Только Android-клиент, ARM64 debug APK | `.\meowwave.cmd build-apk` |
+| Только Android-клиент, ARM64 release APK для подписи | `.\meowwave.cmd build-apk release` |
 | Установщики клиента NSIS и MSI | `.\meowwave.cmd package` |
 | Release-сборка Storage | `.\meowwave.cmd storage-build` |
 | Разложить ранее сохранённые файлы из Unknown album (остановить Storage) | `.\meowwave.cmd storage-repair-layout` |
@@ -138,11 +141,13 @@ Storage запускается отдельно. Параметры `MEOWWAVE_ST
 | Тесты Rust workspace | `cargo test --locked --workspace` |
 | Тесты интерфейса | `npm.cmd --prefix apps/client test` |
 
+Команды `build-exe` и `build-apk` собирают только клиент из текущей ветки; сервер, Storage, их данные и запущенные процессы не затрагиваются. EXE находится в `apps/client/src-tauri/target/release/`, APK — в `apps/client/src-tauri/gen/android/app/build/outputs/apk/`. Для APK потребуется установленное Android-окружение. Debug-сборка автоматически использует сохранённое локальное HTTPS-доверие из `%LOCALAPPDATA%\MeowWave\deploy\m51-debug`, если папка существует; сертификаты не копируются в Git. Release-сборка не использует этот overlay. При обновлении телефона сохраняйте прежний ключ подписи APK (см. [MOBILE.md](docs/MOBILE.md#android-01-сборка-и-проверка-основания)).
+
 Установщики по умолчанию появляются в `apps/client/src-tauri/target/release/bundle`. При прямом запуске Tauri передавайте настройки клиенту через окружение процесса. Подробнее в [руководстве по клиенту](apps/client/README.md).
 
 ## Android
 
-Android 10+ (ARM64): отдельный нативный плеер, QR-вход из Windows, личная медиатека, загрузки и офлайн, радио, подборки и тексты. Аудио поступает только из готового Storage; поиск файлов и администрирование остаются на ПК. «Моя волна» не входит в v1. [Установка и обновление с сохранением профиля](docs/MOBILE.md#android-07-установка-обновление-и-приёмка). Физическая приёмка Galaxy A51 ведётся отдельно от CI.
+Android 10+ (ARM64): отдельный нативный плеер, QR-вход из Windows, личная медиатека, загрузки и офлайн, радио, подборки и тексты. Аудио поступает только из готового Storage или локального файла; явные загрузки могут передавать предпочтения источников Worker, прямого поиска аудио и администрирования на Android нет. «Моя волна» не входит в v1. [Установка и обновление с сохранением профиля](docs/MOBILE.md#android-07-установка-обновление-и-приёмка). Физическая приёмка Galaxy A51 ведётся отдельно от CI.
 
 ## Документация
 

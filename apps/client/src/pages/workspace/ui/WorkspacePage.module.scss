@@ -23,3 +23,22 @@
     padding: 0;
   }
 }
+
+@media (width > 46rem) {
+  :root[data-ambient-desktop] [data-workspace-section]:is([data-workspace-section='general-settings'], [data-workspace-section='storage-settings'], [data-workspace-section='recommendation-settings'], [data-workspace-section='ai-settings'], [data-workspace-section='account']) .page-content {
+    inline-size: 100%;
+    padding: 24px 34px 32px;
+    flex: 1 0 auto;
+  }
+
+  :root[data-ambient-desktop] [data-workspace-section='import'] .page-content {
+    inline-size: 100%;
+    padding: 0;
+  }
+}
+
+@container (width < 700px) {
+  :root[data-ambient-desktop] [data-workspace-section]:is([data-workspace-section='general-settings'], [data-workspace-section='storage-settings'], [data-workspace-section='recommendation-settings'], [data-workspace-section='ai-settings'], [data-workspace-section='account']) .page-content {
+    padding: 16px;
+  }
+}

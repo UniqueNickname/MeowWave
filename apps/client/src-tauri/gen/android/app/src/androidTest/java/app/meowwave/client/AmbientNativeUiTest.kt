@@ -231,6 +231,8 @@ class AmbientNativeUiTest {
             tap("Lyrics")
             await("Fixture first line")
             screenshot("lyrics")
+            tap("Back")
+            tap("Close player")
             tap("Home")
             tap("Settings")
             tap("Listening history")

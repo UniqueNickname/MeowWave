@@ -6,6 +6,7 @@ const codes: Record<string, string> = {
   DOWNLOAD_NO_SPACE: 'androidDownloads.noSpace',
   DOWNLOAD_HASH_OR_FORMAT: 'androidDownloads.invalidFile',
   DOWNLOAD_IN_USE: 'androidDownloads.inUse',
+  STORAGE_ACQUISITION_FAILED: 'androidSources.acquisitionFailed',
   STORAGE_UNAVAILABLE: 'androidDownloads.storageOffline',
   STORAGE_AUDIO_CHANGED: 'androidDownloads.changed',
   AUDIO_LOCAL_MISSING: 'androidDownloads.missing',

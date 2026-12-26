@@ -84,45 +84,52 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
 
 <template>
   <section :class="$style.panel" :aria-busy="listBusy">
-    <div :class="$style.hero">
+    <div :class="[$style.hero, {[$style.catalog]:source === 'catalog'}]">
       <span v-if="source === 'liked'" :class="$style.favorite"><Heart :size="48" fill="currentColor" /></span>
       <div :class="$style.heading">
-        <span>{{ t('androidMobile.library') }}</span><h2>{{ t(source === 'liked' ? 'androidPlayer.liked' : 'androidPlayer.catalog') }}</h2><span>{{ source === 'liked' ? likes : recordings }}</span>
+        <h2>{{ t(source === 'liked' ? 'androidPlayer.liked' : 'androidPlayer.catalog') }}</h2>
+        <span>{{ t('androidPersonal.trackCount', { count: source === 'liked' ? likes : recordings }) }}</span>
       </div>
-      <div :class="$style.tabs">
+      <div :class="$style.actions">
         <UiButton variant="primary" :disabled="unavailable || sourceEmpty" @click="queue({ source })">
-          <Play :size="16" />{{ t('androidPlayer.playAll') }}
+          <Play :size="18" fill="currentColor" />{{ t('androidPlayer.playAll') }}
         </UiButton>
         <UiIconButton :label="t('androidPlayer.shuffleAll')" :disabled="unavailable || sourceEmpty" @click="queue({ source }, true)">
           <Shuffle :size="22" />
         </UiIconButton>
       </div>
     </div>
-    <p v-if="listError" role="alert" :class="$style.error">
-      {{ t(listError) }}
-    </p>
-    <p v-if="listBusy" role="status">
-      {{ t('runtimeLoading') }}
-    </p>
-    <p v-else-if="!rows.length">
-      {{ t('androidPlayer.empty') }}
-    </p>
-    <div v-for="row in rows" :key="row.id" :class="$style['track-row']">
-      <button type="button" :class="$style.track" :disabled="unavailable" @click="queue({ source }, false, row.id)">
-        <span :class="$style.cover"><AndroidMobileCover :id="row.id" kind="recording" /></span>
-        <span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artist }}</span></span>
-      </button>
-      <UiIconButton :label="t(downloaded.has(row.id) ? 'androidDownloads.saved' : 'androidDownloads.download')" :disabled="downloadBusy || downloaded.has(row.id)" @click="download({ action: 'enqueue', recording_id: row.id, allow_metered: false })">
-        <Check v-if="downloaded.has(row.id)" :size="20" /><Download v-else :size="20" />
-      </UiIconButton>
-      <UiIconButton :label="t('androidMobile.moreActions')" @click="$emit('actions',row.track)">
-        <Ellipsis />
-      </UiIconButton>
+    <div :class="$style.tracks">
+      <h3>{{ t('androidMobile.tracks') }}</h3>
+      <p v-if="listError" role="alert" :class="$style.error">
+        {{ t(listError) }}
+      </p>
+      <p v-if="listBusy && !rows.length" role="status">
+        {{ t('runtimeLoading') }}
+      </p>
+      <p v-else-if="!rows.length">
+        {{ t('androidPlayer.empty') }}
+      </p>
+      <div v-for="row in rows" :key="row.id" :class="$style['track-row']">
+        <button type="button" :class="$style.track" :disabled="unavailable" @click="queue({ source }, false, row.id)">
+          <span :class="$style.cover"><AndroidMobileCover :id="row.id" kind="recording" /></span>
+          <span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artist }}</span></span>
+        </button>
+        <UiIconButton :label="t(downloaded.has(row.id) ? 'androidDownloads.saved' : 'androidDownloads.download')" :disabled="downloadBusy || downloaded.has(row.id)" @click="download({ action: 'enqueue', recording_id: row.id, allow_metered: false })">
+          <Check v-if="downloaded.has(row.id)" :size="20" /><Download v-else :size="20" />
+        </UiIconButton>
+        <UiIconButton :label="t('androidMobile.moreActions')" @click="$emit('actions',row.track)">
+          <Ellipsis :size="20" />
+        </UiIconButton>
+      </div>
+      <p v-if="listBusy && rows.length" role="status">
+        {{ t('runtimeLoading') }}
+      </p>
+      <div v-if="next !== null && !listError" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
+      <UiButton v-if="listError" :disabled="listBusy" @click="load(true)">
+        {{ t('authRetry') }}
+      </UiButton>
     </div>
-    <div v-if="next !== null && !listError" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
-    <UiButton v-if="listError" :disabled="listBusy" @click="load(true)">
-      {{ t('authRetry') }}
-    </UiButton>
   </section>
 </template>
 
@@ -131,20 +138,24 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
 
 .panel {
   display: grid;
-  gap: var(--space-md);
-  margin-block-end: var(--space-md);
+  gap: 14px;
+  margin-block-end: 14px;
 }
 
-.panel h2, .panel p {
+.panel h2, .panel h3, .panel p {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
 .panel h2 {
+  @include type.text-heading(title);
+}
+
+.panel h3 {
   @include type.text-heading(section);
 }
 
-.panel p, .panel span {
+.panel p, .heading span, .text span {
   color: var(--color-text-secondary);
 }
 
@@ -152,20 +163,28 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
   color: var(--color-negative);
 }
 
+.hero, .tracks {
+  border: 1px solid var(--glass-border);
+  border-radius: 28px;
+  background: var(--ag-mobile-panel-fill, var(--fill-panel));
+}
+
 .hero {
   display: grid;
-  grid-template-columns: minmax(0,132px) minmax(0,1fr);
+  grid-template-columns: minmax(0, 132px) minmax(0, 1fr);
   gap: 14px;
   padding: 14px;
-  border: 1px solid var(--glass-border);
-  border-radius: 24px;
-  background: var(--fill-panel);
+}
+
+.catalog {
+  grid-template-columns: minmax(0,1fr);
 }
 
 .favorite {
   display: grid;
   place-items: center;
-  aspect-ratio: 1;
+  inline-size: 132px;
+  block-size: 132px;
   border-radius: 16px;
   background: var(--fill-favorite);
   color: var(--color-text-primary);
@@ -183,62 +202,92 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
   @include type.text-style(secondary);
 }
 
-.tabs {
+.actions {
   grid-column: 1 / -1;
-}
-
-.tabs {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-xs);
 }
 
-.tabs button {
-  flex: 1 1 auto;
+.actions > * + * {
+  margin-inline-start: 16px;
+}
+
+.actions button {
   min-block-size: 48px;
+}
+
+.actions button:last-child {
+  min-inline-size: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--ag-mobile-control-fill, var(--color-field));
+  border-color: var(--glass-border);
+  color: var(--color-text-primary);
+}
+
+.tracks {
+  display: grid;
+  gap: 0;
+  padding: 14px 6px;
+}
+
+.tracks h3, .tracks p {
+  margin-inline: 8px;
+  margin-block-end: 6px;
 }
 
 .track {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  min-inline-size: 0;
   inline-size: 100%;
-  min-block-size: 48px;
-  padding: var(--space-sm);
+  min-block-size: 58px;
+  padding: 6px;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: 14px;
   background: transparent;
   color: var(--color-text-primary);
-  overflow-wrap: anywhere;
 
+  @include type.text-inherit;
   @include type.text-align-start;
 }
 
 .track:focus-visible {
-  outline: var(--border-width) solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
 .track:disabled {
   opacity: 0.6;
 }
 
-.track span {
-  @include type.text-style(secondary);
+.cover {
+  display: block;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--color-field);
 }
 
-.cover {
-  display: grid;
-  place-items: center;
-  inline-size: 48px;
-  block-size: 48px;
-  border-radius: var(--space-sm);
-  background: var(--color-field);
+.cover > span {
+  border-radius: inherit;
 }
 
 .text {
   display: grid;
   min-inline-size: 0;
+  margin-inline-start: 12px;
+}
+
+.text span {
+  @include type.text-style(secondary);
+}
+
+.text strong {
+  @include type.text-style(body);
+  @include type.text-weight(bold);
 }
 
 .text strong, .text span {
@@ -255,11 +304,22 @@ onUnmounted(() => { observer?.disconnect(); listGeneration++ })
   display: grid;
   grid-template-columns: minmax(0,1fr) auto auto;
   align-items: center;
-  gap: var(--space-xs);
+  min-block-size: 58px;
 }
 
-.track-row > button:last-child {
+.track-row > button:not(:first-child) {
   min-inline-size: 48px;
   min-block-size: 48px;
+}
+
+@media (width <= 360px) {
+  .hero:not(.catalog) {
+    grid-template-columns: 104px minmax(0,1fr);
+  }
+
+  .favorite {
+    inline-size: 104px;
+    block-size: 104px;
+  }
 }
 </style>

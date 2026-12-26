@@ -406,6 +406,7 @@ async fn fail(
                  JOIN linked l ON r.merged_to=l.id
                )
                SELECT 1 FROM recording_sources s JOIN linked l ON l.id=s.recording_id
+               WHERE j.source_preferences IS NULL OR EXISTS (SELECT 1 FROM json_each(j.source_preferences) pref WHERE pref.value=s.provider)
              ))
            ))",
     )

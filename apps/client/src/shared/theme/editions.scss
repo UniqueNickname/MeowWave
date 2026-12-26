@@ -125,3 +125,37 @@
     --ag-mix-fill: linear-gradient(to bottom right, rgb(65 72 115 / 52%), rgb(13 17 38 / 65%));
   }
 }
+
+// Penpot Ambient Glass (mobile frames 30–105). These semantic roles only
+// apply to the separately mounted Android client and its teleported controls.
+:root[data-ambient-mobile] {
+  --radius-panel: 28px;
+  --workspace-panel-radius: var(--radius-panel);
+  --radius-control: 18px;
+  --control-size: 44px;
+  --workspace-surface: transparent;
+  --glass-fill: linear-gradient(to bottom right, rgb(65 72 115 / 58%), rgb(13 17 38 / 71%));
+  --fill-panel: var(--glass-fill);
+  --fill-canvas: var(--glass-fill);
+  --panel-shadow: none;
+  --ambient-background-scrim: linear-gradient(180deg, rgb(9 13 33 / 28%), rgb(9 13 33 / 76%));
+  --ambient-image-position: 44% 50%;
+  --ag-mobile-player-fill: linear-gradient(to bottom right, rgb(65 72 115 / 83%), rgb(13 17 38 / 96%));
+  --ag-mobile-panel-fill: linear-gradient(to bottom right, rgb(65 72 115 / 65%), rgb(13 17 38 / 78%));
+  --ag-mobile-control-fill: rgb(255 255 255 / 12%);
+  --ag-mobile-sheet-fill: linear-gradient(180deg, #313858, #1b2341 75%);
+  --ag-mobile-sheet-scrim: rgb(9 13 33 / 64%);
+  --ag-mobile-row-active: rgb(168 242 255 / 15%);
+  --ag-mobile-row-border: rgb(242 250 255 / 18%);
+  --ag-mobile-avatar-fill: linear-gradient(to bottom right, #d4beff, #70ddff);
+  --ag-control-border: var(--glass-border);
+  --ag-control-fill: rgb(9 13 33 / 53%);
+  --ag-control-hover: rgb(168 242 255 / 15%);
+  --ag-popup-fill: var(--ag-mobile-player-fill);
+  --ag-popup-radius: 18px;
+  --ag-switch-width: 46px;
+  --ag-switch-height: 26px;
+  --ag-switch-thumb: 18px;
+  --ag-switch-padding: 3px;
+  --ag-switch-off: rgb(251 252 255 / 17%);
+}

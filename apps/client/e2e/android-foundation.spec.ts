@@ -28,6 +28,7 @@ for (const fixture of [
         if (name === 'android_sync_collection_page') return { items: [], next_offset: null }
         if (name === 'android_sync_catalog_page') return { items: [], next_key: null }
         if (name === 'android_sync_playlist_list') return { items: [], next_offset: null }
+        if (name === 'android_auth_devices') return { current_device_id: 'device', items: [], next_cursor: null }
           if(name==='android_personal'){Reflect.get(window,'androidPersonalReads').push(args?.request?.action);return {items:[],has_more:false}}
           if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
           if (name === 'android_auth_poll') return ++polls === 1 ? { ...pairing, code: '012345' } : account
@@ -55,6 +56,8 @@ for (const fixture of [
     await expect(page.getByText('012345')).toBeVisible()
     await page.screenshot({ path: info.outputPath('android-account-code.png'), fullPage: true })
     await page.getByRole('button', { name: fixture.locale === 'ru' ? 'Настройки' : 'Settings', exact: true }).click({ timeout: 8000 })
+    await expect(page.getByRole('heading', { name: fixture.locale === 'ru' ? 'Настройки' : 'Settings', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: fixture.locale === 'ru' ? /Настройки аккаунта/ : /Account settings/ }).click()
     await expect(page.getByText(fixture.signedIn, { exact: true })).toBeVisible()
     await expect(page.getByText('Listener', { exact: true })).toBeVisible()
     await expect(page.getByText('42', { exact: true })).toBeVisible()
@@ -63,9 +66,9 @@ for (const fixture of [
     await expect(page.getByRole('button', { name: fixture.scan })).toBeVisible()
     expect(await page.evaluate(() => Reflect.get(window, 'androidCalls').filter((name: string) => !['android_playback_snapshot', 'android_sync_collection_page', 'android_sync_catalog_page', 'android_download_control', 'android_sync_playlist_list', 'android_personal'].includes(name)))).toEqual([
       'native_runtime', 'native_runtime', 'android_auth_status', 'android_auth_scan',
-      'android_auth_claim', 'android_auth_poll', 'android_auth_poll', 'android_sync_status', 'android_auth_logout',
+      'android_auth_claim', 'android_auth_poll', 'android_auth_poll', 'android_sync_status', 'android_auth_devices', 'android_auth_logout',
     ])
-    expect(await page.evaluate(()=>Reflect.get(window,'androidPersonalReads').every((action:string)=>['collections','stations','items'].includes(action)))).toBe(true)
+    expect(await page.evaluate(()=>Reflect.get(window,'androidPersonalReads').every((action:string)=>['collections','stations','items','history','stats'].includes(action)))).toBe(true)
   })
 }
 
@@ -83,6 +86,7 @@ test('Android manual login and expired QR show real error states and keep creden
         if (name === 'android_sync_collection_page') return { items: [], next_offset: null }
         if (name === 'android_sync_catalog_page') return { items: [], next_key: null }
         if (name === 'android_sync_playlist_list') return { items: [], next_offset: null }
+        if (name === 'android_auth_devices') return { current_device_id: 'device', items: [], next_cursor: null }
           if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: 0, staged: 0 }
         if (name === 'android_auth_login') {
           if (args?.password === 'IncorrectPassword') throw new Error('AUTH_INVALID_CREDENTIALS')
@@ -107,6 +111,7 @@ test('Android manual login and expired QR show real error states and keep creden
   await page.getByLabel('Password', { exact: true }).fill('CorrectPassword123')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: /Account settings/ }).click()
   await expect(page.getByText('Account connected', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('CorrectPassword123')
 })
@@ -146,6 +151,7 @@ test('Android account can change the address of the same server and revoke anoth
   })
   await page.goto('/')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: /Account settings/ }).click()
   await expect(page.getByText('Local library updated.', { exact: true })).toBeVisible()
   await page.locator('summary').filter({ hasText: 'Change server address' }).click()
   await page.getByLabel('Server address').fill('https://new.example.test/')
@@ -154,7 +160,6 @@ test('Android account can change the address of the same server and revoke anoth
   await page.getByRole('button', { name: 'Change server address', exact: true }).click()
   await expect(page.getByText('https://new.example.test/', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('ExplicitPassphrase123')
-  await page.getByText('Devices', { exact: true }).click()
   await page.getByRole('button', { name: 'Show devices' }).click()
   await expect(page.getByText('Galaxy A51')).toBeVisible()
   await expect(page.getByText('Current device', { exact: false })).toBeVisible()
@@ -183,6 +188,7 @@ test('Android conflicts only retry after confirmation and use native queue statu
         if (name === 'android_sync_collection_page') return { items: [], next_offset: null }
         if (name === 'android_sync_catalog_page') return { items: [], next_key: null }
         if (name === 'android_sync_playlist_list') return { items: [], next_offset: null }
+        if (name === 'android_auth_devices') return { current_device_id: 'd', items: [], next_cursor: null }
           if (name === 'android_sync_status') return { state: 'ready', recordings: 100, playlists: 3, likes: 42, pending: 0, conflicts: resolved ? 0 : 1, staged: 0 }
         if (name === 'android_sync_conflicts') return { items: resolved ? [] : [{
           kind: 'playlist_create', stream: 'playlist:old', entity_id: 'old', operation: { op_id: 'op', payload: { title: 'Draft' } }, receipt: { status: 'conflict', code: 'SYNC_CONFLICT' },
@@ -195,6 +201,7 @@ test('Android conflicts only retry after confirmation and use native queue statu
   })
   await page.goto('/')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: /Account settings/ }).click()
   await page.getByText('Sync conflicts', { exact: true }).click()
   await page.getByRole('button', { name: 'Review changes' }).click()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()

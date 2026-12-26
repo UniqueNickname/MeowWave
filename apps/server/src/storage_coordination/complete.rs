@@ -24,6 +24,7 @@ mod placement;
 mod progress;
 mod publish;
 mod search_identity;
+mod source_preferences;
 use placement::placement;
 use search_identity::search_identity;
 
@@ -63,6 +64,7 @@ struct Target {
     client_fallback: bool,
     manual_youtube_id: Option<String>,
     manual_ignore_duration: bool,
+    source_preferences: Option<String>,
     release_mbid: Option<String>,
     release_group_mbid: Option<String>,
 }
@@ -76,7 +78,7 @@ async fn target(
     sqlx::query_as(
         "SELECT j.recording_id, j.release_id, j.kind, j.quality_profile, r.title, r.duration_ms,
                 coalesce(j.error_code='SOURCE_UNAVAILABLE',0) AS client_fallback,
-                j.manual_youtube_id,j.manual_ignore_duration,
+                j.manual_youtube_id,j.manual_ignore_duration,j.source_preferences,
                 (SELECT external_id FROM catalog_external_ids
                  WHERE release_id = j.release_id AND provider = 'musicbrainz') AS release_mbid,
                 (SELECT e.external_id FROM catalog_external_ids e JOIN releases rel
@@ -108,7 +110,6 @@ async fn target(
     .await?
     .ok_or(AuthFailure::SyncConflict)
 }
-
 #[derive(Serialize, sqlx::FromRow)]
 struct Source {
     id: String,
@@ -129,6 +130,7 @@ async fn describe(
     let node = authenticate_node(&mut tx, &headers, lease.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let target = target(&mut tx, &lease, &node, now).await?;
+    let source_filter = source_preferences::descriptor_filter(&mut tx, &target).await?;
     let sources: Vec<Source> = sqlx::query_as(
         "WITH RECURSIVE linked(id) AS (
              SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
@@ -138,10 +140,12 @@ async fn describe(
          LEFT JOIN storage_source_observations o ON o.source_id = s.id
          WHERE s.provider NOT IN ('khinsider','soulseek')
          AND (?2 IS NULL OR (s.provider='youtube' AND s.external_key=?2))
-         ORDER BY o.observed_at IS NULL, o.observed_at DESC, s.id LIMIT 32",
+         AND (?3 IS NULL OR EXISTS (SELECT 1 FROM json_each(?3) pref WHERE pref.value=s.provider))
+         ORDER BY (SELECT key FROM json_each(?3) pref WHERE pref.value=s.provider), o.observed_at IS NULL, o.observed_at DESC, s.id LIMIT 32",
     )
     .bind(&target.recording_id)
     .bind(&target.manual_youtube_id)
+    .bind(source_filter)
     .fetch_all(&mut *tx)
     .await?;
     let placement = placement(
@@ -169,10 +173,12 @@ async fn describe(
     } else {
         None
     };
+    let source_preferences = source_preferences::read(&target)?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
         Some(json!({
+            "source_preferences": source_preferences,
             "cache_policy": cache_policy,
             "cache_candidate": cache_candidate,
             "placement": placement,
@@ -271,6 +277,8 @@ async fn save_asset(
             if !matches!(target.kind.as_str(), "resolve" | "audio") {
                 return Err(AuthFailure::Validation);
             }
+            source_preferences::validate_publication(tx, target, input, source_id.as_deref())
+                .await?;
             let expected = if source_id.is_none() {
                 if input.provenance != super::fallback::PROVENANCE {
                     return Err(AuthFailure::Validation);

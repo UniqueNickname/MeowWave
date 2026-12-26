@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidSearchItem, AndroidTrack } from '../../../shared/platform'
-import { Search } from '@lucide/vue'
+import { ChevronRight, Search } from '@lucide/vue'
 import { onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidBrowse } from '../../../shared/platform'
@@ -36,7 +36,11 @@ onUnmounted(() => clearTimeout(timer))
 <template>
   <section :class="$style.search">
     <div :class="$style.field">
-      <Search :size="20" /><UiField id="android-mobile-search" v-model="query" :label="t('androidMobile.search')" :placeholder="t('androidMobile.searchHint')" :max-length="200" />
+      <UiField id="android-mobile-search" v-model="query" inline-label type="search" :label="t('androidMobile.search')" :placeholder="t('androidMobile.searchHint')" :max-length="200">
+        <template #icon>
+          <Search :size="20" />
+        </template>
+      </UiField>
     </div>
     <template v-if="query.trim()">
       <p v-if="error" role="alert">
@@ -50,10 +54,12 @@ onUnmounted(() => clearTimeout(timer))
       <p v-else-if="!rows.length">
         {{ t('androidMobile.noResults') }}
       </p>
-      <button v-for="row in rows" :key="row.kind + itemId(row)" type="button" :class="$style.row" @click="open(row)">
-        <span :class="$style.cover"><AndroidMobileCover :id="itemId(row)" :kind="row.kind" /></span>
-        <span :class="$style.text"><strong>{{ title(row) }}</strong><span>{{ subtitle(row) }}</span></span>
-      </button>
+      <div v-if="rows.length" :class="$style.panel">
+        <button v-for="row in rows" :key="row.kind + itemId(row)" type="button" :class="$style.row" @click="open(row)">
+          <span :class="$style.cover"><AndroidMobileCover :id="itemId(row)" :kind="row.kind" /></span>
+          <span :class="$style.text"><strong>{{ title(row) }}</strong><span>{{ subtitle(row) }}</span></span><ChevronRight :class="$style.chevron" :size="20" />
+        </button>
+      </div>
       <div v-if="next !== null" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
     </template>
     <slot v-else />
@@ -62,6 +68,7 @@ onUnmounted(() => clearTimeout(timer))
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+@use './mobile-browse' as browse;
 
 .search {
   display: grid;
@@ -69,21 +76,17 @@ onUnmounted(() => clearTimeout(timer))
 }
 
 .field {
-  display: flex;
-  align-items: end;
-  gap: 0;
-  padding: 8px 0 4px;
+  --ag-field-size: 48px;
+  --ag-field-radius: 24px;
 }
 
-.field > svg {
+.panel {
+  @include browse.panel(12px 14px);
+}
+
+.chevron {
   flex: none;
-  margin-block-end: 14px;
   color: var(--color-text-secondary);
-}
-
-.field > :last-child {
-  flex: 1;
-  min-inline-size: 0;
 }
 
 .row {
@@ -102,11 +105,14 @@ onUnmounted(() => clearTimeout(timer))
 
 .cover {
   flex: 0 0 48px;
+
+  --mobile-cover-radius: 10px;
 }
 
 .text {
   display: grid;
   min-inline-size: 0;
+  flex: 1;
   gap: 2px;
 }
 
@@ -124,10 +130,6 @@ onUnmounted(() => clearTimeout(timer))
 
 .sentinel {
   block-size: 1px;
-}
-
-.field > * + * {
-  margin-inline-start: 8px;
 }
 
 .row > * + * {

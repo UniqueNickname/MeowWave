@@ -24,6 +24,13 @@ const loadingStations = ref(false)
 const failure = ref(false)
 const stationFailure = ref(false)
 const confirming = ref<RecommendationJobInput>()
+const pickerOpen = ref(false)
+const modalPicker = ref(false)
+function open() {
+  if (modalPicker.value) pickerOpen.value = true
+  else document.getElementById('rec-manual-heading')?.scrollIntoView({ block: 'start', behavior: 'instant' })
+}
+defineExpose({ open })
 const requestIds = new Map<string, string>()
 const options = computed(() => targets.map(value => ({ value, label: t(`recManual.target.${value}`) })))
 const stationOptions = computed(() => stations.value.map(station => ({
@@ -32,6 +39,7 @@ const stationOptions = computed(() => stations.value.map(station => ({
 let alive = true
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
+  modalPicker.value = document.documentElement.hasAttribute('data-ambient-desktop') && window.matchMedia('(min-width: 1000px)').matches
   void refresh()
   timer = setInterval(() => { if (!document.hidden && !busy.value) void refresh() }, 5_000)
 })
@@ -103,6 +111,7 @@ function enqueue(input: RecommendationJobInput) {
 
 function schedule() {
   if (target.value === 'radio_station' && !selectedStation.value) return
+  pickerOpen.value = false
   if (target.value === 'all_periodic' || target.value === 'all_radio') {
     confirming.value = { target: target.value, confirm_bulk: true }
     return
@@ -148,7 +157,10 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
       <p :class="$style.intro">
         {{ t('recManual.help') }}
       </p>
-      <div :class="$style.actions">
+      <UiButton v-if="modalPicker" variant="ghost" :class="$style.launch" :disabled="busy || !loaded" @click="open">
+        {{ t('recManual.selection') }}
+      </UiButton>
+      <div v-else :class="$style.actions">
         <div :class="$style.field">
           <label for="rec-manual-target">{{ t('recManual.selection') }}</label>
           <UiSelect id="rec-manual-target" v-model="target" :label="t('recManual.selection')" :options="options" :disabled="busy" />
@@ -161,10 +173,10 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
           {{ t('recManual.enqueue') }}
         </UiButton>
       </div>
-      <p v-if="target === 'radio_station' && !loadingStations && !stationFailure && !stationOptions.length">
+      <p v-if="!modalPicker && target === 'radio_station' && !loadingStations && !stationFailure && !stationOptions.length">
         {{ t('recManual.noStations') }}
       </p>
-      <UiButton v-if="target === 'radio_station' && stationFailure" @click="loadStations">
+      <UiButton v-if="!modalPicker && target === 'radio_station' && stationFailure" @click="loadStations">
         {{ t('authRetry') }}
       </UiButton>
       <p v-if="failure" role="alert">
@@ -209,6 +221,37 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
         </li>
       </ul>
     </div>
+    <UiModal :open="pickerOpen" :aria-label="t('recManual.title')" size="wide" :class="$style.picker" @close="pickerOpen = false">
+      <h2>{{ t('recManual.title') }}</h2>
+      <p :class="$style.intro">
+        {{ t('recManual.help') }}
+      </p>
+      <fieldset :class="$style.targets">
+        <legend>{{ t('recManual.selection') }}</legend>
+        <label v-for="option in options" :key="option.value" :class="$style.target">
+          <input v-model="target" type="radio" name="rec-manual-target" :value="option.value" :disabled="busy">
+          <span>{{ option.label }}</span>
+        </label>
+      </fieldset>
+      <div v-if="target === 'radio_station' && stationOptions.length" :class="$style.field">
+        <label for="rec-manual-station">{{ t('recManual.station') }}</label>
+        <UiSelect id="rec-manual-station" v-model="selectedStation" :label="t('recManual.station')" :options="stationOptions" :disabled="busy" />
+      </div>
+      <p v-if="target === 'radio_station' && !loadingStations && !stationFailure && !stationOptions.length">
+        {{ t('recManual.noStations') }}
+      </p>
+      <UiButton v-if="target === 'radio_station' && stationFailure" @click="loadStations">
+        {{ t('authRetry') }}
+      </UiButton>
+      <div :class="$style['picker-actions']">
+        <UiButton variant="ghost" @click="pickerOpen = false">
+          {{ t('recAdmin.cancel') }}
+        </UiButton>
+        <UiButton variant="primary" :disabled="busy || !loaded || (target === 'radio_station' && !selectedStation)" @click="schedule">
+          {{ t('recManual.enqueue') }}
+        </UiButton>
+      </div>
+    </UiModal>
     <UiModal :open="Boolean(confirming)" :aria-label="t('recManual.confirm')" @close="confirming = undefined">
       <h2>{{ t('recManual.confirm') }}</h2>
       <p>{{ t('recManual.confirmBody') }}</p>
@@ -295,5 +338,59 @@ function change(operation: 'cancel' | 'retry', job: RecommendationJob) {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.launch {
+  justify-self: start;
+}
+
+.picker {
+  display: grid;
+  gap: var(--space-md);
+  inline-size: min(620px, calc(100% - 2rem));
+}
+
+.picker :is(h2, p) {
+  margin: 0;
+}
+
+.targets {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.targets legend {
+  margin-block-end: 8px;
+
+  @include type.text-weight(semibold);
+}
+
+.target {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.target:has(input:checked) {
+  background: var(--color-selected);
+  color: var(--color-accent);
+}
+
+.target input {
+  accent-color: var(--color-accent);
+}
+
+.picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
 }
 </style>

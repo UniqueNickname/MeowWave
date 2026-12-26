@@ -1394,6 +1394,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/media-work/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Персональная сводка текстов и эмбеддингов без операций записи
+         * @description Активная сессия любого устройства. Только текущая библиотека аккаунта и его собственные локальные копии/запросы; не возвращает идентификаторы заданий, других устройств или узлов, токены, тексты и векторы. Сводка полная, выборка ограничена 40 строками. pending означает доступную для проверки задачу текста, но не захваченную аренду.
+         */
+        get: operations["getPersonalMediaWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/embedding-analysis/model": {
         parameters: {
             query?: never;
@@ -3117,6 +3137,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/download-source-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Действующие ограничения источников Storage для Android */
+        get: operations["readAndroidDownloadSourcePolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/download-requests/{recording_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Явный ручной запрос загрузки записи с локальными предпочтениями Android
+         * @description Только активное устройство Android и явное ручное намерение; автонамерение лайка ожидает ready без запроса. operation_id неизменяем; первый активный общий запрос определяет источники задания. Новое явное намерение с разрешённым источником может заменить недоступное неарендованное задание. Пропущенный список означает настройки Storage, пустой — использование только готовых и локальных копий. Глобальные ограничения сохраняются. Ответ сообщает принятые предпочтения, а не фактический источник.
+         */
+        post: operations["requestAndroidStorageDownload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/downloads/{op_id}": {
         parameters: {
             query?: never;
@@ -3126,7 +3183,7 @@ export interface paths {
         };
         /**
          * Статус запроса постоянной загрузки
-         * @description Возвращает только состояние задания, связанного с sync op_id текущего пользователя и устройства. Неизвестный или чужой op_id возвращает null.
+         * @description Возвращает только состояние задания, связанного с op_id запроса текущего пользователя и устройства. Неизвестный или чужой op_id возвращает null.
          */
         get: operations["getStorageDownloadStatus"];
         put?: never;
@@ -3148,7 +3205,7 @@ export interface paths {
         put?: never;
         /**
          * Статусы очереди постоянных загрузок
-         * @description Пакетная проверка не более 512 sync op_id; чужие и неизвестные операции отсутствуют в ответе.
+         * @description Пакетная проверка не более 512 op_id запросов; чужие и неизвестные операции отсутствуют в ответе.
          */
         post: operations["getStorageDownloadStatuses"];
         delete?: never;
@@ -3166,7 +3223,7 @@ export interface paths {
         };
         /**
          * Статус запроса автономного улучшения качества
-         * @description Возвращает только состояние задания, связанного с sync op_id текущего пользователя и устройства. Неизвестный или чужой op_id возвращает null.
+         * @description Возвращает только состояние задания, связанного с op_id запроса текущего пользователя и устройства. Неизвестный или чужой op_id возвращает null.
          */
         get: operations["getStorageImprovement"];
         put?: never;
@@ -5568,6 +5625,7 @@ export interface components {
             artist_artwork_url?: string | null;
         };
         StorageJobDescription: {
+            source_preferences?: ("youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "flacora" | "monochrome")[] | null;
             manual_youtube_id?: string | null;
             manual_ignore_duration?: boolean;
             cache_policy?: components["schemas"]["StorageCachePolicy"] | null;
@@ -5748,6 +5806,33 @@ export interface components {
         StorageReadInput: {
             /** Format: uuid */
             recording_id: string;
+        };
+        PersonalMediaWork: {
+            enabled: boolean;
+            total: number;
+            /** @description Готовый действующий результат */
+            complete: number;
+            /** @description Действующая аренда анализа; тексты не имеют аренды */
+            active: number;
+            /** @description Текст доступен к проверке или задача анализа ожидает выполнения */
+            pending: number;
+            /** @description Ошибка или ожидает повторной попытки */
+            failed: number;
+            /** @description Проверка текста не нашла результат */
+            missing: number;
+            /** @description Нет действующего задания или доступного кандидата */
+            not_queued: number;
+            items: components["schemas"]["PersonalMediaWorkItem"][];
+        };
+        PersonalMediaWorkItem: {
+            /** Format: uuid */
+            recording_id: string;
+            title: string;
+            artist: string | null;
+            album: string | null;
+            duration_ms: number | null;
+            /** @enum {string} */
+            phase: "ready" | "missing" | "retry" | "pending" | "queued" | "running" | "failed" | "not_queued";
         };
         BackgroundArtworkQueue: {
             total: number;
@@ -8785,6 +8870,32 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getPersonalMediaWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "lyrics" | "embeddings";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состояние и ограниченная выборка; enabled=false, нулевые счётчики при отключённых общих текстах или отсутствии допущенной модели */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalMediaWork"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];
         };
     };
@@ -11962,6 +12073,71 @@ export interface operations {
             404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    readAndroidDownloadSourcePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Только правила download без секретов или административных полномочий. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralSourceSnapshot"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    requestAndroidStorageDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    operation_id: string;
+                    source_preferences?: ("youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "flacora" | "monochrome")[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Принято или повтор существующей операции */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        accepted: true;
+                        /** @enum {string|null} */
+                        status: "queued" | "retry" | "running" | null;
+                        source_preferences: ("youtube" | "soundcloud" | "hitmos_fm" | "bandcamp" | "netease" | "flacora" | "monochrome")[] | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
         };
     };

@@ -28,6 +28,20 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // Local deployment trust is supplied outside the repository by build-apk.
+    // Replace only debug manifest/resources; release keeps the normal trust policy.
+    providers.environmentVariable("MEOWWAVE_ANDROID_DEBUG_OVERLAY").orNull
+        ?.takeIf { it.isNotBlank() }
+        ?.let { path ->
+            val overlay = file(path)
+            require(overlay.resolve("AndroidManifest.xml").isFile && overlay.resolve("res").isDirectory) {
+                "Incomplete local Android debug trust overlay: $overlay"
+            }
+            sourceSets.getByName("debug") {
+                manifest.srcFile(overlay.resolve("AndroidManifest.xml"))
+                res.setSrcDirs(listOf(overlay.resolve("res")))
+            }
+        }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidHistory, AndroidPlaybackSource, AndroidStat, AndroidStatDimension, AndroidTrack } from '../../../shared/platform'
+import type { AndroidDownloadSnapshot, AndroidHistory, AndroidPlaybackSource, AndroidStat, AndroidStatDimension, AndroidTrack } from '../../../shared/platform'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount, androidBrowse, androidPersonal } from '../../../shared/platform'
@@ -8,8 +8,10 @@ import { UiButton } from '../../../shared/ui'
 import { useMobilePage } from '../model/useMobilePage'
 import AndroidMobileCover from './AndroidMobileCover.vue'
 
-const props = defineProps<{ mode: 'history' | 'statistics', busy: boolean, offline?: boolean, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void> }>()
+const props = defineProps<{ mode: 'history' | 'statistics', busy: boolean, offline?: boolean, downloadSummary?: AndroidDownloadSnapshot, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void> }>()
 const { t,locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const formatNumber = computed(() => new Intl.NumberFormat(locale.value,{maximumFractionDigits:2}))
+function storageSize(bytes:number) { return bytes >= 1024 ** 3 ? `${formatNumber.value.format(bytes / 1024 ** 3)} GiB` : `${formatNumber.value.format(bytes / 1024 ** 2)} MiB` }
 const periods = [7,30,90,null] as const
 const period = ref<7 | 30 | 90 | null>(30)
 const dimension = ref<AndroidStatDimension>('recording')
@@ -81,13 +83,18 @@ onMounted(()=>{if(props.mode==='history')void loadHistory(true);else void loadSt
       <div v-if="historyNext" ref="historySentinel" :class="$style.sentinel" />
     </template>
     <template v-else>
+      <div v-if="downloadSummary" :class="$style['device-summary']">
+        <h2>{{ t('androidPersonal.onThisDevice') }}</h2>
+        <span>{{ t('androidDownloads.summary',{count:formatNumber.format(downloadSummary.ready_count),size:storageSize(downloadSummary.saved_bytes)}) }}</span>
+        <progress :value="downloadSummary.saved_bytes" :max="downloadSummary.settings.quota_bytes" :aria-label="t('androidDownloads.quota')" />
+      </div>
       <div :class="$style.filters">
-        <UiButton v-for="value in periods" :key="value ?? 0" :variant="period === value ? 'primary' : 'soft'" @click="period = value">
+        <UiButton v-for="value in periods" :key="value ?? 0" :aria-pressed="period === value" :variant="period === value ? 'primary' : 'soft'" @click="period = value">
           {{ value ? t('androidPersonal.days',{count:value}) : t('androidPersonal.allTime') }}
         </UiButton>
       </div>
       <div :class="$style.filters">
-        <UiButton v-for="value in (['recording','artist','context'] as const)" :key="value" :variant="dimension === value ? 'primary' : 'soft'" @click="dimension = value">
+        <UiButton v-for="value in (['recording','artist','context'] as const)" :key="value" :aria-pressed="dimension === value" :variant="dimension === value ? 'primary' : 'soft'" @click="dimension = value">
           {{ t(`androidPersonal.stat_${value}`) }}
         </UiButton>
       </div>
@@ -113,27 +120,55 @@ onMounted(()=>{if(props.mode==='history')void loadHistory(true);else void loadSt
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+@use './mobile-browse' as browse;
 
 .panel {
+  @include browse.panel(14px);
+
   display:grid;
-  gap:8px;
-  background:var(--fill-panel);
-  border:1px solid var(--glass-border);
-  border-radius:24px;
-  padding:14px;
+  gap:6px;
+  min-inline-size:0;
+}
+
+.device-summary {
+  display: grid;
+  gap: 12px;
+  padding: 6px 6px 20px;
+  border-block-end: 1px solid var(--glass-border);
+  margin-block-end: 10px;
+}
+
+.device-summary h2 {
+  margin: 0;
+
+  @include type.text-heading(section);
+}
+
+.device-summary span {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(action);
+}
+
+.device-summary progress {
+  inline-size: 100%;
+  block-size: 6px;
+  accent-color: var(--color-accent);
 }
 
 .filters {
   display:flex;
   gap:0;
-  flex-wrap:wrap;
+  min-inline-size:0;
+  overflow-x:auto;
+  scrollbar-width:none;
 }
 
 .row {
   display:flex;
   align-items:center;
   gap:0;
-  min-block-size:64px;
+  min-block-size:58px;
   color:inherit;
   background:transparent;
   border:0;
@@ -143,7 +178,9 @@ onMounted(()=>{if(props.mode==='history')void loadHistory(true);else void loadSt
 }
 
 .cover {
-  flex:0 0 46px;
+  flex:0 0 48px;
+
+  --mobile-cover-radius:10px;
 }
 
 .text {
@@ -167,6 +204,12 @@ onMounted(()=>{if(props.mode==='history')void loadHistory(true);else void loadSt
 
 .sentinel {
   block-size:1px;
+}
+
+.filters > button {
+  flex:none;
+  min-block-size:48px;
+  border-radius:var(--radius-pill);
 }
 
 .filters > * + * {

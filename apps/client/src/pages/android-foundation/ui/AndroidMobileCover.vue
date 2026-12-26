@@ -40,7 +40,7 @@ onUnmounted(() => observer?.disconnect())
   flex: none;
   inline-size: 100%;
   aspect-ratio: 1;
-  border-radius: var(--radius-artwork);
+  border-radius: var(--mobile-cover-radius, var(--radius-artwork));
   background: var(--color-field);
   color: var(--color-text-secondary);
   overflow: hidden;

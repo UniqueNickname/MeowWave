@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { BackgroundArtworkQueue } from '../../../shared/platform'
-import { Image } from '@lucide/vue'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { Check, CircleAlert, Image } from '@lucide/vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readBackgroundArtworkQueue } from '../../../shared/platform'
-import { UiButton } from '../../../shared/ui'
+import DownloadDashboardLayout from './DownloadDashboardLayout.vue'
+import summary from './DownloadDashboardSummary.module.scss'
 
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const queue = ref<BackgroundArtworkQueue>()
@@ -33,6 +34,15 @@ async function refresh() {
   }
 }
 
+defineExpose({ refresh })
+const waitingStages = ['queued', 'waiting_original', 'storage_unavailable'] as const
+const breakdown = computed(() => waitingStages.map(phase => ({
+  phase, count: queue.value?.server?.items.filter(item => item.phase === phase).length ?? 0,
+})))
+const waitingCount = computed(() => Math.max(0, (queue.value?.server?.total ?? 0) - (queue.value?.server?.ready ?? 0) - (queue.value?.server?.active ?? 0)))
+function shortDigest(value: string) {
+  return `${value.slice(0, 8)}…${value.slice(-8)}`
+}
 function date(ms: number) {
   return new Date(ms).toLocaleString(locale.value, { dateStyle: 'short', timeStyle: 'short' })
 }
@@ -48,49 +58,45 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section :class="$style.panel" :aria-label="t('downloadsTab_artwork')">
-    <div :class="$style.summary">
-      <header :class="$style.header">
-        <h2>{{ t('artworkQueueTitle') }}</h2>
-        <UiButton variant="ghost" :disabled="refreshing" @click="refresh">
-          {{ t('downloadsRefresh') }}
-        </UiButton>
-      </header>
-      <p v-if="unavailable" role="alert">
-        {{ t('downloadWorkUnavailable') }}
+  <DownloadDashboardLayout
+    :title="t('downloadDashboardWorkArtwork')" :caption="t('downloadDashboardCommonQueue')"
+    :column-names="[t('downloadDashboardArtwork'), t('downloadDashboardRequested'), t('downloadDashboardState')]"
+    :summary-title="t('downloadDashboardStorageSummary')"
+  >
+    <p v-if="unavailable" role="alert" :class="$style.notice">
+      {{ t('downloadWorkUnavailable') }}
+    </p>
+    <p v-else-if="!queue" role="status">
+      {{ t('downloadsLoading') }}
+    </p>
+    <template v-else-if="queue.server">
+      <p v-if="!queue.server.total" role="status">
+        {{ t('artworkQueueEmpty') }}
       </p>
-      <p v-else-if="!queue" role="status">
-        {{ t('downloadsLoading') }}
-      </p>
-      <template v-else-if="queue.server">
-        <div :class="$style.metrics">
-          <div><span>{{ t('downloadWorkDone') }}</span><strong>{{ queue.server.ready }}</strong></div>
-          <div><span>{{ t('artworkQueue_processing') }}</span><strong>{{ queue.server.active }}</strong></div>
-          <div><span>{{ t('downloadWorkRemaining') }}</span><strong>{{ queue.server.total - queue.server.ready - queue.server.active }}</strong></div>
-        </div>
-        <p v-if="!queue.server.total" role="status">
-          {{ t('artworkQueueEmpty') }}
-        </p>
-      </template>
-    </div>
-    <div v-if="queue?.server?.items.length && !unavailable" :class="$style.group">
       <p v-if="queue.server.total > queue.server.items.length" :class="$style.metadata">
         {{ t('artworkQueueLimited', { count: queue.server.items.length, total: queue.server.total }) }}
       </p>
       <ul :class="$style.items">
-        <li v-for="item in queue.server.items" :key="item.source_digest">
-          <div :class="$style.cover">
-            <Image :size="24" aria-hidden="true" />
+        <li v-for="item in queue.server.items" :key="item.source_digest" :class="[$style.row, item.phase === 'processing' && $style.active]">
+          <div :class="$style.identity">
+            <div :class="$style.cover">
+              <Image :size="21" aria-hidden="true" />
+            </div>
+            <div :class="$style.details">
+              <strong :class="$style.digest" :title="item.source_digest">{{ shortDigest(item.source_digest) }}</strong>
+              <span :class="$style.metadata">SHA-256</span>
+            </div>
           </div>
-          <div :class="$style.details">
-            <strong :class="$style.digest" :title="item.source_digest">{{ t('artworkQueueItem', { id: item.source_digest.slice(0, 12) }) }}</strong>
-            <time :class="$style.metadata" :datetime="new Date(item.requested_at).toISOString()">{{ date(item.requested_at) }}</time>
-            <span :class="[$style.status, item.phase === 'processing' && $style.active]">{{ t(`artworkQueue_${item.phase}`) }}</span>
-            <progress v-if="item.phase === 'processing'" :aria-label="t('artworkQueue_processing')" />
+          <time :class="$style.source" :datetime="new Date(item.requested_at).toISOString()">{{ date(item.requested_at) }}</time>
+          <div :class="[$style.status, item.phase === 'storage_unavailable' && $style.error, ['ready', 'processing'].includes(item.phase) && $style.accent]">
+            <Check v-if="item.phase === 'ready'" :size="19" aria-hidden="true" />
+            <CircleAlert v-else-if="item.phase === 'storage_unavailable'" :size="19" aria-hidden="true" />
+            <span v-else :class="$style.dot" aria-hidden="true" />
+            <span>{{ t(`artworkQueue_${item.phase}`) }}</span>
           </div>
         </li>
       </ul>
-    </div>
+    </template>
     <div v-if="queue?.local_total" :class="$style.group">
       <h3>{{ t('artworkQueueLocal', { count: queue.local_total }) }}</h3>
       <p :class="$style.metadata">
@@ -100,120 +106,193 @@ onUnmounted(() => {
         {{ t('artworkQueueLimited', { count: queue.local_items.length, total: queue.local_total }) }}
       </p>
       <ul :class="$style.items">
-        <li v-for="item in queue.local_items" :key="item.recording_id">
-          <div :class="$style.cover">
-            <Image :size="24" aria-hidden="true" />
-          </div>
-          <div :class="$style.details">
+        <li v-for="item in queue.local_items" :key="item.recording_id" :class="$style.row">
+          <div :class="$style.identity">
+            <div :class="$style.cover">
+              <Image :size="21" aria-hidden="true" />
+            </div>
             <strong :class="$style.digest">{{ item.title }}</strong>
-            <span :class="$style.status">{{ t('artworkQueueLocalWaiting') }}</span>
           </div>
+          <div :class="$style.source" aria-hidden="true">
+            —
+          </div>
+          <span :class="$style.status"><span :class="$style.dot" aria-hidden="true" />{{ t('artworkQueueLocalWaiting') }}</span>
         </li>
       </ul>
     </div>
-  </section>
+    <template #summary>
+      <template v-if="queue?.server && !unavailable">
+        <div :class="summary.section">
+          <span :class="summary.label">{{ t('downloadWorkDone') }}</span>
+          <div :class="summary.headline">
+            <strong>{{ queue.server.ready.toLocaleString(locale) }}</strong>
+            <span>{{ t('downloadDashboardOf', { count: queue.server.total.toLocaleString(locale) }) }}</span>
+          </div>
+          <progress v-if="queue.server.total" :class="summary.progress" :value="queue.server.ready" :max="queue.server.total" :aria-label="t('downloadWorkProgress', { done: queue.server.ready, total: queue.server.total })" />
+        </div>
+        <div :class="[summary.section, summary.metrics]">
+          <div><span>{{ t('artworkQueue_processing') }}</span><strong>{{ queue.server.active }}</strong></div>
+          <div><span>{{ t('downloadDashboardWaiting') }}</span><strong>{{ waitingCount }}</strong></div>
+        </div>
+        <div :class="summary.section">
+          <h3>{{ t('downloadDashboardWaiting') }}</h3>
+          <small v-if="queue.server.total > queue.server.items.length">{{ t('downloadDashboardSample') }}</small>
+          <div v-for="entry in breakdown" :key="entry.phase" :class="$style.breakdown">
+            <span>{{ t(`artworkQueue_${entry.phase}`) }}</span>
+            <progress :class="[summary.progress, entry.phase === 'waiting_original' && summary.iris, entry.phase === 'storage_unavailable' && $style['error-progress']]" :value="entry.count" :max="Math.max(1, queue.server.items.length)" :aria-label="t(`artworkQueue_${entry.phase}`)" />
+            <strong>{{ entry.count }}</strong>
+          </div>
+        </div>
+      </template>
+      <p v-else :class="summary.detail">
+        {{ t(unavailable ? 'downloadWorkUnavailable' : 'downloadsLoading') }}
+      </p>
+    </template>
+  </DownloadDashboardLayout>
 </template>
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
 
-.panel, .summary, .group, .details {
-  display: grid;
+.notice {
+  color: var(--color-error);
+}
+
+.group {
   min-inline-size: 0;
-  gap: var(--space-md);
-}
-
-.summary, .group {
-  padding: var(--space-md);
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-}
-
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
   gap: var(--space-sm);
+  padding-block-start: var(--space-sm);
 }
 
-.header h2, .summary p, .group p, .group h3 {
+.group h3, .group p, .notice {
   margin: 0;
-}
-
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-  gap: var(--space-sm);
-}
-
-.metrics div {
-  display: grid;
-  gap: var(--space-xs);
-  padding: var(--space-sm);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-}
-
-.metrics span, .metadata {
-  color: var(--color-text-secondary);
-
-  @include type.text-style(secondary);
-}
-
-.metrics strong {
-  @include type.text-style(title);
-  @include type.text-tabular;
 }
 
 .items {
-  list-style: none;
   padding: 0;
   margin: 0;
+  list-style: none;
 }
 
-.items li {
+.row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-md);
-  align-items: start;
-  padding: var(--space-sm);
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 35%) minmax(0, 21%) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: 4.5rem;
+  padding: 0.625rem var(--space-xs);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--ag-row-radius, var(--radius-control));
 }
 
-.items li + li {
-  border-block-start: var(--border-width) solid var(--color-panel-border);
+.row + .row {
+  border-block-start-color: var(--glass-border);
+}
+
+.active {
+  border-color: var(--glass-border);
+  background: var(--ag-row-active, var(--color-elevated));
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  gap: 0.875rem;
 }
 
 .cover {
   display: grid;
+  flex: none;
   place-items: center;
-  inline-size: var(--control-size);
+  inline-size: 3.125rem;
   aspect-ratio: 1;
-  border-radius: var(--radius-control);
-  color: var(--color-text-secondary);
-  background: var(--color-field);
+  border-radius: 0.625rem;
+  background: var(--ag-control-fill, var(--color-field));
+  color: var(--color-iris);
 }
 
 .details {
-  gap: var(--space-xs);
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.0625rem;
 }
 
 .digest {
   overflow-wrap: anywhere;
+
+  @include type.text-style(track-title);
+  @include type.text-weight(extra-bold);
+}
+
+.metadata, .source {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+
+  @include type.text-style(body);
 }
 
 .status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
   color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 
-  @include type.text-style(secondary);
+  @include type.text-style(body);
+  @include type.text-weight(bold);
 }
 
-.active {
+.status svg {
+  flex: none;
+}
+
+.dot {
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline: 0.3rem;
+  border-radius: var(--radius-pill);
+  background: currentcolor;
+}
+
+.active .dot {
+  box-shadow: 0 0 0 0.35rem color-mix(in srgb, currentcolor 18%, transparent);
+}
+
+.accent {
   color: var(--color-accent);
 }
 
-.details progress {
-  inline-size: min(100%, 5rem);
-  accent-color: var(--color-accent);
+.error, .error-progress {
+  color: var(--color-error);
+}
+
+.breakdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(3rem, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  min-block-size: 2rem;
+}
+
+.breakdown span {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(body);
+}
+
+@container (max-width: 39rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xs);
+    padding-inline: var(--space-sm);
+  }
+
+  .source, .status {
+    margin-inline-start: 4rem;
+  }
 }
 </style>

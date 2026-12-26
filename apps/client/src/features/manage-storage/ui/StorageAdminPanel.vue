@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { StorageNode, StorageOverview, StoragePairing } from '../../../shared/platform'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   cancelStorageJob, clearStorageHistory, createStoragePairing, forgetStorageNode, readStorageOverview,
@@ -22,6 +22,9 @@ const { budget, concurrency, enabled, cacheBudget, cacheTtl, canSave, dirty, app
 const revokeId = ref('')
 const forgetId = ref('')
 const showHistory = ref(false)
+const selectedNode = ref('')
+const fullQueue = ref(false)
+const headerAction = shallowRef<HTMLElement>()
 const nodeId = ref('')
 const endpoint = ref('')
 const role = ref<'builtin' | 'external'>('builtin')
@@ -198,7 +201,7 @@ function size(bytes: number | null) {
   return t('storageBytes', { size: numberFormat.value.format(bytes) })
 }
 
-onMounted(refresh)
+onMounted(async () => { await nextTick(); headerAction.value = document.getElementById('storage-header-action') ?? undefined; void refresh() })
 onUnmounted(() => {
   disposed = true
   clearPairing()
@@ -209,15 +212,19 @@ onUnmounted(() => {
   <p v-if="denied" role="alert" :class="$style.error">
     {{ t('storageAccessDenied') }}
   </p>
-  <section v-else :class="$style.storage" :aria-label="t('storageHeading')" :aria-busy="busy">
-    <div :class="$style.row">
+  <section v-else :class="[$style.storage, fullQueue && $style['full-queue']]" :aria-label="t('storageHeading')" :aria-busy="busy">
+    <div :class="[$style.row, $style.intro]">
       <div :class="$style.copy">
-        <h2>{{ t('storageHeading') }}</h2>
         <p :class="$style.muted">
           {{ t('storageDescription') }}
         </p>
       </div>
-      <UiButton :disabled="busy || dirty" @click="refresh">
+      <Teleport v-if="headerAction" :to="headerAction">
+        <UiButton :disabled="busy || dirty" @click="refresh">
+          {{ t('storageRefresh') }}
+        </UiButton>
+      </Teleport>
+      <UiButton v-else :disabled="busy || dirty" @click="refresh">
         {{ t('storageRefresh') }}
       </UiButton>
     </div>
@@ -228,20 +235,16 @@ onUnmounted(() => {
       {{ t('storageLoading') }}
     </p>
     <template v-if="overview">
-      <UiPanel :class="$style.group">
+      <UiPanel v-show="!fullQueue" :class="[$style.group, $style.overview]">
         <h3>{{ t('storageOverview') }}</h3>
+        <div :class="$style['usage-total']">
+          <strong>{{ size(stored) }}</strong><span> / {{ size(overview.policy.disk_budget_bytes) }}</span><span :class="$style.muted">{{ t('storageReadyFiles', { count: verified }) }}</span>
+        </div>
+        <progress v-if="overview.policy.disk_budget_bytes > 0" :class="$style.progress" :value="stored" :max="overview.policy.disk_budget_bytes" :aria-label="t('storageRegisteredUsage')" />
         <div :class="$style.stats">
-          <div :class="$style.stat">
-            <strong>{{ size(stored) }}</strong>
-            <span>{{ t('storageRegisteredUsage') }}</span>
-          </div>
           <div :class="$style.stat">
             <strong>{{ size(cached) }}</strong>
             <span>{{ t('storageCacheSize') }}</span>
-          </div>
-          <div :class="$style.stat">
-            <strong>{{ verified }}</strong>
-            <span>{{ t('storageStored') }}</span>
           </div>
           <div :class="$style.stat">
             <strong>{{ online }} / {{ overview.nodes.items.filter(node => node.enabled).length }}</strong>
@@ -252,6 +255,18 @@ onUnmounted(() => {
             <span>{{ t('storageActiveJobs') }}</span>
           </div>
         </div>
+        <p :class="$style.muted">
+          {{ t('storageRegisteredUsage') }}
+        </p>
+        <div :class="$style.row">
+          <div :class="$style.copy">
+            <strong>{{ t('storageAutoFill') }}</strong>
+            <p :class="$style.muted">
+              {{ t('storageAutoFillHint') }}
+            </p>
+          </div>
+          <UiSwitch id="storage-auto-fill" v-model="enabled" :label="t('storageAutoFill')" :disabled="busy" />
+        </div>
         <p v-if="!online" :class="$style.muted">
           {{ t('storageNoConnected') }}
         </p>
@@ -260,18 +275,9 @@ onUnmounted(() => {
         </p>
       </UiPanel>
 
-      <UiPanel :class="$style.group">
+      <UiPanel v-show="!fullQueue" :class="[$style.group, $style.policy]">
         <h3>{{ t('storagePolicyHeading') }}</h3>
         <form :class="$style.group" @submit.prevent="saveLimits">
-          <div :class="$style.row">
-            <div :class="$style.copy">
-              <strong>{{ t('storageAutoFill') }}</strong>
-              <p :class="$style.muted">
-                {{ t('storageAutoFillHint') }}
-              </p>
-            </div>
-            <UiSwitch id="storage-auto-fill" v-model="enabled" :label="t('storageAutoFill')" :disabled="busy" />
-          </div>
           <div :class="$style.fields">
             <div :class="$style.copy">
               <UiField id="storage-budget" v-model="budget" :label="t('storageBudget')" :disabled="busy" />
@@ -309,7 +315,7 @@ onUnmounted(() => {
         </form>
       </UiPanel>
 
-      <UiPanel :class="$style.group">
+      <UiPanel v-show="!fullQueue" :class="[$style.group, $style.nodes]">
         <h3>{{ t('storageNodes') }}</h3>
         <p :class="$style.muted">
           {{ t('storageNodesHint') }}
@@ -320,92 +326,96 @@ onUnmounted(() => {
         <ul v-else :class="$style.items">
           <li v-for="node in overview.nodes.items" :key="node.id">
             <div :class="$style.row">
-              <strong :class="$style.copy">{{ node.display_name || node.endpoint }}</strong>
+              <button type="button" :class="$style['node-button']" :aria-expanded="selectedNode === node.id" @click="selectedNode = selectedNode === node.id ? '' : node.id">
+                {{ node.display_name || node.endpoint }}
+              </button>
               <span :class="[$style.status, node.enabled && node.online && $style.online]">
                 {{ t(node.enabled ? (node.online ? 'storageOnline' : 'storageOffline') : 'storageRevoked') }}
               </span>
             </div>
-            <StorageNodeDiagnostics :node="node" :muted-class="$style.muted" :error-class="$style.error" />
-            <template v-if="node.disk_free_bytes !== null && node.disk_total_bytes !== null">
-              <p :class="$style.muted">
-                {{ t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) }) }}
-              </p>
-              <progress v-if="node.disk_total_bytes > 0" :class="$style.progress" :value="node.disk_total_bytes - node.disk_free_bytes" :max="node.disk_total_bytes" :aria-label="t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) })" />
-            </template>
-            <div v-for="item in inventory.filter(item => item.node_id === node.id)" :key="item.node_id" :class="$style.copy">
-              <p>{{ t('storageReadyFiles', { count: item.ready }) }} · {{ size(item.ready_bytes) }}</p>
-              <p v-if="item.pending || item.missing || item.corrupt" :class="$style.muted">
-                {{ t('storageInventoryProblems', { pending: item.pending, missing: item.missing, corrupt: item.corrupt }) }}
-              </p>
-              <p v-else :class="$style.muted">
-                {{ t('storageHealthy') }}
-              </p>
-            </div>
-            <UiDisclosure :label="t('storageNodeSettings')" :class="$style.details" compact>
-              <form v-if="nodeSettings[node.id]" :class="$style.group" @submit.prevent="saveNode(node)">
-                <UiField
-                  :id="`storage-node-name-${node.id}`" v-model="nodeSettings[node.id].name"
-                  :label="t('storageNodeName')" :disabled="busy" :max-length="64"
-                />
+            <div v-show="selectedNode === node.id" :class="$style.group">
+              <StorageNodeDiagnostics :node="node" :muted-class="$style.muted" :error-class="$style.error" />
+              <template v-if="node.disk_free_bytes !== null && node.disk_total_bytes !== null">
                 <p :class="$style.muted">
-                  {{ t('storageNodeNameHint') }}
+                  {{ t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) }) }}
                 </p>
-                <UiSwitch
-                  :id="`storage-node-preferred-${node.id}`" v-model="nodeSettings[node.id].preferred"
-                  :label="t('storageNodePreferred')" :disabled="busy"
-                />
-                <p :class="$style.muted">
-                  {{ t('storageNodePreferredHint') }}
+                <progress v-if="node.disk_total_bytes > 0" :class="$style.progress" :value="node.disk_total_bytes - node.disk_free_bytes" :max="node.disk_total_bytes" :aria-label="t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) })" />
+              </template>
+              <div v-for="item in inventory.filter(item => item.node_id === node.id)" :key="item.node_id" :class="$style.copy">
+                <p>{{ t('storageReadyFiles', { count: item.ready }) }} · {{ size(item.ready_bytes) }}</p>
+                <p v-if="item.pending || item.missing || item.corrupt" :class="$style.muted">
+                  {{ t('storageInventoryProblems', { pending: item.pending, missing: item.missing, corrupt: item.corrupt }) }}
                 </p>
-                <UiField
-                  :id="`storage-node-max-jobs-${node.id}`" v-model="nodeSettings[node.id].maxJobs"
-                  :label="t('storageNodeMaxJobs')" :disabled="busy" :max-length="2"
-                />
-                <p :class="$style.muted">
-                  {{ t('storageNodeMaxJobsHint') }}
+                <p v-else :class="$style.muted">
+                  {{ t('storageHealthy') }}
                 </p>
-                <div :class="$style.actions">
-                  <UiButton variant="primary" type="submit" :disabled="busy || !nodeCanSave(node)">
-                    {{ t('storageSave') }}
-                  </UiButton>
-                </div>
-              </form>
-            </UiDisclosure>
-            <div v-if="!node.enabled" :class="$style.actions">
-              <UiButton v-if="forgetId !== node.id" variant="ghost" :disabled="busy || dirty" @click="forgetId = node.id">
-                {{ t('storageForgetNode') }}
-              </UiButton>
-              <template v-else>
-                <p :class="$style.muted">
-                  {{ t('storageForgetConfirm') }}
-                </p>
-                <UiButton variant="ghost" :disabled="busy" @click="forgetId = ''">
-                  {{ t('storageCancelChanges') }}
-                </UiButton>
-                <UiButton :disabled="busy || dirty" @click="forgetNode(node.id)">
+              </div>
+              <UiDisclosure :label="t('storageNodeSettings')" :class="$style.details" compact>
+                <form v-if="nodeSettings[node.id]" :class="$style.group" @submit.prevent="saveNode(node)">
+                  <UiField
+                    :id="`storage-node-name-${node.id}`" v-model="nodeSettings[node.id].name"
+                    :label="t('storageNodeName')" :disabled="busy" :max-length="64"
+                  />
+                  <p :class="$style.muted">
+                    {{ t('storageNodeNameHint') }}
+                  </p>
+                  <UiSwitch
+                    :id="`storage-node-preferred-${node.id}`" v-model="nodeSettings[node.id].preferred"
+                    :label="t('storageNodePreferred')" :disabled="busy"
+                  />
+                  <p :class="$style.muted">
+                    {{ t('storageNodePreferredHint') }}
+                  </p>
+                  <UiField
+                    :id="`storage-node-max-jobs-${node.id}`" v-model="nodeSettings[node.id].maxJobs"
+                    :label="t('storageNodeMaxJobs')" :disabled="busy" :max-length="2"
+                  />
+                  <p :class="$style.muted">
+                    {{ t('storageNodeMaxJobsHint') }}
+                  </p>
+                  <div :class="$style.actions">
+                    <UiButton variant="primary" type="submit" :disabled="busy || !nodeCanSave(node)">
+                      {{ t('storageSave') }}
+                    </UiButton>
+                  </div>
+                </form>
+              </UiDisclosure>
+              <div v-if="!node.enabled" :class="$style.actions">
+                <UiButton v-if="forgetId !== node.id" variant="ghost" :disabled="busy || dirty" @click="forgetId = node.id">
                   {{ t('storageForgetNode') }}
                 </UiButton>
-              </template>
-            </div>
-            <UiDisclosure :label="t('storageTechnical')" :class="$style.details" compact>
-              <code>{{ node.id }}</code>
-              <div v-if="node.enabled" :class="$style.actions">
-                <UiButton v-if="revokeId !== node.id" variant="ghost" :disabled="busy || dirty" @click="revokeId = node.id">
-                  {{ t('storageRevoke') }}
-                </UiButton>
                 <template v-else>
-                  <p :class="$style.error">
-                    {{ t('storageRevokeConfirm') }}
+                  <p :class="$style.muted">
+                    {{ t('storageForgetConfirm') }}
                   </p>
-                  <UiButton variant="ghost" :disabled="busy" @click="revokeId = ''">
-                    {{ t('storageRevokeCancel') }}
+                  <UiButton variant="ghost" :disabled="busy" @click="forgetId = ''">
+                    {{ t('storageCancelChanges') }}
                   </UiButton>
-                  <UiButton :disabled="busy || dirty" @click="action(() => revokeStorageNode(node.id))">
-                    {{ t('storageRevoke') }}
+                  <UiButton :disabled="busy || dirty" @click="forgetNode(node.id)">
+                    {{ t('storageForgetNode') }}
                   </UiButton>
                 </template>
               </div>
-            </UiDisclosure>
+              <UiDisclosure :label="t('storageTechnical')" :class="$style.details" compact>
+                <code>{{ node.id }}</code>
+                <div v-if="node.enabled" :class="$style.actions">
+                  <UiButton v-if="revokeId !== node.id" variant="ghost" :disabled="busy || dirty" @click="revokeId = node.id">
+                    {{ t('storageRevoke') }}
+                  </UiButton>
+                  <template v-else>
+                    <p :class="$style.error">
+                      {{ t('storageRevokeConfirm') }}
+                    </p>
+                    <UiButton variant="ghost" :disabled="busy" @click="revokeId = ''">
+                      {{ t('storageRevokeCancel') }}
+                    </UiButton>
+                    <UiButton :disabled="busy || dirty" @click="action(() => revokeStorageNode(node.id))">
+                      {{ t('storageRevoke') }}
+                    </UiButton>
+                  </template>
+                </div>
+              </UiDisclosure>
+            </div>
           </li>
         </ul>
         <UiDisclosure :label="t('storagePairHeading')" :class="$style.details">
@@ -437,8 +447,12 @@ onUnmounted(() => {
         </UiDisclosure>
       </UiPanel>
 
-      <UiPanel :class="$style.group">
-        <h3>{{ t('storageActivity') }}</h3>
+      <UiPanel :class="[$style.group, $style.queue]">
+        <div :class="$style.row">
+          <h3>{{ t('storageActivity') }}</h3><UiButton variant="ghost" :aria-expanded="fullQueue" @click="fullQueue = !fullQueue">
+            {{ t(fullQueue ? 'storageOverview' : 'storageHistory') }}
+          </UiButton>
+        </div>
         <p :class="$style.muted">
           {{ t('storageQueueHelp') }}
         </p>
@@ -451,7 +465,7 @@ onUnmounted(() => {
             <span>{{ t(item.label) }}</span>
           </div>
         </div>
-        <UiDisclosure :label="t('storageHistory')" open :class="$style.details">
+        <div v-show="fullQueue" :class="$style.group">
           <p :class="$style.muted">
             {{ t('storageRecentJobs') }}
           </p>
@@ -470,10 +484,10 @@ onUnmounted(() => {
             {{ t('storageNoJobs') }}
           </p>
           <StorageJobList
-            v-else :jobs="visibleJobs" :disabled="busy || dirty" :classes="$style"
+            v-else :jobs="visibleJobs" :disabled="busy || dirty" :classes="$style" :compact="fullQueue"
             @retry="id => action(() => retryStorageJob(id))" @remove="removeJob"
           />
-        </UiDisclosure>
+        </div>
       </UiPanel>
     </template>
   </section>

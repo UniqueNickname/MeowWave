@@ -63,15 +63,15 @@ async fn trusted(
 }
 
 #[derive(sqlx::FromRow)]
-struct Model {
-    id: String,
-    version: String,
-    dim: i64,
+pub(super) struct Model {
+    pub(super) id: String,
+    pub(super) version: String,
+    pub(super) dim: i64,
     artifact_digest: String,
     manifest: String,
 }
 
-async fn active_model(db: &mut SqliteConnection) -> Result<Option<Model>, AuthFailure> {
+pub(super) async fn active_model(db: &mut SqliteConnection) -> Result<Option<Model>, AuthFailure> {
     Ok(sqlx::query_as(
         "SELECT id, version, dim, artifact_digest, manifest FROM embedding_models
          WHERE status = 'allowed' AND json_extract(manifest, '$.runtime') = 'onnxruntime'

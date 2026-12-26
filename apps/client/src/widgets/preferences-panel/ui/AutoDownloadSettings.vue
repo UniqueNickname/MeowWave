@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AutoDownloadPolicy, AutoDownloadSettings, DirectoryProgress } from '../../../shared/platform/downloads'
+import { Download, FolderOpen } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -281,21 +282,11 @@ async function restart() {
 <template>
   <UiPanel v-if="original" aria-labelledby="auto-download-heading">
     <h2 id="auto-download-heading">
-      {{ t('autoDownloadTitle') }}
+      <Download :size="20" aria-hidden="true" /><span>{{ t('autoDownloadTitle') }}</span>
     </h2>
     <p :class="$style.hint">
       {{ t('autoDownloadDescription') }}
     </p>
-    <div v-if="used !== undefined" :class="$style.usage">
-      <div :class="$style.row">
-        <strong>{{ t('autoDownloadUsage') }}</strong>
-        <span>{{ t('autoDownloadUsageValue', { used: formatGb(used), limit: formatGb(original.max_managed_bytes) }) }}</span>
-      </div>
-      <progress :class="$style.progress" :value="usage" max="100" :aria-label="t('autoDownloadUsage')" />
-      <p v-if="used > original.max_managed_bytes" :class="$style.hint">
-        {{ t('autoDownloadLimitReached') }}
-      </p>
-    </div>
     <form :class="$style.form" @submit.prevent>
       <div :class="$style.row">
         <div :class="$style.copy">
@@ -311,19 +302,31 @@ async function restart() {
         </div>
         <UiSwitch id="auto-cleanup-enabled" v-model="autoCleanupEnabled" :label="t('autoCleanupEnabled')" :disabled="changingDirectory || restarting" />
       </div>
-      <div :class="$style.row">
-        <div :class="$style.copy">
-          <label for="auto-download-budget">{{ t('autoDownloadBudget') }}</label>
-          <span :class="$style.hint">{{ t('autoDownloadBudgetHint') }}</span>
+      <div v-if="used !== undefined" :class="$style.usage">
+        <div :class="$style.row">
+          <strong>{{ t('autoDownloadUsage') }}</strong>
+          <span>{{ t('autoDownloadUsageValue', { used: formatGb(used), limit: formatGb(original.max_managed_bytes) }) }}</span>
         </div>
-        <input id="auto-download-budget" v-model.number="budget" type="number" min="0" step="any" required :disabled="changingDirectory || restarting">
+        <progress :class="$style.progress" :value="usage" max="100" :aria-label="t('autoDownloadUsage')" />
+        <p v-if="used > original.max_managed_bytes" :class="$style.hint">
+          {{ t('autoDownloadLimitReached') }}
+        </p>
       </div>
-      <div :class="$style.row">
-        <div :class="$style.copy">
-          <label for="auto-download-reserve">{{ t('autoDownloadReserve') }}</label>
-          <span :class="$style.hint">{{ t('autoDownloadReserveHint') }}</span>
+      <div :class="$style.capacity">
+        <div :class="$style.row">
+          <div :class="$style.copy">
+            <label for="auto-download-budget">{{ t('autoDownloadBudget') }}</label>
+            <span :class="$style.hint">{{ t('autoDownloadBudgetHint') }}</span>
+          </div>
+          <input id="auto-download-budget" v-model.number="budget" type="number" min="0" step="any" required :disabled="changingDirectory || restarting">
         </div>
-        <input id="auto-download-reserve" v-model.number="reserve" type="number" min="0" step="any" required :disabled="changingDirectory || restarting">
+        <div :class="$style.row">
+          <div :class="$style.copy">
+            <label for="auto-download-reserve">{{ t('autoDownloadReserve') }}</label>
+            <span :class="$style.hint">{{ t('autoDownloadReserveHint') }}</span>
+          </div>
+          <input id="auto-download-reserve" v-model.number="reserve" type="number" min="0" step="any" required :disabled="changingDirectory || restarting">
+        </div>
       </div>
       <div :class="$style.footer">
         <p id="auto-download-policy-status" :class="[saveFailed || !valid ? $style.error : $style.hint]" role="status">
@@ -338,8 +341,8 @@ async function restart() {
           </UiButton>
         </div>
       </div>
-      <div v-if="directorySettings?.storage_directory" :class="$style.copy">
-        <strong v-if="directorySettings.profile_directory">{{ t('autoDownloadProfileFolder') }}</strong>
+      <div v-if="directorySettings?.storage_directory" :class="[$style.copy, $style.directory]">
+        <strong v-if="directorySettings.profile_directory"><FolderOpen :size="18" aria-hidden="true" /> {{ t('autoDownloadProfileFolder') }}</strong>
         <code v-if="directorySettings.profile_directory" :class="$style.path">{{ directorySettings.profile_directory }}</code>
         <strong>{{ t('autoDownloadFolder') }}</strong>
         <code :class="$style.path">{{ directorySettings.storage_directory }}</code>
@@ -351,9 +354,12 @@ async function restart() {
         </p>
         <label for="auto-download-root">{{ t('autoDownloadDirectoryRoot') }}</label>
         <input id="auto-download-root" v-model="rootDraft" :class="$style['root-input']" type="text" placeholder="D:/Music" :disabled="changingDirectory || pending || restarting" @keydown.enter.prevent="saveDirectory">
-        <div v-if="directoryDirty && !pending" :class="$style['directory-actions']">
-          <UiButton id="change-download-directory" :disabled="changingDirectory || !valid || saveFailed || restarting" @click="saveDirectory">
+        <div v-if="!pending && (directoryDirty || directorySettings.storage_root)" :class="$style['directory-actions']">
+          <UiButton v-if="directoryDirty" id="change-download-directory" :disabled="changingDirectory || !valid || saveFailed || restarting" @click="saveDirectory">
             {{ t('autoDownloadDirectoryChange') }}
+          </UiButton>
+          <UiButton v-if="directorySettings.storage_root" variant="ghost" :disabled="changingDirectory || restarting" @click="rootDraft = ''">
+            {{ t('autoDownloadDirectoryReset') }}
           </UiButton>
         </div>
         <template v-if="pending && !moveDialog">

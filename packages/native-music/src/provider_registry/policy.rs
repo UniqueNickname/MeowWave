@@ -177,6 +177,28 @@ impl ProviderPolicy {
         effective
     }
 
+    /// A shared job may narrow admission and prioritize its own ordered sources.
+    /// A preference can never restore a provider denied by the intersected policy.
+    pub fn restrict_ordered(mut self, ordered: &[MusicProvider]) -> Self {
+        for provider in super::REGISTRY.iter().filter_map(|p| p.source) {
+            if !self.enabled(provider) {
+                continue;
+            }
+            let rank = ordered.iter().position(|choice| *choice == provider);
+            self.0.insert(
+                provider,
+                ProviderChoice {
+                    enabled: rank.is_some(),
+                    priority: rank.and_then(|rank| u8::try_from(rank).ok()),
+                },
+            );
+            if rank.is_none() {
+                self.1.insert(provider, SkipReason::LocalDisabled);
+            }
+        }
+        self
+    }
+
     pub fn order<T>(&self, items: &mut Vec<T>, provider: impl Fn(&T) -> MusicProvider) {
         items.retain(|item| self.enabled(provider(item)));
         items.sort_by_key(|item| self.priority(provider(item)));
@@ -286,6 +308,52 @@ mod tests {
             local.order(&mut supported, |source| *source);
             assert_eq!(supported, expected);
         }
+    }
+
+    #[test]
+    fn ordered_job_preferences_never_restore_denied_providers() {
+        use crate::provider_registry::central::{SourceId, SourceRule};
+        use MusicProvider::{Bandcamp, Netease, Soundcloud, Youtube};
+        let central = SourceSnapshot {
+            version: 1,
+            rules: vec![
+                SourceRule {
+                    source: SourceId::Youtube,
+                    operation: SourceOperation::Download,
+                    enabled: true,
+                    priority: 0,
+                },
+                SourceRule {
+                    source: SourceId::Soundcloud,
+                    operation: SourceOperation::Download,
+                    enabled: true,
+                    priority: 1,
+                },
+                SourceRule {
+                    source: SourceId::Bandcamp,
+                    operation: SourceOperation::Download,
+                    enabled: false,
+                    priority: 0,
+                },
+                SourceRule {
+                    source: SourceId::Netease,
+                    operation: SourceOperation::Download,
+                    enabled: true,
+                    priority: 0,
+                },
+            ],
+        };
+        let effective = ProviderPolicy::default()
+            .intersect(&central, SourceOperation::Download)
+            .restrict_ordered(&[Bandcamp, Soundcloud, Youtube]);
+        let mut providers = vec![Youtube, Bandcamp, Netease, Soundcloud];
+        effective.order(&mut providers, |p| *p);
+        assert_eq!(providers, vec![Soundcloud, Youtube]);
+        let mut providers = vec![Youtube, Soundcloud];
+        effective
+            .restrict_ordered(&[])
+            .order(&mut providers, |p| *p);
+        assert!(providers.is_empty());
     }
 
     #[test]

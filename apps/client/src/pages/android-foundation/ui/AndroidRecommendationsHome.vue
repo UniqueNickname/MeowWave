@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidRecommendation, AndroidStation } from '../../../shared/platform'
+import type { AndroidRecommendation, AndroidRecommendationItem, AndroidStation } from '../../../shared/platform'
 import { ChevronRight, Play, Radio } from '@lucide/vue'
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidPersonal } from '../../../shared/platform'
 import { UiButton, UiIconButton } from '../../../shared/ui'
 import AndroidMobileCover from './AndroidMobileCover.vue'
 
-const props = defineProps<{ radioOnly?: boolean, offline?: boolean }>()
-const emit = defineEmits<{ station: [station: AndroidStation, autoPlay?: boolean], collection: [collection: AndroidRecommendation, title: string], radio: [] }>()
+const props = defineProps<{ radioOnly?: boolean, offline?: boolean, category?: 'overview' | 'radio' | 'newReleases' | 'playlists' }>()
+const emit = defineEmits<{ station: [station: AndroidStation, autoPlay?: boolean], collection: [collection: AndroidRecommendation, title: string], radio: [], release: [id: string, title: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const stations = ref<AndroidStation[]>([])
 const collections = ref<AndroidRecommendation[]>([])
-const covers = ref<Record<string,string>>({})
+const covers = ref<Record<string,string[]>>({})
+const detailsByCollection = ref<Record<string,{items: AndroidRecommendationItem[], complete: boolean}>>({})
 const busy = ref(false)
 const error = ref(false)
 const stationNext = ref<string | null>(null)
@@ -23,6 +24,14 @@ const moreError = ref(false)
 let observer: IntersectionObserver | undefined
 let generation = 0
 const kinds = ['daily_mix', 'weekly_releases', 'acoustic', 'thematic', 'discovery', 'forgotten'] as const
+const visibleCollections = computed(() => collections.value.filter(row => props.category === 'newReleases' ? row.kind === 'weekly_releases' || row.kind === 'acoustic' : props.category === 'playlists' ? row.kind !== 'weekly_releases' : props.category !== 'radio'))
+const weeklyReleases = computed(() => collections.value.filter(row=>row.kind==='weekly_releases').flatMap(row => detailsByCollection.value[row.id]?.items.flatMap(item=>item.release?.id ? [item.release] : []) ?? []))
+function countLabel(row: AndroidRecommendation) {
+  const details = detailsByCollection.value[row.id]
+  if (!details?.complete) return ''
+  return t(row.kind === 'weekly_releases' ? 'androidMobile.releaseCount' : 'androidPersonal.trackCount',{count:details.items.length})
+}
+const showStations = computed(() => props.radioOnly || props.category === 'overview' || props.category === 'radio' || !props.category)
 function title(collection: AndroidRecommendation) { return t(`androidPersonal.${collection.kind}`) }
 async function load() {
   const token = ++generation
@@ -49,9 +58,9 @@ async function load() {
       collections.value = [...collections.value.filter(row => row.kind !== kind), ...selected].sort((a,b) => kinds.indexOf(a.kind)-kinds.indexOf(b.kind))
       for (const row of selected) {
         const details = await androidPersonal.items(row.id,null,cacheOnly).catch(() => undefined)
-        const recording = details?.items.find(item => item.recording_id)?.recording_id
-        const release = details?.items.find(item => item.release_id)?.release_id
-        if (token === generation && (recording || release)) covers.value = { ...covers.value, [row.id]: `${recording ? 'recording' : 'release'}:${recording ?? release}` }
+        if (token === generation && details) detailsByCollection.value = { ...detailsByCollection.value, [row.id]:{items:details.items, complete:!details.has_more} }
+        const artwork = [...new Set((details?.items ?? []).flatMap(item => item.recording_id ? [`recording:${item.recording_id}`] : item.release_id ? [`release:${item.release_id}`] : []))].slice(0,3)
+        if (token === generation && artwork.length) covers.value = { ...covers.value, [row.id]: artwork }
       }
       return true
     } catch { return false }
@@ -111,13 +120,25 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 
 <template>
   <div :class="$style.shelves">
-    <section v-if="!radioOnly && collections.length" :class="$style.section">
-      <h2>{{ t('androidPersonal.forYou') }}</h2>
+    <section v-if="category === 'newReleases' && weeklyReleases.length" :class="$style.section">
+      <h2>{{ t('androidPersonal.weekly_releases') }}</h2>
       <div :class="$style.cards">
-        <button v-for="row in collections" :key="row.id" type="button" :class="$style.card" @click="emit('collection',row,title(row))">
-          <AndroidMobileCover v-if="covers[row.id]?.startsWith('release:')" :id="covers[row.id]?.slice(8)" kind="release" />
-          <AndroidMobileCover v-else kind="playlist" :recording-id="covers[row.id]?.slice(10)" />
+        <button v-for="row in weeklyReleases" :key="row.id" type="button" :class="$style.card" @click="emit('release',row.id,row.title)">
+          <AndroidMobileCover :id="row.id" kind="release" />
+          <strong>{{ row.title }}</strong>
+          <span>{{ row.artists?.map(artist => artist.name).join(', ') }}</span>
+        </button>
+      </div>
+    </section>
+    <section v-if="!radioOnly && visibleCollections.length" :class="$style.section">
+      <h2>{{ t(category === 'newReleases' ? 'androidPersonal.newReleases' : 'androidPersonal.forYou') }}</h2>
+      <div :class="$style.cards">
+        <button v-for="row in visibleCollections" :key="row.id" type="button" :class="$style.card" @click="emit('collection',row,title(row))">
+          <span :class="[$style.stack,{[$style.layered]:(covers[row.id]?.length ?? 0) > 1}]">
+            <AndroidMobileCover v-for="cover in covers[row.id] ?? ['playlist:']" :id="cover.startsWith('release:') ? cover.slice(8) : cover.slice(10)" :key="cover" :kind="cover.startsWith('release:') ? 'release' : cover.startsWith('recording:') ? 'recording' : 'playlist'" />
+          </span>
           <strong>{{ title(row) }}</strong>
+          <span v-if="countLabel(row)">{{ countLabel(row) }}</span>
         </button>
       </div>
     </section>
@@ -130,7 +151,7 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
         <Play />
       </UiIconButton>
     </section>
-    <section v-if="radioOnly || stations.length" :class="[$style.section,{[$style.panel]:radioOnly}]">
+    <section v-if="showStations && (radioOnly || stations.length)" :class="[$style.section,{[$style.panel]:radioOnly}]">
       <div :class="$style.heading">
         <h2>{{ t(radioOnly ? 'androidPersonal.yourStations' : 'androidPersonal.stations') }}</h2>
         <UiIconButton v-if="!radioOnly" :label="t('androidPersonal.stations')" @click="emit('radio')">
@@ -138,11 +159,16 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
         </UiIconButton>
       </div>
       <div v-if="stations.length" :class="radioOnly ? $style.grid : $style.cards">
-        <button v-for="station in stations" :key="station.id" type="button" :class="$style.card" @click="emit('station',station)">
-          <AndroidMobileCover :id="station.seed_id" :kind="station.seed_kind" />
-          <strong>{{ station.title || t('androidMobile.radio') }}</strong>
-          <span>{{ t(station.seed_kind === 'artist' ? 'androidPersonal.artistRadio' : 'androidPersonal.trackRadio') }}</span>
-        </button>
+        <article v-for="station in stations" :key="station.id" :class="$style['station-card']">
+          <button type="button" :class="$style.card" @click="emit('station',station)">
+            <AndroidMobileCover :id="station.seed_id" :kind="station.seed_kind" />
+            <strong>{{ station.title || t('androidMobile.radio') }}</strong>
+            <span>{{ t(station.seed_kind === 'artist' ? 'androidPersonal.artistRadio' : 'androidPersonal.trackRadio') }}</span>
+          </button>
+          <UiIconButton v-if="radioOnly" :class="$style['station-play']" :label="t('androidPlayer.play')" @click="emit('station',station,true)">
+            <Play :size="17" fill="currentColor" />
+          </UiIconButton>
+        </article>
       </div>
       <div v-if="radioOnly && stationNext" ref="stationSentinel" :class="$style.sentinel" aria-hidden="true" />
       <p v-if="radioOnly && moreError" role="alert">
@@ -167,131 +193,161 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+@use './mobile-browse' as browse;
 
-.shelves,.section {
-  display:grid;
-  gap:12px;
+.shelves, .section {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
 }
 
 .heading {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .section h2 {
-  margin:0;
+  margin: 0;
 
   @include type.text-heading(section);
 }
 
 .panel {
-  background:var(--fill-panel);
-  border:1px solid var(--glass-border);
-  border-radius:24px;
-  padding:14px;
+  @include browse.panel(18px);
 }
 
 .cards {
-  display:grid;
-  grid-auto-flow:column;
-  grid-auto-columns:minmax(0,44%);
-  gap:12px;
-  overflow-x:auto;
-  scrollbar-width:none;
+  @include browse.rail;
 }
 
 .grid {
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
 }
 
 .card {
-  min-inline-size:0;
-  display:grid;
-  gap:6px;
-  border:0;
-  background:transparent;
-  color:inherit;
-  padding:0;
+  @include browse.card;
 
-  @include type.text-inherit; @include type.text-align-start;
+  inline-size: 100%;
 }
 
-.card strong,.card > span:last-child:not(:first-child) {
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
+.station-card {
+  position: relative;
+  min-inline-size: 0;
 }
 
-.card > span:last-child:not(:first-child) {
-  color:var(--color-text-secondary);
+.station-play {
+  position: absolute;
+  inset-inline-end: 6px;
+  inset-block-end: 50px;
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  border-radius: 50%;
+  color: var(--color-text-primary);
+  background: var(--color-elevated);
+}
 
-  @include type.text-style(secondary);
+.stack {
+  display: grid;
+  aspect-ratio: 1;
+  position: relative;
+  align-items: center;
+
+  --mobile-cover-radius: 20px;
+}
+
+.layered {
+  border-radius: 20px;
+  background: var(--fill-panel);
+}
+
+.layered > span {
+  position: absolute;
+  inline-size: 62%;
+  inset-inline-start: 4%;
+  transform: rotate(-8deg);
+}
+
+.layered > span:nth-child(2) {
+  inset-inline-start: 18%;
+  transform: rotate(0);
+}
+
+.layered > span:nth-child(3) {
+  inset-inline-start: 32%;
+  transform: rotate(8deg);
 }
 
 .empty {
-  display:flex;
-  gap:0;
-  align-items:center;
-  color:var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  color: var(--color-text-secondary);
+}
+
+.empty > svg {
+  margin-inline-end: 8px;
 }
 
 .feature {
-  display:flex;
-  align-items:center;
-  gap:0;
-  padding:14px;
-  border:1px solid var(--glass-border);
-  border-radius:24px;
-  background:var(--fill-panel);
+  @include browse.panel;
+
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+  min-block-size: 152px;
 }
 
 .feature-link {
-  display:flex;
-  align-items:center;
-  flex:1;
-  gap:0;
-  min-inline-size:0;
-  background:transparent;
-  border:0;
-  color:inherit;
-  padding:0;
+  display: flex;
+  align-items: flex-start;
+  align-self: stretch;
+  flex: 1;
+  min-inline-size: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0;
 
   @include type.text-inherit;
   @include type.text-align-start;
 }
 
 .feature-cover {
-  flex:0 0 94px;
+  flex: 0 0 94px;
+  margin-inline-end: 14px;
 }
 
 .feature-text {
-  display:grid;
-  gap:6px;
-  min-inline-size:0;
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+  padding-block-end: 48px;
+}
+
+.feature-text strong {
+  @include type.text-heading(section);
 }
 
 .feature-text span {
-  color:var(--color-text-secondary);
+  color: var(--color-text-secondary);
 
   @include type.text-style(secondary);
 }
 
+.feature > button:last-child {
+  position: absolute;
+  inset-inline-end: 14px;
+  inset-block-end: 14px;
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  border-radius: 50%;
+  background: var(--fill-accent);
+  color: var(--color-on-accent);
+}
+
 .sentinel {
   block-size: 1px;
-}
-
-.empty > * + * {
-  margin-inline-start: 8px;
-}
-
-.feature > * + * {
-  margin-inline-start: 8px;
-}
-
-.feature-link > * + * {
-  margin-inline-start: 12px;
 }
 </style>

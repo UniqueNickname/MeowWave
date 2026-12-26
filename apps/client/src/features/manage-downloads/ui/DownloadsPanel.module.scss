@@ -1,0 +1,140 @@
+@use '../../../shared/styles/typography' as type;
+
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--workspace-gap);
+  container: downloads-dashboard / inline-size;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.header {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12.5rem) minmax(0, 46.25rem) 1fr;
+  align-items: center;
+  gap: var(--space-md);
+  min-block-size: 3.625rem;
+  padding-inline: var(--space-xs);
+}
+
+.header h1 {
+  margin: 0;
+
+  @include type.text-style(workspace-title);
+  @include type.text-weight(extra-bold);
+}
+
+.tabs {
+  display: flex;
+  align-items: stretch;
+  min-inline-size: 0;
+  gap: var(--space-xs);
+  padding: 0.3125rem;
+  border: var(--border-width) solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--ag-search-fill, var(--fill-panel));
+}
+
+.tabs .tab {
+  flex: 1 1 auto;
+  min-block-size: 2.625rem;
+  padding-inline: var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+
+  @include type.text-style(track-title);
+  @include type.text-weight(bold);
+}
+
+.tabs .tab[aria-pressed='true'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.refresh {
+  justify-self: end;
+}
+
+.group {
+  min-inline-size: 0;
+}
+
+.group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.problem, .notice {
+  color: var(--color-error);
+  margin: 0;
+  overflow-wrap: anywhere;
+
+  @include type.text-style(secondary);
+}
+
+.items {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.items li + li,
+.group + .group {
+  border-block-start: var(--border-width) solid var(--glass-border);
+}
+
+.progress {
+  inline-size: min(100%, 11rem);
+  block-size: 0.4375rem;
+  accent-color: var(--color-accent);
+  margin: 0;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl) var(--space-md);
+  color: var(--color-text-secondary);
+
+  @include type.text-align-center;
+}
+
+.empty p {
+  margin: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@container (max-width: 62rem) {
+  .header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-sm);
+  }
+
+  .tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    border-radius: var(--radius-control);
+    flex-wrap: wrap;
+  }
+
+  .refresh {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}

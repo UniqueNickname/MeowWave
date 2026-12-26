@@ -9,6 +9,7 @@ use sqlx::SqlitePool;
 use std::sync::Arc;
 
 mod admin;
+mod android_download_requests;
 mod artwork_override;
 mod background_artwork;
 mod client_priority;
@@ -75,6 +76,7 @@ pub(crate) fn router(
         .merge(queue::router())
         .merge(download::router())
         .merge(download_status::router())
+        .merge(android_download_requests::router())
         .merge(monochrome_session::router())
         .merge(queue_admin::router())
         .merge(read::router())

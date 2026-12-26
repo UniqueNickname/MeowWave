@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidPlaybackSource, AndroidRecommendation, AndroidRecommendationItem, AndroidStation, AndroidTrack } from '../../../shared/platform'
+import type { AndroidDownloadRow, AndroidPlaybackSource, AndroidRecommendation, AndroidRecommendationItem, AndroidStation, AndroidTrack } from '../../../shared/platform'
 import { Download, Play, Plus, Shuffle } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,13 +10,15 @@ import { collectionContext, personalOperationId, personalTracks } from '../model
 import AndroidMobileCover from './AndroidMobileCover.vue'
 import AndroidMobileTracks from './AndroidMobileTracks.vue'
 
-const props = defineProps<{ id: string, title: string, kind?: AndroidRecommendation['kind'], seedKind?: AndroidStation['seed_kind'], autoPlay?: boolean, offline?: boolean, busy: boolean, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void> }>()
+const props = defineProps<{ id: string, title: string, kind?: AndroidRecommendation['kind'], seedKind?: AndroidStation['seed_kind'], autoPlay?: boolean, offline?: boolean, busy: boolean, currentRecordingId?: string, downloadRows?: AndroidDownloadRow[], likedIds?: ReadonlySet<string>, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void> }>()
 const emit = defineEmits<{ actions: [track: AndroidTrack], release: [id: string,title: string], saved: [] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<AndroidRecommendationItem[]>([])
 const collection = ref<AndroidRecommendation>()
 const stationId = ref<string>()
 const snapshotRevision = ref<number>()
+const radioLiked = ref<ReadonlySet<string>>(new Set())
+const knownLikes = computed(() => new Set([...(props.likedIds ?? []), ...radioLiked.value]))
 const loading = ref(true)
 const failed = ref(false)
 const cached = ref(false)
@@ -46,6 +48,7 @@ async function load() {
       stationId.value = radio.station_id
       snapshotRevision.value = radio.snapshot_revision
       cached.value = radio.cached === true
+      radioLiked.value = new Set(Object.entries(radio.radio_likes ?? {}).flatMap(([id,like])=>like.active ? [id] : []))
     } else {
       const result: AndroidRecommendationItem[] = []
       const seen = new Set<string>()
@@ -105,14 +108,16 @@ onUnmounted(() => { generation++ })
   <div :class="$style.page">
     <section :class="$style.hero">
       <div :class="$style.art">
-        <AndroidMobileCover v-for="(row,index) in coverTracks" :id="row.id" :key="row.id" kind="recording" :style="{ transform:`translateX(${index * 24}px)` }" />
+        <AndroidMobileCover v-for="(row,index) in coverTracks" :id="row.id" :key="row.id" kind="recording" :style="{ transform:`translateX(${index * 30}px)` }" />
         <AndroidMobileCover v-if="!coverTracks.length" :id="seedKind ? id : undefined" :kind="seedKind ?? 'playlist'" />
       </div>
       <div :class="$style.info">
         <h2>{{ displayTitle }}</h2>
         <span>{{ [...new Set(tracks.flatMap(row => row.artists.map(artist => artist.name)))].slice(0,3).join(', ') }}</span>
-        <span>{{ tracks.length ? t('androidPersonal.trackCount',{count:tracks.length}) : t('androidMobile.releaseCount',{count:releases.length}) }}</span>
       </div>
+      <p :class="$style.summary">
+        {{ [seedKind ? t(seedKind === 'artist' ? 'androidPersonal.artistRadio' : 'androidPersonal.trackRadio') : undefined, tracks.length ? t('androidPersonal.trackCount',{count:tracks.length}) : t('androidMobile.releaseCount',{count:releases.length})].filter(Boolean).join(' · ') }}
+      </p>
       <div v-if="source" :class="$style.buttons">
         <UiButton variant="primary" :disabled="busy" @click="play()">
           <Play :size="18" />{{ t('androidPlayer.play') }}
@@ -138,7 +143,7 @@ onUnmounted(() => { generation++ })
     </p>
     <section v-else :class="$style.panel">
       <h2>{{ t(seedKind ? 'androidPersonal.stationTracks' : 'androidMobile.tracks') }}</h2>
-      <AndroidMobileTracks v-if="tracks.length" :rows="tracks" :busy="busy" @play="row => play(false,row.id)" @actions="row => emit('actions',row)" />
+      <AndroidMobileTracks v-if="tracks.length" :rows="tracks" :busy="busy" :current-recording-id="currentRecordingId" :download-rows="downloadRows" :liked-ids="knownLikes" @play="row => play(false,row.id)" @actions="row => emit('actions',row)" />
       <div v-if="releases.length" :class="$style.releases">
         <button v-for="row in releases" :key="row.id" type="button" @click="emit('release',row.id,row.title)">
           <AndroidMobileCover :id="row.id" kind="release" /><strong>{{ row.title }}</strong>
@@ -164,103 +169,114 @@ onUnmounted(() => { generation++ })
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+@use './mobile-browse' as browse;
 
 .page,.form {
-  display:grid;
-  gap:12px;
+  display: grid;
+  gap: 14px;
 }
 
 .hero {
-  display:grid;
-  grid-template-columns: minmax(0,132px) minmax(0,1fr);
-  gap:12px;
-  align-items:center;
-}
+  @include browse.panel(16px);
 
-.hero,.panel {
-  background:var(--fill-panel);
-  border:1px solid var(--glass-border);
-  border-radius:24px;
-  padding:14px;
+  display: grid;
+  grid-template-columns: minmax(0,154px) minmax(0,1fr);
+  gap: 12px 14px;
+  align-items: center;
 }
 
 .art {
-  position:relative;
-  min-block-size:94px;
+  position: relative;
+  min-block-size: 94px;
 }
 
 .art > span {
-  position:absolute;
-  inline-size:88px;
-  inset-block-start:0;
-  inset-inline-start:0;
-  box-shadow:0 3px 12px #0006;
+  position: absolute;
+  inline-size: 94px;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  border: 1px solid var(--glass-border);
+
+  --mobile-cover-radius: 12px;
 }
 
 .info {
-  display:grid;
-  gap:5px;
-  min-inline-size:0;
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
 }
 
 .info h2,.panel h2,.form h2 {
-  margin:0;
+  margin: 0;
 
   @include type.text-heading(section);
 }
 
-.info > span {
-  color:var(--color-text-secondary);
+.info > span, .summary {
+  color: var(--color-text-secondary);
 
   @include type.text-style(secondary);
 }
 
+.summary {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-block: 4px;
+
+  @include type.text-style(action);
+}
+
 .buttons {
-  grid-column:1/-1;
-  display:flex;
-  flex-wrap:wrap;
-  gap:0;
-  align-items:center;
+  @include browse.collection-buttons;
+}
+
+.buttons > button:last-child {
+  flex: 1 1 auto;
+  padding-inline: 8px;
 }
 
 .panel {
-  display:grid;
-  gap:8px;
+  @include browse.panel(6px);
+
+  display: grid;
+  gap: 6px;
+}
+
+.panel h2 {
+  margin: 6px 9px 0;
 }
 
 .releases {
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:12px;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+  padding: 8px;
 }
 
 .releases button {
-  display:grid;
-  gap:6px;
-  min-inline-size:0;
-  border:0;
-  background:transparent;
-  color:inherit;
-  padding:0;
-
-  @include type.text-inherit; @include type.text-align-start;
-}
-
-.releases strong {
-  overflow:hidden;
-  white-space:nowrap;
-  text-overflow:ellipsis;
-}
-
-.buttons > * + * {
-  margin-inline-start: 8px;
+  @include browse.card;
 }
 
 @supports not (aspect-ratio: 1) {
   .art > span {
-    padding-top: 88px;
+    padding-top: 94px;
     top: 0;
     left: 0;
+  }
+}
+
+@media (width <= 345px) {
+  .hero {
+    grid-template-columns: minmax(0,154px) minmax(0,1fr);
+    gap: 8px;
+  }
+
+  .buttons {
+    justify-content: flex-start;
+  }
+
+  .buttons > button {
+    padding-inline: 8px;
   }
 }
 </style>

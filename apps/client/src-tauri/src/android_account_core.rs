@@ -7,7 +7,7 @@ use url::Url;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 pub(crate) mod downloads;
 mod models;
 #[cfg(any(target_os = "android", test))]

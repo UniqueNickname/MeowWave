@@ -35,6 +35,7 @@ mod embedding_analysis;
 mod embeddings;
 pub(crate) mod enrichment;
 pub(crate) mod manual_metadata;
+mod media_work;
 mod metadata_api;
 mod projection;
 use projection::Artist;
@@ -255,6 +256,7 @@ pub(crate) fn router(
             put(embeddings::put_embedding).layer(DefaultBodyLimit::max(EMBEDDING_BODY_LIMIT)),
         )
         .merge(embedding_analysis::routes())
+        .merge(media_work::routes())
         .route("/v1/catalog/artists/{artist_id}", get(releases::get_artist))
         .route(
             "/v1/catalog/artists/{artist_id}/releases",

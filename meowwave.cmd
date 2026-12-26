@@ -2,6 +2,8 @@
 setlocal DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
 if /i "%~1"=="deploy" goto deploy
+if /i "%~1"=="build-exe" goto build_exe
+if /i "%~1"=="build-apk" goto build_apk
 call :load_env
 
 if /i "%~1"=="build" goto build
@@ -20,6 +22,7 @@ if /i "%~1"=="storage-pair" goto storage_pair
 if /i "%~1"=="storage" goto storage_serve
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
+echo        meowwave.cmd build-exe ^| build-apk [release]
 echo        meowwave.cmd desktop-enroll ^<username^>
 echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices ^| artwork-upscale-setup
 echo        meowwave.cmd storage-build ^| storage-check ^| storage-repair-layout ^| storage-pair ^| storage
@@ -41,6 +44,65 @@ cd apps\client || goto failed
 call npm.cmd ci || goto failed
 call npm.cmd run tauri -- build --debug --no-bundle -- --locked
 goto finish
+
+rem Client-only builds intentionally bypass :load_env and all server/Storage labels.
+:build_exe
+if not defined RUSTUP_TOOLCHAIN set "RUSTUP_TOOLCHAIN=1.100.1"
+cd apps\client || goto failed
+call npm.cmd ci || goto failed
+call npm.cmd run tauri -- build --no-bundle -- --locked
+goto finish
+
+:build_apk
+if not "%~2"=="" if /i not "%~2"=="release" (
+    echo Usage: meowwave.cmd build-apk [release]
+    goto failed
+)
+rem Only a local debug build may use the saved private-LAN trust overlay.
+set "MEOWWAVE_ANDROID_DEBUG_OVERLAY="
+if /i not "%~2"=="release" (
+    call :local_apk_trust || goto failed
+)
+if not defined ANDROID_HOME if defined ANDROID_SDK_ROOT set "ANDROID_HOME=%ANDROID_SDK_ROOT%"
+if not defined ANDROID_HOME set "ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk"
+if not defined NDK_HOME set "NDK_HOME=%ANDROID_HOME%\ndk\28.2.13676358"
+if not exist "%ANDROID_HOME%\" (
+    echo Android SDK not found. Set ANDROID_HOME to your SDK directory.
+    goto failed
+)
+if not exist "%NDK_HOME%\" (
+    echo Android NDK not found. Install NDK 28.2.13676358 or set NDK_HOME.
+    goto failed
+)
+if not defined RUSTUP_TOOLCHAIN set "RUSTUP_TOOLCHAIN=1.100.1"
+cd apps\client || goto failed
+call npm.cmd ci || goto failed
+call cargo metadata --locked --format-version 1 --manifest-path src-tauri/Cargo.toml >nul || goto failed
+if /i "%~2"=="release" goto build_apk_release
+call npm.cmd run tauri -- android build --ci --debug --apk --target aarch64 --split-per-abi
+goto finish
+
+:build_apk_release
+call npm.cmd run tauri -- android build --ci --apk --target aarch64 --split-per-abi
+goto finish
+
+:local_apk_trust
+set "local_apk_trust_dir=%LOCALAPPDATA%\MeowWave\deploy\m51-debug"
+if not exist "%local_apk_trust_dir%\" (
+    echo Local HTTPS trust overlay not found; building with the default debug sources.
+    exit /b 0
+)
+if not exist "%local_apk_trust_dir%\AndroidManifest.xml" goto incomplete_apk_trust
+if not exist "%local_apk_trust_dir%\res\xml\*.xml" goto incomplete_apk_trust
+if not exist "%local_apk_trust_dir%\res\raw\" goto incomplete_apk_trust
+set "MEOWWAVE_ANDROID_DEBUG_OVERLAY=%local_apk_trust_dir%"
+echo Using local HTTPS trust overlay for debug APK.
+exit /b 0
+
+:incomplete_apk_trust
+echo Local HTTPS trust overlay is incomplete: "%local_apk_trust_dir%"
+echo Restore the AndroidManifest.xml and res directory from your saved deployment settings.
+exit /b 1
 
 :package
 cd apps\client || goto failed

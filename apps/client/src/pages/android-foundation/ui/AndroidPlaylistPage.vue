@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AndroidDownloadControl, AndroidPlaybackSource, AndroidTrack } from '../../../shared/platform'
-import { Download, Ellipsis, Play, Shuffle, Trash2 } from '@lucide/vue'
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import type { AndroidDownloadControl, AndroidDownloadRow, AndroidPlaybackSource, AndroidTrack } from '../../../shared/platform'
+import { Download, Ellipsis, Heart, Pencil, Play, Shuffle, Trash2 } from '@lucide/vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { androidAccount } from '../../../shared/platform'
 import { UiButton, UiField, UiIconButton, UiModal } from '../../../shared/ui'
+import { readyTrackFormats } from '../model/androidTrackPresentation'
+import AndroidMobileActionSheet from './AndroidMobileActionSheet.vue'
 import AndroidMobileCover from './AndroidMobileCover.vue'
-const props = defineProps<{ id: string, busy: boolean, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>, download: (command: AndroidDownloadControl) => Promise<void> }>()
+const props = defineProps<{ id: string, busy: boolean, username?: string, currentRecordingId?: string, downloadRows?: AndroidDownloadRow[], likedIds?: ReadonlySet<string>, queue: (source: AndroidPlaybackSource, shuffle?: boolean, start?: string) => Promise<void>, download: (command: AndroidDownloadControl) => Promise<void> }>()
 const emit = defineEmits<{ deleted: [], cover: [id?:string], actions: [track: AndroidTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 interface Track { itemId: string, recording: string, title: string, artist: string, track: AndroidTrack }
@@ -16,7 +18,10 @@ const title = ref('')
 const count = ref(0)
 const coverRecording = ref<string>()
 const editing = ref(false)
+const menu = ref(false)
 const deleting = ref(false)
+const selected = ref<Track>()
+const formats = computed(() => readyTrackFormats(props.downloadRows))
 const draftName = ref('')
 const next = ref<number | null>(null)
 const loading = ref(false)
@@ -37,7 +42,7 @@ async function load(reset = false) {
       const meta = typeof item.metadata === 'object' && item.metadata ? item.metadata as Record<string,unknown> : (await androidAccount.recording(recording)).recording
       const title = typeof meta?.title === 'string' ? meta.title : t('androidMobile.unknown')
       const artists = Array.isArray(meta?.artists) ? meta.artists : []
-      return { itemId: String(item.id), recording, title, artist: artists.map(person => person.name).filter(Boolean).join(', '), track: { id: recording, title, artists: artists.filter(person => typeof person.id === 'string' && typeof person.name === 'string'), metadata: meta?.metadata as AndroidTrack['metadata'] } }
+      return { itemId: String(item.id), recording, title, artist: artists.map(person => person.name).filter(Boolean).join(', '), track: { id: recording, title, artists: artists.filter(person => typeof person.id === 'string' && typeof person.name === 'string'), duration_ms: typeof meta?.duration_ms === 'number' ? meta.duration_ms : undefined, metadata: meta?.metadata as AndroidTrack['metadata'] } }
     }))
     if (token !== generation) return
     const known = new Set(reset ? [] : tracks.value.map(row => row.itemId))
@@ -90,49 +95,80 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
     <div :class="$style.hero">
       <span :class="$style.artwork"><AndroidMobileCover kind="playlist" :recording-id="coverRecording" /></span>
       <div :class="$style.heading">
-        <span>{{ t('androidMobile.playlist') }}</span><h2>{{ title }}</h2><span>{{ count }}</span>
+        <h2>{{ title }}</h2>
+        <span v-if="username" :class="$style.owner">{{ username }}</span>
+        <span>{{ t('androidPersonal.trackCount',{count}) }}</span>
       </div>
       <div :class="$style.actions">
-        <UiButton variant="primary" :disabled="busy || !count" @click="queue({source:'playlist',playlist_id:id})">
-          <Play :size="18" />{{ t('androidPlayer.playAll') }}
+        <UiButton variant="primary" :aria-label="t('androidPlayer.playAll')" :disabled="busy || !count" @click="queue({source:'playlist',playlist_id:id})">
+          <Play :size="18" />{{ t('androidPlayer.play') }}
         </UiButton>
         <UiIconButton :label="t('androidPlayer.shuffleAll')" :disabled="busy || !count" @click="queue({source:'playlist',playlist_id:id},true)">
           <Shuffle />
         </UiIconButton>
+        <UiIconButton :label="t('androidMobile.moreActions')" @click="menu = true">
+          <Ellipsis />
+        </UiIconButton>
         <UiIconButton :label="t('androidMobile.downloadPlaylist')" :disabled="busy || !count" @click="download({action:'enqueue_playlist',playlist_id:id,allow_metered:false})">
           <Download />
         </UiIconButton>
-        <UiIconButton :label="t('androidMobile.moreActions')" @click="draftName = title; editing = true">
-          <Ellipsis />
-        </UiIconButton>
       </div>
     </div>
-    <p v-if="failed" role="alert">
-      {{ t('androidMobile.error') }} <UiButton @click="load(true)">
-        {{ t('authRetry') }}
-      </UiButton>
-    </p>
-    <p v-else-if="loading && !tracks.length" role="status">
-      {{ t('androidMobile.loading') }}
-    </p>
-    <p v-else-if="!tracks.length">
-      {{ t('androidMobile.noTracks') }}
-    </p>
-    <div v-for="row in tracks" :key="row.itemId" :class="$style.row">
-      <button type="button" :class="$style.track" :disabled="busy" @click="queue({source:'playlist',playlist_id:id},false,row.recording)">
-        <span :class="$style.icon"><AndroidMobileCover :id="row.recording" kind="recording" /></span><span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artist }}</span></span>
-      </button>
-      <UiIconButton :label="t('androidDownloads.download')" :disabled="busy" @click="download({action:'enqueue',recording_id:row.recording,allow_metered:false})">
-        <Download :size="20" />
-      </UiIconButton>
-      <UiIconButton :label="t('androidMobile.moreActions')" @click="$emit('actions',row.track)">
-        <Ellipsis :size="20" />
-      </UiIconButton>
-      <UiIconButton :label="t('androidMobile.removeTrack')" :disabled="busy || loading" @click="remove(row.itemId)">
-        <Trash2 :size="20" />
-      </UiIconButton>
-    </div>
-    <div v-if="next !== null" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
+    <section :class="$style.panel">
+      <h2>{{ t('androidMobile.tracks') }}</h2>
+      <p v-if="failed" role="alert">
+        {{ t('androidMobile.error') }} <UiButton @click="load(true)">
+          {{ t('authRetry') }}
+        </UiButton>
+      </p>
+      <p v-else-if="loading && !tracks.length" role="status">
+        {{ t('androidMobile.loading') }}
+      </p>
+      <p v-else-if="!tracks.length">
+        {{ t('androidMobile.noTracks') }}
+      </p>
+      <div v-for="row in tracks" :key="row.itemId" :class="[$style.row, { [$style.current]: row.recording === currentRecordingId }]">
+        <button type="button" :class="$style.track" :disabled="busy" @click="queue({source:'playlist',playlist_id:id},false,row.recording)">
+          <span :class="$style.icon"><AndroidMobileCover :id="row.recording" kind="recording" /></span><span :class="$style.text"><strong>{{ row.title }}</strong><span>{{ row.artist }}</span></span>
+        </button>
+        <span v-if="formats.get(row.recording)" :class="$style.format">{{ formats.get(row.recording) }}</span>
+        <Heart v-if="likedIds?.has(row.recording)" :class="$style.liked" :size="18" fill="currentColor" aria-hidden="true" />
+        <UiIconButton :label="t('androidMobile.moreActions')" @click="selected = row">
+          <Ellipsis :size="20" />
+        </UiIconButton>
+      </div>
+      <div v-if="next !== null" ref="sentinel" :class="$style.sentinel" aria-hidden="true" />
+    </section>
+    <AndroidMobileActionSheet v-if="selected" :id="selected.recording" kind="recording" :title="selected.title" :subtitle="selected.artist" @close="selected = undefined">
+      <div data-mobile-sheet-group>
+        <button type="button" data-mobile-sheet-action :disabled="busy" @click="download({action:'enqueue',recording_id:selected.recording,allow_metered:false});selected = undefined">
+          <Download :size="20" />{{ t('androidDownloads.download') }}
+        </button>
+        <button type="button" data-mobile-sheet-action @click="$emit('actions',selected.track);selected = undefined">
+          <Ellipsis :size="20" />{{ t('androidMobile.moreActions') }}
+        </button>
+      </div>
+      <div data-mobile-sheet-group>
+        <button type="button" data-mobile-sheet-action data-danger :disabled="busy || loading" @click="remove(selected.itemId);selected = undefined">
+          <Trash2 :size="20" />{{ t('androidMobile.removeTrack') }}
+        </button>
+      </div>
+    </AndroidMobileActionSheet>
+    <AndroidMobileActionSheet v-if="menu" kind="playlist" :recording-id="coverRecording" :title="title" :subtitle="username" @close="menu = false">
+      <div data-mobile-sheet-group>
+        <button type="button" data-mobile-sheet-action @click="menu = false;draftName = title;editing = true">
+          <Pencil :size="20" />{{ t('androidMobile.editPlaylist') }}
+        </button>
+        <button type="button" data-mobile-sheet-action :disabled="busy || !count" @click="download({action:'enqueue_playlist',playlist_id:id,allow_metered:false});menu = false">
+          <Download :size="20" />{{ t('androidMobile.downloadPlaylist') }}
+        </button>
+      </div>
+      <div data-mobile-sheet-group>
+        <button type="button" data-mobile-sheet-action data-danger @click="menu = false;deleting = true">
+          <Trash2 :size="20" />{{ t('androidMobile.deletePlaylist') }}
+        </button>
+      </div>
+    </AndroidMobileActionSheet>
     <UiModal :open="editing" size="sheet" @close="editing = false">
       <form :class="$style.form" @submit.prevent="rename">
         <h2>{{ t('androidMobile.editPlaylist') }}</h2>
@@ -159,35 +195,31 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
 
 <style module lang="scss">
 @use '../../../shared/styles/typography' as type;
+@use './mobile-browse' as browse;
 
 .page {
   display: grid;
-  gap: var(--space-sm);
+  gap: 14px;
 }
 
 .hero {
+  @include browse.panel;
+
   display: grid;
-  grid-template-columns: minmax(0, 132px) minmax(0,1fr);
-  gap: 14px;
-  padding: 14px;
-  border: 1px solid var(--glass-border);
-  border-radius: 24px;
-  background: var(--fill-panel);
+  grid-template-columns: minmax(0,132px) minmax(0,1fr);
+  gap: 16px 14px;
+  align-items: center;
 }
 
 .artwork {
   display: grid;
   place-items: center;
-  aspect-ratio: 1;
   align-self: start;
-  background: var(--color-field);
-  color: var(--color-text-secondary);
   border-radius: 16px;
 }
 
 .heading {
   display: grid;
-  align-content: center;
   min-inline-size: 0;
   gap: 4px;
 }
@@ -205,57 +237,114 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
   @include type.text-style(secondary);
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0;
-  grid-column: 1 / -1;
+.heading span.owner {
+  color: var(--color-accent);
+
+  @include type.text-style(action);
+  @include type.text-weight(bold);
 }
 
-.actions button, .row > button {
-  min-block-size: 48px;
+.actions {
+  @include browse.collection-buttons;
+}
+
+.panel {
+  @include browse.panel(6px);
+
+  display: grid;
+  gap: 0;
+}
+
+.panel h2 {
+  margin: 6px 11px;
+
+  @include type.text-heading(section);
+}
+
+.panel > p {
+  margin-inline: 11px;
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 0;
+  min-block-size: 58px;
+  min-inline-size: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding-inline-start: 4px;
+}
+
+.current {
+  background: var(--color-hover);
+  border-color: var(--glass-border);
+}
+
+.current strong {
+  color: var(--color-accent);
 }
 
 .track {
   display: flex;
   align-items: center;
-  gap: 0;
   flex: 1;
   min-inline-size: 0;
+  min-block-size: 56px;
   background: transparent;
   border: 0;
-  padding: 0;
+  padding: 6px 0;
   color: inherit;
 
-  @include type.text-inherit; @include type.text-align-start;
+  @include type.text-inherit;
+  @include type.text-align-start;
 }
 
 .icon {
   display: grid;
   place-items: center;
-  flex: none;
-  inline-size: 48px;
-  block-size: 48px;
-  border-radius: 10px;
-  background: var(--color-field);
+  flex: 0 0 44px;
+
+  --mobile-cover-radius: 8px;
 }
 
 .text {
   display: grid;
   min-inline-size: 0;
+  gap: 2px;
+  margin-inline-start: 12px;
 }
 
 .text strong, .text span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.text strong {
+  @include type.text-style(action);
+  @include type.text-weight(bold);
+}
+
+.format {
+  color: var(--color-text-secondary);
+  margin-inline-start: 8px;
+  flex: none;
+
+  @include type.text-style(secondary);
+  @include type.text-weight(bold);
+}
+
+.liked {
+  flex: none;
+  color: var(--color-accent);
+  margin-inline-start: 8px;
+}
+
+.row > button:last-child {
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  border-radius: 50%;
+  margin-inline-start: 4px;
 }
 
 .form {
@@ -267,15 +356,18 @@ onUnmounted(() => { observer?.disconnect(); generation++ })
   block-size: 1px;
 }
 
-.actions > * + * {
-  margin-inline-start: 4px;
-}
+@media (width <= 345px) {
+  .hero {
+    grid-template-columns: minmax(0,104px) minmax(0,1fr);
+    gap: 12px;
+  }
 
-.row > * + * {
-  margin-inline-start: 4px;
-}
+  .heading h2 {
+    @include type.text-heading(section);
+  }
 
-.track > * + * {
-  margin-inline-start: 10px;
+  .actions > button:first-child {
+    padding-inline: 10px;
+  }
 }
 </style>

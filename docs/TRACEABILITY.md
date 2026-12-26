@@ -170,6 +170,8 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 | --- | --- | --- |
 | QR аккаунта, device/session, admin desktop-only | [AUTH](AUTH.md), [ADMIN](ADMIN.md) | ANDROID-02: [серверные сценарии pairing](../apps/server/tests/login/pairing.rs), [desktop capability и прямой API](../apps/server/tests/login/desktop_trust.rs); [Windows QR UI](../apps/client/e2e/device-pairing.spec.ts), [доверие desktop](../apps/client/e2e/desktop-enrollment.spec.ts); Android UI, Keystore, sync и AC-30 на устройстве ещё не завершены |
 | Storage-only, offline cache и очередь | [MOBILE](MOBILE.md), [DOWNLOADS](DOWNLOADS.md) | ANDROID-03/04, AC-05/06/07/28/31 |
+| Android: персональное намерение догрузки, порядок источников без прямого провайдера | [SHARED_STORAGE](SHARED_STORAGE.md), [OpenAPI](openapi.yaml) | AC-31, [HTTP/lease/изоляция](../apps/server/tests/admin_jobs/android_preferences.rs), [строгая политика Worker](../packages/native-music/src/provider_registry/policy.rs) |
+| Персональные состояния текстов и эмбеддингов, Android-only read | [API](API.md), [MOBILE](MOBILE.md) | [Media work regression](../apps/server/src/catalog/media_work/tests.rs): область аккаунта и redirect, реальные результаты/аренды, лимит выборки, Android-сессия, отзыв и недействующий аккаунт; AC-15/28/31 |
 | Ambient Glass и функциональные исключения | [UI_MOBILE](UI_MOBILE.md) | ANDROID-05/06, AC-15/31 |
 | Подписанный APK и реальное устройство | [ANDROID_PLAN](ANDROID_PLAN.md), [TESTING](TESTING.md) | ANDROID-01/07, T-10, AC-14/30/31 |
 

@@ -5,6 +5,7 @@ import { ImagePlus, RotateCcw } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBackgroundPreferences } from '../../../shared/background'
+import defaultBackground from '../../../shared/background/assets/ambient-aurora.png'
 import { isNativeApp } from '../../../shared/platform'
 import { UiButton, UiPanel, UiSwitch } from '../../../shared/ui'
 
@@ -49,11 +50,8 @@ function update(name: keyof BackgroundSettings, value: boolean) {
     <h2 id="background-heading" :class="$style.heading">
       {{ t('background.title') }}
     </h2>
-    <p :class="$style.description">
-      {{ t('background.description') }}
-    </p>
     <div :class="$style['image-row']">
-      <img v-if="customImage" :src="customImage" alt="" :class="$style.preview">
+      <img :src="customImage || defaultBackground" alt="" :class="$style.preview">
       <div :class="$style['image-actions']">
         <input ref="input" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="upload">
         <UiButton :disabled="!nativeApp || busy" @click="input?.click()">
@@ -67,6 +65,9 @@ function update(name: keyof BackgroundSettings, value: boolean) {
         </p>
       </div>
     </div>
+    <p :class="$style.description">
+      {{ t('background.description') }}
+    </p>
     <div :class="$style.setting">
       <div>
         <label for="background-track">{{ t('background.track') }}</label>
@@ -144,5 +145,51 @@ function update(name: keyof BackgroundSettings, value: boolean) {
 
 .error {
   color: var(--color-error);
+}
+
+@media (width > 46rem) {
+  :global(:root[data-ambient-desktop]) .heading {
+    @include type.text-style(lead);
+  }
+
+  :global(:root[data-ambient-desktop]) .image-row {
+    align-items: flex-start;
+    gap: 14px;
+    margin-block: 12px;
+  }
+
+  :global(:root[data-ambient-desktop]) .preview {
+    inline-size: 88px;
+    block-size: 88px;
+    aspect-ratio: 1;
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+  }
+
+  :global(:root[data-ambient-desktop]) .image-actions {
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  :global(:root[data-ambient-desktop]) .image-actions > button:first-of-type {
+    background: var(--fill-accent);
+    color: var(--color-on-accent);
+    border-color: transparent;
+  }
+
+  :global(:root[data-ambient-desktop]) .image-actions > p {
+    flex: 1 1 8rem;
+  }
+
+  :global(:root[data-ambient-desktop]) .setting {
+    padding-block: 18px;
+    border-block-start: 1px solid var(--glass-border);
+    margin: 0;
+  }
+
+  :global(:root[data-ambient-desktop]) .setting label {
+    @include type.text-style(body);
+    @include type.text-weight(bold);
+  }
 }
 </style>

@@ -16,6 +16,7 @@ const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playli
 defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
+const settingsHeader = computed(() => ['general-settings', 'storage-settings', 'recommendation-settings', 'ai-settings', 'account', 'import'].includes(props.section) && document.documentElement.hasAttribute('data-ambient-desktop'))
 const sourceHeader = computed(() => props.section === 'source-settings' && document.documentElement.hasAttribute('data-ambient-desktop'))
 const greeting = ref(homeGreetingKey(new Date()))
 let greetingTimer: ReturnType<typeof setInterval> | undefined
@@ -147,6 +148,16 @@ watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => prop
     </h1>
     <div id="source-scope-tabs" :class="$style['source-scope']" />
   </header>
+  <header v-else-if="settingsHeader" :class="[$style['settings-header'], { [$style['import-header']]: section === 'import' }]" data-settings-header>
+    <div id="settings-page-back" :class="$style.breadcrumb" />
+    <h1 id="workspace-heading" ref="heading" tabindex="-1">
+      {{ title }}
+    </h1>
+    <div v-if="section === 'import'" id="import-source-tabs" :class="$style['import-tabs']" />
+    <div v-if="section === 'import'" id="import-history-action" :class="$style['import-history']" />
+    <div v-if="section === 'storage-settings'" id="storage-header-action" :class="$style['settings-actions']" />
+    <div v-if="section === 'recommendation-settings'" id="recommendation-header-action" :class="$style['settings-actions']" />
+  </header>
   <UiCollectionHeader v-else-if="!hideHeading" :featured="featured" :variant="artist && featured ? 'compact' : 'ambient'" :artwork="displayedArtwork" :label="label" :subtitle="albumArtists.length ? undefined : subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
     <template #fallback>
       <component :is="fallback" :size="48" />
@@ -253,4 +264,44 @@ watch([canonicalArtwork, artworkRevision, () => props.artworkProfile, () => prop
   align-items: center;
 }
 
+
+.settings-header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  min-block-size: 78px;
+  min-inline-size: 0;
+  gap: 12px;
+  padding: 18px 34px;
+  border-block-end: 1px solid var(--glass-border);
+}
+
+.settings-header h1 {
+  margin: 0;
+  min-inline-size: 0;
+
+  @include type.text-style(title);
+  @include type.text-weight(extra-bold);
+}
+
+.import-header {
+  min-block-size: 58px;
+  border: 0;
+  padding: 0 4px;
+}
+
+.import-tabs, .import-history, .settings-actions {
+  display: flex;
+  align-items: center;
+}
+
+.import-tabs {
+  flex: 1;
+  justify-content: center;
+}
+
+.import-history, .settings-actions {
+  margin-inline-start: auto;
+}
 </style>

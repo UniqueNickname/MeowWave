@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { StorageQueue } from '../../../shared/platform'
+import { AudioLines } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDisclosure } from '../../../shared/ui'
 import StorageJobDetails from './StorageJobDetails.vue'
 
-defineProps<{ jobs: StorageQueue['items'], disabled: boolean, classes: Record<string, string> }>()
+defineProps<{ jobs: StorageQueue['items'], disabled: boolean, classes: Record<string, string>, compact?: boolean }>()
 const emit = defineEmits<{ retry: [id: string], remove: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
@@ -58,38 +59,40 @@ function failureLabel(code: string): string {
 </script>
 
 <template>
-  <ul :class="classes.items">
-    <li v-for="job in jobs" :key="job.id">
-      <div :class="classes.row">
-        <strong :class="classes.copy">{{ job.title || t('storageUnknownTarget') }}</strong>
-        <span :class="classes.status">{{ jobStatus(job) }}</span>
+  <ul :class="[classes.items, compact && $style.compact]">
+    <li v-for="job in jobs" :key="job.id" :class="$style.job">
+      <div :class="[classes.row, $style.identity]">
+        <strong :class="$style.title"><AudioLines :size="18" aria-hidden="true" />{{ job.title || t('storageUnknownTarget') }}</strong>
+        <span :class="[classes.status, $style.status, $style[job.status]]">{{ jobStatus(job) }}</span>
       </div>
-      <p :class="classes.muted">
-        {{ job.quality_profile === 'playback' ? t('storageOnlineCacheJob') : jobKind(job.kind) }}
-        <template v-if="job.local_import || ['transferring', 'transferred', 'transfer_failed'].includes(job.diagnostics?.local_state ?? '')">
-          · {{ t('storageLocalImport') }}
-        </template>
-        <template v-else-if="job.kind === 'resolve'">
-          · {{ t('storageResolve') }}
-        </template>
-        · {{ t('storageAttempts', { count: job.attempt }) }}
-      </p>
-      <p v-if="job.diagnostics && ['queued', 'running', 'retry', 'failed'].includes(job.status)" :class="classes.muted">
-        {{ job.kind === 'artwork' && ['client_online', 'client_offline', 'no_reported_copy'].includes(job.diagnostics.local_state) ? t(`storageDiagnostics.artwork.${job.diagnostics.local_state}`) : t(`storageDiagnostics.local.${job.diagnostics.local_state}`) }}
-        <template v-if="job.diagnostics.local_reason">
-          · {{ t(`storageDiagnostics.reason.${job.diagnostics.local_reason}`) }}
-        </template>
-      </p>
-      <p v-if="waitingForSource(job)" :class="classes.muted">
-        {{ t('storageWaitingForSourceHint') }}
-      </p>
-      <p v-else-if="job.error_code && !(job.status === 'running' && job.diagnostics?.local_state === 'transferring' && job.error_code === 'SOURCE_UNAVAILABLE')" :class="classes.error">
-        {{ job.diagnostics?.local_state === 'transfer_failed' && job.error_code === 'SOURCE_UNAVAILABLE' ? t('storageDiagnostics.local.transfer_failed') : failureLabel(job.error_code) }}
-      </p>
-      <p v-if="job.error_code === 'SOURCE_UNAVAILABLE' && job.diagnostics?.known_sources.length === 1 && job.diagnostics.known_sources[0] === 'flacora' && job.diagnostics.local_state !== 'transferring'" :class="classes.muted">
-        {{ t('storageDiagnostics.flacoraLocal') }}
-      </p>
-      <div :class="classes.actions">
+      <div :class="$style.meta">
+        <p :class="classes.muted">
+          {{ job.quality_profile === 'playback' ? t('storageOnlineCacheJob') : jobKind(job.kind) }}
+          <template v-if="job.local_import || ['transferring', 'transferred', 'transfer_failed'].includes(job.diagnostics?.local_state ?? '')">
+            · {{ t('storageLocalImport') }}
+          </template>
+          <template v-else-if="job.kind === 'resolve'">
+            · {{ t('storageResolve') }}
+          </template>
+          · {{ t('storageAttempts', { count: job.attempt }) }}
+        </p>
+        <p v-if="job.diagnostics && ['queued', 'running', 'retry', 'failed'].includes(job.status)" :class="classes.muted">
+          {{ job.kind === 'artwork' && ['client_online', 'client_offline', 'no_reported_copy'].includes(job.diagnostics.local_state) ? t(`storageDiagnostics.artwork.${job.diagnostics.local_state}`) : t(`storageDiagnostics.local.${job.diagnostics.local_state}`) }}
+          <template v-if="job.diagnostics.local_reason">
+            · {{ t(`storageDiagnostics.reason.${job.diagnostics.local_reason}`) }}
+          </template>
+        </p>
+        <p v-if="waitingForSource(job)" :class="classes.muted">
+          {{ t('storageWaitingForSourceHint') }}
+        </p>
+        <p v-else-if="job.error_code && !(job.status === 'running' && job.diagnostics?.local_state === 'transferring' && job.error_code === 'SOURCE_UNAVAILABLE')" :class="classes.error">
+          {{ job.diagnostics?.local_state === 'transfer_failed' && job.error_code === 'SOURCE_UNAVAILABLE' ? t('storageDiagnostics.local.transfer_failed') : failureLabel(job.error_code) }}
+        </p>
+        <p v-if="job.error_code === 'SOURCE_UNAVAILABLE' && job.diagnostics?.known_sources.length === 1 && job.diagnostics.known_sources[0] === 'flacora' && job.diagnostics.local_state !== 'transferring'" :class="classes.muted">
+          {{ t('storageDiagnostics.flacoraLocal') }}
+        </p>
+      </div>
+      <div :class="[classes.actions, $style.actions]">
         <UiButton v-if="waitingForSource(job) || job.status === 'failed' || (job.status === 'cancelled' && ['OWNER_CANCELLED', 'CACHE_REQUEST_CANCELLED'].includes(job.error_code ?? ''))" variant="ghost" :disabled="disabled" @click="emit('retry', job.id)">
           {{ t('storageRetryJob') }}
         </UiButton>
@@ -97,9 +100,63 @@ function failureLabel(code: string): string {
           {{ t('storageRemoveJob') }}
         </UiButton>
       </div>
-      <UiDisclosure :label="t('storageTechnical')" :class="classes.details" compact>
+      <UiDisclosure :label="t('storageTechnical')" :class="[classes.details, $style.details]" compact>
         <StorageJobDetails :job="job" :muted-class="classes.muted" />
       </UiDisclosure>
     </li>
   </ul>
 </template>
+
+<style module lang="scss">
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.title svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.meta {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.running {
+  color: var(--color-accent);
+}
+
+.failed {
+  color: var(--color-error);
+}
+
+@container (min-width: 760px) {
+  .compact .job {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 1.2fr) minmax(0, 0.8fr);
+    gap: 12px;
+    align-items: center;
+    border-radius: 0;
+    border-block-end: 1px solid var(--color-panel-border);
+    background: transparent;
+    padding: 8px 0;
+  }
+
+  .compact .identity {
+    display: contents;
+  }
+
+  .compact .status {
+    justify-self: start;
+  }
+
+  .compact .details {
+    grid-column: 1 / -1;
+  }
+}
+</style>

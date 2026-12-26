@@ -1,6 +1,7 @@
 package app.meowwave.client
 
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -18,7 +19,12 @@ class MainActivity : TauriActivity() {
         enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(Color.TRANSPARENT),navigationBarStyle=SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         val content = findViewById<View>(android.R.id.content)
-        content.setBackgroundColor(Color.rgb(14,18,38))
+        // The native system bars sit outside the WebView's padded safe area.
+        // Match the Ambient Glass palette without drawing fake system chrome.
+        content.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.rgb(30, 28, 79), Color.rgb(9, 13, 33))
+        )
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, windowInsets ->
             val insets = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or

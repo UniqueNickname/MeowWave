@@ -36,7 +36,9 @@ function dependencyStatus(value: boolean | undefined) {
   <p :class="mutedClass">
     {{ t('storageNodeDependencies') }}:
     <template v-for="(dependency, index) in dependencies" :key="dependency.key">
-      <template v-if="index > 0">· </template>
+      <template v-if="index > 0">
+        ·
+      </template>
       {{ t('storageNodeDependency', { name: dependency.name, status: dependencyStatus(node.capabilities?.[dependency.key]) }) }}
     </template>
   </p>

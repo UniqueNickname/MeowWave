@@ -354,3 +354,6 @@ async fn duplicate_current_liked_intent_keeps_its_private_status_after_migration
         assert_eq!(status["job"]["status"], "queued");
     }
 }
+
+#[path = "android_preferences.rs"]
+mod android_preferences;

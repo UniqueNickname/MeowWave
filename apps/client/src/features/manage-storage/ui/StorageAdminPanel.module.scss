@@ -96,3 +96,144 @@
 .error {
   color: var(--color-error);
 }
+
+.node-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-inline-size: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+
+  @include type.text-style(body);
+  @include type.text-weight(semibold);
+  @include type.text-align-start;
+}
+
+/* stylelint-disable selector-pseudo-class-no-unknown */
+:global(:root[data-ambient-desktop]) .storage {
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+  grid-template-areas: "intro intro" "overview policy" "nodes policy" "queue policy";
+  align-items: start;
+  gap: 20px;
+}
+
+:global(:root[data-ambient-desktop]) :is(.intro, .storage > p) {
+  grid-column: 1 / -1;
+}
+
+:global(:root[data-ambient-desktop]) .overview {
+  grid-area: overview;
+}
+
+:global(:root[data-ambient-desktop]) .policy {
+  grid-area: policy;
+}
+
+:global(:root[data-ambient-desktop]) .nodes {
+  grid-area: nodes;
+}
+
+:global(:root[data-ambient-desktop]) .queue {
+  grid-area: queue;
+}
+
+:global(:root[data-ambient-desktop]) .policy .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+:global(:root[data-ambient-desktop]) .stat {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  overflow-wrap: normal;
+}
+
+:global(:root[data-ambient-desktop]) .stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+:global(:root[data-ambient-desktop]) .full-queue {
+  grid-template-areas: "intro intro" "queue queue";
+}
+
+
+:global(:root[data-ambient-desktop]) :is(.overview, .nodes, .queue, .policy) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 12px;
+  box-shadow: none;
+}
+
+:global(:root[data-ambient-desktop]) .policy {
+  padding-inline-start: 24px;
+  border-inline-start: 1px solid var(--color-panel-border);
+  border-radius: 0;
+}
+
+:global(:root[data-ambient-desktop]) .overview .row {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--color-panel-border);
+}
+
+:global(:root[data-ambient-desktop]) .overview .progress {
+  appearance: none;
+  block-size: 13px;
+  border: 0;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-field);
+}
+
+:global(:root[data-ambient-desktop]) .overview .progress::-webkit-progress-bar {
+  background: var(--color-field);
+}
+
+:global(:root[data-ambient-desktop]) .overview .progress::-webkit-progress-value {
+  background: var(--color-accent);
+  border-radius: var(--radius-pill);
+}
+
+.usage-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.usage-total strong {
+  @include type.text-style(dashboard-number);
+}
+
+.usage-total > :last-child {
+  margin-inline-start: auto;
+}
+
+@container (max-width: 760px) {
+  :global(:root[data-ambient-desktop]) .storage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "intro" "overview" "policy" "nodes" "queue";
+  }
+
+  :global(:root[data-ambient-desktop]) .full-queue {
+    grid-template-areas: "intro" "queue";
+  }
+}
+
+@media (width <= 46rem) {
+  :global(:root[data-ambient-desktop]) .storage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "intro" "overview" "policy" "nodes" "queue";
+  }
+
+  :global(:root[data-ambient-desktop]) .full-queue {
+    grid-template-areas: "intro" "queue";
+  }
+}
+
+/* stylelint-enable selector-pseudo-class-no-unknown */

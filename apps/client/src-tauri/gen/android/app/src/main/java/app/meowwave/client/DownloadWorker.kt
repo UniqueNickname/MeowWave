@@ -95,7 +95,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
                     if(error.code=="DOWNLOAD_PART_MISSING" || error.code=="DOWNLOAD_HASH_OR_FORMAT"){
                         runCatching {files.resetPart(job.getString("attempt"));work(command("reset",job))}
                     }
-                    val retryable=error.code !in setOf("DOWNLOAD_HASH_OR_FORMAT","DOWNLOAD_NO_SPACE","STORAGE_AUDIO_INVALID")
+                    val retryable=error.code !in setOf("DOWNLOAD_HASH_OR_FORMAT","DOWNLOAD_NO_SPACE","STORAGE_AUDIO_INVALID","VALIDATION_FAILED","SYNC_CONFLICT","RECORDING_NOT_FOUND")
                     runCatching{work(command("failed",job).put("code",error.code).put("retryable",retryable))}
                     if(retryAfter>0){DownloadScheduler.kick(applicationContext,profile,true,retryAfter);return Result.success()}
                 }catch(_:IOException){
@@ -135,9 +135,28 @@ internal class DownloadWorker(context: Context, params: WorkerParameters): Worke
         val reply=request("storage_grant",JSONObject().put("recording_id",job.getString("recording_id")))
         return reply.optJSONObject("value")?.let(StorageAudioGrant::parse)
     }
+    private fun acquireIfMissing(job:JSONObject) {
+        val operation=job.optString("acquisition_operation").takeIf{it.isNotBlank()&&it!="null"}?:return
+        if(!job.optBoolean("acquisition_accepted")){
+            val body=JSONObject().put("recording_id",job.getString("recording_id")).put("attempt",job.getString("attempt"))
+                .put("metered",network.isActiveNetworkMetered)
+            val response=request("acquire_sources",body).getJSONObject("value")
+            work(command("acquisition_accepted",job).put("diagnostics",response))
+        }else{
+            // A status observation is separate from resubmitting an acquisition.
+            val response=runCatching{request("acquisition_status",JSONObject().put("operation_id",operation)).getJSONObject("value")}.getOrNull()
+            if(response!=null){
+                work(command("acquisition_status",job).put("diagnostics",response))
+                if(response.optJSONObject("job")?.optString("status") in setOf("failed","cancelled")){
+                    work(command("failed",job).put("code","STORAGE_ACQUISITION_FAILED").put("retryable",false))
+                    throw PlaybackFailure("DOWNLOAD_STALE")
+                }
+            }
+        }
+    }
     private fun copy(job:JSONObject,deadline:Long){
         if(network.isActiveNetworkMetered && !job.getBoolean("metered_ok"))throw PlaybackFailure("DOWNLOAD_WAITING_WIFI")
-        var ticket=grant(job) ?: run { work(command("waiting",job));return }
+        var ticket=grant(job) ?: run { acquireIfMissing(job);work(command("waiting",job));return }
         val result=work(command("prepare",job).put("digest",ticket.asset.digest)
             .put("size",ticket.asset.size).put("mime",ticket.asset.mime).put("duration",ticket.duration?:JSONObject.NULL))
         if(result.optBoolean("done"))return

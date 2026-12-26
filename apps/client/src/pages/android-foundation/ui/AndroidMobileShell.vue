@@ -1,23 +1,29 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AndroidRecommendation, AndroidStation, AndroidTrack } from '../../../shared/platform'
-import { ArrowLeft, ChartNoAxesCombined, Download, History, House, LibraryBig, Radio, Search, Settings } from '@lucide/vue'
+import { ChevronLeft, Download, House, LibraryBig, Radio, RefreshCw, Search, Settings, X } from '@lucide/vue'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import defaultBackground from '../../../shared/background/assets/ambient-aurora.png'
 import { androidBackground } from '../../../shared/platform'
-import { UiAmbientBackground, UiButton, UiIconButton } from '../../../shared/ui'
+import { UiAmbientBackground, UiIconButton } from '../../../shared/ui'
 import { provideAndroidArtwork } from '../model/useAndroidArtwork'
+import { useAndroidCustomBackground } from '../model/useAndroidCustomBackground'
 import { useAndroidDownloads } from '../model/useAndroidDownloads'
 import { useAndroidPlayback } from '../model/useAndroidPlayback'
+import AndroidAudioSources from './AndroidAudioSources.vue'
+import AndroidDownloadSettings from './AndroidDownloadSettings.vue'
 import AndroidDownloadsPanel from './AndroidDownloadsPanel.vue'
+import AndroidGeneralSettings from './AndroidGeneralSettings.vue'
 import AndroidMobilePlayer from './AndroidMobilePlayer.vue'
 import AndroidMobileQueue from './AndroidMobileQueue.vue'
 import AndroidPersonalLibrary from './AndroidPersonalLibrary.vue'
 import AndroidPlayerPanel from './AndroidPlayerPanel.vue'
+import AndroidSettingsIndex from './AndroidSettingsIndex.vue'
 
 const props=defineProps<{ username: string, recordings: number, likes: number, playlistCount: number, offline?: boolean, profileIdentity?: string }>()
 const emit = defineEmits<{ sync: [] }>()
+const AndroidBrowseHome = defineAsyncComponent(() => import('./AndroidBrowseHome.vue'))
 const AndroidCatalogCollection = defineAsyncComponent(() => import('./AndroidCatalogCollection.vue'))
 const AndroidMobileSearch = defineAsyncComponent(() => import('./AndroidMobileSearch.vue'))
 const AndroidPlaylistPage = defineAsyncComponent(() => import('./AndroidPlaylistPage.vue'))
@@ -29,19 +35,32 @@ const AndroidTrackActions = defineAsyncComponent(() => import('./AndroidTrackAct
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const tabs = [{ id: 'home', icon: House }, { id: 'search', icon: Search }, { id: 'library', icon: LibraryBig }, { id: 'radio', icon: Radio }, { id: 'downloads', icon: Download }] as const
 type Tab = typeof tabs[number]['id']
-type Page = Tab | 'settings' | 'liked' | 'saved' | 'playlist' | 'release' | 'artist' | 'full' | 'queue' | 'personal' | 'history' | 'statistics' | 'lyrics'
+type Page = Tab | 'settings' | 'accountSettings' | 'generalSettings' | 'audioSources' | 'liked' | 'saved' | 'playlist' | 'release' | 'artist' | 'full' | 'queue' | 'personal' | 'history' | 'statistics' | 'lyrics'
 interface Route { tab: Tab, page: Page, id?: string, title?: string, seedKind?: AndroidStation['seed_kind'], collectionKind?: AndroidRecommendation['kind'], autoPlay?: boolean }
 const route = ref<Route>({ tab: 'home', page: 'home' })
 const content = ref<HTMLElement>()
 const selectedTrack = ref<AndroidTrack>()
 provideAndroidArtwork()
 const player = useAndroidPlayback()
+const downloadPanel = ref<InstanceType<typeof AndroidDownloadsPanel>>()
 const downloads = useAndroidDownloads()
 const { snapshot, busy, error, control, queue } = player
 const { snapshot: files, error: downloadError, busy: downloadBusy, moreBusy, command, more } = downloads
 const background=ref('')
+const displayedBackground=ref('')
+const wallpaper=useAndroidCustomBackground(props.profileIdentity ?? 'default')
+const customImage=wallpaper.image
+const wallpaperBusy=wallpaper.busy
+const wallpaperError=wallpaper.error
+const nonDefaultBackground=computed(()=>Boolean(displayedBackground.value && displayedBackground.value!==defaultBackground))
 const playBackground=ref(localStorage.getItem(`meowwave.android.background.play.${props.profileIdentity ?? 'default'}`)!=='false')
 const pageBackground=ref(localStorage.getItem(`meowwave.android.background.page.${props.profileIdentity ?? 'default'}`)!=='false')
+async function resetBackground(){
+  if(await wallpaper.reset()){
+    playBackground.value=false
+    pageBackground.value=false
+  }
+}
 const playlistBackground=ref<{playlist:string,recording:string}>()
 const readyBackgrounds = new Map<string,string>()
 const sourceBackground=computed(()=>{
@@ -55,9 +74,9 @@ const sourceBackground=computed(()=>{
     return cover && cover.playlist===route.value.id ? {kind:'recording' as const,id:cover.recording} : undefined
   }
   const id=snapshot.value?.current?.recording_id
-  return playBackground.value && id ? {kind:'recording' as const,id} : undefined
+  return playBackground.value && id && (snapshot.value?.playing || snapshot.value?.play_when_ready) ? {kind:'recording' as const,id} : undefined
 })
-const candidate=computed(()=>background.value?[background.value,defaultBackground]:[defaultBackground])
+const candidate=computed(()=>[background.value,customImage.value,defaultBackground].filter((value):value is string=>Boolean(value)))
 watch([playBackground,pageBackground],()=>{
   localStorage.setItem(`meowwave.android.background.play.${props.profileIdentity ?? 'default'}`,String(playBackground.value))
   localStorage.setItem(`meowwave.android.background.page.${props.profileIdentity ?? 'default'}`,String(pageBackground.value))
@@ -87,9 +106,11 @@ watch([()=>sourceBackground.value?.kind,()=>sourceBackground.value?.id,()=>props
   await load()
 },{immediate:true})
 const cover = computed(() => files.value?.items.find(row => row.recording_id === snapshot.value?.current?.recording_id)?.cover)
-const navVisible = computed(() => !['full', 'queue'].includes(route.value.page))
+const navVisible = computed(() => !['full', 'queue', 'lyrics'].includes(route.value.page))
 const basePage = computed(() => route.value.page === route.value.tab)
-const title = computed(() => route.value.page === 'personal' ? route.value.seedKind ? t('androidMobile.radio') : t(`androidPersonal.${route.value.collectionKind ?? 'daily_mix'}`) : route.value.page === 'radio' ? t('androidPersonal.stations') : route.value.page === 'history' || route.value.page === 'statistics' || route.value.page === 'lyrics' ? t(`androidPersonal.${route.value.page}`) : t(route.value.page === 'full' ? 'androidPlayer.title' : route.value.page === 'release' ? 'androidMobile.album' : route.value.page === 'saved' ? 'androidMobile.saved' : `androidMobile.${route.value.page}`))
+const closeOverlay = computed(() => ['queue', 'lyrics'].includes(route.value.page))
+const headerBack = computed(() => !basePage.value || route.value.page === 'downloads' || route.value.page === 'radio')
+const title = computed(() => route.value.page === 'accountSettings' ? t('settingsAccount') : route.value.page === 'audioSources' ? t('androidSources.title') : route.value.page === 'generalSettings' ? t('settingsGeneral') : route.value.page === 'lyrics' ? t('androidPersonal.lyricsTitle') : route.value.page === 'personal' ? route.value.seedKind ? t('androidMobile.radio') : t(`androidPersonal.${route.value.collectionKind ?? 'daily_mix'}`) : route.value.page === 'radio' ? t('androidPersonal.stations') : route.value.page === 'history' || route.value.page === 'statistics' ? t(`androidPersonal.${route.value.page}`) : t(route.value.page === 'full' ? 'androidPlayer.title' : route.value.page === 'release' ? 'androidMobile.album' : route.value.page === 'saved' ? 'androidMobile.saved' : `androidMobile.${route.value.page}`))
 function go(page: Page, tab = route.value.tab, id?: string, title?: string, personal?: Pick<Route,'seedKind' | 'collectionKind' | 'autoPlay'>) {
   const next = { page, tab, id, title, ...personal }
   if (route.value.page === page && route.value.id === id && route.value.tab === tab) return
@@ -114,56 +135,54 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
 
 <template>
   <main :class="$style.shell">
-    <UiAmbientBackground :candidates="candidate" :default-image="defaultBackground" />
-    <header v-if="route.page !== 'full'" :class="$style.header">
-      <UiIconButton v-if="!basePage" :label="t('androidMobile.back')" @click="back">
-        <ArrowLeft />
+    <UiAmbientBackground :candidates="candidate" :default-image="defaultBackground" @displayed="displayedBackground = $event" />
+    <header v-if="route.page !== 'full'" :class="[$style.header, { [$style.subheader]: headerBack, [$style['settings-heading']]: route.page === 'generalSettings' || route.page === 'accountSettings' || route.page === 'audioSources' }]">
+      <UiIconButton v-if="headerBack" :label="t('androidMobile.back')" :class="$style.back" @click="back">
+        <ChevronLeft :size="22" />
       </UiIconButton>
       <h1>{{ title }}</h1>
-      <button v-if="basePage" type="button" :class="$style.avatar" :aria-label="t('authAccount')" @click="go('settings')">
-        <span>{{ username.slice(0,1).toUpperCase() }}</span>
-      </button>
-      <UiIconButton v-if="basePage" :label="t('androidMobile.settings')" @click="go('settings')">
-        <Settings :size="22" />
+      <template v-if="route.page === 'home'">
+        <button type="button" :class="$style.avatar" :aria-label="t('authAccount')" @click="go('accountSettings')">
+          <span>{{ username.slice(0,1).toUpperCase() }}</span>
+        </button>
+        <UiIconButton :label="t('androidMobile.settings')" @click="go('settings')">
+          <Settings :size="24" />
+        </UiIconButton>
+      </template>
+      <UiIconButton v-else-if="route.page === 'library'" :label="t('androidMobile.searchHint')" @click="go('search','search')">
+        <Search :size="24" />
+      </UiIconButton>
+      <UiIconButton v-else-if="route.page === 'downloads'" :label="t('downloadsRefresh')" :disabled="downloadBusy" @click="downloadPanel?.refresh()">
+        <RefreshCw :size="21" />
+      </UiIconButton>
+      <UiIconButton v-else-if="closeOverlay" :label="t('close')" @click="go(route.tab,route.tab)">
+        <X :size="24" />
       </UiIconButton>
     </header>
-    <div ref="content" :class="$style.content">
-      <template v-if="route.page === 'home' || route.page === 'library'">
-        <AndroidRecommendationsHome v-if="route.page === 'home'" :offline="offline" @station="station" @collection="collection" @radio="go('radio','radio')" />
-        <AndroidPersonalLibrary :key="route.page" :home="route.page === 'home'" :count="playlistCount" :likes="likes" :downloads="files?.ready_count ?? 0" @liked="go('liked')" @saved="go('saved')" @playlists="go('library','library')" @playlist="(id,title) => go('playlist',route.tab,id,title)" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" />
-      </template>
+    <div ref="content" :class="[$style.content, { [$style['overlay-content']]: closeOverlay }]">
+      <AndroidBrowseHome v-if="route.page === 'home'" :offline="offline" :count="playlistCount" :likes="likes" :downloads="files?.ready_count ?? 0" @station="station" @collection="collection" @radio="go('radio','radio')" @history="go('history')" @track="row => selectedTrack = row" @liked="go('liked')" @saved="go('saved')" @playlists="go('library','library')" @playlist="(id,title)=>go('playlist',route.tab,id,title)" @artist="(id,name)=>go('artist',route.tab,id,name)" @release="(id,title)=>go('release',route.tab,id,title)" />
+      <AndroidPersonalLibrary v-else-if="route.page === 'library'" :home="false" :count="playlistCount" :likes="likes" :downloads="files?.ready_count ?? 0" @liked="go('liked')" @saved="go('saved')" @playlists="go('library','library')" @playlist="(id,title) => go('playlist',route.tab,id,title)" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" />
       <AndroidPlayerPanel v-else-if="route.page === 'liked'" source="liked" :recordings="recordings" :likes="likes" :downloads="files" :download="command" :download-busy="downloadBusy" :player-ready="!!snapshot?.loaded && !busy" :queue="queue" @actions="row => selectedTrack = row" />
       <AndroidMobileSearch v-else-if="route.page === 'search'" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" @track="row => selectedTrack = row">
         <AndroidPlayerPanel source="catalog" :recordings="recordings" :likes="likes" :downloads="files" :download="command" :download-busy="downloadBusy" :player-ready="!!snapshot?.loaded && !busy" :queue="queue" @actions="row => selectedTrack = row" />
       </AndroidMobileSearch>
-      <AndroidCatalogCollection v-else-if="(route.page === 'artist' || route.page === 'release') && route.id" :id="route.id" :key="route.page + route.id" :kind="route.page" :busy="busy || downloadBusy" :queue="queue" :download="command" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" @actions="row => selectedTrack = row" @radio="artistRadio" />
-      <AndroidPlaylistPage v-else-if="route.page === 'playlist' && route.id" :id="route.id" :key="route.id" :queue="queue" :download="command" :busy="busy || downloadBusy" @deleted="back" @actions="row => selectedTrack = row" @cover="id=>playlistBackground = id && route.id ? {playlist:route.id,recording:id} : undefined" />
-      <AndroidDownloadsPanel v-else-if="route.page === 'downloads' || route.page === 'saved'" :snapshot="files" :ready-only="route.page === 'saved'" :error="downloadError" :busy="downloadBusy" :more-busy="moreBusy" :command="command" :more="more" :queue="queue" />
-      <div v-else-if="route.page === 'settings'">
-        <div :class="$style['listening-links']">
-          <UiButton variant="soft" @click="go('history')">
-            <History :size="18" />{{ t('androidPersonal.history') }}
-          </UiButton>
-          <UiButton variant="soft" @click="go('statistics')">
-            <ChartNoAxesCombined :size="18" />{{ t('androidPersonal.statistics') }}
-          </UiButton>
-        </div>
-        <div :class="$style['listening-links']">
-          <UiButton variant="soft" :aria-pressed="playBackground" @click="playBackground = !playBackground">
-            {{ t('androidPersonal.playBackground') }}: {{ t(playBackground ? 'androidPersonal.on' : 'androidPersonal.off') }}
-          </UiButton>
-          <UiButton variant="soft" :aria-pressed="pageBackground" @click="pageBackground = !pageBackground">
-            {{ t('androidPersonal.pageBackground') }}: {{ t(pageBackground ? 'androidPersonal.on' : 'androidPersonal.off') }}
-          </UiButton>
-        </div>
+      <AndroidCatalogCollection v-else-if="(route.page === 'artist' || route.page === 'release') && route.id" :id="route.id" :key="route.page + route.id" :kind="route.page" :current-recording-id="snapshot?.current?.recording_id" :download-rows="files?.items" :busy="busy || downloadBusy" :queue="queue" :download="command" @artist="(id,name) => go('artist',route.tab,id,name)" @release="(id,title) => go('release',route.tab,id,title)" @actions="row => selectedTrack = row" @radio="artistRadio" />
+      <AndroidPlaylistPage v-else-if="route.page === 'playlist' && route.id" :id="route.id" :key="route.id" :username="username" :current-recording-id="snapshot?.current?.recording_id" :download-rows="files?.items" :queue="queue" :download="command" :busy="busy || downloadBusy" @deleted="back" @actions="row => selectedTrack = row" @cover="id=>playlistBackground = id && route.id ? {playlist:route.id,recording:id} : undefined" />
+      <AndroidDownloadsPanel v-else-if="route.page === 'downloads' || route.page === 'saved'" ref="downloadPanel" :snapshot="files" :ready-only="route.page === 'saved'" :error="downloadError" :busy="downloadBusy" :more-busy="moreBusy" :command="command" :more="more" :refresh="downloads.refresh" :queue="queue" />
+      <AndroidSettingsIndex v-else-if="route.page === 'settings'" :username="username" @account="go('accountSettings')" @general="go('generalSettings')" @sources="go('audioSources')" @history="go('history')" @statistics="go('statistics')" />
+      <AndroidAudioSources v-else-if="route.page === 'audioSources'" :snapshot="files" :busy="downloadBusy" :error="downloadError" :offline="offline" :command="command" />
+      <AndroidGeneralSettings v-else-if="route.page === 'generalSettings'" v-model:play="playBackground" v-model:page="pageBackground" :custom-image="customImage" :non-default="nonDefaultBackground" :busy="wallpaperBusy" :error="wallpaperError" @upload="wallpaper.upload" @reset="resetBackground">
+        <AndroidDownloadSettings :snapshot="files" :error="downloadError" :busy="downloadBusy" :command="command" />
+      </AndroidGeneralSettings>
+      <div v-else-if="route.page === 'accountSettings'">
         <slot name="settings" />
       </div>
       <AndroidRecommendationsHome v-else-if="route.page === 'radio'" radio-only :offline="offline" @station="station" @collection="collection" @radio="go('radio','radio')" />
-      <AndroidRecommendationPage v-else-if="route.page === 'personal' && route.id" :id="route.id" :key="route.id + (route.seedKind ?? route.collectionKind)" :title="route.title ?? ''" :kind="route.collectionKind" :seed-kind="route.seedKind" :auto-play="route.autoPlay" :offline="offline" :busy="busy" :queue="queue" @actions="row => selectedTrack = row" @saved="emit('sync')" @release="(id,title) => go('release',route.tab,id,title)" />
-      <AndroidListeningPage v-else-if="route.page === 'history' || route.page === 'statistics'" :key="route.page" :mode="route.page" :busy="busy" :offline="offline" :queue="queue" />
+      <AndroidRecommendationPage v-else-if="route.page === 'personal' && route.id" :id="route.id" :key="route.id + (route.seedKind ?? route.collectionKind)" :title="route.title ?? ''" :kind="route.collectionKind" :seed-kind="route.seedKind" :current-recording-id="snapshot?.current?.recording_id" :download-rows="files?.items" :auto-play="route.autoPlay" :offline="offline" :busy="busy" :queue="queue" @actions="row => selectedTrack = row" @saved="emit('sync')" @release="(id,title) => go('release',route.tab,id,title)" />
+      <AndroidListeningPage v-else-if="route.page === 'history' || route.page === 'statistics'" :key="route.page" :mode="route.page" :busy="busy" :offline="offline" :queue="queue" :download-summary="files" />
       <AndroidLyricsPage v-else-if="route.page === 'lyrics'" :snapshot="snapshot" :offline="offline" :control="control" />
-      <AndroidMobilePlayer v-else-if="route.page === 'full'" :snapshot="snapshot" :busy="busy" :error="error" :full="true" :cover="cover" :control="control" @close="back" @queue="go('queue')" @lyrics="go('lyrics')" />
-      <AndroidMobileQueue v-else-if="route.page === 'queue'" :snapshot="snapshot" :busy="busy" :control="control" />
+      <AndroidMobilePlayer v-else-if="route.page === 'full'" :snapshot="snapshot" :busy="busy" :error="error" :full="true" :cover="cover" :control="control" @close="back" @queue="go('queue')" @lyrics="go('lyrics')" @actions="row => selectedTrack = row" />
+      <AndroidMobileQueue v-else-if="route.page === 'queue'" :snapshot="snapshot" :busy="busy" :control="control" :offline="offline" :queue="queue" @actions="row => selectedTrack = row" />
     </div>
     <div v-if="route.page !== 'full'" :class="$style.bottom">
       <AndroidMobilePlayer :snapshot="snapshot" :busy="busy" :error="error" :full="false" :cover="cover" :control="control" @open="go('full')" @queue="go('queue')" />
@@ -202,8 +221,8 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
   display: flex;
   align-items: center;
   gap: 0;
-  padding-inline: 16px;
-  min-block-size: 60px;
+  padding-inline: 16px 10px;
+  min-block-size: 52px;
 }
 
 .header h1 {
@@ -218,8 +237,23 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
 }
 
 .header button {
-  min-block-size: 48px;
-  min-inline-size: 48px;
+  min-block-size: 46px;
+  min-inline-size: 46px;
+  color: var(--color-text-primary);
+}
+
+.subheader {
+  min-block-size: 66px;
+  padding-inline-start: 4px;
+  padding-block-end: 8px;
+}
+
+.subheader .back {
+  margin-inline-end: 4px;
+}
+
+.settings-heading h1 {
+  @include type.text-style(section);
 }
 
 .avatar {
@@ -236,7 +270,7 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
   inline-size: 34px;
   block-size: 34px;
   color: var(--color-on-accent);
-  background: var(--fill-accent);
+  background: var(--ag-mobile-avatar-fill);
   border-radius: 50%;
 
   @include type.text-weight(bold);
@@ -247,8 +281,14 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
   z-index: 1;
   min-inline-size: 0;
   overflow: auto;
-  padding: 0 16px 16px;
+  padding: 0 16px 14px;
   overscroll-behavior: contain;
+}
+
+.overlay-content {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .bottom {
@@ -256,7 +296,7 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
   z-index: 2;
   display: grid;
   gap: 4px;
-  padding: 0 16px 4px;
+  padding: 0 16px;
 }
 
 .nav {
@@ -264,7 +304,7 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
   grid-template-columns: repeat(5,minmax(0,1fr));
   margin-inline: -16px;
   min-block-size: 60px;
-  background: var(--color-background);
+  background: transparent;
 }
 
 .tab {
@@ -273,20 +313,21 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
   align-content: center;
   gap: 2px;
   min-inline-size: 0;
-  min-block-size: 56px;
+  min-block-size: 60px;
   padding: 2px;
   border: 0;
   background: transparent;
   color: var(--color-text-secondary);
 
   @include type.text-style(label);
+  @include type.text-weight(semibold);
 }
 
 .tab > span:first-child {
   display: grid;
   place-items: center;
-  inline-size: 48px;
-  block-size: 32px;
+  inline-size: 50px;
+  block-size: 31px;
   border-radius: 20px;
 }
 
@@ -297,7 +338,7 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
 }
 
 .tab[aria-current='page'] > span:first-child {
-  background: var(--color-selected);
+  background: var(--ag-mobile-row-active);
 }
 
 @media (width <= 360px) {
@@ -311,19 +352,4 @@ onUnmounted(() => { window.removeEventListener('popstate', pop); readyBackground
   }
 }
 
-.header > * + * {
-  margin-inline-start: 4px;
-}
-
-.listening-links {
-  display: flex;
-  flex-wrap: wrap;
-  margin-inline-start: -6px;
-  margin-block-end: 6px;
-}
-
-.listening-links > * {
-  margin-inline-start: 6px;
-  margin-block-end: 6px;
-}
 </style>

@@ -191,9 +191,10 @@ onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop
       :library-revision="libraryRevision"
       @navigate="navigate" @background-context="backgroundContext = $event"
     >
-      <Teleport v-if="settingsChild" to="#source-breadcrumb" :disabled="section !== 'source-settings' || !desktopAdmin" defer>
-        <UiButton id="settings-directory-back" variant="ghost" :class="$style['settings-back']" :data-source-back="section === 'source-settings' && desktopAdmin ? '' : undefined" @click="navigate('settings')">
-          <ArrowLeft v-if="section !== 'source-settings' || !desktopAdmin" :size="18" aria-hidden="true" /> {{ t('settings') }}
+      <Teleport v-if="settingsChild" :to="section === 'source-settings' ? '#source-breadcrumb' : '#settings-page-back'" :disabled="!desktopAdmin" defer>
+        <UiButton id="settings-directory-back" variant="ghost" :class="$style['settings-back']" :data-source-back="section === 'source-settings' && desktopAdmin ? '' : undefined" :data-settings-icon-back="section !== 'source-settings' && desktopAdmin ? '' : undefined" :aria-label="t('settings')" @click="navigate('settings')">
+          <ArrowLeft v-if="section !== 'source-settings' || !desktopAdmin" :size="18" aria-hidden="true" />
+          <span v-if="section === 'source-settings' || !desktopAdmin">{{ t('settings') }}</span>
           <ChevronRight v-if="section === 'source-settings' && desktopAdmin" :size="20" aria-hidden="true" />
         </UiButton>
       </Teleport>
@@ -261,6 +262,18 @@ onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop
 
 .settings-back {
   margin-block-end: var(--space-md);
+}
+
+.settings-back[data-settings-icon-back] {
+  inline-size: 42px;
+  block-size: 42px;
+  min-inline-size: 42px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--ag-control-fill);
+  color: var(--color-text-secondary);
 }
 
 .settings-back[data-source-back] {
