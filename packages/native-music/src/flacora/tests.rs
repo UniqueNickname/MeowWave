@@ -457,3 +457,5 @@ fn tidal_public_page_confirms_exact_id_duration_and_isrc() {
 
 #[cfg(unix)]
 mod diagnostics;
+
+mod duration;

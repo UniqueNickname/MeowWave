@@ -218,3 +218,71 @@ pub(super) fn merge_resolver_evidence(evidence: &mut Vec<Value>, result: Vec<Val
         evidence.extend(result.into_iter().filter(|e| e["event"] == "links"));
     }
 }
+
+// Do not borrow duration for a different version of a recording. ISRC evidence
+// must agree across catalog and resolver observations whenever both supply it.
+pub(super) fn conflicting_isrc(item: &Value, evidence: &[Value]) -> bool {
+    let ids: std::collections::BTreeSet<_> = std::iter::once(item)
+        .chain(evidence.iter().filter(|e| e["event"] == "recording"))
+        .filter_map(|e| isrc(&e["isrc"]))
+        .collect();
+    ids.len() > 1
+}
+
+/// Restore missing Qobuz duration only from independently identified catalog
+/// metadata. No source authorization, media acquisition or matching policy is
+/// changed; the verified file still has to pass the ordinary validation.
+pub(super) fn corroborated_qobuz_duration(
+    pending: &super::Candidate,
+    confirmed: &[super::Candidate],
+) -> Result<u64, &'static str> {
+    use crate::matching::{equivalent, versions_compatible};
+    let Some(expected_isrc) = pending.isrc.as_ref() else {
+        return Err("missing_duration_unverified_isrc");
+    };
+    if pending.track.duration_ms.is_some()
+        || pending.urls.first().and_then(super::manifest::service_name) != Some("Qobuz")
+    {
+        return Err("not_missing_qobuz_duration");
+    }
+    let mut durations = Vec::new();
+    for other in confirmed {
+        if other.isrc.as_ref() != Some(expected_isrc)
+            || !matches!(
+                other.urls.first().and_then(super::manifest::service_name),
+                Some("Deezer" | "Tidal")
+            )
+        {
+            continue;
+        }
+        let Some(ms) = other
+            .track
+            .duration_ms
+            .filter(|ms| (1000..=1_200_000).contains(ms))
+        else {
+            continue;
+        };
+        if !equivalent(&pending.track.title, &other.track.title)
+            || !versions_compatible(&pending.track.title, &other.track.title)
+            || pending.track.artists.len() != other.track.artists.len()
+            || !pending
+                .track
+                .artists
+                .iter()
+                .zip(&other.track.artists)
+                .all(|(a, b)| equivalent(a, b))
+        {
+            return Err("missing_duration_identity_conflict");
+        }
+        durations.push(ms);
+    }
+    let min = durations
+        .iter()
+        .min()
+        .ok_or("missing_duration_unconfirmed")?;
+    let max = durations.iter().max().expect("nonempty duration evidence");
+    if max - min > 1000 {
+        return Err("missing_duration_conflicting_evidence");
+    }
+    Ok(*min)
+}

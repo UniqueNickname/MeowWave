@@ -99,6 +99,18 @@ fn build_candidate(
     config: &Config,
     output: &Path,
 ) -> Option<Candidate> {
+    build_metadata_candidate(item, evidence, config, output)
+        .filter(|candidate| candidate.track.duration_ms.is_some())
+}
+
+// An incomplete recording is held locally for metadata corroboration only.
+// It is never returned by search or passed to a downloader without a real duration.
+fn build_metadata_candidate(
+    item: &Value,
+    evidence: &[Value],
+    config: &Config,
+    output: &Path,
+) -> Option<Candidate> {
     if item["kind"] != "track" {
         return None;
     }
@@ -107,6 +119,7 @@ fn build_candidate(
     if evidence
         .iter()
         .any(|e| e["event"] == "recording" && e["ambiguous"] == true)
+        || metadata::conflicting_isrc(item, evidence)
     {
         return None;
     }
@@ -125,7 +138,7 @@ fn build_candidate(
     }
     let duration_ms = record
         .and_then(|e| duration(&e["duration_ms"]))
-        .or_else(|| duration(&item["duration_ms"]))?;
+        .or_else(|| duration(&item["duration_ms"]));
     let mut urls = vec![original.clone()];
     for event in evidence.iter().filter(|e| e["event"] == "links") {
         for value in event["links"].as_object()?.values() {
@@ -157,7 +170,7 @@ fn build_candidate(
             title,
             channel: None,
             artists: vec![artist],
-            duration_ms: Some(duration_ms),
+            duration_ms,
         },
         urls,
         quality,
@@ -177,6 +190,7 @@ fn search_with(
     let started = Instant::now();
     let budget = || current() && started.elapsed() < SEARCH_LIMIT;
     let mut candidates = vec![];
+    let mut unresolved_qobuz = vec![];
     let output = tempfile::tempdir().map_err(|_| MusicError::ProviderFailed)?;
     let mut answered = false;
     // Give catalogs with direct duration evidence a chance before slow
@@ -266,6 +280,28 @@ fn search_with(
             }
             if let Some(c) = build_candidate(item, &evidence, config, output.path()) {
                 candidates.push(c);
+            } else if let Some(c) = (manifest::service_name(&url) == Some("Qobuz")
+                && unresolved_qobuz.len() < 12
+                && item["duration_ms"].is_null()
+                && evidence
+                    .iter()
+                    .filter(|e| e["event"] == "recording")
+                    .all(|e| e["duration_ms"].is_null()))
+            .then(|| build_metadata_candidate(item, &evidence, config, output.path()))
+            .flatten()
+            {
+                if c.isrc.is_some() {
+                    unresolved_qobuz.push(c);
+                    crate::search_trace::event(
+                        "flacora_metadata_pending",
+                        || serde_json::json!({"service":"Qobuz","reason":"missing_duration","evidence":"isrc"}),
+                    );
+                } else {
+                    crate::search_trace::event(
+                        "flacora_candidate_rejected",
+                        || serde_json::json!({"service":"Qobuz","reason":"missing_duration_unverified_isrc"}),
+                    );
+                }
             } else {
                 let has_duration = duration(&item["duration_ms"]).is_some()
                     || evidence.iter().any(|e| {
@@ -288,8 +324,29 @@ fn search_with(
             MusicError::ProviderUnavailable
         });
     }
+    // Resolve only against the independently supplied catalog metadata already
+    // observed in this search. Never substitute the requested track's duration.
+    let mut restored = Vec::new();
+    for mut pending in unresolved_qobuz {
+        match metadata::corroborated_qobuz_duration(&pending, &candidates) {
+            Ok(ms) => {
+                pending.track.duration_ms = Some(ms);
+                crate::search_trace::event(
+                    "flacora_metadata_confirmed",
+                    || serde_json::json!({"source":"Qobuz","duration_ms":ms,"evidence":"independent_catalog_isrc"}),
+                );
+                restored.push(pending);
+            }
+            Err(reason) => crate::search_trace::event(
+                "flacora_candidate_rejected",
+                || serde_json::json!({"service":"Qobuz","reason":reason}),
+            ),
+        }
+    }
+    candidates.extend(restored);
     candidates.sort_by_key(|c| std::cmp::Reverse(c.quality));
     candidates.dedup_by(|a, b| a.track.external_id == b.track.external_id);
+    candidates.truncate(12);
     Ok(cache_candidates(candidates))
 }
 pub(super) fn search(
