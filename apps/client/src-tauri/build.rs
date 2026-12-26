@@ -1,4 +1,7 @@
+mod build_yandex;
+
 fn main() {
+    build_yandex::generate().expect("failed to configure Yandex device login");
     println!("cargo:rerun-if-changed=migrations");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[

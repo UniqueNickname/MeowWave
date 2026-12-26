@@ -123,14 +123,8 @@ pub struct LyricsService {
 
 impl LyricsService {
     pub fn new() -> Result<Self, reqwest::Error> {
-        let enabled = std::env::var("MEOWWAVE_LRCLIB_ENABLED")
-            .map(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true"))
-            .unwrap_or(true);
-        let limit = std::env::var("MEOWWAVE_LRCLIB_REQUESTS_PER_MINUTE")
-            .ok()
-            .and_then(|value| value.parse::<usize>().ok())
-            .unwrap_or(30)
-            .clamp(1, 30);
+        let enabled = !cfg!(feature = "offline-fixtures");
+        let limit = 30;
         Ok(Self {
             http: Client::builder()
                 .redirect(Policy::none())

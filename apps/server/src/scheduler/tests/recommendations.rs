@@ -43,7 +43,7 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
     add_job(&database, "weekly_releases", "alice", &slots.weekly).await;
     add_job(&database, "thematic", "alice", "2000-01-01").await;
     add_job(&database, "taste_refresh", "alice", "current").await;
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     drain(&database, &config).await;
 
     assert_eq!(job_status(&database, "daily_mix").await.0, "succeeded");
@@ -88,7 +88,7 @@ async fn empty_snapshots_are_not_republished_in_the_same_slot() {
         .await
         .unwrap();
     add_user(&database, "alice").await;
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     drain(&database, &config).await;
 
     let now = clock().unwrap();
@@ -248,7 +248,7 @@ async fn poll_keeps_weekly_snapshot_after_catalog_import_and_cleans_expired_stre
         let mut connection = database.acquire().await.unwrap();
         current_slots(&mut connection, now).await.unwrap().weekly
     };
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     drain(&database, &config).await;
 
     add_radio_seed_fixture(&database, &day).await;
@@ -311,7 +311,7 @@ async fn radio_seeds_materializes_daily_station_carousels() {
         current_slots(&mut connection, now).await.unwrap()
     };
     add_job(&database, "radio_seeds", "carol", &slots.daily).await;
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     drain(&database, &config).await;
 
     assert_eq!(job_status(&database, "radio_seeds").await.0, "succeeded");
@@ -386,7 +386,7 @@ async fn radio_seeds_materializes_daily_station_carousels() {
     .execute(&database)
     .await
     .unwrap();
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     drain(&database, &config).await;
     let after: Vec<i64> = sqlx::query_scalar(
         "SELECT carousel_updated_at FROM radio_stations
@@ -409,7 +409,7 @@ async fn radio_seeds_without_history_and_stale_slot() {
     // Old combined work is retired; each real mechanism publishes its own
     // current slot, even when there is no seed because history is empty.
     add_job(&database, "radio_seeds", "carol", "2000-01-01").await;
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     drain(&database, &config).await;
     assert_eq!(job_status(&database, "radio_seeds").await.0, "superseded");
     for kind in ["radio_recording", "radio_artist"] {

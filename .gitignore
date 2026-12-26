@@ -35,3 +35,6 @@ tasks.*.json
 .deploy.json
 
 /scripts/deploy/__pycache__/
+
+# Authorized local build-time OAuth credentials (never publish).
+/apps/client/src-tauri/yandex-oauth.local

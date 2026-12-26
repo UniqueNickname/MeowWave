@@ -81,7 +81,7 @@ def smoke(root, package, emulator, branch_package):
     (root / "config").mkdir()
     config = read(HERE / "runtime.example.json")
     config.update(runtime="linux", emulator=emulator, health_timeout=180,
-                  server_env={"MEOWWAVE_DEEZER_ENABLED": "false", "MEOWWAVE_LRCLIB_ENABLED": "false"},
+                  server_env={},
                   storage_budget=1000000000, storage_reserve=0)
     config["ports"], config["internal_ports"] = ports()
     atomic(root / "config/runtime.json", config)

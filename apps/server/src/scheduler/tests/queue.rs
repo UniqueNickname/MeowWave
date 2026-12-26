@@ -27,7 +27,7 @@ async fn failed_publish_backs_off_and_keeps_the_fence() {
         current_slots(&mut connection, now).await.unwrap()
     };
     add_job(&database, "daily_mix", "alice", &slots.daily).await;
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     let before_poll = clock().unwrap();
     poll(&database, &config).await.unwrap();
     let after_poll = clock().unwrap();

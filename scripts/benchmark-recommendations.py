@@ -18,7 +18,7 @@ FILTERS = {
 def test_binary(root, env, offline):
     command = [
         "cargo", "test", "--locked", "-p", "meowwave-server", "--lib", "--no-run",
-        "--message-format=json",
+        "--features", "offline-fixtures", "--message-format=json",
     ]
     if offline:
         command.append("--offline")
@@ -64,7 +64,6 @@ def main():
         parser.error("requested CPU is not available to this process")
     root = Path(__file__).resolve().parent.parent
     env = os.environ.copy()
-    env["MEOWWAVE_DEEZER_ENABLED"] = "false"
     env.pop("MEOWWAVE_MUSICBRAINZ_CONTACT", None)
     env.pop("MEOWWAVE_BENCH_SMOKE", None)
     env.setdefault("CARGO_PROFILE_TEST_DEBUG", "0")

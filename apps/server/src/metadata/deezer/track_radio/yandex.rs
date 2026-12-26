@@ -124,8 +124,7 @@ fn similar_hits(data: &Value, seed: &str) -> Vec<RadioHit> {
 
 impl Deezer {
     pub(crate) fn yandex_enabled() -> bool {
-        std::env::var("MEOWWAVE_YANDEX_METADATA_ENABLED")
-            .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "true" | "1" | "on"))
+        crate::source_policy::deezer_runtime_enabled()
     }
 
     pub(crate) fn yandex_ready(&self) -> bool {
