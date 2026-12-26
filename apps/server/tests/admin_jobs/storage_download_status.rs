@@ -32,12 +32,7 @@ async fn explicit_download_status_is_scoped_to_its_durable_device_operation() {
     let (_, reply) = call_key(&router, Method::GET, &path, Some(&other), None, None).await;
     assert!(reply["job"].is_null());
     create_user(&router, &owner, "OtherListener").await;
-    let other_user = login(
-        &router,
-        "OtherListener",
-        "a replacement synthetic password",
-    )
-    .await;
+    let other_user = login(&router, "OtherListener", "a replacement synthetic password").await;
     let other_user = other_user["access_token"].as_str().unwrap();
     for code in ["AUTH_REQUIRED", "MONOCHROME_AUTH_REQUIRED"] {
         sqlx::query(
