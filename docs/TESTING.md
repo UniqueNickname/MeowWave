@@ -308,3 +308,19 @@ ANDROID-01…07: тесты API/состояний QR (конкурентный 
 ANDROID-03: Android CI компилирует конкретные universal ABI tasks, выполняет JVM range/header unit tests и устанавливает реальный APK/AndroidTest на API29. В дополнение к пяти тестам AccountProjection выполняет три Android instrumentation теста: SHA-проверенный WAV и отказ при коррупции/чужом профиле, AtomicFile checkpoint и shuffle, настоящий MediaSessionService с offline signed fixture и MediaController, отсоединение/повторное подключение контроллера, личный durable outbox, paused restore. Синтетический WAV и тестовая подпись offline grant находятся только в androidTest. Проверка фактического HTTPS Storage, BT/lock/audio focus на Galaxy A51 — отдельно. Chromium E2E проверяет лишь типизированный контракт UI и отсутствие пагинации при запуске всей коллекции.
 
 Android CI: API 29 smoke запускается с 4096 MiB RAM гостя для WebView/Media3 после нативных тестов. До установки APK временный эмулятор получает профиль ART 512/256 MiB (максимум/лимит роста) и перезапускает Android framework: API 29 может запустить zygote с исходным лимитом 16 MiB до применения настроек памяти. Перед запуском нового framework проверяется остановка обоих zygote и старого system_server, сбрасывается прежний sys.boot_completed. После запуска требуется новый boot_completed, готовность Package Manager и текущего пользователя, стабильный PID system_server при двух последовательных проверках и параметры heap; ADB возвращается в непривилегированный режим до всех проверок приложения. Отдельный instrumentation-тест проверяет фактический максимум heap процесса приложения (не менее 128 MiB). При неожиданном завершении процесса выводятся события ActivityManager (kill, crash, ANR, memory), данные памяти и свежее дерево доступности. Обе ширины интерфейса, проверка изображений и обновление release остаются обязательными; ошибка instrumentation не считается успехом. После обновления release smoke использует реальное дерево доступности для перехода в Library, если восстановилась другая вкладка; подтверждением остаётся видимое название сохранённого тестового плейлиста. Регрессии навигации запускаются через `python3 scripts/android-release-library-nav.py --self-test`.
+
+## Локальный ARM64 деплой (без телефона)
+
+`python3 -B -m unittest discover -s scripts/deploy -v` проверяет снимок
+рабочего дерева/ветки, WAL backup, повреждённый пакет, API/схему, переключение,
+автоматический/ручной rollback, прерванную активацию, блокировку, закрытый
+шлюз, миграцию и сохранность синтетических данных. Для ARM64 smoke используйте
+реальный пакет из `deploy build`, QEMU user-mode и ARM64 glibc sysroot
+Debian bookworm:
+`python3 -B scripts/deploy/smoke-arm64.py PACKAGE --qemu QEMU --sysroot SYSROOT`
+(опционально `--branch-package PACKAGE` для другого локального пакета).
+`smoke-ssh.py` с теми же аргументами дополнительно проверяет OpenSSH/rsync
+на локальном временном SSH-сервере (нужен Paramiko **только** для smoke).
+Оба сценария используют отдельные временные каталоги и loopback; рабочие
+данные, телефон и внешние аудиоисточники не задействованы. Это не заменяет
+приёмку на Windows и Android, описанную в [server-migration.md](server-migration.md).

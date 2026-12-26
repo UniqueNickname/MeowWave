@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 mod embedding_setup;
 mod local_env;
 
-const USAGE: &str = "Usage: meowwave-server [bootstrap-admin <username> | desktop-enroll <username> | embedding-devices | embedding-setup <model.json> <device-id>]";
+const USAGE: &str = "Usage: meowwave-server [bootstrap-admin <username> | desktop-enroll <username> | embedding-devices | embedding-setup <model.json> <device-id> | deploy-check <snapshot.sqlite>]";
 const WINDOWS_DEBUG_WORKER_STACK: usize = 8 * 1024 * 1024;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -41,6 +41,15 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<_> = env::args_os().skip(1).collect();
     match arguments.as_slice() {
         [] => serve(&database_path).await,
+        [command, snapshot] if command == "deploy-check" => {
+            // The deployment manager supplies a private disposable snapshot,
+            // never the active database. No listener or scheduler is started.
+            ServerConfig::from_env().map_err(|error: ConfigError| error.to_string())?;
+            let database = open_database(Path::new(snapshot)).await?;
+            database.close().await;
+            println!("Deployment SQLite migration check passed.");
+            Ok(())
+        }
         [command, username] if command == "bootstrap-admin" => {
             let username = username.to_str().ok_or("Username must be valid Unicode")?;
             create_initial_admin(&database_path, username).await

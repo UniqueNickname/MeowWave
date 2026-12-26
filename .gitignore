@@ -31,3 +31,8 @@ tasks.*.json
 # Local Penpot visual QA artifacts
 .design/qa/
 .serena
+
+# Private deployment connection/cache
+.deploy.json
+
+/scripts/deploy/__pycache__/
