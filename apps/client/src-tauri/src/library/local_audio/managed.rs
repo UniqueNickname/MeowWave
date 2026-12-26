@@ -20,6 +20,7 @@ mod quality;
 mod recovery;
 mod write;
 pub(crate) use recovery::verified_recovery_asset;
+pub(crate) mod reconcile;
 
 use super::{layout, AudioError, LocalAudioProfile};
 use crate::library::{availability::FileState, catalog::external::SourceInput};
@@ -42,6 +43,7 @@ pub(crate) struct CommitOrigin {
     pub(crate) provenance: AudioProvenance,
     pub(crate) local_import: Option<LocalImportOrigin>,
     pub(crate) upgrade: Option<QualityUpgrade>,
+    pub(crate) expected_bytes: Option<(i64, Vec<u8>)>,
 }
 
 pub(crate) struct LocalImportOrigin {
@@ -61,6 +63,7 @@ impl CommitOrigin {
             provenance,
             local_import: None,
             upgrade: None,
+            expected_bytes: None,
         }
     }
 }
@@ -275,10 +278,12 @@ impl LocalAudioProfile<'_> {
         let output_path = destination.clone();
         let measure =
             acquisition.upgrade.is_some() || acquisition.provenance.measured_audio.is_none();
+        let bulk = acquisition.local_import.is_some();
         let expected = acquisition
             .local_import
             .as_ref()
-            .map(|origin| (origin.size, origin.digest.clone()));
+            .map(|origin| (origin.size, origin.digest.clone()))
+            .or_else(|| acquisition.expected_bytes.take());
         let (size_bytes, sha256, part, measured_audio) =
             tauri::async_runtime::spawn_blocking(move || {
                 let (size, hash) = digest(&input_path)?;
@@ -299,7 +304,7 @@ impl LocalAudioProfile<'_> {
                 // Bulk imports already have a journaled, private staging
                 // directory on this same volume. Include the managed-copy
                 // part in its recovery instead of leaving an untracked part.
-                let (part_dir, prefix) = if expected.is_some() {
+                let (part_dir, prefix) = if bulk {
                     (
                         input_path
                             .parent()

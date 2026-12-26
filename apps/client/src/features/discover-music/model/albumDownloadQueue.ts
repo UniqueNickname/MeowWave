@@ -231,9 +231,20 @@ export function provideAlbumDownloadQueue(
         jobs.delete(id)
         continue
       }
+      if (job.phase === 'retry') {
+        const accepted = native().find(row => sameTrack(job, row) && isPendingDownload(row))
+        if (accepted) {
+          // A newer accepted native transfer supersedes the earlier local
+          // failure. Follow this durable operation rather than retrying it.
+          job.phase = 'syncing'
+          job.source = accepted.source_key ?? undefined
+          job.observed = true
+          job.error = null
+        }
+      }
       if (job.phase !== 'syncing') continue
       if (native().some(row => sameTrack(job, row) && row.source_key?.startsWith('local-file'))) continue
-      const row = native().find(row => sameTrack(job, row) && row.source_key === job.source)
+      const row = native().find(row => sameTrack(job, row) && (row.source_key ?? undefined) === job.source)
       if (!row && job.observed) {
         jobs.delete(id)
       } else if (row && isPendingDownload(row)) {
@@ -344,7 +355,7 @@ export function provideAlbumDownloadQueue(
     if (job.phase === 'syncing') {
       const queued = await readDownloadQueue()
       if (attempt !== generation || jobs.get(id) !== job) return false
-      const row = queued.find(row => sameTrack(job, row) && row.source_key === job.source)
+      const row = queued.find(row => sameTrack(job, row) && (row.source_key ?? undefined) === job.source)
       if (!row || !await discardDownload(row.operation_id)) return false
     }
     if (attempt !== generation || jobs.get(id) !== job) return false

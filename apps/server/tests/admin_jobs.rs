@@ -495,3 +495,6 @@ mod storage_online_cache;
 
 #[path = "admin_jobs/storage_download_status.rs"]
 mod storage_download_status;
+
+#[path = "admin_jobs/storage_recovery.rs"]
+mod storage_recovery;

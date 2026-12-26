@@ -36,12 +36,28 @@ impl QueuedDownload {
         &mut self,
         status: &crate::library::catalog::storage::ImprovementJob,
     ) {
+        self.attempt = None;
+        self.progress_bytes = None;
+        if status.status == "retry" && status.error_code.as_deref() == Some("WAITING_FOR_SOURCE") {
+            self.phase = "waiting".to_owned();
+            self.error = None;
+            return;
+        }
         if status.status == "running" {
             if let (Some(provider), Some(stage)) = (status.provider, status.stage) {
                 self.attempt =
                     Some(super::models::DownloadAttempt::StorageProvider { provider, stage });
                 self.progress_bytes = status.bytes;
             }
+        }
+        if matches!(status.status.as_str(), "queued" | "running" | "completed")
+            && (self.phase == "waiting"
+                || self.error.as_deref().is_some_and(
+                    crate::library::local_audio::auto_download::waiting::is_stale_server_error,
+                ))
+        {
+            self.phase = "queued".to_owned();
+            self.error = None;
         }
         // An authorization request must come from the scoped Server operation,
         // not an old local error or the candidate's metadata provider.
@@ -121,5 +137,11 @@ mod tests {
         row.apply_storage_progress(&status("retry", Some("MONOCHROME_AUTH_REQUIRED")));
         row.apply_storage_progress(&status("failed", Some("SOURCE_UNAVAILABLE")));
         assert_eq!(row.error.as_deref(), Some("EXTERNAL_AUDIO_UNAVAILABLE"));
+        row.apply_storage_progress(&status("retry", Some("WAITING_FOR_SOURCE")));
+        assert_eq!(row.phase, "waiting");
+        assert_eq!(row.error, None);
+        row.apply_storage_progress(&status("completed", None));
+        assert_eq!(row.phase, "queued");
+        assert_eq!(row.error, None);
     }
 }

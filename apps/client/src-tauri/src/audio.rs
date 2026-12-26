@@ -36,6 +36,7 @@ pub(crate) enum AudioError {
     DownloadNoBetterQuality,
     DownloadQualityUnknown,
     DownloadStorageWaiting,
+    DownloadWaitingForSource,
     DownloadTrailingSilenceNotFound,
     FfmpegUnavailable,
     DownloadDirectoryInvalid,

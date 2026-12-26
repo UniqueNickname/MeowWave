@@ -96,7 +96,7 @@ const CANDIDATES: &str = "
     FROM storage_jobs j JOIN eligible e ON e.job_id=j.id
     CROSS JOIN storage_nodes n CROSS JOIN storage_policy p
     WHERE (j.status='queued' OR (j.status IN ('retry','failed')
-        AND j.error_code IN ('SOURCE_UNAVAILABLE','INVALID_MEDIA','NETWORK',
+        AND j.error_code IN ('SOURCE_UNAVAILABLE','WAITING_FOR_SOURCE','INVALID_MEDIA','NETWORK',
                              'DISK_FULL','PERMISSION_DENIED','IO_ERROR','DATABASE_ERROR',
                              'INTERNAL','LEASE_EXPIRED')))
       AND j.next_attempt_at<=?3 AND n.enabled=1 AND n.revoked_at IS NULL

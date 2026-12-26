@@ -49,16 +49,9 @@ pub(super) async fn transfer(
     grant: Grant,
     byte_budget: u64,
     progress: &impl Fn(u64) -> bool,
+    recovery: Option<(&super::ProfileScope, &super::recovery::Receipt)>,
 ) -> Option<PreparedAudio> {
-    let extension = match grant.mime_type.as_str() {
-        "audio/mp4" => "m4a",
-        "audio/flac" => "flac",
-        "audio/mpeg" => "mp3",
-        "audio/wav" => "wav",
-        "audio/aac" => "aac",
-        "audio/ogg" => "ogg",
-        _ => return None,
-    };
+    let extension = super::recovery::extension(&grant.mime_type)?;
     let ticket = Zeroizing::new(grant.ticket);
     if ticket.len() > 4096
         || grant.size_bytes == 0
@@ -80,10 +73,13 @@ pub(super) async fn transfer(
         .timeout(Duration::from_secs(300))
         .build()
         .ok()?;
-    let directory = tempfile::Builder::new()
-        .prefix("meowwave-shared-")
-        .tempdir()
-        .ok()?;
+    let mut directory = match recovery {
+        Some((scope, receipt)) => super::recovery::stage(scope, receipt)?,
+        None => tempfile::Builder::new()
+            .prefix("meowwave-shared-")
+            .tempdir()
+            .ok()?,
+    };
     if !crate::library::local_audio::auto_download::free_bytes(directory.path())
         .is_some_and(|free| free >= grant.size_bytes)
     {
@@ -157,7 +153,13 @@ pub(super) async fn transfer(
                 return None;
             }
             file.flush().ok()?;
+            file.sync_all().ok()?;
             drop(file);
+            // Once verified, cancellation of the caller must not throw away
+            // the complete permanent copy before it reaches the registry.
+            if recovery.is_some() {
+                directory.disable_cleanup(true);
+            }
             return Some(PreparedAudio {
                 path,
                 directory,

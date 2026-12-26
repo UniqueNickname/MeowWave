@@ -63,6 +63,53 @@ pub(crate) async fn sync_snapshot(
     result
 }
 
+#[cfg(windows)]
+pub(crate) async fn flush_availability(
+    state: &AuthClient,
+    refresh: bool,
+) -> Result<bool, AuthError> {
+    let (profile, path, device) = {
+        let current = state.lock_session().await;
+        let session = current
+            .as_ref()
+            .filter(|s| s.can_read_offline())
+            .ok_or(AuthError::AuthSessionExpired)?;
+        (
+            crate::auth::api::ReadProfile::new(session),
+            profile_path(&state.data_root, &session.origin, session.user.id),
+            session.device,
+        )
+    };
+    let mut db = open_database(&path).await?;
+    let pending: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM outbox p WHERE p.kind='availability' AND p.entity_id GLOB ? AND (
+            (p.state='pending' AND NOT EXISTS(SELECT 1 FROM outbox c WHERE c.kind=p.kind AND c.entity_id=p.entity_id AND c.state='conflict'))
+            OR (p.state='conflict' AND p.conflict_revision IS NULL AND json_type(p.payload,'$.download')='object')) )",
+    )
+    .bind(format!("{device}/*"))
+    .fetch_one(&mut db).await.map_err(|_| AuthError::SyncStorageUnavailable)?;
+    let compare = refresh
+        && sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM managed_audio)")
+            .fetch_one(&mut db)
+            .await
+            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    drop(db);
+    if !pending && !compare {
+        return Ok(false);
+    }
+    // Serialize with the existing UI sync rather than racing its outbox replay.
+    match update_for_profile(state, Uuid::new_v4(), Some(&profile)).await {
+        Ok(()) => {
+            state
+                .wake
+                .notice(crate::profile_work::wake::Lane::Downloads);
+            Ok(true)
+        }
+        Err(AuthError::SyncConflict | AuthError::OutboxConflict) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError> {
     update_for_profile(state, operation_id, None).await
 }

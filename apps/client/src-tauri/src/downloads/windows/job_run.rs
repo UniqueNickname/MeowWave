@@ -112,7 +112,7 @@ impl Job {
             }
             match result {
                 Ok(()) => state.phase = Phase::Ready,
-                Err(AudioError::DownloadStorageWaiting) => {
+                Err(AudioError::DownloadStorageWaiting | AudioError::DownloadWaitingForSource) => {
                     state.phase = Phase::Deferred;
                     state.deferred = true;
                     state.error = None;

@@ -481,11 +481,12 @@ async fn complete(
         .await?;
     sqlx::query(
         "UPDATE storage_jobs SET status = 'completed', node_id = NULL,
-         lease_until = NULL, lease_generation = NULL, error_code = NULL WHERE id = ?",
+         lease_until = NULL, lease_generation = NULL, error_code = NULL, waiting_for_source=0, next_attempt_at=0 WHERE id = ?",
     )
     .bind(&lease.job_id)
     .execute(&mut *tx)
     .await?;
+    super::plan::finish_available_audio(&mut tx).await?;
     tx.commit().await?;
     Ok(respond(StatusCode::OK, Some(json!({"asset_id": asset}))))
 }

@@ -85,8 +85,12 @@ pub(super) async fn list(
                     min(p.max_concurrent_jobs, coalesce(n.max_concurrent_jobs, p.max_concurrent_jobs))
                     - coalesce(l.active_jobs, 0)))
                 ELSE 0 END AS free_slots,
-            (SELECT r.error_code FROM storage_job_reports r WHERE r.node_id = n.id
-                AND r.generation = n.generation ORDER BY r.rowid DESC LIMIT 1) AS last_error_code
+            (SELECT j.error_code FROM storage_job_reports r
+                JOIN storage_visible_jobs j ON j.id=r.job_id AND j.fence=r.fence
+                WHERE r.node_id=n.id AND r.generation=n.generation
+                  AND j.status IN ('failed','retry') AND j.waiting_for_source=0
+                  AND j.error_code IS NOT NULL
+                ORDER BY r.rowid DESC LIMIT 1) AS last_error_code
          FROM storage_nodes n CROSS JOIN storage_policy p CROSS JOIN queue_load q
          LEFT JOIN live_jobs l ON l.node_id = n.id
          WHERE n.forgotten = 0 AND p.singleton = 1 ORDER BY n.id LIMIT 250",

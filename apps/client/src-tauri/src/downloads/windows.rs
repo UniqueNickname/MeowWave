@@ -1,4 +1,5 @@
 mod bulk_import;
+mod interrupted;
 pub(super) mod inventory;
 mod job_run;
 mod storage_wait;
@@ -93,6 +94,9 @@ impl DownloadService {
         allow_auto: bool,
     ) -> Result<bool, AudioError> {
         use crate::library::local_audio::auto_download;
+        if self.recover_interrupted(auth).await? {
+            return Ok(true);
+        }
         if bulk_import::process(self, auth).await? || local_file::process_next(self, auth).await? {
             return Ok(true);
         }
@@ -164,6 +168,9 @@ impl DownloadService {
                 .await?
             {
                 let size = asset.size_bytes as u64;
+                profile
+                    .acknowledge_ready_download(recording, &asset)
+                    .await?;
                 (Some(size), size, None)
             } else if automatic {
                 (
@@ -233,9 +240,36 @@ impl DownloadService {
         auth: &AuthClient,
     ) -> Result<Option<DownloadStatus>, AudioError> {
         let scope = scope(auth).await?;
-        let active = lock(&self.active)?;
+        let active = lock(&self.active)?.clone();
         if let Some(job) = active.as_ref().filter(|job| job.scope == scope) {
             let status = lock(&job.state)?.clone();
+            if status.phase == Phase::Failed
+                && job.upgrade.is_none()
+                && matches!(
+                    status.attempt.as_ref(),
+                    Some(DownloadAttempt::Storage | DownloadAttempt::StorageProvider { .. })
+                )
+            {
+                let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+                if profile.device == scope.device {
+                    if let Some((asset, _)) = profile
+                        .verified_managed_for_download(status.recording_id, None)
+                        .await?
+                    {
+                        profile
+                            .acknowledge_ready_download(status.recording_id, &asset)
+                            .await?;
+                        let mut active = lock(&self.active)?;
+                        if active
+                            .as_ref()
+                            .is_some_and(|current| Arc::ptr_eq(current, job))
+                        {
+                            *active = None;
+                        }
+                        return Ok(None);
+                    }
+                }
+            }
             // Durable queue rows supply fresh scoped progress between local
             // transfer attempts. Do not retain a ghost active row after the
             // user discards its pending local intent.

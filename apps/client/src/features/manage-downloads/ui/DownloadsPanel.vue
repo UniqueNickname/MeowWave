@@ -6,7 +6,7 @@ import { ArrowDownToLine, CircleCheck, Link2, RotateCw, Trash2, X } from '@lucid
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload } from '../../../shared/platform'
-import { discardDownload, importDownloadFile, isStorageDownloadWaiting, retryDownload, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, importDownloadFile, isPendingDownload, isStorageDownloadWaiting, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
@@ -40,11 +40,12 @@ function trackKeys(row: QueuedDownload) {
 }
 const jobs = computed(() => {
   const files = queue.value.filter(row => row.source_key?.startsWith('local-file'))
-  const fileKeys = new Set(files.flatMap(trackKeys))
+  const fileKeys = new Set(files.filter(isPendingDownload).flatMap(trackKeys))
+  const nativePendingKeys = new Set(queue.value.filter(isPendingDownload).flatMap(trackKeys))
   const queuedKeys = new Set(queue.value.flatMap(row => trackKeys(row).map(key => JSON.stringify([key, row.source_key]))))
   const album = (props.albumQueue ?? []).filter(row => {
     const keys = trackKeys(row)
-    return !keys.some(key => fileKeys.has(key)) && (row.phase !== 'syncing'
+    return !keys.some(key => fileKeys.has(key) || nativePendingKeys.has(key)) && (row.phase !== 'syncing'
       || !keys.some(key => queuedKeys.has(JSON.stringify([key, row.source_key]))))
   })
   const suppressed = new Set([...fileKeys, ...album.flatMap(trackKeys)])
@@ -54,7 +55,7 @@ const jobs = computed(() => {
 const history = useDownloadHistory(() => props.historyProfile)
 const visibleItems = computed(() => history.visibleSaved(items.value))
 const pending = computed(() => history.visibleJobs(jobs.value).filter(item =>
-  (!item.recording_id || item.error || !inventory.downloadedIds.value.has(item.recording_id))
+  (!item.recording_id || item.error || item.source_key?.startsWith('local-file') || !inventory.downloadedIds.value.has(item.recording_id))
   && (!item.recording_id || item.recording_id !== status.value?.recording_id || status.value.deferred || ['failed', 'canceled', 'ready'].includes(status.value.phase))))
 const statusTrack = computed(() => jobs.value.find(item => item.recording_id === status.value?.recording_id)
   ?? items.value.find(item => item.recording_id === status.value?.recording_id))
@@ -151,9 +152,12 @@ async function retry(item?: QueuedDownload) {
   const id = item?.operation_id ?? status.value?.recording_id
   if (!id || retrying.value) return
   retrying.value = id
+  const profile = props.historyProfile
   try {
-    if (item) await retryDownload(item.operation_id)
-    else await startDownload(id)
+    if (item) {
+      if (await retryDownload(item.operation_id) && !disposed && profile === props.historyProfile)
+        inventory.acknowledge({ ...item, phase: 'queued', error: null, attempt: undefined, progress_bytes: undefined }, false)
+    } else await startDownload(id)
   } catch (reason) {
     if (!isStorageDownloadWaiting(reason)) notify.error(t('downloadListFailed'))
   } finally {

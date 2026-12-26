@@ -1,6 +1,8 @@
 //! Native-only direct Storage download, with bounded same-object Range retries.
 //! No read ticket or partially verified audio is exposed to the webview.
 pub(crate) mod external;
+#[cfg(windows)]
+pub(crate) mod recovery;
 mod transfer;
 use transfer::transfer;
 
@@ -58,7 +60,7 @@ pub(crate) struct SharedAudio {
     pub(crate) provenance: AudioProvenance,
 }
 
-fn digest_bytes(value: &str) -> Option<Vec<u8>> {
+pub(crate) fn digest_bytes(value: &str) -> Option<Vec<u8>> {
     if value.len() != 64
         || !value
             .bytes()
@@ -241,9 +243,36 @@ pub(crate) async fn fetch_excluding(
         expected_scope,
         excluded,
         progress,
-        false,
+        FetchMode::Improvement,
     )
     .await
+}
+
+pub(crate) async fn fetch_download(
+    state: &AuthClient,
+    recording: Uuid,
+    byte_budget: u64,
+    scope: &ProfileScope,
+    operation_id: Option<&str>,
+    progress: impl Fn(u64) -> bool,
+) -> Result<Option<SharedAudio>, AudioError> {
+    fetch_for(
+        state,
+        recording,
+        byte_budget,
+        Some(scope),
+        &[],
+        progress,
+        FetchMode::Download(operation_id),
+    )
+    .await
+}
+
+#[derive(Clone, Copy)]
+enum FetchMode<'a> {
+    Playback,
+    Improvement,
+    Download(Option<&'a str>),
 }
 
 pub(crate) async fn fetch_playback(
@@ -261,7 +290,7 @@ pub(crate) async fn fetch_playback(
             Some(expected_scope),
             &[],
             |_| true,
-            true,
+            FetchMode::Playback,
         )
         .await
         {
@@ -283,8 +312,9 @@ async fn fetch_for(
     expected_scope: Option<&ProfileScope>,
     excluded: &[String],
     progress: impl Fn(u64) -> bool,
-    playback: bool,
+    mode: FetchMode<'_>,
 ) -> Result<Option<SharedAudio>, AudioError> {
+    let playback = matches!(mode, FetchMode::Playback);
     let (grant, track, scope) = {
         let mut current = state.lock_session().await;
         let session = current
@@ -373,7 +403,27 @@ async fn fetch_for(
         .with_measured_audio(grant.measured_audio.clone())
         .with_local_file(grant.local_file, grant.declared_import_origin.as_deref());
     let digest = grant.object_key.clone();
-    let Some(audio) = transfer(grant, byte_budget, &progress).await else {
+    // Only ordinary permanent downloads are restartable. Playback and explicit
+    // improvements have distinct authorization/lifecycle and remain ephemeral.
+    let receipt = if let FetchMode::Download(operation_id) = mode {
+        Some(recovery::Receipt {
+            device: scope.device,
+            operation_id: operation_id.map(str::to_owned),
+            requested: recording,
+            recording: track.id,
+            title: track.title.clone(),
+            artist: track.artists.first().map(|artist| artist.name.clone()),
+            object_key: digest.clone(),
+            size_bytes: grant.size_bytes,
+            mime_type: grant.mime_type.clone(),
+            expected_ms: expected,
+            provenance: provenance.clone(),
+        })
+    } else {
+        None
+    };
+    let stage = receipt.as_ref().map(|receipt| (&scope, receipt));
+    let Some(audio) = transfer(grant, byte_budget, &progress, stage).await else {
         eprintln!("meowwave: shared audio transfer or digest verification failed");
         return Ok(None);
     };
@@ -381,9 +431,19 @@ async fn fetch_for(
     let duration =
         tauri::async_runtime::spawn_blocking(move || crate::downloads::inspect(&path, expected))
             .await;
-    let Ok(Ok(duration_ms)) = duration else {
-        eprintln!("meowwave: shared audio format or duration verification failed");
-        return Ok(None);
+    let duration_ms = match duration {
+        Ok(Ok(value)) => value,
+        failed => {
+            eprintln!("meowwave: shared audio format or duration verification failed");
+            recovery::retire(&scope, audio.directory.path());
+            if matches!(mode, FetchMode::Download(_)) {
+                return Err(failed
+                    .ok()
+                    .and_then(Result::err)
+                    .unwrap_or(AudioError::AudioFormatUnsupported));
+            }
+            return Ok(None);
+        }
     };
     if profile_scope(state)
         .await
@@ -405,8 +465,16 @@ async fn fetch_for(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
+
+    pub(crate) fn hex_digest(bytes: &[u8]) -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
 
     #[test]
     fn object_url_is_digest_only_and_rejects_untrusted_transport() {
