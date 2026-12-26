@@ -98,7 +98,7 @@ async fn model(
     } else {
         Value::Null
     };
-    let config = crate::config::ServerConfig::from_env().map_err(|_| AuthFailure::Unavailable)?;
+    let config = crate::config::ServerConfig::default();
     Ok(response(json!({
         "model": model,
         "parallelism_limit": config.embedding_concurrent_analyses.min(20)
@@ -144,7 +144,7 @@ async fn claim(
     {
         return Err(AuthFailure::Validation);
     }
-    let config = crate::config::ServerConfig::from_env().map_err(|_| AuthFailure::Unavailable)?;
+    let config = crate::config::ServerConfig::default();
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = trusted(&mut tx, &headers).await?;
     catalog.charge_embedding_claim(&account.user_id)?;

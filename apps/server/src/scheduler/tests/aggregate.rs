@@ -27,7 +27,7 @@ async fn poll_recomputes_dirty_days_from_the_source_events() {
     .unwrap();
     mark_day_dirty(&database, "bob", "2026-01-01").await;
 
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     poll(&database, &config).await.unwrap();
 
     assert_eq!(
@@ -62,7 +62,7 @@ async fn aggregate_queue_follows_the_dirty_day_marks() {
     add_listening_fixture(&database).await;
 
     // Пока нет грязных суток, поллер не создаёт задачу агрегата.
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     poll(&database, &config).await.unwrap();
     let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = ?1")
         .bind(AGGREGATE_JOB_KIND)

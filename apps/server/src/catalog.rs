@@ -162,12 +162,10 @@ pub(crate) fn router(
     let artwork = contact
         .as_deref()
         .and_then(|contact| artwork::ArtworkService::new(contact).ok());
-    let discovery = if std::env::var("MEOWWAVE_DEEZER_ENABLED")
-        .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off"))
-    {
-        None
-    } else {
+    let discovery = if crate::source_policy::deezer_runtime_enabled() {
         crate::metadata::deezer::Deezer::with_source_policy(database.clone()).ok()
+    } else {
+        None
     };
     eprintln!(
         "Deezer metadata {}",

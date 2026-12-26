@@ -206,8 +206,7 @@ pub(crate) async fn catalog_discovery(
         return discover(&state, request, false, scope, true, &ticket).await;
     }
     let started = std::time::Instant::now();
-    let debug = std::env::var("MEOWWAVE_METADATA_DEBUG")
-        .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "on"));
+    let debug = true;
     if debug {
         eprintln!("meowwave: metadata scope={scope} stage=start");
     }
