@@ -465,7 +465,7 @@ onUnmounted(() => {
             <span>{{ t(item.label) }}</span>
           </div>
         </div>
-        <UiDisclosure :label="t('storageHistory')" :open="fullQueue" :class="$style.details">
+        <div v-show="fullQueue" :class="$style.group">
           <p :class="$style.muted">
             {{ t('storageRecentJobs') }}
           </p>
@@ -487,7 +487,7 @@ onUnmounted(() => {
             v-else :jobs="visibleJobs" :disabled="busy || dirty" :classes="$style" :compact="fullQueue"
             @retry="id => action(() => retryStorageJob(id))" @remove="removeJob"
           />
-        </UiDisclosure>
+        </div>
       </UiPanel>
     </template>
   </section>

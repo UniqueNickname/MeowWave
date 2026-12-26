@@ -69,6 +69,68 @@ class DownloadNativeTest {
     }
     private fun cleanup(){PlaybackOwnership.publish(null);root.deleteRecursively()}
 
+    @Test fun sourcePreferenceIsDurableScopedAndCapturedOnNewAttempts(){
+        activate()
+        try {
+            val first=UUID.randomUUID().toString();val second=UUID.randomUUID().toString();val third=UUID.randomUUID().toString()
+            seed(first,second,third)
+            val order=JSONArray(listOf("flacora","monochrome","bandcamp","netease","hitmos_fm","soundcloud","youtube"))
+            fun choices(inherit:Boolean,enabled:JSONArray)=control(command("configure_sources").put("inherit_server",inherit).put("order",order).put("enabled",enabled))
+            assertTrue(read().getJSONObject("source_settings").getBoolean("inherit_server"))
+            choices(false,JSONArray(listOf("monochrome","flacora")))
+            assertEquals("""["flacora","monochrome"]""",read().getJSONObject("source_settings").getJSONArray("enabled").toString())
+            enqueue(first)
+            choices(false,JSONArray())
+            val old=checkNotNull(claim(false))
+            assertEquals(first,old.getString("recording_id"))
+            assertEquals("""["flacora","monochrome"]""",old.getJSONArray("source_preferences").toString())
+            val operation=old.getString("acquisition_operation")
+            assertFalse(old.getBoolean("acquisition_accepted"))
+            val checked=work(jobCommand("acquisition_check",old).put("metered",false)).getJSONObject("request")
+            assertEquals(operation,checked.getString("operation_id"))
+            assertEquals(first,checked.getString("recording_id"))
+            assertEquals("""["flacora","monochrome"]""",checked.getJSONArray("source_preferences").toString())
+            assertTrue(work(jobCommand("acquisition_check",old).put("metered",true)).getBoolean("waiting_wifi"))
+            work(jobCommand("acquisition_accepted",old).put("diagnostics",JSONObject().put("accepted",true)
+                .put("status","queued").put("source_preferences",JSONArray(listOf("flacora")))))
+            work(jobCommand("acquisition_status",old).put("diagnostics",JSONObject().put("job",JSONObject()
+                .put("status","running").put("provider","flacora").put("stage","downloading"))))
+            val claimedAgain=checkNotNull(claim(false))
+            assertTrue(claimedAgain.getBoolean("acquisition_accepted"))
+            assertEquals(operation,claimedAgain.getString("acquisition_operation"))
+            val visible=row(first).getJSONObject("acquisition")
+            assertTrue(visible.getBoolean("accepted"))
+            assertFalse(visible.has("operation_id"))
+            assertEquals("flacora",visible.getJSONObject("diagnostics").getJSONObject("status").getJSONObject("job").getString("provider"))
+            assertEquals("""["flacora"]""",visible.getJSONObject("diagnostics").getJSONObject("submission").getJSONArray("source_preferences").toString())
+            // Existing verified copy remains available irrespective of settings.
+            val bytes=wav();finish(prepare(old,bytes),bytes)
+            assertEquals("ready",row(first).getString("state"))
+            assertTrue(row(first).getJSONObject("acquisition").getBoolean("storage_ready"))
+            enqueue(first)
+            assertNull(claim(false))
+            enqueue(second)
+            val empty=checkNotNull(claim(false))
+            assertEquals(0,empty.getJSONArray("source_preferences").length())
+            control(command("cancel").put("recording_id",second))
+            assertTrue(work(jobCommand("acquisition_check",empty).put("metered",false)).getBoolean("stale"))
+            choices(true,JSONArray())
+            enqueue(third)
+            assertTrue(checkNotNull(claim(false)).isNull("source_preferences"))
+            // Another profile is a separate device-local settings domain.
+            val other=PlaybackProfile(UUID.randomUUID().toString(),UUID.randomUUID().toString())
+            val otherRoot=File(File(File(context.noBackupFilesDir,"profiles"),other.server),other.account)
+            try {
+                val snapshot=AccountProjection(context).run(JSObject().apply{
+                    put("server",other.server);put("account",other.account);put("device",device)
+                    put("action","downloads_control");put("command",command("read").put("offset",0).put("limit",30))
+                })
+                assertTrue(snapshot.getJSONObject("source_settings").getBoolean("inherit_server"))
+                assertEquals(7,snapshot.getJSONObject("source_settings").getJSONArray("enabled").length())
+            }finally{otherRoot.deleteRecursively()}
+        }finally{cleanup()}
+    }
+
     @Test fun durableQueueWifiAndCancelSuppressOldAttempt(){
         activate()
         try {
@@ -287,7 +349,7 @@ class DownloadNativeTest {
         }finally{cleanup()}
     }
 
-    @Test fun downloadsAndLikedPolicyDoNotRequestStoragePopulation(){
+    @Test fun manualAndLikedRequestsNeverUseStorageSyncOutbox(){
         activate()
         try{
             val a=UUID.randomUUID().toString();val b=UUID.randomUUID().toString();seed(a,b)
@@ -297,6 +359,8 @@ class DownloadNativeTest {
             projection("enqueue_like",JSONObject().put("entity_id",b).put("op_id",UUID.randomUUID().toString()).put("active",true))
             work(command("reconcile").put("metered",false))
             assertEquals("queued",row(b).getString("state"))
+            assertTrue(row(b).isNull("acquisition")) // auto-liked never creates a global manual request
+            assertFalse(row(a).isNull("acquisition")) // explicit download records native intent, outside sync
             val job=checkNotNull(claim())
             work(jobCommand("waiting",job)) // missing ready object, not a population intent
             assertEquals("waiting_storage",row(job.getString("recording_id")).getString("state"))
@@ -310,6 +374,8 @@ class DownloadNativeTest {
             assertTrue("like" in kinds)
             assertFalse("storage_audio" in kinds)
             assertEquals("waiting_storage",row(job.getString("recording_id")).getString("state"))
+            enqueue(b) // a later explicit request can promote the existing auto row
+            assertFalse(row(b).isNull("acquisition"))
         }finally{cleanup()}
     }
 

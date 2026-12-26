@@ -30,6 +30,7 @@ internal object DownloadStore {
         db.execSQL("CREATE INDEX IF NOT EXISTS android_downloads_queue ON android_downloads(state,not_before,updated)")
         db.execSQL("CREATE TABLE IF NOT EXISTS download_artwork(release_id TEXT PRIMARY KEY, not_before INTEGER NOT NULL DEFAULT 0)")
         DownloadUpgrades.initialize(db)
+        DownloadSources.initialize(db)
     }
 
     private fun prefs(db: SQLiteDatabase): JSONObject =
@@ -64,7 +65,7 @@ internal object DownloadStore {
         }
     }
 
-    // Android queues local waiting/downloads only. No acquisition intent is sent to Server.
+    // Android stores only local transfer jobs. New attempts capture immutable preferences for the authenticated Storage acquisition request.
     private fun enqueue(db: SQLiteDatabase, id: String, manual: Boolean, metered: Boolean, liked: Boolean, generation: Long) {
         val current = loadRow(db,id)
         if (current != null) {
@@ -74,11 +75,13 @@ internal object DownloadStore {
             if (!manual && state !in setOf("canceled","paused","removed")) return
             if (manual && state in setOf("queued","downloading","waiting_storage","waiting_wifi","retry")) {
                 db.execSQL("UPDATE android_downloads SET manual=1,allow_metered=max(allow_metered,?) WHERE recording_id=?",arrayOf<Any?>(if(metered)1 else 0,id))
+                DownloadSources.capture(db,current.getString("attempt"),id)
                 return
             }
             // Manual retry preserves a committed matching partial, while a
             // canceled job gets a new attempt and cannot be revived by old IO.
             val reset = state in setOf("canceled","removed")
+            if(manual && state=="failed")DownloadSources.retry(db,current.getString("attempt"))
             db.execSQL("""UPDATE android_downloads SET state='queued',manual=max(manual,?),allow_metered=max(allow_metered,?),
                 liked=max(liked,?),error=NULL,not_before=0,updated=?,attempt=CASE WHEN ?=1 THEN ? ELSE attempt END,
                 bytes=CASE WHEN ?=1 THEN 0 ELSE bytes END,digest=CASE WHEN ?=1 THEN NULL ELSE digest END,
@@ -90,6 +93,8 @@ internal object DownloadStore {
             db.execSQL("""INSERT INTO android_downloads(recording_id,attempt,state,manual,allow_metered,liked,updated,policy_generation)
                 VALUES(?,?,'queued',?,?,?,?,?)""",arrayOf<Any?>(id,uuid(),if(manual)1 else 0,if(metered)1 else 0,if(liked)1 else 0,now(),generation))
         }
+        // Auto-liked transfers only wait for ready Storage; they never create a global manual request.
+        if(manual)loadRow(db,id)?.let{DownloadSources.capture(db,it.getString("attempt"),id)}
     }
 
     private fun report(db: SQLiteDatabase, device: String, id: String, state: String) {
@@ -217,6 +222,7 @@ internal object DownloadStore {
                 row.put("upgrade",DownloadUpgrades.snapshot(db,row.getString("recording_id"))?:JSONObject.NULL)
                 row.put("artist",(0 until artists.length()).joinToString(", ") { artists.getJSONObject(it).optString("name") })
                 // Do not expose digest/paths/attempt ids to the WebView.
+                row.put("acquisition",DownloadSources.snapshot(db,row)?:JSONObject.NULL)
                 row.remove("digest");row.remove("attempt");row.remove("policy_generation");row.remove("unprotected_since")
                 items.put(row)
             }
@@ -224,7 +230,7 @@ internal object DownloadStore {
         val count=db.rawQuery("SELECT count(*) FROM android_downloads WHERE state='ready'",null).use { it.moveToFirst();it.getInt(0) }
         val saved=db.rawQuery("SELECT coalesce(sum(size),0) FROM (SELECT digest,max(size) size FROM android_downloads WHERE state='ready' GROUP BY digest)",null).use {it.moveToFirst();it.getLong(0)}
         val total=db.rawQuery("SELECT count(*) FROM android_downloads WHERE state<>'removed'",null).use {it.moveToFirst();it.getInt(0)}
-        return JSObject().apply { put("items",items);put("settings",prefs(db));put("ready_count",count);put("saved_bytes",saved);put("next_offset",if(offset+items.length()<total)offset+items.length() else JSONObject.NULL);put("total",total) }
+        return JSObject().apply { put("items",items);put("settings",prefs(db));put("source_settings",DownloadSources.settings(db));put("ready_count",count);put("saved_bytes",saved);put("next_offset",if(offset+items.length()<total)offset+items.length() else JSONObject.NULL);put("total",total) }
     }
 
     fun control(db: SQLiteDatabase, files: DownloadFiles, command: JSONObject): JSObject {
@@ -252,6 +258,7 @@ internal object DownloadStore {
                 val ids=activeCanonical(db,ProjectionBrowse.releaseTrackIds(db,canonicalUuid(command.getString("release_id"))))
                 for(id in ids) enqueue(db,id,true,command.optBoolean("allow_metered"),false,settings.getLong("generation"))
             }
+            "configure_sources" -> DownloadSources.configure(db,command)
             "configure" -> {
                 val quota=command.getLong("quota_bytes")
                 require(quota in (256L*1024*1024)..(200L*1024*1024*1024))
@@ -271,6 +278,7 @@ internal object DownloadStore {
             }
             else -> error("invalid control")
         }
+        DownloadSources.prune(db)
         return snapshot(db,files)
     }
 
@@ -280,6 +288,7 @@ internal object DownloadStore {
         val job=db.rawQuery("""SELECT * FROM android_downloads WHERE state IN ('removing','removing_auto','queued','downloading','retry','waiting_storage')
             AND not_before<=? AND (state LIKE 'removing%' OR CAST(? AS INTEGER)=0 OR allow_metered=1)
             ORDER BY CASE WHEN state LIKE 'removing%' THEN 0 WHEN state='downloading' THEN 1 WHEN manual=1 THEN 2 ELSE 3 END,updated LIMIT 1""",args).use { if(it.moveToFirst())rowJson(it) else null }
+        if(job!=null) DownloadSources.enrichJob(db,job)
         if(job!=null) job.put("metered_ok",!settings.getBoolean("wifi_only") || job.getInt("allow_metered")==1)
         if(job!=null && !job.getString("state").startsWith("removing")) db.execSQL("UPDATE android_downloads SET state='downloading' WHERE recording_id=?",arrayOf<Any?>(job.getString("recording_id")))
         val pending=db.rawQuery("SELECT count(*) FROM android_downloads WHERE state IN ('queued','downloading','retry','waiting_storage','waiting_wifi','removing','removing_auto')",null).use {it.moveToFirst();it.getInt(0)}
@@ -290,7 +299,7 @@ internal object DownloadStore {
 
     fun work(db: SQLiteDatabase, files: DownloadFiles, device: String, command: JSONObject): JSObject {
         val action=command.getString("action")
-        if(action=="reconcile"){reconcile(db,files,device,command.getBoolean("metered"));return JSObject()}
+        if(action=="reconcile"){reconcile(db,files,device,command.getBoolean("metered"));DownloadSources.prune(db);return JSObject()}
         if(action=="claim")return claim(db,command.getBoolean("metered"))
         if(action=="cleanup_claim"){
             val job=db.rawQuery("SELECT * FROM android_downloads WHERE state IN ('removing','removing_auto') AND not_before<=? ORDER BY updated LIMIT 1",arrayOf(now().toString())).use{if(it.moveToFirst())rowJson(it)else null}
@@ -315,6 +324,17 @@ internal object DownloadStore {
         DownloadUpgrades.work(db,files,id,attempt,command)?.let{return it}
         if(row.getString("attempt")!=attempt || row.getString("state") in setOf("canceled","paused","removed"))return JSObject().apply {put("stale",true)}
         when(action) {
+            "acquisition_check" -> {
+                val settings=prefs(db)
+                if(row.getString("state")!="downloading" || row.getInt("manual")==0)
+                    return JSObject().apply{put("stale",true)}
+                if(command.getBoolean("metered") && settings.getBoolean("wifi_only") && row.getInt("allow_metered")==0)
+                    return JSObject().apply{put("waiting_wifi",true)}
+                val request=DownloadSources.request(db,attempt)?:return JSObject().apply{put("stale",true)}
+                return JSObject().apply{put("request",request)}
+            }
+            "acquisition_accepted" -> DownloadSources.acknowledge(db,attempt,command.getJSONObject("diagnostics"))
+            "acquisition_status" -> DownloadSources.status(db,attempt,command.getJSONObject("diagnostics"))
             "prepare" -> {
                 val digest=command.getString("digest")
                 val size=command.getLong("size")

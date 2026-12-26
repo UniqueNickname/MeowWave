@@ -9,6 +9,7 @@ import { downloadError } from '../model/useAndroidDownloads'
 import AndroidDownloadSettings from './AndroidDownloadSettings.vue'
 import AndroidMediaWorkPanel from './AndroidMediaWorkPanel.vue'
 import AndroidMobileCover from './AndroidMobileCover.vue'
+import AndroidSourceRequest from './AndroidSourceRequest.vue'
 
 const props = defineProps<{
   snapshot?: AndroidDownloadSnapshot
@@ -131,6 +132,7 @@ async function play(shuffle: boolean) {
             <span :class="[$style.state, { [$style.ready]: row.state === 'ready', [$style.error]: row.state === 'failed' }]">{{ t(`androidDownloads.states.${row.state}`) }}<template v-if="format(row.mime)"> · {{ format(row.mime) }}</template><template v-if="row.size"> · {{ size(row.bytes) }} / {{ size(row.size) }}</template></span>
             <progress v-if="row.size > 0 && row.state !== 'ready'" :value="row.bytes" :max="row.size" :aria-label="t('androidDownloads.progress')" />
             <span v-if="row.error" :class="$style.error">{{ t(downloadError(row.error)) }}</span>
+            <AndroidSourceRequest v-if="row.acquisition && row.state !== 'ready'" :acquisition="row.acquisition" />
           </div>
         </div>
         <div :class="$style.controls">

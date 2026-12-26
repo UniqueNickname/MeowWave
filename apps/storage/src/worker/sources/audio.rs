@@ -212,6 +212,11 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         .source_policy
         .descriptors
         .intersect(central, SourceOperation::Download);
+    let effective = if let Some(ordered) = &target.source_preferences {
+        effective.restrict_ordered(ordered)
+    } else {
+        effective
+    };
     trace.policy(&effective);
     if let Some(selected) = target.manual_youtube_id.as_deref() {
         let provider = MusicProvider::Youtube;

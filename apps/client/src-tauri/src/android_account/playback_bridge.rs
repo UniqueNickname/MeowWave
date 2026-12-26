@@ -15,7 +15,7 @@ use zeroize::Zeroizing;
 
 use super::{NativeReply, ACCOUNT_GATE};
 use crate::android_account_core::{
-    downloads::{DownloadControl, DownloadWork},
+    downloads::{sources::AudioSource, DownloadControl, DownloadWork},
     playback::PlaybackProfile,
     sync::SyncIo,
     AccountCore, AccountError, AccountIo, HttpReply, Result, VaultRead,
@@ -183,6 +183,16 @@ enum Request {
         profile: PlaybackProfile,
         recording_id: Uuid,
     },
+    AcquireSources {
+        profile: PlaybackProfile,
+        recording_id: Uuid,
+        attempt: Uuid,
+        metered: bool,
+    },
+    AcquisitionStatus {
+        profile: PlaybackProfile,
+        operation_id: Uuid,
+    },
     StorageGrant {
         profile: PlaybackProfile,
         recording_id: Uuid,
@@ -222,7 +232,11 @@ fn dispatch(io: &ServiceIo<'_, '_>, raw: &str) -> Result<Value> {
     match request {
         Request::Profile => serde_json::to_value(core.playback_profile()?),
         Request::DownloadControl { command } => {
+            command.validate()?;
             let (profile, device) = core.download_identity()?;
+            if matches!(&command, DownloadControl::SourcePolicy) {
+                return serde_json::to_value(core.download_source_policy(profile)?).map_err(|_| AccountError::UNEXPECTED);
+            }
             let scope = serde_json::to_value(profile).map_err(|_| AccountError::UNEXPECTED)?;
             let result = io.call("projectAccount", json!({"action":"downloads_control","server":scope["server"],"account":scope["account"],"device":device,"command":command}))?;
             return Ok(Value::Object(result.other));
@@ -267,6 +281,28 @@ fn dispatch(io: &ServiceIo<'_, '_>, raw: &str) -> Result<Value> {
         Request::BackgroundLookup {profile,digest,size}=>serde_json::to_value(core.background_lookup(profile,digest,size)?),
         Request::LyricsGrant {profile,recording_id}=>serde_json::to_value(core.lyrics_grant(profile,recording_id)?),
         Request::PlaybackGrant {profile,recording_id}=>serde_json::to_value(core.playback_grant(profile,recording_id)?),
+        Request::AcquireSources { profile, recording_id, attempt, metered } => {
+            // Validate current native queue under ACCOUNT_GATE before any POST.
+            // A canceled/paused job or changed Wi-Fi policy cannot create a new request.
+            let (active, device) = core.download_identity()?;
+            if profile != active { return Err(AccountError("AUTH_FORBIDDEN")); }
+            let scope = serde_json::to_value(profile).map_err(|_| AccountError::UNEXPECTED)?;
+            let command = DownloadWork::AcquisitionCheck {recording_id,attempt,metered};
+            let result = io.call("projectAccount", json!({"action":"downloads_work","server":scope["server"],"account":scope["account"],"device":device,"command":command}))?;
+            let result=Value::Object(result.other);
+            if result["stale"] == true { return Err(AccountError("DOWNLOAD_STALE")); }
+            if result["waiting_wifi"] == true { return Err(AccountError("DOWNLOAD_WAITING_WIFI")); }
+            #[derive(Deserialize)]
+            struct Captured {
+                recording_id: Uuid,
+                operation_id: Uuid,
+                source_preferences: Option<Vec<AudioSource>>,
+            }
+            let captured: Captured=serde_json::from_value(result["request"].clone()).map_err(|_|AccountError::UNEXPECTED)?;
+            serde_json::to_value(core.request_download_sources(profile,captured.recording_id,captured.operation_id,captured.source_preferences)?)
+        },
+        Request::AcquisitionStatus { profile, operation_id } =>
+            serde_json::to_value(core.download_source_status(profile, operation_id)?),
         Request::StorageGrant {
             profile,
             recording_id,

@@ -149,7 +149,9 @@ pub(super) async fn register(
         }
     }
     let policy = crate::source_policy::for_surface(&mut tx, SourceSurface::Storage).await?;
-    if !policy.allows(SourceOperation::Download, input.candidate.provider.into()) {
+    if !policy.allows(SourceOperation::Download, input.candidate.provider.into())
+        || !super::source_preferences::allows(&item, input.candidate.provider)?
+    {
         return Err(AuthFailure::Forbidden);
     }
     let id = record_source(

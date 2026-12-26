@@ -3,6 +3,8 @@
 use super::{playback::PlaybackProfile, AccountCore, AccountError, AccountIo, Result};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+pub(crate) mod sources;
+use sources::{AudioSource, SourceRequestReply, SourceStatusReply};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -40,12 +42,31 @@ pub(crate) enum DownloadControl {
     Remove {
         recording_id: Uuid,
     },
+    SourcePolicy,
+    ConfigureSources {
+        inherit_server: bool,
+        order: Vec<AudioSource>,
+        enabled: Vec<AudioSource>,
+    },
     Configure {
         auto_liked: bool,
         wifi_only: bool,
         auto_cleanup: bool,
         quota_bytes: u64,
     },
+}
+
+impl DownloadControl {
+    pub(crate) fn validate(&self) -> Result<()> {
+        if let Self::ConfigureSources { order, enabled, .. } = self {
+            AudioSource::validate(order)?;
+            AudioSource::validate(enabled)?;
+            if order.len() != 7 || enabled.iter().any(|source| !order.contains(source)) {
+                return Err(AccountError("VALIDATION_FAILED"));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -58,6 +79,21 @@ pub(crate) enum DownloadWork {
     CleanupClaim,
     Claim {
         metered: bool,
+    },
+    AcquisitionCheck {
+        recording_id: Uuid,
+        attempt: Uuid,
+        metered: bool,
+    },
+    AcquisitionAccepted {
+        recording_id: Uuid,
+        attempt: Uuid,
+        diagnostics: SourceRequestReply,
+    },
+    AcquisitionStatus {
+        recording_id: Uuid,
+        attempt: Uuid,
+        diagnostics: SourceStatusReply,
     },
     Prepare {
         recording_id: Uuid,

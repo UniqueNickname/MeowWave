@@ -315,7 +315,7 @@ function duration(ms: number) {
 
 .details {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-xs) var(--space-md);
   margin: 0;
 }
@@ -336,14 +336,16 @@ function duration(ms: number) {
   min-inline-size: 0;
 }
 
-:global(:root[data-ambient-desktop]) .scan-layout:has(.rows) {
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  align-items: start;
-}
+@container (min-width: 851px) {
+  :global(:root[data-ambient-desktop]) .scan-layout:has(.rows) {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    align-items: start;
+  }
 
-:global(:root[data-ambient-desktop]) .scan-preview:has(.rows) {
-  border-inline-start: 1px solid var(--color-panel-border);
-  padding-inline-start: var(--space-lg);
+  :global(:root[data-ambient-desktop]) .scan-preview:has(.rows) {
+    border-inline-start: 1px solid var(--color-panel-border);
+    padding-inline-start: var(--space-lg);
+  }
 }
 
 :global(:root[data-ambient-desktop]) .scan-controls > .actions {
@@ -352,14 +354,4 @@ function duration(ms: number) {
   padding: var(--space-md);
 }
 
-@container (max-width: 850px) {
-  :global(:root[data-ambient-desktop]) .scan-layout:has(.rows) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  :global(:root[data-ambient-desktop]) .scan-preview:has(.rows) {
-    padding: 0;
-    border: 0;
-  }
-}
 </style>

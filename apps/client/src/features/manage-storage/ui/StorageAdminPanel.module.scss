@@ -225,4 +225,15 @@
   }
 }
 
+@media (width <= 46rem) {
+  :global(:root[data-ambient-desktop]) .storage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "intro" "overview" "policy" "nodes" "queue";
+  }
+
+  :global(:root[data-ambient-desktop]) .full-queue {
+    grid-template-areas: "intro" "queue";
+  }
+}
+
 /* stylelint-enable selector-pseudo-class-no-unknown */

@@ -143,13 +143,15 @@
 }
 
 /* stylelint-disable selector-pseudo-class-no-unknown */
-:global(:root[data-ambient-desktop]) .panel {
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  align-items: start;
-}
+@container (min-width: 851px) {
+  :global(:root[data-ambient-desktop]) .panel {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    align-items: start;
+  }
 
-:global(:root[data-ambient-desktop]) .panel .panel {
-  grid-template-columns: minmax(0, 1fr);
+  :global(:root[data-ambient-desktop]) .panel .panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 :global(:root[data-ambient-desktop]) .left .grid {
@@ -198,12 +200,6 @@
   border: 1px solid var(--color-panel-border);
   border-radius: var(--radius-panel);
   background: var(--color-surface);
-}
-
-@container (max-width: 850px) {
-  :global(:root[data-ambient-desktop]) .panel {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* stylelint-enable selector-pseudo-class-no-unknown */

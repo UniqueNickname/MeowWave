@@ -13,7 +13,7 @@ pub(crate) struct PlaybackProfile {
     account: Uuid,
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 impl PlaybackProfile {
     pub(crate) fn new(server: Uuid, account: Uuid) -> Self {
         Self { server, account }

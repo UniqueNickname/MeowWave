@@ -38,9 +38,12 @@ const themes = computed(() => (Object.keys(themeOptions) as Theme[]).map(value =
         </div>
       </UiPanel>
       <BackgroundSettings :non-default-background="nonDefaultBackground" />
-      <UiDisclosure :label="t('runtime')" compact :class="$style.runtime">
+      <UiDisclosure v-if="capabilities?.downloads" :label="t('runtime')" compact :class="$style.runtime">
         <RuntimeStatus />
       </UiDisclosure>
+      <UiPanel v-else aria-labelledby="runtime-heading">
+        <RuntimeStatus />
+      </UiPanel>
     </div>
     <div v-if="capabilities?.downloads" :class="$style.downloads">
       <AutoDownloadSettings />

@@ -432,4 +432,19 @@ async function submit(change: RecommendationSettingsChange | undefined) {
     display: grid;
   }
 }
+
+@media (width <= 46rem) {
+  :global(:root[data-ambient-desktop]) .schedule-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "general" "collection" "radio";
+  }
+
+  :global(:root[data-ambient-desktop]) .schedule-nav {
+    display: none;
+  }
+
+  :global(:root[data-ambient-desktop]) .schedule-unselected {
+    display: grid;
+  }
+}
 </style>

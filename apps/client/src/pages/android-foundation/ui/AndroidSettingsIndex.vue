@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ChartNoAxesCombined, ChevronRight, History, SlidersHorizontal } from '@lucide/vue'
+import { ChartNoAxesCombined, ChevronRight, History, RadioTower, SlidersHorizontal } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { UiPanel } from '../../../shared/ui'
 
 defineProps<{ username: string }>()
-const emit = defineEmits<{ account: [], general: [], history: [], statistics: [] }>()
+const emit = defineEmits<{ account: [], general: [], sources: [], history: [], statistics: [] }>()
 const { t } = useI18n()
 </script>
 
@@ -24,6 +24,11 @@ const { t } = useI18n()
       <button type="button" @click="emit('general')">
         <span :class="$style.icon"><SlidersHorizontal :size="23" /></span>
         <span :class="$style.copy"><strong>{{ t('settingsGeneral') }}</strong><span>{{ t('settingsGeneralDescription') }}</span></span>
+        <ChevronRight :size="20" />
+      </button>
+      <button type="button" @click="emit('sources')">
+        <span :class="$style.icon"><RadioTower :size="23" /></span>
+        <span :class="$style.copy"><strong>{{ t('androidSources.title') }}</strong><span>{{ t('androidSources.subtitle') }}</span></span>
         <ChevronRight :size="20" />
       </button>
       <button type="button" @click="emit('history')">
@@ -62,7 +67,9 @@ const { t } = useI18n()
   color: var(--color-text-primary);
   background: transparent;
   border: 0;
+
   @include type.text-align-start;
+
   padding: 0;
 }
 

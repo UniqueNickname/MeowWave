@@ -50,6 +50,17 @@ pub(crate) async fn request(
     liked_generation: Option<i64>,
     priority: i64,
 ) -> Result<bool, AuthFailure> {
+    request_preferred(db, account, recording, liked_generation, priority, None).await
+}
+
+pub(super) async fn request_preferred(
+    db: &mut SqliteConnection,
+    account: &ActiveAccount,
+    recording: &str,
+    liked_generation: Option<i64>,
+    priority: i64,
+    source_preferences: Option<&str>,
+) -> Result<bool, AuthFailure> {
     let canonical = canonical_recording(db, recording).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let changed = if let Some(generation) = liked_generation {
@@ -78,6 +89,9 @@ pub(crate) async fn request(
             .rows_affected()
     };
     if changed != 0 || liked_generation.is_none() {
+        if liked_generation.is_none() {
+            supersede_unserviceable(db, &canonical, source_preferences).await?;
+        }
         // A deliberate manual request can retry a failed job, but still
         // respects owner cancellation, pending deletions and ready copies.
         plan::enqueue_audio(
@@ -87,10 +101,40 @@ pub(crate) async fn request(
             liked_generation.is_none(),
             Some(&canonical),
             priority,
+            source_preferences,
         )
         .await?;
     }
     Ok(changed != 0)
+}
+
+/// An unleased job with no globally permitted provider cannot veto another
+/// device's explicit request. Preserve the old row and fence; only the newly
+/// admitted job gets the new request's preference (never mutate old prefs).
+async fn supersede_unserviceable(
+    db: &mut SqliteConnection,
+    recording: &str,
+    preferences: Option<&str>,
+) -> Result<(), AuthFailure> {
+    use meowwave_native_music::provider_registry::{
+        central::{SourceOperation, SourceSurface},
+        REGISTRY,
+    };
+    let global = crate::source_policy::for_surface(db, SourceSurface::Storage).await?;
+    let allowed: Vec<_> = REGISTRY
+        .iter()
+        .filter_map(|definition| definition.source)
+        .filter(|provider| global.allows(SourceOperation::Download, (*provider).into()))
+        .map(|provider| provider.as_str())
+        .collect();
+    let allowed = serde_json::to_string(&allowed).map_err(|_| AuthFailure::Unavailable)?;
+    sqlx::query("UPDATE storage_jobs SET status='cancelled', error_code='SOURCE_PREFERENCE_SUPERSEDED', waiting_for_source=0, history_hidden=1, fence=fence+1
+      WHERE recording_id=?1 AND kind IN ('resolve','audio') AND quality_profile='original' AND status IN ('queued','retry')
+        AND node_id IS NULL AND lease_until IS NULL AND source_preferences IS NOT NULL AND manual_youtube_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM json_each(source_preferences) pref JOIN json_each(?2) central ON central.value=pref.value)
+        AND EXISTS (SELECT 1 FROM json_each(?2) central WHERE ?3 IS NULL OR EXISTS (SELECT 1 FROM json_each(?3) requested WHERE requested.value=central.value))")
+        .bind(recording).bind(allowed).bind(preferences).execute(db).await?;
+    Ok(())
 }
 
 pub(crate) async fn request_with_status(
@@ -142,6 +186,13 @@ pub(crate) async fn request_manual_youtube(
     if !policy.allows(SourceOperation::Download, MusicProvider::Youtube.into()) {
         return Err(AuthFailure::Validation);
     }
+    let allowed: Vec<_> = meowwave_native_music::provider_registry::REGISTRY
+        .iter()
+        .filter_map(|definition| definition.source)
+        .filter(|provider| policy.allows(SourceOperation::Download, (*provider).into()))
+        .map(|provider| provider.as_str())
+        .collect();
+    let allowed = serde_json::to_string(&allowed).map_err(|_| AuthFailure::Unavailable)?;
     let conflicting: bool = sqlx::query_scalar(
         "WITH RECURSIVE linked(id) AS (
            SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked l ON r.merged_to=l.id
@@ -150,10 +201,11 @@ pub(crate) async fn request_manual_youtube(
            WHERE s.provider='youtube' AND s.external_key=?2 AND s.recording_id NOT IN (SELECT id FROM linked))
          OR EXISTS(SELECT 1 FROM storage_jobs j WHERE j.recording_id=?1
            AND j.quality_profile='original' AND j.kind IN ('resolve','audio')
-           AND j.status IN ('queued','retry','running') AND j.manual_youtube_id IS NOT NULL
-           AND (j.manual_youtube_id<>?2 OR j.manual_ignore_duration<>?3))",
+           AND j.status IN ('queued','retry','running')
+           AND ((j.source_preferences IS NOT NULL AND (j.status='running' OR EXISTS (SELECT 1 FROM json_each(j.source_preferences) pref JOIN json_each(?4) central ON central.value=pref.value))) OR (j.manual_youtube_id IS NOT NULL
+           AND (j.manual_youtube_id<>?2 OR j.manual_ignore_duration<>?3))))",
     )
-    .bind(&canonical).bind(youtube_id).bind(ignore_duration)
+    .bind(&canonical).bind(youtube_id).bind(ignore_duration).bind(allowed)
     .fetch_one(&mut *db).await?;
     if conflicting {
         return Err(AuthFailure::SyncConflict);
@@ -174,7 +226,7 @@ pub(crate) async fn request_manual_youtube(
           status='queued',attempt=0,fence=fence+1,node_id=NULL,lease_generation=NULL,
           lease_until=NULL,next_attempt_at=0,error_code=NULL,waiting_for_source=0,priority=max(priority,?4)
          WHERE recording_id=?1 AND quality_profile='original' AND kind IN ('resolve','audio')
-           AND status IN ('queued','retry','running') AND manual_youtube_id IS NULL
+           AND status IN ('queued','retry','running') AND manual_youtube_id IS NULL AND source_preferences IS NULL
            AND NOT EXISTS (SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=?1)",
     )
     .bind(&canonical)
@@ -188,7 +240,7 @@ pub(crate) async fn request_manual_youtube(
     Ok(changed || selected)
 }
 
-async fn canonical_recording(
+pub(super) async fn canonical_recording(
     db: &mut SqliteConnection,
     recording: &str,
 ) -> Result<String, AuthFailure> {

@@ -52,6 +52,8 @@ struct Target {
     #[serde(default)]
     manual_ignore_duration: bool,
     #[serde(default)]
+    source_preferences: Option<Vec<meowwave_native_music::MusicProvider>>,
+    #[serde(default)]
     cache_policy: Option<crate::online_cache::CachePolicy>,
     #[serde(default)]
     cache_candidate: Option<crate::online_cache::Promotion>,
