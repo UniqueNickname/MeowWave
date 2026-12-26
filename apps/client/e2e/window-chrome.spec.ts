@@ -151,6 +151,26 @@ test('empty workspace and access-header surfaces invoke native drag without inte
   ])
 })
 
+test('the full strip above search starts a window drag', async ({ page }, info) => {
+  await nativeWindow(page, { signedIn: true, locale: 'ru' })
+  await page.goto('/')
+  await expect(page.locator('header[data-window-drag-region]')).toBeVisible()
+  let drags = 0
+  for (const width of [1866, 1000, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    const search = (await page.locator('#catalog-search').boundingBox())!
+    await page.screenshot({ path: info.outputPath(`strip-${width}.png`), clip: { x: 0, y: 0, width, height: 150 } })
+    for (const x of [1, width / 2, width - 1]) {
+      for (const y of [1, Math.floor(search.y) - 1]) {
+        await page.mouse.click(x, y)
+        drags++
+        await expect.poll(() => page.evaluate(() => (Reflect.get(window, 'chromeCommands') as string[])
+          .filter(name => name === 'plugin:window|start_dragging').length)).toBe(drags)
+      }
+    }
+  }
+})
+
 test('login and standalone settings have an active drag surface', async ({ page }) => {
   await nativeWindow(page, { signedIn: false })
   await page.setViewportSize({ width: 1000, height: 700 })
