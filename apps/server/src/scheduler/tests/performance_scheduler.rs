@@ -136,7 +136,7 @@ async fn benchmark_recommendation_dispatch() {
         // with one worker and report separately any delayed/retried entries.
         for _ in 0..8 {
             let (result, mut chunk) = tokio::join!(
-                snapshot_schedule::dispatch(&snapshot_db, clock),
+                snapshot_schedule::dispatch(&snapshot_db, clock, false),
                 api_samples(&app, &token, 25),
             );
             result.unwrap();

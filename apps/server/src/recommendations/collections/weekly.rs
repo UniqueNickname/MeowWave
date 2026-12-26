@@ -67,6 +67,7 @@ pub(crate) async fn prepare_weekly(
     )
     .bind(from).bind(today).bind(&account.user_id)
     .fetch_all(&mut *db).await?;
+    let dated_candidates = candidates.len();
     let day = pipeline::days_from_date(slot).ok_or(AuthFailure::Unavailable)?;
     let with_audio = pool
         .candidates
@@ -140,10 +141,21 @@ pub(crate) async fn prepare_weekly(
             scoring_source: scoring_source.clone(),
         })
         .collect::<Vec<_>>();
-    if items.is_empty()
-        && super::storage::has_healthy_run(db, &account.user_id, "weekly_releases").await?
-    {
-        return Ok(None);
+    if items.is_empty() {
+        let retained =
+            super::storage::has_healthy_run(db, &account.user_id, "weekly_releases").await?;
+        eprintln!(
+            "{}",
+            serde_json::json!({
+                "event": "weekly_releases_empty",
+                "dated_candidates": dated_candidates,
+                "personalized": personalized,
+                "previous_preserved": retained,
+            })
+        );
+        if retained {
+            return Ok(None);
+        }
     }
     let state = match items.len() {
         0 => "stale",

@@ -32,6 +32,12 @@ const CLAIM_SNAPSHOTS: &str =
        SELECT j.id FROM jobs j JOIN users u ON u.id=j.scope CROSS JOIN recommendation_dispatch d
        WHERE j.kind IN ('daily_mix','weekly_releases','thematic','acoustic','discovery','forgotten','radio_seeds','radio_recording','radio_artist','radio_snapshots')
          AND u.status='active' AND d.available_at<=?1 AND j.cancellation_requested_at IS NULL
+         AND (NOT ?3 OR j.kind<>'weekly_releases' OR EXISTS(
+             SELECT 1 FROM recommendation_weekly_preparation p WHERE p.slot=j.slot
+              AND p.request_key=CASE WHEN j.manual_priority
+                    THEN 'manual/'||j.id||'/'||j.generation_revision ELSE 'automatic' END
+              AND (p.finished_at IS NOT NULL OR p.started_at<=?1-90000)
+         ))
          AND NOT EXISTS (SELECT 1 FROM jobs prep WHERE prep.kind='recommendation_prepare'
                          AND prep.status='running' AND prep.lease_until>?1)
          AND (SELECT count(*) FROM jobs live WHERE live.status='running' AND live.lease_until>?1
@@ -68,7 +74,16 @@ const CLAIM_GLOBAL: &str =
      )
      RETURNING id, kind, scope, slot, fence, attempt, generation_revision, manual_priority";
 
+#[cfg(test)]
 pub(super) async fn claim(database: &SqlitePool, now: i64) -> Result<Option<Claimed>, sqlx::Error> {
+    claim_prepared(database, now, false).await
+}
+
+pub(super) async fn claim_prepared(
+    database: &SqlitePool,
+    now: i64,
+    require_weekly_preparation: bool,
+) -> Result<Option<Claimed>, sqlx::Error> {
     let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
     // An abandoned cancellation must not become runnable after the lease expires.
     sqlx::query(
@@ -82,6 +97,7 @@ pub(super) async fn claim(database: &SqlitePool, now: i64) -> Result<Option<Clai
     let job: Option<Claimed> = sqlx::query_as(CLAIM_SNAPSHOTS)
         .bind(now)
         .bind(now + LEASE_MS)
+        .bind(require_weekly_preparation)
         .fetch_optional(&mut *tx)
         .await?;
     if let Some(job) = &job {

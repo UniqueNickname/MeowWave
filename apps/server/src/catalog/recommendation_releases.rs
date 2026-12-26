@@ -1,7 +1,7 @@
 use jiff::{civil::Date, Span};
 use uuid::Uuid;
 
-use super::{release_import, Catalog};
+use super::{daily_discovery::weekly::ReleasePass, release_import, Catalog};
 use crate::auth::{now_ms, AuthFailure};
 use crate::metadata::release_discovery::ReleaseGroupResult;
 
@@ -10,7 +10,7 @@ pub(super) mod deezer;
 const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
-pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
+pub(super) async fn refresh(catalog: &Catalog, pass: &ReleasePass) -> Result<bool, AuthFailure> {
     let Some(provider) = catalog.metadata.as_ref() else {
         return Ok(false);
     };
@@ -68,21 +68,18 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
          SELECT e.artist_id, e.external_id FROM seeds s
          JOIN catalog_external_ids e ON e.artist_id = s.artist_id AND e.provider = 'musicbrainz' AND e.entity_kind = 'artist'
          LEFT JOIN recommendation_release_artist_refresh f ON f.artist_id = s.artist_id
-         WHERE coalesce(f.refresh_after, 0) <= ?1
+         WHERE (coalesce(f.refresh_after, 0) <= ?1
+             OR (?2 IS NOT NULL AND f.last_complete=1 AND f.last_attempt_at<?2))
            AND NOT EXISTS (SELECT 1 FROM disliked_artists d
                            WHERE d.user_id = s.user_id AND d.artist_id = s.artist_id)
          GROUP BY e.artist_id, e.external_id
-         ORDER BY min(s.priority), min(f.refresh_after), e.artist_id LIMIT 1",
+         ORDER BY min(s.priority), min(coalesce(f.last_attempt_at,0)), e.artist_id LIMIT 1",
     )
-    .bind(now).fetch_optional(&catalog.database).await?;
+    .bind(now).bind(pass.manual_cutoff()).fetch_optional(&catalog.database).await?;
     let Some((id, mbid)) = seed else {
         return Ok(false);
     };
-    let slots = {
-        let mut connection = catalog.database.acquire().await?;
-        crate::recommendations::current_slots(&mut connection, now).await?
-    };
-    let today: Date = slots.weekly.parse().map_err(|_| AuthFailure::Unavailable)?;
+    let today: Date = pass.slot.parse().map_err(|_| AuthFailure::Unavailable)?;
     let from = today
         .checked_sub(Span::new().days(6))
         .map_err(|_| AuthFailure::Unavailable)?;
@@ -95,7 +92,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
     let mut next = now + RETRY_MS;
     if let Some(page) = groups {
         let mut requests = 0;
-        next = slots.weekly_next_at;
+        next = pass.next_at;
         for result in page.groups {
             let Some((first, edition)) = choose_edition(&result, from, today) else {
                 continue;
@@ -168,11 +165,14 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
         }
     }
     sqlx::query(
-        "INSERT INTO recommendation_release_artist_refresh VALUES (?, ?)
-         ON CONFLICT(artist_id) DO UPDATE SET refresh_after = excluded.refresh_after",
+        "INSERT INTO recommendation_release_artist_refresh(artist_id,refresh_after,last_attempt_at,last_complete) VALUES (?,?,?,?)
+         ON CONFLICT(artist_id) DO UPDATE SET refresh_after=excluded.refresh_after,
+             last_attempt_at=excluded.last_attempt_at,last_complete=excluded.last_complete",
     )
     .bind(id)
     .bind(next)
+    .bind(now.max(pass.started_at))
+    .bind(next == pass.next_at)
     .execute(&catalog.database)
     .await?;
     Ok(true)
