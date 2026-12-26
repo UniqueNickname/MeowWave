@@ -61,8 +61,11 @@ fn inside(path: &Path, roots: &[PathBuf]) -> bool {
 
 fn decode(bytes: Vec<u8>) -> PathBuf {
     let wide: Vec<_> = bytes
-        .chunks_exact(2)
-        .map(|p| u16::from_le_bytes([p[0], p[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .copied()
+        .map(u16::from_le_bytes)
         .collect();
     PathBuf::from(std::ffi::OsString::from_wide(&wide))
 }

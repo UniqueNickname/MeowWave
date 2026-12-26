@@ -31,6 +31,24 @@ echo "API 29 ART heap before restart: size=$(property dalvik.vm.heapsize), growt
 timeout 30 "$adb" root
 wait_for_shell_uid 0
 timeout 30 "$adb" shell stop
+# stop/start are asynchronous init commands. Let both zygotes and the old
+# system_server die before starting the replacement framework.
+deadline=$((SECONDS + 60))
+stopped=0
+while (( SECONDS < deadline )); do
+  secondary=$(property init.svc.zygote_secondary 2>/dev/null || true)
+  if [[ "$(property init.svc.zygote 2>/dev/null || true)" == stopped &&
+    ( -z "$secondary" || "$secondary" == stopped ) &&
+    -z "$(system_pid 2>/dev/null || true)" ]]; then
+    stopped=1
+    break
+  fi
+  sleep 2
+done
+[[ "$stopped" == 1 ]] || { echo "API 29 framework did not stop" >&2; exit 1; }
+# The previous boot's property can survive a framework-only restart.
+timeout 30 "$adb" shell setprop sys.boot_completed 0
+[[ "$(property sys.boot_completed)" == 0 ]]
 timeout 30 "$adb" shell setprop dalvik.vm.heapsize 512m
 timeout 30 "$adb" shell setprop dalvik.vm.heapgrowthlimit 256m
 [[ "$(property dalvik.vm.heapsize)" == 512m && "$(property dalvik.vm.heapgrowthlimit)" == 256m ]]
@@ -42,13 +60,22 @@ wait_for_shell_uid 2000
 # ART VM. Require a new system_server and working package service before the
 # same unchanged non-root launch, instrumentation and release-upgrade tests.
 deadline=$((SECONDS + 180))
+ready_pid=""
 while (( SECONDS < deadline )); do
   new_pid=$(system_pid 2>/dev/null || true)
   if [[ "$new_pid" =~ ^[0-9]+$ && "$new_pid" != "$old_pid" && "$(property sys.boot_completed 2>/dev/null || true)" == 1 ]] &&
-    timeout 10 "$adb" shell cmd package list packages >/dev/null 2>&1; then
-    [[ "$(property dalvik.vm.heapsize)" == 512m && "$(property dalvik.vm.heapgrowthlimit)" == 256m ]]
-    echo "API 29 ART heap ready: size=512m, growth=256m, system_server=$new_pid; non-root ADB"
-    exit 0
+    [[ "$(timeout 10 "$adb" shell cmd package path android 2>/dev/null | tr -d '\r' || true)" == package:* ]] &&
+    [[ "$(timeout 10 "$adb" shell am get-current-user 2>/dev/null | tr -d '\r' || true)" == 0 ]]; then
+    # Require two consecutive observations of the same freshly booted server.
+    # A registered package binder alone is not proof its internals are ready.
+    if [[ "$ready_pid" == "$new_pid" ]]; then
+      [[ "$(property dalvik.vm.heapsize)" == 512m && "$(property dalvik.vm.heapgrowthlimit)" == 256m ]]
+      echo "API 29 ART heap ready: size=512m, growth=256m, system_server=$new_pid; non-root ADB"
+      exit 0
+    fi
+    ready_pid="$new_pid"
+  else
+    ready_pid=""
   fi
   sleep 3
 done
