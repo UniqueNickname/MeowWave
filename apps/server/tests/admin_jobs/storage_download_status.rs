@@ -155,6 +155,62 @@ async fn manual_youtube_selection_is_fenced_and_only_youtube_workers_can_claim()
     assert_eq!(described["manual_youtube_id"], "synthetic01");
     assert_eq!(described["manual_ignore_duration"], true);
     assert_eq!(described["sources"], json!([]));
+    let progress = json!({"lease":lease,"provider":"youtube","stage":"downloading","bytes":4096});
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            "/v1/storage/jobs/progress",
+            Some(&wrong_credential),
+            None,
+            Some(&progress)
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            "/v1/storage/jobs/progress",
+            Some(&worker_credential),
+            None,
+            Some(&progress)
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let path = format!("/v1/storage/downloads/{op_id}");
+    let (_, status) = call_key(&router, Method::GET, &path, Some(&owner), None, None).await;
+    assert_eq!(
+        status["job"],
+        json!({"status":"running","error_code":null,"provider":"youtube","stage":"downloading","bytes":4096})
+    );
+    let payload = json!({"op_ids":[op_id,Uuid::new_v4()]});
+    let (_, batch) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/downloads/status",
+        Some(&owner),
+        None,
+        Some(&payload),
+    )
+    .await;
+    assert_eq!(batch["jobs"].as_object().unwrap().len(), 1);
+    assert_eq!(batch["jobs"][op_id.to_string()], status["job"]);
+    let other = owner_token(&router).await;
+    let (_, batch) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/downloads/status",
+        Some(&other),
+        None,
+        Some(&payload),
+    )
+    .await;
+    assert_eq!(batch["jobs"], json!({}));
     let mut registration = json!({"lease":lease,"candidate":{"provider":"youtube","external_id":"synthetic02","title":"Synthetic fixture"},"measured_duration_ms":12000});
     assert_eq!(
         call_key(
@@ -191,6 +247,37 @@ async fn manual_youtube_selection_is_fenced_and_only_youtube_workers_can_claim()
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            "/v1/storage/jobs/progress",
+            Some(&worker_credential),
+            None,
+            Some(&progress)
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let (_, status) = call_key(&router, Method::GET, &path, Some(&owner), None, None).await;
+    assert_eq!(status["job"], json!({"status":"running","error_code":null}));
+    let owner_progress = json!({"lease":{"generation":1,"policy_revision":2,"job_id":"manual-job","fence":received["fence"]},"provider":"youtube","stage":"verifying","bytes":192044});
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            "/v1/storage/jobs/progress",
+            Some(&builtin_credential),
+            None,
+            Some(&owner_progress)
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, status) = call_key(&router, Method::GET, &path, Some(&owner), None, None).await;
+    assert_eq!(status["job"]["stage"], "verifying");
     let completion = json!({"lease":{"generation":1,"policy_revision":2,"job_id":"manual-job","fence":received["fence"]},
         "digest":"e".repeat(64),"size_bytes":192044,"provenance":"synthetic fixture",
         "media":{"kind":"audio","source_id":registered["source_id"],"container":"wav","codec":"pcm_s16le","bitrate":128000,"sample_rate":8000,"bit_depth":16,"stream_bitrate":128000,"duration_ms":12000}});

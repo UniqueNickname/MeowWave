@@ -98,6 +98,12 @@ describe('profile download inventory', () => {
       expect(inventory.status.value?.phase).toBe('waiting')
       expect(inventory.downloading.value).toBe(true)
       expect(inventory.pendingIds.value.has('present')).toBe(true)
+      expect(inventory.transferBusy.value).toBe(true)
+      native.status.mockResolvedValue({ recording_id: 'present', phase: 'waiting', deferred: true, bytes: 0, error: null })
+      await inventory.refreshJobs()
+      expect(inventory.pendingIds.value.has('present')).toBe(true)
+      expect(inventory.downloading.value).toBe(true)
+      expect(inventory.transferBusy.value).toBe(false)
     } finally {
       scope.stop()
     }

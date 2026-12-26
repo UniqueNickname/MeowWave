@@ -25,6 +25,8 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::OwnedSemaphorePermit;
 
+mod download;
+
 use super::{
     super::{
         post,
@@ -93,102 +95,6 @@ struct Download<'a> {
     budget: u64,
     writer: &'a Arc<OwnedSemaphorePermit>,
     samples: &'a mut Samples,
-}
-
-impl Download<'_> {
-    async fn attempt(
-        &mut self,
-        provider: MusicProvider,
-        key: &str,
-        source_id: String,
-        duration: Option<i64>,
-        manual_ignore_duration: bool,
-    ) -> Result<Acquired, Failure> {
-        let started = Instant::now();
-        let hint = search_query(
-            self.target.search_artist.as_deref().unwrap_or(""),
-            self.target.title.as_deref().unwrap_or(""),
-        );
-        let temporary = self.storage.root.join("temporary");
-        let cancel = Cancel(Arc::new(AtomicBool::new(false)));
-        let stopped = cancel.0.clone();
-        let budget = self.budget;
-        let key = key.to_owned();
-        tempfile::tempdir_in(&temporary)
-            .map_err(Failure::io)?
-            .close()
-            .map_err(Failure::io)?;
-        // Native adapter work may outlive cancellation, so it retains a writer
-        // permit until the adapter has stopped touching its temporary files.
-        let writer = Arc::clone(self.writer);
-        let prepared = tokio::task::spawn_blocking(move || {
-            let _writer = writer;
-            let exceeded = AtomicBool::new(false);
-            let result = provider.prepare_exact_download(&key, &hint, &temporary, |bytes| {
-                if bytes > budget {
-                    exceeded.store(true, Ordering::Relaxed);
-                    return false;
-                }
-                !stopped.load(Ordering::Relaxed)
-            });
-            (result, exceeded.load(Ordering::Relaxed))
-        })
-        .await
-        .map_err(|_| Failure::Internal)?;
-        let prepared = match prepared {
-            (Ok(prepared), _) => prepared,
-            (Err(_), true) => {
-                self.samples
-                    .note(provider, StorageOutcome::LocalFailure, started);
-                return Err(Failure::DiskFull);
-            }
-            (Err(error), false) => {
-                self.samples.note(provider, from_music(error), started);
-                return Err(provider_failure(error));
-            }
-        };
-        let media =
-            match media::manual_audio(&prepared.path, source_id, duration, manual_ignore_duration)
-                .await
-            {
-                Ok(media) => media,
-                Err(error) => {
-                    let failure = Failure::media(error.as_ref());
-                    self.samples.note(
-                        provider,
-                        if failure == Failure::InvalidMedia {
-                            StorageOutcome::Mismatch
-                        } else {
-                            StorageOutcome::LocalFailure
-                        },
-                        started,
-                    );
-                    return Err(failure);
-                }
-            };
-        let (digest, size) = match verified_bytes(&prepared.path, budget).await {
-            Ok(value) => value,
-            Err(error) => {
-                self.samples
-                    .note(provider, StorageOutcome::LocalFailure, started);
-                return Err(error);
-            }
-        };
-        self.samples
-            .note(provider, StorageOutcome::Success, started);
-        super::super::quality::accept(self.target.quality_baseline.as_ref(), &digest, &media)?;
-        Ok(Acquired {
-            path: prepared.path,
-            digest,
-            size,
-            provenance: format!(
-                "configured authorized library; provider={}",
-                provider.as_str()
-            ),
-            media,
-            _directory: prepared.directory,
-        })
-    }
 }
 
 #[derive(Deserialize)]
@@ -275,6 +181,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         still_current().await?;
         let mut acquired = download
             .attempt(
+                search,
                 provider,
                 selected,
                 String::new(),
@@ -343,6 +250,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
         still_current().await?;
         match download
             .attempt(
+                search,
                 provider,
                 &source.external_key,
                 source.id.clone(),
@@ -382,6 +290,13 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
             continue;
         }
         still_current().await?;
+        crate::worker::progress::report(
+            Some(context),
+            provider,
+            meowwave_native_music::source_statistics::StorageProgressStage::Searching,
+            None,
+        )
+        .await;
         let started = Instant::now();
         let cancel = Cancel(Arc::new(AtomicBool::new(false)));
         let stopped = cancel.0.clone();
@@ -415,6 +330,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
             still_current().await?;
             match download
                 .attempt(
+                    Some(context),
                     provider,
                     &candidate.external_id,
                     String::new(),

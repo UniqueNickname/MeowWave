@@ -21,6 +21,7 @@ use crate::operations::respond;
 mod discover;
 pub(super) mod local_artwork;
 mod placement;
+mod progress;
 mod publish;
 mod search_identity;
 use placement::placement;
@@ -36,6 +37,10 @@ pub(super) fn router() -> Router<Arc<StorageState>> {
             post(discover::register).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/v1/storage/jobs/complete", post(complete))
+        .route(
+            "/v1/storage/jobs/progress",
+            post(progress::record).layer(DefaultBodyLimit::max(4096)),
+        )
 }
 
 #[derive(Deserialize, Serialize)]

@@ -3752,6 +3752,28 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/progress":
+    "post":
+      "operationId": "recordStorageJobProgress"
+      "summary": "Текущий источник и этап аудиозадания"
+      "description": "Ограниченная телеметрия действующего lease/fence. Не даёт права на публикацию; без URL, секретов и аудиобайтов."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema": {"$ref":"#/components/schemas/StorageJobProgressInput"}
+      "responses":
+        "200":
+          "description": "Статус принят"
+          "content":
+            "application/json":
+              "schema": {"type":"object","required":["recorded"],"properties":{"recorded":{"type":"boolean"}}}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "409": {"$ref":"#/components/responses/Error409"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/storage/jobs/source-statistics":
     "post":
       "operationId": "recordStorageSourceStatistics"
@@ -4650,6 +4672,28 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/downloads/status":
+    "post":
+      "operationId": "getStorageDownloadStatuses"
+      "summary": "Статусы очереди постоянных загрузок"
+      "description": "Пакетная проверка не более 512 sync op_id; чужие и неизвестные операции отсутствуют в ответе."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema": {"type":"object","additionalProperties":false,"required":["op_ids"],"properties":{"op_ids":{"type":"array","minItems":1,"maxItems":512,"items":{"type":"string","format":"uuid"}}}}
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema": {"type":"object","additionalProperties":false,"required":["jobs"],"properties":{"jobs":{"type":"object","additionalProperties":{"$ref":"#/components/schemas/StorageImprovementJob"}}}}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "429": {"$ref":"#/components/responses/Error429"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/storage/improvements/{op_id}":
     "get":
       "operationId": "getStorageImprovement"
@@ -8035,7 +8079,10 @@
     "AudioOrigin": {"type":"object","additionalProperties":false,"properties":{"provider":{"enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","khinsider","vk_music","flacora","monochrome"]},"external_key":{"type":"string","maxLength":213},"canonical_url":{"type":["string","null"],"maxLength":128},"method":{"enum":["provider_download","manual_selection","manual_edit"]},"observed_at_ms":{"type":["integer","null"],"minimum":1},"confidence":{"enum":["verified_descriptor","client_reported"]}},"required":["provider","external_key","method","confidence"]}
     "MeasuredAudio": {"type":"object","additionalProperties":false,"properties":{"container":{"type":"string","maxLength":32},"codec":{"type":"string","maxLength":32},"bitrate":{"type":["integer","null"],"minimum":1},"sample_rate":{"type":["integer","null"],"minimum":1},"bit_depth":{"type":"integer","minimum":1,"maximum":64}},"required":["container","codec"]}
     "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"storage_class":{"type":"string","enum":["cache","permanent"]},"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"origin":{"oneOf":[{"$ref":"#/components/schemas/AudioOrigin"},{"type":"null"}]},"measured_audio":{"oneOf":[{"$ref":"#/components/schemas/MeasuredAudio"},{"type":"null"}]},"local_file":{"type":"boolean","description":"Исходная копия была локальным импортом."},"declared_import_origin":{"type":["string","null"],"maxLength":80,"description":"Ручная метка конкретного файла, только при выдаче разрешения тому же пользователю."},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
-    "StorageImprovementJob": {"type":"object","additionalProperties":false,"properties":{"status":{"type":"string","enum":["queued","running","retry","failed","completed","cancelled"]},"error_code":{"type":["string","null"]}},"required":["status","error_code"]}
+    "StorageProgressProvider": {"type":"string","enum":["youtube","soundcloud","hitmos_fm","bandcamp","netease","flacora","monochrome"]}
+    "StorageProgressStage": {"type":"string","enum":["searching","downloading","verifying","transferring"]}
+    "StorageJobProgressInput": {"type":"object","additionalProperties":false,"properties":{"lease":{"$ref":"#/components/schemas/StorageJobLease"},"provider":{"$ref":"#/components/schemas/StorageProgressProvider"},"stage":{"$ref":"#/components/schemas/StorageProgressStage"},"bytes":{"type":["integer","null"],"minimum":0}},"required":["lease","provider","stage"]}
+    "StorageImprovementJob": {"type":"object","additionalProperties":false,"properties":{"status":{"type":"string","enum":["queued","running","retry","failed","completed","cancelled"]},"error_code":{"type":["string","null"]},"provider":{"$ref":"#/components/schemas/StorageProgressProvider"},"stage":{"$ref":"#/components/schemas/StorageProgressStage"},"bytes":{"type":"integer","minimum":0}},"required":["status","error_code"]}
     "StorageImprovementResult": {"type":"object","additionalProperties":false,"properties":{"job":{"oneOf":[{"$ref":"#/components/schemas/StorageImprovementJob"},{"type":"null"}]}},"required":["job"]}
     "StoragePlaybackInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"},"prefetch":{"type":"boolean","description":"Optional next-track preparation, without replacing the current playback demand."}},"required":["recording_id"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"pending":{"type":"boolean"},"error_code":{"type":["string","null"]},"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}

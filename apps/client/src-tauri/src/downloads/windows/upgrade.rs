@@ -110,7 +110,7 @@ async fn publish_baseline(
             return Ok(());
         }
         if tokio::time::Instant::now() >= deadline {
-            return Err(AudioError::DownloadStoragePending);
+            return Err(AudioError::DownloadStorageWaiting);
         }
         tokio::time::sleep(STORAGE_WAIT_POLL).await;
     }
@@ -167,13 +167,14 @@ async fn improve_shared(
         }
         if let Some(op_id) = &request {
             if let Some(status) = storage::improvement_status(auth, &job.scope, op_id).await? {
+                job.storage_progress(&status)?;
                 if let Some(error) = terminal_error(&status.status, status.error_code.as_deref()) {
                     return Err(error);
                 }
             }
         }
         if tokio::time::Instant::now() >= deadline {
-            return Err(AudioError::DownloadStoragePending);
+            return Err(AudioError::DownloadStorageWaiting);
         }
         tokio::time::sleep(STORAGE_WAIT_POLL).await;
     }

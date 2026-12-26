@@ -80,6 +80,7 @@ export function useDownloadInventory(profile = () => '') {
   const queuedIds = computed(() => queuedDownloads.value.flatMap(item => isPendingDownload(item) && item.recording_id ? [item.recording_id] : []))
   const activeDownloadId = computed(() => manualId.value ?? (status.value && ACTIVE_PHASES.has(status.value.phase) ? status.value.recording_id : undefined))
   const downloading = computed(() => Boolean(activeDownloadId.value))
+  const transferBusy = computed(() => Boolean(manualId.value || (activeDownloadId.value && !status.value?.deferred)))
   const pendingIds = computed(() => new Set([...queuedIds.value, ...(activeDownloadId.value ? [activeDownloadId.value] : [])]))
 
   let disposed = false
@@ -354,7 +355,7 @@ export function useDownloadInventory(profile = () => '') {
     clearInterval(timer)
   })
   return {
-    items, downloadedIds, downloadItems, downloadsById, queuedDownloads, status, manualId, pendingIds, downloading,
+    items, downloadedIds, downloadItems, downloadsById, queuedDownloads, status, manualId, pendingIds, downloading, transferBusy,
     loaded, listComplete, previewTotal, checked, refreshing, error, jobsError, unavailable, savedPage, queuePage, collectionsPage, start, complete, removed, refresh, refreshJobs, acknowledge, priority: priority.register, availability,
   }
 }

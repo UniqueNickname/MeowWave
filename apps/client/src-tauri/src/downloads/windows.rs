@@ -206,20 +206,23 @@ impl DownloadService {
         } else {
             run(auth, &job, recording, operation_id.as_deref()).await
         };
-        if result.is_ok() && youtube_id.is_some() && expected.is_none() {
-            // A direct manual retry also fulfills any earlier provider intent.
+        if expected.is_none() && operation_id.is_some() {
             let candidate = crate::library::local_audio::auto_download::Candidate {
                 scope: job.scope.clone(),
                 recording,
                 discovery_id: None,
-                youtube_id: None,
-                ignore_duration: false,
-                storage_operation: None,
+                youtube_id: youtube_id.map(str::to_owned),
+                ignore_duration,
+                storage_operation: operation_id,
             };
-            let _ = crate::library::local_audio::auto_download::finish_manual(
+            let finish = crate::library::local_audio::auto_download::finish_manual(
                 auth, &candidate, &result,
             )
             .await;
+            if let Err(error) = finish {
+                job.finish(&Err(error));
+                return Err(error);
+            }
         }
         job.finish(&result);
         result
@@ -232,7 +235,14 @@ impl DownloadService {
         let scope = scope(auth).await?;
         let active = lock(&self.active)?;
         if let Some(job) = active.as_ref().filter(|job| job.scope == scope) {
-            return Ok(Some(lock(&job.state)?.clone()));
+            let status = lock(&job.state)?.clone();
+            // Durable queue rows supply fresh scoped progress between local
+            // transfer attempts. Do not retain a ghost active row after the
+            // user discards its pending local intent.
+            if status.phase == Phase::Deferred && job.upgrade.is_none() {
+                return Ok(None);
+            }
+            return Ok(Some(status));
         }
         Ok(None)
     }

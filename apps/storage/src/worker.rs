@@ -5,6 +5,7 @@ pub(crate) mod failure;
 mod fallback;
 pub(super) mod media;
 mod persist;
+mod progress;
 mod quality;
 mod source_statistics;
 mod sources;

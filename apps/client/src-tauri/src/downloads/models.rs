@@ -5,12 +5,17 @@ use crate::audio::AudioError;
 use meowwave_native_music::provider_registry::ProviderId;
 
 use super::file_details::FileDetails;
+use meowwave_native_music::{source_statistics::StorageProgressStage, MusicProvider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Phase {
     Resolving,
     Waiting,
+    // The local wait expired, but the durable Server job continues. This
+    // releases the active local slot without representing a failure.
+    #[serde(rename = "waiting")]
+    Deferred,
     Downloading,
     Verifying,
     Committing,
@@ -22,7 +27,13 @@ pub(super) enum Phase {
 #[derive(Clone, Copy, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(super) enum DownloadAttempt {
-    Provider { provider: ProviderId },
+    Provider {
+        provider: ProviderId,
+    },
+    StorageProvider {
+        provider: MusicProvider,
+        stage: StorageProgressStage,
+    },
     Storage,
     LocalImport,
 }
@@ -32,6 +43,8 @@ pub(crate) struct DownloadStatus {
     pub(super) recording_id: Uuid,
     pub(super) phase: Phase,
     pub(super) bytes: u64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) deferred: bool,
     pub(super) error: Option<AudioError>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) attempt: Option<DownloadAttempt>,

@@ -3,6 +3,7 @@ import type { useDownloadInventory } from '../../../features/manage-downloads'
 import type { Messages } from '../../../shared/i18n'
 import { ref } from 'vue'
 import { removeDownload, upgradeDownload } from '../../../shared/platform'
+import { isStorageDownloadWaiting } from '../../../shared/platform/downloads'
 
 export function usePlayerDownloadRemoval(
   inventory: ReturnType<typeof useDownloadInventory>,
@@ -23,7 +24,7 @@ export function usePlayerDownloadRemoval(
   async function confirmRemove() {
     const target = removalTarget.value
     if (!target || removing.value) return
-    if (busy.value || inventory.downloading.value) {
+    if (busy.value || inventory.transferBusy.value) {
       failed('downloadManageBusy')
       return
     }
@@ -51,7 +52,7 @@ export function usePlayerDownloadRemoval(
   async function confirmUpgrade() {
     const target = removalTarget.value
     if (!target || removing.value) return
-    if (busy.value || inventory.downloading.value) {
+    if (busy.value || inventory.transferBusy.value) {
       failed('downloadManageBusy')
       return
     }
@@ -65,7 +66,7 @@ export function usePlayerDownloadRemoval(
         upgraded(target.title)
       }
     } catch (reason) {
-      if (current()) {
+      if (current() && !isStorageDownloadWaiting(reason)) {
         const error = reason instanceof Error ? reason.message : reason
         failed(error === 'DOWNLOAD_NO_BETTER_QUALITY' ? 'downloadNoBetterQuality'
           : error === 'DOWNLOAD_QUALITY_UNKNOWN' ? 'downloadQualityUnknown'

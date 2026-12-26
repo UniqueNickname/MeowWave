@@ -7,28 +7,23 @@ impl LocalAudioProfile<'_> {
         recording: Uuid,
         manual: Option<(&str, bool)>,
     ) -> Result<String, AudioError> {
-        let id = match manual {
-            Some((id, ignore)) => {
-                crate::library::storage_audio_sync::manual_youtube(
-                    &mut self.database,
-                    self.device,
-                    recording,
-                    id,
-                    ignore,
-                )
-                .await
-            }
-            None => {
-                crate::library::storage_audio_sync::explicit(
-                    &mut self.database,
-                    self.device,
-                    recording,
-                )
-                .await
-            }
-        }
-        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let mut tx = self
+            .database
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let id = super::auto_download::storage_discovery::enqueue_catalog(
+            &mut tx,
+            self.device,
+            recording,
+            manual,
+        )
+        .await?;
+        tx.commit()
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         self.wake.notice(crate::profile_work::wake::Lane::Reports);
+        self.wake.notice(crate::profile_work::wake::Lane::Downloads);
         Ok(id)
     }
 

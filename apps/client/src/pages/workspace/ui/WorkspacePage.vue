@@ -68,7 +68,7 @@ const albumDownloads = provideAlbumDownloadQueue(
   () => JSON.stringify([session.serverUrl.value, account.id, account.status]),
   () => inventory.queuedDownloads.value,
   () => inventory.downloadItems.value,
-  () => inventory.downloading.value,
+  () => inventory.transferBusy.value,
   (recording, manual) => player.value?.completeDownload(recording, manual) ?? inventory.complete(recording.id),
 )
 const albumRows = albumDownloads.rows

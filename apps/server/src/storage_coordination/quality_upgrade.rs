@@ -143,6 +143,12 @@ pub(super) fn router() -> Router<Arc<StorageState>> {
 struct ImprovementStatus {
     status: String,
     error_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stage: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bytes: Option<i64>,
 }
 
 async fn status(
@@ -156,13 +162,15 @@ async fn status(
     let mut tx = state.database.begin().await?;
     let account = require_active(&mut *tx, &headers).await?;
     let job: Option<ImprovementStatus> = sqlx::query_as(
-        "SELECT j.status,j.error_code FROM storage_improvement_requests r
+        "SELECT j.status,j.error_code,p.provider,p.stage,p.bytes FROM storage_improvement_requests r
          JOIN storage_jobs j ON j.id=r.job_id
-         WHERE r.user_id=? AND r.device_id=? AND r.op_id=?",
+         LEFT JOIN storage_job_progress p ON p.job_id=j.id AND p.fence=j.fence AND j.status='running' AND j.lease_until>?4
+         WHERE r.user_id=?1 AND r.device_id=?2 AND r.op_id=?3",
     )
     .bind(account.user_id)
     .bind(account.device_id)
     .bind(op_id.to_string())
+    .bind(crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?)
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;

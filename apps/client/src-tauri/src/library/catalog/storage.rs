@@ -141,6 +141,12 @@ struct ImprovementReply {
 pub(crate) struct ImprovementJob {
     pub(crate) status: String,
     pub(crate) error_code: Option<String>,
+    #[serde(default)]
+    pub(crate) provider: Option<meowwave_native_music::MusicProvider>,
+    #[serde(default)]
+    pub(crate) stage: Option<meowwave_native_music::source_statistics::StorageProgressStage>,
+    #[serde(default)]
+    pub(crate) bytes: Option<u64>,
 }
 
 pub(crate) async fn improvement_status(
@@ -157,6 +163,42 @@ pub(crate) async fn download_status(
     op_id: &str,
 ) -> Result<Option<ImprovementJob>, AudioError> {
     operation_status(state, expected, op_id, "downloads").await
+}
+
+pub(crate) async fn download_statuses(
+    state: &AuthClient,
+    expected: &ProfileScope,
+    op_ids: &[String],
+) -> Result<std::collections::BTreeMap<String, ImprovementJob>, AudioError> {
+    #[derive(Deserialize)]
+    struct BatchReply {
+        jobs: std::collections::BTreeMap<String, ImprovementJob>,
+    }
+    let mut result = std::collections::BTreeMap::new();
+    for chunk in op_ids.chunks(512) {
+        let mut current = state.lock_session().await;
+        let session = current
+            .as_mut()
+            .filter(|session| {
+                session.can_read_offline()
+                    && session.device == expected.device
+                    && profile_path(&state.data_root, &session.origin, session.user.id)
+                        == expected.path
+            })
+            .ok_or(AudioError::AudioProfileUnavailable)?;
+        let reply: Result<BatchReply, _> = session
+            .request_json(state, "v1/storage/downloads/status", 256 * 1024, |url| {
+                state
+                    .http
+                    .post(url)
+                    .json(&serde_json::json!({"op_ids":chunk}))
+            })
+            .await;
+        if let Ok(reply) = reply {
+            result.extend(reply.jobs);
+        }
+    }
+    Ok(result)
 }
 
 async fn operation_status(

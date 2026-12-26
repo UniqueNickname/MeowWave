@@ -45,13 +45,14 @@ def verify_parallel(root, token, artist, worker, api, sql, wait):
             (str(uuid.uuid4()), recording, f"SYNTHETIC0{index}"),
         )
         recordings.append((recording, title, file))
+    operations = [str(uuid.uuid4()) for _ in recordings]
     reply = api(
         "/v1/sync/push",
         {
             "operations": [
                 {
                     "local_seq": index + 4,
-                    "op_id": str(uuid.uuid4()),
+                    "op_id": operations[index],
                     "kind": "storage_audio",
                     "entity_id": recording,
                     "base_version": 0,
@@ -73,6 +74,9 @@ def verify_parallel(root, token, artist, worker, api, sql, wait):
         assert {job["title"] for job in node["active_job_details"]} == {
             title for _, title, _ in recordings
         }
+        live = api("/v1/storage/downloads/status", {"op_ids": operations}, token)["jobs"]
+        if set(live) != set(operations) or any(row.get("provider") != "youtube" or row.get("stage") != "downloading" for row in live.values()):
+            return False
         return True
 
     wait(both_running, timeout=90)
@@ -93,7 +97,7 @@ def verify_parallel(root, token, artist, worker, api, sql, wait):
         )
     assert not list((root / "worker").rglob("*.m4a"))
     print(
-        "PASS: real Worker claimed two concurrent jobs; admin reported both active titles and zero free slots",
+        "PASS: real Worker claimed two concurrent jobs; admin reported both active titles and zero free slots, scoped client status shows both providers",
         flush=True,
     )
 

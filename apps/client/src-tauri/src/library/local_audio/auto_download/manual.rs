@@ -45,6 +45,7 @@ async fn next_manual_row(
          WHERE device_id=? AND recording_id IS NOT NULL AND download_requested=1
            AND download_after<=unixepoch()
            AND (download_error IS NULL OR download_error='DOWNLOAD_BUSY')
+           AND NOT EXISTS (SELECT 1 FROM storage_discovery_downloads d WHERE d.device_id=provider_observations.device_id AND d.recording_id=provider_observations.recording_id)
            AND NOT EXISTS (SELECT 1 FROM local_file_queue f
              WHERE f.device_id=provider_observations.device_id AND
              (f.recording_id=provider_observations.recording_id
@@ -138,69 +139,10 @@ async fn finish_rows(
     Ok(())
 }
 
-pub(crate) async fn queue(
-    auth: &AuthClient,
-) -> Result<Vec<crate::downloads::QueuedDownload>, AudioError> {
-    let mut profile = LocalAudioProfile::open(auth, None).await?;
-    queue_rows(&mut profile.database, profile.device).await
-}
-
-async fn queue_rows(
-    db: &mut SqliteConnection,
-    device: Uuid,
-) -> Result<Vec<crate::downloads::QueuedDownload>, AudioError> {
-    sqlx::query_as(
-        "SELECT operation_id, recording_id,
-         coalesce(json_extract(display_metadata,'$.title'), json_extract(payload,'$.title')) AS title,
-         json_extract(display_metadata,'$.artist') AS artist,
-         json_extract(display_metadata,'$.album') AS album,
-         json_extract(display_metadata,'$.artwork_url') AS artwork_key,
-         CASE WHEN download_error IS NOT NULL THEN 'retry'
-              WHEN recording_id IS NULL THEN 'syncing' ELSE 'queued' END AS phase,
-         download_error AS error, 'external:' || provider || ':' || external_key AS source_key,
-         coalesce(json_extract(display_metadata,'$.discovery_id'), (
-           SELECT json_extract(h.candidate_key,'$[0]') FROM discovery_source_hints h
-           WHERE json_extract(h.payload,'$.provider')=provider_observations.provider
-           AND json_extract(h.payload,'$.external_id')=provider_observations.external_key
-           AND json_valid(h.candidate_key) ORDER BY h.observed_at DESC LIMIT 1
-         )) AS discovery_id,
-         coalesce((SELECT json_extract(c.payload,'$.duration_ms') FROM cached_entities c
-                   WHERE c.kind='recording' AND c.entity_id=provider_observations.recording_id),
-                  observed_duration_ms, json_extract(payload,'$.duration_ms')) AS duration_ms
-         FROM provider_observations WHERE device_id=?1 AND download_requested=1
-         UNION ALL
-         SELECT 'auto:' || l.recording_id, l.recording_id,
-                coalesce(json_extract(c.payload,'$.title'), l.recording_id),
-                json_extract(c.payload,'$.artists[0].name'), NULL, NULL,
-                CASE WHEN i.download_error IS NOT NULL THEN 'retry' ELSE 'queued' END,
-                i.download_error, NULL, NULL, json_extract(c.payload,'$.duration_ms')
-         FROM (SELECT recording_id FROM auto_download_likes WHERE coalesce((SELECT enabled FROM auto_download_policy WHERE device_id=?1),1)=1
-               UNION SELECT recording_id FROM playlist_download_tracks WHERE device_id=?1) l
-         JOIN cached_entities c ON c.kind='recording' AND c.entity_id=l.recording_id
-         LEFT JOIN auto_download_intents i ON i.device_id=?1 AND i.recording_id=l.recording_id
-         WHERE coalesce(i.suppressed,0)=0
-           AND NOT EXISTS (SELECT 1 FROM managed_audio m WHERE m.recording_id=l.recording_id)
-           AND NOT EXISTS (SELECT 1 FROM storage_discovery_downloads d WHERE d.device_id=?1 AND d.recording_id=l.recording_id)
-           AND NOT EXISTS (SELECT 1 FROM provider_observations o WHERE o.device_id=?1
-               AND o.recording_id=l.recording_id AND o.download_requested=1)
-         UNION ALL
-         SELECT operation_id,recording_id,title,artist,NULL,NULL,
-                CASE WHEN error IS NOT NULL THEN 'retry' ELSE 'queued' END,error,
-                CASE WHEN youtube_id IS NULL THEN 'storage' ELSE 'external:youtube:'||youtube_id END,discovery_id,duration_ms
-         FROM storage_discovery_downloads WHERE device_id=?1
-         UNION ALL
-         SELECT operation_id,recording_id,title,artist,album,NULL,
-                CASE WHEN error IS NOT NULL THEN 'retry'
-                     WHEN processing=1 THEN 'resolving' ELSE 'queued' END,
-                error,CASE WHEN source_kind='vk' THEN 'local-file:vk' WHEN review_mode IS NULL THEN 'local-file' ELSE 'local-file:youtube' END,discovery_id,duration_ms
-         FROM local_file_queue WHERE device_id=?1
-         ORDER BY operation_id",
-    )
-    .bind(device.to_string())
-    .fetch_all(db)
-    .await
-    .map_err(storage_error)
-}
+mod queue;
+pub(crate) use queue::queue;
+#[cfg(test)]
+use queue::queue_rows;
 
 pub(crate) async fn retry(auth: &AuthClient, operation: &str) -> Result<bool, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
@@ -264,8 +206,15 @@ pub(super) async fn discard_row(
 ) -> Result<bool, AudioError> {
     let device = device.to_string();
     let changed = if operation.starts_with("storage:") {
-        sqlx::query("DELETE FROM storage_discovery_downloads WHERE device_id=? AND operation_id=?")
-            .bind(&device).bind(operation).execute(db).await
+        let mut tx=db.begin_with("BEGIN IMMEDIATE").await.map_err(storage_error)?;
+        let removed:Option<String>=sqlx::query_scalar("DELETE FROM storage_discovery_downloads WHERE device_id=? AND operation_id=? RETURNING recording_id")
+            .bind(&device).bind(operation).fetch_optional(&mut *tx).await.map_err(storage_error)?;
+        if let Some(recording)=removed.as_deref() {
+            sqlx::query("UPDATE provider_observations SET download_requested=0,download_error=NULL WHERE device_id=? AND recording_id=? AND download_requested=1")
+                .bind(&device).bind(recording).execute(&mut *tx).await.map_err(storage_error)?;
+        }
+        tx.commit().await.map_err(storage_error)?;
+        return Ok(removed.is_some());
     } else if operation.starts_with("local-file:") {
         sqlx::query(
             "DELETE FROM local_file_queue WHERE device_id=? AND operation_id=? AND processing=0",

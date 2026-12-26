@@ -15,7 +15,7 @@ async fn fetch_storage_audio(
         job.byte_budget,
         Some(&job.scope),
         &[],
-        |bytes| job.transfer_progress(bytes),
+        |bytes| job.local_storage_progress(bytes),
     )
     .await
 }
@@ -95,6 +95,7 @@ pub(super) async fn run(
             if let Some(status) =
                 crate::library::catalog::storage::download_status(auth, &job.scope, op_id).await?
             {
+                job.storage_progress(&status)?;
                 match (status.status.as_str(), status.error_code.as_deref()) {
                     ("failed" | "retry", Some("AUTH_REQUIRED")) => {
                         return Err(AudioError::ExternalProviderAuthenticationRequired)

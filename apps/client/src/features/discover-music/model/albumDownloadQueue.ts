@@ -3,7 +3,7 @@ import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, inject, onScopeDispose, provide, reactive, shallowReactive, watch } from 'vue'
 import { enforceCollectionSize, walkPages } from '../../../shared/collections'
-import { discardDownload, isDownloadSourceError, isPendingDownload, readDownloadQueue, requestStorageDownloads, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, isDownloadSourceError, isPendingDownload, isStorageDownloadWaiting, readDownloadQueue, requestStorageDownloads, startDownload } from '../../../shared/platform/downloads'
 import { submitDiscoveryAction, submitManualYoutubeDownload } from './submitDiscoveryAction'
 
 type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
@@ -198,6 +198,12 @@ export function provideAlbumDownloadQueue(
       if (!current()) return
       if (!job.owners.size) {
         jobs.delete(id)
+      } else if (isStorageDownloadWaiting(reason)) {
+        // The native command accepted the shared request but released its local slot.
+        job.source = job.youtubeId ? `external:youtube:${job.youtubeId}` : 'storage'
+        job.observed = false
+        job.error = null
+        job.phase = 'syncing'
       } else if (reason === 'DOWNLOAD_BUSY') {
         job.phase = 'queued'
         busyRetry = setTimeout(() => {

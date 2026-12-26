@@ -181,3 +181,34 @@ it('keeps a committed track visible until publication without blocking the next 
     app.unmount()
   }
 })
+
+it('keeps an accepted Storage request pending without reporting it as a failure or completion', async () => {
+  const native = ref<QueuedDownload[]>([])
+  const completed = vi.fn()
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({
+    setup() {
+      queue = provideAlbumDownloadQueue(() => 'profile', () => native.value, () => [], () => false, completed)
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockRejectedValueOnce('DOWNLOAD_STORAGE_WAITING').mockResolvedValue(undefined)
+  try {
+    queue.enqueueTrack(entry('storage-pending'))
+    queue.enqueueTrack(entry('next'))
+    await vi.waitFor(() => {
+      expect(queue.rows.value).toHaveLength(1)
+      expect(queue.rows.value[0]).toMatchObject({ recording_id: 'storage-pending', phase: 'syncing', error: null, source_key: 'storage' })
+      expect(completed).toHaveBeenCalledTimes(1)
+      expect(completed).toHaveBeenCalledWith(entry('next').track, true)
+    })
+    expect(queue.pending(entry('storage-pending'))).toBe(true)
+    native.value = [{ operation_id: 'storage:pending', recording_id: 'storage-pending', title: 'Pending', phase: 'waiting', error: null, source_key: 'storage' }]
+    await vi.waitFor(() => expect(queue.pending(entry('storage-pending'))).toBe(true))
+    await vi.waitFor(() => expect(queue.rows.value[0]?.phase).toBe('syncing'))
+  } finally {
+    app.unmount()
+  }
+})

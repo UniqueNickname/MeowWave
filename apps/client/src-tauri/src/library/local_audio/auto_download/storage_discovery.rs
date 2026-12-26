@@ -70,7 +70,43 @@ async fn enqueue_sync(
     .map_err(storage_error)
 }
 
-type Ready = (String, String, String, Option<String>, bool);
+/// Start or resume a canonical local transfer. The sync operation and local
+/// queue row are one transaction; the caller can stop foreground waiting
+/// without losing the intent needed to fetch the ready bytes later.
+pub(crate) async fn enqueue_catalog(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: Uuid,
+    manual: Option<(&str, bool)>,
+) -> Result<String, AudioError> {
+    let existing:Option<(String,Option<String>,bool,Option<String>)>=sqlx::query_as(
+        "SELECT sync_op_id,youtube_id,ignore_duration,error FROM storage_discovery_downloads WHERE device_id=? AND recording_id=?")
+        .bind(device.to_string()).bind(recording.to_string()).fetch_optional(&mut *db).await.map_err(storage_error)?;
+    if let Some((op, selected, ignore, None)) = &existing {
+        if manual.is_none()
+            || manual.is_some_and(|(id, ignore_requested)| {
+                selected.as_deref() == Some(id) && *ignore == ignore_requested
+            })
+        {
+            return Ok(op.clone());
+        }
+    }
+    let (youtube, ignore) = manual
+        .map(|(id, ignore)| (Some(id), ignore))
+        .unwrap_or((None, false));
+    let op = enqueue_sync(db, device, recording, youtube, ignore).await?;
+    sqlx::query("INSERT INTO storage_discovery_downloads(device_id,recording_id,operation_id,sync_op_id,discovery_id,title,artist,duration_ms,youtube_id,ignore_duration)
+        VALUES(?1,?2,?3,?4,NULL,coalesce((SELECT json_extract(payload,'$.title') FROM cached_entities WHERE kind='recording' AND entity_id=?2),?2),
+        (SELECT json_extract(payload,'$.artists[0].name') FROM cached_entities WHERE kind='recording' AND entity_id=?2),
+        (SELECT json_extract(payload,'$.duration_ms') FROM cached_entities WHERE kind='recording' AND entity_id=?2),?5,?6)
+        ON CONFLICT(device_id,recording_id) DO UPDATE SET sync_op_id=excluded.sync_op_id,youtube_id=excluded.youtube_id,
+        ignore_duration=excluded.ignore_duration,error=NULL,next_attempt_at=0")
+        .bind(device.to_string()).bind(recording.to_string()).bind(format!("storage:{}",Uuid::new_v4())).bind(&op).bind(youtube).bind(ignore)
+        .execute(db).await.map_err(storage_error)?;
+    Ok(op)
+}
+
+type Ready = (String, String, Option<String>, Option<String>, bool);
 
 pub(super) async fn next(
     profile: &mut LocalAudioProfile<'_>,
@@ -89,7 +125,7 @@ pub(super) async fn next(
             },
             recording: Uuid::parse_str(&recording)
                 .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
-            discovery_id: Some(discovery),
+            discovery_id: discovery,
             youtube_id,
             ignore_duration,
             storage_operation: Some(op),
@@ -200,5 +236,42 @@ mod tests {
                 payload
             );
         }
+    }
+    #[tokio::test]
+    async fn catalog_transfer_reuses_pending_scope_and_survives_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile.sqlite");
+        let mut db = crate::library::profile_db::open_database(&path)
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let recording = Uuid::new_v4();
+        let op = enqueue_catalog(&mut db, device, recording, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            enqueue_catalog(&mut db, device, recording, None)
+                .await
+                .unwrap(),
+            op
+        );
+        let second = enqueue_catalog(&mut db, other, recording, None)
+            .await
+            .unwrap();
+        assert_ne!(op, second);
+        db.close().await.unwrap();
+        let mut db = crate::library::profile_db::open_database(&path)
+            .await
+            .unwrap();
+        let row:(String,Option<String>,Option<String>)=sqlx::query_as("SELECT sync_op_id,discovery_id,error FROM storage_discovery_downloads WHERE device_id=? AND recording_id=?")
+            .bind(device.to_string()).bind(recording.to_string()).fetch_one(&mut db).await.unwrap();
+        assert_eq!(row, (op, None, None));
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM outbox WHERE kind='storage_audio'")
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+        assert_eq!(count, 2);
     }
 }

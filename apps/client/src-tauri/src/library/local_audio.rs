@@ -67,14 +67,14 @@ impl<'a> LocalAudioProfile<'a> {
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         for &id in ids {
-            super::storage_audio_sync::explicit(&mut tx, self.device, id)
-                .await
-                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+            auto_download::storage_discovery::enqueue_catalog(&mut tx, self.device, id, None)
+                .await?;
         }
         tx.commit()
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         self.wake.notice(crate::profile_work::wake::Lane::Reports);
+        self.wake.notice(crate::profile_work::wake::Lane::Downloads);
         Ok(())
     }
 

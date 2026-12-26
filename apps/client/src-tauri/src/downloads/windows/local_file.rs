@@ -31,6 +31,7 @@ pub(super) fn begin_job(
             recording_id: recording,
             phase: Phase::Resolving,
             bytes: 0,
+            deferred: false,
             error: None,
             attempt: None,
         }),
