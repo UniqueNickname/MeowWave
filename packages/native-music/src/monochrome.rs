@@ -172,10 +172,9 @@ fn media_location_rejection(url: &Url) -> Option<&'static str> {
         Some("non_default_port")
     } else if url.fragment().is_some() {
         Some("fragment_present")
-    } else if !url
-        .host_str()
-        .is_some_and(|host| host == HOST || host.ends_with(".monochrome.st"))
-    {
+    } else if !url.host_str().is_some_and(|host| {
+        host == HOST || host.ends_with(".monochrome.st") || host.ends_with("jukebox.work")
+    }) {
         Some(if url.host_str().is_some() {
             "host_not_allowlisted"
         } else {
