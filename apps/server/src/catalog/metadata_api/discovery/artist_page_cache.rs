@@ -139,6 +139,7 @@ async fn persist(
     key: &Key,
     result: &DiscoveryResult,
     now: i64,
+    replace_partial: bool,
 ) -> Result<(), MetadataError> {
     if result.next_offset.is_some()
         || result.artists.is_empty()
@@ -158,13 +159,15 @@ async fn persist(
          observed_at=excluded.observed_at, refresh_at=excluded.refresh_at
          WHERE artist_discography_snapshots.context<>excluded.context
                OR json_extract(excluded.payload, '$.partial')=0
-               OR json_extract(artist_discography_snapshots.payload, '$.partial')=1",
+               OR json_extract(artist_discography_snapshots.payload, '$.partial')=1
+               OR ?=1",
     )
     .bind(&key.artist)
     .bind(&key.context)
     .bind(payload)
     .bind(now)
     .bind(now + if result.partial { RETRY_MS } else { REFRESH_MS })
+    .bind(replace_partial)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -190,7 +193,7 @@ where
     let (result, cacheable) = refresh.await?;
     if let Some(now) = now_ms().filter(|_| cacheable) {
         // Caching must never make provider data unavailable for a cold load.
-        if let Err(error) = persist(database, key, &result, now).await {
+        if let Err(error) = persist(database, key, &result, now, false).await {
             if crate::metadata::debug_enabled() {
                 eprintln!("Artist discography snapshot was not saved: {error}");
             }
@@ -249,6 +252,41 @@ where
     revalidate(&database, &key, refresh).await
 }
 
+// A forced run can be partial because other candidates were unavailable, even
+// when it still contains every previously visible release and popular track.
+// Publish confirmed alias changes in that case, without discarding old coverage.
+fn covers_previous(current: &DiscoveryResult, previous: &DiscoveryResult) -> bool {
+    let representative = |id: &str| {
+        current
+            .release_card_aliases
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| id.into())
+    };
+    let visible: std::collections::HashSet<_> = current
+        .albums
+        .iter()
+        .map(|album| album.id.as_str())
+        .collect();
+    previous
+        .albums
+        .iter()
+        .all(|album| visible.contains(representative(&album.id).as_str()))
+        && previous.tracks.iter().all(|track| {
+            current.tracks.iter().any(|other| {
+                other.id == track.id
+                    || (track
+                        .album
+                        .as_ref()
+                        .zip(other.album.as_ref())
+                        .is_some_and(|(a, b)| representative(&a.id) == representative(&b.id))
+                        && track.title == other.title
+                        && track.duration_ms.abs_diff(other.duration_ms) <= 2500
+                        && track.artist.name == other.artist.name)
+            })
+        })
+}
+
 /// Reuse import's exhaustive release review and publish its result to the
 /// same artist snapshot that ordinary page reads consume. The normal cache
 /// cannot short-circuit this explicit action.
@@ -264,11 +302,16 @@ pub(super) async fn force_import_page(
             strip_for_policy(&current, &mut result);
             if let Some(now) = now_ms() {
                 // Publish a complete result immediately. Retain the last
-                // complete snapshot when a provider returns partial data.
+                // complete snapshot when a provider returns partial data
+                // that would discard earlier coverage.
                 if !result.artists.is_empty()
                     && (!result.albums.is_empty() || !result.tracks.is_empty())
                 {
-                    persist(&catalog.database, &current, &result, now).await?;
+                    let replace_partial = result.partial
+                        && lookup(&catalog.database, &current)
+                            .await
+                            .is_some_and(|(previous, _)| covers_previous(&result, &previous));
+                    persist(&catalog.database, &current, &result, now, replace_partial).await?;
                 }
             }
         } else {

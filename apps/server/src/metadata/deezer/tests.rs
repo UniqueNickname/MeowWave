@@ -406,19 +406,19 @@ async fn bounded_album_evidence_requires_all_tracks_and_unique_ids() {
         release_count: None,
     };
     assert!(client
-        .artist_release_evidence("2", &owner, false, 100)
+        .artist_release_evidence("2", &owner, false, false, 100)
         .await
         .unwrap()
         .is_none());
     let evidence = client
-        .artist_release_evidence("2", &owner, false, 150)
+        .artist_release_evidence("2", &owner, false, false, 150)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(evidence.tracks.len(), 110);
     assert_eq!(evidence.tracks[109].position, (1, 110));
     assert!(client
-        .artist_release_evidence("3", &owner, false, 150)
+        .artist_release_evidence("3", &owner, false, false, 150)
         .await
         .unwrap()
         .is_none());

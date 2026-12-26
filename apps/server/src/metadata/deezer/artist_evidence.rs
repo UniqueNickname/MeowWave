@@ -128,6 +128,7 @@ impl Deezer {
         id: &str,
         owner: &DiscoveryArtist,
         admit_release_credit: bool,
+        admit_track_credit: bool,
         max_tracks: usize,
     ) -> Result<Option<Release>, MetadataError> {
         if !mapping::valid_id(id) || !mapping::valid_id(&owner.id) {
@@ -160,6 +161,7 @@ impl Deezer {
         let Some(primary) = album(&raw, None).filter(|album| {
             album.id == id
                 && (credited
+                    || admit_track_credit
                     || album
                         .artist
                         .as_ref()
@@ -180,6 +182,7 @@ impl Deezer {
             return Ok(None);
         }
         let mut tracks = Vec::with_capacity(items.len());
+        let mut guest_track = false;
         let mut ids = HashSet::new();
         for (index, row) in items.iter().enumerate() {
             let Some(credit) = artist(&row["artist"]) else {
@@ -194,6 +197,7 @@ impl Deezer {
             // Track rows are in their canonical edition order; do not infer a
             // disc number from missing Deezer pagination fields.
             let raw_credits = track.contributors.unwrap_or_else(|| vec![credit]);
+            guest_track |= raw_credits.iter().any(|credit| credit.id == owner.id);
             tracks.push(Track {
                 title: track.title,
                 position: (1, index as u16 + 1),
@@ -203,6 +207,7 @@ impl Deezer {
             });
         }
         if !credited
+            && !(admit_track_credit && guest_track)
             && !items
                 .iter()
                 .any(|row| artist(&row["artist"]).is_some_and(|credit| credit.id == owner.id))

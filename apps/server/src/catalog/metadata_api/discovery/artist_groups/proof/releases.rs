@@ -101,8 +101,8 @@ impl RequestCache {
                 let (lx, rx) = (&lx, &rx);
                 async move {
                     tokio::join!(
-                        self.evidence(left, a, lx, x, true),
-                        self.evidence(right, b, rx, y, true)
+                        self.evidence(left, a, lx, x, true, false),
+                        self.evidence(right, b, rx, y, true, false)
                     )
                 }
             }))
