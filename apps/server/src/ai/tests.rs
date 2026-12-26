@@ -1,4 +1,4 @@
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::{cache, cache_key, decisions, mask, Settings, CACHE_TTL_MS};
 
@@ -258,4 +258,29 @@ async fn invalid_votes_are_not_cached_or_promoted() {
     );
     assert_eq!(count.load(Ordering::SeqCst), 6);
     task.abort();
+}
+
+#[tokio::test]
+async fn forced_analysis_bypasses_only_its_own_ai_cache_reads() {
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&root.path().join("force-ai.sqlite"))
+        .await
+        .unwrap();
+    let now = crate::auth::now_ms().unwrap();
+    let earlier = json!({"same_artist":false});
+    cache::put(&db, "artist", &earlier, now).await;
+    cache::fresh(async {
+        assert_eq!(cache::get::<Value>(&db, "artist", now).await, None);
+        let regular = tokio::spawn({
+            let db = db.clone();
+            async move { cache::get::<Value>(&db, "artist", now).await }
+        });
+        assert_eq!(regular.await.unwrap(), Some(earlier.clone()));
+        cache::put(&db, "artist", &json!({"same_artist":true}), now).await;
+    })
+    .await;
+    assert_eq!(
+        cache::get::<Value>(&db, "artist", now).await,
+        Some(json!({"same_artist":true}))
+    );
 }

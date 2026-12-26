@@ -50,6 +50,14 @@ pub(in crate::catalog::metadata_api) async fn find(
     catalog: &Catalog,
     name: &str,
 ) -> Result<(Vec<DiscoveryArtist>, bool), MetadataError> {
+    find_seeded(catalog, name, &[]).await
+}
+
+async fn find_seeded(
+    catalog: &Catalog,
+    name: &str,
+    seeds: &[DiscoveryArtist],
+) -> Result<(Vec<DiscoveryArtist>, bool), MetadataError> {
     let order = super::super::import_lookup::plan(catalog)
         .await
         .map_err(|_| MetadataError::Unavailable)?;
@@ -83,14 +91,30 @@ pub(in crate::catalog::metadata_api) async fn find(
                     .get(&artist.id)
                     .is_some_and(|names| names.iter().any(|n| name_key(n) == wanted)))
     });
+    // An explicit artist page supplies an exact anchor, even when a catalog's
+    // name search omits its own current profile. No disabled source is added.
+    let mut seen: std::collections::HashSet<_> = result
+        .artists
+        .iter()
+        .map(|artist| artist.id.clone())
+        .collect();
+    for seed in seeds {
+        if crate::catalog::artist_identity_groups::artist_source(&seed.id)
+            .is_some_and(|source| sources.contains(&source))
+            && seen.insert(seed.id.clone())
+        {
+            result.artists.push(seed.clone());
+        }
+    }
     let raw = result.artists.clone();
-    let _ = Box::pin(artist_groups::identify(
+    let identified = Box::pin(artist_groups::identify(
         catalog,
         &mut result,
         &sources,
         Some(name),
     ))
     .await;
+    result.partial |= identified.is_err();
     let mut found = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for artist in raw {
@@ -136,4 +160,82 @@ pub(in crate::catalog::metadata_api) async fn page(
         },
     ))
     .await
+}
+
+/// The same name discovery and exhaustive album review used by import, but
+/// scoped to an exact artist page and never to an import preview or its cache.
+pub(in crate::catalog::metadata_api) async fn force(
+    catalog: &Catalog,
+    requested: &str,
+) -> Result<serde_json::Value, AuthFailure> {
+    use crate::catalog::artist_identity_groups as groups;
+    use crate::metadata::single_flight::SingleFlight;
+    use std::sync::LazyLock;
+    static FLIGHT: LazyLock<SingleFlight> = LazyLock::new(SingleFlight::default);
+
+    let (name, keys) =
+        if let Some((profile, keys)) = group_page::related_ids(catalog, requested).await? {
+            (profile.name, keys)
+        } else {
+            let source = groups::artist_source(requested).ok_or(AuthFailure::ArtistNotFound)?;
+            if !super::super::import_lookup::plan(catalog)
+                .await?
+                .contains(&source)
+            {
+                return Err(AuthFailure::Forbidden);
+            }
+            let artist = if source == SourceId::Deezer {
+                catalog
+                    .discovery
+                    .as_ref()
+                    .ok_or(AuthFailure::Unavailable)?
+                    .artist_identity(requested)
+                    .await
+                    .map_err(failure)?
+            } else {
+                scoped_page(catalog, Scope::Artist, requested)
+                    .await
+                    .map_err(failure)?
+                    .artists
+                    .into_iter()
+                    .find(|artist| artist.id == requested)
+                    .ok_or(AuthFailure::ArtistNotFound)?
+            };
+            if artist.id != requested {
+                return Err(AuthFailure::ArtistNotFound);
+            }
+            (artist.name, vec![artist.id])
+        };
+    if name.trim().is_empty() || name.chars().count() > 128 || name.chars().any(char::is_control) {
+        return Err(AuthFailure::Validation);
+    }
+    let enabled = super::super::import_lookup::plan(catalog).await?;
+    if !keys
+        .iter()
+        .any(|key| groups::artist_source(key).is_some_and(|source| enabled.contains(&source)))
+    {
+        return Err(AuthFailure::Forbidden);
+    }
+    let _guard = FLIGHT
+        .try_enter(&name_key(&name))
+        .ok_or(AuthFailure::RateLimited(12))?;
+    let seeds: Vec<_> = keys
+        .iter()
+        .map(|id| DiscoveryArtist {
+            id: id.clone(),
+            name: name.clone(),
+            artwork: None,
+            release_count: None,
+        })
+        .collect();
+    crate::ai::cache::fresh(async {
+        let (_, partial) = Box::pin(find_seeded(catalog, &name, &seeds)).await.map_err(failure)?;
+        let (root, members) = if let Some((profile, members)) = group_page::related_ids(catalog, requested).await? {
+            (profile.id, members.len())
+        } else {
+            (requested.to_owned(), 1)
+        };
+        let page = Box::pin(super::artist_page_cache::force_import_page(catalog, &root)).await.map_err(failure)?;
+        Ok(serde_json::json!({"artist_id":root,"partial":partial || page.partial || page.artists.is_empty(),"artist_profiles":members,"releases":page.albums.len(),"release_aliases":page.release_card_aliases.len()}))
+    }).await
 }

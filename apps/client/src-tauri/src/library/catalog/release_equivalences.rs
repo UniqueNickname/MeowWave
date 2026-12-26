@@ -97,6 +97,35 @@ pub(crate) async fn catalog_release_equivalence(
         .await
 }
 
+/// Re-run exclusively metadata identity and album review for the selected artist.
+#[tauri::command]
+pub(crate) async fn catalog_artist_deduplicate(
+    state: State<'_, AuthClient>,
+    artist_id: String,
+) -> Result<Value, AuthError> {
+    if !(Uuid::parse_str(&artist_id).is_ok()
+        || meowwave_native_music::discovery_id::Entity::Artist.valid(&artist_id))
+    {
+        return Err(AuthError::ValidationFailed);
+    }
+    let current = state.lock_session().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    if !matches!(session.user.role, Role::Admin) || !matches!(session.user.status, Status::Active) {
+        return Err(AuthError::AuthForbidden);
+    }
+    let mut profile = crate::auth::api::ReadProfile::new(session);
+    drop(current);
+    profile
+        .request(&state, "v1/admin/artist-deduplication", LIMIT, |url| {
+            state
+                .http
+                .post(url)
+                .json(&serde_json::json!({"artist_id": artist_id}))
+                .timeout(std::time::Duration::from_secs(300))
+        })
+        .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

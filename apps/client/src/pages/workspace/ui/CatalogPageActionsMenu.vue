@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import type { components } from '@meowwave/api-client'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { Ban, Copy, Disc3, ImagePlus, Music2, Pencil, Radio, UserRoundPen } from '@lucide/vue'
+import { Ban, Copy, Disc3, ImagePlus, Music2, Pencil, Radio, ScanSearch, UserRoundPen } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { invoke } from '../../../shared/platform'
 import { readArtistFeedback, setArtistFeedback } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiDropdownMenu, UiModal } from '../../../shared/ui'
 
@@ -19,11 +21,14 @@ const props = defineProps<{
   editAlbum?: boolean
   editArtist?: boolean
   editReleases?: boolean
+  deduplicate?: boolean
 }>()
-const emit = defineEmits<{ radio: []; artwork: []; artist: []; album: []; recording: []; releaseEdit: [] }>()
+const emit = defineEmits<{ radio: []; artwork: []; artist: []; album: []; recording: []; releaseEdit: []; deduplicated: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const state = ref<{ active: boolean; cached?: boolean }>()
 const updating = ref(false)
+const dedupBusy = ref(false)
+let stopAnalysisNotice: (() => void) | undefined
 const sourceIdPattern = /^(?:(ne|mc|bc)-b-)?([1-9]\d{0,19})$/
 const providerByPrefix = { ne: 'netease', mc: 'monochrome', bc: 'bandcamp' } as const
 const sourceId = computed(() => {
@@ -47,7 +52,7 @@ async function copySourceId() {
   }
 }
 let generation = 0
-onScopeDispose(() => { generation++ })
+onScopeDispose(() => { generation++; stopAnalysisNotice?.() })
 
 async function read() {
   const request = ++generation
@@ -76,6 +81,28 @@ async function toggle() {
   }
 }
 
+async function deduplicate() {
+  const artistId = props.artistId
+  if (!artistId || !props.deduplicate || props.offline || dedupBusy.value) return
+  const request = generation
+  dedupBusy.value = true
+  stopAnalysisNotice = notify.loading(t('artistDeduplicationRunning'))
+  try {
+    const result = await invoke<components['schemas']['ArtistDeduplicationResult']>('catalog_artist_deduplicate', { artistId })
+    if (request !== generation || artistId !== props.artistId) return
+    if (!result || typeof result.partial !== 'boolean') throw new Error('INVALID_ANALYSIS_RESULT')
+    if (result.partial) notify.error(t('artistDeduplicationPartial'))
+    else notify.success(t('artistDeduplicationDone'))
+    emit('deduplicated')
+  } catch {
+    if (request === generation) notify.error(t('artistDeduplicationFailed'))
+  } finally {
+    stopAnalysisNotice?.()
+    stopAnalysisNotice = undefined
+    dedupBusy.value = false
+  }
+}
+
 const actions = computed(() => [
   ...(props.radio ? [{ id: 'radio', label: t('recommendationOpenRadio'), disabled: props.busy }] : []),
   ...(props.artistId ? [{
@@ -85,11 +112,12 @@ const actions = computed(() => [
   ...(sourceId.value ? [{ id: 'copy-source-id', label: t('artistSourceId.copy') }] : []),
   ...(props.editArtist ? [{ id: 'artist', divider: true, label: t('artistEditor.edit') }] : []),
   ...(props.editReleases ? [{ id: 'release-edit', label: t('releaseMergeEditMode') }] : []),
+  ...(props.deduplicate ? [{ id: 'artist-deduplicate', label: t(dedupBusy.value ? 'artistDeduplicationRunning' : 'artistDeduplicationAction'), disabled: props.offline || dedupBusy.value }] : []),
   ...(props.createRecording ? [{ id: 'recording', label: t('recordingEditor.create') }] : []),
   ...(props.editAlbum ? [{ id: 'album', label: t('albumEditor.edit') }] : []),
   ...(props.artwork ? [{ id: 'artwork', label: t('catalogArtworkAdmin.edit') }] : []),
 ])
-const icons = { 'release-edit': Pencil, 'copy-source-id': Copy, 'radio': Radio, recommendations: Ban, artwork: ImagePlus, artist: UserRoundPen, album: Disc3, recording: Music2 }
+const icons = { 'artist-deduplicate': ScanSearch, 'release-edit': Pencil, 'copy-source-id': Copy, 'radio': Radio, recommendations: Ban, artwork: ImagePlus, artist: UserRoundPen, album: Disc3, recording: Music2 }
 
 function select(id: string) {
   if (id === 'radio') emit('radio')
@@ -98,6 +126,7 @@ function select(id: string) {
   else if (id === 'artwork') emit('artwork')
   else if (id === 'artist') emit('artist')
   else if (id === 'release-edit') emit('releaseEdit')
+  else if (id === 'artist-deduplicate') void deduplicate()
   else if (id === 'album') emit('album')
   else if (id === 'recording') emit('recording')
 }

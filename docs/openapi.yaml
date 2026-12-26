@@ -497,6 +497,28 @@
           "$ref": "#/components/responses/Error403"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/artist-deduplication":
+    "post":
+      "operationId": "forceArtistDeduplication"
+      "summary": "Принудительный повтор анализа исполнителя и дублей его релизов (desktop-admin)"
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema": {"type":"object","additionalProperties":false,"required":["artist_id"],"properties":{"artist_id":{"type":"string"}}}
+      "responses":
+        "200":
+          "description": "Итог повторной проверки; partial означает неполное покрытие источников или сравнений"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/ArtistDeduplicationResult"}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "404": {"$ref":"#/components/responses/Error404"}
+        "429": {"$ref":"#/components/responses/Error429"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/catalog/import/yandex/analyze":
     "post":
       "operationId": "analyzeYandexImport"
@@ -6839,6 +6861,15 @@
           "items":
             "$ref": "#/components/schemas/ImportItemInput"
       "required": ["source","items"]
+    "ArtistDeduplicationResult":
+      "type": "object"
+      "required": ["artist_id","partial","artist_profiles","releases","release_aliases"]
+      "properties":
+        "artist_id": {"type":"string"}
+        "partial": {"type":"boolean"}
+        "artist_profiles": {"type":"integer","minimum":1}
+        "releases": {"type":"integer","minimum":0}
+        "release_aliases": {"type":"integer","minimum":0}
     "YandexImportAnalysisInput":
       "type": "object"
       "additionalProperties": false

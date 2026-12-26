@@ -314,9 +314,10 @@ const filters = [
         <CatalogPageActionsMenu
           :key="view.id" :title="view.title" :artist-id="view.id" :offline="cached"
           :radio="sourcePlayback && !cached" :busy="audioBusy" :artwork="canEditArtwork"
-          :edit-artist="canEditArtwork" :edit-releases="releaseActions?.canEditReleases" @artist="$emit('editArtist')"
-          @radio="$emit('radio', view.id)" @artwork="$emit('editArtwork')"
-          @release-edit="discoveryResults?.openReleaseEdit()"
+          :edit-artist="canEditArtwork" :edit-releases="releaseActions?.canEditReleases" :deduplicate="Boolean(canMergeArtistReleases && online && !cached)"
+          @artist="$emit('editArtist')" @radio="$emit('radio', view.id)"
+          @artwork="$emit('editArtwork')"
+          @release-edit="discoveryResults?.openReleaseEdit()" @deduplicated="discographyEditRevision++"
         />
       </UiCollectionActions>
     </Teleport>
@@ -421,7 +422,8 @@ const filters = [
           v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="view.id"
           :title="view.title" :artist-id="view.id" discovery :offline="cached" :source-artist-id="externalArtistSourceId"
           :radio="sourcePlayback && !cached" :busy="audioBusy" :artwork="canEditArtwork"
-          :edit-artist="canEditArtwork" @artist="$emit('editArtist')" @radio="$emit('discoveryRadio', view.id)" @artwork="$emit('editArtwork')"
+          :edit-artist="canEditArtwork" :deduplicate="Boolean(canMergeArtistReleases && online && !cached && externalArtistSourceId)" @artist="$emit('editArtist')" @radio="$emit('discoveryRadio', view.id)"
+          @artwork="$emit('editArtwork')" @deduplicated="discographyEditRevision++"
         />
       </template>
       <template #album-actions>

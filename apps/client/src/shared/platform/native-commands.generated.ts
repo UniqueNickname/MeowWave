@@ -62,6 +62,7 @@ export type NativeCommand =
   | 'auto_download_policy'
   | 'catalog_album_admin'
   | 'catalog_artist_admin'
+  | 'catalog_artist_deduplicate'
   | 'catalog_artist_profile'
   | 'catalog_artwork'
   | 'catalog_artwork_admin_preview'

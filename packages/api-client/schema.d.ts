@@ -441,6 +441,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/artist-deduplication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Принудительный повтор анализа исполнителя и дублей его релизов (desktop-admin) */
+        post: operations["forceArtistDeduplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/import/yandex/analyze": {
         parameters: {
             query?: never;
@@ -4549,6 +4566,13 @@ export interface components {
             source: "spotify" | "yandex" | "json" | "csv" | "txt" | "m3u" | "m3u8" | "local_files" | "manual";
             items: components["schemas"]["ImportItemInput"][];
         };
+        ArtistDeduplicationResult: {
+            artist_id: string;
+            partial: boolean;
+            artist_profiles: number;
+            releases: number;
+            release_aliases: number;
+        };
         YandexImportAnalysisInput: {
             /** Format: uuid */
             job_id: string;
@@ -6880,6 +6904,38 @@ export interface operations {
             };
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    forceArtistDeduplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    artist_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Итог повторной проверки; partial означает неполное покрытие источников или сравнений */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistDeduplicationResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };
     };

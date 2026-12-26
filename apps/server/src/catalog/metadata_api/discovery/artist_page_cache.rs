@@ -249,6 +249,35 @@ where
     revalidate(&database, &key, refresh).await
 }
 
+/// Reuse import's exhaustive release review and publish its result to the
+/// same artist snapshot that ordinary page reads consume. The normal cache
+/// cannot short-circuit this explicit action.
+pub(super) async fn force_import_page(
+    catalog: &Catalog,
+    id: &str,
+) -> Result<DiscoveryResult, MetadataError> {
+    let expected = key(catalog, id).await?;
+    let _guard = FLIGHT.enter(id).await?;
+    let mut result = Box::pin(super::import_artist::page(catalog, id, None)).await?;
+    if let Some(current) = key(catalog, id).await? {
+        if Some(&current) == expected.as_ref() {
+            strip_for_policy(&current, &mut result);
+            if let Some(now) = now_ms() {
+                // Publish a complete result immediately. Retain the last
+                // complete snapshot when a provider returns partial data.
+                if !result.artists.is_empty()
+                    && (!result.albums.is_empty() || !result.tracks.is_empty())
+                {
+                    persist(&catalog.database, &current, &result, now).await?;
+                }
+            }
+        } else {
+            result.partial = true;
+        }
+    }
+    Ok(result)
+}
+
 pub(in crate::catalog) async fn resolve(
     catalog: Arc<Catalog>,
     mut query: DiscoveryQuery,
