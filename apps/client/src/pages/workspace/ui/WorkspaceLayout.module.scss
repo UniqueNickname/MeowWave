@@ -11,7 +11,7 @@
   block-size: 100vh;
   block-size: 100dvh;
   gap: var(--workspace-gap);
-  padding: var(--workspace-padding);
+  padding: var(--workspace-padding-block, var(--workspace-padding)) var(--workspace-padding);
   position: relative;
   isolation: isolate;
   transition: grid-template-columns var(--motion-duration) var(--motion-ease);
@@ -71,7 +71,8 @@
 
 @include screen.screen-max(tablet) {
   .workspace, .workspace.with-queue, .workspace.with-player {
-    padding: var(--space-sm);
+    --workspace-padding: var(--space-sm);
+
     gap: var(--space-sm);
     block-size: auto;
     min-block-size: 100dvh;
@@ -85,7 +86,8 @@
 // The last track reserves 4 px of extra separation without resizing the player.
 @media (width > 77rem) {
   :root[data-ambient-desktop] .workspace {
-    padding-block: 16px;
+    --workspace-padding-block: 16px;
+
     row-gap: 16px;
     grid-template-rows: 68px minmax(0, 1fr);
   }

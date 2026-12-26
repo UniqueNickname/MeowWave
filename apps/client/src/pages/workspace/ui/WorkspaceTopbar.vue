@@ -100,6 +100,20 @@ function accountAction(id: string) {
   min-block-size: 3.625rem;
 }
 
+.topbar[data-window-drag-region] {
+  position: relative;
+  margin-inline: calc(-1 * var(--workspace-padding));
+  padding-inline: var(--workspace-padding);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 100%;
+    block-size: var(--workspace-padding-block, var(--workspace-padding));
+  }
+}
+
 .history, .navigation {
   display: flex;
   align-items: center;
