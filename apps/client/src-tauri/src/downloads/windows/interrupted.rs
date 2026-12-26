@@ -157,8 +157,8 @@ impl DownloadService {
 mod tests {
     use super::*;
     use crate::auth::{offline::tests::signed_grant, OfflineAccess, Role, Session, Status, User};
+    use crate::library::catalog::storage::tests::hex_digest;
     use meowwave_native_music::audio_provenance::{AudioProvenance, Delivery};
-    use sha2::{Digest, Sha256};
     use zeroize::Zeroizing;
 
     fn wav() -> Vec<u8> {
@@ -235,7 +235,7 @@ mod tests {
                 operation_id: operations.get(&recording).cloned(),
                 title: "Synthetic fixture".into(),
                 artist: None,
-                object_key: format!("{:x}", Sha256::digest(&data)),
+                object_key: hex_digest(&data),
                 size_bytes: data.len() as u64,
                 mime_type: "audio/wav".into(),
                 expected_ms: 1000,

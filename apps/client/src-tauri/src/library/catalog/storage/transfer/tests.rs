@@ -1,3 +1,4 @@
+use super::super::tests::hex_digest;
 use super::*;
 
 #[test]
@@ -152,11 +153,4 @@ async fn interrupted_transfer_resumes_exact_bytes_using_range() {
     let result = transfer(grant, 16384, &|_| true, None).await;
     server.join().unwrap();
     assert_eq!(std::fs::read(result.unwrap().path).unwrap(), expected);
-}
-
-fn hex_digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }

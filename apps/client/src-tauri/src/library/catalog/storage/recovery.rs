@@ -175,7 +175,7 @@ impl Staged {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sha2::{Digest, Sha256};
+    use crate::library::catalog::storage::tests::hex_digest;
 
     #[test]
     fn only_a_complete_exact_profile_transfer_is_recoverable() {
@@ -193,7 +193,7 @@ mod tests {
             recording,
             title: "Test".into(),
             artist: None,
-            object_key: format!("{:x}", Sha256::digest(bytes)),
+            object_key: hex_digest(bytes),
             size_bytes: bytes.len() as u64,
             mime_type: "audio/wav".into(),
             expected_ms: 1000,

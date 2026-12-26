@@ -465,8 +465,16 @@ async fn fetch_for(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
+
+    pub(crate) fn hex_digest(bytes: &[u8]) -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
 
     #[test]
     fn object_url_is_digest_only_and_rejects_untrusted_transport() {
