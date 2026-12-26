@@ -203,3 +203,66 @@ fn actual_http_failure_status_is_logged_without_response_body() {
         3
     );
 }
+
+#[test]
+fn rejected_media_address_is_classified_without_disclosing_signed_url() {
+    let mut steps = vec![search_fixture()];
+    for _ in 0..3 {
+        let mut step = play_fixture();
+        step.body = serde_json::to_vec(&json!({
+            "rid": SECRET,
+            "url": format!("https://{SECRET}.cdn.example.com/{SECRET}?token={SECRET}"),
+        }))
+        .unwrap();
+        steps.push(step);
+    }
+    let rows = with_trace(steps, |dir| {
+        shared_session();
+        search_with_retry("Artist Song", &["Song".into()]);
+        assert!(matches!(
+            prepare(&id(), dir, |_| true),
+            Err(MusicError::ProviderFailed)
+        ));
+    });
+    let rejected: Vec<_> = rows
+        .iter()
+        .filter(|row| row["stage"] == "monochrome_media_location_rejected")
+        .collect();
+    assert_eq!(rejected.len(), 3);
+    for row in rejected {
+        assert_eq!(row["details"]["phase"], "play_response");
+        assert_eq!(row["details"]["reason"], "host_not_allowlisted");
+        assert_eq!(row["details"]["scheme"], "https");
+        assert_eq!(row["details"]["domain_suffix"], "example.com");
+        assert_eq!(row["details"]["query_present"], true);
+    }
+}
+
+#[test]
+fn media_address_validation_keeps_the_existing_admission_rules() {
+    for (url, reason) in [
+        ("http://conductor.monochrome.st/", "non_https_scheme"),
+        ("https://user@conductor.monochrome.st/", "username_present"),
+        (
+            "https://:password@conductor.monochrome.st/",
+            "password_present",
+        ),
+        ("https://conductor.monochrome.st:444/", "non_default_port"),
+        ("https://conductor.monochrome.st/#x", "fragment_present"),
+        ("https://example.com/", "host_not_allowlisted"),
+        ("https://127.0.0.1/", "host_not_allowlisted"),
+    ] {
+        let parsed = Url::parse(url).unwrap();
+        assert_eq!(media_location_rejection(&parsed), Some(reason));
+        assert!(!media_host(&parsed, "test"));
+    }
+    for url in [
+        "https://conductor.monochrome.st/",
+        "https://cdn.monochrome.st/fixture?opaque=1",
+        "https://cdn.monochrome.st:443/fixture",
+    ] {
+        let parsed = Url::parse(url).unwrap();
+        assert_eq!(media_location_rejection(&parsed), None);
+        assert!(media_host(&parsed, "test"));
+    }
+}

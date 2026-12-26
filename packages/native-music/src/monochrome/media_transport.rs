@@ -13,7 +13,7 @@ use std::{
 };
 
 async fn get(url: Url, phase: &'static str) -> Result<reqwest::Response, MusicError> {
-    if !media_host(&url) {
+    if !media_host(&url, phase) {
         return Err(diag::failure(phase, "invalid_media_location"));
     }
     let response = crate::transport::send(client()?.get(url))
@@ -62,7 +62,7 @@ pub(super) async fn play(id: &str, failed: Option<&str>) -> Result<(Url, String)
                         .join(&raw)
                         .map_err(|_| diag::failure("play", "invalid_media_location"))?
                 };
-                if !media_host(&url) {
+                if !media_host(&url, "play_response") {
                     return Err(diag::failure("play", "unapproved_media_location"));
                 }
                 report(&rid).await;

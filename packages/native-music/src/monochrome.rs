@@ -160,15 +160,39 @@ fn build_candidate(item: &Value, titles: &[String]) -> Option<Candidate> {
     })
 }
 
-fn media_host(url: &Url) -> bool {
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port().is_none()
-        && url.fragment().is_none()
-        && url
-            .host_str()
-            .is_some_and(|host| host == HOST || host.ends_with(".monochrome.st"))
+// Keep the pre-existing media-host admission rule exactly as restrictive.
+fn media_location_rejection(url: &Url) -> Option<&'static str> {
+    if url.scheme() != "https" {
+        Some("non_https_scheme")
+    } else if !url.username().is_empty() {
+        Some("username_present")
+    } else if url.password().is_some() {
+        Some("password_present")
+    } else if url.port().is_some() {
+        Some("non_default_port")
+    } else if url.fragment().is_some() {
+        Some("fragment_present")
+    } else if !url
+        .host_str()
+        .is_some_and(|host| host == HOST || host.ends_with(".monochrome.st"))
+    {
+        Some(if url.host_str().is_some() {
+            "host_not_allowlisted"
+        } else {
+            "missing_host"
+        })
+    } else {
+        None
+    }
+}
+
+fn media_host(url: &Url, phase: &'static str) -> bool {
+    if let Some(reason) = media_location_rejection(url) {
+        diag::media_location_rejected(phase, reason, url);
+        false
+    } else {
+        true
+    }
 }
 
 fn client() -> Result<Client, MusicError> {
@@ -177,10 +201,13 @@ fn client() -> Result<Client, MusicError> {
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
-            if media_host(attempt.url()) && attempt.previous().len() < 3 {
-                attempt.follow()
-            } else {
+            if !media_host(attempt.url(), "redirect") {
                 attempt.error("unapproved provider redirect")
+            } else if attempt.previous().len() >= 3 {
+                diag::media_location_rejected("redirect", "redirect_limit", attempt.url());
+                attempt.error("unapproved provider redirect")
+            } else {
+                attempt.follow()
             }
         }))
         .user_agent("MeowWave/0.1")
