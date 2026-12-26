@@ -20,7 +20,7 @@ function catalogCandidate(entry: CatalogSearchEntry, evidence: AudioEvidence): A
     const record = entry.recording
     return [{
       id: record.id, kind: 'canonical', title: record.title, artists: record.artists.map(artist => artist.name),
-      credit_aliases: record.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [] })),
+      credit_aliases: record.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [], canonical_id: artist.id })),
       album: record.metadata?.album_title, duration: record.duration_ms, version: record.version_kind, evidence,
     }]
   }

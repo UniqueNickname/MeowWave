@@ -79,7 +79,11 @@ pub(super) async fn assets(
                         .filter_map(Value::as_str)
                         .take(32)
                         .collect();
-                    Some(json!({"name":name,"aliases":aliases}))
+                    let mut credit = json!({"name":name,"aliases":aliases});
+                    if let Some(id) = artist["id"].as_str() {
+                        credit["canonical_id"] = json!(id);
+                    }
+                    Some(credit)
                 })
                 .collect();
             Some(AssetEvidence {

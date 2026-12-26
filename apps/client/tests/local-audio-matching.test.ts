@@ -83,6 +83,18 @@ describe('local audio matching', () => {
     expect(strictAudioMatch(tagged, { ...localized, credit_aliases: [...localized.credit_aliases, { name: 'Guest', aliases: ['English Artist'] }] })).toBe(false)
   })
 
+  it('groups duplicate credit labels only through the same confirmed canonical identity', () => {
+    const tagged = { ...row, tags: { ...row.tags!, artists: ['English Artist; Guest'] } }
+    const first = { name: '日本語', aliases: ['English Artist'], canonical_id: 'verified-artist' }
+    const verified = { ...candidate, artists: ['日本語', 'English Artist', 'Guest'], credit_aliases: [first,
+      { name: 'English Artist', aliases: [], canonical_id: 'verified-artist' }] }
+    expect(strictAudioMatch(tagged, verified)).toBe(true)
+    expect(strictAudioMatch(tagged, { ...verified, credit_aliases: [...verified.credit_aliases, first] })).toBe(true)
+    expect(strictAudioMatch(tagged, { ...verified, credit_aliases: [first, { name: 'English Artist', aliases: [], canonical_id: 'other-artist' }] })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...verified, artists: [...verified.artists, 'Another'] })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...verified, credit_aliases: [first, { ...first, aliases: [], canonical_id: 'other-artist' }] })).toBe(false)
+  })
+
   it('distinguishes byte duplicates, digest conflicts, and insufficient tags', () => {
     const digest = { ...candidate, evidence: 'digest' as const }
     expect(classifyLocalAudio(row, [digest]).state).toBe('duplicate')

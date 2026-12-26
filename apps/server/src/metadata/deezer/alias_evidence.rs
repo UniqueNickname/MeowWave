@@ -42,13 +42,7 @@ impl Deezer {
         let value = self.get(&format!("/track/{id}"), None, 0, 1).await?;
         // Unlike the display projection, a proof cannot silently truncate
         // or skip incomplete/invalid provider credits.
-        let contributors = value["contributors"]
-            .as_array()
-            .filter(|list| {
-                list.len() <= 50 && list.iter().all(|row| mapping::artist(row).is_some())
-            })
-            .ok_or(MetadataError::InvalidResponse)?;
-        if contributors.is_empty() || mapping::artist(&value["artist"]).is_none() {
+        if !mapping::complete_recording_credits(&value) {
             return Err(MetadataError::InvalidResponse);
         }
         let track = track(&value, None)

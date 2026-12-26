@@ -170,6 +170,37 @@ describe('local audio discography assistant', () => {
     expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'discovery_import_recording')).toBe(false)
   })
 
+  it('hydrates complete credits of the exact saved Deezer track before choosing an edition', async () => {
+    const tagged = { ...row, tags: { ...row.tags!, artists: ['Artist', 'Guest'] } }
+    const edition = { id: '550065052', title: 'Album', artist: 'Artist', equivalence: 'proven', preferredSavedIds: ['550065052'] }
+    const saved: AudioCandidate = { id: '101', provider: 'deezer', kind: 'discovery', title: 'Tune', artists: ['Artist'], album: 'Album', duration: 125000, evidence: 'provider', edition }
+    const sibling: AudioCandidate = { ...saved, id: 'mc-t-1', provider: 'monochrome', artists: ['Artist', 'Guest'], edition: { ...edition, id: 'mc-a-1' } }
+    const artist = { id: '1', name: 'Artist' }
+    const guest = { id: '2', name: 'Guest' }
+    let track = { id: '101', title: 'Tune', duration_ms: 125000, artist, contributors: [artist, guest], album: { id: edition.id, title: 'Album' } }
+    let partial = false
+    vi.mocked(invoke).mockImplementation(async cmd => {
+      if (cmd === 'import_metadata_lookup') return { providers: ['monochrome', 'deezer'] }
+      if (cmd === 'catalog_discovery') return { artists: [artist, guest], tracks: [track], albums: [track.album], partial, next_offset: null }
+      if (cmd === 'discovery_track_states') return { '101': { kind: 'known', recording: { ...recording(canonical, 'Tune'), artists: [artist, guest] } } }
+      return null
+    })
+    const ai = createLocalAudioAi(new AbortController().signal, () => {})
+    expect(await ai.confirmFallback(tagged, [sibling, saved])).toMatchObject({ state: 'unique', candidates: [{ id: canonical, provider: 'deezer' }] })
+    expect(await ai.confirmFallback(tagged, [sibling, saved])).toMatchObject({ state: 'unique' })
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'catalog_discovery')).toHaveLength(1)
+    const match = () => createLocalAudioAi(new AbortController().signal, () => {}).confirmFallback(tagged, [sibling, saved])
+    partial = true
+    expect(await match()).toBeUndefined()
+    partial = false
+    track = { ...track, album: { ...track.album, id: 'wrong-album' } }
+    expect(await match()).toBeUndefined()
+    track = { ...track, album: { ...track.album, id: edition.id }, contributors: [artist] }
+    expect(await match()).toBeUndefined()
+    track = { ...track, contributors: [artist, guest], id: 'other-track' }
+    expect(await match()).toBeUndefined()
+  })
+
   it('keeps a verified canonical source link even when the saved album display name has been merged', async () => {
     vi.mocked(invoke).mockImplementation(async (cmd, args) => {
       if (cmd === 'import_preview') return { preview: { id: 'preview' } }

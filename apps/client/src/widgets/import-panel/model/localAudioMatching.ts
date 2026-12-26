@@ -15,7 +15,7 @@ export interface AudioCandidate {
   provider?: string
   edition?: AudioAlbum
   aliases?: { title: string; artist: string; album?: string }[]
-  credit_aliases?: { name: string; aliases: string[] }[]
+  credit_aliases?: { name: string; aliases: string[]; canonical_id?: string }[]
 }
 export type AudioLookupIssue = 'offline' | 'catalog' | 'sources' | 'deferred'
 export interface AudioMatch { state: AudioMatchState; candidates: AudioCandidate[]; issue?: AudioLookupIssue }
@@ -106,22 +106,34 @@ export function sameCreditNames(title: string, artists: string[], candidate: Pic
   if (credit(left) && credit(left) === credit(right)) return true
   // Each known alias belongs to a credited canonical artist, not a global
   // translation table. Never substitute a guest or guess an ambiguous alias.
-  const proven = new Map<string, Set<string>>()
+  const proven = new Map<string, { canonicalId?: string; aliases: Set<string> }>()
   for (const artist of candidate.credit_aliases ?? []) {
     const name = audioNameKey(artist.name)
     if (!name || !right.some(value => audioNameKey(value) === name)) continue
-    if (proven.has(name)) return false
-    const aliases = new Set<string>()
+    const canonicalId = artist.canonical_id
+    const prior = proven.get(name)
+    // Duplicate labels are safe only if they reference the same exact
+    // canonical identity. Never merge names based on overlapping aliases.
+    if (prior && (!canonicalId || prior.canonicalId !== canonicalId)) return false
+    const aliases = prior?.aliases ?? new Set<string>()
     for (const alias of artist.aliases.map(audioNameKey).filter(Boolean)) aliases.add(alias)
-    proven.set(name, aliases)
+    proven.set(name, { canonicalId, aliases })
   }
   if (!proven.size) return false
-  const groups = new Set(right.map(audioNameKey).filter(Boolean))
+  const groups = new Map<string, Set<string>>()
+  for (const name of new Set(right.map(audioNameKey).filter(Boolean))) {
+    const evidence = proven.get(name)
+    const group = evidence?.canonicalId ? `id:${evidence.canonicalId}` : `name:${name}`
+    const aliases = groups.get(group) ?? new Set<string>()
+    aliases.add(name)
+    for (const alias of evidence?.aliases ?? []) aliases.add(alias)
+    groups.set(group, aliases)
+  }
   const local = new Set(left.map(audioNameKey).filter(Boolean))
   if (!local.size || local.size !== groups.size) return false
   const assigned = new Set<string>()
   for (const key of local) {
-    const owners = [...groups].filter(name => name === key || proven.get(name)?.has(key))
+    const owners = [...groups].filter(([, aliases]) => aliases.has(key)).map(([id]) => id)
     if (owners.length !== 1 || assigned.has(owners[0]!)) return false
     assigned.add(owners[0]!)
   }

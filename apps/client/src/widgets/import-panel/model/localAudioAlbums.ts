@@ -4,7 +4,7 @@ import type { AudioCandidate } from './localAudioMatching'
 import { discoverCatalog, importMetadataPlan, readArtistProfile, readCatalogPage, readCatalogSearchPage, readDiscoveryAlbum } from '../../../shared/platform'
 import { readDiscoveryTrackStates } from '../../../shared/platform/catalog'
 import { logCandidates } from './localAudioDiagnostics'
-import { albumTitleKey, audioNameKey, editionAudioSuggestion, sameCreditNames, soundtrackBase } from './localAudioMatching'
+import { albumTitleKey, audioNameKey, editionAudioSuggestion, sameAudioVersion, sameCreditNames, soundtrackBase, strictAudioReasons } from './localAudioMatching'
 import { metadataChoiceSource } from './missingLookup'
 
 export interface AudioAlbum {
@@ -52,7 +52,7 @@ async function discoveryPlan(): Promise<ImportMetadataSource[]> {
 function fromCatalog(record: CatalogTrack, album: AudioAlbum): AudioCandidate {
   return {
     id: record.id, kind: 'canonical', title: record.title, artists: record.artists.map(artist => artist.name),
-    credit_aliases: record.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [] })),
+    credit_aliases: record.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [], canonical_id: artist.id })),
     album: album.title, duration: record.duration_ms, version: record.version_kind, evidence: 'catalog', edition: album,
   }
 }
@@ -93,25 +93,71 @@ type CreditProfiles = Map<string, Promise<CreditProfile | null>>
 async function creditAliases(track: DiscoveryTrack, canonical: Record<string, string>, profiles: CreditProfiles, signal: AbortSignal) {
   const artists = [track.artist, ...(track.contributors ?? [])]
   const byName = new Map<string, string>()
+  const unique = new Map<string, typeof track.artist>()
   for (const artist of artists) {
+    if (!artist.id) continue
     const key = audioNameKey(artist.name)
     const identity = canonical[artist.id] ?? artist.id
     if (byName.has(key) && byName.get(key) !== identity) return []
     byName.set(key, identity)
+    // Provider detail often repeats the primary artist in contributors.
+    unique.set(`${artist.id}:${key}`, artist)
   }
-  return (await Promise.all(artists.map(async (artist) => {
+  return (await Promise.all(Array.from(unique.values(), async (artist) => {
     const id = canonical[artist.id]
     if (!id || signal.aborted) return null
     let pending = profiles.get(id)
     if (!pending) {
       if (profiles.size >= MAX_CREDIT_PROFILES) return null
-      pending = readArtistProfile(id, false).catch(() => null)
+      pending = readArtistProfile(id, false, true).catch(() => null)
       profiles.set(id, pending)
     }
     const profile = await pending
-    if (signal.aborted || profile?.id !== id) return null
-    return { name: artist.name, aliases: [profile.name, ...(profile.alias_names ?? [])] }
+    if (signal.aborted) return null
+    return { name: artist.name, canonical_id: id, aliases: profile?.id === id ? [profile.name, ...(profile.alias_names ?? [])] : [] }
   }))).filter(value => value !== null)
+}
+
+// A release list may expose just the primary artist. Read the exact saved
+// edition's track detail (not a new search) after title/edition/time agree.
+// This cache is scoped to one import operation and is bounded across rows.
+export function createSavedCreditHydrator(signal: AbortSignal) {
+  const details = new Map<string, Promise<AudioCandidate | null>>()
+  const profiles: CreditProfiles = new Map()
+  async function exact(candidate: AudioCandidate) {
+    const album = candidate.edition
+    if (!album || signal.aborted) return null
+    const result = await discoverCatalog({ scope: 'recording', id: candidate.id, offset: 0 }, false, signal).catch(() => null)
+    const track = result?.tracks?.length === 1 ? result.tracks[0] : undefined
+    if (signal.aborted || !result || result.partial || !track || track.id !== candidate.id || track.album?.id !== album.id
+      || !track.contributors?.length || !candidate.duration || Math.abs(track.duration_ms - candidate.duration) > 2500) return null
+    const [fresh] = fromDiscovery(track, album)
+    if (!fresh || !sameAudioVersion(candidate, fresh)) return null
+    const credit_aliases = await creditAliases(track, result.canonical_artists ?? {}, profiles, signal)
+    return { ...fresh, credit_aliases }
+  }
+  return async (row: ScanRow, candidate: AudioCandidate, plan: string[], log?: LogMatch): Promise<AudioCandidate> => {
+    const album = candidate.edition
+    if (!album || candidate.kind !== 'discovery' || candidate.provider !== 'deezer' || !plan.includes('deezer')
+      || !album.preferredSavedIds?.includes(album.id) || album.savedStateUnavailable || signal.aborted) return candidate
+    const reasons = strictAudioReasons(row, candidate)
+    if (reasons.length !== 1 || reasons[0] !== 'CREDIT_MISMATCH') return candidate
+    const key = `${album.id}:${candidate.id}`
+    let pending = details.get(key)
+    if (!pending) {
+      if (details.size >= MAX_TRACKS) return candidate
+      pending = exact(candidate)
+      details.set(key, pending)
+    }
+    const refreshed = await pending
+    if (signal.aborted) return candidate
+    if (!refreshed || strictAudioReasons(row, refreshed).length) {
+      log?.('fallback', refreshed ? 'SAVED_CREDIT_DETAIL_MISMATCH' : 'SAVED_CREDIT_DETAIL_UNAVAILABLE', 1, refreshed ?? candidate)
+      return candidate
+    }
+    log?.('fallback', 'SAVED_CREDIT_DETAIL_VERIFIED', 1, refreshed)
+    return refreshed
+  }
 }
 
 async function discoveryTracks(album: AudioAlbum, signal: AbortSignal, profiles: CreditProfiles) {
@@ -152,7 +198,9 @@ async function discoveryTracks(album: AudioAlbum, signal: AbortSignal, profiles:
     // contributors or aliases when the saved catalog snapshot is incomplete.
     const canonical = fromCatalog(state.recording, album)
     const fullCredits = sameCreditNames(track.title, track.artists, canonical)
-    return [{ ...canonical, artists: fullCredits ? canonical.artists : [...new Set([...canonical.artists, ...track.artists])], provider: track.provider, aliases: track.aliases }]
+    const credit_aliases = [...(canonical.credit_aliases ?? []), ...(track.credit_aliases ?? []).filter(alias => alias.canonical_id)]
+    return [{ ...canonical, artists: fullCredits ? canonical.artists : [...new Set([...canonical.artists, ...track.artists])],
+      credit_aliases: fullCredits ? canonical.credit_aliases : credit_aliases, provider: track.provider, aliases: track.aliases }]
   })
   return { tracks, incomplete: incomplete || offset !== null }
 }

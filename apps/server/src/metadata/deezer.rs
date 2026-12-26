@@ -397,6 +397,9 @@ impl Deezer {
             artists: unique(artists.into_iter(), |artist| &artist.id),
             albums: primary.album.iter().cloned().collect(),
             tracks: vec![primary],
+            // A summary remains displayable, but must not be used by the
+            // importer as complete proof of the recording's credits.
+            partial: !mapping::complete_recording_credits(&data),
             ..Default::default()
         })
     }

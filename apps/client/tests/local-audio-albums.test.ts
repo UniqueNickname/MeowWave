@@ -57,7 +57,7 @@ it('finds all 36 tagged tracks from one album lookup, despite an unavailable sea
 
 it('uses only an exact provider artist canonical link to prove localized album credits', async () => {
   fixture()
-  const track = { ...tracks[0]!, artist: { name: '日本語', id: 'mc-r-1' }, contributors: [{ id: 'mc-r-2', name: 'Guest' }] }
+  const track = { ...tracks[0]!, artist: { name: '日本語', id: 'mc-r-1' }, contributors: [{ id: 'mc-r-1', name: '日本語' }, { id: 'mc-r-2', name: 'Guest' }] }
   const local = { ...row(0), tags: { ...row(0).tags!, artists: ['English Artist; Guest'] } }
   calls.profile.mockResolvedValue({ id: recordingId, name: 'English Artist', alias_names: ['日本語'] })
   calls.discover.mockImplementation(({ q }) => Promise.resolve(q
@@ -66,7 +66,7 @@ it('uses only an exact provider artist canonical link to prove localized album c
   const [candidate] = await albumAudioCandidates(local, new Map(), false, new AbortController().signal)
   expect(candidate?.id).toBe(track.id)
   expect(strictAudioMatch(local, candidate!)).toBe(true)
-  expect(calls.profile).toHaveBeenCalledExactlyOnceWith(recordingId, false)
+  expect(calls.profile).toHaveBeenCalledExactlyOnceWith(recordingId, false, true)
   calls.profile.mockResolvedValue({ id: 'unrelated', name: 'English Artist', alias_names: ['日本語'] })
   const [unproven] = await albumAudioCandidates(local, new Map(), false, new AbortController().signal)
   expect(strictAudioMatch(local, unproven!)).toBe(false)

@@ -9,7 +9,7 @@ import { analyzeYandexImport } from '../../../shared/platform/imports'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { analyzeArtistSteps } from './artistImportAnalysis'
 import { diagnosticCode } from './importDiagnostics'
-import { savedEquivalentCandidate } from './localAudioAlbums'
+import { createSavedCreditHydrator, savedEquivalentCandidate } from './localAudioAlbums'
 import { logCandidates } from './localAudioDiagnostics'
 import { albumTitleKey, audioCreditNames, audioNameKey, compatibleAudioDuration, editionAudioSuggestion, sameAudioCredits, sameAudioVersion, strictAudioMatch, sufficientAudioTags } from './localAudioMatching'
 
@@ -65,6 +65,7 @@ function delay(ms: number, signal: AbortSignal) {
 
 export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnalysisStatus) => void, log?: LogMatch) {
   const current = () => !signal.aborted
+  const hydrateSavedCredit = createSavedCreditHydrator(signal)
   const jobId = crypto.randomUUID()
   const complete = new Set<string>()
   const unavailable = new Set<string>()
@@ -128,7 +129,7 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
     const selection = (record: CatalogTrack): AudioCandidate => ({ ...candidate, id: record.id, kind: 'canonical',
       title: record.title, duration: record.duration_ms, version: record.version_kind,
       artists: record.artists.map(artist => artist.name),
-      credit_aliases: record.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [] })),
+      credit_aliases: record.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [], canonical_id: artist.id })),
       album: record.metadata?.album_title ?? candidate.album })
     let selected = selection(recording)
     if (!current()) return undefined
@@ -179,8 +180,15 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
       const plan: string[] = await importMetadataPlan()
       if (!current()) return undefined
       const album = row.tags.album?.trim()
-      logCandidates(log, row, 'fallback', candidates)
-      const valid = candidates.filter(candidate =>
+      // Hydrate only exact saved-edition suggestions before credit filtering.
+      // Sequential requests respect the provider's existing metadata throttle.
+      const hydrated: AudioCandidate[] = []
+      for (const candidate of candidates) {
+        hydrated.push(await hydrateSavedCredit(row, candidate, plan, log))
+        if (!current()) return undefined
+      }
+      logCandidates(log, row, 'fallback', hydrated)
+      const valid = hydrated.filter(candidate =>
         (candidate.kind === 'canonical' || candidate.kind === 'discovery' && !!candidate.provider)
         && (!candidate.provider || plan.includes(candidate.provider))
         && (!album || !!candidate.album && albumTitleKey(album) === albumTitleKey(candidate.album))
