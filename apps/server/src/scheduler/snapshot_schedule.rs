@@ -128,17 +128,21 @@ async fn admit(
 pub(super) async fn dispatch(
     database: &SqlitePool,
     now: impl Fn() -> Result<i64, sqlx::Error>,
+    require_weekly_preparation: bool,
 ) -> Result<(), sqlx::Error> {
     let workers: i64 =
         sqlx::query_scalar("SELECT max_concurrent FROM recommendation_dispatch WHERE id=1")
             .fetch_one(database)
             .await?;
     if workers == 2 {
-        let (left, right) = tokio::join!(batch(database, &now, 2), batch(database, &now, 2));
+        let (left, right) = tokio::join!(
+            batch(database, &now, 2, require_weekly_preparation),
+            batch(database, &now, 2, require_weekly_preparation)
+        );
         left?;
         right
     } else {
-        batch(database, &now, 4).await
+        batch(database, &now, 4, require_weekly_preparation).await
     }
 }
 
@@ -146,9 +150,11 @@ async fn batch(
     database: &SqlitePool,
     now: &impl Fn() -> Result<i64, sqlx::Error>,
     limit: u8,
+    require_weekly_preparation: bool,
 ) -> Result<(), sqlx::Error> {
     for _ in 0..limit {
-        let Some(job) = queue::claim(database, now()?).await? else {
+        let Some(job) = queue::claim_prepared(database, now()?, require_weekly_preparation).await?
+        else {
             break;
         };
         let baseline = super::process_usage::sample();

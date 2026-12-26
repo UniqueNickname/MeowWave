@@ -140,15 +140,116 @@ class AmbientNativeUiTest {
         android.util.Log.e("MeowWaveRuntime","Visible fixture labels: "+visible.distinct().take(40).joinToString(" | "))
         throw AssertionError("Native WebView never rendered: $text")
     }
+    // Menu rows can move while the mobile header/scroll container settles.
+    // Activate the exact native accessibility target instead of reusing a
+    // transient screen coordinate, which can hit the neighbouring account row.
+    private fun tapMenuItem(text:String) {
+        val deadline=SystemClock.elapsedRealtime()+30_000
+        fun clickable(node:AccessibilityNodeInfo):AccessibilityNodeInfo? {
+            var parent:AccessibilityNodeInfo?=node
+            while(parent!=null&&!parent.isClickable)parent=parent.parent
+            return parent
+        }
+        while(SystemClock.elapsedRealtime()<deadline){
+            val label=scan(automation.rootInActiveWindow){node->
+                (node.text?.toString()?.trim()?.equals(text,true)==true ||
+                    node.contentDescription?.toString()?.trim()?.equals(text,true)==true) &&
+                    clickable(node)!=null
+            }
+            val target=label?.let(::clickable)
+            if(target!=null){
+                if(!target.isVisibleToUser){
+                    target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+                }else if(target.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
+                    return
+                }
+            }
+            SystemClock.sleep(250)
+        }
+        runCatching { screenshot("failure-menu") }
+        throw AssertionError("Native menu item could not be activated: $text")
+    }
+
     private fun tap(text:String) {
         val node=await(text,true)
         val bounds=Rect();node.getBoundsInScreen(bounds);assertFalse(bounds.isEmpty)
+        tapAt(bounds.centerX().toFloat(),bounds.centerY().toFloat())
+    }
+
+    private fun tapAt(x:Float,y:Float) {
         val t=SystemClock.uptimeMillis()
-        val down=MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,bounds.centerX().toFloat(),bounds.centerY().toFloat(),0)
-        val up=MotionEvent.obtain(t,t+50,MotionEvent.ACTION_UP,bounds.centerX().toFloat(),bounds.centerY().toFloat(),0)
+        val down=MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,x,y,0)
+        val up=MotionEvent.obtain(t,t+50,MotionEvent.ACTION_UP,x,y,0)
         down.source=InputDevice.SOURCE_TOUCHSCREEN;up.source=InputDevice.SOURCE_TOUCHSCREEN
         try{assertTrue(automation.injectInputEvent(down,true));assertTrue(automation.injectInputEvent(up,true))}
         finally{down.recycle();up.recycle()}
+    }
+
+    private fun exactLabel(node:AccessibilityNodeInfo,text:String)=
+        node.text?.toString()?.trim()?.equals(text,true)==true ||
+            node.contentDescription?.toString()?.trim()?.equals(text,true)==true
+
+    private fun scrollSettingsUp(screen:Rect) {
+        val x=screen.centerX().toFloat()
+        val start=screen.top+screen.height()*0.56f
+        val end=screen.top+screen.height()*0.22f
+        val downTime=SystemClock.uptimeMillis()
+        for(step in 0..6){
+            val action=when(step){
+                0->MotionEvent.ACTION_DOWN
+                6->MotionEvent.ACTION_UP
+                else->MotionEvent.ACTION_MOVE
+            }
+            val event=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),action,x,
+                start+(end-start)*step/6f,0)
+            event.source=InputDevice.SOURCE_TOUCHSCREEN
+            try{assertTrue(automation.injectInputEvent(event,true))}
+            finally{event.recycle()}
+            SystemClock.sleep(45)
+        }
+        // Scroll momentum must settle before obtaining new accessibility bounds.
+        SystemClock.sleep(450)
+    }
+
+    /** At 320x640 the settings rows extend below the content viewport.
+     * API29 WebView reports ACTION_CLICK success on a clipped virtual row
+     * even if no page is opened. Use a real gesture and re-read the exact
+     * label bounds above the persistent mini-player, then inject a real tap.
+     * Retry only when the settings index is still displayed, never on a
+     * different destination. The caller still asserts the rendered data. */
+    private fun tapSettingsEntry(text:String) {
+        await(text,true)
+        repeat(4){
+            val root=checkNotNull(automation.rootInActiveWindow)
+            val screen=Rect().also{root.getBoundsInScreen(it)}
+            assertFalse(screen.isEmpty)
+            scrollSettingsUp(screen)
+            val active=automation.rootInActiveWindow
+            val label=scan(active){node->exactLabel(node,text)&&node.isVisibleToUser}
+            val footer=scan(active){node->exactLabel(node,"Open player")&&node.isVisibleToUser}
+            val back=scan(active){node->exactLabel(node,"Back")&&node.isVisibleToUser}
+            val top=back?.let{Rect().also{r->it.getBoundsInScreen(r)}.bottom}
+                ?.takeIf{it in screen.top..(screen.top+screen.height()/3)}?:screen.top
+            val bottom=footer?.let{Rect().also{r->it.getBoundsInScreen(r)}.top}
+                ?.takeIf{it in (screen.top+screen.height()/2)..screen.bottom}?:screen.bottom-screen.height()/5
+            if(label!=null){
+                val bounds=Rect().also{label.getBoundsInScreen(it)}
+                if(!bounds.isEmpty && bounds.centerY()>top+6 && bounds.centerY()<bottom-6){
+                    tapAt(bounds.centerX().toFloat(),bounds.centerY().toFloat())
+                    val other=if(text=="Listening history")"Statistics" else "Listening history"
+                    val deadline=SystemClock.elapsedRealtime()+2_000
+                    while(SystemClock.elapsedRealtime()<deadline){
+                        val settings=scan(automation.rootInActiveWindow){node->
+                            (exactLabel(node,"Settings")&&!node.isClickable)||exactLabel(node,other)
+                        }
+                        if(settings==null)return
+                        SystemClock.sleep(150)
+                    }
+                }
+            }
+        }
+        runCatching { screenshot("failure-settings-entry") }
+        throw AssertionError("Native settings entry could not be activated: $text")
     }
     /** The fixture JPEG has a distinctive magenta swatch. Verify actual
      * composited pixels, not just a DOM image which might have zero height.
@@ -234,12 +335,12 @@ class AmbientNativeUiTest {
             tap("Back")
             tap("Close player")
             tap("Home")
-            tap("Settings")
-            tap("Listening history")
+            tapMenuItem("Settings")
+            tapSettingsEntry("Listening history")
             await("2 min")
             screenshot("history")
             tap("Back")
-            tap("Statistics")
+            tapSettingsEntry("Statistics")
             await("2 min")
             screenshot("statistics")
         }finally{

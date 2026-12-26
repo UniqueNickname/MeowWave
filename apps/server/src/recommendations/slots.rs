@@ -12,6 +12,7 @@ pub(crate) struct Slots {
     pub(crate) daily_started_at: i64,
     #[cfg(test)]
     pub(crate) daily_next_at: i64,
+    #[cfg(test)]
     pub(crate) weekly_next_at: i64,
 }
 
@@ -31,6 +32,7 @@ pub(crate) async fn current_slots(
         #[cfg(test)]
         daily_next_at: daily.next,
         weekly: weekly.date,
+        #[cfg(test)]
         weekly_next_at: weekly.next,
         thematic: thematic.date,
         acoustic: acoustic.date,

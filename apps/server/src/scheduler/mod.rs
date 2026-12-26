@@ -94,7 +94,7 @@ async fn poll_snapshots_at(
         return Ok(());
     }
     recommendations::enqueue(database, now, started_at).await?;
-    snapshot_schedule::dispatch(database, read_clock).await?;
+    snapshot_schedule::dispatch(database, read_clock, prepare_profiles).await?;
     if prepare_profiles && readiness == preparation::Readiness::Ready {
         // Process debounced changes even when today's preparation is already
         // complete. This still runs on the same lane, never alongside a snapshot.

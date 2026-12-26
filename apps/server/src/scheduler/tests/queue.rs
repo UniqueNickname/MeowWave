@@ -200,3 +200,55 @@ async fn opt_in_two_does_not_duplicate_a_scope_or_allow_a_third_lease() {
     assert_ne!(first.scope, second.scope);
     assert!(queue::claim(&db, 100).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn weekly_claim_waits_for_matching_manual_generation_preparation() {
+    use crate::scheduler::queue;
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&directory.path().join("weekly-claim.sqlite"))
+        .await
+        .unwrap();
+    add_user(&db, "alice").await;
+    add_job(&db, "weekly_releases", "alice", "2026-12-26").await;
+    let id: String = sqlx::query_scalar("SELECT id FROM jobs WHERE kind='weekly_releases'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE jobs SET manual_priority=1,generation_revision=2,next_attempt_at=1")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO recommendation_weekly_preparation(slot,request_key,started_at,finished_at)
+         VALUES('2026-12-26','automatic',1,2),('2026-12-26',?,1,2)",
+    )
+    .bind(format!("manual/{id}/1"))
+    .execute(&db)
+    .await
+    .unwrap();
+    // Neither an automatic pass nor the preceding manual pass covers this job.
+    assert!(queue::claim_prepared(&db, 100, true)
+        .await
+        .unwrap()
+        .is_none());
+    sqlx::query(
+        "INSERT INTO recommendation_weekly_preparation(slot,request_key,started_at)
+         VALUES('2026-12-26',?,100)",
+    )
+    .bind(format!("manual/{id}/2"))
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(queue::claim_prepared(&db, 101, true)
+        .await
+        .unwrap()
+        .is_none());
+    // An abandoned reservation falls back to the available catalog after its
+    // external budget, so a failed provider cannot stall the scheduler forever.
+    let job = queue::claim_prepared(&db, 90_100, true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(job.id, id);
+    assert_eq!(job.generation_revision, 2);
+}
