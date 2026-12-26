@@ -32,6 +32,29 @@ impl Deezer {
         Ok((track, isrc))
     }
 
+    pub(crate) async fn release_pair_credit_evidence(
+        &self,
+        id: &str,
+    ) -> Result<(DiscoveryTrack, Option<String>), MetadataError> {
+        if !mapping::valid_id(id) {
+            return Err(MetadataError::Invalid);
+        }
+        let value = self.get(&format!("/track/{id}"), None, 0, 1).await?;
+        // Unlike the display projection, a proof cannot silently truncate
+        // or skip incomplete/invalid provider credits.
+        if !mapping::complete_recording_credits(&value) {
+            return Err(MetadataError::InvalidResponse);
+        }
+        let track = track(&value, None)
+            .filter(|track| track.id == id)
+            .ok_or(MetadataError::InvalidResponse)?;
+        let isrc = value["isrc"]
+            .as_str()
+            .map(str::to_ascii_uppercase)
+            .filter(|code| crate::catalog::artist_evidence::valid_isrc(code));
+        Ok((track, isrc))
+    }
+
     /// Look up a provider-issued recording code, and verify the response
     /// before using the exact artist IDs and complete credit list as evidence.
     pub(crate) async fn recording_by_isrc(

@@ -1,5 +1,6 @@
 import type { ScanRow } from '../src/shared/platform'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { logCandidates } from '../src/widgets/import-panel/model/localAudioDiagnostics'
 import { classifyLocalAudio, strictAudioMatch, strictAudioReasons } from '../src/widgets/import-panel/model/localAudioMatching'
 
 const row: ScanRow = {
@@ -39,12 +40,59 @@ describe('local audio matching', () => {
   it('reports independently observed title, credit, version, duration and album differences without changing matching', () => {
     const tagged = { ...row, tags: { ...row.tags!, title: 'Fixture (P3R Version)', artists: ['English Artist'] } }
     const localized = { ...candidate, title: 'Fixture (P3R ver.)', artists: ['日本語'], duration: 180_000 }
-    expect(strictAudioReasons(tagged, localized)).toEqual(['TITLE_MISMATCH', 'CREDIT_MISMATCH'])
+    expect(strictAudioReasons(tagged, localized)).toEqual(['CREDIT_MISMATCH'])
     expect(strictAudioMatch(tagged, localized)).toBe(false)
     expect(strictAudioReasons(tagged, { ...localized, title: 'Fixture (Live)', version: 'live', duration: 200_000, album: 'Other' })).toEqual([
       'TITLE_MISMATCH', 'CREDIT_MISMATCH', 'VERSION_MISMATCH', 'DURATION_MISMATCH', 'ALBUM_KEY_DIFFERENT',
     ])
     expect(strictAudioReasons(row, candidate)).toEqual([])
+  })
+
+  it('normalizes edition qualifier spelling but never drops the actual version', () => {
+    const tagged = { ...row, tags: { ...row.tags!, title: 'Fixture (P3R Version)' } }
+    expect(strictAudioMatch(tagged, { ...candidate, title: 'Fixture (P3R ver.)' })).toBe(true)
+    expect(strictAudioMatch(tagged, { ...candidate, title: 'Fixture' })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...candidate, title: 'Fixture (P4 Version)' })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...candidate, title: 'Fixture (Opening Movie Version)' })).toBe(false)
+    const instrumental = { ...row, tags: { ...row.tags!, title: 'Fixture -Reload - (Instrumental)' } }
+    expect(strictAudioMatch(instrumental, { ...candidate, title: 'Fixture -Reload- - Instrumental' })).toBe(true)
+    expect(strictAudioMatch(instrumental, { ...candidate, title: 'Fixture -Reload-' })).toBe(false)
+    const opening = { ...row, tags: { ...row.tags!, title: 'Fixture (Opening Movie Version)' } }
+    expect(strictAudioMatch(opening, { ...candidate, title: 'Fixture -Opening Movie Version-' })).toBe(true)
+  })
+
+  it('reports the closest mismatch in an album without changing counts or decisions', () => {
+    const log = vi.fn()
+    const unrelated = { ...candidate, title: 'Unrelated', artists: ['Other'], duration: 80_000 }
+    const nearest = { ...candidate, title: 'Song', artists: ['Other'], duration: 180_000 }
+    logCandidates(log, row, 'album', [unrelated, nearest])
+    expect(log).toHaveBeenCalledWith('album', 'CREDIT_MISMATCH', 2, nearest)
+    expect(log).toHaveBeenCalledWith('album', 'TITLE_MISMATCH', 1, unrelated)
+  })
+
+  it('matches only complete one-to-one verified canonical artist aliases', () => {
+    const tagged = { ...row, tags: { ...row.tags!, artists: ['English Artist; Guest'] } }
+    const localized = { ...candidate, artists: ['日本語', 'Guest'],
+      credit_aliases: [{ name: '日本語', aliases: ['English Artist'] }] }
+    expect(strictAudioMatch(tagged, localized)).toBe(true)
+    expect(classifyLocalAudio(tagged, [{ ...localized, evidence: 'digest' }]).state).toBe('duplicate')
+    expect(strictAudioMatch(tagged, { ...localized, credit_aliases: [] })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...localized, credit_aliases: [...localized.credit_aliases, { name: '日本語', aliases: ['Other Artist'] }] })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...localized, artists: ['日本語', 'Other Guest'] })).toBe(false)
+    expect(strictAudioMatch({ ...tagged, tags: { ...tagged.tags, artists: ['English Artist'] } }, localized)).toBe(false)
+    expect(strictAudioMatch(tagged, { ...localized, credit_aliases: [...localized.credit_aliases, { name: 'Guest', aliases: ['English Artist'] }] })).toBe(false)
+  })
+
+  it('groups duplicate credit labels only through the same confirmed canonical identity', () => {
+    const tagged = { ...row, tags: { ...row.tags!, artists: ['English Artist; Guest'] } }
+    const first = { name: '日本語', aliases: ['English Artist'], canonical_id: 'verified-artist' }
+    const verified = { ...candidate, artists: ['日本語', 'English Artist', 'Guest'], credit_aliases: [first,
+      { name: 'English Artist', aliases: [], canonical_id: 'verified-artist' }] }
+    expect(strictAudioMatch(tagged, verified)).toBe(true)
+    expect(strictAudioMatch(tagged, { ...verified, credit_aliases: [...verified.credit_aliases, first] })).toBe(true)
+    expect(strictAudioMatch(tagged, { ...verified, credit_aliases: [first, { name: 'English Artist', aliases: [], canonical_id: 'other-artist' }] })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...verified, artists: [...verified.artists, 'Another'] })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...verified, credit_aliases: [first, { ...first, aliases: [], canonical_id: 'other-artist' }] })).toBe(false)
   })
 
   it('distinguishes byte duplicates, digest conflicts, and insufficient tags', () => {

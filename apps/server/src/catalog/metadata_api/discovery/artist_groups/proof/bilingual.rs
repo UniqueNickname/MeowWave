@@ -41,8 +41,8 @@ impl RequestCache {
         for batch in choices.chunks(2) {
             let results = collect(batch.iter().map(|&(x, y)| async move {
                 tokio::join!(
-                    self.evidence(left, a, lx, x, false),
-                    self.evidence(right, b, rx, y, false)
+                    self.evidence(left, a, lx, x, false, false),
+                    self.evidence(right, b, rx, y, false, false)
                 )
             }))
             .await;

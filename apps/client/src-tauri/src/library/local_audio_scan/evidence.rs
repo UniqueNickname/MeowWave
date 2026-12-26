@@ -10,6 +10,7 @@ pub(crate) struct AssetEvidence {
     pub id: String,
     pub title: String,
     pub artists: Vec<String>,
+    pub credit_aliases: Vec<Value>,
     pub duration: i64,
     pub version: Option<String>,
     pub album: Option<String>,
@@ -64,11 +65,33 @@ pub(super) async fn assets(
                 .take(16)
                 .filter_map(|artist| artist["name"].as_str().map(str::to_owned))
                 .collect();
+            let credit_aliases = raw["artists"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .take(16)
+                .filter_map(|artist| {
+                    let name = artist["name"].as_str()?;
+                    let aliases: Vec<&str> = artist["alias_names"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .take(32)
+                        .collect();
+                    let mut credit = json!({"name":name,"aliases":aliases});
+                    if let Some(id) = artist["id"].as_str() {
+                        credit["canonical_id"] = json!(id);
+                    }
+                    Some(credit)
+                })
+                .collect();
             Some(AssetEvidence {
                 index: usize::try_from(index).ok()?,
                 id,
                 title,
                 artists,
+                credit_aliases,
                 duration,
                 version: raw["version_kind"].as_str().map(str::to_owned),
                 album: raw["metadata"]["album_title"].as_str().map(str::to_owned),

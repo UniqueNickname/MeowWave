@@ -1,14 +1,15 @@
-import type { ImportItemInput, ScanPage, ScanRow } from '../../../shared/platform'
+import type { CatalogTrack, ImportItemInput, ScanPage, ScanRow } from '../../../shared/platform'
 import type { YandexAnalysisInput, YandexAnalysisResult } from '../../../shared/platform/imports'
 import type { LogMatch } from './localAudioDiagnostics'
 import type { AudioCandidate, AudioMatch } from './localAudioMatching'
-import { importMetadataPlan, previewImport } from '../../../shared/platform'
+import { importMetadataPlan, previewImport, readCatalogSearchPage } from '../../../shared/platform'
 import { readDiscoveryTrackStates } from '../../../shared/platform/catalog'
 import { importDiscoveryRecording } from '../../../shared/platform/discovery'
 import { analyzeYandexImport } from '../../../shared/platform/imports'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { analyzeArtistSteps } from './artistImportAnalysis'
 import { diagnosticCode } from './importDiagnostics'
+import { createSavedCreditHydrator, savedEquivalentCandidate } from './localAudioAlbums'
 import { logCandidates } from './localAudioDiagnostics'
 import { albumTitleKey, audioCreditNames, audioNameKey, compatibleAudioDuration, editionAudioSuggestion, sameAudioCredits, sameAudioVersion, strictAudioMatch, sufficientAudioTags } from './localAudioMatching'
 
@@ -64,6 +65,7 @@ function delay(ms: number, signal: AbortSignal) {
 
 export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnalysisStatus) => void, log?: LogMatch) {
   const current = () => !signal.aborted
+  const hydrateSavedCredit = createSavedCreditHydrator(signal)
   const jobId = crypto.randomUUID()
   const complete = new Set<string>()
   const unavailable = new Set<string>()
@@ -124,17 +126,38 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
         linkVerified = true
       }
     }
-    const selected: AudioCandidate = { ...candidate, id: recording.id, kind: 'canonical',
-      title: recording.title, duration: recording.duration_ms, version: recording.version_kind,
-      artists: recording.artists.map(artist => artist.name), album: recording.metadata?.album_title ?? candidate.album }
+    const selection = (record: CatalogTrack): AudioCandidate => ({ ...candidate, id: record.id, kind: 'canonical',
+      title: record.title, duration: record.duration_ms, version: record.version_kind,
+      artists: record.artists.map(artist => artist.name),
+      credit_aliases: record.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [], canonical_id: artist.id })),
+      album: record.metadata?.album_title ?? candidate.album })
+    let selected = selection(recording)
     if (!current()) return undefined
     const invalidId = !uuid.test(selected.id)
     const wrongDuration = !compatibleAudioDuration(row, selected) || !candidate.duration || !selected.duration || Math.abs(candidate.duration - selected.duration) > 2500
     const wrongVersion = !sameAudioVersion(candidate, selected)
     // A known canonical redirect cannot erase or substitute guest credits.
-    const wrongCredits = (new Set(audioCreditNames(candidate.title, candidate.artists).map(audioNameKey)).size > 1
+    let wrongCredits = (new Set(audioCreditNames(candidate.title, candidate.artists).map(audioNameKey)).size > 1
       || new Set(audioCreditNames(selected.title, selected.artists).map(audioNameKey)).size > 1) && !sameAudioCredits(row, selected)
     const wrongAlbum = !linkVerified && row.tags?.album?.trim() && (!selected.album || albumTitleKey(row.tags.album) !== albumTitleKey(selected.album))
+    // Discovery state comes from the device's cached projection. An identity
+    // merge can have changed its displayed credits and aliases on the server.
+    // Recheck the same exact UUID; never use a different recording or relax
+    // the original identity, duration, edition or version safeguards.
+    if (wrongCredits && linkVerified && !invalidId && !wrongDuration && !wrongVersion && !wrongAlbum) {
+      const page = await readCatalogSearchPage({ kind: 'search', filter: 'recording', query: selected.id }, null, false, signal).catch(() => null)
+      if (!current()) return undefined
+      const item = page?.items?.length === 1 ? page.items[0] : undefined
+      if (!page?.cached && item?.kind === 'recording' && item.recording.id === selected.id) {
+        const refreshed = selection(item.recording)
+        if (strictAudioMatch(row, refreshed) && sameAudioVersion(candidate, refreshed)
+          && refreshed.duration && candidate.duration && Math.abs(refreshed.duration - candidate.duration) <= 2500) {
+          selected = refreshed
+          wrongCredits = false
+          log?.('ai', 'CANONICAL_CREDIT_REFRESH', 1, refreshed)
+        }
+      }
+    }
     if (invalidId || wrongDuration || wrongVersion || wrongCredits || wrongAlbum) {
       if (invalidId) log?.('ai', 'CANONICAL_ID_INVALID', 1, selected)
       if (wrongDuration) log?.('ai', 'CANONICAL_DURATION_MISMATCH', 1, selected)
@@ -157,8 +180,15 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
       const plan: string[] = await importMetadataPlan()
       if (!current()) return undefined
       const album = row.tags.album?.trim()
-      logCandidates(log, row, 'fallback', candidates)
-      const valid = candidates.filter(candidate =>
+      // Hydrate only exact saved-edition suggestions before credit filtering.
+      // Sequential requests respect the provider's existing metadata throttle.
+      const hydrated: AudioCandidate[] = []
+      for (const candidate of candidates) {
+        hydrated.push(await hydrateSavedCredit(row, candidate, plan, log))
+        if (!current()) return undefined
+      }
+      logCandidates(log, row, 'fallback', hydrated)
+      const valid = hydrated.filter(candidate =>
         (candidate.kind === 'canonical' || candidate.kind === 'discovery' && !!candidate.provider)
         && (!candidate.provider || plan.includes(candidate.provider))
         && (!album || !!candidate.album && albumTitleKey(album) === albumTitleKey(candidate.album))
@@ -169,9 +199,19 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
         const disabled = candidates.filter(candidate => candidate.provider && !plan.includes(candidate.provider))
         if (disabled.length) log('fallback', 'SOURCE_NOT_ENABLED', disabled.length, disabled[0])
       }
+      // Prefer a strictly verified existing catalog recording within the
+      // matching edition over importing a new provider version. Multiple
+      // different catalog IDs are genuinely ambiguous, not a priority tie.
+      const existing = valid.filter(candidate => candidate.kind === 'canonical' && candidate.edition && strictAudioMatch(row, candidate))
+      const saved = existing.length ? { state: 'none' as const } : savedEquivalentCandidate(valid.filter(candidate => strictAudioMatch(row, candidate)))
+      if (saved.state === 'blocked') { log?.('fallback', saved.reason, valid.length); return undefined }
+      if (!existing.length && saved.state === 'none' && valid.some(candidate => candidate.edition?.preferredSavedIds?.length || candidate.edition?.savedStateUnavailable)) {
+        log?.('fallback', 'SAVED_EQUIVALENT_TRACK_UNVERIFIED', valid.length)
+        return undefined
+      }
       const rank = (candidate: AudioCandidate) => candidate.provider ? plan.indexOf(candidate.provider) : plan.length
       const best = Math.min(...valid.map(rank))
-      const preferred = new Map(valid.filter(candidate => rank(candidate) === best).map(candidate => [candidate.id, candidate]))
+      const preferred = new Map((existing.length ? existing : saved.state === 'prefer' ? [saved.candidate] : valid.filter(candidate => rank(candidate) === best)).map(candidate => [candidate.id, candidate]))
       log?.('fallback', preferred.size === 1 ? 'UNIQUE_PREFERRED' : preferred.size ? 'AMBIGUOUS_PREFERRED' : 'NO_VALID_CANDIDATE', preferred.size, preferred.values().next().value)
       if (preferred.size !== 1) return undefined
       const candidate = { ...preferred.values().next().value!, evidence: 'discography' as const }

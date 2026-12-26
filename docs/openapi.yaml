@@ -497,6 +497,28 @@
           "$ref": "#/components/responses/Error403"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/artist-deduplication":
+    "post":
+      "operationId": "forceArtistDeduplication"
+      "summary": "Принудительный повтор анализа исполнителя и дублей его релизов (desktop-admin)"
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema": {"type":"object","additionalProperties":false,"required":["artist_id"],"properties":{"artist_id":{"type":"string"}}}
+      "responses":
+        "200":
+          "description": "Итог повторной проверки; partial означает неполное покрытие источников или сравнений"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/ArtistDeduplicationResult"}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "404": {"$ref":"#/components/responses/Error404"}
+        "429": {"$ref":"#/components/responses/Error429"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/catalog/import/yandex/analyze":
     "post":
       "operationId": "analyzeYandexImport"
@@ -6221,7 +6243,7 @@
         release_ids: {$ref: "#/components/schemas/ArtistReleaseIdentityPair"}
         retained_title_release_id: {type: string}
         revision: {type: integer, minimum: 1}
-    "DiscoveryResult": {"type":"object","required":["artists","albums","tracks","partial","next_offset"],"properties":{"manual_release_merge_ids":{"type":"object","additionalProperties":{"type":"string"}},"manual_release_merges":{"type":"array","items":{"$ref":"#/components/schemas/ManualReleaseMerge"}},"verified_recording_aliases":{"type":"object","additionalProperties":{"type":"string"}},"release_card_aliases":{"type":"object","additionalProperties":{"type":"string"}},"canonical_artists":{"type":"object","additionalProperties":{"type":"string","format":"uuid"}},"artists":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"albums":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryAlbum"}},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"partial":{"type":"boolean"},"next_offset":{"anyOf":[{"type":"integer","minimum":0,"maximum":500},{"type":"null"}]}}}
+    "DiscoveryResult": {"type":"object","required":["artists","albums","tracks","partial","next_offset"],"properties":{"manual_release_merge_ids":{"type":"object","additionalProperties":{"type":"string"}},"manual_release_merges":{"type":"array","items":{"$ref":"#/components/schemas/ManualReleaseMerge"}},"verified_recording_aliases":{"type":"object","additionalProperties":{"type":"string"}},"verified_release_recording_pairs":{"type":"object","required":["release_id","peer_release_id","pairs"],"properties":{"release_id":{"type":"string"},"peer_release_id":{"type":["string","null"]},"pairs":{"type":"object","additionalProperties":{"type":"string"}}}},"release_card_aliases":{"type":"object","additionalProperties":{"type":"string"}},"canonical_artists":{"type":"object","additionalProperties":{"type":"string","format":"uuid"}},"artists":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"albums":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryAlbum"}},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"partial":{"type":"boolean"},"next_offset":{"anyOf":[{"type":"integer","minimum":0,"maximum":500},{"type":"null"}]}}}
     "MusicBrainzAlias": {"type":"object","required":["name","locale"],"properties":{"name":{"type":"string"},"locale":{"anyOf":[{"type":"string"},{"type":"null"}]}}}
     "MusicBrainzArtist": {"type":"object","required":["id","name","disambiguation","country","aliases"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"disambiguation":{"type":"string"},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"aliases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzAlias"}}}}
     "MusicBrainzCredit": {"type":"object","required":["name","artist","joinphrase"],"properties":{"name":{"type":"string"},"artist":{"$ref":"#/components/schemas/MusicBrainzArtist"},"joinphrase":{"type":"string"}}}
@@ -6839,6 +6861,15 @@
           "items":
             "$ref": "#/components/schemas/ImportItemInput"
       "required": ["source","items"]
+    "ArtistDeduplicationResult":
+      "type": "object"
+      "required": ["artist_id","partial","artist_profiles","releases","release_aliases"]
+      "properties":
+        "artist_id": {"type":"string"}
+        "partial": {"type":"boolean"}
+        "artist_profiles": {"type":"integer","minimum":1}
+        "releases": {"type":"integer","minimum":0}
+        "release_aliases": {"type":"integer","minimum":0}
     "YandexImportAnalysisInput":
       "type": "object"
       "additionalProperties": false

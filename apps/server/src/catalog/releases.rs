@@ -26,7 +26,7 @@ pub(super) const SELECT_RELEASE: &str = "
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
-                   'name', coalesce((SELECT p.display_name FROM admin_artist_profiles p WHERE p.artist_id=a.id),a.name),
+                   'name', (SELECT name FROM canonical_artist_display_names WHERE id=a.id),
                    'country', a.country,
                    'discovery_id', (SELECT d.discovery_id FROM discovery_artist_identities d WHERE d.artist_id=a.id),
                    'artwork', (SELECT d.artwork FROM discovery_artist_identities d WHERE d.artist_id=a.id),
@@ -194,9 +194,22 @@ pub(super) async fn get_artist(
         language: Option<String>,
     }
     let row: Option<Profile> = sqlx::query_as(
-        "SELECT a.id, coalesce(p.display_name,a.name) AS name, a.country,
-                (SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
-                 FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id) AS aliases,
+        "SELECT a.id, (SELECT name FROM canonical_artist_display_names WHERE id=a.id) AS name, a.country,
+                (SELECT json_group_array(value ORDER BY sort_key, value)
+                 FROM (
+                     SELECT value, min(search_key) AS sort_key
+                     FROM (
+                         SELECT n.value, n.search_key FROM names n WHERE n.kind='artist' AND (
+                             n.entity_id=a.id OR n.entity_id IN (
+                                 SELECT member_id FROM artist_identity_members WHERE canonical_id=a.id
+                             )
+                         )
+                         UNION
+                         SELECT member.name, member.sort_key FROM artist_identity_members identity
+                         JOIN artists member ON member.id=identity.member_id
+                         WHERE identity.canonical_id=a.id
+                     ) GROUP BY value
+                 )) AS aliases,
                 d.discovery_id, d.artwork,p.biography,p.language
          FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id
           LEFT JOIN admin_artist_profiles p ON p.artist_id=coalesce(

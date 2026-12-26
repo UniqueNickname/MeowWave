@@ -64,6 +64,28 @@ fn artists(value: &Value, pictures: bool) -> Vec<DiscoveryArtist> {
     results
 }
 
+// A projected list may be useful for display even if raw credits were
+// malformed or truncated. The release recording proof must never use it.
+pub(super) fn complete_credits(value: &Value) -> bool {
+    if let Some(rows) = value["artists"].as_array().filter(|rows| !rows.is_empty()) {
+        return rows.len() <= 20 && rows.iter().all(|row| artist(row, false).is_some());
+    }
+    match (
+        value["artistIds"].as_array(),
+        value["artistNames"].as_array(),
+    ) {
+        (Some(ids), Some(names)) => {
+            !ids.is_empty()
+                && ids.len() <= 20
+                && ids.len() == names.len()
+                && ids.iter().zip(names).all(|(id, name)| {
+                    artist(&serde_json::json!({"artistId":id,"name":name}), false).is_some()
+                })
+        }
+        _ => false,
+    }
+}
+
 pub(super) fn release(value: &Value, pictures: bool) -> Option<DiscoveryAlbum> {
     let number = id(value, "releaseId")?;
     let release_date = value["releaseDate"]

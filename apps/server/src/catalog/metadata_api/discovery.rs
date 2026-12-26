@@ -10,6 +10,7 @@ pub(super) mod artist_page_cache;
 mod group_page;
 pub(super) mod import_artist;
 mod release_presentation;
+mod release_recording_pairs;
 mod search_albums;
 
 async fn bandcamp_page(
@@ -184,6 +185,9 @@ async fn resolve_exact(
             return Err(MetadataError::Invalid);
         }
         let mut result = Box::pin(scoped_page(catalog, query.scope, id)).await?;
+        if matches!(query.scope, Scope::Release) {
+            Box::pin(release_recording_pairs::attach(catalog, id, &mut result)).await;
+        }
         let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
         return Ok(result);
     }
@@ -207,7 +211,11 @@ async fn resolve_exact(
         let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
         return Ok(result);
     }
+    let release_id = matches!(query.scope, Scope::Release).then(|| id.to_owned());
     let mut result = Box::pin(provider.discover(query)).await?;
+    if let Some(id) = release_id {
+        Box::pin(release_recording_pairs::attach(catalog, &id, &mut result)).await;
+    }
     let _ = artist_groups::attach_credit_routes(catalog, &mut result).await;
     Ok(result)
 }

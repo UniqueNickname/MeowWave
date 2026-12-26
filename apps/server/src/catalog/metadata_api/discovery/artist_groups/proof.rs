@@ -83,17 +83,30 @@ impl<'a> Provider<'a> {
         artist: &DiscoveryArtist,
         comparison_alias: Option<&str>,
         admit_release_credit: bool,
+        admit_track_credit: bool,
         max_tracks: usize,
     ) -> Result<Option<artist_evidence::Release>, MetadataError> {
         match self {
             Self::Deezer(client) => {
                 client
-                    .artist_release_evidence(id, artist, admit_release_credit, max_tracks)
+                    .artist_release_evidence(
+                        id,
+                        artist,
+                        admit_release_credit,
+                        admit_track_credit,
+                        max_tracks,
+                    )
                     .await
             }
             Self::Monochrome(client) => {
                 client
-                    .artist_release_evidence(id, artist, admit_release_credit, max_tracks)
+                    .artist_release_evidence(
+                        id,
+                        artist,
+                        admit_release_credit,
+                        admit_track_credit,
+                        max_tracks,
+                    )
                     .await
             }
             Self::Netease(client) => {
@@ -103,6 +116,7 @@ impl<'a> Provider<'a> {
                         artist,
                         comparison_alias,
                         admit_release_credit,
+                        admit_track_credit,
                         max_tracks,
                     )
                     .await
@@ -118,7 +132,7 @@ struct Discography {
 }
 
 type Cached<T> = Arc<OnceCell<Result<T, ()>>>;
-type ReleaseKey = (String, String, bool);
+type ReleaseKey = (String, String, bool, bool);
 
 pub(in crate::catalog::metadata_api::discovery) struct RequestCache {
     seeds: Vec<DiscoveryTrack>,
@@ -262,13 +276,19 @@ impl RequestCache {
         discography: &Discography,
         release: &str,
         admit_release_credit: bool,
+        admit_track_credit: bool,
     ) -> Result<Option<artist_evidence::Release>, MetadataError> {
         if let Some(saved) = discography.evidence.get(release) {
             return Ok(Some(saved.clone()));
         }
         cached(
             &self.releases,
-            (artist.id.clone(), release.to_owned(), admit_release_credit),
+            (
+                artist.id.clone(),
+                release.to_owned(),
+                admit_release_credit,
+                admit_track_credit,
+            ),
             async {
                 // Pipeline across sources, not within one provider's own
                 // small admission gate. A swarm of same-source requests
@@ -301,6 +321,7 @@ impl RequestCache {
                         artist,
                         self.comparison_aliases.get(&artist.id).map(String::as_str),
                         admit_release_credit,
+                        admit_track_credit,
                         self.card_provider_slots
                             .as_ref()
                             .map_or(100, |_| artist_evidence::search_cards::MAX_TRACKS),
@@ -324,7 +345,8 @@ impl RequestCache {
             Provider::for_artist(catalog, artist),
             Some(Provider::Monochrome(_) | Provider::Netease(_))
         );
-        self.observed_card(catalog, artist, release, credited).await
+        self.observed_card(catalog, artist, release, credited, false)
+            .await
     }
 
     pub(in crate::catalog::metadata_api::discovery) async fn credited_release(
@@ -339,7 +361,24 @@ impl RequestCache {
             artwork: None,
             release_count: None,
         };
-        self.observed_card(catalog, &artist, release, true).await
+        self.observed_card(catalog, &artist, release, true, false)
+            .await
+    }
+
+    pub(in crate::catalog::metadata_api::discovery) async fn guest_release(
+        &self,
+        catalog: &Catalog,
+        artist_id: &str,
+        release: &str,
+    ) -> Option<artist_evidence::Release> {
+        let artist = DiscoveryArtist {
+            id: artist_id.into(),
+            name: String::new(),
+            artwork: None,
+            release_count: None,
+        };
+        self.observed_card(catalog, &artist, release, true, true)
+            .await
     }
 
     async fn observed_card(
@@ -348,6 +387,7 @@ impl RequestCache {
         artist: &DiscoveryArtist,
         release: &str,
         admit_release_credit: bool,
+        admit_track_credit: bool,
     ) -> Option<artist_evidence::Release> {
         let provider = Provider::for_artist(catalog, artist)?;
         self.evidence(
@@ -359,6 +399,7 @@ impl RequestCache {
             },
             release,
             admit_release_credit,
+            admit_track_credit,
         )
         .await
         .ok()

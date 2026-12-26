@@ -93,6 +93,15 @@ pub(super) fn album(value: &Value, fallback: Option<&DiscoveryArtist>) -> Option
     })
 }
 
+// Exact track detail is usable as complete credit evidence only when the
+// provider actually supplied the untruncated, well-formed contributor list.
+pub(super) fn complete_recording_credits(value: &Value) -> bool {
+    artist(&value["artist"]).is_some()
+        && value["contributors"].as_array().is_some_and(|list| {
+            !list.is_empty() && list.len() <= 50 && list.iter().all(|row| artist(row).is_some())
+        })
+}
+
 pub(super) fn track(value: &Value, fallback: Option<&DiscoveryAlbum>) -> Option<DiscoveryTrack> {
     let primary = value
         .get("artist")
@@ -130,4 +139,29 @@ pub(super) fn track(value: &Value, fallback: Option<&DiscoveryAlbum>) -> Option<
         explicit: value.get("explicit_lyrics").and_then(Value::as_bool),
         search_aliases: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn complete_credits_distinguish_exact_detail_from_album_summary() {
+        let primary = json!({"id": 1, "name": "Artist"});
+        let guest = json!({"id": 2, "name": "Guest"});
+        assert!(!complete_recording_credits(&json!({"artist": primary})));
+        assert!(!complete_recording_credits(
+            &json!({"artist": primary, "contributors": []})
+        ));
+        assert!(!complete_recording_credits(
+            &json!({"artist": primary, "contributors": [guest, {"name":"Invalid"}]})
+        ));
+        assert!(!complete_recording_credits(
+            &json!({"artist": primary, "contributors": vec![guest.clone(); 51]})
+        ));
+        assert!(complete_recording_credits(
+            &json!({"artist": primary, "contributors": [primary.clone(), guest]})
+        ));
+    }
 }

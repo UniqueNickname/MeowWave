@@ -3,6 +3,7 @@ use crate::metadata::deezer::DiscoveryAlbum;
 
 pub(in crate::catalog::metadata_api::discovery) mod ai_page;
 pub(super) mod audit;
+mod cross_credit;
 mod localized;
 
 fn label(title: &str, kind: Option<&str>) -> String {
@@ -192,6 +193,27 @@ pub(super) fn cards_with_choices(
                     saved::album_source(&selected.id), selected.id, prior_title,
                     saved::album_source(&album.id), album.id, album.title, selected.title);
             }
+            // A confirmed guest alias can have sparse storefront metadata.
+            // Borrow only absent classification from its proved edition.
+            if editions
+                .get(&selected.id)
+                .is_some_and(|id| editions.get(&album.id) == Some(id))
+            {
+                if selected
+                    .release_type
+                    .as_deref()
+                    .is_none_or(|kind| matches!(kind, "other" | "unknown"))
+                    && album
+                        .release_type
+                        .as_deref()
+                        .is_some_and(|kind| matches!(kind, "album" | "ep" | "single"))
+                {
+                    selected.release_type.clone_from(&album.release_type);
+                }
+                if selected.release_date.is_none() {
+                    selected.release_date.clone_from(&album.release_date);
+                }
+            }
             aliases.insert(album.id, selected.id.clone());
             if selected.artwork.is_none() {
                 selected.artwork = album.artwork;
@@ -321,9 +343,17 @@ pub(super) async fn verify_variants(
                 }
             }),
     );
-    let (labels, translations) = tokio::join!(
+    let cross = async {
+        if exhaustive {
+            cross_credit::verify(catalog, albums, &enabled, known, tracks, &cache, deadline).await
+        } else {
+            (vec![], false)
+        }
+    };
+    let (labels, translations, (cross, cross_partial)) = tokio::join!(
         matching_labels,
-        localized::verify(catalog, albums, &enabled, known, &cache, deadline)
+        localized::verify(catalog, albums, &enabled, known, &cache, deadline),
+        cross,
     );
     (
         labels
@@ -332,7 +362,8 @@ pub(super) async fn verify_variants(
             .chain(translations)
             .filter(|(a, b)| !ai.reviewed.contains(&ai_page::pair_key(a, b)))
             .chain(ai.accepted)
+            .chain(cross)
             .collect(),
-        partial,
+        partial || cross_partial,
     )
 }

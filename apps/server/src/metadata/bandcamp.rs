@@ -255,12 +255,13 @@ impl Bandcamp {
         budget: Duration,
     ) -> Result<DiscoveryResult, MetadataError> {
         let deadline = Instant::now() + budget;
-        let mut result = tokio::time::timeout_at(
-            deadline,
-            self.lookup(query, deadline - Duration::from_millis(250)),
-        )
-        .await
-        .unwrap_or(Err(MetadataError::Unavailable))?;
+        // Leave time to persist verified page locators even when a detail request stalls.
+        // A fixed 250 ms can be exhausted by SQLite scheduling under load.
+        let persistence_reserve = (budget / 4).min(Duration::from_secs(1));
+        let mut result =
+            tokio::time::timeout_at(deadline, self.lookup(query, deadline - persistence_reserve))
+                .await
+                .unwrap_or(Err(MetadataError::Unavailable))?;
         if !BANDCAMP_ARTWORK.permitted(&self.db).await {
             for artist in &mut result.artists {
                 artist.artwork = None;

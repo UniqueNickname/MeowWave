@@ -1,3 +1,4 @@
+mod artist_deduplication;
 mod artist_release_visibility;
 pub(super) mod discovery;
 mod import_lookup;
@@ -375,6 +376,10 @@ pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
         .route(
             "/v1/catalog/import-metadata/{source}",
             axum::routing::get(import_lookup::lookup),
+        )
+        .route(
+            "/v1/admin/artist-deduplication",
+            axum::routing::post(artist_deduplication::analyze),
         )
         .route(
             "/v1/catalog/import/yandex/analyze",

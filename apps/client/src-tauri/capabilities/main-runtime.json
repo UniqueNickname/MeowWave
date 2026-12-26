@@ -70,6 +70,7 @@
     "allow-catalog-artwork",
     "allow-catalog-album-admin",
     "allow-catalog-release-equivalence",
+    "allow-catalog-artist-deduplicate",
     "allow-artist-release-visibility",
     "allow-catalog-recording-admin",
     "allow-catalog-artist-admin",

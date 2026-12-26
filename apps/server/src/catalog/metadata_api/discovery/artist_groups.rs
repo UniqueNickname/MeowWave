@@ -9,6 +9,7 @@ use crate::{
     metadata::deezer::{DiscoveryAlbum, DiscoveryArtist},
 };
 
+pub(super) mod display_names;
 pub(super) mod proof;
 mod reconcile;
 mod recording_evidence;
@@ -376,6 +377,12 @@ pub(super) async fn attach_credit_routes(
             result
                 .albums
                 .iter()
+                .chain(
+                    result
+                        .tracks
+                        .iter()
+                        .filter_map(|track| track.album.as_ref()),
+                )
                 .filter_map(|album| album.artist.as_ref()),
         );
     let mut seen = HashSet::new();

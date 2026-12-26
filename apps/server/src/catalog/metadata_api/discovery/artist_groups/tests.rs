@@ -481,3 +481,5 @@ mod sparse_profiles;
 mod bilingual_sources;
 
 mod candidate_budget;
+
+mod forced_analysis;

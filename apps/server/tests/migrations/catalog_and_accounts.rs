@@ -318,3 +318,50 @@ async fn desktop_capability_migration_grants_only_live_pre_mobile_windows_sessio
         .unwrap()
         .is_empty());
 }
+
+#[tokio::test]
+async fn canonical_artist_name_migration_projects_existing_groups_without_rewriting_rows() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(170, &mut previous).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO artists (id,name,sort_key,created_at) VALUES
+            ('root','幻音','幻音',1), ('member','Sān-Z','sān-z',2),
+            ('other','Unverified','unverified',0);
+         INSERT INTO artist_identity_members VALUES ('member','root',1,'{}',1);",
+    )
+    .execute(&mut previous)
+    .await
+    .unwrap();
+    previous.close().await.unwrap();
+
+    let database = open_database(&path).await.unwrap();
+    let names: Vec<(String, String)> =
+        sqlx::query_as("SELECT id,name FROM canonical_artist_display_names ORDER BY id")
+            .fetch_all(&database)
+            .await
+            .unwrap();
+    assert_eq!(
+        names,
+        [
+            ("member".into(), "Sān-Z".into()),
+            ("other".into(), "Unverified".into()),
+            ("root".into(), "Sān-Z".into()),
+        ]
+    );
+    let original: String = sqlx::query_scalar("SELECT name FROM artists WHERE id='root'")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(original, "幻音");
+    let canonical: String = sqlx::query_scalar(
+        "SELECT canonical_id FROM artist_identity_members WHERE member_id='member'",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(canonical, "root");
+}

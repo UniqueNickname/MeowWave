@@ -142,12 +142,12 @@ async fn artist_page_scopes_joint_release_to_exact_credited_artist_without_chang
         .unwrap();
     assert_eq!(exact.albums[0].artist.as_ref().unwrap().id, "mc-b-10");
     assert!(provider
-        .artist_release_evidence("mc-a-55", &page.artists[0], true, 100)
+        .artist_release_evidence("mc-a-55", &page.artists[0], true, false, 100)
         .await
         .unwrap()
         .is_some());
     assert!(provider
-        .artist_release_evidence("mc-a-55", &page.artists[0], false, 100)
+        .artist_release_evidence("mc-a-55", &page.artists[0], false, false, 100)
         .await
         .unwrap()
         .is_none());

@@ -5,7 +5,18 @@ use sqlx::SqlitePool;
 
 use super::CACHE_TTL_MS;
 
+tokio::task_local! { static FRESH_ANALYSIS: (); }
+
+/// Skip previously cached decisions only inside an explicit manual analysis.
+/// New decisions still replace their normal cache entries.
+pub(crate) async fn fresh<F: std::future::Future>(work: F) -> F::Output {
+    FRESH_ANALYSIS.scope((), work).await
+}
+
 pub(crate) async fn get<T: DeserializeOwned>(db: &SqlitePool, key: &str, now: i64) -> Option<T> {
+    if FRESH_ANALYSIS.try_with(|_| ()).is_ok() {
+        return None;
+    }
     let payload = sqlx::query_scalar::<_, String>(
         "SELECT payload FROM ai_decisions WHERE cache_key=? AND expires_at>=? AND observed_at<=?",
     )

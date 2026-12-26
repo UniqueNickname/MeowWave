@@ -378,3 +378,5 @@ mod vivarium;
 mod ai_assisted;
 
 mod audit_replay;
+
+mod cross_credit;

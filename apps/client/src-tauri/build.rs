@@ -98,6 +98,7 @@ fn main() {
             "catalog_artwork",
             "catalog_album_admin",
             "catalog_release_equivalence",
+            "catalog_artist_deduplicate",
             "artist_release_visibility",
             "catalog_recording_admin",
             "catalog_artist_admin",

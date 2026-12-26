@@ -185,3 +185,30 @@ fn newly_disabled_direct_artwork_is_not_republished_from_provider_cache() {
     assert!(warm.albums[0].artwork.is_none());
     assert!(warm.albums[0].artist.as_ref().unwrap().artwork.is_none());
 }
+
+#[tokio::test]
+async fn forced_partial_snapshot_keeps_coverage_but_publishes_confirmed_alias() {
+    let folder = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&folder.path().join("force-partial.sqlite"))
+        .await
+        .unwrap();
+    let key = key("force-partial", 1);
+    let mut previous = art("Primary");
+    let mut guest = previous.albums[0].clone();
+    guest.id = "19".into();
+    previous.albums.push(guest);
+    persist(&db, &key, &previous, 1, false).await.unwrap();
+    let mut current = art("Primary");
+    current.partial = true;
+    assert!(!covers_previous(&current, &previous));
+    current
+        .release_card_aliases
+        .insert("19".into(), "18".into());
+    assert!(covers_previous(&current, &previous));
+    persist(&db, &key, &current, 2, covers_previous(&current, &previous))
+        .await
+        .unwrap();
+    let (saved, _) = lookup(&db, &key).await.unwrap();
+    assert_eq!(saved.albums.len(), 1);
+    assert_eq!(saved.release_card_aliases["19"], "18");
+}

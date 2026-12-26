@@ -152,3 +152,21 @@ fn display_title_prefers_non_han_then_metadata_source_priority() {
     assert_eq!(cards[0].title, "Letter From the Wind");
     assert_eq!(aliases["92"], "mc-a-91");
 }
+
+#[test]
+fn confirmed_sparse_guest_card_inherits_missing_primary_classification() {
+    let primary = release("1", "10", "Soundtrack", "album", "2024-04-24");
+    let mut guest = release("ne-a-2", "ne-b-20", "Soundtrack", "album", "2024-04-24");
+    guest.1 = "ne-b-12".into();
+    guest.0.release_type = None;
+    guest.0.release_date = None;
+    let rows = vec![guest, primary];
+    assert_eq!(cards(rows.clone(), &BTreeMap::new()).0.len(), 2);
+    let editions = BTreeMap::from([("1".into(), "1".into()), ("ne-a-2".into(), "1".into())]);
+    let (merged, aliases) = cards(rows, &editions);
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0].id, "ne-a-2");
+    assert_eq!(merged[0].release_type.as_deref(), Some("album"));
+    assert_eq!(merged[0].release_date.as_deref(), Some("2024-04-24"));
+    assert_eq!(aliases["1"], "ne-a-2");
+}

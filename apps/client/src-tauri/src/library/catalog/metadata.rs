@@ -266,10 +266,15 @@ async fn discover(
         let payload = super::release_pages::read_payload(state, session, &url)
             .await?
             .ok_or(AuthError::ServerUnreachable)?;
-        return serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable);
+        let mut cached: Value =
+            serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;
+        if let Some(fields) = cached.as_object_mut() {
+            fields.remove("verified_release_recording_pairs");
+        }
+        return Ok(cached);
     }
     let mut call = state.http.get(url.clone()).bearer_auth(access.as_str());
-    if matches!(kind, "all" | "artist") || (kind == "release" && request.id.is_none()) {
+    if matches!(kind, "all" | "artist" | "release") {
         // Provider search and bounded artist-identity verification can run
         // in sequence. Keep the transport cancelable by the collection ticket.
         call = call.timeout(std::time::Duration::from_secs(40));
@@ -296,7 +301,11 @@ async fn discover(
                 session.origin == origin && session.user.id == account && session.device == device
             })
             .ok_or(AuthError::AuthSessionExpired)?;
-        super::release_pages::store_payload(state, session, &url, &result.to_string()).await;
+        let mut cached = result.clone();
+        if let Some(fields) = cached.as_object_mut() {
+            fields.remove("verified_release_recording_pairs");
+        }
+        super::release_pages::store_payload(state, session, &url, &cached.to_string()).await;
     }
     Ok(result)
 }

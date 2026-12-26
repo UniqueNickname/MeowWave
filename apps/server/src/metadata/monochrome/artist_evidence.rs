@@ -28,7 +28,7 @@ impl Monochrome {
             // The artist endpoint sometimes embeds the whole ordered album.
             // Incomplete projections still require the exact release endpoint.
             if row["trackCount"].as_u64().is_some() {
-                if let Some(bundle) = edition(row, artist, false, 100) {
+                if let Some(bundle) = edition(row, artist, false, false, 100) {
                     evidence.insert(album.id.clone(), bundle);
                 }
             }
@@ -95,13 +95,20 @@ impl Monochrome {
         id: &str,
         owner: &DiscoveryArtist,
         admit_release_credit: bool,
+        admit_track_credit: bool,
         max_tracks: usize,
     ) -> Result<Option<Release>, MetadataError> {
         let number = Entity::Album
             .monochrome_number(id)
             .ok_or(MetadataError::Invalid)?;
         let raw = self.release_value(number, MONOCHROME).await?;
-        Ok(edition(&raw, owner, admit_release_credit, max_tracks))
+        Ok(edition(
+            &raw,
+            owner,
+            admit_release_credit,
+            admit_track_credit,
+            max_tracks,
+        ))
     }
 }
 
@@ -109,6 +116,7 @@ fn edition(
     raw: &Value,
     owner: &DiscoveryArtist,
     admit_release_credit: bool,
+    admit_track_credit: bool,
     max_tracks: usize,
 ) -> Option<Release> {
     let number = projection::id(raw, "releaseId")?;
@@ -128,6 +136,7 @@ fn edition(
     let credited = admit_release_credit && credits.iter().any(|credit| credit.id == owner.id);
     let album = projection::release(raw, false).filter(|album| {
         credited
+            || admit_track_credit
             || album
                 .artist
                 .as_ref()
@@ -145,6 +154,7 @@ fn edition(
     let ordered = observed_order(raw, items, number)?;
     let mut tracks = Vec::with_capacity(ordered.len());
     let mut primary_track = false;
+    let mut guest_track = false;
     let mut ids = HashSet::new();
     for (index, row) in ordered.into_iter().enumerate() {
         if !ids.insert(projection::id(row, "trackId")?)
@@ -154,6 +164,11 @@ fn edition(
         }
         let track = projection::track(row, false, None)?;
         primary_track |= track.artist.id == owner.id;
+        guest_track |= track
+            .contributors
+            .iter()
+            .flatten()
+            .any(|credit| credit.id == owner.id);
         let mut credits = vec![track.artist.name];
         credits.extend(
             track
@@ -170,7 +185,7 @@ fn edition(
             isrc: projection::isrc(row),
         });
     }
-    (primary_track || credited).then_some(Release {
+    (primary_track || credited || (admit_track_credit && guest_track)).then_some(Release {
         title: album.title,
         kind: album.release_type.unwrap_or_default(),
         date: album.release_date,

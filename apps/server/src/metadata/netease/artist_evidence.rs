@@ -52,6 +52,7 @@ impl Netease {
         owner: &DiscoveryArtist,
         comparison_alias: Option<&str>,
         admit_release_credit: bool,
+        admit_track_credit: bool,
         max_tracks: usize,
     ) -> Result<Option<Release>, MetadataError> {
         let id = Entity::Album
@@ -65,6 +66,7 @@ impl Netease {
         let Some(album) = mapping::album(&raw["album"]).filter(|album| {
             Entity::Album.netease_number(&album.id) == Some(id)
                 && (credited
+                    || admit_track_credit
                     || album
                         .artist
                         .as_ref()
@@ -81,6 +83,7 @@ impl Netease {
         };
         let mut tracks = Vec::with_capacity(items.len());
         let mut primary_track = false;
+        let mut guest_track = false;
         let mut ids = std::collections::HashSet::new();
         for (index, row) in items.iter().enumerate() {
             let Some(track) = mapping::track(row).filter(|track| {
@@ -96,6 +99,7 @@ impl Netease {
             }
             primary_track |= track.artist.id == owner.id;
             let credits = track.contributors.unwrap_or_else(|| vec![track.artist]);
+            guest_track |= credits.iter().any(|credit| credit.id == owner.id);
             tracks.push(Track {
                 title: track.title,
                 position: (1, index as u16 + 1),
@@ -115,12 +119,14 @@ impl Netease {
                 isrc: row["isrc"].as_str().map(str::to_owned),
             });
         }
-        Ok((primary_track || credited).then_some(Release {
-            title: album.title,
-            kind: album.release_type.unwrap_or_default(),
-            date: album.release_date,
-            standard_id: raw["album"]["upc"].as_str().map(str::to_owned),
-            tracks,
-        }))
+        Ok(
+            (primary_track || credited || (admit_track_credit && guest_track)).then_some(Release {
+                title: album.title,
+                kind: album.release_type.unwrap_or_default(),
+                date: album.release_date,
+                standard_id: raw["album"]["upc"].as_str().map(str::to_owned),
+                tracks,
+            }),
+        )
     }
 }

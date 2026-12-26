@@ -1,12 +1,13 @@
 import type { ScanRow } from '../src/shared/platform'
 import { afterEach, expect, it, vi } from 'vitest'
 import { albumReviewGroups, applyAudioAlbum } from '../src/widgets/import-panel/model/localAudioAlbumReview'
-import { albumAudioCandidates } from '../src/widgets/import-panel/model/localAudioAlbums'
+import { albumAudioCandidates, savedEquivalentCandidate } from '../src/widgets/import-panel/model/localAudioAlbums'
+import { strictAudioMatch } from '../src/widgets/import-panel/model/localAudioMatching'
 
 const calls = vi.hoisted(() => ({
-  search: vi.fn(), release: vi.fn(), discover: vi.fn(), states: vi.fn(), publish: vi.fn(), plan: vi.fn(),
+  search: vi.fn(), release: vi.fn(), discover: vi.fn(), states: vi.fn(), publish: vi.fn(), plan: vi.fn(), profile: vi.fn(), saved: vi.fn(),
 }))
-vi.mock('../src/shared/platform', () => ({ readCatalogSearchPage: calls.search, readCatalogPage: calls.release, discoverCatalog: calls.discover, importMetadataPlan: calls.plan }))
+vi.mock('../src/shared/platform', () => ({ readCatalogSearchPage: calls.search, readCatalogPage: calls.release, discoverCatalog: calls.discover, importMetadataPlan: calls.plan, readArtistProfile: calls.profile, readDiscoveryAlbum: calls.saved }))
 vi.mock('../src/shared/platform/catalog', () => ({ readDiscoveryTrackStates: calls.states }))
 vi.mock('../src/shared/platform/discovery', () => ({ importDiscoveryRecording: calls.publish }))
 vi.mock('../src/shared/platform/playbackPriority', () => ({ waitForForegroundPlayback: (current: () => boolean) => Promise.resolve(current()) }))
@@ -52,6 +53,50 @@ it('finds all 36 tagged tracks from one album lookup, despite an unavailable sea
   const groups = albumReviewGroups(new Map(matches), tracks.map(() => 'ready'), draft)
   expect(groups[0]?.rows).toHaveLength(36)
   expect(await albumAudioCandidates({ ...row(0), tags: { ...row(0).tags!, duration_ms: 232_000 } }, cache, false, signal)).toEqual([])
+})
+
+it('uses only an exact provider artist canonical link to prove localized album credits', async () => {
+  fixture()
+  const track = { ...tracks[0]!, artist: { name: '日本語', id: 'mc-r-1' }, contributors: [{ id: 'mc-r-1', name: '日本語' }, { id: 'mc-r-2', name: 'Guest' }] }
+  const local = { ...row(0), tags: { ...row(0).tags!, artists: ['English Artist; Guest'] } }
+  calls.profile.mockResolvedValue({ id: recordingId, name: 'English Artist', alias_names: ['日本語'] })
+  calls.discover.mockImplementation(({ q }) => Promise.resolve(q
+    ? { albums: [album], partial: false }
+    : { albums: [album], tracks: [track], partial: false, canonical_artists: { 'mc-r-1': recordingId } }))
+  const [candidate] = await albumAudioCandidates(local, new Map(), false, new AbortController().signal)
+  expect(candidate?.id).toBe(track.id)
+  expect(strictAudioMatch(local, candidate!)).toBe(true)
+  expect(calls.profile).toHaveBeenCalledExactlyOnceWith(recordingId, false, true)
+  calls.profile.mockResolvedValue({ id: 'unrelated', name: 'English Artist', alias_names: ['日本語'] })
+  const [unproven] = await albumAudioCandidates(local, new Map(), false, new AbortController().signal)
+  expect(strictAudioMatch(local, unproven!)).toBe(false)
+})
+
+it('reopens a hidden saved provider edition only through an exact verified release alias', async () => {
+  fixture()
+  calls.plan.mockResolvedValue(['monochrome', 'deezer', 'netease'])
+  const saved = { ...album, id: '550065052' }
+  const unrelated = { ...album, id: 'ne-a-777' }
+  const local = { ...row(0), tags: { ...row(0).tags!, artists: ['Knut Avenstroup Haugen'] } }
+  calls.saved.mockImplementation(id => Promise.resolve({ active: id === saved.id || id === unrelated.id, pending: false, conflict: false }))
+  calls.discover.mockImplementation(({ q, id }) => Promise.resolve(q
+    ? { albums: [album, unrelated], tracks: [], release_card_aliases: { [saved.id]: album.id }, partial: false }
+    : id === saved.id
+      ? { albums: [saved], tracks: [{ ...tracks[0], id: '101', album: saved }], partial: false }
+      : id === unrelated.id
+        ? { albums: [unrelated], tracks: [], partial: false }
+        : { albums: [album], tracks: [tracks[0]], partial: false }))
+  const choices = await albumAudioCandidates(local, new Map(), false, new AbortController().signal)
+  expect(choices.map(choice => choice.id)).toEqual(['101', tracks[0]!.id])
+  expect(calls.saved.mock.calls.map(([id]) => id).sort()).toEqual([saved.id, album.id].sort())
+  expect(savedEquivalentCandidate(choices)).toMatchObject({ state: 'prefer', candidate: { id: '101' } })
+  expect(savedEquivalentCandidate(choices.filter(candidate => candidate.id !== '101'))).toEqual({ state: 'blocked', reason: 'SAVED_EQUIVALENT_TRACK_UNVERIFIED' })
+  const different = { ...choices[1]!, id: 'ne-t-777', edition: { id: unrelated.id, title: album.title } }
+  expect(savedEquivalentCandidate([...choices, different])).toEqual({ state: 'blocked', reason: 'SAVED_EQUIVALENT_AMBIGUOUS' })
+  expect(savedEquivalentCandidate([different])).toEqual({ state: 'none' })
+  calls.saved.mockRejectedValue(new Error('offline state unavailable'))
+  const unchecked = await albumAudioCandidates(local, new Map(), false, new AbortController().signal)
+  expect(savedEquivalentCandidate(unchecked)).toEqual({ state: 'blocked', reason: 'SAVED_EQUIVALENT_STATE_UNAVAILABLE' })
 })
 
 it('requires explicit selection and verifies the returned release before writing a draft binding', async () => {

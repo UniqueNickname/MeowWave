@@ -3,7 +3,7 @@ import type { LocalAudioDiagnosticEvent, LocalAudioDiagnosticPhase, LocalAudioDi
 import type { AudioCandidate } from './localAudioMatching'
 import { onScopeDispose, ref, watch } from 'vue'
 import { localAudioScan } from '../../../shared/platform'
-import { albumTitleKey, audioCreditNames, audioNameKey, strictAudioReasons } from './localAudioMatching'
+import { albumTitleKey, audioCreditNames, audioNameKey, strictAudioReasons, trackTitleKey } from './localAudioMatching'
 
 export type LogMatch = (stage: LocalAudioDiagnosticStage, code: string, count?: number, candidate?: AudioCandidate) => void
 
@@ -11,7 +11,7 @@ function candidateLabel(candidate: AudioCandidate) {
   return {
     title: candidate.title, artists: candidate.artists, album: candidate.album,
     duration_ms: candidate.duration, provider: candidate.provider, evidence: candidate.evidence,
-    title_key: audioNameKey(candidate.title),
+    title_key: trackTitleKey(candidate.title),
     credit_keys: audioCreditNames(candidate.title, candidate.artists).map(audioNameKey),
     album_key: albumTitleKey(candidate.album ?? ''),
   }
@@ -20,7 +20,7 @@ function candidateLabel(candidate: AudioCandidate) {
 export function localAudioKeys(row: ScanRow) {
   const title = row.tags?.title ?? ''
   return {
-    title: audioNameKey(title),
+    title: trackTitleKey(title),
     artists: audioCreditNames(title, row.tags?.artists ?? []).map(audioNameKey),
     album: albumTitleKey(row.tags?.album ?? ''),
   }
@@ -30,14 +30,23 @@ export function localAudioKeys(row: ScanRow) {
 export function logCandidates(log: LogMatch | undefined, row: ScanRow, stage: LocalAudioDiagnosticStage, candidates: AudioCandidate[]) {
   if (!log) return
   log(stage, 'CANDIDATES', candidates.length)
-  const reasons = new Map<string, { count: number; sample: AudioCandidate }>()
+  const reasons = new Map<string, { count: number; sample: AudioCandidate; differences: number; delta: number }>()
   for (const candidate of candidates) {
     let codes: string[]
     try { codes = strictAudioReasons(row, candidate) } catch { continue }
+    const delta = row.tags?.duration_ms && candidate.duration ? Math.abs(row.tags.duration_ms - candidate.duration) : Infinity
     for (const code of codes) {
       const prior = reasons.get(code)
-      if (prior) prior.count++
-      else reasons.set(code, { count: 1, sample: candidate })
+      if (prior) {
+        prior.count++
+        // Report the closest candidate rather than the first unrelated track
+        // of a long album. Counts and actual matching decisions are unchanged.
+        if (codes.length < prior.differences || codes.length === prior.differences && delta < prior.delta) {
+          prior.sample = candidate
+          prior.differences = codes.length
+          prior.delta = delta
+        }
+      } else reasons.set(code, { count: 1, sample: candidate, differences: codes.length, delta })
     }
   }
   for (const [code, reason] of reasons) log(stage, code, reason.count, reason.sample)

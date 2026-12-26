@@ -162,7 +162,11 @@ pub(crate) async fn catalog_artist_profile(
     state: State<'_, AuthClient>,
     id: Uuid,
     local_only: Option<bool>,
+    require_fresh: Option<bool>,
 ) -> Result<Value, AuthError> {
+    if local_only == Some(true) && require_fresh == Some(true) {
+        return Err(AuthError::ValidationFailed);
+    }
     let mut current = state.lock_session().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
     let path = format!("v1/catalog/artists/{id}");
@@ -180,7 +184,7 @@ pub(crate) async fn catalog_artist_profile(
                 }
                 return Ok(profile);
             }
-            Err(error) if error.permits_offline_fallback() => error,
+            Err(error) if error.permits_offline_fallback() && require_fresh != Some(true) => error,
             Err(error) => return Err(error),
         }
     };

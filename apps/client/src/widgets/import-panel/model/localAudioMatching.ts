@@ -15,6 +15,7 @@ export interface AudioCandidate {
   provider?: string
   edition?: AudioAlbum
   aliases?: { title: string; artist: string; album?: string }[]
+  credit_aliases?: { name: string; aliases: string[]; canonical_id?: string }[]
 }
 export type AudioLookupIssue = 'offline' | 'catalog' | 'sources' | 'deferred'
 export interface AudioMatch { state: AudioMatchState; candidates: AudioCandidate[]; issue?: AudioLookupIssue }
@@ -74,7 +75,7 @@ export function editionAudioSuggestion(row: ScanRow, candidate: AudioCandidate) 
   const trackCredits = artistKeys([...tags.artists, ...tags.composers])
   const albumCredits = artistKeys(tags.album_artists)
   const relatedRelease = !!candidate.edition.artist && [...artistKeys([candidate.edition.artist])].some(name => albumCredits.has(name))
-  const relatedTrack = [...artistKeys(candidate.artists)].some(name => trackCredits.has(name) || albumCredits.has(name))
+  const relatedTrack = sameAudioCredits(row, candidate) || [...artistKeys(candidate.artists)].some(name => trackCredits.has(name) || albumCredits.has(name))
   if ((sameTitle(tags.title, candidate.title) || sameTitle(withoutFeature(tags.title), withoutFeature(candidate.title))) && (relatedTrack || relatedRelease)) return true
   return !!candidate.aliases?.some(alias => (!alias.album || albumTitleKey(alias.album) === albumTitleKey(tags.album!))
     && sameTitle(tags.title!, alias.title)
@@ -94,11 +95,49 @@ export function audioCreditNames(title: string, names: string[]) {
     .map(name => name.trim()).filter(Boolean)
 }
 
-export function sameAudioCredits(row: ScanRow, candidate: Pick<AudioCandidate, 'title' | 'artists'>) {
+export function sameAudioCredits(row: ScanRow, candidate: Pick<AudioCandidate, 'title' | 'artists' | 'credit_aliases'>) {
   const tags = row.tags
-  if (!tags?.title) return false
-  const left = credit(audioCreditNames(tags.title, tags.artists))
-  return !!left && left === credit(audioCreditNames(candidate.title, candidate.artists))
+  return !!tags?.title && sameCreditNames(tags.title, tags.artists, candidate)
+}
+
+export function sameCreditNames(title: string, artists: string[], candidate: Pick<AudioCandidate, 'title' | 'artists' | 'credit_aliases'>) {
+  const left = audioCreditNames(title, artists)
+  const right = audioCreditNames(candidate.title, candidate.artists)
+  if (credit(left) && credit(left) === credit(right)) return true
+  // Each known alias belongs to a credited canonical artist, not a global
+  // translation table. Never substitute a guest or guess an ambiguous alias.
+  const proven = new Map<string, { canonicalId?: string; aliases: Set<string> }>()
+  for (const artist of candidate.credit_aliases ?? []) {
+    const name = audioNameKey(artist.name)
+    if (!name || !right.some(value => audioNameKey(value) === name)) continue
+    const canonicalId = artist.canonical_id
+    const prior = proven.get(name)
+    // Duplicate labels are safe only if they reference the same exact
+    // canonical identity. Never merge names based on overlapping aliases.
+    if (prior && (!canonicalId || prior.canonicalId !== canonicalId)) return false
+    const aliases = prior?.aliases ?? new Set<string>()
+    for (const alias of artist.aliases.map(audioNameKey).filter(Boolean)) aliases.add(alias)
+    proven.set(name, { canonicalId, aliases })
+  }
+  if (!proven.size) return false
+  const groups = new Map<string, Set<string>>()
+  for (const name of new Set(right.map(audioNameKey).filter(Boolean))) {
+    const evidence = proven.get(name)
+    const group = evidence?.canonicalId ? `id:${evidence.canonicalId}` : `name:${name}`
+    const aliases = groups.get(group) ?? new Set<string>()
+    aliases.add(name)
+    for (const alias of evidence?.aliases ?? []) aliases.add(alias)
+    groups.set(group, aliases)
+  }
+  const local = new Set(left.map(audioNameKey).filter(Boolean))
+  if (!local.size || local.size !== groups.size) return false
+  const assigned = new Set<string>()
+  for (const key of local) {
+    const owners = [...groups].filter(([, aliases]) => aliases.has(key)).map(([id]) => id)
+    if (owners.length !== 1 || assigned.has(owners[0]!)) return false
+    assigned.add(owners[0]!)
+  }
+  return assigned.size === groups.size
 }
 
 function credit(values: string[]) {
@@ -106,8 +145,39 @@ function credit(values: string[]) {
   return [...keys].sort().join('\u001F')
 }
 
+// Preserve the complete version label, normalizing only typography and the
+// abbreviation used by catalogs for a version qualifier. A base recording
+// must not match a differently named version just because the suffix is short.
+const titleDashes = /\s*[-–—]\s*/gu
+const versionQualifier = /(?:\bversion|\bver\.?|\binstrumental)$/u
+const versionAbbreviation = /\bver\.?$/u
+
+export function trackTitleKey(title: string) {
+  const key = audioNameKey(title).replace(singleQuotes, "'").replace(doubleQuotes, '"').replace(titleDashes, ' - ').trim()
+  let base = key
+  let qualifier = ''
+  if (key.endsWith(')') || key.endsWith(']')) {
+    const open = key.lastIndexOf(key.endsWith(')') ? '(' : '[')
+    if (open > 0) {
+      base = key.slice(0, open).trim()
+      qualifier = key.slice(open + 1, -1).trim()
+    }
+  } else {
+    const ending = key.endsWith(' -') ? key.slice(0, -2).trimEnd() : key
+    const dash = ending.lastIndexOf(' - ')
+    if (dash > 0) {
+      base = ending.slice(0, dash).trim()
+      qualifier = ending.slice(dash + 3).trim()
+    }
+  }
+  if (qualifier && versionQualifier.test(qualifier) && !['(', ')', '[', ']'].some(bracket => qualifier.includes(bracket))) {
+    return `${base} (${qualifier.replace(versionAbbreviation, 'version')})`
+  }
+  return key
+}
+
 function alternatives(title: string) {
-  return new Set([audioNameKey(title), ...title.split(bilingualSeparator).map(audioNameKey)].filter(Boolean))
+  return new Set([trackTitleKey(title), ...title.split(bilingualSeparator).map(trackTitleKey)].filter(Boolean))
 }
 
 function sameTitle(a: string, b: string) {

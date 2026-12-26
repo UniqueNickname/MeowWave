@@ -139,19 +139,29 @@ async fn parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_suc
 async fn recording_details_include_distinct_contributors() {
     use axum::{routing::get, Json, Router};
 
-    let app = Router::new().route(
-        "/track/789",
-        get(|| async {
-            Json(serde_json::json!({
-                "id": 789, "title": "Song", "duration": 180,
-                "artist": {"id": 1, "name": "First"},
-                "contributors": [
-                    {"id": 1, "name": "First"},
-                    {"id": 2, "name": "Second"}
-                ]
-            }))
-        }),
-    );
+    let app = Router::new()
+        .route(
+            "/track/789",
+            get(|| async {
+                Json(serde_json::json!({
+                    "id": 789, "title": "Song", "duration": 180,
+                    "artist": {"id": 1, "name": "First"},
+                    "contributors": [
+                        {"id": 1, "name": "First"},
+                        {"id": 2, "name": "Second"}
+                    ]
+                }))
+            }),
+        )
+        .route(
+            "/track/790",
+            get(|| async {
+                Json(serde_json::json!({
+                    "id": 790, "title": "Incomplete", "duration": 180,
+                    "artist": {"id": 1, "name": "First"}
+                }))
+            }),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -167,9 +177,22 @@ async fn recording_details_include_distinct_contributors() {
         })
         .await
         .unwrap();
+    assert!(!result.partial);
     assert_eq!(result.artists.len(), 2);
     assert_eq!(result.artists[0].name, "First");
     assert_eq!(result.artists[1].name, "Second");
+    let incomplete = provider
+        .discover(DiscoveryQuery {
+            q: None,
+            scope: Scope::Recording,
+            id: Some("790".into()),
+            offset: 0,
+        })
+        .await
+        .unwrap();
+    assert!(incomplete.partial);
+    assert_eq!(incomplete.tracks.len(), 1);
+    assert!(incomplete.tracks[0].contributors.is_none());
     task.abort();
 }
 
@@ -406,19 +429,19 @@ async fn bounded_album_evidence_requires_all_tracks_and_unique_ids() {
         release_count: None,
     };
     assert!(client
-        .artist_release_evidence("2", &owner, false, 100)
+        .artist_release_evidence("2", &owner, false, false, 100)
         .await
         .unwrap()
         .is_none());
     let evidence = client
-        .artist_release_evidence("2", &owner, false, 150)
+        .artist_release_evidence("2", &owner, false, false, 150)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(evidence.tracks.len(), 110);
     assert_eq!(evidence.tracks[109].position, (1, 110));
     assert!(client
-        .artist_release_evidence("3", &owner, false, 150)
+        .artist_release_evidence("3", &owner, false, false, 150)
         .await
         .unwrap()
         .is_none());

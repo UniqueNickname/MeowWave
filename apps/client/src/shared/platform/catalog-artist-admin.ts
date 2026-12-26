@@ -35,8 +35,8 @@ export function validateArtistArchive(planId: string) {
   return invoke<ArtistArchivePlan>('catalog_artist_admin', { request: { operation: 'validate_archive', plan_id: planId } })
 }
 
-export function readArtistProfile(id: string, localOnly: boolean) {
-  return invoke<Pick<Schema['Artist'], 'id' | 'name' | 'biography' | 'language' | 'artwork'>>('catalog_artist_profile', { id, localOnly })
+export function readArtistProfile(id: string, localOnly: boolean, requireFresh = false) {
+  return invoke<Pick<Schema['Artist'], 'id' | 'name' | 'alias_names' | 'biography' | 'language' | 'artwork'>>('catalog_artist_profile', { id, localOnly, ...(requireFresh ? { requireFresh: true } : {}) })
 }
 
 export type ExactArtistLinkPreview = Schema['AdminExactArtistLinkPreview']
