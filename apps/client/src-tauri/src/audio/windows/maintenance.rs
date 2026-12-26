@@ -14,8 +14,6 @@ impl AudioService {
             .picker
             .try_lock()
             .map_err(|_| AudioError::DownloadBusy)?;
-        self.control(crate::audio::Action::Stop { media_from: None })
-            .await?;
         crate::library::local_audio::directory::change(auth, root, progress).await
     }
 

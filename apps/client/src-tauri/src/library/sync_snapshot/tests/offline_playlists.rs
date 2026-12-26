@@ -37,7 +37,7 @@ fn offline_deletion_hides_playlist_until_pull_applies_tombstone() {
             .into_session(origin.clone(), device, None)
             .unwrap()
         };
-        let path = profile_path(directory.path(), &origin, account);
+        let path = profile_path(directory.path(), &origin, account).unwrap();
         let mut cache = Cache::open(&path).await.unwrap();
         let card = json!({"id":playlist,"title":"Mix","revision":2,"item_count":1});
         sqlx::query("INSERT INTO cached_entities VALUES ('playlist', ?, 2, ?)")
@@ -307,9 +307,10 @@ fn offline_creation_survives_restart_and_lost_ack_until_snapshot() {
         let confirmed = serde_json::to_value(listing().await.unwrap()).unwrap();
         assert_eq!(confirmed["items"].as_array().unwrap().len(), 1);
         assert!(confirmed["items"][0].get("creation_status").is_none());
-        let mut database = open_database(&profile_path(directory.path(), &origin, account))
-            .await
-            .unwrap();
+        let mut database =
+            open_database(&profile_path(directory.path(), &origin, account).unwrap())
+                .await
+                .unwrap();
         assert_eq!(
             sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox")
                 .fetch_one(&mut database)

@@ -30,7 +30,10 @@ pub(crate) async fn materialize_source(
         .filter(|session| {
             session.can_read_offline()
                 && session.device == scope.device
-                && profile_path(&auth.data_root, &session.origin, session.user.id) == scope.path
+                && profile_path(&auth.data_root, &session.origin, session.user.id)
+                    .ok()
+                    .as_ref()
+                    == Some(&scope.path)
         })
         .ok_or(AudioError::AudioProfileUnavailable)?;
     let recording: Recording = session
@@ -87,7 +90,10 @@ pub(crate) async fn prefetch(
         .filter(|session| {
             session.can_read_offline()
                 && session.device == scope.device
-                && profile_path(&auth.data_root, &session.origin, session.user.id) == scope.path
+                && profile_path(&auth.data_root, &session.origin, session.user.id)
+                    .ok()
+                    .as_ref()
+                    == Some(&scope.path)
         })
         .ok_or(AudioError::AudioProfileUnavailable)?;
     let reply: Reply = session

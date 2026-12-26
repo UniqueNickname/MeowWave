@@ -34,7 +34,7 @@ fn cached_pages_preserve_positions_and_require_a_verified_profile() {
             session.user.id,
             session.device,
         ));
-        let path = profile_path(&state.data_root, &session.origin, session.user.id);
+        let path = profile_path(&state.data_root, &session.origin, session.user.id).unwrap();
         let mut database = open_database(&path).await.unwrap();
         let (playlist, original, canonical) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         sqlx::query("INSERT INTO cached_entities VALUES

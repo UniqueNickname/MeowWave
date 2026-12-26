@@ -55,7 +55,7 @@ impl<'a> LocalProfile<'a> {
         if expected.is_some_and(|expected| *expected != scope) {
             return Err(AuthError::AuthSessionExpired);
         }
-        let path = profile_db::profile_path(&state.data_root, &scope.origin, scope.user);
+        let path = profile_db::profile_path(&state.data_root, &scope.origin, scope.user)?;
         let database = profile_db::open_database(&path).await?;
         Ok(Self {
             _session: current,
@@ -82,7 +82,7 @@ pub(crate) async fn profile_scope(state: &AuthClient) -> Result<ProfileScope, Au
         .filter(|session| session.can_read_offline())
         .ok_or(AuthError::AuthSessionExpired)?;
     Ok(ProfileScope {
-        path: profile_db::profile_path(&state.data_root, &session.origin, session.user.id),
+        path: profile_db::profile_path(&state.data_root, &session.origin, session.user.id)?,
         device: session.device,
     })
 }
@@ -102,7 +102,7 @@ pub(crate) async fn hold_profile_scope<'a>(
         .as_ref()
         .filter(|session| session.can_read_offline())
         .ok_or(AuthError::AuthSessionExpired)?;
-    let path = profile_db::profile_path(&state.data_root, &session.origin, session.user.id);
+    let path = profile_db::profile_path(&state.data_root, &session.origin, session.user.id)?;
     if path != expected.path || session.device != expected.device {
         return Err(AuthError::AuthSessionExpired);
     }

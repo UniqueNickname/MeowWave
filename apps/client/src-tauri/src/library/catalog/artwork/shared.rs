@@ -129,7 +129,7 @@ pub(super) async fn get(state: &AuthClient, id: Uuid) -> Result<Option<String>, 
             .filter(|session| session.can_read_offline())
             .ok_or(AuthError::AuthSessionExpired)?;
         let scope = ProfileScope {
-            path: profile_path(&state.data_root, &session.origin, session.user.id),
+            path: profile_path(&state.data_root, &session.origin, session.user.id)?,
             device: session.device,
         };
         let reply: Result<Reply, _> = session

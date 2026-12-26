@@ -340,6 +340,12 @@ pub(crate) struct AutoDownloadSettings {
     pub(crate) storage_directory_available: bool,
     pub(crate) storage_root: Option<String>,
     pub(crate) migration_cleanup_pending: bool,
+    pub(crate) profile_directory: String,
+    pub(crate) device_id: uuid::Uuid,
+    pub(crate) legacy_audio_only: bool,
+    pub(crate) directory_migration_pending: bool,
+    pub(crate) directory_move_error: Option<String>,
+    pub(crate) directory_migration_target: Option<String>,
 }
 
 #[tauri::command]
@@ -369,12 +375,10 @@ pub(crate) async fn set_download_directory(
     let _lease = service
         .maintenance_guard()
         .ok_or(AudioError::DownloadBusy)?;
-    let cleanup_pending = audio
+    audio
         .migrate_download_directory(&auth, root, progress)
         .await?;
-    let mut settings = local_audio::auto_download::read(&auth).await?;
-    settings.migration_cleanup_pending = cleanup_pending;
-    Ok(settings)
+    local_audio::auto_download::read(&auth).await
 }
 
 #[cfg(not(windows))]
@@ -390,14 +394,22 @@ pub(crate) async fn set_download_directory(
 pub(crate) async fn set_auto_download_policy(
     auth: State<'_, AuthClient>,
     policy: AutoDownloadPolicy,
+    expected_profile_directory: Option<String>,
+    expected_device_id: Option<uuid::Uuid>,
 ) -> Result<AutoDownloadPolicy, AudioError> {
     #[cfg(windows)]
     {
-        local_audio::auto_download::write(&auth, policy).await
+        local_audio::auto_download::write(
+            &auth,
+            policy,
+            expected_profile_directory.as_deref(),
+            expected_device_id,
+        )
+        .await
     }
     #[cfg(not(windows))]
     {
-        let _ = (auth, policy);
+        let _ = (auth, policy, expected_profile_directory, expected_device_id);
         Err(AudioError::AudioUnavailable)
     }
 }
@@ -476,3 +488,5 @@ pub(crate) async fn set_embedding_parallelism(
         Err(AudioError::AudioUnavailable)
     }
 }
+
+pub(crate) mod profile_location;

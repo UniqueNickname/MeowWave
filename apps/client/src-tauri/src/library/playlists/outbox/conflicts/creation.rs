@@ -24,7 +24,7 @@ pub(crate) async fn playlist_creation_conflicts(
 ) -> Result<Vec<CreationConflict>, AuthError> {
     let current = state.lock_session().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
-    let path = profile_path(&state.data_root, &session.origin, session.user.id);
+    let path = profile_path(&state.data_root, &session.origin, session.user.id)?;
     if !path
         .try_exists()
         .map_err(|_| AuthError::SyncStorageUnavailable)?

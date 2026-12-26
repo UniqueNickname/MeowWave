@@ -25,7 +25,7 @@ pub(crate) async fn playlist_removal_conflicts(
         &state.data_root,
         &session.origin,
         session.user.id,
-    );
+    )?;
     if !path
         .try_exists()
         .map_err(|_| AuthError::SyncStorageUnavailable)?

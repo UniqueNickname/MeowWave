@@ -287,7 +287,7 @@ async fn discover(
     }
     verify_profile(state, &origin, account, device).await?;
     let scope = crate::library::local_profile::ProfileScope {
-        path: crate::library::profile_db::profile_path(&state.data_root, &origin, account),
+        path: crate::library::profile_db::profile_path(&state.data_root, &origin, account)?,
         device,
     };
     ticket.check()?;

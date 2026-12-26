@@ -117,7 +117,10 @@ pub(crate) async fn ready_digest(
         .filter(|session| {
             session.can_read_offline()
                 && session.device == expected.device
-                && profile_path(&state.data_root, &session.origin, session.user.id) == expected.path
+                && profile_path(&state.data_root, &session.origin, session.user.id)
+                    .ok()
+                    .as_ref()
+                    == Some(&expected.path)
         })
         .ok_or(AudioError::AudioProfileUnavailable)?;
     let reply: Reply = session
@@ -183,7 +186,9 @@ pub(crate) async fn download_statuses(
                 session.can_read_offline()
                     && session.device == expected.device
                     && profile_path(&state.data_root, &session.origin, session.user.id)
-                        == expected.path
+                        .ok()
+                        .as_ref()
+                        == Some(&expected.path)
             })
             .ok_or(AudioError::AudioProfileUnavailable)?;
         let reply: Result<BatchReply, _> = session
@@ -213,7 +218,10 @@ async fn operation_status(
         .filter(|session| {
             session.can_read_offline()
                 && session.device == expected.device
-                && profile_path(&state.data_root, &session.origin, session.user.id) == expected.path
+                && profile_path(&state.data_root, &session.origin, session.user.id)
+                    .ok()
+                    .as_ref()
+                    == Some(&expected.path)
         })
         .ok_or(AudioError::AudioProfileUnavailable)?;
     let path = format!("v1/storage/{kind}/{op_id}");
@@ -292,7 +300,8 @@ async fn fetch_for(
             .filter(|session| session.can_read_offline())
             .ok_or(AudioError::AudioProfileUnavailable)?;
         let scope = ProfileScope {
-            path: profile_path(&state.data_root, &session.origin, session.user.id),
+            path: profile_path(&state.data_root, &session.origin, session.user.id)
+                .map_err(|_| AudioError::AudioProfileUnavailable)?,
             device: session.device,
         };
         if expected_scope.is_some_and(|expected| expected != &scope) {

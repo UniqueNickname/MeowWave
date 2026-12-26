@@ -151,14 +151,20 @@ export interface AutoDownloadSettings extends AutoDownloadPolicy {
   storage_directory_available: boolean
   storage_root: string | null
   migration_cleanup_pending?: boolean
+  profile_directory?: string
+  device_id?: string
+  legacy_audio_only?: boolean
+  directory_migration_pending?: boolean
+  directory_move_error?: string | null
+  directory_migration_target?: string | null
 }
 
 export function readAutoDownloadPolicy(): Promise<AutoDownloadSettings> {
   return invoke('auto_download_policy')
 }
 
-export function setAutoDownloadPolicy(policy: AutoDownloadPolicy): Promise<AutoDownloadPolicy> {
-  return invoke('set_auto_download_policy', { policy })
+export function setAutoDownloadPolicy(policy: AutoDownloadPolicy, expectedProfileDirectory?: string, expectedDeviceId?: string): Promise<AutoDownloadPolicy> {
+  return invoke('set_auto_download_policy', { policy, ...(expectedProfileDirectory ? { expectedProfileDirectory } : {}), ...(expectedDeviceId ? { expectedDeviceId } : {}) })
 }
 
 export interface QueuedDownload {
@@ -212,6 +218,14 @@ export function setDownloadDirectory(root: string | null, onProgress: (progress:
   const progress = new Channel<DirectoryProgress>()
   progress.onmessage = onProgress
   return invoke('set_download_directory', { root, progress })
+}
+
+export function restartForDirectoryMigration(): Promise<void> {
+  return invoke('restart_for_directory_migration')
+}
+
+export function cancelDirectoryMigration(): Promise<AutoDownloadSettings> {
+  return invoke('cancel_directory_migration')
 }
 
 export function discardDownload(operationId: string): Promise<boolean> {

@@ -1,11 +1,6 @@
-import type { DirectoryProgress } from '../src/shared/platform/downloads'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { isNavigationFailure, NavigationFailureType } from 'vue-router'
-import { launchConfetti } from '../src/shared/ui/confetti'
-import { enter, getRouter, mount, signIn, submit } from './support/authHarness'
-
-vi.mock('../src/shared/ui/confetti', () => ({ launchConfetti: vi.fn() }))
+import { enter, getRouter, mount, signIn } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -13,205 +8,227 @@ vi.mock('@tauri-apps/api/core', () => ({
   Channel: class { onmessage = vi.fn() },
 }))
 
+const original = {
+  enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456,
+  used_bytes: 1250000000, storage_directory: 'C:/Default/managed-audio', storage_root: null as string | null,
+  profile_directory: 'C:/Default/profile', device_id: '00000000-0000-4000-8000-000000000001', storage_directory_available: true,
+  directory_migration_pending: false, directory_migration_target: null as string | null,
+  directory_move_error: null as string | null, legacy_audio_only: false,
+}
+function mockPolicy(initial = original) {
+  let policy = { ...initial }
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const save = vi.fn(async (value: typeof original) => {
+    policy = { ...policy, ...value }
+    return value
+  })
+  const move = vi.fn(async (root: string | null) => {
+    policy.directory_migration_pending = true
+    policy.directory_migration_target = `${root ?? 'C:/Default'}/profile`
+    return { ...policy }
+  })
+  const cancel = vi.fn(async () => {
+    policy.directory_migration_pending = false
+    policy.directory_migration_target = null
+    policy.directory_move_error = null
+    return { ...policy }
+  })
+  const restart = vi.fn(async () => undefined)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'auto_download_policy') return { ...policy }
+    if (command === 'set_auto_download_policy') return save((args as { policy: typeof original }).policy)
+    if (command === 'set_download_directory') return move((args as { root: string | null }).root)
+    if (command === 'cancel_directory_migration') return cancel()
+    if (command === 'restart_for_directory_migration') return restart()
+    if (command === 'lyrics_library_status') return { total: 1, found: 1, pending: 0, missing: 0 }
+    return fallback(command, args)
+  })
+  return { save, move, cancel, restart, read: () => policy, update: (value: Partial<typeof original>) => { policy = { ...policy, ...value } } }
+}
+async function openGeneral() {
+  await signIn()
+  mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#auto-download-enabled')).not.toBeNull())
+}
+function click(id: string) {
+  mount.querySelector<HTMLButtonElement>(id)!.click()
+}
+function control(id: string) {
+  return mount.querySelector<HTMLInputElement>(id)!
+}
+function checkSaved() {
+  expect(mount.querySelector('#save-auto-download')).toBeNull()
+}
+
 describe('local download settings', () => {
-  it('shows accounted bytes, saves only policy, and preserves unchanged byte limits', async () => {
-    const fallback = vi.mocked(invoke).getMockImplementation()!
-    let policy = { enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 }
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'auto_download_policy') return { ...policy, used_bytes: 1250000000, storage_directory: 'D:/Music/managed-audio', storage_directory_available: true }
-      if (command === 'set_auto_download_policy') {
-        policy = (args as { policy: typeof policy }).policy
-        return policy
-      }
-      return fallback(command, args)
-    })
-    await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#auto-download-enabled')).not.toBeNull())
-    const toggle = mount.querySelector<HTMLButtonElement>('#auto-download-enabled')!
-    expect(mount.querySelector('#save-auto-download')).toBeNull()
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
+  it('autosaves only valid policy after edits and preserves exact untouched byte limits; general no longer polls lyrics', async () => {
+    const { save, move } = mockPolicy()
+    await openGeneral()
+    checkSaved()
     expect(mount.textContent).toContain('1.25 of 5.37 GB')
-    expect(mount.textContent).toContain('D:/Music/managed-audio')
-    toggle.click()
-    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
-    submit('#auto-download-heading ~ form')
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
-      policy: { enabled: false, auto_cleanup_enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 },
-    }))
-    await vi.waitFor(() => expect(mount.querySelector('#save-auto-download')).toBeNull())
+    expect(mount.querySelector('#lyrics-library-heading')).toBeNull()
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'lyrics_library_status')).toBe(false)
+    enter('#auto-download-root', 'D:/Music')
+    click('#auto-download-enabled')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith({ enabled: false, auto_cleanup_enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 }))
+    expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', { policy: expect.anything(), expectedProfileDirectory: original.profile_directory, expectedDeviceId: original.device_id })
+    expect(control('#auto-download-root').value).toBe('D:/Music')
+    expect(move).not.toHaveBeenCalled()
+    enter('#auto-download-budget', '1')
     enter('#auto-download-budget', '10')
-    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
-    submit('#auto-download-heading ~ form')
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
-      policy: { enabled: false, auto_cleanup_enabled: true, max_managed_bytes: 10000000000, reserve_free_bytes: 268435456 },
-    }))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save).toHaveBeenLastCalledWith({ enabled: false, auto_cleanup_enabled: true, max_managed_bytes: 10000000000, reserve_free_bytes: 268435456 })
+    checkSaved()
   })
 
-  it('saves automatic cleanup independently and restores it when reopening settings', async () => {
-    const fallback = vi.mocked(invoke).getMockImplementation()!
-    let policy = { enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 }
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'auto_download_policy') return { ...policy, used_bytes: 0, storage_directory: '', storage_root: null }
-      if (command === 'set_auto_download_policy') {
-        policy = (args as { policy: typeof policy }).policy
-        return policy
-      }
-      return fallback(command, args)
+  it('serializes an in-flight save without overwriting subsequent edits, and flushes before navigation', async () => {
+    const { save, read, update } = mockPolicy()
+    let complete!: () => void
+    save.mockImplementationOnce(async value => {
+      await new Promise<void>(resolve => { complete = resolve })
+      update(value)
+      return value
     })
-    await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#auto-cleanup-enabled')?.getAttribute('aria-checked')).toBe('true'))
-    mount.querySelector<HTMLButtonElement>('#auto-cleanup-enabled')!.click()
-    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
-    submit('#auto-download-heading ~ form')
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
-      policy: { enabled: true, auto_cleanup_enabled: false, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 },
-    }))
-    await vi.waitFor(() => expect(mount.querySelector('#save-auto-download')).toBeNull())
+    await openGeneral()
+    click('#auto-cleanup-enabled')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    enter('#auto-download-budget', '12')
+    enter('#auto-download-reserve', '300')
+    expect(control('#auto-download-budget').value).toBe('12')
+    expect(save).toHaveBeenCalledTimes(1)
+    complete()
     await getRouter().push('/settings')
-    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#auto-cleanup-enabled')?.getAttribute('aria-checked')).toBe('false'))
-    expect(mount.querySelector('#auto-download-enabled')?.getAttribute('aria-checked')).toBe('true')
-    mount.querySelector<HTMLButtonElement>('#auto-cleanup-enabled')!.click()
-    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
-    submit('#auto-download-heading ~ form')
-    await vi.waitFor(() => expect(policy.auto_cleanup_enabled).toBe(true))
+    expect(read()).toMatchObject({ auto_cleanup_enabled: false, max_managed_bytes: 12000000000, reserve_free_bytes: 300000000 })
+    expect(save).toHaveBeenCalledTimes(2)
+    click('#open-general-settings')
+    await vi.waitFor(() => expect(control('#auto-download-budget')?.value).toBe('12'))
+    expect(mount.querySelector('#auto-cleanup-enabled')?.getAttribute('aria-checked')).toBe('false')
   })
 
-  it('keeps policy controls available and reports an inaccessible folder', async () => {
-    const fallback = vi.mocked(invoke).getMockImplementation()!
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'auto_download_policy') return {
-        enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
-        used_bytes: 0, storage_directory: 'D:/Music/managed-audio', storage_directory_available: false,
-      }
-      return fallback(command, args)
+  it('keeps stale in-flight and debounced writes scoped to the original profile', async () => {
+    const { save, update } = mockPolicy()
+    let complete!: () => void
+    save.mockImplementationOnce(async (value) => {
+      await new Promise<void>(resolve => { complete = resolve })
+      return value
     })
-    await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="auto-download-heading"] [role="alert"]')?.textContent).toContain('Could not create the folder'))
+    await openGeneral()
+    click('#auto-cleanup-enabled')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    update({ profile_directory: 'E:/Other/profile', storage_root: 'E:/Other', max_managed_bytes: 20000000000 })
+    // Poll observes a different local profile despite the settings route staying mounted.
+    await vi.waitFor(() => expect(control('#auto-download-budget')?.value).toBe('20'), { timeout: 6500 })
+    expect(control('#auto-download-root').value).toBe('E:/Other')
+    complete()
+    await vi.waitFor(() => expect(mount.querySelector('#auto-download-policy-status')?.textContent).toContain('automatically'))
+    expect(control('#auto-download-budget').value).toBe('20')
+    expect(save).toHaveBeenCalledTimes(1)
+    click('#auto-download-enabled')
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', { policy: expect.anything(), expectedProfileDirectory: 'E:/Other/profile', expectedDeviceId: original.device_id }))
+  }, 10000)
+
+  it('discards an old device response when the same profile directory is re-paired', async () => {
+    const { save, update } = mockPolicy()
+    let complete!: () => void
+    save.mockImplementationOnce(async (value) => {
+      await new Promise<void>(resolve => { complete = resolve })
+      return value
+    })
+    await openGeneral()
+    click('#auto-cleanup-enabled')
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', { policy: expect.anything(), expectedProfileDirectory: original.profile_directory, expectedDeviceId: original.device_id }))
+    const newDevice = '00000000-0000-4000-8000-000000000002'
+    update({ device_id: newDevice, max_managed_bytes: 30000000000 })
+    await vi.waitFor(() => expect(control('#auto-download-budget')?.value).toBe('30'), { timeout: 6500 })
+    complete()
+    await vi.waitFor(() => expect(mount.querySelector('#auto-download-policy-status')?.textContent).toContain('automatically'))
+    expect(control('#auto-download-budget').value).toBe('30')
+    expect(mount.querySelector('#auto-cleanup-enabled')?.getAttribute('aria-checked')).toBe('true')
+    expect(save).toHaveBeenCalledTimes(1)
+    click('#auto-download-enabled')
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', { policy: expect.anything(), expectedProfileDirectory: original.profile_directory, expectedDeviceId: newDevice }))
+  }, 10000)
+
+  it('does not save invalid input or loop on errors, and allows explicit retry', async () => {
+    const { save } = mockPolicy()
+    save.mockRejectedValueOnce('OFFLINE')
+    await openGeneral()
+    enter('#auto-download-budget', '')
+    await vi.waitFor(() => expect(mount.querySelector('#auto-download-policy-status')?.textContent).toContain('valid'))
+    expect(save).not.toHaveBeenCalled()
+    enter('#auto-download-budget', '9')
+    await vi.waitFor(() => expect(mount.querySelector('#retry-auto-download-policy')).not.toBeNull())
+    expect(control('#auto-download-budget').value).toBe('9')
+    expect(save).toHaveBeenCalledTimes(1)
+    await getRouter().push('/settings')
+    expect(getRouter().currentRoute.value.name).toBe('general-settings')
+    click('#retry-auto-download-policy')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(mount.querySelector('#retry-auto-download-policy')).toBeNull())
+  })
+
+  it('shows unavailable directory and does not affect autosave', async () => {
+    mockPolicy({ ...original, storage_directory_available: false })
+    await openGeneral()
+    expect(mount.querySelector('[aria-labelledby="auto-download-heading"] [role="alert"]')?.textContent).toContain('Could not create the folder')
     expect(mount.querySelector('#auto-download-enabled')).not.toBeNull()
   })
 
-  it('changes the local download root through the native profile command', async () => {
-    vi.mocked(launchConfetti).mockClear()
-    const fallback = vi.mocked(invoke).getMockImplementation()!
-    const policy = {
-      enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
-      used_bytes: 0, storage_directory: 'C:/Default/managed-audio', storage_directory_available: true, storage_root: null,
-    }
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'auto_download_policy') return policy
-      if (command === 'set_download_directory') return {
-        ...policy, storage_root: (args as { root: string }).root,
-        storage_directory: 'D:/Music/profile',
-      }
-      return fallback(command, args)
-    })
-    await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#auto-download-root')).not.toBeNull())
-    expect(mount.querySelector('#change-download-directory')).toBeNull()
+  it('stages profile relocation and explicitly restarts or cancels without claiming the move completed', async () => {
+    const { move, restart, cancel } = mockPolicy()
+    await openGeneral()
+    expect(mount.textContent).toContain('C:/Default/profile')
     enter('#auto-download-root', 'D:/Music')
-    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#change-download-directory')?.disabled).toBe(false))
-    mount.querySelector<HTMLButtonElement>('#change-download-directory')!.click()
-    await vi.waitFor(() => expect(mount.textContent).toContain('D:/Music/profile'))
-    expect(invoke).toHaveBeenCalledWith('set_download_directory', { root: 'D:/Music', progress: expect.anything() })
-    expect(mount.querySelector('#change-download-directory')).toBeNull()
-    expect(mount.querySelector('[aria-labelledby="auto-download-heading"]')?.textContent).not.toContain('Download folder changed')
-    expect(mount.querySelector('#directory-migration-title')?.textContent).toContain('Move complete')
-    expect(launchConfetti).not.toHaveBeenCalled()
-    mount.querySelector<HTMLButtonElement>('#close-directory-migration')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')).toBeNull())
-    expect(launchConfetti).toHaveBeenCalledTimes(1)
+    expect(move).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(mount.querySelector('#change-download-directory')).not.toBeNull())
+    click('#change-download-directory')
+    await vi.waitFor(() => expect(mount.querySelector('#restart-directory-migration')).not.toBeNull())
+    expect(move).toHaveBeenCalledWith('D:/Music')
+    expect(mount.textContent).toContain('C:/Default/profile')
+    expect(mount.textContent).toContain('D:/Music/profile')
+    expect(mount.textContent).not.toContain('Move complete')
+    expect(restart).not.toHaveBeenCalled()
+    click('#cancel-directory-migration')
+    await vi.waitFor(() => expect(mount.querySelector('#restart-directory-migration')).toBeNull())
+    expect(cancel).toHaveBeenCalledOnce()
+    enter('#auto-download-root', 'E:/Media')
+    await vi.waitFor(() => expect(mount.querySelector('#change-download-directory')).not.toBeNull())
+    click('#change-download-directory')
+    await vi.waitFor(() => expect(mount.querySelector('#restart-directory-migration')).not.toBeNull())
+    click('#restart-directory-migration')
+    await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce())
   })
 
-  it('blocks dismissal and route changes while moving and shows native progress', async () => {
-    vi.mocked(launchConfetti).mockClear()
-    const fallback = vi.mocked(invoke).getMockImplementation()!
-    const policy = {
-      enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
-      used_bytes: 100, storage_directory: 'C:/Default/managed-audio', storage_directory_available: true, storage_root: null,
-    }
-    let complete: (() => void) | undefined
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'auto_download_policy') return policy
-      if (command === 'set_download_directory') {
-        const { progress } = args as { progress: { onmessage: (event: DirectoryProgress) => void } }
-        progress.onmessage({ phase: 'copying', files_done: 1, files_total: 2, bytes_done: 50, bytes_total: 100 })
-        await new Promise<void>(resolve => { complete = resolve })
-        return { ...policy, storage_root: 'D:/Music', storage_directory: 'D:/Music/profile' }
-      }
-      return fallback(command, args)
-    })
-    await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#auto-download-root')).not.toBeNull())
+  it('keeps the existing directory on request failure and restores a previously staged request', async () => {
+    const { move, restart } = mockPolicy({ ...original, directory_migration_pending: true, directory_migration_target: 'E:/Media/profile' })
+    await openGeneral()
+    expect(mount.textContent).toContain('E:/Media/profile')
+    expect(control('#auto-download-root').disabled).toBe(true)
+    expect(restart).not.toHaveBeenCalled()
+    click('#cancel-directory-migration')
+    await vi.waitFor(() => expect(mount.querySelector('#restart-directory-migration')).toBeNull())
+    move.mockRejectedValueOnce('DOWNLOAD_DIRECTORY_NOT_EMPTY')
     enter('#auto-download-root', 'D:/Music')
     await vi.waitFor(() => expect(mount.querySelector('#change-download-directory')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#change-download-directory')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('dialog[data-modal-blocking="true"][open]')?.textContent).toContain('50%'))
-    const dialog = mount.querySelector<HTMLDialogElement>('dialog[open]')!
-    expect(dialog.querySelector('progress')?.value).toBe(50)
-    dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
-    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }))
-    expect(mount.querySelector('#close-directory-migration')).toBeNull()
-    // Wait for the actual navigation guard before resolving the native transfer.
-    const router = getRouter()
-    const failure = await router.push({ name: 'settings' })
-    expect(isNavigationFailure(failure, NavigationFailureType.aborted)).toBe(true)
-    expect(router.currentRoute.value.name).toBe('general-settings')
-    expect(location.hash).toBe('#/settings/general')
-    expect(mount.querySelector('dialog[data-modal-blocking="true"][open]')).not.toBeNull()
-    expect(complete).toBeTypeOf('function')
-    complete?.()
-    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')?.textContent).toContain('Move complete'))
-    expect(mount.querySelector('dialog[open]')?.hasAttribute('data-modal-blocking')).toBe(false)
-    expect(launchConfetti).not.toHaveBeenCalled()
-    mount.querySelector('dialog[open]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }))
-    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')).toBeNull())
-    expect(launchConfetti).toHaveBeenCalledTimes(1)
+    click('#change-download-directory')
+    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-error')?.textContent).toContain('different files'))
+    expect(mount.textContent).toContain('C:/Default/profile')
+    expect(mount.querySelector('#restart-directory-migration')).toBeNull()
+    expect(control('#auto-download-root').value).toBe('D:/Music')
   })
 
-  it.each(['error', 'warning'] as const)('does not celebrate a migration %s', async (outcome) => {
-    vi.mocked(launchConfetti).mockClear()
-    const fallback = vi.mocked(invoke).getMockImplementation()!
-    const policy = {
-      enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
-      used_bytes: 100, storage_directory: 'C:/Default/managed-audio', storage_directory_available: true, storage_root: null,
-    }
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'auto_download_policy') return policy
-      if (command === 'set_download_directory') {
-        if (outcome === 'error') throw new Error('Migration failed')
-        return { ...policy, storage_root: 'D:/Music', storage_directory: 'D:/Music/profile', migration_cleanup_pending: true }
-      }
-      return fallback(command, args)
-    })
-    await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#auto-download-root')).not.toBeNull())
-    enter('#auto-download-root', 'D:/Music')
+  it('permits same-root legacy upgrade and preserves old root after startup error', async () => {
+    const { move } = mockPolicy({ ...original, storage_root: 'D:/Music', legacy_audio_only: true, directory_move_error: 'DIRECTORY_MIGRATION_FAILED' })
+    await openGeneral()
+    expect(mount.textContent).toContain('C:/Default/profile')
+    expect(mount.querySelector('#directory-migration-error')).not.toBeNull()
+    expect(control('#auto-download-root').value).toBe('D:/Music')
+    click('#cancel-directory-migration')
+    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-error')).toBeNull())
     await vi.waitFor(() => expect(mount.querySelector('#change-download-directory')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#change-download-directory')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#close-directory-migration')).not.toBeNull())
-    expect(mount.querySelector('#directory-migration-title')?.textContent).toContain(outcome === 'error' ? 'Could not move local music' : 'Music moved, cleanup incomplete')
-    mount.querySelector<HTMLButtonElement>('#close-directory-migration')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')).toBeNull())
-    expect(launchConfetti).not.toHaveBeenCalled()
+    click('#change-download-directory')
+    await vi.waitFor(() => expect(move).toHaveBeenCalledWith('D:/Music'))
   })
 })

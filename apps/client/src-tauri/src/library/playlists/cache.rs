@@ -69,7 +69,7 @@ pub(super) async fn hide_pending_deletions(
     if page.items.is_empty() || !session.can_read_offline() {
         return Ok(());
     }
-    let database_path = profile_path(&state.data_root, &session.origin, session.user.id);
+    let database_path = profile_path(&state.data_root, &session.origin, session.user.id)?;
     if !database_path
         .try_exists()
         .map_err(|_| AuthError::SyncStorageUnavailable)?
@@ -138,7 +138,7 @@ pub(super) async fn pending_items(
     if !session.can_read_offline() {
         return Ok(None);
     }
-    let path = profile_path(&state.data_root, &session.origin, session.user.id);
+    let path = profile_path(&state.data_root, &session.origin, session.user.id)?;
     if !path
         .try_exists()
         .map_err(|_| AuthError::SyncStorageUnavailable)?

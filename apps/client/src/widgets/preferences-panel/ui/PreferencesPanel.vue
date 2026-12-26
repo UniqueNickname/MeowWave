@@ -10,6 +10,7 @@ import AutoDownloadSettings from './AutoDownloadSettings.vue'
 import BackgroundSettings from './BackgroundSettings.vue'
 import RuntimeStatus from './RuntimeStatus.vue'
 
+defineProps<{ nonDefaultBackground: boolean }>()
 const capabilities = usePlatformCapabilities()
 const theme = defineModel<Theme>({ required: true })
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -32,7 +33,7 @@ const themes = computed(() => (Object.keys(themeOptions) as Theme[]).map(value =
         <UiSelect id="theme" v-model="theme" :label="t('theme')" :options="themes" />
       </div>
     </UiPanel>
-    <BackgroundSettings />
+    <BackgroundSettings :non-default-background="nonDefaultBackground" />
     <AutoDownloadSettings v-if="capabilities?.downloads" />
     <UiPanel aria-labelledby="runtime-heading">
       <RuntimeStatus />

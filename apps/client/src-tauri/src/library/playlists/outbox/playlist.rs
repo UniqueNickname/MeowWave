@@ -19,7 +19,7 @@ pub(in crate::library::playlists) async fn create(
             AuthError::ServerUnreachable
         });
     }
-    let path = profile_path(&state.data_root, &session.origin, session.user.id);
+    let path = profile_path(&state.data_root, &session.origin, session.user.id)?;
     let mut database = open_database(&path).await?;
     let mut transaction = database
         .begin_with("BEGIN IMMEDIATE")
@@ -118,7 +118,7 @@ async fn delete_checked(
                 &state.data_root,
                 &session.origin,
                 session.user.id,
-            ))
+            )?)
             .await?
         }
         result => result?,

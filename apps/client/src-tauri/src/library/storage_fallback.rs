@@ -210,7 +210,7 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         let session = current
             .as_mut()
             .filter(|session| session.can_read_offline())?;
-        let profile = profile_path(&state.data_root, &session.origin, session.user.id);
+        let profile = profile_path(&state.data_root, &session.origin, session.user.id).ok()?;
         if profile != scope.path || session.device != scope.device {
             return None;
         }

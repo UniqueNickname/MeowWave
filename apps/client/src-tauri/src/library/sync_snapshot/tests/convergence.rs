@@ -236,7 +236,7 @@ async fn listening_journal_replays_after_lost_receipt_and_keeps_other_device_pen
     .await
     .unwrap();
 
-    let path = profile_path(&root, &origin, account.id);
+    let path = profile_path(&root, &origin, account.id).unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut legacy = SqliteConnection::connect_with(
         &SqliteConnectOptions::new()

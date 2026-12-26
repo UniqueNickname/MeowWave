@@ -64,7 +64,8 @@ impl Scope {
         let current = auth.lock_session().await;
         let session = current.as_ref().filter(|s| s.can_read_offline())?;
         Some(Self {
-            path: profile_db::profile_path(&auth.data_root, &session.origin, session.user.id),
+            path: profile_db::profile_path(&auth.data_root, &session.origin, session.user.id)
+                .ok()?,
             device: session.device,
         })
     }
@@ -89,7 +90,9 @@ impl Scope {
                     s.device == self.device
                         && s.can_read_offline()
                         && profile_db::profile_path(&auth.data_root, &s.origin, s.user.id)
-                            == self.path
+                            .ok()
+                            .as_ref()
+                            == Some(&self.path)
                 })
                 .ok_or(AuthError::AuthSessionExpired)?;
             (session.origin.clone(), session.access.clone())

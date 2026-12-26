@@ -27,6 +27,8 @@ const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
 const theme = ref<Theme>(getInitialTheme())
 const ambient = useBackgroundPreferences()
 const backgroundContext = ref<BackgroundContext>({})
+const displayedBackground = ref('')
+const nonDefaultBackground = computed(() => Boolean(displayedBackground.value && displayedBackground.value !== defaultBackground))
 
 onMounted(() => { void ambient.load() })
 const nativeApp = isNativeApp()
@@ -162,11 +164,11 @@ onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop
 <template>
   <UiNotifications />
   <div :class="$style['ambient-layer']">
-    <UiAmbientBackground :candidates="backgroundCandidates" :default-image="defaultBackground" />
+    <UiAmbientBackground :candidates="backgroundCandidates" :default-image="defaultBackground" @displayed="displayedBackground = $event" />
   </div>
   <main v-if="!nativeApp" :class="$style.preview">
     <h1>MeowWave</h1>
-    <PreferencesPanel v-model="theme" />
+    <PreferencesPanel v-model="theme" :non-default-background="nonDefaultBackground" />
   </main>
   <template v-else>
     <header
@@ -200,7 +202,7 @@ onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop
         @open-recommendations="navigate('recommendation-settings')" @open-ai="navigate('ai-settings')"
         @open-import="navigate('import')" @open-account="navigate('account')"
       />
-      <PreferencesPanel v-else-if="section === 'general-settings'" v-model="theme" />
+      <PreferencesPanel v-else-if="section === 'general-settings'" :key="importProfileKey ?? 'general'" v-model="theme" :non-default-background="nonDefaultBackground" />
       <SourcesSettingsPage
         v-else-if="section === 'source-settings' && canOpenSources"
         :can-device="canManageSources" :can-global="canManageRecommendations" :can-storage="canManageStorage"
@@ -227,7 +229,7 @@ onUnmounted(() => document.documentElement.removeAttribute('data-ambient-desktop
       <h1 id="standalone-settings-heading" tabindex="-1">
         {{ t(section === 'general-settings' ? 'settingsGeneral' : 'settings') }}
       </h1>
-      <PreferencesPanel v-if="section === 'general-settings'" v-model="theme" />
+      <PreferencesPanel v-if="section === 'general-settings'" v-model="theme" :non-default-background="nonDefaultBackground" />
       <SettingsPage v-else @open-general="navigate('general-settings')" />
     </main>
     <AccessPage v-else :session="session" />

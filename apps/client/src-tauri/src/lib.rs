@@ -93,15 +93,12 @@ pub fn run() {
     builder
         .setup(|app| {
             let data_root = app.path().app_data_dir()?;
+            #[cfg(windows)]
+            tauri::async_runtime::block_on(library::profile_db::location::relocation::run_pending(
+                &data_root,
+            ));
             if meowwave_native_music::search_trace::enabled() {
-                eprintln!(
-                    "meowwave: audio search diagnostics enabled; logs: {}",
-                    data_root
-                        .join("profiles")
-                        .join("<profile>")
-                        .join("audio-search-logs")
-                        .display()
-                );
+                eprintln!("meowwave: audio search diagnostics enabled; logs: active profile/audio-search-logs (see profile directory in General settings)");
             } else {
                 eprintln!("meowwave: audio search diagnostics disabled");
             }
@@ -244,6 +241,8 @@ pub fn run() {
             downloads::auto_download_policy,
             downloads::set_auto_download_policy,
             downloads::set_download_directory,
+            downloads::profile_location::restart_for_directory_migration,
+            downloads::profile_location::cancel_directory_migration,
             downloads::download_status,
             downloads::embedding_analysis_status,
             downloads::set_embedding_parallelism,

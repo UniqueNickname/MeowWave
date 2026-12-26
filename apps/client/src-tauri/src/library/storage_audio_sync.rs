@@ -288,7 +288,10 @@ pub(crate) async fn flush(auth: &crate::auth::AuthClient) -> Result<bool, crate:
                     &auth.data_root,
                     &session.origin,
                     session.user.id,
-                ) == scope.path
+                )
+                .ok()
+                .as_ref()
+                    == Some(&scope.path)
                 && session.can_read_offline()
         })
         .ok_or(AuthError::AuthSessionExpired)?;

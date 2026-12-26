@@ -149,7 +149,10 @@ pub(crate) async fn monochrome_authorize_storage(
                     &auth.data_root,
                     &account.origin,
                     account.user.id,
-                ) == expected.path
+                )
+                .ok()
+                .as_ref()
+                    == Some(&expected.path)
         })
         .ok_or(MusicError::AuthRequired)?;
     let _: serde_json::Value = account

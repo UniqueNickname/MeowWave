@@ -19,7 +19,7 @@ pub(in crate::library) async fn replay(
     };
     #[cfg(windows)]
     {
-        let profile = super::profile_path(&state.data_root, origin, account);
+        let profile = super::profile_path(&state.data_root, origin, account)?;
         super::availability_recovery::recover_legacy(database, device, |recording| {
             crate::library::local_audio::managed::verified_recovery_asset(
                 state, &profile, device, recording,

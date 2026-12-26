@@ -36,7 +36,7 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
             },
             None,
         ));
-        let path = profile_path(&state.data_root, &origin, account);
+        let path = profile_path(&state.data_root, &origin, account).unwrap();
         let mut cache = Cache::open(&path).await.unwrap();
         let mut old_recording = row(1, "Removed");
         old_recording.entity_id = recording;
