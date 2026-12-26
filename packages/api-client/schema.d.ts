@@ -4157,6 +4157,13 @@ export interface components {
             verified_recording_aliases?: {
                 [key: string]: string;
             };
+            verified_release_recording_pairs?: {
+                release_id: string;
+                peer_release_id: string | null;
+                pairs: {
+                    [key: string]: string;
+                };
+            };
             release_card_aliases?: {
                 [key: string]: string;
             };

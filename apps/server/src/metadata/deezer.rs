@@ -19,7 +19,7 @@ mod artist_evidence;
 mod import_artist;
 mod mapping;
 mod projection;
-pub use projection::{DiscoveryResult, ManualReleaseMerge};
+pub use projection::{DiscoveryResult, ManualReleaseMerge, ReleaseRecordingPairs};
 mod radio;
 mod requests;
 mod track_radio;

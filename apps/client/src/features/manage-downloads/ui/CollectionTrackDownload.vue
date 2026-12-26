@@ -5,7 +5,7 @@ import TrackDownloadButton from './TrackDownloadButton.vue'
 defineProps<{
   title: string
   recordingId?: string
-  state?: { downloaded?: boolean; pending?: boolean; disabled?: boolean; audio?: DownloadFileDetails['audio'] }
+  state?: { downloaded?: boolean; pending?: boolean; disabled?: boolean; readOnly?: boolean; audio?: DownloadFileDetails['audio'] }
 }>()
 defineEmits<{ download: [] }>()
 </script>
@@ -13,7 +13,7 @@ defineEmits<{ download: [] }>()
 <template>
   <TrackDownloadButton
     v-if="state" row compact :title="title" :recording-id="recordingId" :audio="state.audio"
-    :downloaded="state.downloaded" :downloading="state.pending" :disabled="state.disabled"
+    :downloaded="state.downloaded" :downloading="state.pending" :disabled="state.disabled" :manage-disabled="state.readOnly"
     @download="$emit('download')"
   />
 </template>

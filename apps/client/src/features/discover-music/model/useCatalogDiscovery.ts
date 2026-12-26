@@ -33,6 +33,14 @@ export function mergeDiscoveryPages(previous: DiscoveryResult, next: DiscoveryRe
   }
 }
 
+// A release recording pair is current online response evidence, not a
+// cacheable presentation hint. Never resurrect it from a saved page.
+export function withoutReleaseRecordingProof(value: DiscoveryResult): DiscoveryResult {
+  if (!value.verified_release_recording_pairs) return value
+  const { verified_release_recording_pairs: _, ...rest } = value
+  return rest
+}
+
 export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined, revision: () => number, snapshots?: () => CollectionCache<string, DiscoveryResult>, continueArtistPages: () => boolean = () => false) {
   const result = ref<DiscoveryResult>()
   const loading = ref(false)
@@ -47,7 +55,11 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
   const artistMore = computed(() => result.value?.next_offset != null && (!continuousArtist.value || continuationBlocked.value))
   const artistMoreRetry = computed(() => continuousArtist.value && continuationBlocked.value)
 
-  onScopeDispose(() => { scope.invalidate() })
+  function clearReleaseProof() {
+    if (result.value) result.value = withoutReleaseRecordingProof(result.value)
+  }
+  window.addEventListener('offline', clearReleaseProof)
+  onScopeDispose(() => { scope.invalidate(); window.removeEventListener('offline', clearReleaseProof) })
 
   async function readPages(current: DiscoveryRequest, offset: number, attempt: number, base?: DiscoveryResult, localOnly = false) {
     let combined = base
@@ -68,7 +80,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
 
   function remember(cache: CollectionCache<string, DiscoveryResult> | undefined, key: string, value: DiscoveryResult) {
     if (!cache || value.partial || value.next_offset != null || !value.tracks.length) return
-    cache.set(key, value)
+    cache.set(key, withoutReleaseRecordingProof(value))
   }
 
   async function load(more = false) {
@@ -87,7 +99,8 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     const cache = snapshots?.()
     const key = JSON.stringify(current)
     const saved = release ? cache?.get(key) : undefined
-    if (saved && !result.value) result.value = saved
+    if (release) clearReleaseProof()
+    if (saved && !result.value) result.value = withoutReleaseRecordingProof(saved)
     loading.value = !release || !result.value
     loadingMore.value = more
     failed.value = false
@@ -108,7 +121,8 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
       const updated = await readPages(current, offset, attempt, more ? result.value : undefined)
       if (!scope.active(attempt) || !updated) return
       if (release && result.value && updated.partial) return
-      if (!sameSnapshot(result.value, updated)) result.value = updated
+      const fresh = navigator.onLine ? updated : withoutReleaseRecordingProof(updated)
+      if (!sameSnapshot(result.value, fresh)) result.value = fresh
       if (release) remember(cache, key, updated)
     } catch (reason) {
       if (!scope.active(attempt)) return

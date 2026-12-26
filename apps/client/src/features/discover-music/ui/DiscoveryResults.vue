@@ -8,7 +8,7 @@ import { Heart } from '@lucide/vue'
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
-import { catalogPlaybackTracks, resolveCreditDestinations, TrackMenuButton, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
+import { catalogPlaybackTracks, playbackTrackKey, resolveCreditDestinations, TrackMenuButton, trackMenuTarget, usePlaybackLikes, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { discoverCatalog  } from '../../../shared/platform'
 import { queueDiscoveryLike } from '../../../shared/platform/catalog'
@@ -16,8 +16,9 @@ import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList, UiTrackListSkeleton, UiTrackRow } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { artistProvider, artistSources, discoveryArtistDestination } from '../model/discoveryArtist'
-import { discoveryDownloadState, findDiscoveryDownload } from '../model/discoveryDownloadRows'
+import { discoveryDownloadState } from '../model/discoveryDownloadRows'
 import { matchesLocalRecording } from '../model/recordingIdentity'
+import { directReleaseDownload, releasePeerDownload, releasePlayback } from '../model/releaseDownloadProof'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
 import { canonicalLocalArtists, discographyEvidenceAlbums, uniqueLocalReleaseCards, unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
 import { useDiscographyEvidence } from '../model/useDiscographyEvidence'
@@ -74,7 +75,7 @@ defineSlots<{
   }) => unknown
   'track-download': (props: {
     title: string
-    state?: ReturnType<typeof discoveryDownloadState>
+    state?: ReturnType<typeof discoveryDownloadState> & { readOnly?: boolean }
     download: () => void
   }) => unknown
 }>()
@@ -207,15 +208,17 @@ props.prioritizeDownloads?.((registry) => {
     }
   }
   return rows.flatMap((track) => {
-    const id = knownRecording(track.id)?.id ?? discovery.get(track.id)
+    const peer = releasePeerDownload(props.destination?.scope === 'release' ? props.destination.id : undefined, props.result, track, registry)
+    const id = discovery.get(track.id) ?? peer?.recording_id ?? knownRecording(track.id)?.id
       ?? props.localTracks.find(local => matchesLocalRecording(track, local))?.id
     return id ? [id] : []
   })
 })
 
-function downloaded(track: DiscoveryTrack) {
-  return findDiscoveryDownload(track, props.downloadItems, knownRecording(track.id)?.id, props.localTracks)
-}
+function directDownload(track: DiscoveryTrack) { return directReleaseDownload(props.destination?.scope === 'release' ? props.destination.id : undefined, track, props.downloadItems, knownRecording(track.id)?.id, props.localTracks) }
+function peerDownload(track: DiscoveryTrack) { return releasePeerDownload(props.destination?.scope === 'release' ? props.destination.id : undefined, props.result, track, props.downloadItems) }
+function downloaded(track: DiscoveryTrack) { return directDownload(track) ?? peerDownload(track) }
+function playback(track: DiscoveryTrack) { return releasePlayback(track, directDownload(track) ? undefined : peerDownload(track), artwork(track.album?.artwork)) }
 
 function pending(track: DiscoveryTrack) {
   const recordingId = knownRecording(track.id)?.id
@@ -225,9 +228,9 @@ function pending(track: DiscoveryTrack) {
 }
 
 function download(track: DiscoveryTrack) {
-  const item = downloaded(track)
+  const item = directDownload(track)
   if (item) emit('removeDownload', item)
-  else if (!pending(track)) albumDownloads?.enqueueTrack({ kind: 'discovery', track })
+  else if (!peerDownload(track) && !pending(track)) albumDownloads?.enqueueTrack({ kind: 'discovery', track })
 }
 
 const albumDownloadCount = computed(() => tracks.value.filter(track => downloaded(track)).length)
@@ -292,7 +295,7 @@ async function albumAction(action: 'play' | 'shuffle' | 'download') {
     }
     if (attempt !== generation) return
     if (list.length) {
-      emit('playContext', list.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, action === 'shuffle')
+      emit('playContext', list.map(playback), 0, action === 'shuffle')
     }
   } catch (reason) {
     if (attempt === generation) notify.error(t(isCollectionLimit(reason) ? 'collectionLimitReached' : 'catalogUnavailable'))
@@ -312,7 +315,7 @@ function duration(ms?: number | null) {
 
 function unifiedPlayback(): PlaybackTrack[] {
   const local: PlaybackTrack[] = props.search ? catalogPlaybackTracks(props.localTracks) : []
-  return [...local, ...tracks.value.map(track => ({ kind: 'discovery' as const, track, artwork: artwork(track.album?.artwork) }))]
+  return [...local, ...tracks.value.map(playback)]
 }
 
 function play(index: number) {
@@ -430,8 +433,8 @@ async function like(track: DiscoveryTrack) {
           <slot name="local-tracks" :play="playLocal" />
           <li v-for="(track, index) in visibleTracks" :key="`${track.id}:${index}`">
             <UiTrackRow
-              :data-discovery-track="track.id" :position="index + 1 + (search ? localTracks.length : 0)" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
-              :resolving="audioResolving && activeTrackKey === `discovery:${track.id}`"
+              :data-discovery-track="track.id" :position="index + 1 + (search ? localTracks.length : 0)" :active="activeTrackKey === playbackTrackKey(playback(track))" :playing="playing"
+              :resolving="audioResolving && activeTrackKey === playbackTrackKey(playback(track))"
               :title="track.title" :subtitle="credits.label(track, result.canonical_artists)" :album="track.album?.title"
               :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
               :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
@@ -440,7 +443,7 @@ async function like(track: DiscoveryTrack) {
               <template #actions>
                 <slot
                   name="track-download" :title="track.title"
-                  :state="sourcePlayback ? discoveryDownloadState(downloaded(track), pending(track), Boolean(audioBusy || downloadBusy)) : undefined"
+                  :state="sourcePlayback ? { ...discoveryDownloadState(downloaded(track), pending(track), Boolean(audioBusy || downloadBusy)), readOnly: !directDownload(track) && Boolean(peerDownload(track)) } : undefined"
                   :download="() => download(track)"
                 />
                 <UiIconButton v-if="sourcePlayback" compact data-track-row-action="like" :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :busy="likes?.discoveryLookupPending(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || likeDisabled(track.id)" @click="like(track)">

@@ -8,6 +8,13 @@ pub struct ManualReleaseMerge {
     pub revision: i64,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ReleaseRecordingPairs {
+    pub release_id: String,
+    pub peer_release_id: Option<String>,
+    pub pairs: std::collections::BTreeMap<String, String>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct DiscoveryResult {
     pub artists: Vec<DiscoveryArtist>,
@@ -16,6 +23,9 @@ pub struct DiscoveryResult {
     pub albums: Vec<DiscoveryAlbum>,
     #[serde(skip)]
     pub(crate) import_release_cards: std::collections::BTreeMap<String, DiscoveryAlbum>,
+    // Fresh raw Monochrome release-track evidence; never a serialized claim.
+    #[serde(skip)]
+    pub(crate) complete_release_credits: std::collections::BTreeMap<String, Option<String>>,
     pub tracks: Vec<DiscoveryTrack>,
     pub partial: bool,
     pub next_offset: Option<u32>,
@@ -25,6 +35,8 @@ pub struct DiscoveryResult {
     pub release_card_aliases: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub verified_recording_aliases: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_release_recording_pairs: Option<ReleaseRecordingPairs>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub manual_release_merge_ids: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

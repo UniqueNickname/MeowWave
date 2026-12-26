@@ -266,6 +266,11 @@ impl Monochrome {
             }
             if let Some(track) = projection::track(row, pictures, Some(&album)) {
                 self.remember(id, number, row).await?;
+                if projection::complete_credits(row) {
+                    result
+                        .complete_release_credits
+                        .insert(track.id.clone(), projection::isrc(row));
+                }
                 result.tracks.push(track);
             }
         }
