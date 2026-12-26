@@ -213,14 +213,24 @@ if "$adb" shell run-as app.meowwave.client id >/dev/null 2>&1; then
   echo "Release still permits run-as" >&2; exit 1
 fi
 "$adb" shell am start -W -n app.meowwave.client/.MainActivity
+# The normal release WebView may restore a different tab after APK update.
+# Navigate using the real accessibility tree, then require the exact persisted
+# playlist. A signed-in shell or an empty Downloads page is not success.
+navigation="$(dirname "${BASH_SOURCE[0]}")/android-release-library-nav.py"
+python3 "$navigation" --self-test
 ready=0
 for _ in $(seq 1 30); do
   "$adb" shell rm -f /sdcard/meowwave-window.xml
   if "$adb" shell uiautomator dump /sdcard/meowwave-window.xml >/dev/null 2>&1; then
     xml=$("$adb" shell cat /sdcard/meowwave-window.xml)
-    if [[ "$xml" == *"Ambient Fixture Playlist"* ]]; then ready=1; break; fi
-    # The personal shelf may be below the recommendations.
-    "$adb" shell input swipe 195 650 195 285 400
+    read -r action x y <<< "$(python3 "$navigation" <<< "$xml")"
+    case "$action" in
+      ready) ready=1; break ;;
+      tap) "$adb" shell input tap "$x" "$y" ;;
+      scroll) "$adb" shell input swipe 195 650 195 285 400 ;;
+      wait) ;;
+      *) echo "Unexpected release navigation action: $action" >&2; exit 1 ;;
+    esac
   fi
   sleep 2
 done
