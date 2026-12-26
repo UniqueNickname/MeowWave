@@ -31,13 +31,40 @@ async fn explicit_download_status_is_scoped_to_its_durable_device_operation() {
     let other = owner_token(&router).await;
     let (_, reply) = call_key(&router, Method::GET, &path, Some(&other), None, None).await;
     assert!(reply["job"].is_null());
-    sqlx::query("UPDATE storage_jobs SET status='failed',error_code='AUTH_REQUIRED' WHERE id='download-status'")
-      .execute(&database).await.unwrap();
-    let (_, reply) = call_key(&router, Method::GET, &path, Some(&owner), None, None).await;
-    assert_eq!(
-        reply["job"],
-        json!({"status":"failed","error_code":"AUTH_REQUIRED"})
-    );
+    create_user(&router, &owner, "OtherListener").await;
+    let other_user = login(
+        &router,
+        "OtherListener",
+        "a replacement synthetic password",
+    )
+    .await;
+    let other_user = other_user["access_token"].as_str().unwrap();
+    for code in ["AUTH_REQUIRED", "MONOCHROME_AUTH_REQUIRED"] {
+        sqlx::query(
+            "UPDATE storage_jobs SET status='failed',error_code=? WHERE id='download-status'",
+        )
+        .bind(code)
+        .execute(&database)
+        .await
+        .unwrap();
+        let (_, reply) = call_key(&router, Method::GET, &path, Some(&owner), None, None).await;
+        assert_eq!(reply["job"], json!({"status":"failed","error_code":code}));
+        for unrelated in [other.as_str(), other_user] {
+            let (_, reply) =
+                call_key(&router, Method::GET, &path, Some(unrelated), None, None).await;
+            assert!(reply["job"].is_null());
+            let (_, batch) = call_key(
+                &router,
+                Method::POST,
+                "/v1/storage/downloads/status",
+                Some(unrelated),
+                None,
+                Some(&json!({"op_ids":[op_id]})),
+            )
+            .await;
+            assert_eq!(batch["jobs"], json!({}));
+        }
+    }
 }
 
 #[tokio::test]

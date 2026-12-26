@@ -97,6 +97,9 @@ pub(super) async fn run(
             {
                 job.storage_progress(&status)?;
                 match (status.status.as_str(), status.error_code.as_deref()) {
+                    ("failed" | "retry", Some("MONOCHROME_AUTH_REQUIRED")) => {
+                        return Err(AudioError::MonochromeAuthRequired)
+                    }
                     ("failed" | "retry", Some("AUTH_REQUIRED")) => {
                         return Err(AudioError::ExternalProviderAuthenticationRequired)
                     }

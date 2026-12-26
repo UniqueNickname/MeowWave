@@ -183,6 +183,9 @@ async fn improve_shared(
 fn terminal_error(status: &str, code: Option<&str>) -> Option<AudioError> {
     match (status, code) {
         ("failed", Some("NO_BETTER_QUALITY")) => Some(AudioError::DownloadNoBetterQuality),
+        ("failed" | "retry", Some("MONOCHROME_AUTH_REQUIRED")) => {
+            Some(AudioError::MonochromeAuthRequired)
+        }
         ("failed" | "retry", Some("AUTH_REQUIRED")) => {
             Some(AudioError::ExternalProviderAuthenticationRequired)
         }
@@ -226,6 +229,10 @@ mod tests {
         assert_eq!(
             terminal_error("failed", Some("AUTH_REQUIRED")),
             Some(AudioError::ExternalProviderAuthenticationRequired)
+        );
+        assert_eq!(
+            terminal_error("retry", Some("MONOCHROME_AUTH_REQUIRED")),
+            Some(AudioError::MonochromeAuthRequired)
         );
         assert_eq!(
             terminal_error("cancelled", None),

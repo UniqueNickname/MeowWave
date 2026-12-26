@@ -100,7 +100,7 @@ impl Download<'_> {
             }
             (Err(error), false) => {
                 self.samples.note(provider, from_music(error), started);
-                return Err(provider_failure(error));
+                return Err(provider_failure(provider, error));
             }
         };
         progress::report(

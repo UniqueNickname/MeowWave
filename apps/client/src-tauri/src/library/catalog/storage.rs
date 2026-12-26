@@ -321,7 +321,7 @@ async fn fetch_for(
         };
         let Some(grant) = reply.grant else {
             if playback {
-                if reply.error_code.as_deref() == Some("AUTH_REQUIRED") {
+                if matches!(reply.error_code.as_deref(), Some("AUTH_REQUIRED" | "MONOCHROME_AUTH_REQUIRED")) {
                     return Err(AudioError::ExternalProviderAuthenticationRequired);
                 }
                 if !reply.pending {

@@ -13,6 +13,7 @@ pub(crate) enum Failure {
     Network,
     Cancelled,
     AuthRequired,
+    MonochromeAuthRequired,
     Internal,
 }
 
@@ -29,6 +30,7 @@ impl Failure {
             Self::Network => "NETWORK",
             Self::Cancelled => "CANCELLED",
             Self::AuthRequired => "AUTH_REQUIRED",
+            Self::MonochromeAuthRequired => "MONOCHROME_AUTH_REQUIRED",
             Self::Internal => "INTERNAL",
         }
     }

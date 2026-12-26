@@ -19,6 +19,7 @@ pub(crate) enum AudioError {
     AudioUnavailable,
     ExternalProviderUnavailable,
     ExternalProviderAuthenticationRequired,
+    MonochromeAuthRequired,
     ExternalAudioUnavailable,
     PlaybackStoragePending,
     ExternalSourceMissing,

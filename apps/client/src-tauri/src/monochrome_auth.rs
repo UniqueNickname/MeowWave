@@ -119,11 +119,22 @@ pub(crate) async fn monochrome_authorize_storage(
     window
         .eval(SCRIPT.replace("__OPERATION__", &id.to_string()))
         .map_err(|_| MusicError::ProviderFailed)?;
-    let token = tokio::time::timeout(std::time::Duration::from_secs(180), receiver)
-        .await
-        .map_err(|_| MusicError::ProviderTimeout)?
-        .map_err(|_| MusicError::ProviderFailed)?
-        .ok_or(MusicError::ProviderAuthenticationRequired)?;
+    let mut receiver = receiver;
+    let deadline = tokio::time::sleep(std::time::Duration::from_secs(180));
+    tokio::pin!(deadline);
+    let token = loop {
+        tokio::select! {
+            result = &mut receiver => break result
+                .map_err(|_| MusicError::ProviderFailed)?
+                .ok_or(MusicError::ProviderAuthenticationRequired)?,
+            _ = &mut deadline => return Err(MusicError::ProviderTimeout),
+            _ = tokio::time::sleep(std::time::Duration::from_millis(500)) => {
+                if profile_scope(&auth).await.ok().as_ref() != Some(&expected) {
+                    return Err(MusicError::AuthRequired);
+                }
+            }
+        }
+    };
     if profile_scope(&auth).await.ok().as_ref() != Some(&expected) {
         return Err(MusicError::AuthRequired);
     }

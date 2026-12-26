@@ -5475,7 +5475,7 @@ export interface components {
             job_id: string;
             fence: number;
             /** @enum {string} */
-            error_code: "SOURCE_UNAVAILABLE" | "RIGHTS_UNVERIFIED" | "INVALID_MEDIA" | "NO_BETTER_QUALITY" | "DISK_FULL" | "PERMISSION_DENIED" | "IO_ERROR" | "DATABASE_ERROR" | "NETWORK" | "CANCELLED" | "AUTH_REQUIRED" | "INTERNAL";
+            error_code: "SOURCE_UNAVAILABLE" | "RIGHTS_UNVERIFIED" | "INVALID_MEDIA" | "NO_BETTER_QUALITY" | "DISK_FULL" | "PERMISSION_DENIED" | "IO_ERROR" | "DATABASE_ERROR" | "NETWORK" | "CANCELLED" | "AUTH_REQUIRED" | "MONOCHROME_AUTH_REQUIRED" | "INTERNAL";
             retryable: boolean;
         };
         StorageLeasedJob: {

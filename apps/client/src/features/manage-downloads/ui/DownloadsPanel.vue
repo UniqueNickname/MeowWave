@@ -7,12 +7,12 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload } from '../../../shared/platform'
 import { discardDownload, importDownloadFile, isStorageDownloadWaiting, retryDownload, startDownload } from '../../../shared/platform/downloads'
-import { authorizeStorageMonochrome } from '../../../shared/platform/music'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import { useProvidedDownloadInventory } from '../model/useDownloadInventory'
 import { useDownloadPages } from '../model/useDownloadPages'
+import { useMonochromeChallengeRetry } from '../model/useStorageMonochromeChallenge'
 import DownloadArtworkPanel from './DownloadArtworkPanel.vue'
 import DownloadPageControls from './DownloadPageControls.vue'
 import DownloadRow from './DownloadRow.vue'
@@ -28,6 +28,7 @@ function selectTab(name: typeof tabs[number]) {
   tab.value = name
 }
 const inventory = useProvidedDownloadInventory()
+const retryMonochrome = useMonochromeChallengeRetry()
 const { items, status, queuedDownloads: queue, loaded, listComplete, availability, error: inventoryError, jobsError } = inventory
 const actionError = ref(false)
 const error = computed(() => inventoryError.value || jobsError.value || actionError.value)
@@ -69,14 +70,6 @@ const visibleStatus = computed(() => {
 })
 const failedCount = computed(() => pending.value.filter(item => item.error).length + (visibleStatus.value?.error ? 1 : 0))
 let disposed = false
-const authorizing = ref(false)
-const needsAuthorization = computed(() => visibleStatus.value?.error === 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED' || pending.value.some(item => item.error === 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'))
-async function authorize() {
-  authorizing.value = true
-  try { await authorizeStorageMonochrome(); notify.success(t('monochromeSessionShared')) }
-  catch { notify.error(t('musicProviderAuthenticationRequired')) }
-  finally { authorizing.value = false; if (!disposed) await inventory.refreshJobs() }
-}
 const canClearHistory = computed(() => listComplete.value && (visibleItems.value.length > 0 || failedCount.value > 0 || visibleStatus.value?.phase === 'canceled' || visibleStatus.value?.phase === 'failed'))
 const retrying = ref<string>()
 const discarding = ref<string>()
@@ -146,6 +139,11 @@ async function cancel() {
   }
 }
 async function retry(item?: QueuedDownload) {
+  const target = item ?? visibleStatus.value
+  if (target?.error === 'MONOCHROME_AUTH_REQUIRED') {
+    const key = target.recording_id ?? item?.operation_id
+    if (key) retryMonochrome(key)
+  }
   if (item && props.albumQueue?.some(row => row.operation_id === item.operation_id)) {
     emit('retryAlbum', item.operation_id)
     return
@@ -221,11 +219,6 @@ onScopeDispose(() => { disposed = true })
         </UiButton>
       </div>
 
-      <div v-if="needsAuthorization" :class="$style.notice">
-        <UiButton variant="ghost" :disabled="authorizing" @click="authorize">
-          {{ t('monochromeAuthorize') }}
-        </UiButton>
-      </div>
       <div v-if="canClearHistory" :class="$style.toolbar">
         <UiButton id="clear-download-history" variant="ghost" @click="clearHistory">
           <Trash2 :size="17" aria-hidden="true" />

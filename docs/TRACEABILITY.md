@@ -171,3 +171,5 @@ TEST-LYRICS-TIMING-001: [модель](../apps/client/tests/lyrics.test.ts) пр
 | Storage-only, offline cache и очередь | [MOBILE](MOBILE.md), [DOWNLOADS](DOWNLOADS.md) | ANDROID-03/04, AC-05/06/07/28/31 |
 | Ambient Glass и функциональные исключения | [UI_MOBILE](UI_MOBILE.md) | ANDROID-05/06, AC-15/31 |
 | Подписанный APK и реальное устройство | [ANDROID_PLAN](ANDROID_PLAN.md), [TESTING](TESTING.md) | ANDROID-01/07, T-10, AC-14/30/31 |
+
+Регрессия scoped авторизации Monochrome: [проверка кода Worker](../apps/storage/src/worker/sources/audio/auth_tests.rs), [изоляция операций](../apps/server/tests/admin_jobs/storage_download_status.rs), [автоматическое окно Desktop](../apps/client/tests/storage-monochrome-challenge.test.ts).

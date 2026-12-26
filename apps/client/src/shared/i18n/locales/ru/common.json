@@ -1183,7 +1183,7 @@
   "download_failed": "Ошибка загрузки",
   "downloadMismatch": "Длительность файла не совпадает с метаданными записи.",
   "downloadSourceReviewRequired": "Найдены возможные источники, но требуется ручная проверка записи.",
-  "monochromeAuthorize": "Авторизовать Monochrome для Storage",
+  "monochromeAuthenticationRequired": "Monochrome требует авторизации.",
   "monochromeSessionShared": "Сессия Monochrome передана в Storage.",
   "musicProviderAuthenticationRequired": "Источник требует авторизации. Попробуйте другой источник или укажите ссылку.",
   "downloadBusy": "Другая загрузка ещё выполняется.",

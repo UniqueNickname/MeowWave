@@ -71,9 +71,10 @@ export function usePlayerDownloadRemoval(
         failed(error === 'DOWNLOAD_NO_BETTER_QUALITY' ? 'downloadNoBetterQuality'
           : error === 'DOWNLOAD_QUALITY_UNKNOWN' ? 'downloadQualityUnknown'
             : error === 'DOWNLOAD_STORAGE_PENDING' ? 'downloadStoragePending'
-              : error === 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED' ? 'musicProviderAuthenticationRequired'
-                : error === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
-                  : error === 'DOWNLOAD_BUSY' ? 'downloadBusy' : 'downloadUpgradeFailed')
+              : error === 'MONOCHROME_AUTH_REQUIRED' ? 'monochromeAuthenticationRequired'
+                : error === 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED' ? 'musicProviderAuthenticationRequired'
+                  : error === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
+                    : error === 'DOWNLOAD_BUSY' ? 'downloadBusy' : 'downloadUpgradeFailed')
         void inventory.refresh()
       }
     } finally {

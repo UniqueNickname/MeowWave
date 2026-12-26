@@ -52,6 +52,7 @@ struct Attempts {
     no_better: bool,
     network: bool,
     auth: bool,
+    monochrome_auth: bool,
 }
 
 impl Attempts {
@@ -61,6 +62,7 @@ impl Attempts {
             Failure::NoBetterQuality => self.no_better = true,
             Failure::Network => self.network = true,
             Failure::AuthRequired => self.auth = true,
+            Failure::MonochromeAuthRequired => self.monochrome_auth = true,
             Failure::SourceUnavailable => {}
             other => return Err(other),
         }
@@ -68,7 +70,9 @@ impl Attempts {
     }
 
     fn failure(&self) -> Failure {
-        if self.auth {
+        if self.monochrome_auth {
+            Failure::MonochromeAuthRequired
+        } else if self.auth {
             Failure::AuthRequired
         } else if self.network {
             Failure::Network
@@ -82,11 +86,15 @@ impl Attempts {
     }
 }
 
-fn provider_failure(error: MusicError) -> Failure {
+fn provider_failure(provider: MusicProvider, error: MusicError) -> Failure {
     match error {
         MusicError::ProviderTimeout | MusicError::DiscoveryBusy => Failure::Network,
         MusicError::ProviderAuthenticationRequired | MusicError::AuthRequired => {
-            Failure::AuthRequired
+            if provider == MusicProvider::Monochrome {
+                Failure::MonochromeAuthRequired
+            } else {
+                Failure::AuthRequired
+            }
         }
         _ => Failure::SourceUnavailable,
     }
@@ -377,7 +385,7 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
             Ok(results) => results,
             Err(error) => {
                 download.samples.note(provider, from_music(error), started);
-                attempts.retry(provider_failure(error))?;
+                attempts.retry(provider_failure(provider, error))?;
                 continue;
             }
         };
@@ -433,6 +441,10 @@ pub(super) async fn acquire<F: Future<Output = Result<(), Failure>> + Send>(
     );
     Err(attempts.failure())
 }
+
+#[cfg(test)]
+#[path = "audio/auth_tests.rs"]
+mod auth_tests;
 
 #[cfg(test)]
 mod tests {

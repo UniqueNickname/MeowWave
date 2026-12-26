@@ -1183,7 +1183,7 @@
   "download_failed": "Download failed",
   "downloadMismatch": "Audio duration does not match the recording metadata.",
   "downloadSourceReviewRequired": "Possible sources were found, but the recording requires manual review.",
-  "monochromeAuthorize": "Authorize Monochrome for Storage",
+  "monochromeAuthenticationRequired": "Monochrome requires authentication.",
   "monochromeSessionShared": "Monochrome session shared with Storage.",
   "musicProviderAuthenticationRequired": "The provider requires authentication. Try another source or select a link.",
   "downloadBusy": "Another download is still running.",
