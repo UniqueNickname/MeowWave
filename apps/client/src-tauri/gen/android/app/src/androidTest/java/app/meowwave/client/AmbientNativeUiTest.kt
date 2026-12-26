@@ -140,6 +140,36 @@ class AmbientNativeUiTest {
         android.util.Log.e("MeowWaveRuntime","Visible fixture labels: "+visible.distinct().take(40).joinToString(" | "))
         throw AssertionError("Native WebView never rendered: $text")
     }
+    // Menu rows can move while the mobile header/scroll container settles.
+    // Activate the exact native accessibility target instead of reusing a
+    // transient screen coordinate, which can hit the neighbouring account row.
+    private fun tapMenuItem(text:String) {
+        val deadline=SystemClock.elapsedRealtime()+30_000
+        fun clickable(node:AccessibilityNodeInfo):AccessibilityNodeInfo? {
+            var parent:AccessibilityNodeInfo?=node
+            while(parent!=null&&!parent.isClickable)parent=parent.parent
+            return parent
+        }
+        while(SystemClock.elapsedRealtime()<deadline){
+            val label=scan(automation.rootInActiveWindow){node->
+                (node.text?.toString()?.trim()?.equals(text,true)==true ||
+                    node.contentDescription?.toString()?.trim()?.equals(text,true)==true) &&
+                    clickable(node)!=null
+            }
+            val target=label?.let(::clickable)
+            if(target!=null){
+                if(!target.isVisibleToUser){
+                    target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+                }else if(target.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
+                    return
+                }
+            }
+            SystemClock.sleep(250)
+        }
+        runCatching { screenshot("failure-menu") }
+        throw AssertionError("Native menu item could not be activated: $text")
+    }
+
     private fun tap(text:String) {
         val node=await(text,true)
         val bounds=Rect();node.getBoundsInScreen(bounds);assertFalse(bounds.isEmpty)
@@ -234,12 +264,12 @@ class AmbientNativeUiTest {
             tap("Back")
             tap("Close player")
             tap("Home")
-            tap("Settings")
-            tap("Listening history")
+            tapMenuItem("Settings")
+            tapMenuItem("Listening history")
             await("2 min")
             screenshot("history")
             tap("Back")
-            tap("Statistics")
+            tapMenuItem("Statistics")
             await("2 min")
             screenshot("statistics")
         }finally{
