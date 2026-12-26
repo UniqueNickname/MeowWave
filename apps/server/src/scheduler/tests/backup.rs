@@ -29,7 +29,7 @@ async fn poll_creates_a_verified_backup_snapshot() {
     .await
     .unwrap();
     add_job(&database, BACKUP_JOB_KIND, "global", backup_id).await;
-    let config = ServerConfig::from_env().unwrap();
+    let config = ServerConfig::default();
     poll(&database, &config).await.unwrap();
 
     assert_eq!(job_status(&database, BACKUP_JOB_KIND).await.0, "succeeded");

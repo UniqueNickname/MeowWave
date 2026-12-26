@@ -41,9 +41,8 @@ fn persisted_rules(json: &str) -> Result<Vec<SourceRule>, AuthFailure> {
     Ok(rules)
 }
 
-fn deezer_runtime_enabled() -> bool {
-    !std::env::var("MEOWWAVE_DEEZER_ENABLED")
-        .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "false" | "0" | "off"))
+pub(crate) fn deezer_runtime_enabled() -> bool {
+    !cfg!(feature = "offline-fixtures")
 }
 
 pub(crate) fn provisioned(
@@ -62,9 +61,7 @@ pub(crate) fn provisioned(
             SourceSurface::Server,
         ) => deezer_runtime_enabled(),
         (SourceId::YandexMusic, SourceOperation::Metadata, SourceSurface::Server) => {
-            deezer_runtime_enabled()
-                && std::env::var("MEOWWAVE_YANDEX_METADATA_ENABLED")
-                    .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "true" | "1" | "on"))
+            crate::metadata::deezer::Deezer::yandex_enabled()
         }
         (_, _, SourceSurface::Android) => false,
         _ => true,

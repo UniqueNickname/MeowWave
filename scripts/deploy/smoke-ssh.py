@@ -86,7 +86,7 @@ def smoke(root, package, qemu, sysroot):
     (deployment / "config").mkdir()
     runtime = read(HERE / "runtime.example.json")
     runtime.update(runtime="linux", emulator=[str(qemu), "-L", str(sysroot)], health_timeout=180,
-                   server_env={"MEOWWAVE_DEEZER_ENABLED": "false", "MEOWWAVE_LRCLIB_ENABLED": "false"})
+                   server_env={})
     runtime["ports"], runtime["internal_ports"] = ports()
     atomic(deployment / "config/runtime.json", runtime)
     r = Runtime(deployment)

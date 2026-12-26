@@ -60,8 +60,6 @@ ENV = {
     **{k: v for k, v in os.environ.items() if not k.startswith("MEOWWAVE_")},
     "MEOWWAVE_DB_PATH": str(ROOT / "server.sqlite"),
     "MEOWWAVE_BIND": f"127.0.0.1:{SERVER_PORT}",
-    "MEOWWAVE_DEEZER_ENABLED": "false",
-    "MEOWWAVE_LRCLIB_ENABLED": "false",
 }
 PASS = "synthetic local smoke password 123"
 

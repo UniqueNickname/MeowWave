@@ -7,7 +7,7 @@ use std::{
 
 use meowwave_server::{
     auth::{auth_router_with_scheduler, bootstrap_admin, issue_desktop_enrollment},
-    config::{ConfigError, ServerConfig},
+    config::ServerConfig,
     health_router, open_database,
     restore::apply_pending_restore,
 };
@@ -44,7 +44,6 @@ async fn run() -> Result<(), Box<dyn Error>> {
         [command, snapshot] if command == "deploy-check" => {
             // The deployment manager supplies a private disposable snapshot,
             // never the active database. No listener or scheduler is started.
-            ServerConfig::from_env().map_err(|error: ConfigError| error.to_string())?;
             let database = open_database(Path::new(snapshot)).await?;
             database.close().await;
             println!("Deployment SQLite migration check passed.");
@@ -115,7 +114,7 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     let database = open_database(database_path)
         .await
         .map_err(|_| "Could not open or migrate SQLite database")?;
-    let config = ServerConfig::from_env().map_err(|error: ConfigError| error.to_string())?;
+    let config = ServerConfig::default();
     let mut signing_key = database_path.as_os_str().to_os_string();
     signing_key.push(".offline-key");
     let listener = TcpListener::bind(bind).await?;

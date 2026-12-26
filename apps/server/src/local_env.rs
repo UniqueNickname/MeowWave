@@ -16,14 +16,7 @@ const SERVER_KEYS: &[&str] = &[
     "MEOWWAVE_THEMATIC_MAX_TRACKS",
     "MEOWWAVE_THEMATIC_MIN_TRACKS",
     "MEOWWAVE_THEMATIC_DIAGNOSTICS",
-    "MEOWWAVE_DEEZER_ENABLED",
-    "MEOWWAVE_METADATA_DEBUG",
     "MEOWWAVE_MUSICBRAINZ_CONTACT",
-    "MEOWWAVE_SHARED_LYRICS_ENABLED",
-    "MEOWWAVE_EMBEDDING_CPU_TIME_MS",
-    "MEOWWAVE_EMBEDDING_MEMORY_BYTES",
-    "MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES",
-    "MEOWWAVE_EMBEDDING_ENQUEUE_RATE_PER_MINUTE",
 ];
 
 fn entries(path: &Path) -> io::Result<Vec<(String, String)>> {
@@ -65,24 +58,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_only_server_settings_and_accepts_quoted_contact() {
+    fn ignores_fixed_application_settings_and_accepts_quoted_contact() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(".env");
         std::fs::write(
             &path,
-            "MEOWWAVE_MUSICBRAINZ_CONTACT=\"owner@example.invalid\"\nMEOWWAVE_DEEZER_ENABLED=true\nMEOWWAVE_SHARED_LYRICS_ENABLED=1\nMEOWWAVE_BIND=\nUNRELATED=private\n",
+            concat!(
+                "MEOWWAVE_MUSICBRAINZ_CONTACT=\"owner@example.invalid\"\n",
+                "MEOWWAVE_DEEZER_ENABLED=false\n",
+                "MEOWWAVE_YANDEX_METADATA_ENABLED=false\n",
+                "MEOWWAVE_YANDEX_CLIENT_ID=fixture\n",
+                "MEOWWAVE_YANDEX_CLIENT_SECRET=fixture\n",
+                "MEOWWAVE_SHARED_LYRICS_ENABLED=0\n",
+                "MEOWWAVE_BIND=\n",
+                "MEOWWAVE_METADATA_DEBUG=false\n",
+                "MEOWWAVE_EMBEDDING_CPU_TIME_MS=invalid\n",
+                "MEOWWAVE_EMBEDDING_MEMORY_BYTES=1\n",
+                "MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES=1\n",
+                "MEOWWAVE_EMBEDDING_ENQUEUE_RATE_PER_MINUTE=1\n",
+                "MEOWWAVE_LRCLIB_ENABLED=false\n",
+                "MEOWWAVE_LRCLIB_REQUESTS_PER_MINUTE=1\n",
+                "UNRELATED=private\n",
+            ),
         )
         .unwrap();
         assert_eq!(
             entries(&path).unwrap(),
-            vec![
-                (
-                    "MEOWWAVE_MUSICBRAINZ_CONTACT".into(),
-                    "owner@example.invalid".into()
-                ),
-                ("MEOWWAVE_DEEZER_ENABLED".into(), "true".into()),
-                ("MEOWWAVE_SHARED_LYRICS_ENABLED".into(), "1".into())
-            ]
+            vec![(
+                "MEOWWAVE_MUSICBRAINZ_CONTACT".into(),
+                "owner@example.invalid".into()
+            )]
         );
     }
 

@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+offline-fixtures = []
+
 [dependencies]
 base64 = "0.22"
 httpdate = "1"

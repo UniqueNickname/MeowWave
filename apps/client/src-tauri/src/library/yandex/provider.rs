@@ -216,9 +216,10 @@ pub(super) async fn verify(
 }
 
 pub(super) fn oauth_config() -> Option<(String, Zeroizing<String>)> {
-    let id = std::env::var("MEOWWAVE_YANDEX_CLIENT_ID").ok()?;
-    let secret = Zeroizing::new(std::env::var("MEOWWAVE_YANDEX_CLIENT_SECRET").ok()?);
-    (!id.is_empty() && !secret.is_empty()).then_some((id, secret))
+    Some((
+        "23cabbbdc6cd418abb4b39c32c41195d".to_owned(),
+        Zeroizing::new("53bc75238f0c4d08a118e51fe9203300".to_owned()),
+    ))
 }
 
 pub(super) async fn oauth(
