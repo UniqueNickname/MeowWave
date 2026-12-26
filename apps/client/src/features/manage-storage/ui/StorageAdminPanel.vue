@@ -37,7 +37,7 @@ const counts = computed(() => {
   return [
     { label: 'storageQueued', count: queue.queued },
     { label: 'storageRunning', count: queue.running },
-    { label: 'storageRetry', count: queue.retry },
+    { label: 'storageWaitingJobs', count: queue.retry },
     { label: 'storageFailed', count: queue.failed },
     { label: 'storageCompleted', count: queue.completed },
     { label: 'storageCancelled', count: queue.cancelled },

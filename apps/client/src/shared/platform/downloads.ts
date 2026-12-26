@@ -95,7 +95,7 @@ export async function readDownloadStatus(): Promise<DownloadStatus | null> {
   const status = await invoke<DownloadStatus | null>('download_status')
   // Older native clients report the Storage polling timeout as a failure even
   // though the shared job remains queued. It is not a terminal download error.
-  if (status?.error === 'DOWNLOAD_STORAGE_WAITING') return { ...status, phase: 'waiting', error: null, deferred: true }
+  if (status && isStorageDownloadWaiting(status.error)) return { ...status, phase: 'waiting', error: null, deferred: true }
   return status
 }
 
@@ -178,7 +178,8 @@ export interface QueuedDownload {
 }
 
 export function isStorageDownloadWaiting(reason: unknown): boolean {
-  return (reason instanceof Error ? reason.message : reason) === 'DOWNLOAD_STORAGE_WAITING'
+  const code = reason instanceof Error ? reason.message : reason
+  return code === 'DOWNLOAD_STORAGE_WAITING' || code === 'DOWNLOAD_WAITING_FOR_SOURCE'
 }
 
 export function isDownloadSourceError(error: string | null | undefined): boolean {
@@ -188,7 +189,7 @@ export function isDownloadSourceError(error: string | null | undefined): boolean
 }
 
 export function isPendingDownload(item: QueuedDownload): boolean {
-  return item.error === 'DOWNLOAD_STORAGE_WAITING' || (item.phase !== 'retry' && !item.error)
+  return isStorageDownloadWaiting(item.error) || (item.phase !== 'retry' && !item.error)
 }
 
 export function retryDownload(operationId: string): Promise<boolean> {
@@ -197,7 +198,7 @@ export function retryDownload(operationId: string): Promise<boolean> {
 
 export async function readDownloadQueue(): Promise<QueuedDownload[]> {
   const queue = await invoke<QueuedDownload[]>('download_queue')
-  return Array.isArray(queue) ? queue.map(item => item.error === 'DOWNLOAD_STORAGE_WAITING' ? { ...item, phase: 'waiting', error: null } : item) : queue
+  return Array.isArray(queue) ? queue.map(item => isStorageDownloadWaiting(item.error) ? { ...item, phase: 'waiting', error: null } : item) : queue
 }
 
 export interface DirectoryProgress {

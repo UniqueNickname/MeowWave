@@ -9,8 +9,11 @@ pub(super) async fn finish_available_audio(
     tx: &mut Transaction<'_, Sqlite>,
 ) -> Result<(), AuthFailure> {
     sqlx::query(concat!(
-        "UPDATE storage_jobs AS j SET status='completed', error_code=NULL
-         WHERE j.kind IN ('resolve','audio') AND j.status IN ('queued','retry')
+        "UPDATE storage_jobs AS j SET status='completed', error_code=NULL, waiting_for_source=0, next_attempt_at=0
+         WHERE j.kind IN ('resolve','audio') AND (j.status IN ('queued','retry')
+           OR (j.status='failed' AND NOT EXISTS (SELECT 1 FROM storage_jobs newer
+             WHERE newer.recording_id=j.recording_id AND newer.kind IN ('resolve','audio')
+               AND newer.quality_profile=j.quality_profile AND (newer.created_at,newer.id)>(j.created_at,j.id))))
            AND EXISTS (
                SELECT 1 FROM audio_assets a
                JOIN storage_audio_objects x ON x.asset_id=a.id
@@ -28,7 +31,7 @@ pub(super) async fn finish_available_audio(
 
 pub(super) async fn fence_unpermitted(db: &mut SqliteConnection) -> Result<(), AuthFailure> {
     sqlx::query(
-        "UPDATE storage_jobs AS j SET status='cancelled', error_code='DOWNLOAD_INTENT_INACTIVE',
+        "UPDATE storage_jobs AS j SET status='cancelled', error_code='DOWNLOAD_INTENT_INACTIVE',waiting_for_source=0,
          node_id=NULL, lease_generation=NULL, lease_until=NULL, next_attempt_at=0
          WHERE j.kind IN ('resolve','audio') AND j.quality_profile<>'playback' AND j.status IN ('queued','retry','running','failed')
          AND (NOT EXISTS (SELECT 1 FROM storage_authorized_audio a WHERE a.recording_id=j.recording_id)
@@ -54,6 +57,7 @@ pub(super) async fn enqueue_missing(
     priority: i64,
 ) -> Result<(), AuthFailure> {
     fence_unpermitted(tx).await?;
+    finish_available_audio(tx).await?;
     enqueue_audio(tx, now, batch, retry_terminal, None, priority).await?;
     // A permanent local download also requests its preferred album cover,
     // even if the user did not separately like the whole album. Use the same

@@ -103,6 +103,40 @@ describe('settings directory', () => {
     expect(invoke).not.toHaveBeenCalledWith('storage_admin_delete_object', expect.anything())
   })
 
+  it('offers an explicit retry for a parked Storage job without an error or retry date', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let restarted = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_connect') return { ...user, role: 'admin' }
+      if (command === 'storage_admin_overview') return {
+        policy: { auto_fill_enabled: true, disk_budget_bytes: 80000000000, max_concurrent_jobs: 1, revision: 1 },
+        nodes: { items: [] },
+        queue: {
+          counts: { queued: restarted ? 1 : 0, running: 0, retry: restarted ? 0 : 1, failed: 0, completed: 0, cancelled: 0 },
+          items: [{ id: 'parked', title: 'Parked track', kind: 'audio', status: restarted ? 'queued' : 'retry', attempt: 2, next_attempt_at: 0, error_code: restarted ? null : 'WAITING_FOR_SOURCE' }],
+          batches: [], inventory: [],
+        },
+      }
+      if (command === 'storage_admin_retry') {
+        restarted = true
+        return { changed: true }
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await click('#open-settings')
+    await click('#open-storage-settings')
+    const row = () => [...mount.querySelectorAll('li')].find(item => item.textContent?.includes('Parked track'))
+    await vi.waitFor(() => expect(row()?.textContent).toContain('Waiting for a source'))
+    expect(row()?.textContent).not.toContain('Next retry')
+    expect(row()?.textContent).toContain('No usable source or verified local copy yet')
+    const retry = [...(row()?.querySelectorAll('button') ?? [])].find(item => item.textContent?.trim() === 'Retry job')
+    expect(retry).not.toBeUndefined()
+    retry?.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('storage_admin_retry', { jobId: 'parked' }))
+    await vi.waitFor(() => expect(row()?.textContent).not.toContain('Waiting for a source'))
+  })
+
   it('removes only a disconnected storage node after confirmation', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const nodeId = '98aa7563-af80-46c9-b3c1-8c72dd31bb30'

@@ -110,7 +110,8 @@ async fn node_list_reports_capabilities_capacity_activity_and_errors() {
         json!([{"id": "job", "kind": "audio", "title": "recording"}])
     );
     assert_eq!(node["free_slots"], 1);
-    assert_eq!(node["last_error_code"], "NETWORK");
+    // The previous fence failed, but the newer lease is active.
+    assert!(node["last_error_code"].is_null());
 
     let node = nodes_by_id(&nodes, &builtin_id);
     assert_eq!(node["online"], false);

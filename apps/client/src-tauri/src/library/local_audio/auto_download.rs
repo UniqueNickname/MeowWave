@@ -12,6 +12,7 @@ mod manual;
 mod playlists;
 mod policy;
 pub(crate) mod storage_discovery;
+pub(crate) mod waiting;
 pub(crate) use manual::{discard, finish_manual, next_manual, queue, retry};
 pub(crate) use playlists::{playlist_enabled, set_playlist_enabled};
 pub(crate) use policy::{cleanup_enabled, read, write};

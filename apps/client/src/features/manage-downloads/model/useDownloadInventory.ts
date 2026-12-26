@@ -279,7 +279,12 @@ export function useDownloadInventory(profile = () => '') {
     const token = jobEpoch
     const task = (async () => {
       try {
-        const [next, queue] = await Promise.allSettled([readDownloadStatus(), readDownloadQueue()])
+        // The native queue reconciles already verified files and clears
+        // obsolete failures. Read status afterwards, never publish a failure
+        // snapshot taken before that reconciliation.
+        const [queue] = await Promise.allSettled([readDownloadQueue()])
+        if (disposed || generation !== epoch || token !== jobEpoch) return
+        const [next] = await Promise.allSettled([readDownloadStatus()])
         if (disposed || generation !== epoch || token !== jobEpoch) return
         const previous = status.value
         if (next.status === 'fulfilled') status.value = next.value
@@ -289,11 +294,15 @@ export function useDownloadInventory(profile = () => '') {
         if (ready) priority.refresh(true)
         if (queue.status === 'fulfilled' && Array.isArray(queue.value)) {
           const remaining = new Set(queue.value.map(row => row.operation_id))
-          const saved = new Set(items.value.map(item => item.recording_id))
-          const ended = queuedDownloads.value.some(row => isPendingDownload(row) && !remaining.has(row.operation_id)
-            && (!row.recording_id || !saved.has(row.recording_id)))
-          if (ended) await refreshAfterCommit(generation)
-          if (!disposed && generation === epoch && token === jobEpoch) queuedDownloads.value = queue.value
+          const ended = queuedDownloads.value.some(row => !remaining.has(row.operation_id)
+            && (!row.recording_id || !downloadedIds.value.has(row.recording_id)))
+          // Queue disappearance is not proof of a file. Publish the native
+          // queue immediately, then independently refresh file availability.
+          queuedDownloads.value = queue.value
+          if (ended) {
+            priority.refresh(true)
+            void refreshAfterCommit(generation)
+          }
         }
         if (ready && !disposed && generation === epoch && token === jobEpoch) {
           void refresh()
@@ -310,11 +319,11 @@ export function useDownloadInventory(profile = () => '') {
     return task
   }
 
-  function acknowledge(row: QueuedDownload) {
+  function acknowledge(row: QueuedDownload, replaceLocalFile = true) {
     jobEpoch++
-    queuedDownloads.value = [row, ...queuedDownloads.value.filter(item =>
-      !item.source_key?.startsWith('local-file') || !(row.recording_id && item.recording_id === row.recording_id
-        || row.discovery_id && item.discovery_id === row.discovery_id))]
+    queuedDownloads.value = [row, ...queuedDownloads.value.filter(item => item.operation_id !== row.operation_id
+      && (!replaceLocalFile || !row.source_key?.startsWith('local-file') || !item.source_key?.startsWith('local-file')
+        || !(row.recording_id && item.recording_id === row.recording_id || row.discovery_id && item.discovery_id === row.discovery_id)))]
     void refreshJobs()
   }
 

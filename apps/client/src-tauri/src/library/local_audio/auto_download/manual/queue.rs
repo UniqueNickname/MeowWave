@@ -36,9 +36,9 @@ pub(super) async fn queue_rows(
          json_extract(display_metadata,'$.artist') AS artist,
          json_extract(display_metadata,'$.album') AS album,
          json_extract(display_metadata,'$.artwork_url') AS artwork_key,
-         CASE WHEN download_error IS NOT NULL THEN 'retry'
+         CASE WHEN download_error='DOWNLOAD_WAITING_FOR_SOURCE' THEN 'waiting' WHEN download_error IS NOT NULL THEN 'retry'
               WHEN recording_id IS NULL THEN 'syncing' ELSE 'queued' END AS phase,
-         download_error AS error, 'external:' || provider || ':' || external_key AS source_key,
+         nullif(download_error,'DOWNLOAD_WAITING_FOR_SOURCE') AS error, 'external:' || provider || ':' || external_key AS source_key,
          coalesce(json_extract(display_metadata,'$.discovery_id'), (
            SELECT json_extract(h.candidate_key,'$[0]') FROM discovery_source_hints h
            WHERE json_extract(h.payload,'$.provider')=provider_observations.provider
@@ -55,8 +55,8 @@ pub(super) async fn queue_rows(
          SELECT 'auto:' || l.recording_id, l.recording_id,
                 coalesce(json_extract(c.payload,'$.title'), l.recording_id),
                 json_extract(c.payload,'$.artists[0].name'), NULL, NULL,
-                CASE WHEN i.download_error IS NOT NULL THEN 'retry' ELSE 'queued' END,
-                i.download_error, NULL, NULL, json_extract(c.payload,'$.duration_ms'),
+                CASE WHEN i.download_error='DOWNLOAD_WAITING_FOR_SOURCE' THEN 'waiting' WHEN i.download_error IS NOT NULL THEN 'retry' ELSE 'queued' END,
+                nullif(i.download_error,'DOWNLOAD_WAITING_FOR_SOURCE'), NULL, NULL, json_extract(c.payload,'$.duration_ms'),
                 (SELECT s.op_id FROM storage_audio_sync_sent s LEFT JOIN storage_audio_sync_policy p ON p.device_id=s.device_id
                  WHERE s.device_id=?1 AND s.recording_id=l.recording_id AND s.op_id IS NOT NULL
                    AND (s.generation=0 OR (s.generation=p.generation AND p.enabled=1))
@@ -72,7 +72,7 @@ pub(super) async fn queue_rows(
                AND o.recording_id=l.recording_id AND o.download_requested=1)
          UNION ALL
          SELECT operation_id,recording_id,title,artist,NULL,NULL,
-                CASE WHEN error IS NOT NULL THEN 'retry' ELSE 'queued' END,error,
+                CASE WHEN error='DOWNLOAD_WAITING_FOR_SOURCE' THEN 'waiting' WHEN error IS NOT NULL THEN 'retry' ELSE 'queued' END,nullif(error,'DOWNLOAD_WAITING_FOR_SOURCE'),
                 CASE WHEN youtube_id IS NULL THEN 'storage' ELSE 'external:youtube:'||youtube_id END,discovery_id,duration_ms,sync_op_id
          FROM storage_discovery_downloads WHERE device_id=?1
          UNION ALL

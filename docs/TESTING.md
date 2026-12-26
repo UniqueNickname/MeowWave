@@ -36,6 +36,14 @@
 Изолированное измерение только стадии SQL-идентификации: SQLite 3.55.0 на Linux, 50 000 синтетических записей с точным Discovery ID, 220 ID из многодискового альбома, без сети, по три прогона, медианы **9 061 мс → 3,4 мс**. Сравниваются точные SQL-запросы из `acac4225` и Audit 21, со схемой своего коммита, на одинаковых данных; `EXPLAIN QUERY PLAN` использует новые индексы. Это не время открытия страницы и не замер Windows/WebView2. При ручной проверке откройте локальный и Discovery-альбом, исполнителя и плейлист на двух тестовых профилях, затем повторите офлайн: холодные неизвестные сердца нейтральны, тёплые известные видны сразу, смена лайка в плеере видна в коллекциях, статусы загрузок совпадают.
 
 
+### Восстановление очереди Storage и незавершённых копий
+
+- `cargo test --locked -p meowwave-server --test admin_jobs storage_recovery`: неограниченный SearchPlan не повторяется после исчерпания поиска без источника; проверенный источник и разрешённая локальная копия возобновляют то же задание, старые ошибки не перекрывают текущий результат, повтор владельца снимает ожидание.
+- `cargo test --locked -p meowwave-storage --lib no_source_wait_requires`: пустой успешный поиск отличается от временного сбоя, известных дескрипторов и явно выбранного источника.
+- Windows native: `restart_finalizes_only_complete_digest_verified_authorized_stage`, `only_a_complete_exact_profile_transfer_is_recoverable`, `verified_ready_file_repairs_a_newer_missing_snapshot_without_duplicate_reports`, `stale_errors_are_retired_only_for_the_exact_device_and_recording`, `large_queue_is_polled_in_bounded_scoped_batches`. Синтетический WAV, обрезанные/изменённые байты, чужое устройство, отменённый запрос и устаревшие состояния не должны публиковать неправильный файл.
+- Frontend: `tests/downloads-storage-wait.test.ts`, `tests/download-inventory.test.ts`, `e2e/download-reconciliation.spec.ts`: пользователь видит ожидание без ложной ошибки; старая обычная ошибка снимается после проверки, независимая ручная замена остаётся.
+- На реальном Windows-клиенте с разрешённым тестовым файлом: остановить процесс после полного получения bytes до фиксации SQLite, запустить снова, дождаться ready без повторной передачи, сверить SHA-256 и состояние на Storage. Повторить с неполным файлом, отключением Server, новой заявкой и переключением профиля. Реальная библиотека не считается проверенной по синтетическим тестам.
+
 ### Резервная передача managed audio в Storage
 
 - `cargo test --locked -p meowwave-server --test admin_jobs storage_fallback`: queued job получает приоритет перед обычным claim, пропуск отсутствующей копии, старый failed job, выдача только владельцу локальной availability, запрет повторного ticket, отмена и публикация с null source_id, локальная длительность вместо каталожной и несовпадающий digest.

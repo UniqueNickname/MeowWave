@@ -4,6 +4,7 @@ use std::{error::Error, fmt, io};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Failure {
     SourceUnavailable,
+    WaitingForSource,
     InvalidMedia,
     NoBetterQuality,
     DiskFull,
@@ -21,6 +22,7 @@ impl Failure {
     pub(super) fn code(self) -> &'static str {
         match self {
             Self::SourceUnavailable => "SOURCE_UNAVAILABLE",
+            Self::WaitingForSource => "WAITING_FOR_SOURCE",
             Self::InvalidMedia => "INVALID_MEDIA",
             Self::NoBetterQuality => "NO_BETTER_QUALITY",
             Self::DiskFull => "DISK_FULL",

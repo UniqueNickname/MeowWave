@@ -182,7 +182,7 @@ it('keeps a committed track visible until publication without blocking the next 
   }
 })
 
-it('keeps an accepted Storage request pending without reporting it as a failure or completion', async () => {
+it.each(['DOWNLOAD_STORAGE_WAITING', 'DOWNLOAD_WAITING_FOR_SOURCE'])('keeps an accepted Storage request pending for %s without reporting failure or completion', async (waitingCode) => {
   const native = ref<QueuedDownload[]>([])
   const completed = vi.fn()
   let queue!: ReturnType<typeof provideAlbumDownloadQueue>
@@ -194,7 +194,7 @@ it('keeps an accepted Storage request pending without reporting it as a failure 
   })
   app.mount(document.createElement('div'))
   vi.mocked(invoke).mockReset()
-  vi.mocked(invoke).mockRejectedValueOnce('DOWNLOAD_STORAGE_WAITING').mockResolvedValue(undefined)
+  vi.mocked(invoke).mockRejectedValueOnce(waitingCode).mockResolvedValue(undefined)
   try {
     queue.enqueueTrack(entry('storage-pending'))
     queue.enqueueTrack(entry('next'))
@@ -208,6 +208,32 @@ it('keeps an accepted Storage request pending without reporting it as a failure 
     native.value = [{ operation_id: 'storage:pending', recording_id: 'storage-pending', title: 'Pending', phase: 'waiting', error: null, source_key: 'storage' }]
     await vi.waitFor(() => expect(queue.pending(entry('storage-pending'))).toBe(true))
     await vi.waitFor(() => expect(queue.rows.value[0]?.phase).toBe('syncing'))
+  } finally {
+    app.unmount()
+  }
+})
+
+it('follows a newly accepted native transfer instead of displaying the earlier album error', async () => {
+  const native = ref<QueuedDownload[]>([])
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({
+    setup() {
+      queue = provideAlbumDownloadQueue(() => 'profile', () => native.value, () => [], () => false)
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockRejectedValueOnce('EXTERNAL_SOURCE_MISSING')
+  try {
+    queue.enqueueTrack(entry('storage-pending'))
+    await vi.waitFor(() => expect(queue.rows.value[0]?.phase).toBe('retry'))
+    native.value = [{ operation_id: 'storage:new', recording_id: 'storage-pending', title: 'Pending', phase: 'waiting', error: null, source_key: 'storage' }]
+    await vi.waitFor(() => expect(queue.rows.value[0]).toMatchObject({ phase: 'syncing', error: null, source_key: 'storage' }))
+    expect(invoke).toHaveBeenCalledTimes(1)
+    native.value = [{ ...native.value[0]!, phase: 'retry', error: 'INVALID_MEDIA' }]
+    await vi.waitFor(() => expect(queue.rows.value).toHaveLength(0))
+    expect(invoke).toHaveBeenCalledTimes(1)
   } finally {
     app.unmount()
   }

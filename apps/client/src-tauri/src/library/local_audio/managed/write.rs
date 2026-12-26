@@ -159,6 +159,9 @@ impl LocalAudioProfile<'_> {
             .await
             .map_err(|_| ERROR)?;
         }
+        super::reconcile::retire_satisfied(&mut transaction, self.device, &asset.recording_id)
+            .await
+            .map_err(|_| ERROR)?;
         // The intent is committed with the new managed audio but the cover
         // is read and sent to Storage only by the background worker.
         crate::background_artwork::download_intents::enqueue(

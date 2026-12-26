@@ -20,7 +20,7 @@ function diagnosticSource(provider: string) {
   <code>{{ t('storageDiagnostics.jobId') }}: {{ job.id }}</code>
   <code>{{ job.recording_id || job.release_id }}</code>
   <code v-if="job.error_code && !(job.status === 'running' && job.diagnostics?.local_state === 'transferring' && job.error_code === 'SOURCE_UNAVAILABLE')">{{ job.error_code }}</code>
-  <p v-if="job.status === 'retry' && job.next_attempt_at > 0">
+  <p v-if="job.status === 'retry' && job.error_code !== 'WAITING_FOR_SOURCE' && job.next_attempt_at > 0">
     {{ t('storageDiagnostics.nextRetry', { time: dateFormat.format(job.next_attempt_at) }) }}
   </p>
   <template v-if="job.diagnostics && ['resolve', 'audio'].includes(job.kind)">
