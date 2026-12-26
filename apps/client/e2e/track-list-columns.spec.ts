@@ -44,6 +44,9 @@ for (const { theme, locale, width, touch } of [
   test.describe(touch ? 'touch pointer' : `mouse at ${width}px`, () => {
     test.use({ hasTouch: touch })
     test(`aligns actions and omits the album column only inside releases (${theme}, ${locale}, ${width}px)`, async ({ page }, info) => {
+      // The wide desktop case additionally opens/closes the playback panel
+      // and takes extra layout screenshots; assertions retain their timeouts.
+      if (width === 1866) test.setTimeout(30_000)
       await page.setViewportSize({ width, height: width === 1866 ? 900 : 850 })
       await page.addInitScript(({ theme, locale, title, listId, albumId }) => {
         localStorage.setItem('meowwave.theme', theme)

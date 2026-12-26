@@ -6,6 +6,9 @@ for (const { theme, width, online } of [
   { theme: 'dark', width: 1866, online: true },
 ]) {
   test(`opens a fixed station without replenishing (${theme}, ${online ? 'online' : 'offline'})`, async ({ page }, info) => {
+    // The full online journey also verifies 50 rows, screenshots, playlist
+    // save/delete and a second station. Keep each assertion's timeout intact.
+    if (online) test.setTimeout(30_000)
     const operations: string[] = []
     await page.exposeFunction('fixedRadioOperation', (operation: string) => operations.push(operation))
     await page.addInitScript(({ theme, online }) => {
