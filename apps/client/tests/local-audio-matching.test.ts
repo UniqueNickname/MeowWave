@@ -1,5 +1,6 @@
 import type { ScanRow } from '../src/shared/platform'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { logCandidates } from '../src/widgets/import-panel/model/localAudioDiagnostics'
 import { classifyLocalAudio, strictAudioMatch, strictAudioReasons } from '../src/widgets/import-panel/model/localAudioMatching'
 
 const row: ScanRow = {
@@ -39,12 +40,34 @@ describe('local audio matching', () => {
   it('reports independently observed title, credit, version, duration and album differences without changing matching', () => {
     const tagged = { ...row, tags: { ...row.tags!, title: 'Fixture (P3R Version)', artists: ['English Artist'] } }
     const localized = { ...candidate, title: 'Fixture (P3R ver.)', artists: ['日本語'], duration: 180_000 }
-    expect(strictAudioReasons(tagged, localized)).toEqual(['TITLE_MISMATCH', 'CREDIT_MISMATCH'])
+    expect(strictAudioReasons(tagged, localized)).toEqual(['CREDIT_MISMATCH'])
     expect(strictAudioMatch(tagged, localized)).toBe(false)
     expect(strictAudioReasons(tagged, { ...localized, title: 'Fixture (Live)', version: 'live', duration: 200_000, album: 'Other' })).toEqual([
       'TITLE_MISMATCH', 'CREDIT_MISMATCH', 'VERSION_MISMATCH', 'DURATION_MISMATCH', 'ALBUM_KEY_DIFFERENT',
     ])
     expect(strictAudioReasons(row, candidate)).toEqual([])
+  })
+
+  it('normalizes edition qualifier spelling but never drops the actual version', () => {
+    const tagged = { ...row, tags: { ...row.tags!, title: 'Fixture (P3R Version)' } }
+    expect(strictAudioMatch(tagged, { ...candidate, title: 'Fixture (P3R ver.)' })).toBe(true)
+    expect(strictAudioMatch(tagged, { ...candidate, title: 'Fixture' })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...candidate, title: 'Fixture (P4 Version)' })).toBe(false)
+    expect(strictAudioMatch(tagged, { ...candidate, title: 'Fixture (Opening Movie Version)' })).toBe(false)
+    const instrumental = { ...row, tags: { ...row.tags!, title: 'Fixture -Reload - (Instrumental)' } }
+    expect(strictAudioMatch(instrumental, { ...candidate, title: 'Fixture -Reload- - Instrumental' })).toBe(true)
+    expect(strictAudioMatch(instrumental, { ...candidate, title: 'Fixture -Reload-' })).toBe(false)
+    const opening = { ...row, tags: { ...row.tags!, title: 'Fixture (Opening Movie Version)' } }
+    expect(strictAudioMatch(opening, { ...candidate, title: 'Fixture -Opening Movie Version-' })).toBe(true)
+  })
+
+  it('reports the closest mismatch in an album without changing counts or decisions', () => {
+    const log = vi.fn()
+    const unrelated = { ...candidate, title: 'Unrelated', artists: ['Other'], duration: 80_000 }
+    const nearest = { ...candidate, title: 'Song', artists: ['Other'], duration: 180_000 }
+    logCandidates(log, row, 'album', [unrelated, nearest])
+    expect(log).toHaveBeenCalledWith('album', 'CREDIT_MISMATCH', 2, nearest)
+    expect(log).toHaveBeenCalledWith('album', 'TITLE_MISMATCH', 1, unrelated)
   })
 
   it('matches only complete one-to-one verified canonical artist aliases', () => {

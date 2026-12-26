@@ -133,8 +133,39 @@ function credit(values: string[]) {
   return [...keys].sort().join('\u001F')
 }
 
+// Preserve the complete version label, normalizing only typography and the
+// abbreviation used by catalogs for a version qualifier. A base recording
+// must not match a differently named version just because the suffix is short.
+const titleDashes = /\s*[-–—]\s*/gu
+const versionQualifier = /(?:\bversion|\bver\.?|\binstrumental)$/u
+const versionAbbreviation = /\bver\.?$/u
+
+export function trackTitleKey(title: string) {
+  const key = audioNameKey(title).replace(singleQuotes, "'").replace(doubleQuotes, '"').replace(titleDashes, ' - ').trim()
+  let base = key
+  let qualifier = ''
+  if (key.endsWith(')') || key.endsWith(']')) {
+    const open = key.lastIndexOf(key.endsWith(')') ? '(' : '[')
+    if (open > 0) {
+      base = key.slice(0, open).trim()
+      qualifier = key.slice(open + 1, -1).trim()
+    }
+  } else {
+    const ending = key.endsWith(' -') ? key.slice(0, -2).trimEnd() : key
+    const dash = ending.lastIndexOf(' - ')
+    if (dash > 0) {
+      base = ending.slice(0, dash).trim()
+      qualifier = ending.slice(dash + 3).trim()
+    }
+  }
+  if (qualifier && versionQualifier.test(qualifier) && !['(', ')', '[', ']'].some(bracket => qualifier.includes(bracket))) {
+    return `${base} (${qualifier.replace(versionAbbreviation, 'version')})`
+  }
+  return key
+}
+
 function alternatives(title: string) {
-  return new Set([audioNameKey(title), ...title.split(bilingualSeparator).map(audioNameKey)].filter(Boolean))
+  return new Set([trackTitleKey(title), ...title.split(bilingualSeparator).map(trackTitleKey)].filter(Boolean))
 }
 
 function sameTitle(a: string, b: string) {

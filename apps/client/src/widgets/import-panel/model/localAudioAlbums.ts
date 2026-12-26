@@ -1,7 +1,7 @@
 import type { CatalogTrack, DiscoveryResult, DiscoveryTrack, ImportMetadataSource, ScanRow } from '../../../shared/platform'
 import type { LogMatch } from './localAudioDiagnostics'
 import type { AudioCandidate } from './localAudioMatching'
-import { discoverCatalog, importMetadataPlan, readArtistProfile, readCatalogPage, readCatalogSearchPage } from '../../../shared/platform'
+import { discoverCatalog, importMetadataPlan, readArtistProfile, readCatalogPage, readCatalogSearchPage, readDiscoveryAlbum } from '../../../shared/platform'
 import { readDiscoveryTrackStates } from '../../../shared/platform/catalog'
 import { logCandidates } from './localAudioDiagnostics'
 import { albumTitleKey, audioNameKey, editionAudioSuggestion, sameCreditNames, soundtrackBase } from './localAudioMatching'
@@ -13,6 +13,9 @@ export interface AudioAlbum {
   artist?: string
   year?: string
   priority?: number
+  equivalence?: string
+  preferredSavedIds?: string[]
+  savedStateUnavailable?: boolean
 }
 interface AlbumLookup { tracks: AudioCandidate[]; incomplete: boolean }
 export type AlbumCache = Map<string, Promise<AlbumLookup>>
@@ -21,6 +24,7 @@ const MAX_EDITIONS = 4
 const MAX_PAGES = 5
 const MAX_TRACKS = 250
 const MAX_CREDIT_PROFILES = 64
+const MAX_SAVED_EDITION_CHECKS = 24
 const control = /\p{Cc}/gu
 const urlPrefix = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/iu
 
@@ -153,6 +157,23 @@ async function discoveryTracks(album: AudioAlbum, signal: AbortSignal, profiles:
   return { tracks, incomplete: incomplete || offset !== null }
 }
 
+type SavedEquivalentChoice = { state: 'none' } | { state: 'prefer'; candidate: AudioCandidate }
+  | { state: 'blocked'; reason: 'SAVED_EQUIVALENT_TRACK_UNVERIFIED' | 'SAVED_EQUIVALENT_AMBIGUOUS' | 'SAVED_EQUIVALENT_STATE_UNAVAILABLE' }
+
+/** Called after ordinary full recording checks, never on a title-only suggestion. */
+export function savedEquivalentCandidate(candidates: AudioCandidate[]): SavedEquivalentChoice {
+  if (candidates.some(candidate => candidate.edition?.savedStateUnavailable))
+    return { state: 'blocked', reason: 'SAVED_EQUIVALENT_STATE_UNAVAILABLE' }
+  const first = candidates.find(candidate => candidate.edition?.preferredSavedIds?.length)?.edition
+  if (!first?.equivalence || !first.preferredSavedIds?.length) return { state: 'none' }
+  if (first.preferredSavedIds.length !== 1 || candidates.some(candidate => candidate.edition?.equivalence !== first.equivalence))
+    return { state: 'blocked', reason: 'SAVED_EQUIVALENT_AMBIGUOUS' }
+  const preferred = new Map(candidates.filter(candidate => candidate.edition?.id === first.preferredSavedIds![0]).map(candidate => [candidate.id, candidate]))
+  if (!preferred.size) return { state: 'blocked', reason: 'SAVED_EQUIVALENT_TRACK_UNVERIFIED' }
+  if (preferred.size !== 1) return { state: 'blocked', reason: 'SAVED_EQUIVALENT_AMBIGUOUS' }
+  return { state: 'prefer', candidate: preferred.values().next().value! }
+}
+
 async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal): Promise<AlbumLookup> {
   const key = albumTitleKey(title)
   const planRequest = localOnly ? Promise.resolve([]) : discoveryPlan()
@@ -170,17 +191,51 @@ async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal)
   const plan = await planRequest
   const bestSource = plan[0]
   const editions = new Map<string, AudioAlbum>()
+  const savedState = new Map<string, Promise<boolean | null>>()
   let incomplete = localIncomplete
   const read = async (q: string, releaseOnly: boolean) => {
     if (signal.aborted) return
     const result = await discoverCatalog(releaseOnly ? { scope: 'release', q, offset: 0 } : { q }, false, signal).catch(() => null)
     incomplete ||= !result || result.partial
     for (const album of result?.albums ?? []) {
-      if (editions.has(album.id) || albumTitleKey(album.title) !== key) continue
+      if (albumTitleKey(album.title) !== key) continue
       const provider = releaseProvider(album.id)
       const rank = provider ? plan.indexOf(provider) : -1
-      editions.set(album.id, { id: album.id, title: album.title, artist: album.artist?.name, year: album.release_date?.slice(0, 4),
-        priority: rank < 0 ? undefined : rank })
+      const card: AudioAlbum = editions.get(album.id) ?? { id: album.id, title: album.title, artist: album.artist?.name,
+        year: album.release_date?.slice(0, 4), priority: rank < 0 ? undefined : rank }
+      editions.set(album.id, card)
+      // The server emits direct aliases only after release equivalence proof.
+      // Never infer an equivalence merely because two album titles agree, or
+      // join partial groups across different search responses.
+      if (!provider || card.equivalence || signal.aborted) continue
+      const members = [album.id, ...Object.entries(result?.release_card_aliases ?? {})
+        .filter(([alias, target]) => target === album.id && alias !== album.id && !!releaseProvider(alias))
+        .filter(([alias]) => !(result?.albums ?? []).some(visible => visible.id === alias))
+        .map(([alias]) => alias)]
+      if (members.length < 2 || members.some(id => editions.get(id)?.equivalence)) continue
+      const missing = members.filter(id => !savedState.has(id))
+      if (savedState.size + missing.length > MAX_SAVED_EDITION_CHECKS) { card.savedStateUnavailable = true; continue }
+      for (const id of missing) {
+        savedState.set(id, readDiscoveryAlbum(id).then(state => state.pending || state.conflict ? null : state.active).catch(() => null))
+      }
+      const states = await Promise.all(members.map(async id => ({ id, active: await savedState.get(id) })))
+      if (signal.aborted) continue
+      const saved = states.filter(state => state.active === true).map(state => state.id)
+      const unavailable = states.some(state => state.active === null || state.active === undefined)
+      if (!saved.length && !unavailable) continue
+      const equivalence = JSON.stringify([...members].sort())
+      card.equivalence = equivalence
+      card.preferredSavedIds = saved
+      if (unavailable) card.savedStateUnavailable = true
+      for (const id of saved) {
+        if (id === album.id) continue
+        const source = releaseProvider(id)!
+        const priority = plan.indexOf(source)
+        // A disabled provider stays disabled. Keep its saved ID on the group
+        // so an unavailable saved edition cannot trigger a duplicate import.
+        if (priority < 0) continue
+        editions.set(id, { ...card, id, priority })
+      }
     }
   }
   await read(title, true)
@@ -190,7 +245,8 @@ async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal)
   const base = soundtrackBase(title)
   if (base && base !== title && (!editions.size || (bestSource && ![...editions.values()].some(album => album.priority === 0))))
     await read(base, false)
-  const selected = [...editions.values()].sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity)).slice(0, MAX_EDITIONS)
+  const selected = [...editions.values()].sort((a, b) => Number(!!b.preferredSavedIds?.includes(b.id)) - Number(!!a.preferredSavedIds?.includes(a.id))
+    || (a.priority ?? Infinity) - (b.priority ?? Infinity)).slice(0, MAX_EDITIONS)
   const profiles: CreditProfiles = new Map()
   const remote = await Promise.all(selected.map(album => discoveryTracks(album, signal, profiles)))
   return { tracks: [...localTracks, ...remote.flatMap(result => result.tracks)], incomplete: incomplete || remote.some(result => result.incomplete) }
