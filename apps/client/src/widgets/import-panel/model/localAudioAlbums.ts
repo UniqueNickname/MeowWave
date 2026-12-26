@@ -3,8 +3,9 @@ import type { LogMatch } from './localAudioDiagnostics'
 import type { AudioCandidate } from './localAudioMatching'
 import { discoverCatalog, importMetadataPlan, readCatalogPage, readCatalogSearchPage } from '../../../shared/platform'
 import { readDiscoveryTrackStates } from '../../../shared/platform/catalog'
+import { readArtistProfile } from '../../../shared/platform/catalog-artist-admin'
 import { logCandidates } from './localAudioDiagnostics'
-import { albumTitleKey, editionAudioSuggestion, soundtrackBase } from './localAudioMatching'
+import { albumTitleKey, audioNameKey, editionAudioSuggestion, sameCreditNames, soundtrackBase } from './localAudioMatching'
 import { metadataChoiceSource } from './missingLookup'
 
 export interface AudioAlbum {
@@ -20,6 +21,7 @@ const MAX_ALBUMS = 12
 const MAX_EDITIONS = 4
 const MAX_PAGES = 5
 const MAX_TRACKS = 250
+const MAX_CREDIT_PROFILES = 64
 const control = /\p{Cc}/gu
 const urlPrefix = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/iu
 
@@ -47,6 +49,7 @@ async function discoveryPlan(): Promise<ImportMetadataSource[]> {
 function fromCatalog(record: CatalogTrack, album: AudioAlbum): AudioCandidate {
   return {
     id: record.id, kind: 'canonical', title: record.title, artists: record.artists.map(artist => artist.name),
+    credit_aliases: record.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [] })),
     album: album.title, duration: record.duration_ms, version: record.version_kind, evidence: 'catalog', edition: album,
   }
 }
@@ -78,7 +81,37 @@ async function catalogTracks(album: AudioAlbum, localOnly: boolean, signal: Abor
   return { tracks: tracks.slice(0, MAX_TRACKS), incomplete: !!cursor || tracks.length > MAX_TRACKS }
 }
 
-async function discoveryTracks(album: AudioAlbum, signal: AbortSignal) {
+type CreditProfile = Awaited<ReturnType<typeof readArtistProfile>>
+type CreditProfiles = Map<string, Promise<CreditProfile | null>>
+
+// The release response maps provider artist IDs to verified canonical UUIDs.
+// Fetch only those identities, never search by a similar name or infer a
+// translation from another artist merely appearing on the same release.
+async function creditAliases(track: DiscoveryTrack, canonical: Record<string, string>, profiles: CreditProfiles, signal: AbortSignal) {
+  const artists = [track.artist, ...(track.contributors ?? [])]
+  const byName = new Map<string, string>()
+  for (const artist of artists) {
+    const key = audioNameKey(artist.name)
+    const identity = canonical[artist.id] ?? artist.id
+    if (byName.has(key) && byName.get(key) !== identity) return []
+    byName.set(key, identity)
+  }
+  return (await Promise.all(artists.map(async (artist) => {
+    const id = canonical[artist.id]
+    if (!id || signal.aborted) return null
+    let pending = profiles.get(id)
+    if (!pending) {
+      if (profiles.size >= MAX_CREDIT_PROFILES) return null
+      pending = readArtistProfile(id, false).catch(() => null)
+      profiles.set(id, pending)
+    }
+    const profile = await pending
+    if (signal.aborted || profile?.id !== id) return null
+    return { name: artist.name, aliases: [profile.name, ...(profile.alias_names ?? [])] }
+  }))).filter(value => value !== null)
+}
+
+async function discoveryTracks(album: AudioAlbum, signal: AbortSignal, profiles: CreditProfiles) {
   let offset: number | null = 0
   let incomplete = false
   let exactHeader = false
@@ -95,8 +128,10 @@ async function discoveryTracks(album: AudioAlbum, signal: AbortSignal) {
       if (byId.size >= MAX_TRACKS) { incomplete = true; break }
       // An exact header can cover later pages without their own repeated
       // header; a contradictory per-track release ID is always rejected.
-      if (exactHeader || track.album?.id === album.id)
-        for (const candidate of fromDiscovery(track, album)) byId.set(candidate.id, candidate)
+      if (exactHeader || track.album?.id === album.id) {
+        const aliases = await creditAliases(track, page.canonical_artists ?? {}, profiles, signal)
+        for (const candidate of fromDiscovery(track, album)) byId.set(candidate.id, { ...candidate, credit_aliases: aliases })
+      }
     }
     incomplete ||= page.partial
     offset = page.next_offset ?? null
@@ -113,7 +148,8 @@ async function discoveryTracks(album: AudioAlbum, signal: AbortSignal) {
     // Use canonical identity and duration without losing the exact provider's
     // contributors or aliases when the saved catalog snapshot is incomplete.
     const canonical = fromCatalog(state.recording, album)
-    return [{ ...canonical, artists: [...new Set([...canonical.artists, ...track.artists])], provider: track.provider, aliases: track.aliases }]
+    const fullCredits = sameCreditNames(track.title, track.artists, canonical)
+    return [{ ...canonical, artists: fullCredits ? canonical.artists : [...new Set([...canonical.artists, ...track.artists])], provider: track.provider, aliases: track.aliases }]
   })
   return { tracks, incomplete: incomplete || offset !== null }
 }
@@ -156,7 +192,8 @@ async function loadAlbum(title: string, localOnly: boolean, signal: AbortSignal)
   if (base && base !== title && (!editions.size || (bestSource && ![...editions.values()].some(album => album.priority === 0))))
     await read(base, false)
   const selected = [...editions.values()].sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity)).slice(0, MAX_EDITIONS)
-  const remote = await Promise.all(selected.map(album => discoveryTracks(album, signal)))
+  const profiles: CreditProfiles = new Map()
+  const remote = await Promise.all(selected.map(album => discoveryTracks(album, signal, profiles)))
   return { tracks: [...localTracks, ...remote.flatMap(result => result.tracks)], incomplete: incomplete || remote.some(result => result.incomplete) }
 }
 

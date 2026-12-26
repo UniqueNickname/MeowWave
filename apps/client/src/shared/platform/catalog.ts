@@ -4,7 +4,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { invokeCollectionRead } from './collectionRead'
 import { invoke } from './invoke'
 
-export type CatalogArtist = Pick<components['schemas']['Artist'], 'id' | 'name' | 'discovery_id' | 'artwork'>
+export type CatalogArtist = Pick<components['schemas']['Artist'], 'id' | 'name' | 'discovery_id' | 'artwork'> & Partial<Pick<components['schemas']['Artist'], 'alias_names'>>
 export type TrackMetadata = components['schemas']['TrackMetadata'] & {
   // Profile-local evidence only; never manufacture a canonical artist ID.
   artist_label?: string

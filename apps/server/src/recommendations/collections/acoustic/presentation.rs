@@ -41,7 +41,7 @@ impl Evidence {
             HashMap::new()
         } else {
             let keys = json!(artist_ids);
-            sqlx::query_as("SELECT a.id,a.name FROM artists a JOIN json_each(?) j ON j.value=a.id")
+            sqlx::query_as("SELECT a.id,a.name FROM canonical_artist_display_names a JOIN json_each(?) j ON j.value=a.id")
                 .bind(keys.to_string())
                 .fetch_all(&mut *db)
                 .await

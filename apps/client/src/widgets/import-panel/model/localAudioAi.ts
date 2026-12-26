@@ -126,7 +126,9 @@ export function createLocalAudioAi(signal: AbortSignal, status: (value: FileAnal
     }
     const selected: AudioCandidate = { ...candidate, id: recording.id, kind: 'canonical',
       title: recording.title, duration: recording.duration_ms, version: recording.version_kind,
-      artists: recording.artists.map(artist => artist.name), album: recording.metadata?.album_title ?? candidate.album }
+      artists: recording.artists.map(artist => artist.name),
+      credit_aliases: recording.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [] })),
+      album: recording.metadata?.album_title ?? candidate.album }
     if (!current()) return undefined
     const invalidId = !uuid.test(selected.id)
     const wrongDuration = !compatibleAudioDuration(row, selected) || !candidate.duration || !selected.duration || Math.abs(candidate.duration - selected.duration) > 2500

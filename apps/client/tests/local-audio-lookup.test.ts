@@ -37,6 +37,28 @@ describe('local file metadata lookup', () => {
     expect(calls.catalog).toHaveBeenCalledTimes(1)
     expect(calls.providers).not.toHaveBeenCalled()
   })
+  it('refreshes an exact digest credit conflict without trusting the digest over mismatched tags', async () => {
+    const id = 'b8b1ec13-df83-4ed4-9aab-f5bcd323a188'
+    const digest = { id, kind: 'canonical' as const, evidence: 'digest' as const,
+      title: 'Tokyo song', artists: ['Tokyo'], album: 'Album', duration: 180_000 }
+    calls.catalog.mockResolvedValue({ ...empty(), items: [{ kind: 'recording', recording: {
+      id, title: digest.title, duration_ms: digest.duration, artists: [{ name: 'Tokyo', alias_names: ['東京'] }],
+    } }] })
+    expect(await matchLocalAudio(row, [digest], context())).toMatchObject({ state: 'duplicate' })
+    expect(calls.catalog).toHaveBeenCalledWith({ kind: 'search', filter: 'recording', query: id }, null, false, expect.any(AbortSignal))
+    calls.catalog.mockClear()
+    expect(await matchLocalAudio(row, [{ ...digest, title: 'Wrong song' }], context())).toMatchObject({ state: 'conflict' })
+    expect(calls.catalog).not.toHaveBeenCalled()
+    calls.catalog.mockResolvedValue({ ...empty(), items: [{ kind: 'recording', recording: {
+      id: 'unrelated-recording', title: digest.title, duration_ms: digest.duration, artists: [{ name: 'Tokyo', alias_names: ['東京'] }],
+    } }] })
+    expect(await matchLocalAudio(row, [digest], context())).toMatchObject({ state: 'conflict' })
+    calls.catalog.mockResolvedValue({ ...empty(), items: [{ kind: 'recording', recording: {
+      id, title: digest.title, duration_ms: digest.duration, artists: [],
+    } }] })
+    expect(await matchLocalAudio(row, [digest], context())).toMatchObject({ state: 'conflict' })
+  })
+
   it('does not query turned-off sources or turn absence into a confirmation', async () => {
     calls.catalog.mockResolvedValue(empty())
     calls.providers.mockResolvedValue([])
@@ -46,6 +68,18 @@ describe('local file metadata lookup', () => {
     expect(JSON.stringify(calls.catalog.mock.calls)).not.toContain(row.file?.sha256)
     expect(JSON.stringify(calls.catalog.mock.calls)).not.toContain(row.name)
   })
+  it('queries a real individual credit and requires every separately tagged collaborator', async () => {
+    calls.catalog.mockResolvedValue(empty())
+    calls.providers.mockResolvedValue(['monochrome'])
+    const tagged = { ...row, tags: { ...row.tags!, mbid: null, artists: ['東京; Guest'] } }
+    const track = { id: 'mc-t-5', title: 'Tokyo song', artist: { name: '東京' }, duration_ms: 180_000 }
+    calls.source.mockResolvedValue({ tracks: [{ ...track, contributors: [{ name: 'Guest' }] }] })
+    expect(await matchLocalAudio(tagged, [], context())).toMatchObject({ state: 'ambiguous', candidates: [{ id: track.id }] })
+    expect(calls.source).toHaveBeenCalledWith('monochrome', 'Tokyo song', '東京')
+    calls.source.mockResolvedValue({ tracks: [track] })
+    expect(await matchLocalAudio(tagged, [], context())).toMatchObject({ state: 'unknown' })
+  })
+
   it('continues past a rate-limited source and never treats partial metadata as identity', async () => {
     calls.catalog.mockResolvedValue(empty())
     calls.providers.mockResolvedValue(['deezer', 'monochrome'])

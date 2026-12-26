@@ -99,6 +99,8 @@ pub(crate) enum CatalogFilter {
 pub(crate) struct Artist {
     id: Uuid,
     name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    alias_names: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     discovery_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

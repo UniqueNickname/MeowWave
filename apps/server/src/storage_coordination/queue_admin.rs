@@ -73,7 +73,7 @@ async fn queue(
                               WHERE t.recording_id=storage_jobs.recording_id)) AS local_import,
                 coalesce(
                     (SELECT substr(coalesce((SELECT ar.name || ' — ' FROM catalog_display_credits c
-                     JOIN artists ar ON ar.id = c.artist_id
+                     JOIN canonical_artist_display_names ar ON ar.id = c.artist_id
                      WHERE c.recording_id = r.id ORDER BY c.position LIMIT 1), '')
                      || r.title, 1, 200) FROM recordings r
                      WHERE r.id = storage_jobs.recording_id),

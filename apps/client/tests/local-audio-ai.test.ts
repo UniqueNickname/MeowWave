@@ -99,6 +99,23 @@ describe('local audio discography assistant', () => {
     expect(await ai.confirmFallback(tagged, [solo])).toBeUndefined()
   })
 
+  it('keeps all credited artists through a verified localized canonical redirect', async () => {
+    const tagged = { ...row, tags: { ...row.tags!, artists: ['Artist', 'Guest'] } }
+    const taggedPage = { ...page, items: [tagged], total: 1 }
+    const choice = { ...remote('Tune'), artists: ['Artist', 'Guest'] }
+    let aliases = ['Artist']
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'import_preview') return { preview: { id: 'preview' } }
+      if (cmd === 'import_yandex_analyze') return (args as { input: { track?: unknown } }).input.track ? { choice } : { done: true }
+      if (cmd === 'import_metadata_lookup') return { providers: ['monochrome'] }
+      if (cmd === 'discovery_track_states') return { 'mc-t-1': { kind: 'known', recording: { ...recording(canonical, 'Tune'), artists: [{ name: '日本語', alias_names: aliases }, { name: 'Guest' }] } } }
+      return null
+    })
+    expect(await createLocalAudioAi(new AbortController().signal, () => {}).page(taggedPage)(tagged, 0)).toMatchObject({ state: 'unique', candidates: [{ id: canonical }] })
+    aliases = []
+    expect(await createLocalAudioAi(new AbortController().signal, () => {}).page(taggedPage)(tagged, 0)).toBeUndefined()
+  })
+
   it('keeps a verified canonical source link even when the saved album display name has been merged', async () => {
     vi.mocked(invoke).mockImplementation(async (cmd, args) => {
       if (cmd === 'import_preview') return { preview: { id: 'preview' } }

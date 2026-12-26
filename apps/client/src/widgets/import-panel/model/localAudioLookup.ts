@@ -7,7 +7,7 @@ import { readCatalogSearchPage } from '../../../shared/platform'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { albumAudioCandidates } from './localAudioAlbums'
 import { logCandidates } from './localAudioDiagnostics'
-import { classifyLocalAudio, sufficientAudioTags } from './localAudioMatching'
+import { audioCreditNames, classifyLocalAudio, strictAudioMatch, strictAudioReasons, sufficientAudioTags } from './localAudioMatching'
 import { lookupMissingTrack } from './missingLookup'
 
 const mbidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -20,6 +20,7 @@ function catalogCandidate(entry: CatalogSearchEntry, evidence: AudioEvidence): A
     const record = entry.recording
     return [{
       id: record.id, kind: 'canonical', title: record.title, artists: record.artists.map(artist => artist.name),
+      credit_aliases: record.artists.map(artist => ({ name: artist.name, aliases: artist.alias_names ?? [] })),
       album: record.metadata?.album_title, duration: record.duration_ms, version: record.version_kind, evidence,
     }]
   }
@@ -46,6 +47,24 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
   logCandidates(log, row, 'digest', assets)
   const initial = classifyLocalAudio(row, assets)
   log?.('digest', initial.state.toUpperCase(), initial.candidates.length, initial.candidates[0])
+  // A managed-file snapshot can predate a proven canonical artist rename.
+  // Refresh only an exact recording UUID with a credit-only disagreement;
+  // a stale snapshot cannot excuse a different title, duration or version.
+  const digest = assets.length === 1 && assets[0]?.evidence === 'digest' ? assets[0] : undefined
+  if (initial.state === 'conflict' && digest && mbidPattern.test(digest.id) && navigator.onLine
+    && !context.signal.aborted && strictAudioReasons(row, digest).every(reason => reason === 'CREDIT_MISMATCH' || reason === 'ALBUM_KEY_DIFFERENT')) {
+    try {
+      const page = await readCatalogSearchPage({ kind: 'search', filter: 'recording', query: digest.id }, null, false, context.signal)
+      if (context.signal.aborted) return { state: 'pending', candidates: [] }
+      if (!page.cached && page.items.length === 1) {
+        const refreshed = catalogCandidate(page.items[0]!, 'digest').filter(candidate => candidate.id === digest.id)
+        if (refreshed.length === 1 && strictAudioMatch(row, refreshed[0]!) && classifyLocalAudio(row, refreshed).state === 'duplicate') {
+          log?.('digest', 'CANONICAL_CREDIT_REFRESH', 1, refreshed[0])
+          return { state: 'duplicate', candidates: refreshed }
+        }
+      }
+    } catch { /* Keep the original conflict if current proof is unavailable. */ }
+  }
   const hasAlbumTags = !!(row.file && row.tags?.title?.trim() && row.tags.duration_ms && row.tags.album?.trim())
   if (initial.state !== 'unknown' && !(initial.state === 'insufficient' && hasAlbumTags && context.albums)) return initial
   const tags = row.tags!
@@ -129,7 +148,7 @@ export async function matchLocalAudio(row: ScanRow, assets: AudioCandidate[], co
       return { state: 'pending', candidates: [], issue: issue ?? 'deferred' }
     }
     const line: ImportItemInput = {
-      line_id: 'local-audio-preview', title, artists: tags.artists.map(queryPart).filter(Boolean), duration_ms: tags.duration_ms ?? undefined,
+      line_id: 'local-audio-preview', title, artists: audioCreditNames(title, tags.artists).map(queryPart).filter(Boolean), duration_ms: tags.duration_ms ?? undefined,
     }
     let external: Awaited<ReturnType<typeof lookupMissingTrack>>
     try {

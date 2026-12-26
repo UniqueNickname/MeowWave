@@ -116,9 +116,9 @@ pub(super) async fn collection_page(
          LEFT JOIN playlists p ON g.kind = 'playlist' AND p.id = g.entity_id
              AND p.user_id = ?1 AND p.deleted_at IS NULL
          LEFT JOIN releases r ON g.kind = 'album' AND r.id = g.entity_id
-         LEFT JOIN artists ca ON g.kind = 'artist' AND ca.id = g.entity_id
+         LEFT JOIN canonical_artist_display_names ca ON g.kind = 'artist' AND ca.id = g.entity_id
          LEFT JOIN radio_stations s ON g.kind = 'radio' AND s.id = g.entity_id AND s.user_id = ?1
-         LEFT JOIN artists a ON s.seed_kind = 'artist' AND a.id = s.seed_id
+         LEFT JOIN canonical_artist_display_names a ON s.seed_kind = 'artist' AND a.id = s.seed_id
          LEFT JOIN recordings t ON s.seed_kind = 'recording' AND t.id = s.seed_id
              AND t.merged_to IS NULL
          WHERE (p.id IS NOT NULL OR r.id IS NOT NULL OR a.id IS NOT NULL OR t.id IS NOT NULL

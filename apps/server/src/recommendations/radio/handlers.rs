@@ -48,7 +48,7 @@ pub(crate) async fn list_radios(
     let mut rows: Vec<StationRow> = sqlx::query_as(
         "SELECT s.id, s.seed_kind, s.seed_id, s.updated_at, s.source,
                 CASE s.seed_kind
-                  WHEN 'artist' THEN (SELECT name FROM artists WHERE id = s.seed_id)
+                  WHEN 'artist' THEN (SELECT name FROM canonical_artist_display_names WHERE id = s.seed_id)
                   ELSE (SELECT title FROM recordings WHERE id = s.seed_id)
                 END AS title,
                 CASE s.seed_kind

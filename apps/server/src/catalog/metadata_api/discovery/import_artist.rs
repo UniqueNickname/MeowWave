@@ -115,6 +115,9 @@ async fn find_seeded(
     ))
     .await;
     result.partial |= identified.is_err();
+    // Identity proof already finished; only the returned display name changes.
+    let presentation = artist_groups::display_names::apply(&catalog.database, &mut result).await;
+    result.partial |= presentation.is_err();
     let mut found = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for artist in raw {
@@ -123,8 +126,20 @@ async fn find_seeded(
             .get(&artist.id)
             .unwrap_or(&artist.id);
         if seen.insert(root.clone()) {
+            let name = result
+                .artists
+                .iter()
+                .find(|candidate| {
+                    result
+                        .canonical_artists
+                        .get(&candidate.id)
+                        .unwrap_or(&candidate.id)
+                        == root
+                })
+                .map_or_else(|| artist.name.clone(), |candidate| candidate.name.clone());
             found.push(DiscoveryArtist {
                 id: root.clone(),
+                name,
                 ..artist
             });
         }
@@ -175,7 +190,13 @@ pub(in crate::catalog::metadata_api) async fn force(
 
     let (name, keys) =
         if let Some((profile, keys)) = group_page::related_ids(catalog, requested).await? {
-            (profile.name, keys)
+            // Dedup evidence still uses the original source spelling, not a
+            // presentation alias selected from the confirmed group.
+            let name: String = sqlx::query_scalar("SELECT name FROM artists WHERE id=?")
+                .bind(&profile.id)
+                .fetch_one(&catalog.database)
+                .await?;
+            (name, keys)
         } else {
             let source = groups::artist_source(requested).ok_or(AuthFailure::ArtistNotFound)?;
             if !super::super::import_lookup::plan(catalog)

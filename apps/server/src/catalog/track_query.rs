@@ -12,13 +12,26 @@ macro_rules! track_select {
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
-                   'name', coalesce((SELECT p.display_name FROM admin_artist_profiles p WHERE p.artist_id=a.id),a.name),
+                   'name', (SELECT name FROM canonical_artist_display_names WHERE id=a.id),
                    'country', a.country,
                    'discovery_id', (SELECT d.discovery_id FROM discovery_artist_identities d WHERE d.artist_id=a.id),
                    'artwork', (SELECT d.artwork FROM discovery_artist_identities d WHERE d.artist_id=a.id),
                    'alias_names', json((
-                       SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
-                       FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id
+                       SELECT json_group_array(value ORDER BY sort_key, value)
+                       FROM (
+                           SELECT value, min(search_key) AS sort_key
+                           FROM (
+                               SELECT n.value, n.search_key FROM names n WHERE n.kind='artist' AND (
+                                   n.entity_id=a.id OR n.entity_id IN (
+                                       SELECT member_id FROM artist_identity_members WHERE canonical_id=a.id
+                                   )
+                               )
+                               UNION
+                               SELECT member.name, member.sort_key FROM artist_identity_members identity
+                               JOIN artists member ON member.id=identity.member_id
+                               WHERE identity.canonical_id=a.id
+                           ) GROUP BY value
+                       )
                    ))
                ) ORDER BY c.position)
                FROM (
@@ -60,7 +73,11 @@ mod tests {
             "INSERT INTO artists(id,name,sort_key,created_at) VALUES
                  ('00000001-0000-4000-8000-000000000001','One','one',0),
                  ('00000001-0000-4000-8000-000000000002','Two','two',0),
-                 ('00000001-0000-4000-8000-000000000003','Hint','hint',0);
+                 ('00000001-0000-4000-8000-000000000003','Hint','hint',0),
+                 ('00000001-0000-4000-8000-000000000004','一','一',0),
+                 ('00000001-0000-4000-8000-000000000005','Unrelated','one',0);
+             INSERT INTO artist_identity_members VALUES
+                 ('00000001-0000-4000-8000-000000000004','00000001-0000-4000-8000-000000000001',1,'{}',0);
              INSERT INTO recordings(id,title,sort_key,version_kind,added_at,revision) VALUES
                  ('00000000-0000-4000-8000-000000000001','One','one','master',0,1),
                  ('00000000-0000-4000-8000-000000000002','Two','two','master',0,1),
@@ -105,6 +122,11 @@ mod tests {
                 .collect();
             assert_eq!(value["id"], Value::String(id));
             assert_eq!(actual, expected);
+            for artist in value["artists"].as_array().unwrap() {
+                if artist["name"] == "One" {
+                    assert_eq!(artist["alias_names"], serde_json::json!(["一"]));
+                }
+            }
         }
     }
 }

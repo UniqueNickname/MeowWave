@@ -366,3 +366,13 @@ fn opens_release_and_artist_pages_with_scoped_pagination() {
         format!("/library/v1/catalog/releases/{id}/recordings")
     );
 }
+
+#[test]
+fn recording_metadata_preserves_artist_aliases_from_the_canonical_projection() {
+    let value = serde_json::json!({"id":"00000000-0000-4000-8000-000000000001", "name":"日本語", "alias_names":["English Artist"]});
+    let artist: super::Artist = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(serde_json::to_value(artist).unwrap(), value);
+    let old = serde_json::json!({"id":"00000000-0000-4000-8000-000000000001", "name":"日本語"});
+    let artist: super::Artist = serde_json::from_value(old.clone()).unwrap();
+    assert_eq!(serde_json::to_value(artist).unwrap(), old);
+}

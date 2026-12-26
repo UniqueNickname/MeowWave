@@ -330,15 +330,18 @@ pub(in crate::catalog) async fn resolve(
         .as_deref()
         .filter(|_| matches!(query.scope, Scope::Artist) && query.q.is_none() && query.offset == 0)
     else {
-        return super::resolve(&catalog, query).await;
+        let result = super::resolve(&catalog, query).await?;
+        return present(&catalog.database, result).await;
     };
     let requested = requested.to_owned();
     let Some(cache_key) = key(&catalog, &requested).await? else {
-        return super::resolve(&catalog, query).await;
+        let result = super::resolve(&catalog, query).await?;
+        return present(&catalog.database, result).await;
     };
     let original = query.clone();
     query.id = Some(cache_key.artist.clone());
     let database = catalog.database.clone();
+    let presentation_database = database.clone();
     let expected = cache_key.clone();
     let canonical = cache_key.artist.clone();
     let route = requested.clone();
@@ -365,6 +368,18 @@ pub(in crate::catalog) async fn resolve(
     if requested != canonical && result.artists.iter().any(|artist| artist.id == canonical) {
         result.canonical_artists.insert(requested, canonical);
     }
+    // A force/import page can be stored with raw provider credit names.
+    // Apply the canonical display spelling when presenting that snapshot.
+    present(&presentation_database, result).await
+}
+
+async fn present(
+    database: &SqlitePool,
+    mut result: DiscoveryResult,
+) -> Result<DiscoveryResult, MetadataError> {
+    super::artist_groups::display_names::apply(database, &mut result)
+        .await
+        .map_err(|_| MetadataError::Unavailable)?;
     Ok(result)
 }
 

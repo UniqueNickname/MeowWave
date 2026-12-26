@@ -29,6 +29,7 @@ export interface ScanAssetEvidence {
   id: string
   title: string
   artists: string[]
+  credit_aliases?: { name: string; aliases: string[] }[]
   duration: number
   version?: string | null
   album?: string | null

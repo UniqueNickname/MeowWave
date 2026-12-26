@@ -36,7 +36,7 @@ export function validateArtistArchive(planId: string) {
 }
 
 export function readArtistProfile(id: string, localOnly: boolean) {
-  return invoke<Pick<Schema['Artist'], 'id' | 'name' | 'biography' | 'language' | 'artwork'>>('catalog_artist_profile', { id, localOnly })
+  return invoke<Pick<Schema['Artist'], 'id' | 'name' | 'alias_names' | 'biography' | 'language' | 'artwork'>>('catalog_artist_profile', { id, localOnly })
 }
 
 export type ExactArtistLinkPreview = Schema['AdminExactArtistLinkPreview']
