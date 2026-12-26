@@ -7,9 +7,8 @@ import { strictAudioMatch } from '../src/widgets/import-panel/model/localAudioMa
 const calls = vi.hoisted(() => ({
   search: vi.fn(), release: vi.fn(), discover: vi.fn(), states: vi.fn(), publish: vi.fn(), plan: vi.fn(), profile: vi.fn(),
 }))
-vi.mock('../src/shared/platform', () => ({ readCatalogSearchPage: calls.search, readCatalogPage: calls.release, discoverCatalog: calls.discover, importMetadataPlan: calls.plan }))
+vi.mock('../src/shared/platform', () => ({ readCatalogSearchPage: calls.search, readCatalogPage: calls.release, discoverCatalog: calls.discover, importMetadataPlan: calls.plan, readArtistProfile: calls.profile }))
 vi.mock('../src/shared/platform/catalog', () => ({ readDiscoveryTrackStates: calls.states }))
-vi.mock('../src/shared/platform/catalog-artist-admin', () => ({ readArtistProfile: calls.profile }))
 vi.mock('../src/shared/platform/discovery', () => ({ importDiscoveryRecording: calls.publish }))
 vi.mock('../src/shared/platform/playbackPriority', () => ({ waitForForegroundPlayback: (current: () => boolean) => Promise.resolve(current()) }))
 
