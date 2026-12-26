@@ -152,6 +152,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 @use '../../../shared/styles/breakpoints' as screen;
 
 .library {
+  position: relative;
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
@@ -171,6 +172,9 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 }
 
 .content {
+  // Screen-reader section headings must scroll with the library, not the window.
+  position: relative;
+  overscroll-behavior-y: contain;
   flex: 1;
   min-block-size: 0;
   min-inline-size: 0;

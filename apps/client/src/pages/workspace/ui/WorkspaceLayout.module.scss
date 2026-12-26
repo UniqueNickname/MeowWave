@@ -32,7 +32,11 @@
 }
 
 .main {
+  // Keep absolutely positioned descendants inside the scrolling panel.
+  position: relative;
   overflow: auto;
+  overscroll-behavior-y: contain;
+  min-block-size: 0;
   border: var(--panel-border-width) solid var(--glass-border, var(--color-panel-border));
   border-radius: var(--workspace-panel-radius, var(--radius-panel));
   min-inline-size: 0;
@@ -53,6 +57,14 @@
 .main.centered {
   inline-size: min(100%, 68rem);
   justify-self: center;
+}
+
+// Only the desktop grid is viewport-bound. The narrow, stacked layout
+// below intentionally retains document scrolling.
+@media (width > 46rem) {
+  .workspace {
+    overflow: clip;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
