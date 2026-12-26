@@ -8,6 +8,48 @@ use std::time::Duration;
 use super::{clean, isrc};
 use crate::provider_registry::{diagnostics, DomainRole, ProviderId};
 
+// Inspect the incoming catalog shape before any metadata normalization. Only
+// fixed field names and JSON types are emitted; values (including IDs, URLs,
+// tokens, and unexpected keys) never enter the diagnostic trace.
+pub(super) fn catalog_field_shapes(item: &Value) -> Value {
+    fn shape(value: Option<&Value>) -> &'static str {
+        match value {
+            None => "missing",
+            Some(Value::Null) => "null",
+            Some(Value::Bool(_)) => "boolean",
+            Some(Value::Number(_)) => "number",
+            Some(Value::String(_)) => "string",
+            Some(Value::Array(_)) => "array",
+            Some(Value::Object(_)) => "object",
+        }
+    }
+    fn fields(value: &Value, keys: &[&str]) -> Value {
+        Value::Object(
+            keys.iter()
+                .map(|key| ((*key).to_owned(), json!(shape(value.get(key)))))
+                .collect(),
+        )
+    }
+    const RECORDING_FIELDS: &[&str] = &[
+        "duration_ms",
+        "duration",
+        "durationMs",
+        "duration_seconds",
+        "duration_s",
+        "isrc",
+        "ISRC",
+    ];
+    json!({
+        "identity": fields(item, &["title", "artist", "detail", "url", "album", "artwork", "id"]),
+        "recording_fields": fields(item, RECORDING_FIELDS),
+        "nested_metadata": fields(&item["metadata"], RECORDING_FIELDS),
+        "nested_recording": fields(&item["recording"], RECORDING_FIELDS),
+        "nested_track": fields(&item["track"], RECORDING_FIELDS),
+        "duration_ms_valid": super::duration(&item["duration_ms"]).is_some(),
+        "isrc_valid": isrc(&item["isrc"]).is_some(),
+    })
+}
+
 pub(super) const DEEZER_HOST: &str = "api.deezer.com";
 pub(super) const TIDAL_HOST: &str = "tidal.com";
 const LIMIT: usize = 256 * 1024;

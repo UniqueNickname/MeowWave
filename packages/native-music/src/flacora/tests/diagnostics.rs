@@ -70,3 +70,32 @@ fn unsupported_catalog_metadata_lookup_is_explained_without_a_request() {
     assert_eq!(row["details"]["service"], "Qobuz");
     assert!(!text.contains("https://"));
 }
+
+#[test]
+fn qobuz_catalog_fields_distinguish_missing_null_and_alternate_shapes() {
+    let item = json!({
+        "title":"Synthetic Song", "detail":"Synthetic Artist",
+        "url":"https://qobuz.com/track/42?token=private-token",
+        "duration_ms":null, "duration":"180", "durationMs":180000,
+        "isrc": "invalid-private-id", "metadata":{"duration_seconds":180},
+        "recording":{"ISRC":"ZZAAA2600001"}, "private-token":"private-value"
+    });
+    let fields = metadata::catalog_field_shapes(&item);
+    assert_eq!(fields["identity"]["detail"], "string");
+    assert_eq!(fields["identity"]["artist"], "missing");
+    assert_eq!(fields["recording_fields"]["duration_ms"], "null");
+    assert_eq!(fields["recording_fields"]["duration"], "string");
+    assert_eq!(fields["recording_fields"]["durationMs"], "number");
+    assert_eq!(fields["nested_metadata"]["duration_seconds"], "number");
+    assert_eq!(fields["nested_recording"]["ISRC"], "string");
+    assert_eq!(fields["duration_ms_valid"], false);
+    assert_eq!(fields["isrc_valid"], false);
+    let serialized = fields.to_string();
+    assert!(!serialized.contains("private"));
+    assert!(!serialized.contains("https://"));
+    assert!(!serialized.contains("ZZAAA2600001"));
+    let valid =
+        metadata::catalog_field_shapes(&json!({"duration_ms":180000,"isrc":"ZZAAA2600001"}));
+    assert_eq!(valid["duration_ms_valid"], true);
+    assert_eq!(valid["isrc_valid"], true);
+}

@@ -75,14 +75,36 @@ fn qobuz_search_hydrates_duration_from_local_catalog_fixture_without_acquiring_a
 printf '%s\n' '@flacora {"event":"catalog","page":{"items":[{"kind":"track","title":"Synthetic Song","detail":"Synthetic Artist","url":"https://qobuz.com/track/42","isrc":"ZZAAA2600001"},{"kind":"track","title":"Synthetic Song","detail":"Synthetic Artist","url":"https://qobuz.com/track/43"},{"kind":"track","title":"Synthetic Song","detail":"Synthetic Artist","url":"https://deezer.com/track/44","duration_ms":180000,"isrc":"ZZAAA2600001"}]}}'
 "#,
     );
-    let tracks = search_with(
-        &config,
-        "Synthetic Artist Synthetic Song",
-        &["Synthetic Song".into()],
-        &|| true,
-        |_, _| None,
+    let trace = crate::search_trace::SearchTrace::for_test(root.path());
+    let tracks = crate::search_trace::scoped(Some(&trace), || {
+        search_with(
+            &config,
+            "Synthetic Artist Synthetic Song",
+            &["Synthetic Song".into()],
+            &|| true,
+            |_, _| None,
+        )
+    })
+    .unwrap();
+    let log = std::fs::read_to_string(
+        root.path()
+            .join("Synthetic Song — Synthetic Artist — 2000ms.log"),
     )
     .unwrap();
+    let fields = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["stage"] == "flacora_qobuz_catalog_fields")
+        .collect::<Vec<_>>();
+    assert_eq!(fields.len(), 2);
+    assert_eq!(
+        fields[0]["details"]["fields"]["recording_fields"]["duration_ms"],
+        "missing"
+    );
+    assert_eq!(fields[0]["details"]["fields"]["isrc_valid"], true);
+    assert_eq!(fields[1]["details"]["fields"]["isrc_valid"], false);
+    assert!(!log.contains("https://"));
+    assert!(!log.contains("ZZAAA2600001"));
     assert_eq!(tracks.len(), 2);
     assert!(tracks
         .iter()

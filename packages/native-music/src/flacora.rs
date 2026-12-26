@@ -246,6 +246,12 @@ fn search_with(
             if !catalog.accepts(&url) {
                 continue;
             }
+            if manifest::service_name(&url) == Some("Qobuz") {
+                crate::search_trace::event(
+                    "flacora_qobuz_catalog_fields",
+                    || serde_json::json!({"extension":catalog.id(),"fields":metadata::catalog_field_shapes(item)}),
+                );
+            }
             let direct = config.downloaders.iter().any(|ext| ext.accepts(&url));
             let mut evidence = vec![];
             if duration(&item["duration_ms"]).is_none() {
