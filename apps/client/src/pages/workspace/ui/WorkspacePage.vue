@@ -42,7 +42,7 @@ import WorkspaceManualDownload from './WorkspaceManualDownload.vue'
 import WorkspaceReauthNotice from './WorkspaceReauthNotice.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
-const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
+const { account, session, section, updateLibrary, libraryRevision, monitorStorage } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number; monitorStorage: boolean }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boolean]; backgroundContext: [context: BackgroundContext] }>()
 const documentDesktop = document.documentElement.hasAttribute('data-ambient-desktop')
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -74,6 +74,7 @@ const albumDownloads = provideAlbumDownloadQueue(
 const albumRows = albumDownloads.rows
 useStorageMonochromeChallenge(() => JSON.stringify([session.serverUrl.value, account.id, account.status]),
   () => downloadsSupported.value && account.status === 'active' && !account.network_reauth_required && !inventory.jobsError.value,
+  () => downloadsSupported.value && monitorStorage,
   () => inventory.status.value, () => [...inventory.queuedDownloads.value, ...albumRows.value.filter(row => !inventory.queuedDownloads.value.some(item => item.recording_id && item.recording_id === row.recording_id))], inventory.refreshJobs)
 const pendingDownloadIds = computed(() => new Set([
   ...inventory.pendingIds.value,
