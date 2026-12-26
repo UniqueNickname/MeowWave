@@ -6,12 +6,13 @@ import { ArrowDownToLine, CircleCheck, Link2, RotateCw, Trash2, X } from '@lucid
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload } from '../../../shared/platform'
-import { discardDownload, importDownloadFile, retryDownload, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, importDownloadFile, isStorageDownloadWaiting, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import { useProvidedDownloadInventory } from '../model/useDownloadInventory'
 import { useDownloadPages } from '../model/useDownloadPages'
+import { useMonochromeChallengeRetry } from '../model/useStorageMonochromeChallenge'
 import DownloadArtworkPanel from './DownloadArtworkPanel.vue'
 import DownloadPageControls from './DownloadPageControls.vue'
 import DownloadRow from './DownloadRow.vue'
@@ -27,6 +28,7 @@ function selectTab(name: typeof tabs[number]) {
   tab.value = name
 }
 const inventory = useProvidedDownloadInventory()
+const retryMonochrome = useMonochromeChallengeRetry()
 const { items, status, queuedDownloads: queue, loaded, listComplete, availability, error: inventoryError, jobsError } = inventory
 const actionError = ref(false)
 const error = computed(() => inventoryError.value || jobsError.value || actionError.value)
@@ -53,16 +55,21 @@ const history = useDownloadHistory(() => props.historyProfile)
 const visibleItems = computed(() => history.visibleSaved(items.value))
 const pending = computed(() => history.visibleJobs(jobs.value).filter(item =>
   (!item.recording_id || item.error || !inventory.downloadedIds.value.has(item.recording_id))
-  && (!item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase))))
+  && (!item.recording_id || item.recording_id !== status.value?.recording_id || status.value.deferred || ['failed', 'canceled', 'ready'].includes(status.value.phase))))
 const statusTrack = computed(() => jobs.value.find(item => item.recording_id === status.value?.recording_id)
   ?? items.value.find(item => item.recording_id === status.value?.recording_id))
 const visibleStatus = computed(() => {
   const job = history.visibleStatus(status.value)
   if (!job || job.phase === 'ready') return null
-  if (job.phase === 'failed' && jobs.value.some(item => item.recording_id === job.recording_id)) return null
+  if ((job.phase === 'failed' || job.deferred) && jobs.value.some(item => item.recording_id === job.recording_id)) return null
+  if (job.phase === 'waiting' && (!job.attempt || job.attempt.kind === 'storage')) {
+    const queued = queue.value.find(item => item.recording_id === job.recording_id && item.attempt?.kind === 'storage_provider')
+    if (queued?.attempt?.kind === 'storage_provider') return { ...job, attempt: queued.attempt, bytes: job.bytes || queued.progress_bytes || 0 }
+  }
   return job
 })
 const failedCount = computed(() => pending.value.filter(item => item.error).length + (visibleStatus.value?.error ? 1 : 0))
+let disposed = false
 const canClearHistory = computed(() => listComplete.value && (visibleItems.value.length > 0 || failedCount.value > 0 || visibleStatus.value?.phase === 'canceled' || visibleStatus.value?.phase === 'failed'))
 const retrying = ref<string>()
 const discarding = ref<string>()
@@ -91,7 +98,6 @@ function submitManualSource(id: string, ignoreDuration: boolean) {
   if (accepted && live?.source_key?.startsWith('local-file')) void discardDownload(live.operation_id).catch(() => {})
   return accepted
 }
-let disposed = false
 async function submitManualFile(vkId?: string) {
   const live = liveManualTarget()
   if (!live || !canManual(live)) throw new Error('stale')
@@ -133,6 +139,11 @@ async function cancel() {
   }
 }
 async function retry(item?: QueuedDownload) {
+  const target = item ?? visibleStatus.value
+  if (target?.error === 'MONOCHROME_AUTH_REQUIRED') {
+    const key = target.recording_id ?? item?.operation_id
+    if (key) retryMonochrome(key)
+  }
   if (item && props.albumQueue?.some(row => row.operation_id === item.operation_id)) {
     emit('retryAlbum', item.operation_id)
     return
@@ -143,8 +154,8 @@ async function retry(item?: QueuedDownload) {
   try {
     if (item) await retryDownload(item.operation_id)
     else await startDownload(id)
-  } catch {
-    notify.error(t('downloadListFailed'))
+  } catch (reason) {
+    if (!isStorageDownloadWaiting(reason)) notify.error(t('downloadListFailed'))
   } finally {
     retrying.value = undefined
     await inventory.refreshJobs()
@@ -178,8 +189,9 @@ function provider(item?: QueuedDownload | DownloadItem) {
   const key = item && 'source_key' in item ? item.source_key?.split(':')[1] : undefined
   return key ? providers[key] : undefined
 }
-function attemptLabel(job: DownloadStatus) {
+function attemptLabel(job: Pick<DownloadStatus, 'attempt'>) {
   const attempt = job.attempt
+  if (attempt?.kind === 'storage_provider') return t('downloadStorageProviderAttempt', { source: t(`sources.names.${attempt.provider}`), stage: t(`downloadStorageStage_${attempt.stage}`) })
   const value = attempt?.kind === 'provider' ? t(`sources.names.${attempt.provider}`)
     : attempt ? t(`fileSource.delivery.${attempt.kind}`) : undefined
   return value ? t('fileSource.active', { source: value }) : undefined
@@ -249,14 +261,14 @@ onScopeDispose(() => { disposed = true })
             >
               <span v-if="attemptLabel(visibleStatus)">{{ attemptLabel(visibleStatus) }}</span>
               <span v-else-if="provider(statusTrack)">{{ t('fileSource.planned', { source: provider(statusTrack) }) }}</span>
-              <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
+              <span v-if="visibleStatus.bytes > 0">{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
               <progress v-if="visibleStatus.phase === 'downloading'" :class="$style.progress" :aria-label="t('download_downloading')" />
               <template v-if="visibleStatus.error" #feedback>
                 <span :class="$style.problem" :title="visibleStatus.error">{{ reason(visibleStatus.error) }}</span>
               </template>
               <template #actions>
                 <UiIconButton
-                  v-if="['resolving', 'downloading', 'verifying'].includes(visibleStatus.phase)"
+                  v-if="!visibleStatus.deferred && ['resolving', 'waiting', 'downloading', 'verifying'].includes(visibleStatus.phase)"
                   id="cancel-active-download" compact :label="t('downloadCancel')" @click="cancel"
                 >
                   <X :size="17" aria-hidden="true" />
@@ -280,9 +292,11 @@ onScopeDispose(() => { disposed = true })
             <DownloadRow
               :title="item.title" :artist="item.artist" :album="item.album"
               :artwork-key="item.artwork_key" :recording-id="item.recording_id" :duration-ms="item.duration_ms" :status="t(`download_${item.phase}`)"
-              :tone="item.error ? 'error' : ['resolving', 'committing'].includes(item.phase) ? 'active' : undefined"
+              :tone="item.error ? 'error' : ['resolving', 'waiting', 'committing'].includes(item.phase) ? 'active' : undefined"
             >
-              <span v-if="provider(item)">{{ t('fileSource.planned', { source: provider(item) }) }}</span>
+              <span v-if="attemptLabel(item)">{{ attemptLabel(item) }}</span>
+              <span v-else-if="provider(item)">{{ t('fileSource.planned', { source: provider(item) }) }}</span>
+              <span v-if="item.progress_bytes && item.progress_bytes > 0">{{ t('downloadBytes', { size: size(item.progress_bytes) }) }}</span>
               <template v-if="item.error" #feedback>
                 <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
               </template>

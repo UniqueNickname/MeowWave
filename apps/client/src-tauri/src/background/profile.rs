@@ -173,6 +173,10 @@ async fn step(
                 .await
             {
                 Ok(progress) => work(progress),
+                // The durable intent remains pending; yield the local slot so
+                // another ready recording can be copied without error backoff.
+                Err(crate::audio::AudioError::DownloadStorageWaiting) => Outcome::Progress,
+                Err(crate::audio::AudioError::DownloadBusy) => Outcome::Deferred,
                 Err(error) => {
                     log(lane, &downloads::error_code(&error));
                     Outcome::Retry(Duration::ZERO)

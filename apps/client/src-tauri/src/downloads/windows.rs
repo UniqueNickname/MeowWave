@@ -1,13 +1,16 @@
 mod bulk_import;
 pub(super) mod inventory;
 mod job_run;
+mod storage_wait;
 mod upgrade;
 use job_run::JobRun;
+use storage_wait::{commit_shared_audio, run, STORAGE_WAIT_POLL};
 
 use crate::library::local_profile::{profile_scope, ProfileScope};
 use std::{
     path::Path,
     sync::{Arc, Mutex, MutexGuard},
+    time::Duration,
 };
 
 use uuid::Uuid;
@@ -17,10 +20,7 @@ use crate::{
     audio::AudioError,
     {
         auth::AuthClient,
-        library::{
-            catalog::external::load_playback_sources,
-            local_audio::{layout::Metadata, LocalAudioProfile},
-        },
+        library::local_audio::{layout::Metadata, LocalAudioProfile},
     },
 };
 
@@ -31,12 +31,10 @@ pub(crate) struct DownloadService {
 }
 
 struct Job {
-    statistics_id: Uuid,
     scope: ProfileScope,
     state: Mutex<DownloadStatus>,
     byte_budget: u64,
     automatic: bool,
-    ignore_duration: bool,
     upgrade: Option<crate::library::local_audio::managed::QualityUpgrade>,
 }
 
@@ -47,7 +45,11 @@ fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, AudioError> {
 fn running(phase: Phase) -> bool {
     matches!(
         phase,
-        Phase::Resolving | Phase::Downloading | Phase::Verifying | Phase::Committing
+        Phase::Resolving
+            | Phase::Waiting
+            | Phase::Downloading
+            | Phase::Verifying
+            | Phase::Committing
     )
 }
 
@@ -149,7 +151,7 @@ impl DownloadService {
             return Err(AudioError::AudioProfileUnavailable);
         }
         let discovery_id = expected.and_then(|candidate| candidate.discovery_id.as_deref());
-        let (ready_size, byte_budget) = {
+        let (ready_size, byte_budget, operation_id) = {
             let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
             if profile.device != scope.device {
                 return Err(AudioError::AudioProfileUnavailable);
@@ -162,32 +164,39 @@ impl DownloadService {
                 .await?
             {
                 let size = asset.size_bytes as u64;
-                (Some(size), size)
+                (Some(size), size, None)
             } else if automatic {
-                (None, profile.auto_download_capacity(recording, 2).await?)
+                (
+                    None,
+                    profile.auto_download_capacity(recording, 2).await?,
+                    expected.and_then(|candidate| candidate.storage_operation.clone()),
+                )
             } else {
-                profile.request_storage_audio(&[recording]).await?;
+                let operation_id = if let Some(op) =
+                    expected.and_then(|candidate| candidate.storage_operation.as_ref())
+                {
+                    op.clone()
+                } else {
+                    profile
+                        .request_storage_download(
+                            recording,
+                            youtube_id.map(|id| (id, ignore_duration)),
+                        )
+                        .await?
+                };
                 let directory = profile.managed_directory()?;
                 std::fs::create_dir_all(&directory)
                     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
                 let budget = crate::library::local_audio::auto_download::free_bytes(&directory)
                     .unwrap_or(0)
                     / 2;
-                (None, budget)
+                (None, budget, Some(operation_id))
             }
         };
         if byte_budget == 0 {
             return Err(AudioError::AudioUnavailable);
         }
-        let job = local_file::begin_job(
-            self,
-            scope,
-            recording,
-            byte_budget,
-            automatic,
-            youtube_id.is_some() && ignore_duration,
-            None,
-        )?;
+        let job = local_file::begin_job(self, scope, recording, byte_budget, automatic, None)?;
         let result = if let Some(size) = ready_size {
             if job.progress(size) {
                 job.advance(Phase::Committing)
@@ -195,21 +204,25 @@ impl DownloadService {
                 Err(AudioError::DownloadCanceled)
             }
         } else {
-            run(auth, &job, recording, youtube_id).await
+            run(auth, &job, recording, operation_id.as_deref()).await
         };
-        if result.is_ok() && youtube_id.is_some() && expected.is_none() {
-            // A direct manual retry also fulfills any earlier provider intent.
+        if expected.is_none() && operation_id.is_some() {
             let candidate = crate::library::local_audio::auto_download::Candidate {
                 scope: job.scope.clone(),
                 recording,
                 discovery_id: None,
-                youtube_id: None,
-                ignore_duration: false,
+                youtube_id: youtube_id.map(str::to_owned),
+                ignore_duration,
+                storage_operation: operation_id,
             };
-            let _ = crate::library::local_audio::auto_download::finish_manual(
+            let finish = crate::library::local_audio::auto_download::finish_manual(
                 auth, &candidate, &result,
             )
             .await;
+            if let Err(error) = finish {
+                job.finish(&Err(error));
+                return Err(error);
+            }
         }
         job.finish(&result);
         result
@@ -222,7 +235,14 @@ impl DownloadService {
         let scope = scope(auth).await?;
         let active = lock(&self.active)?;
         if let Some(job) = active.as_ref().filter(|job| job.scope == scope) {
-            return Ok(Some(lock(&job.state)?.clone()));
+            let status = lock(&job.state)?.clone();
+            // Durable queue rows supply fresh scoped progress between local
+            // transfer attempts. Do not retain a ghost active row after the
+            // user discards its pending local intent.
+            if status.phase == Phase::Deferred && job.upgrade.is_none() {
+                return Ok(None);
+            }
+            return Ok(Some(status));
         }
         Ok(None)
     }
@@ -241,7 +261,7 @@ impl DownloadService {
         if state.recording_id != recording
             || !matches!(
                 state.phase,
-                Phase::Resolving | Phase::Downloading | Phase::Verifying
+                Phase::Resolving | Phase::Waiting | Phase::Downloading | Phase::Verifying
             )
         {
             return Ok(false);
@@ -251,80 +271,10 @@ impl DownloadService {
     }
 }
 
-async fn run(
-    auth: &AuthClient,
-    job: &Arc<Job>,
-    recording: Uuid,
-    youtube_id: Option<&str>,
-) -> Result<(), AudioError> {
-    job.attempt(Phase::Resolving, Some(DownloadAttempt::Storage))?;
-    if let Some(shared) =
-        crate::library::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
-            job.transfer_progress(bytes)
-        })
-        .await?
-    {
-        if shared.scope != job.scope {
-            return Err(AudioError::AudioProfileUnavailable);
-        }
-        let metadata = Metadata::prepare(
-            auth,
-            &job.scope,
-            shared.recording,
-            shared.artist.as_deref(),
-            &shared.audio.path,
-        )
-        .await;
-        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
-        if profile.device != job.scope.device {
-            return Err(AudioError::AudioProfileUnavailable);
-        }
-        job.check_commit_budget(&mut profile, &shared.audio.path)
-            .await?;
-        job.advance(Phase::Committing)?;
-        profile
-            .commit_managed(
-                shared.recording,
-                shared.title,
-                &shared.audio.path,
-                shared.duration_ms,
-                &metadata,
-                crate::library::local_audio::managed::CommitOrigin::new(shared.provenance),
-            )
-            .await?;
-        return Ok(());
-    }
-    job.attempt(Phase::Resolving, None)?;
-    if let Some(id) = youtube_id {
-        let source = crate::library::catalog::external::manual_youtube_source(auth, recording, id)
-            .await
-            .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-        return sources::download(auth, job, vec![source], true).await;
-    }
-    let (sources, search) = load_playback_sources(auth, recording).await.map_err(|_| {
-        eprintln!("meowwave: catalog source resolution failed");
-        AudioError::ExternalAudioUnavailable
-    })?;
-    sources::acquire(auth, job, sources, search).await
-}
-
 pub(super) mod local_file;
-mod sources;
 
 pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {
     inspect_with_duration(path, Some(expected_ms))
-}
-
-fn inspect_download_task(
-    path: std::path::PathBuf,
-    trace: Option<&meowwave_native_music::search_trace::SearchTrace>,
-) -> impl FnOnce() -> Result<i64, AudioError> + Send + 'static {
-    let trace = trace.cloned();
-    move || {
-        meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
-            inspect_with_duration(&path, None)
-        })
-    }
 }
 
 pub(crate) fn inspect_with_duration(

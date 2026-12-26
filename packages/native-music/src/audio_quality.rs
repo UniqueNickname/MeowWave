@@ -97,5 +97,19 @@ fn measured(container: &str, codec: &str, properties: &FileProperties) -> Option
 mod upgrade;
 pub use upgrade::strictly_better;
 
+/// A verified ready asset which an autonomous acquisition must improve on.
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+pub struct QualityBaseline {
+    pub asset_id: String,
+    pub digest: String,
+    pub quality: MeasuredAudio,
+}
+
+impl QualityBaseline {
+    pub fn accepts(&self, digest: &str, quality: &MeasuredAudio) -> bool {
+        self.digest != digest && strictly_better(&self.quality, quality)
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "workflow",
   "quality": "showcase",
-  "startedAt": "2026-12-24T18:26:18.281Z",
+  "startedAt": "2026-12-26T00:04:48.243Z",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.json",
-    "sha256": "104f2970ebd9d4e5ec501efb106ecda72f0f08c51257da215523d7359a17cb95",
-    "bytes": 6534
+    "path": "/tmp/mw-archify-final/06-ai-assistent.json",
+    "sha256": "d4ac318e9ab17a620fc1dbc14fbcb4ce1358177d8c854d4a2083ba4f03ab8fe7",
+    "bytes": 7486
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
-    "sha256": "423c48b5941fa250f908ed4bcbbbdf95684df1bdae6b79ae214bb92dd4dbfce1",
-    "bytes": 1241726
+    "path": "/tmp/mw-archify-final/06-ai-assistent.html",
+    "sha256": "3a447e1aac90f44676d1884ba7f416a337bc70733e1bc47430cfdf4c28a075a6",
+    "bytes": 1241730
   },
   "stages": {
     "validate": {
@@ -23,16 +23,16 @@
       "durationMs": null,
       "execution": "embedded-in-deliver",
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "workflow",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
+        "/tmp/mw-archify-final/06-ai-assistent.json",
+        "/tmp/mw-archify-final/06-ai-assistent.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "104f2970ebd9d4e5ec501efb106ecda72f0f08c51257da215523d7359a17cb95",
-          "bytes": 6534
+          "sha256": "d4ac318e9ab17a620fc1dbc14fbcb4ce1358177d8c854d4a2083ba4f03ab8fe7",
+          "bytes": 7486
         },
         "validation": {
           "checksPassed": 9,
@@ -56,35 +56,35 @@
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1054,
+      "durationMs": 1840,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "workflow",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
+        "/tmp/mw-archify-final/06-ai-assistent.json",
+        "/tmp/mw-archify-final/06-ai-assistent.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "203cf148-a20a-4970-816e-77b8b12cc791",
+        "receiptId": "bfabf680-4024-4585-855d-0107579953fe",
         "ok": true,
         "command": "deliver",
         "type": "workflow",
-        "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.json",
-        "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
+        "input": "/tmp/mw-archify-final/06-ai-assistent.json",
+        "output": "/tmp/mw-archify-final/06-ai-assistent.html",
         "specification": {
-          "sha256": "104f2970ebd9d4e5ec501efb106ecda72f0f08c51257da215523d7359a17cb95",
-          "bytes": 6534
+          "sha256": "d4ac318e9ab17a620fc1dbc14fbcb4ce1358177d8c854d4a2083ba4f03ab8fe7",
+          "bytes": 7486
         },
         "artifact": {
-          "sha256": "423c48b5941fa250f908ed4bcbbbdf95684df1bdae6b79ae214bb92dd4dbfce1",
-          "bytes": 1241726
+          "sha256": "3a447e1aac90f44676d1884ba7f416a337bc70733e1bc47430cfdf4c28a075a6",
+          "bytes": 1241730
         },
         "validation": {
           "checksPassed": 9,
@@ -97,7 +97,7 @@
         "evidence": {
           "verified": true,
           "repository": "https://github.com/UniqueNickname/MeowWave",
-          "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+          "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
           "references": 12
         },
         "update": {
@@ -116,20 +116,20 @@
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 159,
+      "durationMs": 268,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
+        "/tmp/mw-archify-final/06-ai-assistent.html",
         "--require-provenance"
       ],
       "receipt": {
         "ok": true,
-        "file": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
+        "file": "/tmp/mw-archify-final/06-ai-assistent.html",
         "artifact": {
-          "sha256": "423c48b5941fa250f908ed4bcbbbdf95684df1bdae6b79ae214bb92dd4dbfce1",
-          "bytes": 1241726
+          "sha256": "3a447e1aac90f44676d1884ba7f416a337bc70733e1bc47430cfdf4c28a075a6",
+          "bytes": 1241730
         },
         "checks": [
           {
@@ -248,18 +248,18 @@
           "issues": []
         },
         "provenance": "current",
-        "deliveryReceiptId": "203cf148-a20a-4970-816e-77b8b12cc791"
+        "deliveryReceiptId": "bfabf680-4024-4585-855d-0107579953fe"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1561,
+      "durationMs": 2796,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "browser-check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
+        "/tmp/mw-archify-final/06-ai-assistent.html",
         "--json",
         "--require-provenance"
       ],
@@ -272,11 +272,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "203cf148-a20a-4970-816e-77b8b12cc791",
+        "deliveryReceiptId": "bfabf680-4024-4585-855d-0107579953fe",
         "artifact": {
-          "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
-          "sha256": "423c48b5941fa250f908ed4bcbbbdf95684df1bdae6b79ae214bb92dd4dbfce1",
-          "bytes": 1241726
+          "path": "/tmp/mw-archify-final/06-ai-assistent.html",
+          "sha256": "3a447e1aac90f44676d1884ba7f416a337bc70733e1bc47430cfdf4c28a075a6",
+          "bytes": 1241730
         },
         "state": {
           "detail": "read",
@@ -284,7 +284,7 @@
         },
         "chrome": {
           "status": "available",
-          "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+          "executable": "/tmp/chromium"
         },
         "diagnostics": [],
         "containment": {
@@ -1641,26 +1641,27 @@
   },
   "diagnostics": [],
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/06-ai-assistent.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/06-ai-assistent.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/06-ai-assistent.browser-check.json"
   },
   "visualReview": "not-requested",
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
     "count": 12
   },
-  "finishedAt": "2026-12-24T18:26:21.574Z",
-  "durationMs": 3293,
+  "finishedAt": "2026-12-26T00:04:53.257Z",
+  "durationMs": 5013,
   "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
     "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
+    "checkedAt": null,
+    "source": null,
     "noticeRequired": false,
-    "noticeText": null
+    "noticeText": null,
+    "reason": "cache-unavailable"
   }
 }

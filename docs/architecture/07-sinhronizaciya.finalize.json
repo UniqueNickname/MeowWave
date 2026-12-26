@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "sequence",
   "quality": "showcase",
-  "startedAt": "2026-12-24T18:23:00.047Z",
+  "startedAt": "2026-12-26T00:04:53.600Z",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.json",
-    "sha256": "46dc39a55de7c8b218619465eefdf01b5e8e38c89d26d1d6fc2267d9483d28bc",
-    "bytes": 6437
+    "path": "/tmp/mw-archify-final/07-sinhronizaciya.json",
+    "sha256": "e14035eaae0304ea75519c27bee0d723fde45746a4ec96f0fc5a4050ae542060",
+    "bytes": 8063
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
-    "sha256": "681140b7c49939264995ca3725fb320c6e8e410058ff7d46c44ae800bfd567d9",
-    "bytes": 1231930
+    "path": "/tmp/mw-archify-final/07-sinhronizaciya.html",
+    "sha256": "aae8e245c29036b7e16fbc88b3a83071fde576a4489c363c19af00bfd449b56d",
+    "bytes": 1232637
   },
   "stages": {
     "validate": {
@@ -23,16 +23,16 @@
       "durationMs": null,
       "execution": "embedded-in-deliver",
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "sequence",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
+        "/tmp/mw-archify-final/07-sinhronizaciya.json",
+        "/tmp/mw-archify-final/07-sinhronizaciya.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "46dc39a55de7c8b218619465eefdf01b5e8e38c89d26d1d6fc2267d9483d28bc",
-          "bytes": 6437
+          "sha256": "e14035eaae0304ea75519c27bee0d723fde45746a4ec96f0fc5a4050ae542060",
+          "bytes": 8063
         },
         "validation": {
           "checksPassed": 9,
@@ -56,35 +56,35 @@
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 469,
+      "durationMs": 639,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "sequence",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
+        "/tmp/mw-archify-final/07-sinhronizaciya.json",
+        "/tmp/mw-archify-final/07-sinhronizaciya.html",
         "--quality",
         "showcase",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "bb04a44e-2685-4978-beac-3426f411a321",
+        "receiptId": "6abd7a2a-24c7-4512-bc0f-df21c95dfd39",
         "ok": true,
         "command": "deliver",
         "type": "sequence",
-        "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.json",
-        "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
+        "input": "/tmp/mw-archify-final/07-sinhronizaciya.json",
+        "output": "/tmp/mw-archify-final/07-sinhronizaciya.html",
         "specification": {
-          "sha256": "46dc39a55de7c8b218619465eefdf01b5e8e38c89d26d1d6fc2267d9483d28bc",
-          "bytes": 6437
+          "sha256": "e14035eaae0304ea75519c27bee0d723fde45746a4ec96f0fc5a4050ae542060",
+          "bytes": 8063
         },
         "artifact": {
-          "sha256": "681140b7c49939264995ca3725fb320c6e8e410058ff7d46c44ae800bfd567d9",
-          "bytes": 1231930
+          "sha256": "aae8e245c29036b7e16fbc88b3a83071fde576a4489c363c19af00bfd449b56d",
+          "bytes": 1232637
         },
         "validation": {
           "checksPassed": 9,
@@ -97,8 +97,8 @@
         "evidence": {
           "verified": true,
           "repository": "https://github.com/UniqueNickname/MeowWave",
-          "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-          "references": 12
+          "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+          "references": 13
         },
         "update": {
           "status": "unavailable",
@@ -116,20 +116,20 @@
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 151,
+      "durationMs": 303,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
+        "/tmp/mw-archify-final/07-sinhronizaciya.html",
         "--require-provenance"
       ],
       "receipt": {
         "ok": true,
-        "file": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
+        "file": "/tmp/mw-archify-final/07-sinhronizaciya.html",
         "artifact": {
-          "sha256": "681140b7c49939264995ca3725fb320c6e8e410058ff7d46c44ae800bfd567d9",
-          "bytes": 1231930
+          "sha256": "aae8e245c29036b7e16fbc88b3a83071fde576a4489c363c19af00bfd449b56d",
+          "bytes": 1232637
         },
         "checks": [
           {
@@ -258,18 +258,18 @@
           "issues": []
         },
         "provenance": "current",
-        "deliveryReceiptId": "bb04a44e-2685-4978-beac-3426f411a321"
+        "deliveryReceiptId": "6abd7a2a-24c7-4512-bc0f-df21c95dfd39"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1391,
+      "durationMs": 2797,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "browser-check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
+        "/tmp/mw-archify-final/07-sinhronizaciya.html",
         "--json",
         "--require-provenance"
       ],
@@ -282,11 +282,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "bb04a44e-2685-4978-beac-3426f411a321",
+        "deliveryReceiptId": "6abd7a2a-24c7-4512-bc0f-df21c95dfd39",
         "artifact": {
-          "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
-          "sha256": "681140b7c49939264995ca3725fb320c6e8e410058ff7d46c44ae800bfd567d9",
-          "bytes": 1231930
+          "path": "/tmp/mw-archify-final/07-sinhronizaciya.html",
+          "sha256": "aae8e245c29036b7e16fbc88b3a83071fde576a4489c363c19af00bfd449b56d",
+          "bytes": 1232637
         },
         "state": {
           "detail": "read",
@@ -294,7 +294,7 @@
         },
         "chrome": {
           "status": "available",
-          "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+          "executable": "/tmp/chromium"
         },
         "diagnostics": [],
         "containment": {
@@ -308,7 +308,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1015,
+              "scrollHeight": 1016,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -577,7 +577,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1015,
+              "scrollHeight": 1016,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -798,7 +798,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1015,
+              "scrollHeight": 1016,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -1027,26 +1027,27 @@
   },
   "diagnostics": [],
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/07-sinhronizaciya.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/07-sinhronizaciya.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/07-sinhronizaciya.browser-check.json"
   },
   "visualReview": "not-requested",
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 12
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 13
   },
-  "finishedAt": "2026-12-24T18:23:02.447Z",
-  "durationMs": 2399,
+  "finishedAt": "2026-12-26T00:04:57.460Z",
+  "durationMs": 3859,
   "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
     "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
+    "checkedAt": null,
+    "source": null,
     "noticeRequired": false,
-    "noticeText": null
+    "noticeText": null,
+    "reason": "cache-unavailable"
   }
 }

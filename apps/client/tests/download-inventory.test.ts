@@ -89,6 +89,26 @@ describe('profile download inventory', () => {
     }
   })
 
+  it('treats a download waiting for Storage as an active pending download', async () => {
+    const { inventory, scope } = setup()
+    native.status.mockResolvedValue({ recording_id: 'present', phase: 'waiting', bytes: 0, error: null })
+    try {
+      inventory.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(inventory.status.value?.phase).toBe('waiting')
+      expect(inventory.downloading.value).toBe(true)
+      expect(inventory.pendingIds.value.has('present')).toBe(true)
+      expect(inventory.transferBusy.value).toBe(true)
+      native.status.mockResolvedValue({ recording_id: 'present', phase: 'waiting', deferred: true, bytes: 0, error: null })
+      await inventory.refreshJobs()
+      expect(inventory.pendingIds.value.has('present')).toBe(true)
+      expect(inventory.downloading.value).toBe(true)
+      expect(inventory.transferBusy.value).toBe(false)
+    } finally {
+      scope.stop()
+    }
+  })
+
   it.each([['same asset', 'verified', 128_000], ['different asset', 'other', undefined]])(
     'uses current measured quality only for the %s',
     async (_case, asset_id, bitrate) => {

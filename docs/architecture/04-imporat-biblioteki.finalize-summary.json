@@ -6,14 +6,14 @@
   "type": "workflow",
   "quality": "showcase",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.json",
-    "sha256": "520bdffc8a726a4735adf2f7689fab3b3072add9d45dd801c6d41da0fed42100",
-    "bytes": 7873
+    "path": "/tmp/mw-archify-final/04-imporat-biblioteki.json",
+    "sha256": "d9944806f74ddeccc348025cfe188e3da3240d834b2bc8d0d1c135f0c18eab08",
+    "bytes": 9226
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
-    "sha256": "e939e803e35317891abc2def9ae1b97544ff6734b3dca8e113b9145ce09b8df2",
-    "bytes": 1250317
+    "path": "/tmp/mw-archify-final/04-imporat-biblioteki.html",
+    "sha256": "52d1f22b63d1247331dcc4a9dcf973aaafdf90d9486414e11281379514fa16bc",
+    "bytes": 1250505
   },
   "gates": {
     "validate": "pass",
@@ -28,27 +28,17 @@
     "truncated": false
   },
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/04-imporat-biblioteki.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/04-imporat-biblioteki.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/04-imporat-biblioteki.browser-check.json"
   },
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
     "count": 14
   },
-  "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
-    "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
-  },
   "visualReview": "not-requested",
-  "durationMs": 3730,
+  "durationMs": 6258,
   "browserCheck": {
     "requested": true,
     "ran": true

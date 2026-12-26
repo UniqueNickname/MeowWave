@@ -50,14 +50,19 @@ impl SearchTrace {
         Some(Self::at(&directory, title, artist, expected_ms))
     }
 
+    #[cfg(test)]
+    pub(crate) fn for_test(directory: &Path) -> Self {
+        Self::at(directory, "Synthetic Song", "Synthetic Artist", Some(2000))
+    }
+
     fn at(directory: &Path, title: &str, artist: &str, expected_ms: Option<u64>) -> Self {
         let title = label(title, 300);
         let artist = label(artist, 128);
         let duration = expected_ms.map_or_else(|| "unknown".into(), |ms| format!("{ms}ms"));
         let filename = format!(
             "{} — {} — {duration}.log",
-            component(&title, 76),
-            component(&artist, 44),
+            component(&title, 76, 130),
+            component(&artist, 44, 70),
         );
         Self {
             path: directory.join(filename),
@@ -166,7 +171,7 @@ pub fn label(value: &str, max: usize) -> String {
         .collect()
 }
 
-fn component(value: &str, max_units: usize) -> String {
+fn component(value: &str, max_units: usize, max_bytes: usize) -> String {
     let mut result = String::new();
     let mut units = 0;
     for ch in value.chars() {
@@ -178,7 +183,7 @@ fn component(value: &str, max_units: usize) -> String {
             ch
         };
         units += ch.len_utf16();
-        if units > max_units {
+        if units > max_units || result.len() + ch.len_utf8() > max_bytes {
             break;
         }
         result.push(ch);
@@ -283,9 +288,32 @@ mod tests {
         assert!(name.contains("YOASOBI"));
         assert!(!name.contains([':', '/', '\\', '*', '?']));
         assert_eq!(trace.path.parent(), Some(dir.path()));
-        assert_eq!(component("CON.txt", 30), "_CON.txt");
-        assert_eq!(component("...", 30), "Unknown");
+        assert_eq!(component("CON.txt", 30, 60), "_CON.txt");
+        assert_eq!(component("...", 30, 60), "Unknown");
         assert!(!label("track https://example.test/?token=secret", 300).contains("secret"));
+    }
+
+    #[test]
+    fn long_unicode_names_fit_linux_and_windows_even_when_rotated() {
+        let dir = tempfile::tempdir().unwrap();
+        let trace = SearchTrace::at(
+            dir.path(),
+            &"音".repeat(300),
+            &"楽".repeat(128),
+            Some(180_000),
+        );
+        trace.record("synthetic", json!({}));
+        assert!(trace.path.is_file());
+        assert!(
+            trace
+                .path
+                .with_extension("previous.log")
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .len()
+                <= 255
+        );
     }
 
     #[test]

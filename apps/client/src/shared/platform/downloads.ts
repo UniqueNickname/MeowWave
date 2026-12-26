@@ -3,12 +3,13 @@ import type { MusicProvider } from './music'
 import { Channel } from '@tauri-apps/api/core'
 import { invoke } from './invoke'
 
-export type DownloadPhase = 'resolving' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
+export type DownloadPhase = 'resolving' | 'waiting' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
 
 export type DownloadProvider = MusicProvider | 'vk_music'
 
 export type DownloadAttempt =
   | { kind: 'provider'; provider: DownloadProvider }
+  | { kind: 'storage_provider'; provider: MusicProvider; stage: 'searching' | 'downloading' | 'verifying' | 'transferring' }
   | { kind: 'storage' | 'local_import' }
 
 export interface DownloadFileDetails {
@@ -35,6 +36,7 @@ export interface DownloadStatus {
   recording_id: string
   phase: DownloadPhase
   attempt?: DownloadAttempt
+  deferred?: boolean
   bytes: number
   error: string | null
 }
@@ -63,6 +65,10 @@ export function requestStorageDownloads(recordingIds: string[]): Promise<void> {
   return invoke('request_storage_downloads', { recordingIds })
 }
 
+export function queueDiscoveryDownload(discoveryId: string, youtubeId?: string, ignoreDuration = false): Promise<string> {
+  return invoke('queue_discovery_download', { discoveryId, ...(youtubeId ? { youtubeId, ignoreDuration } : {}) })
+}
+
 export function startDownload(recordingId: string, youtubeId?: string, ignoreDuration = false): Promise<void> {
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }
@@ -85,8 +91,12 @@ export function importDownloadFile(item: QueuedDownload, vkAudioId?: string): Pr
   })
 }
 
-export function readDownloadStatus(): Promise<DownloadStatus | null> {
-  return invoke('download_status')
+export async function readDownloadStatus(): Promise<DownloadStatus | null> {
+  const status = await invoke<DownloadStatus | null>('download_status')
+  // Older native clients report the Storage polling timeout as a failure even
+  // though the shared job remains queued. It is not a terminal download error.
+  if (status?.error === 'DOWNLOAD_STORAGE_WAITING') return { ...status, phase: 'waiting', error: null, deferred: true }
+  return status
 }
 
 export function cancelDownload(recordingId: string): Promise<boolean> {
@@ -158,29 +168,36 @@ export interface QueuedDownload {
   artist?: string | null
   album?: string | null
   artwork_key?: string | null
-  phase: 'syncing' | 'queued' | 'resolving' | 'committing' | 'retry'
+  phase: 'syncing' | 'queued' | 'resolving' | 'committing' | 'retry' | 'waiting'
   error: string | null
+  attempt?: DownloadAttempt
+  progress_bytes?: number
   source_key?: string | null
   discovery_id?: string | null
   duration_ms?: number | null
 }
 
+export function isStorageDownloadWaiting(reason: unknown): boolean {
+  return (reason instanceof Error ? reason.message : reason) === 'DOWNLOAD_STORAGE_WAITING'
+}
+
 export function isDownloadSourceError(error: string | null | undefined): boolean {
   return ['EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_YT_DLP_MISSING', 'EXTERNAL_AUDIO_UNAVAILABLE',
-    'DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED',
+    'DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED', 'MONOCHROME_AUTH_REQUIRED',
     'AUDIO_FORMAT_UNSUPPORTED'].includes(error ?? '')
 }
 
 export function isPendingDownload(item: QueuedDownload): boolean {
-  return item.phase !== 'retry' && !item.error
+  return item.error === 'DOWNLOAD_STORAGE_WAITING' || (item.phase !== 'retry' && !item.error)
 }
 
 export function retryDownload(operationId: string): Promise<boolean> {
   return invoke('download_retry', { operationId })
 }
 
-export function readDownloadQueue(): Promise<QueuedDownload[]> {
-  return invoke('download_queue')
+export async function readDownloadQueue(): Promise<QueuedDownload[]> {
+  const queue = await invoke<QueuedDownload[]>('download_queue')
+  return Array.isArray(queue) ? queue.map(item => item.error === 'DOWNLOAD_STORAGE_WAITING' ? { ...item, phase: 'waiting', error: null } : item) : queue
 }
 
 export interface DirectoryProgress {

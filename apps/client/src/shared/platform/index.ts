@@ -53,7 +53,7 @@ export { createPlatformAdapter, getNativeRuntime, type PlatformAdapter, type Pla
 export { type PlatformServices, type PlaybackTransport, requirePlatformService } from './services'
 export { type AudioProviderId, type DomainRole, type ObservedSourceDomain, probeMusicProvider, readMusicSources, saveMusicSources, type SourceAction, type SourceChoice, type SourcePolicies, type SourceSettingsRow, type SourceSettingsSnapshot, type SourceSkipReason } from './source-settings'
 export { readSourceStatistics, readStorageSourceStatistics, type SourceInventory, type SourceOperationStats, type SourceOrigin, type SourceStatistics, type StatisticsOperation } from './source-statistics'
-export { cancelStorageBatch, cancelStorageJob, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, forgetStorageNode, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStoragePolicy } from './storage-admin'
+export { cancelStorageBatch, cancelStorageJob, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, forgetStorageNode, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageNode, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStorageNode, updateStoragePolicy } from './storage-admin'
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 export { type PlaylistRenameConflict, readPlaylistRenameConflicts, resolvePlaylistRename } from './sync'
 

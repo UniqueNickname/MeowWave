@@ -2,14 +2,14 @@
   "schema_version": 1,
   "repository": {
     "revision": null,
-    "baseRevision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+    "baseRevision": "8af59f10dcffedcfde637c4baa015609471b5a50",
     "sourceKind": "working-tree",
     "root": ".",
     "url": "https://github.com/UniqueNickname/MeowWave.git",
     "language": "ts",
     "adapter": "typescript@5.9.3",
     "adapterRevision": 32,
-    "snapshotId": "84b983cf90940c9c864805f7f62de9b9f686f58651e02795901a60399adfe97f"
+    "snapshotId": "f491176c112919a9d78c2585c597e3102ec406c9900286d7e587a1bb8a0fb4b4"
   },
   "grouping": {
     "depth": 2,
@@ -22,7 +22,7 @@
       "generated",
       "test"
     ],
-    "files": 223
+    "files": 230
   },
   "modules": [
     {
@@ -74,7 +74,7 @@
       "label": "apps/client/src/entities",
       "path": "apps/client/src/entities",
       "files": 14,
-      "loc": 1060,
+      "loc": 1061,
       "fanIn": 3,
       "fanOut": 1,
       "instability": 0.25,
@@ -88,8 +88,8 @@
       "id": "apps-client-src-features",
       "label": "apps/client/src/features",
       "path": "apps/client/src/features",
-      "files": 79,
-      "loc": 5701,
+      "files": 80,
+      "loc": 5775,
       "fanIn": 2,
       "fanOut": 2,
       "instability": 0.5,
@@ -104,7 +104,7 @@
       "label": "apps/client/src/pages",
       "path": "apps/client/src/pages",
       "files": 40,
-      "loc": 2980,
+      "loc": 3119,
       "fanIn": 1,
       "fanOut": 3,
       "instability": 0.75,
@@ -119,7 +119,7 @@
       "label": "apps/client/src/shared",
       "path": "apps/client/src/shared",
       "files": 61,
-      "loc": 3418,
+      "loc": 3463,
       "fanIn": 5,
       "fanOut": 0,
       "instability": 0,
@@ -133,8 +133,8 @@
       "id": "apps-client-src-widgets",
       "label": "apps/client/src/widgets",
       "path": "apps/client/src/widgets",
-      "files": 47,
-      "loc": 4306,
+      "files": 50,
+      "loc": 4668,
       "fanIn": 0,
       "fanOut": 3,
       "instability": 1,
@@ -627,6 +627,7 @@
     "apps/client/src/features/manage-playlists/index.ts": "apps-client-src-features",
     "apps/client/src/features/manage-playlists/model/usePlaylists.ts": "apps-client-src-features",
     "apps/client/src/features/manage-storage/index.ts": "apps-client-src-features",
+    "apps/client/src/features/manage-storage/model/useStoragePolicyForm.ts": "apps-client-src-features",
     "apps/client/src/features/recommendation-admin/index.ts": "apps-client-src-features",
     "apps/client/src/features/recommendation-admin/model/form.ts": "apps-client-src-features",
     "apps/client/src/features/recommendations/index.ts": "apps-client-src-features",
@@ -763,11 +764,14 @@
     "apps/client/src/widgets/import-panel/model/localAudioAiDraft.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/localAudioAlbumReview.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts": "apps-client-src-widgets",
+    "apps/client/src/widgets/import-panel/model/localAudioDiagnostics.ts": "apps-client-src-widgets",
+    "apps/client/src/widgets/import-panel/model/localAudioImportSession.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/localAudioLookup.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/localAudioMatching.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/localAudioReview.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/missingLookup.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts": "apps-client-src-widgets",
+    "apps/client/src/widgets/import-panel/model/useLocalAudioImportQueue.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/useLocalAudioReview.ts": "apps-client-src-widgets",
     "apps/client/src/widgets/import-panel/model/useLocalAudioScan.ts": "apps-client-src-widgets",
@@ -927,11 +931,11 @@
     {
       "from": "apps-client-src-features",
       "to": "apps-client-src-shared",
-      "weight": 103,
+      "weight": 105,
       "kinds": {
-        "eager": 44,
-        "static": 103,
-        "typeOnly": 59
+        "eager": 45,
+        "static": 105,
+        "typeOnly": 60
       },
       "evidence": [
         {
@@ -1156,11 +1160,11 @@
     {
       "from": "apps-client-src-widgets",
       "to": "apps-client-src-shared",
-      "weight": 79,
+      "weight": 84,
       "kinds": {
-        "eager": 40,
-        "static": 79,
-        "typeOnly": 39
+        "eager": 42,
+        "static": 84,
+        "typeOnly": 42
       },
       "evidence": [
         {
@@ -1194,9 +1198,9 @@
     }
   ],
   "unresolved": {
-    "external": 900,
+    "external": 918,
     "outside": 0,
-    "unknown": 94,
+    "unknown": 96,
     "opaque": 6
   }
 }

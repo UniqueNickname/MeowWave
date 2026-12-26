@@ -15,7 +15,7 @@ use meowwave_native_music::{
 };
 use reqwest::Client;
 use tokio::{
-    sync::watch,
+    sync::{watch, Semaphore},
     task::JoinSet,
     time::{self, MissedTickBehavior},
 };
@@ -96,6 +96,36 @@ impl Storage {
         result
     }
 
+    pub async fn run_download_worker(self) -> Result<()> {
+        let credentials = Arc::new(self.read_credentials()?);
+        let http = client()?;
+        let storage = Arc::new(self);
+        let session = Arc::new(Session::default());
+        let active = ClearSession(&session);
+        let capabilities = storage.capabilities().await;
+        let slots = Arc::new(Semaphore::new(16));
+        let mut workers = JoinSet::new();
+        for lane in 0..16 {
+            workers.spawn(download_lane(
+                storage.clone(),
+                session.clone(),
+                credentials.clone(),
+                http.clone(),
+                slots.clone(),
+                lane,
+            ));
+        }
+        let result = tokio::select! {
+            result = heartbeat_loop(&session, || storage.heartbeat(&http, &credentials, &capabilities)) => result,
+            signal = shutdown_signal() => signal,
+            _ = workers.join_next() => Err("Download Worker stopped unexpectedly".into()),
+        };
+        drop(active);
+        workers.shutdown().await;
+        storage.database.close().await;
+        result
+    }
+
     pub(super) async fn run_session(
         self: Arc<Self>,
         session: Arc<Session>,
@@ -103,6 +133,7 @@ impl Storage {
         http: Client,
     ) -> Result<()> {
         let active = ClearSession(&session);
+        let capabilities = self.capabilities().await;
         let mut workers = JoinSet::new();
         workers.spawn(media_worker(
             self.clone(),
@@ -117,7 +148,7 @@ impl Storage {
             http.clone(),
         ));
         let result = tokio::select! {
-            result = heartbeat_loop(&session, || self.heartbeat(&http, &credentials)) => result,
+            result = heartbeat_loop(&session, || self.heartbeat(&http, &credentials, &capabilities)) => result,
             signal = shutdown_signal() => signal,
             _ = workers.join_next() => Err("Storage worker stopped unexpectedly".into()),
         };
@@ -204,6 +235,38 @@ impl WorkClock {
                 return policy;
             }
         }
+    }
+}
+
+async fn download_lane(
+    storage: Arc<Storage>,
+    session: Arc<Session>,
+    credentials: Arc<Credentials>,
+    http: Client,
+    slots: Arc<Semaphore>,
+    lane: u32,
+) {
+    let mut ticks = WorkClock::new();
+    loop {
+        let policy = ticks.next(&session).await;
+        if lane >= policy.max_concurrent_jobs {
+            continue;
+        }
+        session
+            .guard(&policy, async {
+                let Ok(writer) = slots.clone().try_acquire_owned() else {
+                    return;
+                };
+                let writer = Arc::new(writer);
+                if storage
+                    .download_once(&http, &credentials, &policy, &writer)
+                    .await
+                    .is_err()
+                {
+                    eprintln!("Download Worker temporarily unavailable");
+                }
+            })
+            .await;
     }
 }
 

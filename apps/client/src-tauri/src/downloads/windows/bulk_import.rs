@@ -161,15 +161,7 @@ async fn run(
         .duration_ms
         .filter(|n| *n > 0)
         .ok_or(AudioError::DownloadIdentityMismatch)?;
-    let job = local_file::begin_job(
-        service,
-        scope.clone(),
-        recording,
-        budget,
-        false,
-        false,
-        None,
-    )?;
+    let job = local_file::begin_job(service, scope.clone(), recording, budget, false, None)?;
     let (source, root) = (
         native_path(&work.source_path)?,
         native_path(&work.selection_root)?,

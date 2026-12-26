@@ -17,7 +17,7 @@ pub(super) async fn finish_available_audio(
                JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
                JOIN storage_nodes n ON n.id=o.node_id
                WHERE a.recording_id=j.recording_id
-               AND (j.quality_profile='original' OR j.quality_profile='upgrade:'||a.sha256) AND ",
+               AND (j.quality_profile IN ('original','playback') OR j.quality_profile='upgrade:'||a.sha256) AND ",
         include_str!("ready_audio.sql"),
         ")"
     ))
@@ -30,14 +30,17 @@ pub(super) async fn fence_unpermitted(db: &mut SqliteConnection) -> Result<(), A
     sqlx::query(
         "UPDATE storage_jobs AS j SET status='cancelled', error_code='DOWNLOAD_INTENT_INACTIVE',
          node_id=NULL, lease_generation=NULL, lease_until=NULL, next_attempt_at=0
-         WHERE j.kind IN ('resolve','audio') AND j.status IN ('queued','retry','running','failed')
+         WHERE j.kind IN ('resolve','audio') AND j.quality_profile<>'playback' AND j.status IN ('queued','retry','running','failed')
          AND (NOT EXISTS (SELECT 1 FROM storage_authorized_audio a WHERE a.recording_id=j.recording_id)
            OR (j.quality_profile LIKE 'upgrade:%' AND NOT EXISTS (
                SELECT 1 FROM storage_local_import_targets t WHERE t.recording_id=j.recording_id
                  AND j.quality_profile='upgrade:'||t.digest)))",
     )
-    .execute(db)
+    .execute(&mut *db)
     .await?;
+    super::online_cache::fence_expired(db, crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?)
+        .await?;
+    super::quality_upgrade::fence_missing(db).await?;
     Ok(())
 }
 
@@ -48,9 +51,10 @@ pub(super) async fn enqueue_missing(
     now: i64,
     batch: Option<&str>,
     retry_terminal: bool,
+    priority: i64,
 ) -> Result<(), AuthFailure> {
     fence_unpermitted(tx).await?;
-    enqueue_audio(tx, now, batch, retry_terminal, None).await?;
+    enqueue_audio(tx, now, batch, retry_terminal, None, priority).await?;
     // A permanent local download also requests its preferred album cover,
     // even if the user did not separately like the whole album. Use the same
     // canonical release ordering as Storage placement, not every edition.
@@ -124,21 +128,19 @@ pub(super) async fn enqueue_audio(
     batch: Option<&str>,
     retry_terminal: bool,
     recording: Option<&str>,
+    priority: i64,
 ) -> Result<(), AuthFailure> {
     sqlx::query(concat!(
         "INSERT INTO storage_jobs (id, recording_id, kind, created_at, batch_id, priority)
-         SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve', ?1, ?2,
-                CASE WHEN EXISTS (
-                    SELECT 1 FROM device_availability d WHERE d.recording_id = i.recording_id
-                    AND d.state = 'available'
-                ) THEN 10 ELSE 0 END
+         SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve', ?1, ?2, ?5
          FROM storage_authorized_audio i JOIN recordings r ON r.id = i.recording_id
          WHERE r.merged_to IS NULL AND (?4 IS NULL OR i.recording_id=?4)
            AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
              AND j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')
            AND (?3 OR coalesce((
              SELECT CASE WHEN j.error_code IN ('DOWNLOAD_INTENT_INACTIVE','UNCONFIRMED_DOWNLOAD_INTENT') THEN '' ELSE j.status END FROM storage_jobs j WHERE j.recording_id = i.recording_id
-             AND j.kind IN ('resolve', 'audio') ORDER BY j.created_at DESC, j.id DESC LIMIT 1
+             AND j.kind IN ('resolve', 'audio') AND j.quality_profile='original'
+             ORDER BY j.created_at DESC, j.id DESC LIMIT 1
            ), '') NOT IN ('failed', 'cancelled'))
            AND (?2 IS NOT NULL OR NOT EXISTS (
              SELECT 1 FROM storage_deletions d JOIN audio_assets a ON a.sha256 = d.object_key
@@ -150,7 +152,7 @@ pub(super) async fn enqueue_audio(
            ))
            AND NOT EXISTS (
              SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
-             AND j.kind IN ('resolve', 'audio') AND j.status IN ('queued', 'running', 'retry')
+             AND j.kind IN ('resolve', 'audio') AND j.status IN ('queued', 'running', 'retry') AND j.quality_profile<>'playback'
            )
            AND NOT EXISTS (
              SELECT 1 FROM audio_assets a JOIN storage_audio_objects x ON x.asset_id = a.id
@@ -166,6 +168,7 @@ pub(super) async fn enqueue_audio(
     .bind(batch)
     .bind(retry_terminal)
     .bind(recording)
+    .bind(priority)
     .execute(db)
     .await?;
     Ok(())

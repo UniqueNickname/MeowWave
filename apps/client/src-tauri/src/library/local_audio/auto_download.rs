@@ -11,6 +11,7 @@ use crate::library::local_profile::ProfileScope;
 mod manual;
 mod playlists;
 mod policy;
+pub(crate) mod storage_discovery;
 pub(crate) use manual::{discard, finish_manual, next_manual, queue, retry};
 pub(crate) use playlists::{playlist_enabled, set_playlist_enabled};
 pub(crate) use policy::{cleanup_enabled, read, write};
@@ -21,6 +22,7 @@ pub(crate) struct Candidate {
     pub(crate) discovery_id: Option<String>,
     pub(crate) youtube_id: Option<String>,
     pub(crate) ignore_duration: bool,
+    pub(crate) storage_operation: Option<String>,
 }
 
 fn storage_error(_: sqlx::Error) -> AudioError {
@@ -127,6 +129,7 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
               OR EXISTS (SELECT 1 FROM playlist_download_tracks t WHERE t.device_id = i.device_id AND t.recording_id = i.recording_id))
          AND i.next_attempt_at <= unixepoch()
          AND (i.download_error IS NULL OR i.download_error='DOWNLOAD_BUSY')
+         AND NOT EXISTS (SELECT 1 FROM storage_discovery_downloads d WHERE d.device_id=i.device_id AND d.recording_id=i.recording_id)
          AND NOT EXISTS (SELECT 1 FROM provider_observations o WHERE o.device_id=i.device_id
               AND o.recording_id=i.recording_id AND o.download_requested=1)
          AND NOT EXISTS (SELECT 1 FROM local_file_queue f WHERE f.device_id=i.device_id
@@ -156,6 +159,18 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
     .execute(&mut profile.database)
     .await
     .map_err(storage_error)?;
+    let storage_operation = sqlx::query_scalar(
+        "SELECT s.op_id FROM storage_audio_sync_sent s
+         LEFT JOIN storage_audio_sync_policy p ON p.device_id=s.device_id
+         WHERE s.device_id=? AND s.recording_id=? AND s.op_id IS NOT NULL
+           AND (s.generation=0 OR (s.generation=p.generation AND p.enabled=1))
+         ORDER BY s.generation=0 DESC LIMIT 1",
+    )
+    .bind(profile.device.to_string())
+    .bind(recording.to_string())
+    .fetch_optional(&mut profile.database)
+    .await
+    .map_err(storage_error)?;
     Ok(Some(Candidate {
         scope: ProfileScope {
             path: profile.path.clone(),
@@ -165,6 +180,7 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
         discovery_id: None,
         youtube_id: None,
         ignore_duration: false,
+        storage_operation,
     }))
 }
 
@@ -201,7 +217,7 @@ pub(crate) async fn finish(
     }
     let delay = match result {
         Ok(()) => 86400,
-        Err(AudioError::DownloadBusy) => 15,
+        Err(AudioError::DownloadBusy | AudioError::DownloadStorageWaiting) => 15,
         Err(_) => 300,
     };
     postpone(
@@ -212,7 +228,12 @@ pub(crate) async fn finish(
         result
             .as_ref()
             .err()
-            .filter(|error| **error != AudioError::DownloadBusy)
+            .filter(|error| {
+                !matches!(
+                    **error,
+                    AudioError::DownloadBusy | AudioError::DownloadStorageWaiting
+                )
+            })
             .map(crate::downloads::error_code),
     )
     .await

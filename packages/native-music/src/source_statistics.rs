@@ -42,3 +42,25 @@ pub struct StorageSample {
 }
 
 pub const MAX_STORAGE_SAMPLE_MS: u32 = 15 * 60 * 1000;
+
+/// Live progress is separate from completed provider measurements. The
+/// coordinator only exposes it while the exact reporting lease is current.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageProgressStage {
+    Searching,
+    Downloading,
+    Verifying,
+    Transferring,
+}
+
+impl StorageProgressStage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Searching => "searching",
+            Self::Downloading => "downloading",
+            Self::Verifying => "verifying",
+            Self::Transferring => "transferring",
+        }
+    }
+}

@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "203cf148-a20a-4970-816e-77b8b12cc791",
+  "deliveryReceiptId": "bfabf680-4024-4585-855d-0107579953fe",
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
-    "sha256": "423c48b5941fa250f908ed4bcbbbdf95684df1bdae6b79ae214bb92dd4dbfce1",
-    "bytes": 1241726
+    "path": "/tmp/mw-archify-final/06-ai-assistent.html",
+    "sha256": "3a447e1aac90f44676d1884ba7f416a337bc70733e1bc47430cfdf4c28a075a6",
+    "bytes": 1241730
   },
   "state": {
     "detail": "read",
@@ -18,7 +18,7 @@
   },
   "chrome": {
     "status": "available",
-    "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+    "executable": "/tmp/chromium"
   },
   "diagnostics": [],
   "containment": {

@@ -39,6 +39,7 @@ fn internal_name(value: &str) -> bool {
         "audio",
         "artwork",
         "temporary",
+        "audio-search-logs",
         "quarantine",
         "incoming",
         "storage.sqlite",

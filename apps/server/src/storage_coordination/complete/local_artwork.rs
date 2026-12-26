@@ -8,6 +8,8 @@ pub(super) enum Media {
         container: String,
         codec: String,
         bitrate: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stream_bitrate: Option<i64>,
         sample_rate: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bit_depth: Option<u8>,
@@ -18,6 +20,31 @@ pub(super) enum Media {
         width: i64,
         height: i64,
     },
+}
+
+impl Media {
+    pub(super) fn quality(&self) -> Option<meowwave_native_music::audio_provenance::MeasuredAudio> {
+        let Self::Audio {
+            source_id: Some(_),
+            container,
+            codec,
+            stream_bitrate,
+            sample_rate,
+            bit_depth,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        meowwave_native_music::audio_provenance::MeasuredAudio {
+            container: container.clone(),
+            codec: codec.clone(),
+            bitrate: *stream_bitrate,
+            sample_rate: Some(*sample_rate),
+            bit_depth: *bit_depth,
+        }
+        .validated()
+    }
 }
 
 pub(super) async fn validate(

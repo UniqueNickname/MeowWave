@@ -27,15 +27,11 @@ pub(in crate::storage_coordination) async fn record(
     local_peer(peer)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
     if !super::super::queue::valid_lease(&input.job_id, input.fence)
-        || !(1..=5).contains(&input.samples.len())
-        || input.samples.iter().any(|sample| {
-            sample.elapsed_ms > MAX_STORAGE_SAMPLE_MS
-                || matches!(
-                    sample.provider,
-                    meowwave_native_music::MusicProvider::Flacora
-                        | meowwave_native_music::MusicProvider::Monochrome
-                )
-        })
+        || !(1..=7).contains(&input.samples.len())
+        || input
+            .samples
+            .iter()
+            .any(|sample| sample.elapsed_ms > MAX_STORAGE_SAMPLE_MS)
         || !input.samples.iter().enumerate().all(|(index, sample)| {
             !input.samples[..index]
                 .iter()
@@ -113,6 +109,57 @@ mod tests {
     use super::*;
     use meowwave_native_music::{source_statistics::StorageOutcome, MusicProvider};
     use sqlx::Connection;
+
+    #[tokio::test]
+    async fn migration_preserves_samples_and_accepts_all_native_providers() {
+        let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../../migrations/0103_storage_source_statistics.sql"
+        ))
+        .execute(&mut db)
+        .await
+        .unwrap();
+        let key = Uuid::new_v4();
+        let first = StorageSample {
+            provider: MusicProvider::Youtube,
+            outcome: StorageOutcome::Success,
+            elapsed_ms: 10,
+        };
+        insert(&mut db, key, &[first], 1).await.unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../../migrations/0163_storage_source_samples_all_audio.sql"
+        ))
+        .execute(&mut db)
+        .await
+        .unwrap();
+        let samples = [
+            MusicProvider::Youtube,
+            MusicProvider::Soundcloud,
+            MusicProvider::HitmosFm,
+            MusicProvider::Bandcamp,
+            MusicProvider::Netease,
+            MusicProvider::Flacora,
+            MusicProvider::Monochrome,
+        ]
+        .map(|provider| StorageSample {
+            provider,
+            outcome: StorageOutcome::Unavailable,
+            elapsed_ms: 20,
+        });
+        insert(&mut db, key, &samples, 2).await.unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM storage_source_samples")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(count, 7);
+        let outcome: String = sqlx::query_scalar(
+            "SELECT outcome FROM storage_source_samples WHERE provider='youtube'",
+        )
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(outcome, "success");
+    }
 
     #[tokio::test]
     async fn duplicate_fence_and_provider_do_not_double_count_and_expired_samples_are_purged() {

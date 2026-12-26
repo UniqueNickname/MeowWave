@@ -171,7 +171,7 @@ pub static REGISTRY: &[Provider] = &[
             Capability::Download,
             Capability::Manual,
         ],
-        storage: &[Capability::Download],
+        storage: &[Capability::Search, Capability::Download],
         android: &[],
         declared_domains: &[
             target("music.youtube.com", DomainRole::Search),
@@ -188,7 +188,7 @@ pub static REGISTRY: &[Provider] = &[
         search_surfaces: &[MusicSearchProvider::Soundcloud],
         runtime: Runtime::YtDlp,
         windows: &[Capability::Search, Capability::Stream, Capability::Download],
-        storage: &[Capability::Download],
+        storage: &[Capability::Search, Capability::Download],
         android: &[],
         declared_domains: &[target("api.soundcloud.com", DomainRole::Descriptor)],
         observation_coverage: ObservationCoverage::Unknown,
@@ -202,7 +202,7 @@ pub static REGISTRY: &[Provider] = &[
         search_surfaces: &[MusicSearchProvider::HitmosFm],
         runtime: Runtime::Native,
         windows: &[Capability::Search, Capability::Stream, Capability::Download],
-        storage: &[Capability::Download],
+        storage: &[Capability::Search, Capability::Download],
         android: &[],
         declared_domains: &[
             target(HITMOS_MIRRORS[0], DomainRole::Search),
@@ -224,7 +224,7 @@ pub static REGISTRY: &[Provider] = &[
         search_surfaces: &[MusicSearchProvider::Bandcamp],
         runtime: Runtime::Native,
         windows: &[Capability::Search, Capability::Stream, Capability::Download],
-        storage: &[Capability::Download],
+        storage: &[Capability::Search, Capability::Download],
         android: &[],
         declared_domains: &[
             target("bandcamp.com", DomainRole::Search),
@@ -246,7 +246,7 @@ pub static REGISTRY: &[Provider] = &[
         search_surfaces: &[MusicSearchProvider::Netease],
         runtime: Runtime::YtDlp,
         windows: &[Capability::Search, Capability::Stream, Capability::Download],
-        storage: &[Capability::Download],
+        storage: &[Capability::Search, Capability::Download],
         android: &[],
         declared_domains: &[
             target("music.163.com", DomainRole::Search),
@@ -264,7 +264,7 @@ pub static REGISTRY: &[Provider] = &[
         search_surfaces: &[MusicSearchProvider::Flacora],
         runtime: Runtime::Native,
         windows: &[Capability::Search, Capability::Download],
-        storage: &[],
+        storage: &[Capability::Search, Capability::Download],
         android: &[],
         declared_domains: &[
             target("api.deezer.com", DomainRole::Descriptor),
@@ -281,7 +281,7 @@ pub static REGISTRY: &[Provider] = &[
         search_surfaces: &[MusicSearchProvider::Monochrome],
         runtime: Runtime::Native,
         windows: &[Capability::Search, Capability::Download],
-        storage: &[],
+        storage: &[Capability::Search, Capability::Download],
         android: &[],
         declared_domains: &[
             target(crate::monochrome::HOST, DomainRole::Search),
@@ -356,15 +356,12 @@ mod tests {
                 assert!(std::ptr::eq(source.definition(), provider));
                 assert_eq!(MusicProvider::from_name(source.as_str()), Some(source));
                 assert_eq!(serde_json::to_value(source).unwrap(), source.as_str());
-                assert_eq!(
-                    provider.supports(Platform::Storage, Capability::Download),
-                    source != MusicProvider::Flacora && source != MusicProvider::Monochrome
-                );
+                assert!(provider.supports(Platform::Storage, Capability::Download));
                 if matches!(source, MusicProvider::Flacora | MusicProvider::Monochrome) {
                     assert!(provider.supports(Platform::Windows, Capability::Download));
                     assert!(!provider.supports(Platform::Windows, Capability::Stream));
                 }
-                assert!(!provider.supports(Platform::Storage, Capability::Search));
+                assert!(provider.supports(Platform::Storage, Capability::Search));
             }
         }
         assert_eq!(surfaces.len(), 9);
@@ -372,5 +369,16 @@ mod tests {
         assert!(MusicProvider::HitmosFm.definition().default_automatic);
         assert!(REGISTRY[7].supports(Platform::Windows, Capability::Manual));
         assert!(!REGISTRY[7].supports(Platform::Storage, Capability::Manual));
+    }
+
+    #[test]
+    fn flacora_is_a_storage_download_source_with_catalog_sha_descriptors() {
+        use central::{definitions, resolve, SourceId, SourceOperation};
+        let id = "a".repeat(64);
+        assert!(crate::source_resolution::descriptor_provider("flacora", &id).is_some());
+        assert!(crate::source_resolution::descriptor_provider("flacora", "12345").is_none());
+        let default = resolve(1, &[], &definitions(), |_, _| true);
+        assert!(default.allows(SourceOperation::Download, SourceId::Flacora));
+        assert!(!default.allows(SourceOperation::Playback, SourceId::Flacora));
     }
 }

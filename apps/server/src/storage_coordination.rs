@@ -1,7 +1,7 @@
 use crate::auth::OfflineGrant;
 use axum::{
     extract::DefaultBodyLimit,
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
     Router,
 };
 use chacha20poly1305::XChaCha20Poly1305;
@@ -14,19 +14,30 @@ mod background_artwork;
 mod client_priority;
 mod complete;
 mod delete;
+pub(crate) mod download;
 pub(crate) mod download_requests;
+mod download_status;
 mod fallback;
 mod inventory;
 mod lyrics;
 mod media;
+mod monochrome_session;
+mod node_admin;
 mod nodes;
+mod online_cache;
 mod plan;
+mod playback;
 mod provenance;
+mod quality_measurements;
+mod quality_upgrade;
 mod queue;
 mod queue_admin;
 mod read;
 mod statistics;
 pub(crate) use lyrics::enabled as shared_lyrics_enabled;
+pub(crate) use queue::{
+    PRIORITY_AUTO_DOWNLOAD, PRIORITY_IMPORT, PRIORITY_MANUAL_DOWNLOAD, PRIORITY_UPGRADE,
+};
 
 struct StorageState {
     database: SqlitePool,
@@ -40,8 +51,11 @@ pub(crate) fn router(
 ) -> Router {
     Router::new()
         .route("/v1/admin/storage/pairings", post(nodes::create_pairing))
-        .route("/v1/admin/storage/nodes", get(nodes::list))
-        .route("/v1/admin/storage/nodes/{node_id}", delete(nodes::revoke))
+        .route("/v1/admin/storage/nodes", get(node_admin::list))
+        .route(
+            "/v1/admin/storage/nodes/{node_id}",
+            put(node_admin::update_node).delete(nodes::revoke),
+        )
         .route(
             "/v1/admin/storage/nodes/{node_id}/forget",
             delete(nodes::forget),
@@ -57,9 +71,15 @@ pub(crate) fn router(
             "/v1/storage/jobs/source-statistics",
             post(statistics::report::record).layer(DefaultBodyLimit::max(4096)),
         )
+        .merge(quality_upgrade::router())
         .merge(queue::router())
+        .merge(download::router())
+        .merge(download_status::router())
+        .merge(monochrome_session::router())
         .merge(queue_admin::router())
         .merge(read::router())
+        .merge(playback::router())
+        .merge(online_cache::router())
         .merge(artwork_override::router())
         .merge(background_artwork::router())
         .merge(lyrics::router())

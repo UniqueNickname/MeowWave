@@ -3,6 +3,9 @@
 use super::manifest::Extension;
 use crate::MusicError;
 use serde_json::Value;
+
+mod diag;
+use diag::{PipeOutput, PipeSummary};
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom},
@@ -21,9 +24,10 @@ pub(super) fn run(
     if !current() {
         return Err(MusicError::ProviderFailed);
     }
-    let failure = |_| MusicError::ProviderFailed;
-    let mut out = tempfile::tempfile().map_err(failure)?;
-    let mut err = tempfile::tempfile().map_err(failure)?;
+    let mut out =
+        tempfile::tempfile().map_err(|error| diag::local_failure(ext, "stdout_setup", &error))?;
+    let mut err =
+        tempfile::tempfile().map_err(|error| diag::local_failure(ext, "stderr_setup", &error))?;
     let mut command = Command::new(&ext.program);
     command
         .args(args)
@@ -32,8 +36,12 @@ pub(super) fn run(
         .env("FLACORA_EVENTS", "1")
         .env("FLACORA_VERSION", "1.0.9")
         .stdin(Stdio::null())
-        .stdout(Stdio::from(out.try_clone().map_err(failure)?))
-        .stderr(Stdio::from(err.try_clone().map_err(failure)?));
+        .stdout(Stdio::from(out.try_clone().map_err(|error| {
+            diag::local_failure(ext, "stdout_clone", &error)
+        })?))
+        .stderr(Stdio::from(err.try_clone().map_err(|error| {
+            diag::local_failure(ext, "stderr_clone", &error)
+        })?));
     for key in [
         "SystemRoot",
         "WINDIR",
@@ -53,7 +61,9 @@ pub(super) fn run(
             command.env(key, value);
         }
     }
-    command.envs(ext.env()?);
+    command.envs(ext.env().inspect_err(|_| {
+        diag::process_failure(ext, "extension_environment", "invalid_manifest_environment");
+    })?);
     // Match the upstream helper protocol, for explicitly installed FFmpeg-
     // dependent extensions. Never inherit an unrelated FLACORA_HOME.
     if let Some(home) = ext.ffmpeg_home() {
@@ -69,9 +79,9 @@ pub(super) fn run(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    let mut child = command.spawn().map_err(|_| {
-        trace(ext, "spawn_failed", None, &[], Duration::ZERO);
-        MusicError::ProviderFailed
+    let mut child = command.spawn().map_err(|error| {
+        trace(ext, "spawn_failed", None, &[], Duration::ZERO, None);
+        diag::local_failure(ext, "spawn", &error)
     })?;
     let start = Instant::now();
     let status = loop {
@@ -116,6 +126,7 @@ pub(super) fn run(
                 None,
                 &[],
                 start.elapsed(),
+                None,
             );
             return Err(if start.elapsed() >= timeout {
                 MusicError::ProviderTimeout
@@ -125,27 +136,33 @@ pub(super) fn run(
         }
         match child.try_wait() {
             Ok(Some(s)) => break s,
-            Err(_) => {
+            Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                trace(ext, "wait_failed", None, &[], start.elapsed());
-                return Err(MusicError::ProviderFailed);
+                trace(ext, "wait_failed", None, &[], start.elapsed(), None);
+                return Err(diag::local_failure(ext, "wait", &error));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(80)),
         }
     };
     // Like Flacora itself, consume protocol events from both pipes, including
     // failed invocations. Never log their unrestricted text or raw JSON.
-    let events = match (read_events(&mut out), read_events(&mut err)) {
-        (Ok(mut stdout), Ok(stderr)) => {
-            stdout.extend(stderr);
-            stdout
-        }
+    let (mut output, stderr) = match (read_events(&mut out), read_events(&mut err)) {
+        (Ok(stdout), Ok(stderr)) => (stdout, stderr),
         _ => {
-            trace(ext, "invalid_output", status.code(), &[], start.elapsed());
+            trace(
+                ext,
+                "invalid_output",
+                status.code(),
+                &[],
+                start.elapsed(),
+                None,
+            );
             return Err(MusicError::ProviderFailed);
         }
     };
+    output.events.extend(stderr.events);
+    let events = output.events;
     let failed = !status.success() || events.iter().any(|event| event["event"] == "error");
     trace(
         ext,
@@ -157,6 +174,7 @@ pub(super) fn run(
         status.code(),
         &events,
         start.elapsed(),
+        Some((&output.summary, &stderr.summary)),
     );
     if failed {
         return Err(MusicError::ProviderFailed);
@@ -164,7 +182,7 @@ pub(super) fn run(
     Ok(events)
 }
 
-fn read_events(file: &mut File) -> Result<Vec<Value>, MusicError> {
+fn read_events(file: &mut File) -> Result<PipeOutput, MusicError> {
     let failure = |_| MusicError::ProviderFailed;
     file.seek(SeekFrom::Start(0)).map_err(failure)?;
     let mut bytes = Vec::new();
@@ -174,14 +192,9 @@ fn read_events(file: &mut File) -> Result<Vec<Value>, MusicError> {
     if bytes.len() as u64 > LIMIT {
         return Err(MusicError::ProviderFailed);
     }
-    // Ordinary stderr/log lines may contain non-UTF8 bytes. Only the structured
-    // protocol is semantically relevant.
-    Ok(String::from_utf8_lossy(&bytes)
-        .lines()
-        .filter_map(|line| line.strip_prefix("@flacora "))
-        .filter_map(|json| serde_json::from_str(json).ok())
-        .take(4096)
-        .collect())
+    // Preserve the protocol parser's existing limits. Summaries contain only
+    // fixed vocabulary and counts, never unstructured output or arbitrary JSON.
+    Ok(PipeOutput::parse(&bytes))
 }
 
 fn error_code(event: &Value) -> &'static str {
@@ -212,6 +225,7 @@ fn trace(
     exit_code: Option<i32>,
     events: &[Value],
     elapsed: Duration,
+    pipes: Option<(&PipeSummary, &PipeSummary)>,
 ) {
     crate::search_trace::event("flacora_extension_finished", || {
         serde_json::json!({
@@ -222,6 +236,9 @@ fn trace(
             "events":events.len(),
             "saved_events":events.iter().filter(|e|e["event"]=="saved").count(),
             "errors":events.iter().filter(|e|e["event"]=="error").take(8).map(error_code).collect::<Vec<_>>(),
+            "failure_without_error_event": result == "extension_failed" && !events.iter().any(|e| e["event"]=="error"),
+            "stdout": pipes.map(|(stdout, _)| stdout),
+            "stderr": pipes.map(|(_, stderr)| stderr),
         })
     });
 }
@@ -246,7 +263,7 @@ mod tests {
         )
         .unwrap();
         writeln!(pipe, r#"@flacora {{"event":"error","code":"unknown","message":"Command [private] returned non-zero exit status 1."}}"#).unwrap();
-        let events = read_events(&mut pipe).unwrap();
+        let events = read_events(&mut pipe).unwrap().events;
         assert_eq!(events.len(), 3);
         assert_eq!(
             events.iter().map(error_code).collect::<Vec<_>>(),

@@ -38,8 +38,13 @@ export function retryStorageJob(jobId: string): Promise<components['schemas']['S
   return invoke('storage_admin_retry', { jobId })
 }
 
-export function createStoragePairing(nodeId: string, storageEndpoint: string): Promise<StoragePairing> {
-  return invoke('storage_admin_pairing', { nodeId, storageEndpoint })
+export function createStoragePairing(
+  nodeId: string,
+  storageEndpoint: string,
+  role: 'builtin' | 'external',
+  displayName: string | null,
+): Promise<StoragePairing> {
+  return invoke('storage_admin_pairing', { nodeId, storageEndpoint, role, displayName })
 }
 
 export function revokeStorageNode(nodeId: string): Promise<void> {
@@ -48,6 +53,14 @@ export function revokeStorageNode(nodeId: string): Promise<void> {
 
 export function forgetStorageNode(nodeId: string): Promise<void> {
   return invoke('storage_admin_forget', { nodeId })
+}
+
+export type StorageNodeSettings = components['schemas']['StorageNodeSettings']
+
+export type StorageNode = components['schemas']['StorageNode']
+
+export function updateStorageNode(nodeId: string, settings: StorageNodeSettings): Promise<void> {
+  return invoke('storage_admin_update_node', { nodeId, settings })
 }
 
 export type StorageDeleteCandidate = components['schemas']['StorageDeleteCandidate']

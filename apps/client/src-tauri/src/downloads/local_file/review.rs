@@ -135,6 +135,31 @@ async fn list(
     .map_err(error)
 }
 
+#[cfg(windows)]
+pub(crate) async fn selected_source(
+    auth: &AuthClient,
+    scope: &ProfileScope,
+    recording: Uuid,
+    discovery_id: Option<&str>,
+    video_id: &str,
+) -> Result<(String, u64), AudioError> {
+    let _lease = hold_profile_scope(auth, scope)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    let mut db = open_database(&scope.path)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    let selected = list(&mut db, scope.device, Some(recording), discovery_id)
+        .await?
+        .into_iter()
+        .find(|candidate| candidate.video_id == video_id)
+        .ok_or(AudioError::ExternalSourceMissing)?;
+    Ok((
+        selected.title,
+        u64::try_from(selected.actual_ms).map_err(|_| AudioError::DownloadIdentityMismatch)?,
+    ))
+}
+
 #[tauri::command]
 pub(crate) async fn download_review_candidates(
     auth: State<'_, AuthClient>,

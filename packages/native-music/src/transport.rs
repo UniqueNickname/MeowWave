@@ -31,6 +31,7 @@ pub(crate) mod fixture {
     #[derive(Default)]
     struct Fixture {
         responses: VecDeque<Step>,
+        statuses: VecDeque<u16>,
         extractor: VecDeque<(String, Vec<u8>)>,
         contacts: Vec<String>,
     }
@@ -44,10 +45,20 @@ pub(crate) mod fixture {
         extractor: Vec<(String, Vec<u8>)>,
         action: impl FnOnce() -> T,
     ) -> T {
+        run_with_statuses(steps, extractor, vec![], action)
+    }
+
+    pub(crate) fn run_with_statuses<T>(
+        steps: Vec<Step>,
+        extractor: Vec<(String, Vec<u8>)>,
+        statuses: Vec<u16>,
+        action: impl FnOnce() -> T,
+    ) -> T {
         ACTIVE.with_borrow_mut(|active| {
             assert!(active.is_none());
             *active = Some(Fixture {
                 responses: steps.into(),
+                statuses: statuses.into(),
                 extractor: extractor.into(),
                 contacts: Vec::new(),
             });
@@ -61,6 +72,10 @@ pub(crate) mod fixture {
                         assert!(
                             remaining.responses.is_empty(),
                             "missing fixture HTTP requests"
+                        );
+                        assert!(
+                            remaining.statuses.is_empty(),
+                            "unused fixture HTTP statuses"
                         );
                         assert!(
                             remaining.extractor.is_empty(),
@@ -88,7 +103,7 @@ pub(crate) mod fixture {
             fixture.contacts.push(expected.host.to_owned());
             Some(
                 http::Response::builder()
-                    .status(200)
+                    .status(fixture.statuses.pop_front().unwrap_or(200))
                     .header("content-type", expected.content_type)
                     .header("content-length", expected.body.len())
                     .url(req.url().clone())

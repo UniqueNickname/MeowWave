@@ -3,7 +3,7 @@ import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, inject, onScopeDispose, provide, reactive, shallowReactive, watch } from 'vue'
 import { enforceCollectionSize, walkPages } from '../../../shared/collections'
-import { discardDownload, isDownloadSourceError, isPendingDownload, readDownloadQueue, requestStorageDownloads, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, isDownloadSourceError, isPendingDownload, isStorageDownloadWaiting, readDownloadQueue, requestStorageDownloads, startDownload } from '../../../shared/platform/downloads'
 import { submitDiscoveryAction, submitManualYoutubeDownload } from './submitDiscoveryAction'
 
 type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
@@ -198,6 +198,12 @@ export function provideAlbumDownloadQueue(
       if (!current()) return
       if (!job.owners.size) {
         jobs.delete(id)
+      } else if (isStorageDownloadWaiting(reason)) {
+        // The native command accepted the shared request but released its local slot.
+        job.source = job.youtubeId ? `external:youtube:${job.youtubeId}` : 'storage'
+        job.observed = false
+        job.error = null
+        job.phase = 'syncing'
       } else if (reason === 'DOWNLOAD_BUSY') {
         job.phase = 'queued'
         busyRetry = setTimeout(() => {
@@ -207,7 +213,7 @@ export function provideAlbumDownloadQueue(
       } else if (reason === 'DOWNLOAD_CANCELED') {
         jobs.delete(id)
       } else {
-        job.error = reason instanceof Error && ['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'].includes(reason.message) ? reason.message
+        job.error = reason instanceof Error && ['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED', 'MONOCHROME_AUTH_REQUIRED'].includes(reason.message) ? reason.message
           : job.youtubeId && reason === 'VALIDATION_FAILED' ? 'DOWNLOAD_IDENTITY_MISMATCH'
           : job.youtubeId && reason === 'SERVICE_UNAVAILABLE' ? 'EXTERNAL_PROVIDER_UNAVAILABLE'
             : typeof reason === 'string' ? reason : 'EXTERNAL_AUDIO_UNAVAILABLE'
@@ -232,7 +238,7 @@ export function provideAlbumDownloadQueue(
         jobs.delete(id)
       } else if (row && isPendingDownload(row)) {
         job.observed = true
-      } else if (job.owners.size && !job.youtubeId && isDownloadSourceError(row?.error) && job.tried.length === 1) {
+      } else if (job.owners.size && !job.youtubeId && job.source !== 'storage' && isDownloadSourceError(row?.error) && job.tried.length === 1) {
         job.phase = 'queued'
       } else if (row?.error) {
         jobs.delete(id)

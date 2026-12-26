@@ -5,16 +5,16 @@
   "status": "pass",
   "type": "erd",
   "quality": "standard",
-  "startedAt": "2026-12-24T18:24:33.214Z",
+  "startedAt": "2026-12-26T00:04:31.559Z",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.json",
-    "sha256": "b23e9daed6c44faf9926e3726859839e3378b8e817c7c3dee494e05f6b84a0fc",
-    "bytes": 19582
+    "path": "/tmp/mw-archify-final/03-erd-baza-dannyh.json",
+    "sha256": "36cd89f8ef4eecf964ae857a660e6afdf16b40f12286b085ed31e16c87667033",
+    "bytes": 34406
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
-    "sha256": "9155f9cb999dcc2d3ad783766bf434f075b1b83ffcc544e2e209a7fde50ed132",
-    "bytes": 1339721
+    "path": "/tmp/mw-archify-final/03-erd-baza-dannyh.html",
+    "sha256": "31a85893cda9507ab36f8f4784b0d8bd003c97bcc038a6e7228a74b596b45ad4",
+    "bytes": 1378678
   },
   "stages": {
     "validate": {
@@ -23,16 +23,16 @@
       "durationMs": null,
       "execution": "embedded-in-deliver",
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "erd",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
+        "/tmp/mw-archify-final/03-erd-baza-dannyh.json",
+        "/tmp/mw-archify-final/03-erd-baza-dannyh.html",
         "--quality",
         "standard",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
@@ -40,8 +40,8 @@
         "ok": true,
         "command": "validate",
         "specification": {
-          "sha256": "b23e9daed6c44faf9926e3726859839e3378b8e817c7c3dee494e05f6b84a0fc",
-          "bytes": 19582
+          "sha256": "36cd89f8ef4eecf964ae857a660e6afdf16b40f12286b085ed31e16c87667033",
+          "bytes": 34406
         },
         "validation": {
           "checksPassed": 9,
@@ -49,42 +49,236 @@
           "compositionProfile": "standard",
           "compositionStatus": "pass",
           "errors": 0,
-          "warnings": 0
+          "warnings": 8,
+          "compositionIssues": [
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "releases_groups",
+                "from": "releases",
+                "to": "release_groups",
+                "label": "выпуск",
+                "collectionIndex": 3,
+                "artifactIndex": 4
+              },
+              "otherRelationship": {
+                "id": "ops_recordings",
+                "from": "storage_download_operations",
+                "to": "recordings",
+                "label": "запрос",
+                "collectionIndex": 19,
+                "artifactIndex": 20
+              },
+              "point": [
+                492,
+                1172
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "items_recordings",
+                "from": "playlist_items",
+                "to": "recordings",
+                "label": "запись",
+                "collectionIndex": 5,
+                "artifactIndex": 6
+              },
+              "otherRelationship": {
+                "id": "online_devices",
+                "from": "storage_online_requests",
+                "to": "devices",
+                "label": "текущий / следующий",
+                "collectionIndex": 17,
+                "artifactIndex": 18
+              },
+              "point": [
+                296,
+                1274
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "likes_recordings",
+                "from": "likes",
+                "to": "recordings",
+                "label": "лайк",
+                "collectionIndex": 7,
+                "artifactIndex": 8
+              },
+              "otherRelationship": {
+                "id": "online_devices",
+                "from": "storage_online_requests",
+                "to": "devices",
+                "label": "текущий / следующий",
+                "collectionIndex": 17,
+                "artifactIndex": 18
+              },
+              "point": [
+                296,
+                1558
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "managed_recordings",
+                "from": "managed_audio",
+                "to": "recordings",
+                "label": "логическая ссылка",
+                "collectionIndex": 12,
+                "artifactIndex": 13
+              },
+              "otherRelationship": {
+                "id": "jobs_nodes",
+                "from": "storage_jobs",
+                "to": "storage_nodes",
+                "label": "назначение",
+                "collectionIndex": 13,
+                "artifactIndex": 14
+              },
+              "point": [
+                1021,
+                1091
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "managed_recordings",
+                "from": "managed_audio",
+                "to": "recordings",
+                "label": "логическая ссылка",
+                "collectionIndex": 12,
+                "artifactIndex": 13
+              },
+              "otherRelationship": {
+                "id": "cache_nodes",
+                "from": "storage_cache_entries",
+                "to": "storage_nodes",
+                "label": "кеш узла",
+                "collectionIndex": 15,
+                "artifactIndex": 16
+              },
+              "point": [
+                1015,
+                1091
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "jobs_nodes",
+                "from": "storage_jobs",
+                "to": "storage_nodes",
+                "label": "назначение",
+                "collectionIndex": 13,
+                "artifactIndex": 14
+              },
+              "otherRelationship": {
+                "id": "ops_recordings",
+                "from": "storage_download_operations",
+                "to": "recordings",
+                "label": "запрос",
+                "collectionIndex": 19,
+                "artifactIndex": 20
+              },
+              "point": [
+                1021,
+                1172
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "cache_nodes",
+                "from": "storage_cache_entries",
+                "to": "storage_nodes",
+                "label": "кеш узла",
+                "collectionIndex": 15,
+                "artifactIndex": 16
+              },
+              "otherRelationship": {
+                "id": "ops_recordings",
+                "from": "storage_download_operations",
+                "to": "recordings",
+                "label": "запрос",
+                "collectionIndex": 19,
+                "artifactIndex": 20
+              },
+              "point": [
+                1015,
+                1172
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "cache_nodes",
+                "from": "storage_cache_entries",
+                "to": "storage_nodes",
+                "label": "кеш узла",
+                "collectionIndex": 15,
+                "artifactIndex": 16
+              },
+              "otherRelationship": {
+                "id": "improvement_job",
+                "from": "storage_improvement_requests",
+                "to": "storage_jobs",
+                "label": "улучшение",
+                "collectionIndex": 20,
+                "artifactIndex": 21
+              },
+              "point": [
+                1015,
+                1324
+              ]
+            }
+          ]
         }
       }
     },
     "deliver": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 470,
+      "durationMs": 778,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "deliver",
         "erd",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.json",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
+        "/tmp/mw-archify-final/03-erd-baza-dannyh.json",
+        "/tmp/mw-archify-final/03-erd-baza-dannyh.html",
         "--quality",
         "standard",
         "--repo-root",
-        "C:\\Users\\Ivan\\projects\\MeowWave",
+        "/tmp/mw-archify",
         "--json"
       ],
       "receipt": {
         "schemaVersion": 1,
-        "receiptId": "d054d7e3-de80-4851-92e6-7efbe6cb2e45",
+        "receiptId": "bea8f642-35e5-41ab-a25b-689d0334b798",
         "ok": true,
         "command": "deliver",
         "type": "erd",
-        "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.json",
-        "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
+        "input": "/tmp/mw-archify-final/03-erd-baza-dannyh.json",
+        "output": "/tmp/mw-archify-final/03-erd-baza-dannyh.html",
         "specification": {
-          "sha256": "b23e9daed6c44faf9926e3726859839e3378b8e817c7c3dee494e05f6b84a0fc",
-          "bytes": 19582
+          "sha256": "36cd89f8ef4eecf964ae857a660e6afdf16b40f12286b085ed31e16c87667033",
+          "bytes": 34406
         },
         "artifact": {
-          "sha256": "9155f9cb999dcc2d3ad783766bf434f075b1b83ffcc544e2e209a7fde50ed132",
-          "bytes": 1339721
+          "sha256": "31a85893cda9507ab36f8f4784b0d8bd003c97bcc038a6e7228a74b596b45ad4",
+          "bytes": 1378678
         },
         "validation": {
           "checksPassed": 9,
@@ -92,13 +286,207 @@
           "compositionProfile": "standard",
           "compositionStatus": "pass",
           "errors": 0,
-          "warnings": 0
+          "warnings": 8,
+          "compositionIssues": [
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "releases_groups",
+                "from": "releases",
+                "to": "release_groups",
+                "label": "выпуск",
+                "collectionIndex": 3,
+                "artifactIndex": 4
+              },
+              "otherRelationship": {
+                "id": "ops_recordings",
+                "from": "storage_download_operations",
+                "to": "recordings",
+                "label": "запрос",
+                "collectionIndex": 19,
+                "artifactIndex": 20
+              },
+              "point": [
+                492,
+                1172
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "items_recordings",
+                "from": "playlist_items",
+                "to": "recordings",
+                "label": "запись",
+                "collectionIndex": 5,
+                "artifactIndex": 6
+              },
+              "otherRelationship": {
+                "id": "online_devices",
+                "from": "storage_online_requests",
+                "to": "devices",
+                "label": "текущий / следующий",
+                "collectionIndex": 17,
+                "artifactIndex": 18
+              },
+              "point": [
+                296,
+                1274
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "likes_recordings",
+                "from": "likes",
+                "to": "recordings",
+                "label": "лайк",
+                "collectionIndex": 7,
+                "artifactIndex": 8
+              },
+              "otherRelationship": {
+                "id": "online_devices",
+                "from": "storage_online_requests",
+                "to": "devices",
+                "label": "текущий / следующий",
+                "collectionIndex": 17,
+                "artifactIndex": 18
+              },
+              "point": [
+                296,
+                1558
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "managed_recordings",
+                "from": "managed_audio",
+                "to": "recordings",
+                "label": "логическая ссылка",
+                "collectionIndex": 12,
+                "artifactIndex": 13
+              },
+              "otherRelationship": {
+                "id": "jobs_nodes",
+                "from": "storage_jobs",
+                "to": "storage_nodes",
+                "label": "назначение",
+                "collectionIndex": 13,
+                "artifactIndex": 14
+              },
+              "point": [
+                1021,
+                1091
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "managed_recordings",
+                "from": "managed_audio",
+                "to": "recordings",
+                "label": "логическая ссылка",
+                "collectionIndex": 12,
+                "artifactIndex": 13
+              },
+              "otherRelationship": {
+                "id": "cache_nodes",
+                "from": "storage_cache_entries",
+                "to": "storage_nodes",
+                "label": "кеш узла",
+                "collectionIndex": 15,
+                "artifactIndex": 16
+              },
+              "point": [
+                1015,
+                1091
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "jobs_nodes",
+                "from": "storage_jobs",
+                "to": "storage_nodes",
+                "label": "назначение",
+                "collectionIndex": 13,
+                "artifactIndex": 14
+              },
+              "otherRelationship": {
+                "id": "ops_recordings",
+                "from": "storage_download_operations",
+                "to": "recordings",
+                "label": "запрос",
+                "collectionIndex": 19,
+                "artifactIndex": 20
+              },
+              "point": [
+                1021,
+                1172
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "cache_nodes",
+                "from": "storage_cache_entries",
+                "to": "storage_nodes",
+                "label": "кеш узла",
+                "collectionIndex": 15,
+                "artifactIndex": 16
+              },
+              "otherRelationship": {
+                "id": "ops_recordings",
+                "from": "storage_download_operations",
+                "to": "recordings",
+                "label": "запрос",
+                "collectionIndex": 19,
+                "artifactIndex": 20
+              },
+              "point": [
+                1015,
+                1172
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "cache_nodes",
+                "from": "storage_cache_entries",
+                "to": "storage_nodes",
+                "label": "кеш узла",
+                "collectionIndex": 15,
+                "artifactIndex": 16
+              },
+              "otherRelationship": {
+                "id": "improvement_job",
+                "from": "storage_improvement_requests",
+                "to": "storage_jobs",
+                "label": "улучшение",
+                "collectionIndex": 20,
+                "artifactIndex": 21
+              },
+              "point": [
+                1015,
+                1324
+              ]
+            }
+          ]
         },
         "evidence": {
           "verified": true,
           "repository": "https://github.com/UniqueNickname/MeowWave",
-          "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-          "references": 21
+          "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+          "references": 28
         },
         "update": {
           "status": "unavailable",
@@ -116,20 +504,20 @@
     "check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 153,
+      "durationMs": 410,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
+        "/tmp/mw-archify-final/03-erd-baza-dannyh.html",
         "--require-provenance"
       ],
       "receipt": {
         "ok": true,
-        "file": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
+        "file": "/tmp/mw-archify-final/03-erd-baza-dannyh.html",
         "artifact": {
-          "sha256": "9155f9cb999dcc2d3ad783766bf434f075b1b83ffcc544e2e209a7fde50ed132",
-          "bytes": 1339721
+          "sha256": "31a85893cda9507ab36f8f4784b0d8bd003c97bcc038a6e7228a74b596b45ad4",
+          "bytes": 1378678
         },
         "checks": [
           {
@@ -157,7 +545,16 @@
           {
             "name": "relationship_crossings",
             "ok": true,
-            "details": []
+            "details": [
+              "[composition/proper-crossing] standard relationship id \"releases_groups\" (\"releases\" -> \"release_groups\") crosses relationship id \"ops_recordings\" (\"storage_download_operations\" -> \"recordings\") at [492, 1172]",
+              "[composition/proper-crossing] standard relationship id \"items_recordings\" (\"playlist_items\" -> \"recordings\") crosses relationship id \"online_devices\" (\"storage_online_requests\" -> \"devices\") at [296, 1274]",
+              "[composition/proper-crossing] standard relationship id \"likes_recordings\" (\"likes\" -> \"recordings\") crosses relationship id \"online_devices\" (\"storage_online_requests\" -> \"devices\") at [296, 1558]",
+              "[composition/proper-crossing] standard relationship id \"managed_recordings\" (\"managed_audio\" -> \"recordings\") crosses relationship id \"jobs_nodes\" (\"storage_jobs\" -> \"storage_nodes\") at [1021, 1091]",
+              "[composition/proper-crossing] standard relationship id \"managed_recordings\" (\"managed_audio\" -> \"recordings\") crosses relationship id \"cache_nodes\" (\"storage_cache_entries\" -> \"storage_nodes\") at [1015, 1091]",
+              "[composition/proper-crossing] standard relationship id \"jobs_nodes\" (\"storage_jobs\" -> \"storage_nodes\") crosses relationship id \"ops_recordings\" (\"storage_download_operations\" -> \"recordings\") at [1021, 1172]",
+              "[composition/proper-crossing] standard relationship id \"cache_nodes\" (\"storage_cache_entries\" -> \"storage_nodes\") crosses relationship id \"ops_recordings\" (\"storage_download_operations\" -> \"recordings\") at [1015, 1172]",
+              "[composition/proper-crossing] standard relationship id \"cache_nodes\" (\"storage_cache_entries\" -> \"storage_nodes\") crosses relationship id \"improvement_job\" (\"storage_improvement_requests\" -> \"storage_jobs\") at [1015, 1324]"
+            ]
           },
           {
             "name": "relationship_corridors",
@@ -186,10 +583,10 @@
           "status": "pass",
           "summary": {
             "errors": 0,
-            "warnings": 0
+            "warnings": 8
           },
           "metrics": {
-            "properCrossings": 0,
+            "properCrossings": 8,
             "resolvedCrossovers": 0,
             "ambiguousCorridors": 0,
             "arrowheadCollisions": 0,
@@ -199,11 +596,11 @@
             "minLabelRouteClearance": 4,
             "desktopReadabilityIssues": 0,
             "viewportHeightIssues": 0,
-            "minProjectedNodeTextPx": 6.453353893600617,
+            "minProjectedNodeTextPx": 6.0740203193033375,
             "maxBends": 4,
-            "routesOverSuggestedBends": 1,
-            "maxStretch": 1.1,
-            "routesOverSuggestedStretch": 0,
+            "routesOverSuggestedBends": 4,
+            "maxStretch": 1.36,
+            "routesOverSuggestedStretch": 1,
             "minSegmentPx": 16,
             "minInteriorSegmentPx": 21,
             "shortSegmentCount": 0,
@@ -222,6 +619,64 @@
             "detours": [
               {
                 "relationship": {
+                  "id": "playlists_users",
+                  "from": "playlists",
+                  "to": "users",
+                  "label": "владелец",
+                  "collectionIndex": 4,
+                  "artifactIndex": 5
+                },
+                "bends": 4,
+                "stretch": 1.36,
+                "directCorridorBlockers": [
+                  {
+                    "id": "devices",
+                    "label": "devices",
+                    "box": [
+                      32,
+                      394,
+                      240,
+                      156
+                    ]
+                  },
+                  {
+                    "id": "sessions",
+                    "label": "sessions",
+                    "box": [
+                      32,
+                      708,
+                      240,
+                      216
+                    ]
+                  }
+                ]
+              },
+              {
+                "relationship": {
+                  "id": "objects_nodes",
+                  "from": "storage_objects",
+                  "to": "storage_nodes",
+                  "label": "объект узла",
+                  "collectionIndex": 9,
+                  "artifactIndex": 10
+                },
+                "bends": 3,
+                "stretch": 1.091,
+                "directCorridorBlockers": [
+                  {
+                    "id": "audio_assets",
+                    "label": "audio_assets",
+                    "box": [
+                      751,
+                      394,
+                      240,
+                      276
+                    ]
+                  }
+                ]
+              },
+              {
+                "relationship": {
                   "id": "managed_recordings",
                   "from": "managed_audio",
                   "to": "recordings",
@@ -230,7 +685,19 @@
                   "artifactIndex": 13
                 },
                 "bends": 4,
-                "stretch": 1.064
+                "stretch": 1.054
+              },
+              {
+                "relationship": {
+                  "id": "ops_recordings",
+                  "from": "storage_download_operations",
+                  "to": "recordings",
+                  "label": "запрос",
+                  "collectionIndex": 19,
+                  "artifactIndex": 20
+                },
+                "bends": 3,
+                "stretch": 1.04
               }
             ]
           },
@@ -253,24 +720,217 @@
               "id": "users"
             },
             "minimumSourceTextPx": 9,
-            "minimumProjectedTextPx": 6.453353893600617,
-            "semanticTextCount": 367
+            "minimumProjectedTextPx": 6.0740203193033375,
+            "semanticTextCount": 470
           },
-          "issues": []
+          "issues": [
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "releases_groups",
+                "from": "releases",
+                "to": "release_groups",
+                "label": "выпуск",
+                "collectionIndex": 3,
+                "artifactIndex": 4
+              },
+              "otherRelationship": {
+                "id": "ops_recordings",
+                "from": "storage_download_operations",
+                "to": "recordings",
+                "label": "запрос",
+                "collectionIndex": 19,
+                "artifactIndex": 20
+              },
+              "point": [
+                492,
+                1172
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "items_recordings",
+                "from": "playlist_items",
+                "to": "recordings",
+                "label": "запись",
+                "collectionIndex": 5,
+                "artifactIndex": 6
+              },
+              "otherRelationship": {
+                "id": "online_devices",
+                "from": "storage_online_requests",
+                "to": "devices",
+                "label": "текущий / следующий",
+                "collectionIndex": 17,
+                "artifactIndex": 18
+              },
+              "point": [
+                296,
+                1274
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "likes_recordings",
+                "from": "likes",
+                "to": "recordings",
+                "label": "лайк",
+                "collectionIndex": 7,
+                "artifactIndex": 8
+              },
+              "otherRelationship": {
+                "id": "online_devices",
+                "from": "storage_online_requests",
+                "to": "devices",
+                "label": "текущий / следующий",
+                "collectionIndex": 17,
+                "artifactIndex": 18
+              },
+              "point": [
+                296,
+                1558
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "managed_recordings",
+                "from": "managed_audio",
+                "to": "recordings",
+                "label": "логическая ссылка",
+                "collectionIndex": 12,
+                "artifactIndex": 13
+              },
+              "otherRelationship": {
+                "id": "jobs_nodes",
+                "from": "storage_jobs",
+                "to": "storage_nodes",
+                "label": "назначение",
+                "collectionIndex": 13,
+                "artifactIndex": 14
+              },
+              "point": [
+                1021,
+                1091
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "managed_recordings",
+                "from": "managed_audio",
+                "to": "recordings",
+                "label": "логическая ссылка",
+                "collectionIndex": 12,
+                "artifactIndex": 13
+              },
+              "otherRelationship": {
+                "id": "cache_nodes",
+                "from": "storage_cache_entries",
+                "to": "storage_nodes",
+                "label": "кеш узла",
+                "collectionIndex": 15,
+                "artifactIndex": 16
+              },
+              "point": [
+                1015,
+                1091
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "jobs_nodes",
+                "from": "storage_jobs",
+                "to": "storage_nodes",
+                "label": "назначение",
+                "collectionIndex": 13,
+                "artifactIndex": 14
+              },
+              "otherRelationship": {
+                "id": "ops_recordings",
+                "from": "storage_download_operations",
+                "to": "recordings",
+                "label": "запрос",
+                "collectionIndex": 19,
+                "artifactIndex": 20
+              },
+              "point": [
+                1021,
+                1172
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "cache_nodes",
+                "from": "storage_cache_entries",
+                "to": "storage_nodes",
+                "label": "кеш узла",
+                "collectionIndex": 15,
+                "artifactIndex": 16
+              },
+              "otherRelationship": {
+                "id": "ops_recordings",
+                "from": "storage_download_operations",
+                "to": "recordings",
+                "label": "запрос",
+                "collectionIndex": 19,
+                "artifactIndex": 20
+              },
+              "point": [
+                1015,
+                1172
+              ]
+            },
+            {
+              "severity": "warning",
+              "code": "composition/proper-crossing",
+              "relationship": {
+                "id": "cache_nodes",
+                "from": "storage_cache_entries",
+                "to": "storage_nodes",
+                "label": "кеш узла",
+                "collectionIndex": 15,
+                "artifactIndex": 16
+              },
+              "otherRelationship": {
+                "id": "improvement_job",
+                "from": "storage_improvement_requests",
+                "to": "storage_jobs",
+                "label": "улучшение",
+                "collectionIndex": 20,
+                "artifactIndex": 21
+              },
+              "point": [
+                1015,
+                1324
+              ]
+            }
+          ]
         },
         "provenance": "current",
-        "deliveryReceiptId": "d054d7e3-de80-4851-92e6-7efbe6cb2e45"
+        "deliveryReceiptId": "bea8f642-35e5-41ab-a25b-689d0334b798"
       }
     },
     "browser-check": {
       "status": "pass",
       "exitCode": 0,
-      "durationMs": 1591,
+      "durationMs": 4585,
       "command": [
-        "C:\\nvm4w\\nodejs\\node.exe",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\.agents\\skills\\archify\\bin\\archify.mjs",
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
         "browser-check",
-        "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
+        "/tmp/mw-archify-final/03-erd-baza-dannyh.html",
         "--json",
         "--require-provenance"
       ],
@@ -283,11 +943,11 @@
         "status": "pass",
         "visualReview": "not-requested",
         "provenance": "current",
-        "deliveryReceiptId": "d054d7e3-de80-4851-92e6-7efbe6cb2e45",
+        "deliveryReceiptId": "bea8f642-35e5-41ab-a25b-689d0334b798",
         "artifact": {
-          "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.html",
-          "sha256": "9155f9cb999dcc2d3ad783766bf434f075b1b83ffcc544e2e209a7fde50ed132",
-          "bytes": 1339721
+          "path": "/tmp/mw-archify-final/03-erd-baza-dannyh.html",
+          "sha256": "31a85893cda9507ab36f8f4784b0d8bd003c97bcc038a6e7228a74b596b45ad4",
+          "bytes": 1378678
         },
         "state": {
           "detail": "read",
@@ -295,7 +955,7 @@
         },
         "chrome": {
           "status": "available",
-          "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+          "executable": "/tmp/chromium"
         },
         "diagnostics": [],
         "containment": {
@@ -309,7 +969,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1786,
+              "scrollHeight": 1970,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -318,20 +978,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1111,
-              "diagramWidth": 1081,
+              "readerWidth": 1179,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 12,
                 "headerPx": 52,
                 "diagramChromePx": 78,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -359,7 +1019,7 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1852,
+              "scrollHeight": 2036,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -368,20 +1028,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1111,
-              "diagramWidth": 1081,
+              "readerWidth": 1179,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -409,7 +1069,7 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1852,
+              "scrollHeight": 2036,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -418,20 +1078,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1111,
-              "diagramWidth": 1081,
+              "readerWidth": 1179,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -459,7 +1119,7 @@
               "innerWidth": 2048,
               "innerHeight": 1320,
               "scrollWidth": 2048,
-              "scrollHeight": 1870,
+              "scrollHeight": 2054,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -468,20 +1128,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1131,
-              "diagramWidth": 1081,
+              "readerWidth": 1199,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 68,
                 "diagramChromePx": 94,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -562,7 +1222,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1786,
+              "scrollHeight": 1970,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -571,20 +1231,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1111,
-              "diagramWidth": 1081,
+              "readerWidth": 1179,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 12,
                 "headerPx": 52,
                 "diagramChromePx": 78,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -612,7 +1272,7 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1852,
+              "scrollHeight": 2036,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -621,20 +1281,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1111,
-              "diagramWidth": 1081,
+              "readerWidth": 1179,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -662,7 +1322,7 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1852,
+              "scrollHeight": 2036,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -671,20 +1331,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1111,
-              "diagramWidth": 1081,
+              "readerWidth": 1179,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -712,7 +1372,7 @@
               "innerWidth": 2048,
               "innerHeight": 1320,
               "scrollWidth": 2048,
-              "scrollHeight": 1870,
+              "scrollHeight": 2054,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -721,20 +1381,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1131,
-              "diagramWidth": 1081,
+              "readerWidth": 1199,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 68,
                 "diagramChromePx": 94,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -767,7 +1427,7 @@
               "innerWidth": 1440,
               "innerHeight": 900,
               "scrollWidth": 1440,
-              "scrollHeight": 1786,
+              "scrollHeight": 1970,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -776,20 +1436,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1111,
-              "diagramWidth": 1081,
+              "readerWidth": 1179,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 12,
                 "headerPx": 52,
                 "diagramChromePx": 78,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -817,7 +1477,7 @@
               "innerWidth": 1600,
               "innerHeight": 1000,
               "scrollWidth": 1600,
-              "scrollHeight": 1852,
+              "scrollHeight": 2036,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -826,20 +1486,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1111,
-              "diagramWidth": 1081,
+              "readerWidth": 1179,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -867,7 +1527,7 @@
               "innerWidth": 1920,
               "innerHeight": 1080,
               "scrollWidth": 1920,
-              "scrollHeight": 1852,
+              "scrollHeight": 2036,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -876,20 +1536,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1111,
-              "diagramWidth": 1081,
+              "readerWidth": 1179,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 60,
                 "diagramChromePx": 84,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -917,7 +1577,7 @@
               "innerWidth": 2048,
               "innerHeight": 1320,
               "scrollWidth": 2048,
-              "scrollHeight": 1870,
+              "scrollHeight": 2054,
               "overflowX": false,
               "overflowY": true,
               "verticalScrollAccepted": true,
@@ -926,20 +1586,20 @@
               "readerOverflow": "authored",
               "readerFit": "intrinsic-height",
               "ok": true,
-              "readerWidth": 1131,
-              "diagramWidth": 1081,
+              "readerWidth": 1199,
+              "diagramWidth": 1149,
               "pageComposition": {
                 "bodyPaddingPx": 64,
                 "headerPx": 68,
                 "diagramChromePx": 94,
-                "svgPx": 1644,
+                "svgPx": 1828,
                 "cardsPx": 0,
-                "viewBoxHeight": 1972
+                "viewBoxHeight": 2192
               },
-              "viewBoxWidth": 1297,
-              "minimumProjectedNodeTextPx": 7.501156515034696,
-              "minimumProjectedNonEdgeTextPx": 7.501156515034696,
-              "minimumProjectedEdgeTextPx": 7.501156515034696,
+              "viewBoxWidth": 1378,
+              "minimumProjectedNodeTextPx": 7.504354136429607,
+              "minimumProjectedNonEdgeTextPx": 7.504354136429607,
+              "minimumProjectedEdgeTextPx": 7.504354136429607,
               "minimumProjectedNodeText": "PK",
               "minimumProjectedNodeTextDetail": "context",
               "minimumProjectedNodeTextOwner": {
@@ -980,26 +1640,27 @@
   },
   "diagnostics": [],
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\03-erd-baza-dannyh.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/03-erd-baza-dannyh.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/03-erd-baza-dannyh.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/03-erd-baza-dannyh.browser-check.json"
   },
   "visualReview": "not-requested",
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 21
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 28
   },
-  "finishedAt": "2026-12-24T18:24:35.890Z",
-  "durationMs": 2676,
+  "finishedAt": "2026-12-26T00:04:37.476Z",
+  "durationMs": 5916,
   "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
     "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
+    "checkedAt": null,
+    "source": null,
     "noticeRequired": false,
-    "noticeText": null
+    "noticeText": null,
+    "reason": "cache-unavailable"
   }
 }

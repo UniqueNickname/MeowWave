@@ -10,20 +10,28 @@
     "repository": {
       "url": "https://github.com/UniqueNickname/MeowWave.git",
       "provider": "github",
-      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      "revision": "8af59f10dcffedcfde637c4baa015609471b5a50"
     }
   },
-  "layout": { "mode": "auto" },
+  "layout": {
+    "mode": "auto"
+  },
   "components": [
     {
       "id": "win",
       "type": "frontend",
       "label": "Windows 11",
       "sublabel": "Vue · Tauri · WinRT",
-      "detail": "Frameless-окно, WinRT MediaPlayer, анализ локальных загрузок.",
+      "detail": "Дедуплицированная загрузка из Storage; быстрый Range-resume той же копии; WinRT после полной проверки. Локальный анализ.",
       "sources": [
-        { "path": "apps/client/src-tauri/tauri.windows.conf.json", "line": 1 },
-        { "path": "apps/client/src-tauri/src/audio/windows.rs", "line": 1 }
+        {
+          "path": "apps/client/src-tauri/src/library/catalog/storage/transfer.rs",
+          "line": 48
+        },
+        {
+          "path": "apps/client/src-tauri/src/downloads/windows/storage_wait.rs",
+          "line": 23
+        }
       ]
     },
     {
@@ -31,10 +39,12 @@
       "type": "frontend",
       "label": "Android",
       "sublabel": "Vue · Tauri · Media3",
-      "detail": "Общий Vue-интерфейс и отдельные платформенные адаптеры (ADR-29).",
+      "detail": "Media3 получает playback-ticket; офлайн — постоянный read-ticket.",
       "sources": [
-        { "path": "apps/client/src-tauri/tauri.android.conf.json", "line": 1 },
-        { "path": "apps/client/src-tauri/src/android_playback.rs", "line": 8 }
+        {
+          "path": "apps/client/src-tauri/src/android_account_core/playback.rs",
+          "line": 225
+        }
       ]
     },
     {
@@ -42,95 +52,310 @@
       "type": "database",
       "label": "SQLite Windows",
       "sublabel": "Профиль · локальные файлы",
-      "sources": [{ "path": "apps/client/src-tauri/migrations/0020_managed_audio.sql", "line": 1 }]
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/migrations/0020_managed_audio.sql",
+          "line": 1
+        }
+      ]
     },
     {
       "id": "anddb",
       "type": "database",
       "label": "SQLite Android",
       "sublabel": "Профиль · кеш",
-      "sources": [{ "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql", "line": 1 }]
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql",
+          "line": 1
+        }
+      ]
     },
     {
       "id": "server",
       "type": "backend",
       "label": "MeowWave Server",
       "sublabel": "Axum · REST /v1",
-      "sources": [{ "path": "apps/server/src/lib.rs", "line": 1 }]
+      "sources": [
+        {
+          "path": "apps/server/src/lib.rs",
+          "line": 1
+        }
+      ]
     },
     {
       "id": "serverdb",
       "type": "database",
       "label": "SQLite сервера",
       "sublabel": "Каталог · синхронизация",
-      "sources": [{ "path": "apps/server/src/database.rs", "line": 20 }]
+      "sources": [
+        {
+          "path": "apps/server/src/database.rs",
+          "line": 20
+        }
+      ]
     },
     {
       "id": "storage",
       "type": "backend",
       "label": "MeowWave Storage",
-      "sublabel": "Выдача файлов · инвентарь",
-      "sources": [{ "path": "apps/storage/src/lib.rs", "line": 321, "label": "stage" }]
+      "sublabel": "Владелец · проверка · выдача",
+      "sources": [
+        {
+          "path": "apps/storage/src/worker.rs",
+          "line": 190
+        },
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 272
+        },
+        {
+          "path": "apps/storage/src/online_cache.rs",
+          "line": 150
+        }
+      ],
+      "detail": "Встроенный Storage: локальный SearchPlan, обложки, повторная проверка FFprobe, постоянные объекты и онлайн-кеш."
     },
     {
       "id": "disk",
       "type": "external",
       "label": "Диск",
-      "sublabel": "Аудио и обложки",
-      "icon": "bucket"
+      "sublabel": "audio/ · artwork/ · online-cache/",
+      "icon": "bucket",
+      "sources": [
+        {
+          "path": "apps/storage/src/online_cache.rs",
+          "line": 150
+        }
+      ]
     },
     {
       "id": "ext",
       "type": "external",
       "label": "Разрешённый источник аудио",
-      "sources": [{ "path": "docs/ARCHITECTURE.md", "line": 19 }]
+      "sources": [
+        {
+          "path": "packages/native-music/src/lib.rs",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Download Worker",
+      "sublabel": "Аудио · SearchPlan",
+      "detail": "Внешний аудио-only процесс: claim, поиск, временный файл, проверенные байты по ticket. Не публикует объект сам.",
+      "sources": [
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 162
+        },
+        {
+          "path": "apps/storage/src/worker/sources/audio.rs",
+          "line": 247
+        },
+        {
+          "path": "apps/server/src/storage_coordination/node_admin.rs",
+          "line": 47
+        }
+      ]
     }
   ],
   "boundaries": [
-    { "kind": "region", "label": "Desktop-клиент", "wraps": ["win", "windb"] },
-    { "kind": "region", "label": "Android-клиент", "wraps": ["and", "anddb"] },
-    { "kind": "region", "label": "Бэкенд · один или разные хосты (ADR-26)", "wraps": ["server", "serverdb", "storage", "disk"] }
+    {
+      "kind": "region",
+      "label": "Desktop-клиент",
+      "wraps": [
+        "win",
+        "windb"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Android-клиент",
+      "wraps": [
+        "and",
+        "anddb"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Бэкенд · один или разные хосты (ADR-26)",
+      "wraps": [
+        "server",
+        "serverdb",
+        "storage",
+        "disk"
+      ]
+    }
   ],
   "connections": [
-    { "id": "win-api", "from": "win", "to": "server", "label": "HTTPS · /v1 · JSON", "variant": "emphasis" },
-    { "id": "and-api", "from": "and", "to": "server", "label": "HTTPS · /v1 · JSON", "variant": "emphasis" },
-    { "id": "win-db", "from": "win", "to": "windb", "label": "Кеш · managed audio" },
-    { "id": "and-db", "from": "and", "to": "anddb", "label": "Кеш · outbox" },
-    { "id": "sql", "from": "server", "to": "serverdb", "label": "SQL · транзакции" },
+    {
+      "id": "win-api",
+      "from": "win",
+      "to": "server",
+      "label": "HTTPS · /v1 · JSON",
+      "variant": "emphasis"
+    },
+    {
+      "id": "and-api",
+      "from": "and",
+      "to": "server",
+      "label": "HTTPS · /v1 · JSON",
+      "variant": "emphasis"
+    },
+    {
+      "id": "win-db",
+      "from": "win",
+      "to": "windb",
+      "label": "Кеш · managed audio"
+    },
+    {
+      "id": "and-db",
+      "from": "and",
+      "to": "anddb",
+      "label": "Кеш · outbox"
+    },
+    {
+      "id": "sql",
+      "from": "server",
+      "to": "serverdb",
+      "label": "SQL · транзакции"
+    },
+    {
+      "id": "serve",
+      "from": "storage",
+      "to": "disk",
+      "label": "Аудио · обложки · миниатюры"
+    },
     {
       "id": "node-reg",
       "from": "storage",
       "to": "server",
-      "label": "Регистрация · heartbeat · реестр",
-      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 13 }]
+      "label": "Heartbeat · реестр",
+      "citations": [
+        {
+          "path": "apps/storage/src/session.rs",
+          "line": 87
+        }
+      ]
     },
-    { "id": "leases", "from": "server", "to": "storage", "label": "Очередь · политики", "variant": "dashed" },
-    { "id": "serve", "from": "storage", "to": "disk", "label": "Аудио · обложки · миниатюры" },
+    {
+      "id": "leases",
+      "from": "server",
+      "to": "storage",
+      "label": "Очередь · политика",
+      "variant": "dashed",
+      "citations": [
+        {
+          "path": "apps/server/src/storage_coordination/queue.rs",
+          "line": 179
+        }
+      ]
+    },
+    {
+      "id": "worker-claim",
+      "from": "worker",
+      "to": "server",
+      "label": "Claim · heartbeat",
+      "variant": "dashed",
+      "citations": [
+        {
+          "path": "apps/server/src/storage_coordination/download.rs",
+          "line": 66
+        }
+      ]
+    },
+    {
+      "id": "worker-audio",
+      "from": "worker",
+      "to": "ext",
+      "label": "SearchPlan · аудио",
+      "citations": [
+        {
+          "path": "apps/storage/src/worker/sources/audio.rs",
+          "line": 247
+        }
+      ]
+    },
+    {
+      "id": "worker-put",
+      "from": "worker",
+      "to": "storage",
+      "label": "PUT · ticket · fence",
+      "variant": "security",
+      "citations": [
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 272
+        }
+      ]
+    },
+    {
+      "id": "builtin-acquire",
+      "from": "storage",
+      "to": "ext",
+      "label": "Встроенный SearchPlan",
+      "variant": "dashed",
+      "citations": [
+        {
+          "path": "apps/storage/src/worker.rs",
+          "line": 190
+        }
+      ]
+    },
     {
       "id": "win-direct",
       "from": "win",
       "to": "storage",
-      "label": "Авторизованный прямой доступ",
+      "label": "Ticket · проверка файла",
       "variant": "security",
-      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 16 }]
+      "citations": [
+        {
+          "path": "apps/client/src-tauri/src/library/catalog/storage/transfer.rs",
+          "line": 48
+        }
+      ]
     },
     {
       "id": "and-direct",
       "from": "and",
       "to": "storage",
-      "label": "Авторизованный прямой доступ",
+      "label": "Ticket · Media3 Range",
       "variant": "security",
-      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 17 }]
+      "citations": [
+        {
+          "path": "apps/server/src/storage_coordination/read.rs",
+          "line": 105
+        }
+      ]
     },
-    { "id": "win-audio", "from": "win", "to": "ext", "label": "Аудио напрямую", "variant": "dashed" },
-    { "id": "and-audio", "from": "and", "to": "ext", "label": "Аудио напрямую", "variant": "dashed" },
     {
       "id": "server-meta",
       "from": "server",
       "to": "ext",
       "label": "Только метаданные",
       "variant": "dashed",
-      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 18 }]
+      "citations": [
+        {
+          "path": "apps/server/src/catalog.rs",
+          "line": 200
+        }
+      ]
+    },
+    {
+      "id": "win-vk",
+      "from": "win",
+      "to": "ext",
+      "label": "VK · ручная ссылка",
+      "variant": "dashed",
+      "citations": [
+        {
+          "path": "apps/client/src-tauri/src/downloads/windows/local_file.rs",
+          "line": 70
+        }
+      ]
     }
   ],
   "cards": [
@@ -138,18 +363,18 @@
       "dot": "violet",
       "title": "Размещение",
       "items": [
-        "Server и Storage могут жить на одном телефоне/ПК или на разных хостах (ADR-26).",
-        "Бэкенд не привязан к хосту: перенос через backup/restore с сохранением данных.",
-        "Транспорт — слой развёртывания: локально или по HTTPS (туннели, proxy, Tailscale)."
+        "Server и Storage могут размещаться на одном телефоне или разных хостах; Termux Bionic требует отдельной приёмки.",
+        "Внешний Worker можно запустить на ПК отдельно; при отключении доступные встроенные загрузчики продолжают работать.",
+        "Бэкенд не привязан к хосту; HTTPS/loopback и backup/restore."
       ]
     },
     {
       "dot": "rose",
       "title": "Платформенные ограничения",
       "items": [
-        "Анализ готовых локальных загрузок — только Windows-клиент (ADR-27).",
-        "Модель и Media3 не включаются в Android-бэкенд; плеер — Kotlin-плагин Media3.",
-        "Доверие к APK или установщику не заменяет проверку сессии и владельца."
+        "Windows проверяет полный файл; возобновление только активной передачи с тем же digest/ETag. Android Media3 использует Range.",
+        "Клиенты не скачивают аудио из внешних источников, кроме ручного VK; Monochrome — интерактивная авторизация.",
+        "Физическая приёмка Windows/Android/Termux ещё открыта; Linux x64/ARM64 подтверждены сквозным CI."
       ]
     }
   ]

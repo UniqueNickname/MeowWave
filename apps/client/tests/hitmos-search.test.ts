@@ -28,6 +28,6 @@ describe('active audio providers', () => {
     expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'fixture' })
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'soundcloud', externalKeys: ['123'] })
     mount.querySelector<HTMLButtonElement>('[aria-label="Play SoundCloud track from SoundCloud"]')!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'soundcloud', externalId: '123', title: soundcloud.title }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'soundcloud', externalId: '123', title: soundcloud.title, durationMs: soundcloud.duration_ms }))
   })
 })

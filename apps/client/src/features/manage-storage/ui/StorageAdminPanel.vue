@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
+import type { StorageNode, StorageOverview, StoragePairing } from '../../../shared/platform'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   cancelStorageJob, clearStorageHistory, createStoragePairing, forgetStorageNode, readStorageOverview,
-  requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
+  requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
-import { notify, UiButton, UiDisclosure, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
-import StorageJobDetails from './StorageJobDetails.vue'
+import { notify, UiButton, UiDisclosure, UiField, UiPanel, UiSelect, UiSwitch } from '../../../shared/ui'
+import { useStoragePolicyForm } from '../model/useStoragePolicyForm'
+import StorageJobList from './StorageJobList.vue'
+import StorageNodeDiagnostics from './StorageNodeDiagnostics.vue'
 
 const emit = defineEmits<{ expired: [] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -16,15 +18,16 @@ const overview = ref<StorageOverview>()
 const denied = ref(false)
 const busy = ref(false)
 const error = ref<keyof Messages>()
-const budget = ref('')
-const concurrency = ref('')
-const enabled = ref(false)
+const { budget, concurrency, enabled, cacheBudget, cacheTtl, canSave, dirty, applyPolicy, updatedPolicy } = useStoragePolicyForm(overview)
 const revokeId = ref('')
 const forgetId = ref('')
 const showHistory = ref(false)
 const nodeId = ref('')
 const endpoint = ref('')
+const role = ref<'builtin' | 'external'>('builtin')
+const pairName = ref('')
 const pairing = ref<StoragePairing>()
+const nodeSettings = ref<Record<string, { name: string; preferred: boolean; maxJobs: string }>>({})
 let disposed = false
 let pairingTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -45,19 +48,9 @@ const canClearHistory = computed(() => {
   return !!queue && (queue.counts.failed + queue.counts.completed + queue.counts.cancelled > 0
     || queue.batches.some(batch => batch.active_jobs === 0))
 })
-const canSave = computed(() => {
-  const bytes = Math.round(Number(budget.value) * 1e9)
-  const jobs = Number(concurrency.value)
-  return Number.isSafeInteger(bytes) && bytes > 0 && Number.isInteger(jobs) && jobs >= 1 && jobs <= 16
-})
-const dirty = computed(() => {
-  const policy = overview.value?.policy
-  return !!policy && (enabled.value !== policy.auto_fill_enabled
-    || Math.round(Number(budget.value) * 1e9) !== policy.disk_budget_bytes
-    || Number(concurrency.value) !== policy.max_concurrent_jobs)
-})
 const inventory = computed(() => overview.value?.queue.inventory ?? [])
 const stored = computed(() => inventory.value.reduce((sum, item) => sum + item.ready_bytes, 0))
+const cached = computed(() => inventory.value.reduce((sum, item) => sum + (item.cache_bytes ?? 0), 0))
 const verified = computed(() => inventory.value.reduce((sum, item) => sum + item.ready, 0))
 const online = computed(() => overview.value?.nodes.items.filter(node => node.enabled && node.online).length ?? 0)
 const activeJobs = computed(() => {
@@ -68,14 +61,12 @@ const visibleJobs = computed(() => (overview.value?.queue.items ?? []).filter(jo
   showHistory.value || !['completed', 'cancelled'].includes(job.status)))
 const nodeIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const canPair = computed(() => nodeIdPattern.test(nodeId.value.trim()) && !!endpoint.value.trim())
+const roleOptions = computed(() => [
+  { value: 'builtin' as const, label: t('storageRoleBuiltin') },
+  { value: 'external' as const, label: t('storageRoleExternal') },
+])
 const numberFormat = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }))
 const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }))
-
-function applyPolicy(policy: StoragePolicy) {
-  enabled.value = policy.auto_fill_enabled
-  budget.value = String(policy.disk_budget_bytes / 1e9)
-  concurrency.value = String(policy.max_concurrent_jobs)
-}
 
 async function load() {
   const next = await readStorageOverview()
@@ -90,6 +81,36 @@ async function load() {
   revokeId.value = ''
   forgetId.value = ''
   applyPolicy(next.policy)
+  const settings: Record<string, { name: string; preferred: boolean; maxJobs: string }> = {}
+  for (const node of next.nodes.items) {
+    settings[node.id] = {
+      name: node.display_name ?? '',
+      preferred: node.preferred,
+      maxJobs: node.max_concurrent_jobs === null ? '' : String(node.max_concurrent_jobs),
+    }
+  }
+  nodeSettings.value = settings
+}
+
+function nodeCanSave(node: StorageNode) {
+  const settings = nodeSettings.value[node.id]
+  if (!settings) return false
+  if (settings.maxJobs === '') return true
+  const jobs = Number(settings.maxJobs)
+  return Number.isInteger(jobs) && jobs >= 1 && jobs <= 16
+}
+
+function saveNode(node: StorageNode) {
+  const settings = nodeSettings.value[node.id]
+  if (!settings || !nodeCanSave(node)) return
+  return action(async () => {
+    await updateStorageNode(node.id, {
+      display_name: settings.name.trim() || null,
+      preferred: settings.preferred,
+      max_concurrent_jobs: settings.maxJobs === '' ? null : Number(settings.maxJobs),
+    })
+    if (!disposed) notify.success(t('storageNodeSaved'))
+  })
 }
 
 function fail(reason: unknown) {
@@ -141,12 +162,7 @@ function refresh() {
 
 function saveLimits() {
   if (!overview.value || !canSave.value || !dirty.value) return
-  const policy = {
-    ...overview.value.policy,
-    auto_fill_enabled: enabled.value,
-    disk_budget_bytes: Math.round(Number(budget.value) * 1e9),
-    max_concurrent_jobs: Number(concurrency.value),
-  }
+  const policy = updatedPolicy(overview.value.policy)
   return action(async () => {
     await updateStoragePolicy(policy)
     if (!disposed) notify.success(t('storagePolicySaved'))
@@ -162,7 +178,12 @@ function pair() {
   if (!canPair.value) return
   clearPairing()
   return action(async () => {
-    const result = await createStoragePairing(nodeId.value.trim(), endpoint.value.trim())
+    const result = await createStoragePairing(
+      nodeId.value.trim(),
+      endpoint.value.trim(),
+      role.value,
+      pairName.value.trim() || null,
+    )
     if (disposed) return
     pairing.value = result
     pairingTimer = setTimeout(clearPairing, Math.max(0, result.expires_at_ms - Date.now()))
@@ -177,50 +198,11 @@ function size(bytes: number | null) {
   return t('storageBytes', { size: numberFormat.value.format(bytes) })
 }
 
-function jobStatus(status: string) {
-  switch (status) {
-    case 'queued': return t('storageQueued')
-    case 'running': return t('storageRunning')
-    case 'retry': return t('storageRetry')
-    case 'failed': return t('storageFailed')
-    case 'completed': return t('storageCompleted')
-    case 'cancelled': return t('storageCancelled')
-    default: return status
-  }
-}
-
-function jobKind(kind: string) {
-  switch (kind) {
-    case 'resolve': return t('storageAudio')
-    case 'audio': return t('storageAudio')
-    case 'artwork': return t('storageArtwork')
-    case 'lyrics': return t('storageLyrics')
-    default: return kind
-  }
-}
-
 onMounted(refresh)
 onUnmounted(() => {
   disposed = true
   clearPairing()
 })
-function failureLabel(code: string): string {
-  switch (code) {
-    case 'PERMISSION_DENIED': return t('storagePermissionDenied')
-    case 'IO_ERROR': return t('storageIoError')
-    case 'DATABASE_ERROR': return t('storageDatabaseError')
-    case 'SOURCE_UNAVAILABLE': return t('storageDiagnostics.sourceUnavailable')
-    case 'INVALID_MEDIA': return t('storageDiagnostics.invalidMedia')
-    case 'NETWORK': return t('storageDiagnostics.network')
-    case 'DISK_FULL': return t('storageDiagnostics.diskFull')
-    case 'LEASE_EXPIRED': return t('storageDiagnostics.leaseExpired')
-    case 'RIGHTS_UNVERIFIED': return t('storageDiagnostics.rights')
-    case 'INTERNAL': return t('storageDiagnostics.internal')
-    case 'OWNER_CANCELLED': return t('storageCancelled')
-    default: return code
-  }
-}
-
 </script>
 
 <template>
@@ -252,6 +234,10 @@ function failureLabel(code: string): string {
           <div :class="$style.stat">
             <strong>{{ size(stored) }}</strong>
             <span>{{ t('storageRegisteredUsage') }}</span>
+          </div>
+          <div :class="$style.stat">
+            <strong>{{ size(cached) }}</strong>
+            <span>{{ t('storageCacheSize') }}</span>
           </div>
           <div :class="$style.stat">
             <strong>{{ verified }}</strong>
@@ -299,6 +285,18 @@ function failureLabel(code: string): string {
                 {{ t('storageConcurrencyHint') }}
               </p>
             </div>
+            <div :class="$style.copy">
+              <UiField id="storage-cache-budget" v-model="cacheBudget" :label="t('storageCacheBudget')" :disabled="busy" />
+              <p :class="$style.muted">
+                {{ t('storageCacheBudgetHint') }}
+              </p>
+            </div>
+            <div :class="$style.copy">
+              <UiField id="storage-cache-ttl" v-model="cacheTtl" :label="t('storageCacheTtl')" :disabled="busy" />
+              <p :class="$style.muted">
+                {{ t('storageCacheTtlHint') }}
+              </p>
+            </div>
           </div>
           <div v-if="dirty" :class="$style.actions">
             <UiButton variant="ghost" :disabled="busy" @click="applyPolicy(overview.policy)">
@@ -322,11 +320,12 @@ function failureLabel(code: string): string {
         <ul v-else :class="$style.items">
           <li v-for="node in overview.nodes.items" :key="node.id">
             <div :class="$style.row">
-              <strong :class="$style.copy">{{ node.endpoint }}</strong>
+              <strong :class="$style.copy">{{ node.display_name || node.endpoint }}</strong>
               <span :class="[$style.status, node.enabled && node.online && $style.online]">
                 {{ t(node.enabled ? (node.online ? 'storageOnline' : 'storageOffline') : 'storageRevoked') }}
               </span>
             </div>
+            <StorageNodeDiagnostics :node="node" :muted-class="$style.muted" :error-class="$style.error" />
             <template v-if="node.disk_free_bytes !== null && node.disk_total_bytes !== null">
               <p :class="$style.muted">
                 {{ t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) }) }}
@@ -342,6 +341,36 @@ function failureLabel(code: string): string {
                 {{ t('storageHealthy') }}
               </p>
             </div>
+            <UiDisclosure :label="t('storageNodeSettings')" :class="$style.details" compact>
+              <form v-if="nodeSettings[node.id]" :class="$style.group" @submit.prevent="saveNode(node)">
+                <UiField
+                  :id="`storage-node-name-${node.id}`" v-model="nodeSettings[node.id].name"
+                  :label="t('storageNodeName')" :disabled="busy" :max-length="64"
+                />
+                <p :class="$style.muted">
+                  {{ t('storageNodeNameHint') }}
+                </p>
+                <UiSwitch
+                  :id="`storage-node-preferred-${node.id}`" v-model="nodeSettings[node.id].preferred"
+                  :label="t('storageNodePreferred')" :disabled="busy"
+                />
+                <p :class="$style.muted">
+                  {{ t('storageNodePreferredHint') }}
+                </p>
+                <UiField
+                  :id="`storage-node-max-jobs-${node.id}`" v-model="nodeSettings[node.id].maxJobs"
+                  :label="t('storageNodeMaxJobs')" :disabled="busy" :max-length="2"
+                />
+                <p :class="$style.muted">
+                  {{ t('storageNodeMaxJobsHint') }}
+                </p>
+                <div :class="$style.actions">
+                  <UiButton variant="primary" type="submit" :disabled="busy || !nodeCanSave(node)">
+                    {{ t('storageSave') }}
+                  </UiButton>
+                </div>
+              </form>
+            </UiDisclosure>
             <div v-if="!node.enabled" :class="$style.actions">
               <UiButton v-if="forgetId !== node.id" variant="ghost" :disabled="busy || dirty" @click="forgetId = node.id">
                 {{ t('storageForgetNode') }}
@@ -386,6 +415,14 @@ function failureLabel(code: string): string {
           <form :class="$style.group" @submit.prevent="pair">
             <UiField id="storage-node-id" v-model="nodeId" :label="t('storageNodeId')" :disabled="busy" :max-length="36" />
             <UiField id="storage-endpoint" v-model="endpoint" :label="t('storageEndpoint')" type="url" :disabled="busy" :max-length="2048" />
+            <UiSelect id="storage-node-role" v-model="role" :label="t('storageNodeRole')" :options="roleOptions" :disabled="busy" />
+            <p :class="$style.muted">
+              {{ t('storageNodeRoleHint') }}
+            </p>
+            <UiField id="storage-node-pair-name" v-model="pairName" :label="t('storageNodeName')" :disabled="busy" :max-length="64" />
+            <p :class="$style.muted">
+              {{ t('storageNodePairNameHint') }}
+            </p>
             <UiButton type="submit" :disabled="busy || !canPair">
               {{ t('storageCreatePairing') }}
             </UiButton>
@@ -432,47 +469,10 @@ function failureLabel(code: string): string {
           <p v-if="!visibleJobs.length" :class="$style.muted">
             {{ t('storageNoJobs') }}
           </p>
-          <ul v-else :class="$style.items">
-            <li v-for="job in visibleJobs" :key="job.id">
-              <div :class="$style.row">
-                <strong :class="$style.copy">{{ job.title || t('storageUnknownTarget') }}</strong>
-                <span :class="$style.status">{{ jobStatus(job.status) }}</span>
-              </div>
-              <p :class="$style.muted">
-                {{ jobKind(job.kind) }}
-                <template v-if="job.local_import || ['transferring', 'transferred', 'transfer_failed'].includes(job.diagnostics?.local_state ?? '')">
-                  · {{ t('storageLocalImport') }}
-                </template>
-                <template v-else-if="job.kind === 'resolve'">
-                  · {{ t('storageResolve') }}
-                </template>
-                · {{ t('storageAttempts', { count: job.attempt }) }}
-              </p>
-              <p v-if="job.diagnostics && ['queued', 'running', 'retry', 'failed'].includes(job.status)" :class="$style.muted">
-                {{ job.kind === 'artwork' && ['client_online', 'client_offline', 'no_reported_copy'].includes(job.diagnostics.local_state) ? t(`storageDiagnostics.artwork.${job.diagnostics.local_state}`) : t(`storageDiagnostics.local.${job.diagnostics.local_state}`) }}
-                <template v-if="job.diagnostics.local_reason">
-                  · {{ t(`storageDiagnostics.reason.${job.diagnostics.local_reason}`) }}
-                </template>
-              </p>
-              <p v-if="job.error_code && !(job.status === 'running' && job.diagnostics?.local_state === 'transferring' && job.error_code === 'SOURCE_UNAVAILABLE')" :class="$style.error">
-                {{ job.diagnostics?.local_state === 'transfer_failed' && job.error_code === 'SOURCE_UNAVAILABLE' ? t('storageDiagnostics.local.transfer_failed') : failureLabel(job.error_code) }}
-              </p>
-              <p v-if="job.error_code === 'SOURCE_UNAVAILABLE' && job.diagnostics?.known_sources.length === 1 && job.diagnostics.known_sources[0] === 'flacora' && job.diagnostics.local_state !== 'transferring'" :class="$style.muted">
-                {{ t('storageDiagnostics.flacoraLocal') }}
-              </p>
-              <div :class="$style.actions">
-                <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && job.error_code === 'OWNER_CANCELLED')" variant="ghost" :disabled="busy || dirty" @click="action(() => retryStorageJob(job.id))">
-                  {{ t('storageRetryJob') }}
-                </UiButton>
-                <UiButton v-if="['queued', 'running', 'retry', 'failed'].includes(job.status)" variant="ghost" :disabled="busy || dirty" @click="removeJob(job.id)">
-                  {{ t('storageRemoveJob') }}
-                </UiButton>
-              </div>
-              <UiDisclosure :label="t('storageTechnical')" :class="$style.details" compact>
-                <StorageJobDetails :job="job" :muted-class="$style.muted" />
-              </UiDisclosure>
-            </li>
-          </ul>
+          <StorageJobList
+            v-else :jobs="visibleJobs" :disabled="busy || dirty" :classes="$style"
+            @retry="id => action(() => retryStorageJob(id))" @remove="removeJob"
+          />
         </UiDisclosure>
       </UiPanel>
     </template>

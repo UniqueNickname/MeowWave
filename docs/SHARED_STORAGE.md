@@ -1,5 +1,8 @@
 # Общее хранилище MeowWave (ADR-23/24)
 
+> Актуальный путь PR #215: Server управляет очередью, встроенный Storage или внешний Download Worker получает аудио, основной Storage проверяет и публикует байты. Клиенты не запускают прямые загрузчики (ручной VK исключён). Онлайн-кеш отделён от постоянной коллекции; prefetch использует отдельное временное намерение. Старые описания клиентского fallback ниже исторические; действующие детали в [DEPLOYMENT](DEPLOYMENT.md), [DOWNLOADS](DOWNLOADS.md) и [плане миграции](../TASK-STORAGE-DOWNLOADS.md).
+
+
 Архитектура и сценарии владельца определены в ADR-23/24/26. Реализованные маршруты описаны в [OpenAPI](openapi.yaml), текущие режимы пополнения — в разделе [автоматической сверки](#автоматическая-сверка-библиотеки), запуск — в [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Распределение ответственности
@@ -59,7 +62,7 @@ D:/MeowWaveStorage/
   config.toml
 ````
 
-Проверять actual MIME/container/codec, размер, длительность, допустимость версии, SHA-256, по возможности fingerprint; digest равен только идентичным байтам, не доказательство идентичности записи. Не маркировать MP3 как M4A и не выдавать транскодированный lossy за lossless. Писать .part в том же FS, fsync, atomic rename, commit inventory, затем ack; crash между шагами восстанавливать сверкой. Не перезаписывать ручные файлы; symlink/reparse/path traversal отклоняются. При недостатке диска не запускать новые jobs, показать состояние. Общее хранилище накопительное, не применять 14-дневную очистку. Удаление общего файла только явным админским действием с проверкой references/lease; метаданные остаются. Бэкап центральной БД и резервная копия общего диска — разные операции; восстановление через inventory reconcile, потерянные объекты ставятся в retry при наличии допустимого источника.
+Проверять actual MIME/container/codec, размер, длительность, допустимость версии, SHA-256, по возможности fingerprint; digest равен только идентичным байтам, не доказательство идентичности записи. Не маркировать MP3 как M4A и не выдавать транскодированный lossy за lossless. Писать .part в том же FS, fsync, atomic rename, commit inventory, затем ack; crash между шагами восстанавливать сверкой. Не перезаписывать ручные файлы; symlink/reparse/path traversal отклоняются. При недостатке диска не запускать новые jobs, показать состояние. Общее хранилище накопительное, не применять 14-дневную очистку. Временный кеш `temporary/` — рабочая область загрузок, а не хранилище: сироты прерванного запуска удаляются при открытии узла под эксклюзивным lock, объём новых загрузок ограничивают бюджет и резерв диска; накопительными остаются `audio/`, `artwork/` и карантин. Удаление общего файла только явным админским действием с проверкой references/lease; метаданные остаются. Бэкап центральной БД и резервная копия общего диска — разные операции; восстановление через inventory reconcile, потерянные объекты ставятся в retry при наличии допустимого источника.
 
 ## Приёмка
 
@@ -125,7 +128,7 @@ Storage placement fallback: successful client downloads include the actual displ
 
 Storage reuses the exact allowlisted artwork URLs observed by the client when the album/artist names agree. Missing files may be assigned a corrected path on re-download; files still present are never silently moved or overwritten. Remove an incorrect shared copy through the admin deletion flow and schedule the missing object again.
 
-New nodes create only the temporary working directory at startup; legacy audio/artwork directories and quarantine are created on demand. The unused incoming directory is no longer created. Existing directories are not automatically deleted.
+New nodes create only the temporary working directory at startup and clear files orphaned by an interrupted run under the exclusive lock, because nothing else writes there while the node is closed; legacy audio/artwork directories and quarantine are created on demand. The unused incoming directory is no longer created. Existing directories are not automatically deleted.
 
 При первом heartbeat, восстановлении после offline или изменении ревизии включённой политики узел инициирует сверку недостающих копий известных серверу локально доступных записей. Ready на отозванном/выключенном узле не препятствует восстановлению; временно offline включённые узлы сохраняют учёт копий. Активные задачи дедуплицируются, обычный heartbeat не перезапускает failed бесконечно. Автопополнение не включает политику самостоятельно. Storage предпочитает прямую передачу зарегистрированной локальной копии; внешние источники остаются резервным вариантом.
 

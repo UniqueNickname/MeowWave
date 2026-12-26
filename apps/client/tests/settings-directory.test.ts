@@ -138,6 +138,56 @@ describe('settings directory', () => {
     expect(buttons()).toHaveLength(0)
   })
 
+  it('shows worker diagnostics, free capacity and absent capability data', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_connect') return { ...user, role: 'admin' }
+      if (command === 'storage_admin_overview') return {
+        policy: { auto_fill_enabled: true, disk_budget_bytes: 80000000000, max_concurrent_jobs: 3, revision: 1 },
+        nodes: { items: [
+          { id: 'worker', endpoint: 'https://worker.example', display_name: 'Worker One', role: 'external',
+            enabled: true, online: true, disk_total_bytes: null, disk_free_bytes: null,
+            preferred: true, max_concurrent_jobs: 2, active_jobs: 1, free_slots: 1,
+            active_job_details: [{ id: 'job', kind: 'audio', title: 'Moonlit Signal' }],
+            last_heartbeat: Date.UTC(2026, 11, 25, 12, 0), last_error_code: 'NETWORK',
+            capabilities: { platform: 'linux', architecture: 'aarch64', version: '0.1.0',
+              ffmpeg: true, ffprobe: false, ytdlp: true, flacora: false, sources: ['youtube'] } },
+          { id: 'offline', endpoint: 'https://offline.example', display_name: 'Worker Two', role: 'builtin',
+            enabled: true, online: false, disk_total_bytes: null, disk_free_bytes: null,
+            preferred: false, max_concurrent_jobs: null, active_jobs: 0, free_slots: 0,
+            active_job_details: [], last_heartbeat: null, last_error_code: null, capabilities: null },
+        ] },
+        queue: { counts: { queued: 0, running: 1, retry: 0, failed: 0, completed: 0, cancelled: 0 }, items: [], batches: [], inventory: [] },
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await click('#open-settings')
+    await click('#open-storage-settings')
+    await vi.waitFor(() => expect(mount.textContent).toContain('Worker One'))
+    const items = Array.from(mount.querySelectorAll('li'))
+    const worker = items.find(item => item.textContent?.includes('Worker One'))?.textContent
+    expect(worker).toContain('External loader')
+    expect(worker).toContain('Platform: linux · Architecture: aarch64')
+    expect(worker).toContain('Worker version: 0.1.0')
+    expect(worker).toContain('Sources: youtube')
+    expect(worker).toContain('FFmpeg: available')
+    expect(worker).toContain('FFprobe: unavailable')
+    expect(worker).toContain('yt-dlp: available')
+    expect(worker).toContain('Flacora: unavailable')
+    expect(worker).toContain('Active jobs: 1 · Free slots: 1')
+    expect(worker).toContain('Current jobs: Moonlit Signal')
+    expect(worker).toContain('Last activity:')
+    expect(worker).not.toContain('Last activity: not reported')
+    expect(worker).toContain('Last reported error: NETWORK')
+    const offline = items.find(item => item.textContent?.includes('Worker Two'))?.textContent
+    expect(offline).toContain('Sources: not reported')
+    expect(offline).toContain('FFmpeg: not reported')
+    expect(offline).toContain('Active jobs: 0 · Free slots: 0')
+    expect(offline).toContain('Last activity: not reported')
+    expect(offline).toContain('Last reported error: none')
+  })
+
   it('opens a menu without navigating and signs out directly from it', async () => {
     await signIn()
     const original = location.hash

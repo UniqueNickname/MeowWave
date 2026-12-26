@@ -30,8 +30,6 @@ pub(crate) mod metadata;
 pub(crate) mod observations;
 mod offline_artist_albums;
 mod page_read;
-#[cfg(windows)]
-pub(crate) mod prefetched_sources;
 pub(crate) mod projection;
 pub(crate) mod recording_admin;
 pub(crate) mod release_equivalences;

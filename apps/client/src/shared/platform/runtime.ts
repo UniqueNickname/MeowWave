@@ -5,6 +5,7 @@ import { inject, provide, ref } from 'vue'
 import { controlAudio, observeAudioResolution, openAudioFile } from './audio'
 import { connectAccount, logoutAccount, readAccount } from './auth'
 import { readDiscoveryRecording } from './catalog'
+import { importDiscoveryRecording } from './discovery'
 import { cancelDownload, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
 import { invoke } from './invoke'
 import { checkMusicSource, openCatalogSource, openExternalAudio, prefetchCatalogSource } from './music'
@@ -102,6 +103,7 @@ const nativeBindings: ServiceBindings = {
     prepareCatalog: prefetchCatalogSource,
     checkSource: checkMusicSource,
     readDiscoveryRecording,
+    materializeDiscovery: importDiscoveryRecording,
     observeResolution: observeAudioResolution,
     sources: nativePlaybackSources,
   },

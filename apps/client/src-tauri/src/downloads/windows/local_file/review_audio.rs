@@ -14,7 +14,7 @@ pub(super) async fn run(
     auth: &AuthClient,
     job: &Arc<Job>,
     target: &FileRecording,
-    directory: &Path,
+    discovery_id: Option<&str>,
     video: &str,
     mode: &str,
 ) -> Result<(), AudioError> {
@@ -45,14 +45,15 @@ pub(super) async fn run(
     if mode != "keep" && expected.is_none() {
         return Err(AudioError::DownloadIdentityMismatch);
     }
-    job.attempt(
-        Phase::Downloading,
-        Some(DownloadAttempt::Provider {
-            provider: MusicProvider::Youtube.definition().id,
-        }),
-    )?;
-    let worker = job.clone();
-    let directory = directory.to_owned();
+    job.attempt(Phase::Waiting, Some(DownloadAttempt::Storage))?;
+    let (source_title, actual_ms) = crate::downloads::local_file::review::selected_source(
+        auth,
+        &job.scope,
+        target.id,
+        discovery_id,
+        video,
+    )
+    .await?;
     let origin = AudioOrigin::descriptor(
         MusicProvider::Youtube,
         video,
@@ -63,16 +64,12 @@ pub(super) async fn run(
         },
         None,
     );
-    let video = video.to_owned();
-    let title = target.title.clone();
-    let prepared = tauri::async_runtime::spawn_blocking(move || {
-        MusicProvider::Youtube.prepare_download(&video, &title, &directory, |bytes| {
-            worker.transfer_progress(bytes)
-        })
-    })
-    .await
-    .map_err(|_| AudioError::ExternalAudioUnavailable)?
-    .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    let prepared = tokio::select! {
+        result = crate::library::catalog::storage::external::exact_source_audio(
+            auth, &job.scope, MusicProvider::Youtube, video, &source_title, actual_ms,
+        ) => result.map_err(|error| if error == AudioError::PlaybackStoragePending { AudioError::DownloadStorageWaiting } else { error })?.audio,
+        _ = async { while job.progress(0) { tokio::time::sleep(Duration::from_secs(1)).await; } } => return Err(AudioError::DownloadCanceled),
+    };
     job.advance(Phase::Verifying)?;
     let worker = job.clone();
     let mode = mode.to_owned();
@@ -108,7 +105,7 @@ pub(super) async fn run(
     job.check_commit_budget(&mut profile, &audio).await?;
     job.advance(Phase::Committing)?;
     // The local edit does not verify the remote source.
-    profile
+    let asset = profile
         .commit_managed(
             target.id,
             target.title.clone(),
@@ -117,6 +114,9 @@ pub(super) async fn run(
             &metadata,
             CommitOrigin::new(AudioProvenance::new(Delivery::Manual, origin)),
         )
+        .await?;
+    profile
+        .offer_storage_baseline(target.id, &asset.sha256)
         .await?;
     Ok(())
 }

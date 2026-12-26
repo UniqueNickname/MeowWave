@@ -1,5 +1,8 @@
 # Ход реализации MeowWave
 
+**PR #215, ветка миграции (2026-12-26):** внешний Download Worker самостоятельно выполняет SearchPlan и передаёт bytes владельцу Storage по fenced ticket. Синтетический Linux smoke подтвердил поиск без дескриптора, точную передачу, измеренное улучшение и сохранность старой копии, параллельность, восстановление lease, cache promotion/TTL и ручную длительность. Windows/Android используют playback/read tickets; подготовлен переход на единый Storage-путь, включая discovery-очередь, ручной YouTube, preview/review и отдельную интерактивную авторизацию Monochrome. Физические Windows WebView2, Android/Termux и реальные сервисы ещё требуют приёмки. Не считать завершёнными до актуального CI и критериев [TASK-STORAGE-DOWNLOADS](../TASK-STORAGE-DOWNLOADS.md).
+
+
 Срез на 17 декабря 2026 года (UTC). `main` ([`acac4225`](https://github.com/UniqueNickname/MeowWave/commit/acac4225dccae01b046b8df0ace868b4a155ad5a)) и накопительная ветка аудита проверены отдельно. Это состояние исходников и автоматических проверок, не приёмка релиза. Ручная приёмка фиксируется по [AC](ACCEPTANCE_CRITERIA.md).
 
 - **main:** [Checks 49939721822](https://github.com/UniqueNickname/MeowWave/actions/runs/49939721822) точного `acac4225`: 10/10 успешных jobs. Отменённые промежуточные прогоны не засчитаны. В старом линте остаются Annotations форматирования Vue; они исправлены в ветке аудита, не в этом `main`.

@@ -178,21 +178,8 @@ pub(crate) async fn download_inventory_snapshot(
     }
 }
 
-#[derive(Serialize)]
-#[cfg_attr(windows, derive(sqlx::FromRow))]
-pub(crate) struct QueuedDownload {
-    operation_id: String,
-    recording_id: Option<String>,
-    title: String,
-    artist: Option<String>,
-    album: Option<String>,
-    artwork_key: Option<String>,
-    phase: String,
-    error: Option<String>,
-    source_key: Option<String>,
-    discovery_id: Option<String>,
-    duration_ms: Option<i64>,
-}
+mod queue_status;
+pub(crate) use queue_status::QueuedDownload;
 
 #[cfg(windows)]
 pub(crate) fn error_code(error: &impl Serialize) -> String {

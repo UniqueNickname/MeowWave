@@ -32,6 +32,10 @@ export function reportMusicResolution(provider: MusicSearchProvider, candidates:
   return invoke('report_music_resolution', { provider, candidates, matched, accepted })
 }
 
+export function authorizeStorageMonochrome(): Promise<void> {
+  return invoke('monochrome_authorize_storage')
+}
+
 export interface SourceMatch {
   external_key: string
   recording: CatalogTrack
@@ -46,7 +50,7 @@ export function openExternalAudio(
   preview?: { expected_ms: number; actual_ms: number; title: string },
 ): Promise<AudioSnapshot | null> {
   return invoke('audio_open_external', {
-    provider: track.provider, externalId: track.external_id, title: track.title,
+    provider: track.provider, externalId: track.external_id, title: track.title, durationMs: track.duration_ms,
     ...(generation === undefined ? {} : { generation }),
     ...(context ? { context } : {}),
     ...(preview ? { preview } : {}),

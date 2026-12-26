@@ -21,6 +21,10 @@ pub(super) struct Policy {
     revision: i64,
     disk_budget_bytes: i64,
     max_concurrent_jobs: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cache_limit_bytes: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cache_ttl_ms: Option<i64>,
 }
 
 pub(super) async fn require_owner(
@@ -62,8 +66,9 @@ pub(super) async fn get_policy(
     let mut transaction = state.database.begin().await?;
     require_owner(&mut transaction, &headers).await?;
     let policy: Policy = sqlx::query_as(
-        "SELECT auto_fill_enabled, revision, disk_budget_bytes, max_concurrent_jobs
-         FROM storage_policy WHERE singleton = 1",
+         "SELECT p.auto_fill_enabled,p.revision,p.disk_budget_bytes,p.max_concurrent_jobs,
+           c.limit_bytes AS cache_limit_bytes,c.ttl_ms AS cache_ttl_ms
+         FROM storage_policy p CROSS JOIN storage_cache_policy c WHERE p.singleton=1 AND c.singleton=1",
     )
     .fetch_one(&mut *transaction)
     .await?;
@@ -86,6 +91,12 @@ pub(super) async fn update_policy(
         || input.disk_budget_bytes <= 0
         || input.disk_budget_bytes > 9_007_199_254_740_991
         || !(1..=16).contains(&input.max_concurrent_jobs)
+        || input
+            .cache_limit_bytes
+            .is_some_and(|x| !(0..=input.disk_budget_bytes).contains(&x))
+        || input
+            .cache_ttl_ms
+            .is_some_and(|x| !(60000..=2592000000).contains(&x))
     {
         return Err(AuthFailure::Validation);
     }
@@ -112,19 +123,35 @@ pub(super) async fn update_policy(
         return Ok(respond(status, value));
     }
 
-    let policy: Policy = sqlx::query_as(
+    let changed = sqlx::query(
         "UPDATE storage_policy SET auto_fill_enabled = ?, disk_budget_bytes = ?,
              max_concurrent_jobs = ?, revision = revision + 1
-         WHERE singleton = 1 AND revision = ?
-         RETURNING auto_fill_enabled, revision, disk_budget_bytes, max_concurrent_jobs",
+         WHERE singleton = 1 AND revision = ?",
     )
     .bind(input.auto_fill_enabled)
     .bind(input.disk_budget_bytes)
     .bind(input.max_concurrent_jobs)
     .bind(input.revision)
-    .fetch_optional(&mut *transaction)
+    .execute(&mut *transaction)
     .await?
-    .ok_or(AuthFailure::SyncConflict)?;
+    .rows_affected();
+    if changed != 1 {
+        return Err(AuthFailure::SyncConflict);
+    }
+    sqlx::query(
+        "UPDATE storage_cache_policy SET limit_bytes=min(coalesce(?1,limit_bytes),?2),
+      ttl_ms=coalesce(?3,ttl_ms), revision=revision+1 WHERE singleton=1",
+    )
+    .bind(input.cache_limit_bytes)
+    .bind(input.disk_budget_bytes)
+    .bind(input.cache_ttl_ms)
+    .execute(&mut *transaction)
+    .await?;
+    let policy:Policy=sqlx::query_as(
+        "SELECT p.auto_fill_enabled,p.revision,p.disk_budget_bytes,p.max_concurrent_jobs,
+          c.limit_bytes AS cache_limit_bytes,c.ttl_ms AS cache_ttl_ms
+         FROM storage_policy p CROSS JOIN storage_cache_policy c WHERE p.singleton=1 AND c.singleton=1")
+         .fetch_one(&mut *transaction).await?;
     audit(
         &mut transaction,
         &actor,

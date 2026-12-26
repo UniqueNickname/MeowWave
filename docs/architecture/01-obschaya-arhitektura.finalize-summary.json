@@ -6,14 +6,14 @@
   "type": "architecture",
   "quality": "showcase",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.json",
-    "sha256": "5a706a064cf52ed9249ce69178490fa68d93c4521aa7ad6c49464935ee0fc816",
-    "bytes": 7259
+    "path": "/tmp/mw-archify-final/01-obschaya-arhitektura.json",
+    "sha256": "9ebc3b1082a2e3b33961acbcb744ebd06438822ef663eb6841bda5943a162f13",
+    "bytes": 10978
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.html",
-    "sha256": "18d1206e28baab439bfdd7aec05ee8b1013cabea39a6a9e0f6f09561245f1d0d",
-    "bytes": 1262975
+    "path": "/tmp/mw-archify-final/01-obschaya-arhitektura.html",
+    "sha256": "ac641c0d2883ceeb00583f3da4802c31cbf3ccd16f8d7668a63c7676fc6046fb",
+    "bytes": 1273063
   },
   "gates": {
     "validate": "pass",
@@ -21,56 +21,46 @@
     "check": "pass",
     "browser-check": "pass"
   },
-  "diagnostics": [
-    {
-      "code": "repository-evidence/comment-only-citation",
-      "severity": "warning",
-      "message": "/components/2/sources/0 cites only comments or blank lines (packages/native-music/src/lib.rs:1); cite executable code or a live call site for behavior claims.",
-      "subject": {
-        "surface": "repository-evidence",
-        "path": "/components/2/sources/0",
-        "diagramType": "architecture",
-        "collection": "components",
-        "nodeId": "native",
-        "componentId": "native"
-      },
-      "evidence": {
-        "sourcePath": "packages/native-music/src/lib.rs",
-        "line": 1,
-        "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
-      },
-      "supportedFixes": [
-        "expand or move the cited range to include executable code or the live call site"
-      ]
-    }
-  ],
+  "diagnostics": [],
   "diagnosticSummary": {
-    "total": 1,
-    "shown": 1,
+    "total": 0,
+    "shown": 0,
     "truncated": false
   },
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\01-obschaya-arhitektura.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/01-obschaya-arhitektura.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/01-obschaya-arhitektura.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/01-obschaya-arhitektura.browser-check.json"
   },
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 16
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 29
   },
-  "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
-    "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
+  "codeAnalysisOffer": {
+    "action": "offer-code-analysis",
+    "reason": "Archify’s built-in Architecture Diagnosis adds component findings, a radial star map, and a rotatable 3D view of repository dependencies.",
+    "instruction": "Use the referenced pitch once per repository and wait for consent before starting.",
+    "dependencies": "installed",
+    "diagramButton": true,
+    "quality": "showcase",
+    "start": {
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/tmp/mw-archify/.agents/skills/archify/bin/archify.mjs",
+        "start",
+        "/tmp/mw-archify",
+        "--ir",
+        "/tmp/mw-archify-final/01-obschaya-arhitektura.json",
+        "--quality",
+        "showcase"
+      ]
+    },
+    "linkedDiagrams": true,
+    "reference": "references/delivery-contract.md#architecture-diagnosis-offer"
   },
   "visualReview": "not-requested",
-  "durationMs": 4251,
+  "durationMs": 11625,
   "browserCheck": {
     "requested": true,
     "ran": true
@@ -78,39 +68,65 @@
   "visualReviewRecommendation": {
     "action": "inspect-route-readability",
     "signals": {
-      "routesOverSuggestedBends": 1
+      "resolvedCrossovers": 2
     },
     "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
     "affectedRoutes": {
-      "crossings": [],
-      "detours": [
+      "crossings": [
         {
-          "relationship": {
-            "id": "cache",
-            "from": "tauri",
-            "to": "clientdb",
-            "label": "Кеш · outbox",
-            "collectionIndex": 1,
-            "artifactIndex": 2
+          "left": {
+            "id": "objects",
+            "from": "storage",
+            "to": "disk",
+            "label": "Запись объектов",
+            "collectionIndex": 5,
+            "artifactIndex": 6
           },
-          "bends": 3,
-          "stretch": 1.08,
-          "directCorridorBlockers": [
-            {
-              "id": "vue",
-              "label": "Vue 3 · FSD",
-              "box": [
-                350,
-                72,
-                172,
-                66
-              ]
-            }
+          "right": {
+            "id": "worker-claim",
+            "from": "worker",
+            "to": "server",
+            "label": "Claim · heartbeat",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "point": [
+            852,
+            551
+          ]
+        },
+        {
+          "left": {
+            "id": "direct",
+            "from": "tauri",
+            "to": "storage",
+            "label": "Read / playback ticket",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "catalog-ext",
+            "from": "server",
+            "to": "ext",
+            "label": "Только метаданные",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "point": [
+            768,
+            351
           ]
         }
       ],
+      "detours": [],
       "truncated": false
     },
+    "hints": [
+      "ext has 4 relationships facing its left side, which fits 3 ports: make that side at least 74px, or move some of those neighbours so they face another side of ext.",
+      "server has 4 relationships facing its right side, which fits 3 ports: make that side at least 74px, or move some of those neighbours so they face another side of server.",
+      "storage → disk crosses worker → server. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path.",
+      "tauri → storage crosses server → ext. If the arrows are hard to follow, try moving a branch or return to an open lane across the main path."
+    ],
     "repair": "Trace each path to its arrowhead at desktop size. Keep clear paths and user-fixed geometry. Only if a path is hard to follow in an editable draft, try one placement repair from references/architecture-layout-repair.md and rerun finalize."
   }
 }

@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "71f6b71b-9f3b-450d-9edf-bfb389166e4e",
+  "receiptId": "1748c5f1-cef7-4a28-821e-59ed3c2a9748",
   "status": "current",
   "command": "deliver",
   "type": "sequence",
-  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.json",
-  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\05-poisk-i-zagruzka.html",
+  "input": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.json",
+  "output": "/tmp/mw-archify-final-05-repair/05-poisk-i-zagruzka.html",
   "specification": {
-    "sha256": "94ac1ea58d35308789f199b3f6054e32c82d69ceaf77a4e85ab6f4b1ea99d360",
-    "bytes": 7064
+    "sha256": "430ef3e9037c49009a871109b2a0b80d0dab940f71d44d09a8839744023c65ca",
+    "bytes": 10044
   },
   "artifact": {
-    "sha256": "dee50b583877f351d400aa6680b07605e2b34bcfd24fbe82ddc07145071e3c6a",
-    "bytes": 1240542
+    "sha256": "fbb016c3e36687a5467f154e873e9a124bee11ed7007236ce0de7f9c5f1eb05a",
+    "bytes": 1243202
   }
 }

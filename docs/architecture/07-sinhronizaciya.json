@@ -10,7 +10,7 @@
     "repository": {
       "url": "https://github.com/UniqueNickname/MeowWave.git",
       "provider": "github",
-      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      "revision": "8af59f10dcffedcfde637c4baa015609471b5a50"
     }
   },
   "participants": [
@@ -19,34 +19,66 @@
       "type": "backend",
       "label": "Ядро Tauri",
       "sublabel": "sync_snapshot · outbox",
-      "sources": [{ "path": "apps/client/src-tauri/src/library/sync_snapshot.rs", "line": 53 }]
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/src/library/sync_snapshot.rs",
+          "line": 53
+        }
+      ]
     },
     {
       "id": "cdb",
       "type": "database",
       "label": "SQLite клиента",
       "sublabel": "cached_entities · outbox",
-      "sources": [{ "path": "apps/client/src-tauri/migrations/0003_playlist_removal_outbox.sql", "line": 1 }]
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/migrations/0003_playlist_removal_outbox.sql",
+          "line": 1
+        }
+      ]
     },
     {
       "id": "server",
       "type": "backend",
       "label": "Сервер",
       "sublabel": "модуль sync",
-      "sources": [{ "path": "apps/server/src/sync.rs", "line": 108 }]
+      "sources": [
+        {
+          "path": "apps/server/src/sync.rs",
+          "line": 108
+        }
+      ]
     },
     {
       "id": "sdb",
       "type": "database",
       "label": "SQLite сервера",
       "sublabel": "change_log · снапшоты",
-      "sources": [{ "path": "apps/server/migrations/0011_sync_snapshots.sql", "line": 1 }]
+      "sources": [
+        {
+          "path": "apps/server/migrations/0011_sync_snapshots.sql",
+          "line": 1
+        }
+      ]
     }
   ],
   "segments": [
-    { "from": 150, "to": 330, "label": "Pull · дельта" },
-    { "from": 340, "to": 520, "label": "Push · мутации" },
-    { "from": 530, "to": 700, "label": "Снапшот" }
+    {
+      "from": 150,
+      "to": 330,
+      "label": "Pull · дельта"
+    },
+    {
+      "from": 340,
+      "to": 520,
+      "label": "Push · мутации"
+    },
+    {
+      "from": 530,
+      "to": 700,
+      "label": "Снапшот"
+    }
   ],
   "messages": [
     {
@@ -56,11 +88,37 @@
       "y": 180,
       "label": "pull · курсор {epoch, after}",
       "variant": "emphasis",
-      "citations": [{ "path": "apps/server/src/sync.rs", "line": 108 }]
+      "citations": [
+        {
+          "path": "apps/server/src/sync.rs",
+          "line": 108
+        }
+      ]
     },
-    { "id": "m2", "from": "server", "to": "sdb", "y": 210, "label": "чтение change_log", "variant": "default" },
-    { "id": "m3", "from": "sdb", "to": "server", "y": 238, "label": "записи · страница ≤250", "variant": "return" },
-    { "id": "m4", "from": "server", "to": "tauri", "y": 270, "label": "страница · next_cursor", "variant": "return" },
+    {
+      "id": "m2",
+      "from": "server",
+      "to": "sdb",
+      "y": 210,
+      "label": "чтение change_log",
+      "variant": "default"
+    },
+    {
+      "id": "m3",
+      "from": "sdb",
+      "to": "server",
+      "y": 238,
+      "label": "записи · страница ≤250",
+      "variant": "return"
+    },
+    {
+      "id": "m4",
+      "from": "server",
+      "to": "tauri",
+      "y": 270,
+      "label": "страница · next_cursor",
+      "variant": "return"
+    },
     {
       "id": "m5",
       "from": "tauri",
@@ -68,7 +126,12 @@
       "y": 302,
       "label": "замена проекции cached_entities",
       "variant": "default",
-      "citations": [{ "path": "apps/client/src-tauri/src/library/sync_snapshot/pull.rs", "line": 7 }]
+      "citations": [
+        {
+          "path": "apps/client/src-tauri/src/library/sync_snapshot/pull.rs",
+          "line": 7
+        }
+      ]
     },
     {
       "id": "m6",
@@ -77,7 +140,12 @@
       "y": 370,
       "label": "outbox: op_id · base_version",
       "variant": "default",
-      "citations": [{ "path": "apps/client/src-tauri/migrations/0003_playlist_removal_outbox.sql", "line": 1 }]
+      "citations": [
+        {
+          "path": "apps/client/src-tauri/migrations/0003_playlist_removal_outbox.sql",
+          "line": 1
+        }
+      ]
     },
     {
       "id": "m7",
@@ -86,7 +154,16 @@
       "y": 402,
       "label": "push батч операций",
       "variant": "emphasis",
-      "citations": [{ "path": "apps/server/src/sync/push.rs", "line": 21 }]
+      "citations": [
+        {
+          "path": "apps/server/src/sync/push.rs",
+          "line": 21
+        },
+        {
+          "path": "apps/server/src/sync/push.rs",
+          "line": 264
+        }
+      ]
     },
     {
       "id": "m8",
@@ -95,9 +172,21 @@
       "y": 432,
       "label": "транзакция · change_log",
       "variant": "default",
-      "citations": [{ "path": "apps/server/src/sync/push.rs", "line": 8 }]
+      "citations": [
+        {
+          "path": "apps/server/src/sync/push.rs",
+          "line": 8
+        }
+      ]
     },
-    { "id": "m9", "from": "sdb", "to": "server", "y": 460, "label": "seq", "variant": "return" },
+    {
+      "id": "m9",
+      "from": "sdb",
+      "to": "server",
+      "y": 460,
+      "label": "seq",
+      "variant": "return"
+    },
     {
       "id": "m10",
       "from": "server",
@@ -105,9 +194,21 @@
       "y": 490,
       "label": "квитанция operation_receipts",
       "variant": "return",
-      "citations": [{ "path": "apps/server/migrations/0012_operation_receipts.sql", "line": 1 }]
+      "citations": [
+        {
+          "path": "apps/server/migrations/0012_operation_receipts.sql",
+          "line": 1
+        }
+      ]
     },
-    { "id": "m11", "from": "tauri", "to": "cdb", "y": 524, "label": "операция применена", "variant": "default" },
+    {
+      "id": "m11",
+      "from": "tauri",
+      "to": "cdb",
+      "y": 524,
+      "label": "операция применена",
+      "variant": "default"
+    },
     {
       "id": "m12",
       "from": "tauri",
@@ -115,7 +216,12 @@
       "y": 560,
       "label": "POST /v1/sync/snapshots",
       "variant": "default",
-      "citations": [{ "path": "apps/server/src/sync/snapshots.rs", "line": 15 }]
+      "citations": [
+        {
+          "path": "apps/server/src/sync/snapshots.rs",
+          "line": 15
+        }
+      ]
     },
     {
       "id": "m13",
@@ -125,8 +231,22 @@
       "label": "срез change_log ≤25 000 / 16 МБ",
       "variant": "default"
     },
-    { "id": "m14", "from": "server", "to": "tauri", "y": 616, "label": "id снапшота · TTL 5 мин", "variant": "return" },
-    { "id": "m15", "from": "tauri", "to": "server", "y": 648, "label": "пагинация снапшота", "variant": "default" },
+    {
+      "id": "m14",
+      "from": "server",
+      "to": "tauri",
+      "y": 616,
+      "label": "id снапшота · TTL 5 мин",
+      "variant": "return"
+    },
+    {
+      "id": "m15",
+      "from": "tauri",
+      "to": "server",
+      "y": 648,
+      "label": "пагинация снапшота",
+      "variant": "default"
+    },
     {
       "id": "m16",
       "from": "server",
@@ -134,19 +254,69 @@
       "y": 678,
       "label": "страницы · epoch и watermark",
       "variant": "return",
-      "citations": [{ "path": "apps/server/src/sync/snapshots.rs", "line": 48 }]
+      "citations": [
+        {
+          "path": "apps/server/src/sync/snapshots.rs",
+          "line": 48
+        }
+      ]
     }
   ],
   "activations": [
-    { "participant": "tauri", "from": 178, "to": 684, "type": "backend" },
-    { "participant": "server", "from": 178, "to": 276, "type": "backend" },
-    { "participant": "sdb", "from": 206, "to": 244, "type": "database" },
-    { "participant": "cdb", "from": 298, "to": 310, "type": "database" },
-    { "participant": "server", "from": 398, "to": 496, "type": "backend" },
-    { "participant": "sdb", "from": 428, "to": 466, "type": "database" },
-    { "participant": "cdb", "from": 508, "to": 518, "type": "database" },
-    { "participant": "server", "from": 556, "to": 684, "type": "backend" },
-    { "participant": "sdb", "from": 584, "to": 594, "type": "database" }
+    {
+      "participant": "tauri",
+      "from": 178,
+      "to": 684,
+      "type": "backend"
+    },
+    {
+      "participant": "server",
+      "from": 178,
+      "to": 276,
+      "type": "backend"
+    },
+    {
+      "participant": "sdb",
+      "from": 206,
+      "to": 244,
+      "type": "database"
+    },
+    {
+      "participant": "cdb",
+      "from": 298,
+      "to": 310,
+      "type": "database"
+    },
+    {
+      "participant": "server",
+      "from": 398,
+      "to": 496,
+      "type": "backend"
+    },
+    {
+      "participant": "sdb",
+      "from": 428,
+      "to": 466,
+      "type": "database"
+    },
+    {
+      "participant": "cdb",
+      "from": 508,
+      "to": 518,
+      "type": "database"
+    },
+    {
+      "participant": "server",
+      "from": 556,
+      "to": 684,
+      "type": "backend"
+    },
+    {
+      "participant": "sdb",
+      "from": 584,
+      "to": 594,
+      "type": "database"
+    }
   ],
   "cards": [
     {
@@ -165,6 +335,14 @@
         "Курсоры привязаны к epoch; смена epoch (restore) обнуляет курсоры клиента.",
         "Снапшот действует, пока epoch и watermark попадают в retained_through..=head.",
         "Android выполняет те же шаги фоновым воркером (android_account_core/sync)."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Storage через outbox",
+      "items": [
+        "storage_audio: explicit/liked/manual_youtube/improve_quality; Server выбирает durable job, а не аудиофайл в sync push.",
+        "Статус привязан к user/device/op_id; таймаут клиента не отменяет серверную очередь."
       ]
     }
   ]

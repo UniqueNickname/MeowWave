@@ -88,13 +88,7 @@ internal class PlaybackDataSource(
         // On expiry or rejection only one fresh grant is attempted.
         var range: AudioRange? = null
         for (attempt in 0..1) {
-            val reply = account.request(JSONObject().put("action", "storage_grant")
-                .put("profile", address.profile.json()).put("recording_id", address.recording))
-            reply.optString("error").takeIf { it.isNotBlank() }?.let { throw PlaybackFailure(it) }
-            val value = reply.optJSONObject("value") ?: throw PlaybackFailure("STORAGE_AUDIO_NOT_READY")
-            val grant = try { StorageAudioGrant.parse(value) } catch (_: Exception) {
-                throw PlaybackFailure("STORAGE_AUDIO_INVALID")
-            }
+            val grant = waitForGrant(address)
             pins.pin(address, grant.asset)
             range = AudioRange.resolve(grant.asset.size, dataSpec.position, dataSpec.length)
             if (PlaybackOwnership.current() != address.profile) throw PlaybackFailure("AUTH_SESSION_EXPIRED")
@@ -106,6 +100,27 @@ internal class PlaybackDataSource(
             }
         }
         return begin(address, dataSpec, checkNotNull(range).length)
+    }
+
+    private fun waitForGrant(address: PlaybackAddress): StorageAudioGrant {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 60_000
+        while (true) {
+            if (PlaybackOwnership.current() != address.profile) throw PlaybackFailure("AUTH_SESSION_EXPIRED")
+            val reply = account.request(JSONObject().put("action", "playback_grant")
+                .put("profile", address.profile.json()).put("recording_id", address.recording))
+            reply.optString("error").takeIf { it.isNotBlank() }?.let { throw PlaybackFailure(it) }
+            val value = reply.optJSONObject("value")
+            if (value != null) return try {
+                StorageAudioGrant.parse(value, allowCache = true)
+            } catch (_: Exception) {
+                throw PlaybackFailure("STORAGE_AUDIO_INVALID")
+            }
+            if (android.os.SystemClock.elapsedRealtime() >= deadline) throw PlaybackFailure("STORAGE_AUDIO_NOT_READY")
+            try { Thread.sleep(2_000) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw java.io.InterruptedIOException()
+            }
+        }
     }
 
     private fun begin(address: PlaybackAddress, dataSpec: DataSpec, length: Long): Long {

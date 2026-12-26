@@ -5,12 +5,15 @@ use std::{error::Error, fmt, io};
 pub(crate) enum Failure {
     SourceUnavailable,
     InvalidMedia,
+    NoBetterQuality,
     DiskFull,
     PermissionDenied,
     IoError,
     DatabaseError,
     Network,
     Cancelled,
+    AuthRequired,
+    MonochromeAuthRequired,
     Internal,
 }
 
@@ -19,12 +22,15 @@ impl Failure {
         match self {
             Self::SourceUnavailable => "SOURCE_UNAVAILABLE",
             Self::InvalidMedia => "INVALID_MEDIA",
+            Self::NoBetterQuality => "NO_BETTER_QUALITY",
             Self::DiskFull => "DISK_FULL",
             Self::PermissionDenied => "PERMISSION_DENIED",
             Self::IoError => "IO_ERROR",
             Self::DatabaseError => "DATABASE_ERROR",
             Self::Network => "NETWORK",
             Self::Cancelled => "CANCELLED",
+            Self::AuthRequired => "AUTH_REQUIRED",
+            Self::MonochromeAuthRequired => "MONOCHROME_AUTH_REQUIRED",
             Self::Internal => "INTERNAL",
         }
     }
@@ -32,7 +38,7 @@ impl Failure {
     pub(super) fn retryable(self) -> bool {
         !matches!(
             self,
-            Self::InvalidMedia | Self::PermissionDenied | Self::Cancelled
+            Self::InvalidMedia | Self::NoBetterQuality | Self::PermissionDenied | Self::Cancelled
         )
     }
 

@@ -12,8 +12,10 @@ export async function preparePlaybackSource(transport: PlaybackTransport, track:
   } else if (track.kind === 'discovery') {
     const known = await transport.readDiscoveryRecording(track.track.id).catch(() => null)
     if (!current()) return false
-    if (known?.id && await transport.prepareCatalog(known.id, generation, false).catch(() => false)) return current()
+    if (known?.id) return current() && await transport.prepareCatalog(known.id, generation, true)
+    const materialized = await transport.materializeDiscovery(track.track.id).catch(() => null)
     if (!current()) return false
+    if (materialized?.id) return transport.prepareCatalog(materialized.id, generation, true)
     // The existing resolver matches versions and caches a descriptor. Its
     // acceptance callback only probes availability, never opens or saves audio.
     let source: ExternalTrack | undefined

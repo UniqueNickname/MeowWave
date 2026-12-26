@@ -95,6 +95,7 @@ done
 [[ "$("$adb" shell getprop ro.build.version.sdk | tr -d "\r")" == 29 ]]
 # Wait for the package service as well; boot_completed can precede its availability.
 timeout 60 "$adb" shell cmd package list packages >/dev/null
+bash "$(dirname "${BASH_SOURCE[0]}")/android-emulator-runtime.sh" "$adb"
 "$adb" shell input keyevent 82
 "$adb" install -r "$apk"
 "$adb" logcat -c
@@ -150,6 +151,11 @@ assert_account_ready
 # per-case ownership fixtures in the same process, or an unrelated signed-out
 # vault read may revoke their owner halfway through a block write.
 runner=app.meowwave.client.test/androidx.test.runner.AndroidJUnitRunner
+# Verify the actual app ART runtime, not merely the configured system property.
+"$adb" shell am force-stop app.meowwave.client
+heap=$(timeout 120 "$adb" shell am instrument -w -e class app.meowwave.client.Api29EmulatorRuntimeTest "$runner")
+printf '%s\n' "$heap"
+grep -Fq 'OK (1 test)' <<<"$heap"
 scheduler_case=app.meowwave.client.DownloadNativeTest#actualWorkManagerProfileRegistrationIsUniqueAndCancelable
 "$adb" shell am force-stop app.meowwave.client
 instrument=$(timeout 240 "$adb" shell am instrument -w \

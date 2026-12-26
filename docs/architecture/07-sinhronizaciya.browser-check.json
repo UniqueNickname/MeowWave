@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "bb04a44e-2685-4978-beac-3426f411a321",
+  "deliveryReceiptId": "6abd7a2a-24c7-4512-bc0f-df21c95dfd39",
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
-    "sha256": "681140b7c49939264995ca3725fb320c6e8e410058ff7d46c44ae800bfd567d9",
-    "bytes": 1231930
+    "path": "/tmp/mw-archify-final/07-sinhronizaciya.html",
+    "sha256": "aae8e245c29036b7e16fbc88b3a83071fde576a4489c363c19af00bfd449b56d",
+    "bytes": 1232637
   },
   "state": {
     "detail": "read",
@@ -18,7 +18,7 @@
   },
   "chrome": {
     "status": "available",
-    "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+    "executable": "/tmp/chromium"
   },
   "diagnostics": [],
   "containment": {
@@ -32,7 +32,7 @@
         "innerWidth": 1440,
         "innerHeight": 900,
         "scrollWidth": 1440,
-        "scrollHeight": 1015,
+        "scrollHeight": 1016,
         "overflowX": false,
         "overflowY": true,
         "verticalScrollAccepted": true,
@@ -301,7 +301,7 @@
         "innerWidth": 1440,
         "innerHeight": 900,
         "scrollWidth": 1440,
-        "scrollHeight": 1015,
+        "scrollHeight": 1016,
         "overflowX": false,
         "overflowY": true,
         "verticalScrollAccepted": true,
@@ -522,7 +522,7 @@
         "innerWidth": 1440,
         "innerHeight": 900,
         "scrollWidth": 1440,
-        "scrollHeight": 1015,
+        "scrollHeight": 1016,
         "overflowX": false,
         "overflowY": true,
         "verticalScrollAccepted": true,

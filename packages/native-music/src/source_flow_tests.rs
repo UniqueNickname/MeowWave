@@ -140,12 +140,12 @@ fn bandcamp_uses_separate_stream_and_download_routes() {
         assert!(!stream_path.exists());
 
         let track = find(SearchPolicy::Download);
-        let file = track.provider.prepare_exact_download(&track.external_id, permanent.path(), |_| true).unwrap();
+        let file = track.provider.prepare_exact_download(&track.external_id, "", permanent.path(), |_| true).unwrap();
         assert!(file.path.starts_with(permanent.path()));
         assert_eq!(file.expected_duration_ms, Some(136_000));
         assert!(MusicProvider::Bandcamp.prepare_playback(&track.external_id, TITLE, |_| true).is_ok());
         assert!(matches!(
-            MusicProvider::Bandcamp.prepare_exact_download(&track.external_id, permanent.path(), |_| true),
+            MusicProvider::Bandcamp.prepare_exact_download(&track.external_id, "", permanent.path(), |_| true),
             Err(MusicError::ProviderUnavailable)
         ));
     });
@@ -223,7 +223,7 @@ fn netease_stream_only_track_never_reaches_the_download_transport() {
             let track = select(SearchPolicy::Download);
             let file = track
                 .provider
-                .prepare_exact_download(&track.external_id, permanent.path(), |_| true)
+                .prepare_exact_download(&track.external_id, "", permanent.path(), |_| true)
                 .unwrap();
             assert!(file.path.starts_with(permanent.path()));
             assert_eq!(file.expected_duration_ms, Some(136_000));
@@ -233,6 +233,7 @@ fn netease_stream_only_track_never_reaches_the_download_transport() {
             assert!(matches!(
                 MusicProvider::Netease.prepare_exact_download(
                     &track.external_id,
+                    "",
                     permanent.path(),
                     |_| true
                 ),

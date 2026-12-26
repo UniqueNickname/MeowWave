@@ -6,11 +6,11 @@
   "status": "pass",
   "visualReview": "not-requested",
   "provenance": "current",
-  "deliveryReceiptId": "22143333-7aef-41da-a1a2-d74d6f5b0897",
+  "deliveryReceiptId": "24352009-c1bb-49c6-9669-383b9ac3312e",
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\04-imporat-biblioteki.html",
-    "sha256": "e939e803e35317891abc2def9ae1b97544ff6734b3dca8e113b9145ce09b8df2",
-    "bytes": 1250317
+    "path": "/tmp/mw-archify-final/04-imporat-biblioteki.html",
+    "sha256": "52d1f22b63d1247331dcc4a9dcf973aaafdf90d9486414e11281379514fa16bc",
+    "bytes": 1250505
   },
   "state": {
     "detail": "read",
@@ -18,7 +18,7 @@
   },
   "chrome": {
     "status": "available",
-    "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+    "executable": "/tmp/chromium"
   },
   "diagnostics": [],
   "containment": {

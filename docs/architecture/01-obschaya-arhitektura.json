@@ -10,10 +10,12 @@
     "repository": {
       "url": "https://github.com/UniqueNickname/MeowWave.git",
       "provider": "github",
-      "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e"
+      "revision": "8af59f10dcffedcfde637c4baa015609471b5a50"
     }
   },
-  "layout": { "mode": "auto" },
+  "layout": {
+    "mode": "auto"
+  },
   "components": [
     {
       "id": "vue",
@@ -21,33 +23,62 @@
       "label": "Vue 3 · FSD",
       "sublabel": "Интерфейс клиента",
       "detail": "Слои app/entities/features/pages/shared/widgets; платформенные адаптеры в shared/platform.",
-      "sources": [{ "path": "apps/client/src/app/main.ts", "line": 10 }]
+      "sources": [
+        {
+          "path": "apps/client/src/app/main.ts",
+          "line": 10
+        }
+      ]
     },
     {
       "id": "tauri",
       "type": "backend",
       "label": "Ядро Tauri",
       "sublabel": "IPC · кеш · очереди",
-      "detail": "Rust-команды generate_handler; ACL через capabilities.",
-      "sources": [{ "path": "apps/client/src-tauri/src/lib.rs", "line": 189 }]
+      "detail": "IPC, durable outbox, загрузка готовых проверенных байтов из Storage.",
+      "sources": [
+        {
+          "path": "apps/client/src-tauri/src/lib.rs",
+          "line": 189
+        },
+        {
+          "path": "apps/client/src-tauri/src/library/storage_audio_sync.rs",
+          "line": 5
+        }
+      ]
     },
     {
       "id": "native",
       "type": "backend",
       "label": "native-music",
-      "sublabel": "Адаптеры источников",
-      "detail": "Поиск, скачивание, теги и сопоставление во внешних источниках.",
-      "sources": [{ "path": "packages/native-music/src/lib.rs", "line": 1 }]
+      "sublabel": "Общий пакет адаптеров",
+      "detail": "Клиент использует поиск метаданных; Storage и Worker используют адаптеры получения аудио и общий SearchPlan.",
+      "sources": [
+        {
+          "path": "packages/native-music/src/lib.rs",
+          "line": 94
+        },
+        {
+          "path": "apps/storage/src/worker/sources/audio.rs",
+          "line": 247
+        }
+      ]
     },
     {
       "id": "clientdb",
       "type": "database",
       "label": "SQLite клиента",
       "sublabel": "Профиль · outbox · кеш",
-      "detail": "Кеш сущностей, outbox мутаций, managed_audio; 80 миграций.",
+      "detail": "Кеш сущностей, outbox, managed_audio; очередь durable download intents.",
       "sources": [
-        { "path": "apps/client/src-tauri/src/library/profile_db.rs", "line": 13 },
-        { "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql", "line": 1 }
+        {
+          "path": "apps/client/src-tauri/src/library/profile_db.rs",
+          "line": 13
+        },
+        {
+          "path": "apps/client/src-tauri/migrations/0001_sync_cache.sql",
+          "line": 1
+        }
       ]
     },
     {
@@ -57,8 +88,14 @@
       "sublabel": "Axum · REST /v1",
       "detail": "Модульный монолит Rust; сессии, каталог, синхронизация, задачи.",
       "sources": [
-        { "path": "apps/server/src/lib.rs", "line": 1 },
-        { "path": "docs/ARCHITECTURE.md", "line": 5 }
+        {
+          "path": "apps/server/src/lib.rs",
+          "line": 1
+        },
+        {
+          "path": "docs/ARCHITECTURE.md",
+          "line": 5
+        }
       ]
     },
     {
@@ -66,49 +103,128 @@
       "type": "database",
       "label": "SQLite сервера",
       "sublabel": "Каталог · аккаунты · sync",
-      "detail": "158 миграций; транзакционное состояние в том же процессе.",
-      "sources": [{ "path": "apps/server/src/database.rs", "line": 20 }]
+      "detail": "SQLite: каталог, очередь, реестр Worker, кеш-метаданные и статусы.",
+      "sources": [
+        {
+          "path": "apps/server/src/database.rs",
+          "line": 20
+        },
+        {
+          "path": "apps/server/migrations/0161_storage_downloader_nodes.sql",
+          "line": 4
+        }
+      ]
     },
     {
       "id": "storage",
       "type": "backend",
       "label": "MeowWave Storage",
-      "sublabel": "Файлы · инвентарь · аренды",
-      "detail": "Отдельный Rust-процесс: выдача аудио и обложек, пополнение диска.",
-      "sources": [{ "path": "apps/storage/src/lib.rs", "line": 321, "label": "stage" }]
+      "sublabel": "Владелец · проверка · выдача",
+      "detail": "Встроенный Storage: локальный SearchPlan, обложки, повторная проверка FFprobe, постоянные объекты и онлайн-кеш.",
+      "sources": [
+        {
+          "path": "apps/storage/src/worker.rs",
+          "line": 190
+        },
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 272
+        },
+        {
+          "path": "apps/storage/src/online_cache.rs",
+          "line": 150
+        }
+      ]
     },
     {
       "id": "disk",
       "type": "external",
       "label": "Диск",
-      "sublabel": "Аудио и обложки",
+      "sublabel": "audio/ · artwork/ · online-cache/",
       "icon": "bucket",
-      "sources": [{ "path": "docs/ARCHITECTURE.md", "line": 14 }]
+      "sources": [
+        {
+          "path": "apps/storage/src/online_cache.rs",
+          "line": 150
+        }
+      ]
     },
     {
       "id": "ext",
       "type": "external",
       "label": "Внешние источники",
       "sublabel": "Monochrome · Bandcamp · …",
-      "sources": [{ "path": "packages/native-music/src/lib.rs", "line": 37, "label": "MusicProvider" }]
+      "sources": [
+        {
+          "path": "packages/native-music/src/lib.rs",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Download Worker",
+      "sublabel": "Аудио · SearchPlan",
+      "detail": "Внешний аудио-only процесс: claim, поиск, временный файл, проверенные байты по ticket. Не публикует объект сам.",
+      "sources": [
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 162
+        },
+        {
+          "path": "apps/storage/src/worker/sources/audio.rs",
+          "line": 247
+        },
+        {
+          "path": "apps/server/src/storage_coordination/node_admin.rs",
+          "line": 47
+        }
+      ]
     }
   ],
   "boundaries": [
     {
       "kind": "region",
       "label": "Клиент MeowWave · Windows и Android",
-      "wraps": ["vue", "tauri", "native", "clientdb"]
+      "wraps": [
+        "vue",
+        "tauri",
+        "native",
+        "clientdb"
+      ]
     },
     {
       "kind": "region",
       "label": "Бэкенд · Server и Storage",
-      "wraps": ["server", "serverdb", "storage", "disk"]
+      "wraps": [
+        "server",
+        "serverdb",
+        "storage",
+        "disk"
+      ]
     }
   ],
   "connections": [
-    { "id": "ipc", "from": "vue", "to": "tauri", "label": "IPC invoke", "variant": "emphasis" },
-    { "id": "cache", "from": "tauri", "to": "clientdb", "label": "Кеш · outbox" },
-    { "id": "sources", "from": "tauri", "to": "native", "label": "Поиск · анализ" },
+    {
+      "id": "ipc",
+      "from": "vue",
+      "to": "tauri",
+      "label": "IPC invoke",
+      "variant": "emphasis"
+    },
+    {
+      "id": "cache",
+      "from": "tauri",
+      "to": "clientdb",
+      "label": "Кеш · outbox"
+    },
+    {
+      "id": "sources",
+      "from": "tauri",
+      "to": "native",
+      "label": "Поиск · анализ"
+    },
     {
       "id": "api",
       "from": "tauri",
@@ -116,62 +232,166 @@
       "label": "HTTPS · API /v1 · JSON",
       "variant": "emphasis",
       "detail": "Сессии и токены; непрозрачный идентификатор файла для WebView.",
-      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 29 }]
+      "citations": [
+        {
+          "path": "docs/ARCHITECTURE.md",
+          "line": 29
+        }
+      ]
+    },
+    {
+      "id": "sql",
+      "from": "server",
+      "to": "serverdb",
+      "label": "SQL · транзакции"
+    },
+    {
+      "id": "objects",
+      "from": "storage",
+      "to": "disk",
+      "label": "Запись объектов"
+    },
+    {
+      "id": "meta-search",
+      "from": "native",
+      "to": "ext",
+      "label": "Метаданные · поиск",
+      "variant": "dashed"
     },
     {
       "id": "direct",
       "from": "tauri",
       "to": "storage",
-      "label": "Авторизованный прямой доступ",
+      "label": "Read / playback ticket",
       "variant": "security",
-      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 16 }]
+      "citations": [
+        {
+          "path": "apps/server/src/storage_coordination/read.rs",
+          "line": 105
+        }
+      ],
+      "detail": "Windows проверяет полный файл перед воспроизведением; Android Media3 Range."
     },
-    { "id": "sql", "from": "server", "to": "serverdb", "label": "SQL · транзакции" },
     {
       "id": "register",
       "from": "storage",
       "to": "server",
-      "label": "Регистрация · heartbeat · инвентарь",
-      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 13 }]
+      "label": "Heartbeat · инвентарь",
+      "citations": [
+        {
+          "path": "apps/storage/src/session.rs",
+          "line": 87
+        }
+      ]
     },
-    { "id": "lease", "from": "server", "to": "storage", "label": "Политика · аренды", "variant": "dashed" },
-    { "id": "objects", "from": "storage", "to": "disk", "label": "Запись объектов" },
-    { "id": "meta-search", "from": "native", "to": "ext", "label": "Метаданные · поиск", "variant": "dashed" },
     {
-      "id": "audio-direct",
-      "from": "tauri",
-      "to": "ext",
-      "label": "Аудио напрямую",
+      "id": "lease",
+      "from": "server",
+      "to": "storage",
+      "label": "Политика · аренда",
       "variant": "dashed",
-      "detail": "Клиент скачивает аудио из разрешённого источника напрямую.",
-      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 19 }]
+      "citations": [
+        {
+          "path": "apps/server/src/storage_coordination/queue.rs",
+          "line": 179
+        }
+      ]
+    },
+    {
+      "id": "builtin-acquire",
+      "from": "storage",
+      "to": "ext",
+      "label": "Встроенный SearchPlan",
+      "variant": "dashed",
+      "citations": [
+        {
+          "path": "apps/storage/src/worker.rs",
+          "line": 190
+        }
+      ]
+    },
+    {
+      "id": "worker-claim",
+      "from": "worker",
+      "to": "server",
+      "label": "Claim · heartbeat",
+      "variant": "dashed",
+      "citations": [
+        {
+          "path": "apps/server/src/storage_coordination/download.rs",
+          "line": 66
+        }
+      ]
+    },
+    {
+      "id": "worker-audio",
+      "from": "worker",
+      "to": "ext",
+      "label": "SearchPlan · аудио",
+      "citations": [
+        {
+          "path": "apps/storage/src/worker/sources/audio.rs",
+          "line": 247
+        }
+      ]
+    },
+    {
+      "id": "worker-put",
+      "from": "worker",
+      "to": "storage",
+      "label": "PUT · ticket · fence",
+      "variant": "security",
+      "citations": [
+        {
+          "path": "apps/storage/src/worker/external.rs",
+          "line": 272
+        }
+      ]
     },
     {
       "id": "catalog-ext",
       "from": "server",
       "to": "ext",
-      "label": "Каталоги · только метаданные",
+      "label": "Только метаданные",
       "variant": "dashed",
-      "citations": [{ "path": "docs/ARCHITECTURE.md", "line": 18 }]
+      "citations": [
+        {
+          "path": "apps/server/src/catalog.rs",
+          "line": 200
+        }
+      ]
+    },
+    {
+      "id": "vk-exception",
+      "from": "tauri",
+      "to": "ext",
+      "label": "VK · ручное исключение",
+      "variant": "dashed",
+      "citations": [
+        {
+          "path": "apps/client/src-tauri/src/downloads/windows/local_file.rs",
+          "line": 70
+        }
+      ]
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Граница доверия",
+      "title": "Кто отвечает за аудио",
       "items": [
-        "Доверие проходит по API и нативному IPC: проверка сессии и владельца на сервере.",
-        "Сервер не принимает, не хранит и не проксирует аудио; отдаёт миниатюры и разрешения.",
-        "Работа с источниками, дескрипторами и секретами остаётся в нативном слое."
+        "Server хранит каталог, очередь, права, policy и выдаёт ticket, но не аудиобайты.",
+        "Worker получает и проверяет аудио; владелец Storage повторно измеряет и публикует по fence.",
+        "Внешний audio-only Worker не блокирует обложки встроенного Storage."
       ]
     },
     {
       "dot": "emerald",
-      "title": "Отказы и офлайн",
+      "title": "Клиенты и кеш",
       "items": [
-        "При недоступности Storage клиенты используют сохранённые внешние источники.",
-        "Кеш, outbox и локальные файлы сохраняют офлайн-воспроизведение и локальные изменения.",
-        "Только Windows-клиент анализирует готовый локальный файл (ADR-27)."
+        "Обычное получение аудио, ручной YouTube и улучшение качества идут через Storage/Worker. VK — ручное исключение; Monochrome — только пользовательская авторизация.",
+        "Онлайн-кеш отделён от постоянной коллекции; promotion переиспользует тот же digest.",
+        "Windows: полный проверенный файл до WinRT; Android: Media3. Офлайн остаются локальные файлы."
       ]
     }
   ]

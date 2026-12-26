@@ -5,6 +5,7 @@ use meowwave_native_music::matching::duration_matches;
 use serde_json::{json, Value};
 
 use super::super::Result;
+use crate::dependencies::ffprobe_path;
 
 pub(crate) fn artwork(path: &Path) -> Result<Value> {
     let mut reader = ImageReader::new(BufReader::new(File::open(path)?)).with_guessed_format()?;
@@ -45,12 +46,64 @@ fn audio_container(codec: &str, names: &str) -> Option<&'static str> {
     }
 }
 
+fn measured_bitrate(value: &Value) -> Option<i64> {
+    value
+        .as_i64()
+        .or_else(|| value.as_str()?.parse().ok())
+        .filter(|bitrate| (1..=20_000_000).contains(bitrate))
+}
+
+// Some containers (notably Ogg) omit stream.bit_rate in FFprobe. Use the
+// native parser's audio-stream measurement, never the container rate, as
+// quality evidence. An absent measurement is not a failed normal download.
+async fn native_stream_bitrate(path: &Path, container: &str, codec: &str) -> Option<i64> {
+    let path = path.to_owned();
+    let measured = tokio::task::spawn_blocking(move || {
+        meowwave_native_music::audio_quality::measure(File::open(path).ok()?)
+    })
+    .await
+    .ok()??;
+    (measured.container == container && measured.codec == codec)
+        .then_some(measured.bitrate)
+        .flatten()
+        .filter(|bitrate| (1..=20_000_000).contains(bitrate))
+}
+
 pub(super) async fn audio(
     path: &Path,
     source_id: String,
     expected_duration: Option<i64>,
 ) -> Result<Value> {
-    let mut command = tokio::process::Command::new("ffprobe");
+    probe_audio(path, source_id, expected_duration, false, |_, _| {}).await
+}
+
+/// A missing expectation is allowed only for a user-confirmed exact manual
+/// descriptor. The receiver still verifies the independently measured duration.
+pub(super) async fn manual_audio(
+    path: &Path,
+    source_id: String,
+    expected_duration: Option<i64>,
+    ignore_duration: bool,
+    measured: impl FnOnce(i64, bool),
+) -> Result<Value> {
+    probe_audio(
+        path,
+        source_id,
+        expected_duration,
+        ignore_duration,
+        measured,
+    )
+    .await
+}
+
+async fn probe_audio(
+    path: &Path,
+    source_id: String,
+    expected_duration: Option<i64>,
+    ignore_duration: bool,
+    measured: impl FnOnce(i64, bool),
+) -> Result<Value> {
+    let mut command = tokio::process::Command::new(ffprobe_path());
     command
         .kill_on_drop(true)
         .stdin(Stdio::null())
@@ -90,21 +143,25 @@ pub(super) async fn audio(
         return Err("invalid audio duration".into());
     }
     let duration_ms = (duration * 1000.0).round() as i64;
-    if !expected_duration
-        .and_then(|expected| u64::try_from(expected).ok())
-        .is_some_and(|expected| duration_matches(expected, duration_ms as u64))
-    {
+    let duration_ok = ignore_duration
+        || expected_duration
+            .and_then(|expected| u64::try_from(expected).ok())
+            .is_some_and(|expected| duration_matches(expected, duration_ms as u64));
+    measured(duration_ms, duration_ok);
+    if !duration_ok {
         return Err("duration mismatch".into());
     }
     let sample_rate: i64 = stream["sample_rate"]
         .as_str()
         .ok_or("sample rate missing")?
         .parse()?;
-    let bitrate: i64 = stream["bit_rate"]
-        .as_str()
-        .or_else(|| format["bit_rate"].as_str())
-        .ok_or("bitrate missing")?
-        .parse()?;
+    let stream_bitrate = match measured_bitrate(&stream["bit_rate"]) {
+        Some(bitrate) => Some(bitrate),
+        None => native_stream_bitrate(path, container, codec).await,
+    };
+    let bitrate = stream_bitrate
+        .or_else(|| measured_bitrate(&format["bit_rate"]))
+        .ok_or("bitrate missing")?;
     if !(8000..=384000).contains(&sample_rate) || !(1..=20_000_000).contains(&bitrate) {
         return Err("invalid audio properties".into());
     }
@@ -122,6 +179,9 @@ pub(super) async fn audio(
         "codec": codec, "sample_rate": sample_rate, "bitrate": bitrate,
         "duration_ms": duration_ms,
     });
+    if let Some(bitrate) = stream_bitrate {
+        media["stream_bitrate"] = json!(bitrate);
+    }
     if let Some(depth) = bit_depth {
         media["bit_depth"] = json!(depth);
     }
@@ -131,6 +191,21 @@ pub(super) async fn audio(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absent_or_invalid_stream_bitrate_is_not_quality_evidence() {
+        for value in [
+            Value::Null,
+            json!("N/A"),
+            json!("0"),
+            json!(-1),
+            json!(20000001),
+        ] {
+            assert_eq!(measured_bitrate(&value), None);
+        }
+        assert_eq!(measured_bitrate(&json!("128000")), Some(128000));
+        assert_eq!(measured_bitrate(&json!(128000)), Some(128000));
+    }
 
     #[test]
     fn legacy_formats_keep_actual_container_without_transcoding() {

@@ -440,6 +440,7 @@ async fn storage_failure_codes_preserve_diagnostics_and_retry_policy() {
         ("DISK_FULL", true, "retry"),
         ("IO_ERROR", true, "retry"),
         ("DATABASE_ERROR", true, "retry"),
+        ("MONOCHROME_AUTH_REQUIRED", true, "retry"),
         ("PERMISSION_DENIED", false, "failed"),
     ] {
         let (status, body) = call_key(

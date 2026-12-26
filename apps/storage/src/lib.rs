@@ -19,10 +19,12 @@ use uuid::Uuid;
 mod connection;
 mod deletion;
 mod delivery;
+pub mod dependencies;
 mod inventory;
 mod layout;
 pub use layout::RepairSummary;
 mod lyrics;
+mod online_cache;
 mod session;
 mod worker;
 
@@ -183,7 +185,11 @@ impl Storage {
             .write(true)
             .open(lock_path)?;
         fs2::FileExt::try_lock_exclusive(&lock)?;
-        ensure_directory(&root.join("temporary"))?;
+        let temporary = root.join("temporary");
+        // Working files orphaned by an interrupted run are not inventory and
+        // nothing else writes here while the exclusive lock is free.
+        let _ = fs::remove_dir_all(&temporary);
+        ensure_directory(&temporary)?;
         for name in ["storage.sqlite", "storage.sqlite-wal", "storage.sqlite-shm"] {
             check_optional(&root.join(name))?;
         }
@@ -218,6 +224,9 @@ impl Storage {
         )
         .execute(&database)
         .await?;
+        sqlx::raw_sql(online_cache::SCHEMA)
+            .execute(&database)
+            .await?;
         sqlx::query("INSERT INTO identity VALUES (1, ?) ON CONFLICT(singleton) DO NOTHING")
             .bind(Uuid::new_v4().to_string())
             .execute(&database)
@@ -311,6 +320,12 @@ impl Storage {
                     .bind(&digest)
                     .execute(&self.database)
                     .await?;
+                if kind == "audio" && state != "verified_bytes" {
+                    sqlx::query("UPDATE online_cache_entries SET linked=0 WHERE digest=?")
+                        .bind(&digest)
+                        .execute(&self.database)
+                        .await?;
+                }
                 *after = Some((kind, digest));
             }
         }
@@ -351,7 +366,10 @@ impl Storage {
             .bind(digest)
             .fetch_one(&self.database)
             .await?;
-            if u64::try_from(used)?.saturating_add(size) > self.budget.min(budget)
+            if u64::try_from(used)?
+                .saturating_add(self.cache_bytes().await?)
+                .saturating_add(size)
+                > self.budget.min(budget)
                 || fs2::available_space(&self.root)? < size.saturating_add(self.reserve)
             {
                 return Err(Failure::DiskFull.into());
@@ -415,10 +433,33 @@ impl Storage {
         .bind(state)
         .execute(&self.database)
         .await?;
+        if kind == "audio" && state != "verified_bytes" {
+            sqlx::query("UPDATE online_cache_entries SET linked=0 WHERE digest=?")
+                .bind(digest)
+                .execute(&self.database)
+                .await?;
+        }
         Ok(())
     }
 
     pub async fn close(self) {
         self.database.close().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn opening_clears_orphaned_temporary_files() {
+        let root = tempfile::tempdir().unwrap();
+        let temporary = root.path().join("temporary");
+        fs::create_dir_all(temporary.join("orphan-dir")).unwrap();
+        fs::write(temporary.join("orphan.tmp"), b"stale").unwrap();
+        fs::write(temporary.join("orphan-dir").join("nested.tmp"), b"stale").unwrap();
+        let storage = Storage::open(root.path(), 100, 0).await.unwrap();
+        assert_eq!(fs::read_dir(&temporary).unwrap().count(), 0);
+        storage.close().await;
     }
 }

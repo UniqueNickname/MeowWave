@@ -32,7 +32,7 @@ describe('soundcloud native discovery', () => {
     const play = mount.querySelector<HTMLButtonElement>('[aria-label="Play Cloud track from SoundCloud"]')!
     expect(play.disabled).toBe(false)
     play.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'soundcloud', externalId: track.external_id, title: track.title }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'soundcloud', externalId: track.external_id, title: track.title, durationMs: track.duration_ms }))
     expect(mount.querySelector('iframe')).toBeNull()
   })
 

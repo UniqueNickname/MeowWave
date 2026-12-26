@@ -22,13 +22,17 @@ use crate::auth::{
 use crate::operations::{audit, digest_of, replay_guard, respond, save_receipt};
 
 const PAIRING_TTL_MS: i64 = 300_000;
-const HEARTBEAT_TTL_MS: i64 = 60_000;
+pub(super) const HEARTBEAT_TTL_MS: i64 = 60_000;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PairingInput {
     node_id: Uuid,
     endpoint: String,
+    #[serde(default)]
+    role: Option<String>,
+    #[serde(default)]
+    display_name: Option<String>,
 }
 
 fn trusted_endpoint(endpoint: &str) -> Option<String> {
@@ -52,6 +56,50 @@ fn trusted_endpoint(endpoint: &str) -> Option<String> {
     }
 }
 
+fn valid_role(role: &str) -> bool {
+    matches!(role, "builtin" | "external")
+}
+
+pub(super) fn valid_display_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control)
+}
+
+// Capabilities contain dependency flags, platform details and supported
+// sources. Only known keys are accepted so typos cannot slip through.
+fn valid_capabilities(value: &serde_json::Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    let dependencies = ["ffmpeg", "ffprobe", "ytdlp", "flacora"];
+    let details = ["platform", "architecture", "version"];
+    if !object.keys().all(|key| {
+        dependencies.contains(&key.as_str()) || details.contains(&key.as_str()) || key == "sources"
+    }) {
+        return false;
+    }
+    for key in dependencies {
+        if let Some(flag) = object.get(key) {
+            if !flag.is_boolean() {
+                return false;
+            }
+        }
+    }
+    for key in details {
+        if object
+            .get(key)
+            .is_some_and(|value| !value.as_str().is_some_and(valid_display_name))
+        {
+            return false;
+        }
+    }
+    match object.get("sources") {
+        Some(sources) => sources
+            .as_array()
+            .is_some_and(|items| items.iter().all(|item| item.is_string())),
+        None => true,
+    }
+}
+
 pub(super) async fn create_pairing(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(state): State<Arc<StorageState>>,
@@ -64,8 +112,17 @@ pub(super) async fn create_pairing(
         .to_string();
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
     let endpoint = trusted_endpoint(&input.endpoint).ok_or(AuthFailure::Validation)?;
+    let role = input.role.as_deref().unwrap_or("builtin");
+    if !valid_role(role) {
+        return Err(AuthFailure::Validation);
+    }
+    let display_name = input.display_name.as_deref();
+    if display_name.is_some_and(|name| !valid_display_name(name)) {
+        return Err(AuthFailure::Validation);
+    }
     let node = input.node_id.to_string();
-    let body = json!({"node_id": node, "endpoint": endpoint});
+    let body =
+        json!({"node_id": node, "endpoint": endpoint, "role": role, "display_name": display_name});
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let (actor, device) = require_owner(&mut tx, &headers).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -94,13 +151,15 @@ pub(super) async fn create_pairing(
         .execute(&mut *tx)
         .await?;
     sqlx::query(
-        "INSERT INTO storage_pairings (token_hash, expires_at, node_id, endpoint)
-         VALUES (?, ?, ?, ?)",
+        "INSERT INTO storage_pairings (token_hash, expires_at, node_id, endpoint, role, display_name)
+         VALUES (?, ?, ?, ?, ?, ?)",
     )
     .bind(token_hash(&token))
     .bind(now + PAIRING_TTL_MS)
     .bind(&node)
     .bind(&endpoint)
+    .bind(role)
+    .bind(display_name)
     .execute(&mut *tx)
     .await?;
     audit(
@@ -156,11 +215,11 @@ pub(super) async fn pair(
     let node = input.node_id.to_string();
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let endpoint: String = sqlx::query_scalar(
+    let (endpoint, role, display_name): (String, String, Option<String>) = sqlx::query_as(
         "UPDATE storage_pairings SET used_at = ?
          WHERE token_hash = ? AND node_id = ? AND expires_at > ?
            AND used_at IS NULL AND endpoint IS NOT NULL
-         RETURNING endpoint",
+         RETURNING endpoint, role, display_name",
     )
     .bind(now)
     .bind(token_hash(&token))
@@ -171,18 +230,21 @@ pub(super) async fn pair(
     .ok_or(AuthFailure::Credentials)?;
     let credential = fresh_token()?;
     let generation: i64 = sqlx::query_scalar(
-        "INSERT INTO storage_nodes (id, credential_hash, endpoint, generation)
-         VALUES (?, ?, ?, 1)
+        "INSERT INTO storage_nodes (id, credential_hash, endpoint, generation, role, display_name)
+         VALUES (?, ?, ?, 1, ?, ?)
          ON CONFLICT(id) DO UPDATE SET credential_hash = excluded.credential_hash,
              endpoint = excluded.endpoint, generation = storage_nodes.generation + 1,
              last_heartbeat = NULL, catchup_revision = NULL, enabled = 1, revoked_at = NULL,
              forgotten = 0,
-             disk_total_bytes = NULL, disk_free_bytes = NULL
+             disk_total_bytes = NULL, disk_free_bytes = NULL, capabilities = NULL,
+             role = excluded.role, display_name = excluded.display_name
          RETURNING generation",
     )
     .bind(&node)
     .bind(token_hash(&credential))
     .bind(endpoint)
+    .bind(role)
+    .bind(display_name)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -227,6 +289,8 @@ pub(super) struct Heartbeat {
     generation: i64,
     disk_total_bytes: i64,
     disk_free_bytes: i64,
+    #[serde(default)]
+    capabilities: Option<serde_json::Value>,
 }
 
 pub(super) async fn heartbeat(
@@ -243,6 +307,19 @@ pub(super) async fn heartbeat(
     {
         return Err(AuthFailure::Validation);
     }
+    let capabilities = match input.capabilities.as_ref() {
+        Some(value) => {
+            if !valid_capabilities(value) {
+                return Err(AuthFailure::Validation);
+            }
+            let text = serde_json::to_string(value).map_err(|_| AuthFailure::Validation)?;
+            if text.len() > 4096 {
+                return Err(AuthFailure::Validation);
+            }
+            Some(text)
+        }
+        None => None,
+    };
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -252,25 +329,36 @@ pub(super) async fn heartbeat(
             .fetch_one(&mut *tx)
             .await?;
     sqlx::query(
-        "UPDATE storage_nodes SET last_heartbeat = ?, disk_total_bytes = ?, disk_free_bytes = ?
+        "UPDATE storage_nodes SET last_heartbeat = ?, disk_total_bytes = ?, disk_free_bytes = ?,
+            capabilities = ?
          WHERE id = ?",
     )
     .bind(now)
     .bind(input.disk_total_bytes)
     .bind(input.disk_free_bytes)
+    .bind(capabilities)
     .bind(&node)
     .execute(&mut *tx)
     .await?;
     let policy: (bool, i64, i64, i64) = sqlx::query_as(
-        "SELECT auto_fill_enabled, revision, disk_budget_bytes, max_concurrent_jobs
-         FROM storage_policy WHERE singleton = 1",
+        "SELECT p.auto_fill_enabled, p.revision, p.disk_budget_bytes,
+                min(p.max_concurrent_jobs, coalesce(n.max_concurrent_jobs, p.max_concurrent_jobs))
+         FROM storage_policy p CROSS JOIN storage_nodes n WHERE p.singleton = 1 AND n.id = ?",
     )
+    .bind(&node)
     .fetch_one(&mut *tx)
     .await?;
     if policy.0 && input.disk_free_bytes > 0 {
         let retry_terminal = catchup_revision != Some(policy.1)
             || last_heartbeat.is_none_or(|last| last <= now - HEARTBEAT_TTL_MS);
-        super::plan::enqueue_missing(&mut tx, now, None, retry_terminal).await?;
+        super::plan::enqueue_missing(
+            &mut tx,
+            now,
+            None,
+            retry_terminal,
+            super::PRIORITY_AUTO_DOWNLOAD,
+        )
+        .await?;
         if retry_terminal {
             sqlx::query("UPDATE storage_nodes SET catchup_revision = ? WHERE id = ?")
                 .bind(policy.1)
@@ -284,10 +372,12 @@ pub(super) async fn heartbeat(
         meowwave_native_music::provider_registry::central::SourceSurface::Storage,
     )
     .await?;
+    let cache_policy = super::online_cache::policy(&mut tx).await?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
         Some(json!({
+            "cache_policy":cache_policy,
             "auto_fill_enabled": policy.0,
             "revision": policy.1,
             "disk_budget_bytes": policy.2,
@@ -295,38 +385,6 @@ pub(super) async fn heartbeat(
             "source_policy": source_policy,
         })),
     ))
-}
-
-#[derive(Serialize, sqlx::FromRow)]
-struct Node {
-    id: String,
-    endpoint: String,
-    generation: i64,
-    online: bool,
-    enabled: bool,
-    disk_total_bytes: Option<i64>,
-    disk_free_bytes: Option<i64>,
-}
-
-pub(super) async fn list(
-    ConnectInfo(source): ConnectInfo<SocketAddr>,
-    State(state): State<Arc<StorageState>>,
-    headers: HeaderMap,
-) -> Result<Response, AuthFailure> {
-    local_peer(source)?;
-    let mut tx = state.database.begin().await?;
-    require_owner(&mut tx, &headers).await?;
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let nodes: Vec<Node> = sqlx::query_as(
-        "SELECT id, endpoint, generation, enabled, disk_total_bytes, disk_free_bytes,
-            coalesce(enabled = 1 AND revoked_at IS NULL AND last_heartbeat > ?, 0) AS online
-         FROM storage_nodes WHERE forgotten = 0 ORDER BY id LIMIT 250",
-    )
-    .bind(now - HEARTBEAT_TTL_MS)
-    .fetch_all(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(respond(StatusCode::OK, Some(json!({"items": nodes}))))
 }
 
 pub(super) async fn revoke(

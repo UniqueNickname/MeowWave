@@ -85,8 +85,13 @@ fn verify(ticket: &str, credentials: &Credentials, kind: &str, digest: &str) -> 
     )
     .ok()?;
     let valid_media = match kind {
-        "audio" => {
-            claims.scope == "audio:read"
+        "audio" | "cache" => {
+            claims.scope
+                == (if kind == "cache" {
+                    "cache:read"
+                } else {
+                    "audio:read"
+                })
                 && claims.size_bytes > 0
                 && i64::try_from(claims.size_bytes).is_ok()
                 && matches!(
@@ -230,7 +235,16 @@ async fn read(
         return no_store(StatusCode::FORBIDDEN);
     }
     let size = claims.size_bytes;
-    let path = if kind == "lyrics" {
+    let path = if kind == "cache" {
+        let Ok(path) = state.storage.cache_read_path(&digest, size).await else {
+            let _ = state
+                .storage
+                .invalidate_cache(&state.http, &state.credentials, &digest)
+                .await;
+            return no_store(StatusCode::NOT_FOUND);
+        };
+        path
+    } else if kind == "lyrics" {
         let Some(audio_digest) = claims.audio_object_key.as_deref() else {
             return no_store(StatusCode::FORBIDDEN);
         };
@@ -280,13 +294,20 @@ async fn read(
     } else {
         (0, size - 1, false)
     };
+    let verified_digest = digest.clone();
     let opened = tokio::task::spawn_blocking(move || {
-        let mut file = open_verified(&path, &digest, size)?;
+        let mut file = open_verified(&path, &verified_digest, size)?;
         file.seek(SeekFrom::Start(start))?;
         Ok::<File, io::Error>(file)
     })
     .await;
     let Ok(Ok(file)) = opened else {
+        if kind == "cache" {
+            let _ = state
+                .storage
+                .invalidate_cache(&state.http, &state.credentials, &digest)
+                .await;
+        }
         return no_store(StatusCode::NOT_FOUND);
     };
     let length = end - start + 1;
@@ -355,6 +376,29 @@ async fn upload(State(state): State<Arc<ReadState>>, headers: HeaderMap, body: B
     )
 }
 
+async fn upload_download(
+    State(state): State<Arc<ReadState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if !state.session.writes_ready() {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let Some(policy) = state.session.current() else {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    let upload = state
+        .storage
+        .upload_download(&state.http, &state.credentials, headers, body);
+    no_store(
+        state
+            .session
+            .guard(&policy, upload)
+            .await
+            .unwrap_or(StatusCode::CONFLICT),
+    )
+}
+
 async fn upload_lyrics(
     State(state): State<Arc<ReadState>>,
     headers: HeaderMap,
@@ -396,6 +440,7 @@ impl Storage {
         let app = Router::new()
             .route("/v1/objects/{kind}/{digest}", get(read).head(read))
             .route("/v1/objects/audio/fallback", put(upload))
+            .route("/v1/objects/audio/download", put(upload_download))
             .route("/v1/objects/artwork/fallback", put(upload))
             .route(
                 "/v1/objects/artwork/override",

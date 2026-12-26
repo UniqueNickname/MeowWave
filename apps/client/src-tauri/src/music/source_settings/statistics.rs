@@ -21,7 +21,6 @@ static STATE: LazyLock<Mutex<History>> = LazyLock::new(|| Mutex::new(History::de
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Operation {
     Search,
-    Download,
     Check,
 }
 
@@ -35,10 +34,8 @@ pub(crate) enum Outcome {
     Unsupported,
     Timeout,
     RateLimited,
-    Mismatch,
     Unavailable,
     Authentication,
-    LocalFailure,
 }
 
 impl Outcome {
@@ -108,8 +105,8 @@ impl History {
         if let Some(index) = self.events.iter().position(|old| {
             old.id == entry.id && old.provider == entry.provider && old.operation == entry.operation
         }) {
-            // One provider result per download execution. A later successful
-            // fallback at that provider wins over an earlier failed descriptor.
+            // One terminal result per provider operation. A later success
+            // wins over an earlier unsuccessful attempt.
             let old = &self.events[index];
             if old.outcome == Outcome::Success
                 || (entry.outcome.skipped() && !old.outcome.skipped())
@@ -282,7 +279,7 @@ mod tests {
         let item = |id, outcome, at| Event {
             id,
             provider: MusicProvider::Soundcloud,
-            operation: Operation::Download,
+            operation: Operation::Search,
             outcome,
             at,
             ms: 12,
@@ -290,8 +287,8 @@ mod tests {
         history.record(account, item(id, Outcome::Timeout, 20));
         history.record(account, item(id, Outcome::Success, 23));
         history.record(account, item(Uuid::new_v4(), Outcome::Canceled, 25));
-        history.record(other, item(Uuid::new_v4(), Outcome::LocalFailure, 26));
-        let summary = &history.report(26)["soundcloud"]["download"];
+        history.record(other, item(Uuid::new_v4(), Outcome::Unavailable, 26));
+        let summary = &history.report(26)["soundcloud"]["search"];
         assert_eq!(summary["attempts"], 1);
         assert_eq!(summary["successes"], 1);
         assert_eq!(summary["outcomes"]["canceled"], 1);
@@ -302,7 +299,7 @@ mod tests {
         }
         assert_eq!(history.events.len(), LIMIT);
         assert_eq!(
-            history.report(30 + WINDOW)["soundcloud"]["download"]["mean_ms"],
+            history.report(30 + WINDOW)["soundcloud"]["search"]["mean_ms"],
             12
         );
         history.select(other);

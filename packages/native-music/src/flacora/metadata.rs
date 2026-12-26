@@ -8,6 +8,48 @@ use std::time::Duration;
 use super::{clean, isrc};
 use crate::provider_registry::{diagnostics, DomainRole, ProviderId};
 
+// Inspect the incoming catalog shape before any metadata normalization. Only
+// fixed field names and JSON types are emitted; values (including IDs, URLs,
+// tokens, and unexpected keys) never enter the diagnostic trace.
+pub(super) fn catalog_field_shapes(item: &Value) -> Value {
+    fn shape(value: Option<&Value>) -> &'static str {
+        match value {
+            None => "missing",
+            Some(Value::Null) => "null",
+            Some(Value::Bool(_)) => "boolean",
+            Some(Value::Number(_)) => "number",
+            Some(Value::String(_)) => "string",
+            Some(Value::Array(_)) => "array",
+            Some(Value::Object(_)) => "object",
+        }
+    }
+    fn fields(value: &Value, keys: &[&str]) -> Value {
+        Value::Object(
+            keys.iter()
+                .map(|key| ((*key).to_owned(), json!(shape(value.get(key)))))
+                .collect(),
+        )
+    }
+    const RECORDING_FIELDS: &[&str] = &[
+        "duration_ms",
+        "duration",
+        "durationMs",
+        "duration_seconds",
+        "duration_s",
+        "isrc",
+        "ISRC",
+    ];
+    json!({
+        "identity": fields(item, &["title", "artist", "detail", "url", "album", "artwork", "id"]),
+        "recording_fields": fields(item, RECORDING_FIELDS),
+        "nested_metadata": fields(&item["metadata"], RECORDING_FIELDS),
+        "nested_recording": fields(&item["recording"], RECORDING_FIELDS),
+        "nested_track": fields(&item["track"], RECORDING_FIELDS),
+        "duration_ms_valid": super::duration(&item["duration_ms"]).is_some(),
+        "isrc_valid": isrc(&item["isrc"]).is_some(),
+    })
+}
+
 pub(super) const DEEZER_HOST: &str = "api.deezer.com";
 pub(super) const TIDAL_HOST: &str = "tidal.com";
 const LIMIT: usize = 256 * 1024;
@@ -123,11 +165,23 @@ pub(super) fn parse_tidal(id: u64, html: &str) -> Option<Vec<Value>> {
 pub(super) fn fetch(url: &Url, remaining: Duration) -> Option<Vec<Value>> {
     let (host, id) = if let Some(id) = deezer_id(url) {
         (DEEZER_HOST, id)
+    } else if let Some(id) = tidal_id(url) {
+        (TIDAL_HOST, id)
     } else {
-        (TIDAL_HOST, tidal_id(url)?)
+        crate::search_trace::event("flacora_metadata_lookup", || {
+            json!({
+                "service": super::manifest::service_name(url), "result": "direct_lookup_unsupported",
+            })
+        });
+        return None;
     };
     let timeout = remaining.min(Duration::from_secs(4));
     if timeout.is_zero() {
+        crate::search_trace::event("flacora_metadata_lookup", || {
+            json!({
+                "service": super::manifest::service_name(url), "result": "time_budget_exhausted",
+            })
+        });
         return None;
     }
     tokio::runtime::Builder::new_current_thread()
@@ -143,13 +197,21 @@ pub(super) fn fetch(url: &Url, remaining: Duration) -> Option<Vec<Value>> {
                 .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .ok()?;
-            let mut response = client
+            let response = client
                 .get(format!("https://{host}/track/{id}"))
                 .send()
                 .await
-                .ok()?
-                .error_for_status()
+                .map_err(|error| {
+                    crate::search_trace::event("flacora_metadata_lookup", || json!({
+                        "service": super::manifest::service_name(url),
+                        "result": if error.is_timeout() { "timeout" } else if error.is_connect() { "connect_failed" } else { "transport_failed" },
+                    }));
+                })
                 .ok()?;
+            crate::search_trace::event("flacora_metadata_http_response", || json!({
+                "service": super::manifest::service_name(url), "status": response.status().as_u16(),
+            }));
+            let mut response = response.error_for_status().ok()?;
             if response.url().host_str() != Some(host) {
                 return None;
             }
@@ -197,4 +259,72 @@ pub(super) fn merge_resolver_evidence(evidence: &mut Vec<Value>, result: Vec<Val
     if consistent {
         evidence.extend(result.into_iter().filter(|e| e["event"] == "links"));
     }
+}
+
+// Do not borrow duration for a different version of a recording. ISRC evidence
+// must agree across catalog and resolver observations whenever both supply it.
+pub(super) fn conflicting_isrc(item: &Value, evidence: &[Value]) -> bool {
+    let ids: std::collections::BTreeSet<_> = std::iter::once(item)
+        .chain(evidence.iter().filter(|e| e["event"] == "recording"))
+        .filter_map(|e| isrc(&e["isrc"]))
+        .collect();
+    ids.len() > 1
+}
+
+/// Restore missing Qobuz duration only from independently identified catalog
+/// metadata. No source authorization, media acquisition or matching policy is
+/// changed; the verified file still has to pass the ordinary validation.
+pub(super) fn corroborated_qobuz_duration(
+    pending: &super::Candidate,
+    confirmed: &[super::Candidate],
+) -> Result<u64, &'static str> {
+    use crate::matching::{equivalent, versions_compatible};
+    let Some(expected_isrc) = pending.isrc.as_ref() else {
+        return Err("missing_duration_unverified_isrc");
+    };
+    if pending.track.duration_ms.is_some()
+        || pending.urls.first().and_then(super::manifest::service_name) != Some("Qobuz")
+    {
+        return Err("not_missing_qobuz_duration");
+    }
+    let mut durations = Vec::new();
+    for other in confirmed {
+        if other.isrc.as_ref() != Some(expected_isrc)
+            || !matches!(
+                other.urls.first().and_then(super::manifest::service_name),
+                Some("Deezer" | "Tidal")
+            )
+        {
+            continue;
+        }
+        let Some(ms) = other
+            .track
+            .duration_ms
+            .filter(|ms| (1000..=1_200_000).contains(ms))
+        else {
+            continue;
+        };
+        if !equivalent(&pending.track.title, &other.track.title)
+            || !versions_compatible(&pending.track.title, &other.track.title)
+            || pending.track.artists.len() != other.track.artists.len()
+            || !pending
+                .track
+                .artists
+                .iter()
+                .zip(&other.track.artists)
+                .all(|(a, b)| equivalent(a, b))
+        {
+            return Err("missing_duration_identity_conflict");
+        }
+        durations.push(ms);
+    }
+    let min = durations
+        .iter()
+        .min()
+        .ok_or("missing_duration_unconfirmed")?;
+    let max = durations.iter().max().expect("nonempty duration evidence");
+    if max - min > 1000 {
+        return Err("missing_duration_conflicting_evidence");
+    }
+    Ok(*min)
 }

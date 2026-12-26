@@ -7,7 +7,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Mutex, TryLockError},
     time::{Duration, Instant},
 };
@@ -15,6 +15,8 @@ use std::{
 mod manifest;
 mod metadata;
 mod process;
+mod validation;
+use validation::{selected_file, verify};
 #[cfg(test)]
 mod tests;
 
@@ -60,6 +62,9 @@ pub(super) fn probe_download(id: &str) -> Result<(), MusicError> {
     candidate(id).ok_or(MusicError::ProviderUnavailable)?;
     Config::read().map(|_| ())
 }
+pub(crate) fn configured() -> bool {
+    Config::read().is_ok()
+}
 
 fn clean(value: &Value, max: usize) -> Option<String> {
     let text = value.as_str()?.trim();
@@ -94,6 +99,18 @@ fn build_candidate(
     config: &Config,
     output: &Path,
 ) -> Option<Candidate> {
+    build_metadata_candidate(item, evidence, config, output)
+        .filter(|candidate| candidate.track.duration_ms.is_some())
+}
+
+// An incomplete recording is held locally for metadata corroboration only.
+// It is never returned by search or passed to a downloader without a real duration.
+fn build_metadata_candidate(
+    item: &Value,
+    evidence: &[Value],
+    config: &Config,
+    output: &Path,
+) -> Option<Candidate> {
     if item["kind"] != "track" {
         return None;
     }
@@ -102,6 +119,7 @@ fn build_candidate(
     if evidence
         .iter()
         .any(|e| e["event"] == "recording" && e["ambiguous"] == true)
+        || metadata::conflicting_isrc(item, evidence)
     {
         return None;
     }
@@ -120,7 +138,7 @@ fn build_candidate(
     }
     let duration_ms = record
         .and_then(|e| duration(&e["duration_ms"]))
-        .or_else(|| duration(&item["duration_ms"]))?;
+        .or_else(|| duration(&item["duration_ms"]));
     let mut urls = vec![original.clone()];
     for event in evidence.iter().filter(|e| e["event"] == "links") {
         for value in event["links"].as_object()?.values() {
@@ -152,7 +170,7 @@ fn build_candidate(
             title,
             channel: None,
             artists: vec![artist],
-            duration_ms: Some(duration_ms),
+            duration_ms,
         },
         urls,
         quality,
@@ -172,6 +190,7 @@ fn search_with(
     let started = Instant::now();
     let budget = || current() && started.elapsed() < SEARCH_LIMIT;
     let mut candidates = vec![];
+    let mut unresolved_qobuz = vec![];
     let output = tempfile::tempdir().map_err(|_| MusicError::ProviderFailed)?;
     let mut answered = false;
     // Give catalogs with direct duration evidence a chance before slow
@@ -227,6 +246,12 @@ fn search_with(
             if !catalog.accepts(&url) {
                 continue;
             }
+            if manifest::service_name(&url) == Some("Qobuz") {
+                crate::search_trace::event(
+                    "flacora_qobuz_catalog_fields",
+                    || serde_json::json!({"extension":catalog.id(),"fields":metadata::catalog_field_shapes(item)}),
+                );
+            }
             let direct = config.downloaders.iter().any(|ext| ext.accepts(&url));
             let mut evidence = vec![];
             if duration(&item["duration_ms"]).is_none() {
@@ -261,6 +286,28 @@ fn search_with(
             }
             if let Some(c) = build_candidate(item, &evidence, config, output.path()) {
                 candidates.push(c);
+            } else if let Some(c) = (manifest::service_name(&url) == Some("Qobuz")
+                && unresolved_qobuz.len() < 12
+                && item["duration_ms"].is_null()
+                && evidence
+                    .iter()
+                    .filter(|e| e["event"] == "recording")
+                    .all(|e| e["duration_ms"].is_null()))
+            .then(|| build_metadata_candidate(item, &evidence, config, output.path()))
+            .flatten()
+            {
+                if c.isrc.is_some() {
+                    unresolved_qobuz.push(c);
+                    crate::search_trace::event(
+                        "flacora_metadata_pending",
+                        || serde_json::json!({"service":"Qobuz","reason":"missing_duration","evidence":"isrc"}),
+                    );
+                } else {
+                    crate::search_trace::event(
+                        "flacora_candidate_rejected",
+                        || serde_json::json!({"service":"Qobuz","reason":"missing_duration_unverified_isrc"}),
+                    );
+                }
             } else {
                 let has_duration = duration(&item["duration_ms"]).is_some()
                     || evidence.iter().any(|e| {
@@ -283,8 +330,29 @@ fn search_with(
             MusicError::ProviderUnavailable
         });
     }
+    // Resolve only against the independently supplied catalog metadata already
+    // observed in this search. Never substitute the requested track's duration.
+    let mut restored = Vec::new();
+    for mut pending in unresolved_qobuz {
+        match metadata::corroborated_qobuz_duration(&pending, &candidates) {
+            Ok(ms) => {
+                pending.track.duration_ms = Some(ms);
+                crate::search_trace::event(
+                    "flacora_metadata_confirmed",
+                    || serde_json::json!({"source":"Qobuz","duration_ms":ms,"evidence":"independent_catalog_isrc"}),
+                );
+                restored.push(pending);
+            }
+            Err(reason) => crate::search_trace::event(
+                "flacora_candidate_rejected",
+                || serde_json::json!({"service":"Qobuz","reason":reason}),
+            ),
+        }
+    }
+    candidates.extend(restored);
     candidates.sort_by_key(|c| std::cmp::Reverse(c.quality));
     candidates.dedup_by(|a, b| a.track.external_id == b.track.external_id);
+    candidates.truncate(12);
     Ok(cache_candidates(candidates))
 }
 pub(super) fn search(
@@ -300,91 +368,19 @@ pub(super) fn search(
     search_with(&Config::read()?, query, titles, current, metadata::fetch)
 }
 
-fn selected_file(output: &Path, events: &[Value]) -> Result<PathBuf, MusicError> {
-    let saved: Vec<_> = events
-        .iter()
-        .filter(|e| e["event"] == "saved")
-        .filter_map(|e| e["path"].as_str())
-        .collect();
-    let [saved] = saved.as_slice() else {
-        return Err(MusicError::ProviderFailed);
-    };
-    let path = PathBuf::from(saved);
-    let root = output
-        .canonicalize()
-        .map_err(|_| MusicError::ProviderFailed)?;
-    let path = if path.is_absolute() {
-        path
-    } else {
-        root.join(path)
-    };
-    let canonical = path
-        .canonicalize()
-        .map_err(|_| MusicError::ProviderFailed)?;
-    let meta = std::fs::symlink_metadata(&path).map_err(|_| MusicError::ProviderFailed)?;
-    if !canonical.starts_with(&root)
-        || !meta.is_file()
-        || meta.file_type().is_symlink()
-        || !(1..=MAX_AUDIO).contains(&meta.len())
-        || canonical
-            .extension()
-            .and_then(|x| x.to_str())
-            .is_none_or(|x| !x.eq_ignore_ascii_case("flac"))
-    {
-        return Err(MusicError::ProviderFailed);
-    }
-    // canonicalize() returns a verbatim \\?\ path on Windows. Keep it
-    // for the confinement check, but hand the player a normal path rooted
-    // at our own output directory, not an extension-supplied path.
-    let relative = canonical
-        .strip_prefix(&root)
-        .map_err(|_| MusicError::ProviderFailed)?;
-    let selected = output.join(relative);
-    if selected
-        .canonicalize()
-        .map_err(|_| MusicError::ProviderFailed)?
-        != canonical
-    {
-        return Err(MusicError::ProviderFailed);
-    }
-    Ok(selected)
-}
-fn verify(path: &Path, c: &Candidate) -> Result<(), MusicError> {
-    let open = || std::fs::File::open(path).map_err(|_| MusicError::ProviderFailed);
-    let audio = crate::audio_quality::measure(open()?).ok_or(MusicError::ProviderFailed)?;
-    if audio.codec != "flac" || audio.container != "flac" {
-        return Err(MusicError::ProviderFailed);
-    }
-    let tags =
-        crate::local_audio_scan::read_layout_tags(open()?).ok_or(MusicError::ProviderFailed)?;
-    let actual = ExternalTrack {
-        provider: MusicProvider::Flacora,
-        external_id: c.track.external_id.clone(),
-        title: tags.title.ok_or(MusicError::ProviderFailed)?,
-        channel: None,
-        artists: tags.artists,
-        duration_ms: tags.duration_ms,
-    };
-    if !crate::matching::matches_track(
-        &c.track.artists[0],
-        &c.track.title,
-        c.track.duration_ms.ok_or(MusicError::ProviderFailed)?,
-        &actual,
-    ) || c
-        .isrc
-        .as_ref()
-        .is_some_and(|expected| tags.isrc.as_ref().is_some_and(|actual| actual != expected))
-    {
-        return Err(MusicError::ProviderFailed);
-    }
-    Ok(())
-}
 pub(super) fn prepare(
     id: &str,
+    hint: &str,
     directory: &Path,
     progress: impl Fn(u64) -> bool,
 ) -> Result<PreparedAudio, MusicError> {
     let _guard = lock()?;
+    if candidate(id).is_none() && !hint.trim().is_empty() {
+        // Storage keeps no search cache; rediscover the catalog entry by an
+        // "artist title" query before downloading the exact descriptor ID.
+        let current = || progress(0);
+        search_with(&Config::read()?, hint, &[], &current, metadata::fetch)?;
+    }
     let c = candidate(id).ok_or(MusicError::ProviderUnavailable)?;
     let config = Config::read()?;
     prepare_with(&config, &c, directory, progress)
@@ -404,16 +400,27 @@ fn prepare_with(
             }
         }
     }
+    crate::search_trace::event("flacora_download_plan", || {
+        serde_json::json!({
+            "compatible_choices": choices.len(), "limit": 4,
+        })
+    });
     choices.sort_by_key(|(rank, _, _)| std::cmp::Reverse(*rank));
     for (_, ext, url) in choices.into_iter().take(4) {
         if !progress(0) {
-            return Err(MusicError::ProviderFailed);
+            return Err(validation::failure("prepare", "progress_rejected"));
         }
         let temp = tempfile::Builder::new()
             .prefix("flacora-")
             .tempdir_in(directory)
-            .map_err(|_| MusicError::ProviderFailed)?;
+            .map_err(|_| validation::failure("prepare", "temporary_directory_failed"))?;
         let Some((_, args)) = ext.download_args(url, temp.path()) else {
+            crate::search_trace::event("flacora_download_attempt", || {
+                serde_json::json!({
+                    "extension": ext.id(), "service": manifest::service_name(url),
+                    "result": "invalid_extension_arguments",
+                })
+            });
             continue;
         };
         let trace = |result: &str| {
@@ -440,10 +447,10 @@ fn prepare_with(
         trace("verified");
         if !progress(
             path.metadata()
-                .map_err(|_| MusicError::ProviderFailed)?
+                .map_err(|_| validation::failure("prepare", "file_metadata_failed"))?
                 .len(),
         ) {
-            return Err(MusicError::ProviderFailed);
+            return Err(validation::failure("prepare", "progress_rejected"));
         }
         return Ok(PreparedAudio {
             path,

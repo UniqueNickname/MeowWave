@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "203cf148-a20a-4970-816e-77b8b12cc791",
+  "receiptId": "bfabf680-4024-4585-855d-0107579953fe",
   "status": "current",
   "command": "deliver",
   "type": "workflow",
-  "input": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.json",
-  "output": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\06-ai-assistent.html",
+  "input": "/tmp/mw-archify-final/06-ai-assistent.json",
+  "output": "/tmp/mw-archify-final/06-ai-assistent.html",
   "specification": {
-    "sha256": "104f2970ebd9d4e5ec501efb106ecda72f0f08c51257da215523d7359a17cb95",
-    "bytes": 6534
+    "sha256": "d4ac318e9ab17a620fc1dbc14fbcb4ce1358177d8c854d4a2083ba4f03ab8fe7",
+    "bytes": 7486
   },
   "artifact": {
-    "sha256": "423c48b5941fa250f908ed4bcbbbdf95684df1bdae6b79ae214bb92dd4dbfce1",
-    "bytes": 1241726
+    "sha256": "3a447e1aac90f44676d1884ba7f416a337bc70733e1bc47430cfdf4c28a075a6",
+    "bytes": 1241730
   }
 }

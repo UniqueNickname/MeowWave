@@ -6,14 +6,14 @@
   "type": "sequence",
   "quality": "showcase",
   "specification": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.json",
-    "sha256": "46dc39a55de7c8b218619465eefdf01b5e8e38c89d26d1d6fc2267d9483d28bc",
-    "bytes": 6437
+    "path": "/tmp/mw-archify-final/07-sinhronizaciya.json",
+    "sha256": "e14035eaae0304ea75519c27bee0d723fde45746a4ec96f0fc5a4050ae542060",
+    "bytes": 8063
   },
   "artifact": {
-    "path": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.html",
-    "sha256": "681140b7c49939264995ca3725fb320c6e8e410058ff7d46c44ae800bfd567d9",
-    "bytes": 1231930
+    "path": "/tmp/mw-archify-final/07-sinhronizaciya.html",
+    "sha256": "aae8e245c29036b7e16fbc88b3a83071fde576a4489c363c19af00bfd449b56d",
+    "bytes": 1232637
   },
   "gates": {
     "validate": "pass",
@@ -28,27 +28,17 @@
     "truncated": false
   },
   "evidence": {
-    "receipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.finalize.json",
-    "summaryReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.finalize-summary.json",
-    "browserCheckReceipt": "C:\\Users\\Ivan\\projects\\MeowWave\\docs\\architecture\\07-sinhronizaciya.browser-check.json"
+    "receipt": "/tmp/mw-archify-final/07-sinhronizaciya.finalize.json",
+    "summaryReceipt": "/tmp/mw-archify-final/07-sinhronizaciya.finalize-summary.json",
+    "browserCheckReceipt": "/tmp/mw-archify-final/07-sinhronizaciya.browser-check.json"
   },
   "repositoryReferences": {
     "status": "verified",
-    "revision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
-    "count": 12
-  },
-  "update": {
-    "status": "current",
-    "installedVersion": "3.4.0",
-    "availableVersion": "3.4.0",
-    "releaseNotes": null,
-    "checkedAt": "2026-12-24T18:19:27.506Z",
-    "source": "cache",
-    "noticeRequired": false,
-    "noticeText": null
+    "revision": "8af59f10dcffedcfde637c4baa015609471b5a50",
+    "count": 13
   },
   "visualReview": "not-requested",
-  "durationMs": 2399,
+  "durationMs": 3859,
   "browserCheck": {
     "requested": true,
     "ran": true

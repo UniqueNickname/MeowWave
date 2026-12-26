@@ -42,7 +42,21 @@ fn tier(codec: &str, bitrate: i64) -> Option<u8> {
 
 pub fn strictly_better(current: &MeasuredAudio, candidate: &MeasuredAudio) -> bool {
     match (lossless(&current.codec), lossless(&candidate.codec)) {
-        (false, true) => tier(&current.codec, current.bitrate.unwrap_or(0)).is_some(),
+        (false, true) => match (
+            current.bitrate,
+            current.sample_rate,
+            candidate.bit_depth,
+            candidate.sample_rate,
+        ) {
+            (Some(bitrate), Some(old_rate), Some(depth), Some(rate)) => {
+                bitrate > 0
+                    && old_rate > 0
+                    && (1..=64).contains(&depth)
+                    && rate >= old_rate
+                    && tier(&current.codec, bitrate).is_some()
+            }
+            _ => false,
+        },
         (true, false) => false,
         (true, true) => match (
             current.bit_depth,
@@ -51,7 +65,12 @@ pub fn strictly_better(current: &MeasuredAudio, candidate: &MeasuredAudio) -> bo
             candidate.sample_rate,
         ) {
             (Some(old_bits), Some(old_rate), Some(bits), Some(rate)) => {
-                bits >= old_bits && rate >= old_rate && (bits > old_bits || rate > old_rate)
+                (1..=64).contains(&old_bits)
+                    && (1..=64).contains(&bits)
+                    && old_rate > 0
+                    && bits >= old_bits
+                    && rate >= old_rate
+                    && (bits > old_bits || rate > old_rate)
             }
             _ => false,
         },
@@ -64,7 +83,7 @@ pub fn strictly_better(current: &MeasuredAudio, candidate: &MeasuredAudio) -> bo
             ) else {
                 return false;
             };
-            if rate < old_rate {
+            if old_rate <= 0 || rate < old_rate || old_bits <= 0 || bits <= 0 {
                 return false;
             }
             let (Some(old_tier), Some(new_tier)) =
@@ -88,6 +107,26 @@ mod tests {
             bit_depth: depth,
         }
     }
+    #[test]
+    fn rejects_unknown_or_lower_quality_even_for_lossless_candidates() {
+        let baseline = media("mp3", 128000, 44100, None);
+        let lossless = media("flac", 900000, 44100, Some(16));
+        assert!(strictly_better(&baseline, &lossless));
+        let mut unknown = baseline.clone();
+        unknown.bitrate = None;
+        assert!(!strictly_better(&unknown, &lossless));
+        unknown = baseline.clone();
+        unknown.sample_rate = None;
+        assert!(!strictly_better(&unknown, &lossless));
+        let mut missing_depth = lossless.clone();
+        missing_depth.bit_depth = None;
+        assert!(!strictly_better(&baseline, &missing_depth));
+        assert!(!strictly_better(
+            &baseline,
+            &media("flac", 900000, 22050, Some(16))
+        ));
+    }
+
     #[test]
     fn compares_real_quality_not_file_size() {
         let mp3 = media("mp3", 320000, 44100, None);

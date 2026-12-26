@@ -34,13 +34,13 @@ struct Claim {
     disk_budget_bytes: u64,
 }
 
-fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(super) fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     let mut values = headers.get_all(name).iter();
     let value = values.next()?.to_str().ok()?;
     values.next().is_none().then_some(value)
 }
 
-fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64, i64)> {
+pub(super) fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64, i64)> {
     let (scheme, ticket) =
         single_header(headers, header::AUTHORIZATION.as_str())?.split_once(' ')?;
     let digest = single_header(headers, "x-meowwave-sha256")?;
@@ -59,7 +59,12 @@ fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64, i64)> {
         .then_some((ticket, digest, size, duration))
 }
 
-async fn receive(body: Body, path: &Path, digest: &str, size: u64) -> Result<(), Failure> {
+pub(super) async fn receive(
+    body: Body,
+    path: &Path,
+    digest: &str,
+    size: u64,
+) -> Result<(), Failure> {
     let mut stream = body.into_data_stream();
     let mut file = tokio::fs::OpenOptions::new()
         .write(true)
@@ -235,10 +240,15 @@ impl Storage {
         .fetch_one(&self.database)
         .await
         .map_err(|error| Failure::classify(&error))?;
-        let budget = self
-            .budget
-            .min(claim.disk_budget_bytes)
-            .saturating_sub(u64::try_from(used).map_err(|_| Failure::DatabaseError)?);
+        let budget = self.budget.min(claim.disk_budget_bytes).saturating_sub(
+            u64::try_from(used)
+                .map_err(|_| Failure::DatabaseError)?
+                .saturating_add(
+                    self.cache_bytes()
+                        .await
+                        .map_err(|error| Failure::classify(error.as_ref()))?,
+                ),
+        );
         let available = fs2::available_space(&self.root)
             .map_err(Failure::io)?
             .saturating_sub(self.reserve)

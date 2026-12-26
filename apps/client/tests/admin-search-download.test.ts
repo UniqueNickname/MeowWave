@@ -19,6 +19,7 @@ async function openSearch(role: 'user' | 'admin', fileSelection: () => string | 
     if (command === 'download_list') return downloads
     if (command === 'download_queue') return []
     if (command === 'download_import_file') return fileSelection()
+    if (command === 'queue_discovery_download') return `external:youtube:${(args as { youtubeId: string }).youtubeId}`
     if (command === 'request_external_action') return null
     return fallback(command, args)
   })
@@ -72,12 +73,10 @@ describe('manual source selection from track menus', () => {
     expect(mount.querySelector<HTMLInputElement>('#manual-youtube-ignore-duration')?.checked).toBe(false)
     enter('#manual-youtube-url', 'https://youtu.be/abcdefghijk')
     submit('form:has(#manual-youtube-url)')
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({
-      provider: 'youtube', externalId: 'abcdefghijk', title: track.title, durationMs: track.duration_ms,
-      action: 'download_youtube', metadata: expect.objectContaining({
-        discovery_id: track.id, artist: artist.name, album: album.title,
-      }),
-    })))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('queue_discovery_download', {
+      discoveryId: track.id, youtubeId: 'abcdefghijk', ignoreDuration: false,
+    }))
+    expect(invoke).not.toHaveBeenCalledWith('request_external_action', expect.anything())
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
     await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).toBeNull())
   })

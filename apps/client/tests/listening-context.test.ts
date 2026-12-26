@@ -22,7 +22,7 @@ describe('collection listening context', () => {
     await openManagedAudio(id, 5, context)
     expect(invoke).toHaveBeenLastCalledWith('audio_open_managed', { recordingId: id, generation: 5, context })
     await openExternalAudio({ provider: 'youtube', external_id: 'abcdefghijk', title: 'Track', channel: null, duration_ms: null }, 6, context)
-    expect(invoke).toHaveBeenLastCalledWith('audio_open_external', { provider: 'youtube', externalId: 'abcdefghijk', title: 'Track', generation: 6, context })
+    expect(invoke).toHaveBeenLastCalledWith('audio_open_external', { provider: 'youtube', externalId: 'abcdefghijk', title: 'Track', durationMs: null, generation: 6, context })
     await openCatalogSource(id)
     expect(invoke).toHaveBeenLastCalledWith('audio_open_catalog_source', { recordingId: id })
   })

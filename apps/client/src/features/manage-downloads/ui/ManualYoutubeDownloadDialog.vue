@@ -113,7 +113,7 @@ async function attachFile(vkId?: string) {
         aria-labelledby="manual-source-link-tab" :class="$style.form" novalidate @submit.prevent="submit"
       >
         <p>{{ t('downloadManualYoutubeDescription', { title }) }}</p>
-        <DurationSourceReview v-if="item.source_key !== 'local-file:vk' && (['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'].includes(item.error ?? '') || item.source_key === 'local-file:youtube')" :item="item" :disabled="busy" @busy="reviewing = $event" @queued="emit('queued', $event)" @select="selectCandidate" />
+        <DurationSourceReview v-if="item.source_key !== 'local-file:vk' && (['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED', 'MONOCHROME_AUTH_REQUIRED'].includes(item.error ?? '') || item.source_key === 'local-file:youtube')" :item="item" :disabled="busy" @busy="reviewing = $event" @queued="emit('queued', $event)" @select="selectCandidate" />
         <UiField id="manual-youtube-url" v-model="url" :label="t('downloadManualYoutubeUrl')" type="url" required :max-length="2048" />
         <label v-if="!vkAudioId(url)" :class="$style.checkbox">
           <input id="manual-youtube-ignore-duration" v-model="ignoreDuration" type="checkbox" :disabled="busy">

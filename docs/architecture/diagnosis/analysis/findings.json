@@ -2,14 +2,14 @@
   "schema_version": 1,
   "repository": {
     "revision": null,
-    "baseRevision": "fc3758867d14650fb51aac3b69f6b9c51299337e",
+    "baseRevision": "8af59f10dcffedcfde637c4baa015609471b5a50",
     "sourceKind": "working-tree",
     "root": ".",
     "url": "https://github.com/UniqueNickname/MeowWave.git",
     "language": "ts",
     "adapter": "typescript@5.9.3",
     "adapterRevision": 32,
-    "snapshotId": "84b983cf90940c9c864805f7f62de9b9f686f58651e02795901a60399adfe97f"
+    "snapshotId": "f491176c112919a9d78c2585c597e3102ec406c9900286d7e587a1bb8a0fb4b4"
   },
   "rules": [
     "coupling/import-cycle",
@@ -21,8 +21,8 @@
   ],
   "summary": {
     "errors": 1,
-    "warnings": 615,
-    "info": 638,
+    "warnings": 616,
+    "info": 642,
     "suppressed": 0
   },
   "analysis": {
@@ -1034,10 +1034,14 @@
           "apps/client/e2e/my-wave.spec.ts",
           "apps/client/e2e/playlist-background-stability.spec.ts",
           "apps/client/e2e/playlist-options.spec.ts",
+          "apps/client/e2e/playlist-pagination.spec.ts",
+          "apps/client/e2e/playlist-track-cover.spec.ts",
           "apps/client/e2e/playlist-track-menu.spec.ts",
           "apps/client/e2e/preview.spec.ts",
           "apps/client/e2e/radio-launch.spec.ts",
           "apps/client/e2e/recommendation-settings.spec.ts",
+          "apps/client/e2e/search-results-footer.spec.ts",
+          "apps/client/e2e/search-skeleton-layout.spec.ts",
           "apps/client/e2e/shelf-show-all.spec.ts",
           "apps/client/e2e/source-statistics.spec.ts",
           "apps/client/e2e/specialized-collections.spec.ts",
@@ -1121,6 +1125,7 @@
           "apps/client/src/features/manage-playlists/index.ts",
           "apps/client/src/features/manage-playlists/model/usePlaylists.ts",
           "apps/client/src/features/manage-storage/index.ts",
+          "apps/client/src/features/manage-storage/model/useStoragePolicyForm.ts",
           "apps/client/src/features/recommendation-admin/index.ts",
           "apps/client/src/features/recommendation-admin/model/form.ts",
           "apps/client/src/features/recommendations/index.ts",
@@ -1258,11 +1263,14 @@
           "apps/client/src/widgets/import-panel/model/localAudioAiDraft.ts",
           "apps/client/src/widgets/import-panel/model/localAudioAlbumReview.ts",
           "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts",
+          "apps/client/src/widgets/import-panel/model/localAudioDiagnostics.ts",
+          "apps/client/src/widgets/import-panel/model/localAudioImportSession.ts",
           "apps/client/src/widgets/import-panel/model/localAudioLookup.ts",
           "apps/client/src/widgets/import-panel/model/localAudioMatching.ts",
           "apps/client/src/widgets/import-panel/model/localAudioReview.ts",
           "apps/client/src/widgets/import-panel/model/missingLookup.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts",
+          "apps/client/src/widgets/import-panel/model/useLocalAudioImportQueue.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioReview.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioScan.ts",
@@ -1309,6 +1317,7 @@
           "apps/client/tests/auto-download-settings.test.ts",
           "apps/client/tests/automatic-search.test.ts",
           "apps/client/tests/catalog-player.test.ts",
+          "apps/client/tests/catalog-search-paging.test.ts",
           "apps/client/tests/central-source-policy.test.ts",
           "apps/client/tests/collection-action-composition.test.ts",
           "apps/client/tests/collection-download-presence.test.ts",
@@ -1359,6 +1368,7 @@
           "apps/client/tests/local-audio-ai.test.ts",
           "apps/client/tests/local-audio-albums.test.ts",
           "apps/client/tests/local-audio-automatic.test.ts",
+          "apps/client/tests/local-audio-import-session.test.ts",
           "apps/client/tests/local-audio-lookup.test.ts",
           "apps/client/tests/local-audio-matching.test.ts",
           "apps/client/tests/local-audio-review.test.ts",
@@ -1396,6 +1406,7 @@
           "apps/client/tests/runtime.test.ts",
           "apps/client/tests/settings-directory.test.ts",
           "apps/client/tests/soundcloud-search.test.ts",
+          "apps/client/tests/storage-cache-policy.test.ts",
           "apps/client/tests/support/authHarness.ts",
           "apps/client/tests/support/ipc-contract.typecheck.ts",
           "apps/client/tests/thematic-collections.test.ts",
@@ -1451,10 +1462,14 @@
           "apps/client/e2e/my-wave.spec.ts",
           "apps/client/e2e/playlist-background-stability.spec.ts",
           "apps/client/e2e/playlist-options.spec.ts",
+          "apps/client/e2e/playlist-pagination.spec.ts",
+          "apps/client/e2e/playlist-track-cover.spec.ts",
           "apps/client/e2e/playlist-track-menu.spec.ts",
           "apps/client/e2e/preview.spec.ts",
           "apps/client/e2e/radio-launch.spec.ts",
           "apps/client/e2e/recommendation-settings.spec.ts",
+          "apps/client/e2e/search-results-footer.spec.ts",
+          "apps/client/e2e/search-skeleton-layout.spec.ts",
           "apps/client/e2e/shelf-show-all.spec.ts",
           "apps/client/e2e/source-statistics.spec.ts",
           "apps/client/e2e/specialized-collections.spec.ts",
@@ -1538,6 +1553,7 @@
           "apps/client/src/features/manage-playlists/index.ts",
           "apps/client/src/features/manage-playlists/model/usePlaylists.ts",
           "apps/client/src/features/manage-storage/index.ts",
+          "apps/client/src/features/manage-storage/model/useStoragePolicyForm.ts",
           "apps/client/src/features/recommendation-admin/index.ts",
           "apps/client/src/features/recommendation-admin/model/form.ts",
           "apps/client/src/features/recommendations/index.ts",
@@ -1675,11 +1691,14 @@
           "apps/client/src/widgets/import-panel/model/localAudioAiDraft.ts",
           "apps/client/src/widgets/import-panel/model/localAudioAlbumReview.ts",
           "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts",
+          "apps/client/src/widgets/import-panel/model/localAudioDiagnostics.ts",
+          "apps/client/src/widgets/import-panel/model/localAudioImportSession.ts",
           "apps/client/src/widgets/import-panel/model/localAudioLookup.ts",
           "apps/client/src/widgets/import-panel/model/localAudioMatching.ts",
           "apps/client/src/widgets/import-panel/model/localAudioReview.ts",
           "apps/client/src/widgets/import-panel/model/missingLookup.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts",
+          "apps/client/src/widgets/import-panel/model/useLocalAudioImportQueue.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioReview.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioScan.ts",
@@ -1726,6 +1745,7 @@
           "apps/client/tests/auto-download-settings.test.ts",
           "apps/client/tests/automatic-search.test.ts",
           "apps/client/tests/catalog-player.test.ts",
+          "apps/client/tests/catalog-search-paging.test.ts",
           "apps/client/tests/central-source-policy.test.ts",
           "apps/client/tests/collection-action-composition.test.ts",
           "apps/client/tests/collection-download-presence.test.ts",
@@ -1776,6 +1796,7 @@
           "apps/client/tests/local-audio-ai.test.ts",
           "apps/client/tests/local-audio-albums.test.ts",
           "apps/client/tests/local-audio-automatic.test.ts",
+          "apps/client/tests/local-audio-import-session.test.ts",
           "apps/client/tests/local-audio-lookup.test.ts",
           "apps/client/tests/local-audio-matching.test.ts",
           "apps/client/tests/local-audio-review.test.ts",
@@ -1813,6 +1834,7 @@
           "apps/client/tests/runtime.test.ts",
           "apps/client/tests/settings-directory.test.ts",
           "apps/client/tests/soundcloud-search.test.ts",
+          "apps/client/tests/storage-cache-policy.test.ts",
           "apps/client/tests/support/authHarness.ts",
           "apps/client/tests/support/ipc-contract.typecheck.ts",
           "apps/client/tests/thematic-collections.test.ts",
@@ -1840,7 +1862,7 @@
       }
     ],
     "coverage": {
-      "files": 653,
+      "files": 657,
       "excludedRoles": [
         "generated",
         "test"
@@ -58755,7 +58777,7 @@
       "dimension": "complexity",
       "severity": "warning",
       "confidence": 1,
-      "message": "provideAlbumDownloadQueue in apps/client/src/features/discover-music/model/albumDownloadQueue.ts has cyclomatic complexity 27 (318 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "provideAlbumDownloadQueue in apps/client/src/features/discover-music/model/albumDownloadQueue.ts has cyclomatic complexity 28 (318 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/features/discover-music/model/albumDownloadQueue.ts",
         "function": "provideAlbumDownloadQueue",
@@ -58777,7 +58799,7 @@
             "nesting": 6
           }
         },
-        "complexity": 27,
+        "complexity": 28,
         "nesting": 2,
         "deepestLine": 224,
         "length": 318
@@ -58796,7 +58818,7 @@
           36,
           353
         ],
-        "sha256": "e14e87dbf4ad0d02703ca3c77cbd08f3fdc65be066dca9e887cb28eabe69b6d5"
+        "sha256": "8c6f8f6f83f3520b0416293c1d06a5310b1a12975a799c89f185d2f8f9f42d64"
       }
     },
     {
@@ -59197,6 +59219,56 @@
           95
         ],
         "sha256": "53acaf693508e4c1098b615812c2f1456fc9b5d042939ec5a754e48e517ffc8c"
+      }
+    },
+    {
+      "id": "COMP-f75338a2e607",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "submitDiscoveryAction in apps/client/src/features/discover-music/model/submitDiscoveryAction.ts has cyclomatic complexity 15 (48 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "apps/client/src/features/discover-music/model/submitDiscoveryAction.ts",
+        "function": "submitDiscoveryAction",
+        "line": 37,
+        "endLine": 84
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 15,
+        "nesting": 3,
+        "deepestLine": 49,
+        "length": 48
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "apps/client/src/features/discover-music/model/submitDiscoveryAction.ts"
+        ],
+        "lines": [
+          37,
+          84
+        ],
+        "sha256": "30a70e8f33f35410d01fda75f22ce029719d0fdde4481c604db0fe287d470185"
       }
     },
     {
@@ -60000,6 +60072,56 @@
       }
     },
     {
+      "id": "COMP-938820c9c7d3",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "useStoragePolicyForm in apps/client/src/features/manage-storage/model/useStoragePolicyForm.ts has cyclomatic complexity 19 (43 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "apps/client/src/features/manage-storage/model/useStoragePolicyForm.ts",
+        "function": "useStoragePolicyForm",
+        "line": 8,
+        "endLine": 50
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 19,
+        "nesting": 0,
+        "deepestLine": 8,
+        "length": 43
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "apps/client/src/features/manage-storage/model/useStoragePolicyForm.ts"
+        ],
+        "lines": [
+          8,
+          50
+        ],
+        "sha256": "efa2aeef2e932df7a201030a66d5d8654a2270fdbdc11bc14dc49ced6a7d723c"
+      }
+    },
+    {
       "id": "COMP-c66449d1bf58",
       "code": "complexity/function",
       "dimension": "complexity",
@@ -60600,6 +60722,56 @@
       }
     },
     {
+      "id": "COMP-d5b9536464fb",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "collectPlaylistPages in apps/client/src/pages/workspace/model/playlistCollection.ts has cyclomatic complexity 20 (30 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "apps/client/src/pages/workspace/model/playlistCollection.ts",
+        "function": "collectPlaylistPages",
+        "line": 10,
+        "endLine": 39
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 20,
+        "nesting": 2,
+        "deepestLine": 30,
+        "length": 30
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "apps/client/src/pages/workspace/model/playlistCollection.ts"
+        ],
+        "lines": [
+          10,
+          39
+        ],
+        "sha256": "5a12e572d115fe38d8e13a7c55da6a97a8cab9971473036e3efb4c79f6fe58ea"
+      }
+    },
+    {
       "id": "COMP-518acdd9a533",
       "code": "complexity/function",
       "dimension": "complexity",
@@ -61000,17 +61172,17 @@
       }
     },
     {
-      "id": "COMP-2aa94e3a88d6",
+      "id": "COMP-a357031aab2d",
       "code": "complexity/function",
       "dimension": "complexity",
       "severity": "info",
       "confidence": 1,
-      "message": "usePlaylistContents.<locals>.load in apps/client/src/pages/workspace/model/usePlaylistContents.ts has cyclomatic complexity 21 (46 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "usePlaylistContents in apps/client/src/pages/workspace/model/usePlaylistContents.ts has cyclomatic complexity 20 (219 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/pages/workspace/model/usePlaylistContents.ts",
-        "function": "usePlaylistContents.<locals>.load",
-        "line": 47,
-        "endLine": 92
+        "function": "usePlaylistContents",
+        "line": 20,
+        "endLine": 238
       },
       "evidence": {
         "threshold": {
@@ -61027,10 +61199,10 @@
             "nesting": 6
           }
         },
-        "complexity": 21,
-        "nesting": 4,
-        "deepestLine": 67,
-        "length": 46
+        "complexity": 20,
+        "nesting": 1,
+        "deepestLine": 224,
+        "length": 219
       },
       "supportedFixes": [
         "start at the deepest nested block: extract it into a named helper with its own tests",
@@ -61043,10 +61215,110 @@
           "apps/client/src/pages/workspace/model/usePlaylistContents.ts"
         ],
         "lines": [
-          47,
-          92
+          20,
+          238
         ],
-        "sha256": "61ee725fefdbbec821023f9161ee10e5028036c3bd9e9ff15bb7cadb2743af22"
+        "sha256": "39c0ef880a6e0d8e016753a01297e6190e3a3b0832e35b5ab176b5babcf03918"
+      }
+    },
+    {
+      "id": "COMP-2aa94e3a88d6",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "usePlaylistContents.<locals>.load in apps/client/src/pages/workspace/model/usePlaylistContents.ts has cyclomatic complexity 16 (38 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "apps/client/src/pages/workspace/model/usePlaylistContents.ts",
+        "function": "usePlaylistContents.<locals>.load",
+        "line": 86,
+        "endLine": 123
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 16,
+        "nesting": 4,
+        "deepestLine": 103,
+        "length": 38
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "apps/client/src/pages/workspace/model/usePlaylistContents.ts"
+        ],
+        "lines": [
+          86,
+          123
+        ],
+        "sha256": "11d75b2f38b554d4eca25b51cd6cae8a102da5a7b7ece0cb091d5f59134a2b64"
+      }
+    },
+    {
+      "id": "COMP-737c55c86127",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "info",
+      "confidence": 1,
+      "message": "usePlaylistContents.<locals>.loadMore in apps/client/src/pages/workspace/model/usePlaylistContents.ts has cyclomatic complexity 17 (29 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "apps/client/src/pages/workspace/model/usePlaylistContents.ts",
+        "function": "usePlaylistContents.<locals>.loadMore",
+        "line": 129,
+        "endLine": 157
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 15,
+          "nesting": 5
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 17,
+        "nesting": 2,
+        "deepestLine": 143,
+        "length": 29
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "apps/client/src/pages/workspace/model/usePlaylistContents.ts"
+        ],
+        "lines": [
+          129,
+          157
+        ],
+        "sha256": "7e9076c3ce4457990343813438e22d75a6f4aa6a92293b893f41071739bbf018"
       }
     },
     {
@@ -61753,64 +62025,14 @@
       "id": "COMP-bcd5643a0e63",
       "code": "complexity/function",
       "dimension": "complexity",
-      "severity": "info",
+      "severity": "warning",
       "confidence": 1,
-      "message": "createLocalAudioAi.<locals>.confirmFallback in apps/client/src/widgets/import-panel/model/localAudioAi.ts has cyclomatic complexity 21 (24 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "createLocalAudioAi.<locals>.confirmFallback in apps/client/src/widgets/import-panel/model/localAudioAi.ts has cyclomatic complexity 26 (32 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
         "function": "createLocalAudioAi.<locals>.confirmFallback",
-        "line": 133,
-        "endLine": 156
-      },
-      "evidence": {
-        "threshold": {
-          "complexity": 15,
-          "nesting": 5
-        },
-        "thresholds": {
-          "info": {
-            "complexity": 15,
-            "nesting": 5
-          },
-          "warning": {
-            "complexity": 25,
-            "nesting": 6
-          }
-        },
-        "complexity": 21,
-        "nesting": 2,
-        "deepestLine": 137,
-        "length": 24
-      },
-      "supportedFixes": [
-        "start at the deepest nested block: extract it into a named helper with its own tests",
-        "replace long if/elif chains on one value with a lookup table or dispatch",
-        "return early for edge cases so the main path is not nested",
-        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
-      ],
-      "evidenceDigest": {
-        "files": [
-          "apps/client/src/widgets/import-panel/model/localAudioAi.ts"
-        ],
-        "lines": [
-          133,
-          156
-        ],
-        "sha256": "727b3e915f4c9bdcc31cbeafca4d6a07fd628b50c549147e8a15dc957dfc3cec"
-      }
-    },
-    {
-      "id": "COMP-c724df196a3c",
-      "code": "complexity/function",
-      "dimension": "complexity",
-      "severity": "warning",
-      "confidence": 1,
-      "message": "createLocalAudioAi.<locals>.materialize in apps/client/src/widgets/import-panel/model/localAudioAi.ts has cyclomatic complexity 32 (35 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
-      "subject": {
-        "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
-        "function": "createLocalAudioAi.<locals>.materialize",
-        "line": 93,
-        "endLine": 127
+        "line": 154,
+        "endLine": 185
       },
       "evidence": {
         "threshold": {
@@ -61827,10 +62049,10 @@
             "nesting": 6
           }
         },
-        "complexity": 32,
+        "complexity": 26,
         "nesting": 3,
-        "deepestLine": 112,
-        "length": 35
+        "deepestLine": 170,
+        "length": 32
       },
       "supportedFixes": [
         "start at the deepest nested block: extract it into a named helper with its own tests",
@@ -61843,10 +62065,60 @@
           "apps/client/src/widgets/import-panel/model/localAudioAi.ts"
         ],
         "lines": [
-          93,
-          127
+          154,
+          185
         ],
-        "sha256": "d8a0f0bb630427bcdfa9e216df9ebd8f49103a7f052964f47b9d4929452b4e9d"
+        "sha256": "d398c4c2e8c13294abf48147410b1e937fdb92d54ef7fe978dea8c1f541aad5c"
+      }
+    },
+    {
+      "id": "COMP-c724df196a3c",
+      "code": "complexity/function",
+      "dimension": "complexity",
+      "severity": "warning",
+      "confidence": 1,
+      "message": "createLocalAudioAi.<locals>.materialize in apps/client/src/widgets/import-panel/model/localAudioAi.ts has cyclomatic complexity 37 (47 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "subject": {
+        "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
+        "function": "createLocalAudioAi.<locals>.materialize",
+        "line": 102,
+        "endLine": 148
+      },
+      "evidence": {
+        "threshold": {
+          "complexity": 25,
+          "nesting": 6
+        },
+        "thresholds": {
+          "info": {
+            "complexity": 15,
+            "nesting": 5
+          },
+          "warning": {
+            "complexity": 25,
+            "nesting": 6
+          }
+        },
+        "complexity": 37,
+        "nesting": 3,
+        "deepestLine": 123,
+        "length": 47
+      },
+      "supportedFixes": [
+        "start at the deepest nested block: extract it into a named helper with its own tests",
+        "replace long if/elif chains on one value with a lookup table or dispatch",
+        "return early for edge cases so the main path is not nested",
+        "if the branching is inherent, raise the threshold in the analysis config rather than splitting artificially"
+      ],
+      "evidenceDigest": {
+        "files": [
+          "apps/client/src/widgets/import-panel/model/localAudioAi.ts"
+        ],
+        "lines": [
+          102,
+          148
+        ],
+        "sha256": "5aacba161491a8a966da065f39ae5d6d32cb7ec77e956808e8200e16122497ba"
       }
     },
     {
@@ -61855,12 +62127,12 @@
       "dimension": "complexity",
       "severity": "info",
       "confidence": 1,
-      "message": "createLocalAudioAi.<locals>.page in apps/client/src/widgets/import-panel/model/localAudioAi.ts has cyclomatic complexity 15 (37 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "createLocalAudioAi.<locals>.page in apps/client/src/widgets/import-panel/model/localAudioAi.ts has cyclomatic complexity 17 (39 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
         "function": "createLocalAudioAi.<locals>.page",
-        "line": 160,
-        "endLine": 196
+        "line": 189,
+        "endLine": 227
       },
       "evidence": {
         "threshold": {
@@ -61877,10 +62149,10 @@
             "nesting": 6
           }
         },
-        "complexity": 15,
+        "complexity": 17,
         "nesting": 3,
-        "deepestLine": 183,
-        "length": 37
+        "deepestLine": 212,
+        "length": 39
       },
       "supportedFixes": [
         "start at the deepest nested block: extract it into a named helper with its own tests",
@@ -61893,10 +62165,10 @@
           "apps/client/src/widgets/import-panel/model/localAudioAi.ts"
         ],
         "lines": [
-          160,
-          196
+          189,
+          227
         ],
-        "sha256": "81f42384effa7e32a2d00b532ceb124dd94228f34c13e13301e02ad1532ff224"
+        "sha256": "c0b916829c3c75eb34fec9da5fb0d48904babd6970bf5ee4ed35d606c2536db6"
       }
     },
     {
@@ -62059,8 +62331,8 @@
       "subject": {
         "file": "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts",
         "function": "discoveryTracks",
-        "line": 79,
-        "endLine": 117
+        "line": 81,
+        "endLine": 119
       },
       "evidence": {
         "threshold": {
@@ -62079,7 +62351,7 @@
         },
         "complexity": 24,
         "nesting": 4,
-        "deepestLine": 97,
+        "deepestLine": 99,
         "length": 39
       },
       "supportedFixes": [
@@ -62093,8 +62365,8 @@
           "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts"
         ],
         "lines": [
-          79,
-          117
+          81,
+          119
         ],
         "sha256": "e772c2c9d57ea5d25fc14d1f111a3acfb9689e0f65a1a7831729215380a9de2a"
       }
@@ -62109,8 +62381,8 @@
       "subject": {
         "file": "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts",
         "function": "loadAlbum",
-        "line": 119,
-        "endLine": 159
+        "line": 121,
+        "endLine": 161
       },
       "evidence": {
         "threshold": {
@@ -62129,7 +62401,7 @@
         },
         "complexity": 17,
         "nesting": 1,
-        "deepestLine": 131,
+        "deepestLine": 133,
         "length": 41
       },
       "supportedFixes": [
@@ -62143,8 +62415,8 @@
           "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts"
         ],
         "lines": [
-          119,
-          159
+          121,
+          161
         ],
         "sha256": "3ad61b3eb6ef3cad8fc1130d2bcfade3038822536b8a774f259648a84ac44938"
       }
@@ -62155,12 +62427,12 @@
       "dimension": "complexity",
       "severity": "warning",
       "confidence": 1,
-      "message": "matchLocalAudio in apps/client/src/widgets/import-panel/model/localAudioLookup.ts has cyclomatic complexity 60 (91 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "matchLocalAudio in apps/client/src/widgets/import-panel/model/localAudioLookup.ts has cyclomatic complexity 67 (120 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/widgets/import-panel/model/localAudioLookup.ts",
         "function": "matchLocalAudio",
-        "line": 41,
-        "endLine": 131
+        "line": 44,
+        "endLine": 163
       },
       "evidence": {
         "threshold": {
@@ -62177,10 +62449,10 @@
             "nesting": 6
           }
         },
-        "complexity": 60,
+        "complexity": 67,
         "nesting": 2,
-        "deepestLine": 80,
-        "length": 91
+        "deepestLine": 95,
+        "length": 120
       },
       "supportedFixes": [
         "start at the deepest nested block: extract it into a named helper with its own tests",
@@ -62193,10 +62465,10 @@
           "apps/client/src/widgets/import-panel/model/localAudioLookup.ts"
         ],
         "lines": [
-          41,
-          131
+          44,
+          163
         ],
-        "sha256": "cefe0f62286c78136a57c12236792d06f08b97cc1b9da2e8104d9c12162aa665"
+        "sha256": "4432105b618bbf9052a25dd19ec2ffac6ddcae4a5ad7334388bc16daf4ea0067"
       }
     },
     {
@@ -62205,12 +62477,12 @@
       "dimension": "complexity",
       "severity": "info",
       "confidence": 1,
-      "message": "matchLocalAudio.<locals>.search in apps/client/src/widgets/import-panel/model/localAudioLookup.ts has cyclomatic complexity 18 (23 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "matchLocalAudio.<locals>.search in apps/client/src/widgets/import-panel/model/localAudioLookup.ts has cyclomatic complexity 22 (27 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/widgets/import-panel/model/localAudioLookup.ts",
         "function": "matchLocalAudio.<locals>.search",
-        "line": 54,
-        "endLine": 76
+        "line": 64,
+        "endLine": 90
       },
       "evidence": {
         "threshold": {
@@ -62227,10 +62499,10 @@
             "nesting": 6
           }
         },
-        "complexity": 18,
+        "complexity": 22,
         "nesting": 3,
-        "deepestLine": 63,
-        "length": 23
+        "deepestLine": 73,
+        "length": 27
       },
       "supportedFixes": [
         "start at the deepest nested block: extract it into a named helper with its own tests",
@@ -62243,10 +62515,10 @@
           "apps/client/src/widgets/import-panel/model/localAudioLookup.ts"
         ],
         "lines": [
-          54,
-          76
+          64,
+          90
         ],
-        "sha256": "8d664e2040b8473b97d29252af867d61b0f559b90a1c7bb3423ad3522daede09"
+        "sha256": "1e8c08f531e026f6a829d9bb3fdcd51e595de46343ed051de7f28834ff3c736a"
       }
     },
     {
@@ -62259,8 +62531,8 @@
       "subject": {
         "file": "apps/client/src/widgets/import-panel/model/localAudioMatching.ts",
         "function": "classifyLocalAudio",
-        "line": 161,
-        "endLine": 188
+        "line": 174,
+        "endLine": 201
       },
       "evidence": {
         "threshold": {
@@ -62279,7 +62551,7 @@
         },
         "complexity": 25,
         "nesting": 1,
-        "deepestLine": 167,
+        "deepestLine": 180,
         "length": 28
       },
       "supportedFixes": [
@@ -62293,8 +62565,8 @@
           "apps/client/src/widgets/import-panel/model/localAudioMatching.ts"
         ],
         "lines": [
-          161,
-          188
+          174,
+          201
         ],
         "sha256": "70bcf22a4b375f1e3807d3939a6c5206c74cbf65a248fbfd2d71481100953a93"
       }
@@ -62455,12 +62727,12 @@
       "dimension": "complexity",
       "severity": "info",
       "confidence": 1,
-      "message": "useLocalAudioAutomatic.<locals>.start in apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts has cyclomatic complexity 19 (34 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "useLocalAudioAutomatic.<locals>.start in apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts has cyclomatic complexity 22 (44 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts",
         "function": "useLocalAudioAutomatic.<locals>.start",
-        "line": 53,
-        "endLine": 86
+        "line": 56,
+        "endLine": 99
       },
       "evidence": {
         "threshold": {
@@ -62477,10 +62749,10 @@
             "nesting": 6
           }
         },
-        "complexity": 19,
+        "complexity": 22,
         "nesting": 3,
-        "deepestLine": 66,
-        "length": 34
+        "deepestLine": 70,
+        "length": 44
       },
       "supportedFixes": [
         "start at the deepest nested block: extract it into a named helper with its own tests",
@@ -62493,10 +62765,10 @@
           "apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts"
         ],
         "lines": [
-          53,
-          86
+          56,
+          99
         ],
-        "sha256": "7a36a84e10322f97cd6111cd7bf8e79c989c47408b859c0552ec158b020e3d79"
+        "sha256": "4357de0795d1b7f889846db68d9915f54fd5515b5b1c255f21a64197c66aa489"
       }
     },
     {
@@ -62505,12 +62777,12 @@
       "dimension": "complexity",
       "severity": "warning",
       "confidence": 1,
-      "message": "useLocalAudioMatching.<locals>.run in apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts has cyclomatic complexity 34 (61 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "useLocalAudioMatching.<locals>.run in apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts has cyclomatic complexity 41 (75 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts",
         "function": "useLocalAudioMatching.<locals>.run",
-        "line": 49,
-        "endLine": 109
+        "line": 54,
+        "endLine": 128
       },
       "evidence": {
         "threshold": {
@@ -62527,10 +62799,10 @@
             "nesting": 6
           }
         },
-        "complexity": 34,
+        "complexity": 41,
         "nesting": 5,
-        "deepestLine": 95,
-        "length": 61
+        "deepestLine": 110,
+        "length": 75
       },
       "supportedFixes": [
         "start at the deepest nested block: extract it into a named helper with its own tests",
@@ -62543,10 +62815,10 @@
           "apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts"
         ],
         "lines": [
-          49,
-          109
+          54,
+          128
         ],
-        "sha256": "0f65904c9147870aa0f7344229498c77eeec605e6601df294df9ef9422e8e5c5"
+        "sha256": "a43512ccc74fa742c2c723b8b33173dc0cfc6eb79b045cde590b7322568df207"
       }
     },
     {
@@ -62805,12 +63077,12 @@
       "dimension": "complexity",
       "severity": "warning",
       "confidence": 1,
-      "message": "openPlaybackAudio in apps/client/src/widgets/local-player/model/openPlaybackAudio.ts has cyclomatic complexity 30 (93 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "openPlaybackAudio in apps/client/src/widgets/local-player/model/openPlaybackAudio.ts has cyclomatic complexity 28 (97 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/widgets/local-player/model/openPlaybackAudio.ts",
         "function": "openPlaybackAudio",
         "line": 20,
-        "endLine": 112
+        "endLine": 116
       },
       "evidence": {
         "threshold": {
@@ -62827,10 +63099,10 @@
             "nesting": 6
           }
         },
-        "complexity": 30,
+        "complexity": 28,
         "nesting": 3,
         "deepestLine": 41,
-        "length": 93
+        "length": 97
       },
       "supportedFixes": [
         "start at the deepest nested block: extract it into a named helper with its own tests",
@@ -62844,9 +63116,9 @@
         ],
         "lines": [
           20,
-          112
+          116
         ],
-        "sha256": "47a0198db3293ca5ff32b538191016e58d36f079fc5c71b1e52e23ef8335f3b0"
+        "sha256": "e1756df5daf0fb7ca33e6637d724d148fb87298a1900f31ecea574c2f4be1417"
       }
     },
     {
@@ -63155,12 +63427,12 @@
       "dimension": "complexity",
       "severity": "info",
       "confidence": 1,
-      "message": "usePlayerDownloadRemoval.<locals>.confirmUpgrade in apps/client/src/widgets/local-player/model/usePlayerDownloadRemoval.ts has cyclomatic complexity 15 (33 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+      "message": "usePlayerDownloadRemoval.<locals>.confirmUpgrade in apps/client/src/widgets/local-player/model/usePlayerDownloadRemoval.ts has cyclomatic complexity 17 (35 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
       "subject": {
         "file": "apps/client/src/widgets/local-player/model/usePlayerDownloadRemoval.ts",
         "function": "usePlayerDownloadRemoval.<locals>.confirmUpgrade",
         "line": 51,
-        "endLine": 83
+        "endLine": 85
       },
       "evidence": {
         "threshold": {
@@ -63177,10 +63449,10 @@
             "nesting": 6
           }
         },
-        "complexity": 15,
+        "complexity": 17,
         "nesting": 3,
-        "deepestLine": 78,
-        "length": 33
+        "deepestLine": 80,
+        "length": 35
       },
       "supportedFixes": [
         "start at the deepest nested block: extract it into a named helper with its own tests",
@@ -63194,9 +63466,9 @@
         ],
         "lines": [
           51,
-          83
+          85
         ],
-        "sha256": "cba970b67f29d2c5416f1d9778f2354708d8e1ded8e94dbd35e8af6cad3baa40"
+        "sha256": "d2aa41da5ccf38e4c0f4388d18d93d30b9001ca30a69a5ef6f5bae1d52c47d5b"
       }
     },
     {
@@ -63863,7 +64135,7 @@
       "dimension": "coupling",
       "severity": "warning",
       "confidence": 1,
-      "message": ".agents/skills: it holds 89% of the analyzed source lines (144211 of 162264, in 402 files). This is a static fact about where the project is concentrated, not proof that the module should be split.",
+      "message": ".agents/skills: it holds 89% of the analyzed source lines (144211 of 162885, in 402 files). This is a static fact about where the project is concentrated, not proof that the module should be split.",
       "subject": {
         "module": "agents-skills"
       },
@@ -63873,7 +64145,7 @@
         ],
         "size": {
           "loc": 144211,
-          "totalLoc": 162264,
+          "totalLoc": 162885,
           "files": 402,
           "share": 0.89
         },
@@ -64350,7 +64622,7 @@
           "apps/client/src/entities/playback-queue/model/useRecentPlayback.ts",
           "apps/client/src/entities/playback-queue/model/useTrackLikes.ts"
         ],
-        "sha256": "629f3600c8a612aad0990a22bf90c3af2902ccd0e3a0afd71db024d9553c75e0"
+        "sha256": "db45f2e8809c97f3807c653c1abb5c91318708c0756e1b83e54303d83c75bb40"
       }
     },
     {
@@ -64456,7 +64728,7 @@
           "apps/client/src/shared/ui/trackListLayout.ts",
           "apps/client/src/shared/ui/useWindowDragRegion.ts"
         ],
-        "sha256": "d55b8e088950ab76b1aab71ee8580f129051aafa20c978a8438f3f879bf06770"
+        "sha256": "4545150d045dc1634bef2499cc3124d097a9490322741dde1db8a44489d15697"
       }
     },
     {
@@ -64616,7 +64888,7 @@
       "dimension": "coupling",
       "severity": "info",
       "confidence": 1,
-      "message": "apps/client/src/features has no entry file: 2 modules import 4 of its 79 files directly (15 imports).",
+      "message": "apps/client/src/features has no entry file: 2 modules import 4 of its 80 files directly (15 imports).",
       "subject": {
         "module": "apps-client-src-features"
       },
@@ -64629,7 +64901,7 @@
           "apps/client/src/features/manage-downloads/index.ts",
           "apps/client/src/features/recommendations/index.ts"
         ],
-        "moduleFiles": 79,
+        "moduleFiles": 80,
         "consumers": [
           "apps-client-src-pages",
           "apps-client-src-widgets"
@@ -64760,7 +65032,7 @@
           "apps/client/src/widgets/local-player/model/usePlayerTrackActions.ts",
           "apps/client/src/widgets/local-player/model/useWorkspaceDownloads.ts"
         ],
-        "sha256": "a47cea42804329c9b1fce7821bbaf2c6338a7b6a3d833812686fbc988ffdf690"
+        "sha256": "b9fafcaf773ee76c5e4a66c6ef89cba41f8dbd63ad69fc8edcb6409c3afb6010"
       }
     },
     {
@@ -64769,7 +65041,7 @@
       "dimension": "coupling",
       "severity": "info",
       "confidence": 1,
-      "message": "apps/client/src/shared has no entry file: 5 modules import 15 of its 61 files directly (265 imports).",
+      "message": "apps/client/src/shared has no entry file: 5 modules import 15 of its 61 files directly (272 imports).",
       "subject": {
         "module": "apps-client-src-shared"
       },
@@ -64802,7 +65074,7 @@
           "apps-client-src-widgets"
         ],
         "viaEntry": 0,
-        "totalImports": 265,
+        "totalImports": 272,
         "files": [
           "apps/client/src/app/android-main.ts",
           "apps/client/src/app/main.ts",
@@ -64851,6 +65123,7 @@
           "apps/client/src/features/manage-downloads/model/useDownloadInventory.ts",
           "apps/client/src/features/manage-downloads/model/usePriorityDownloadPresence.ts",
           "apps/client/src/features/manage-playlists/model/usePlaylists.ts",
+          "apps/client/src/features/manage-storage/model/useStoragePolicyForm.ts",
           "apps/client/src/features/recommendation-admin/model/form.ts",
           "apps/client/src/features/recommendations/model/acousticPresentation.ts",
           "apps/client/src/features/recommendations/model/collectionSnapshot.ts",
@@ -64906,11 +65179,13 @@
           "apps/client/src/widgets/import-panel/model/localAudioAiDraft.ts",
           "apps/client/src/widgets/import-panel/model/localAudioAlbumReview.ts",
           "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts",
+          "apps/client/src/widgets/import-panel/model/localAudioDiagnostics.ts",
           "apps/client/src/widgets/import-panel/model/localAudioLookup.ts",
           "apps/client/src/widgets/import-panel/model/localAudioMatching.ts",
           "apps/client/src/widgets/import-panel/model/localAudioReview.ts",
           "apps/client/src/widgets/import-panel/model/missingLookup.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts",
+          "apps/client/src/widgets/import-panel/model/useLocalAudioImportQueue.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioReview.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioScan.ts",
@@ -65215,6 +65490,11 @@
             "to": "apps/client/src/shared/platform/discovery.ts"
           },
           {
+            "file": "apps/client/src/features/discover-music/model/submitDiscoveryAction.ts",
+            "line": 5,
+            "to": "apps/client/src/shared/platform/downloads.ts"
+          },
+          {
             "file": "apps/client/src/features/discover-music/model/unifiedCatalog.ts",
             "line": 1,
             "to": "apps/client/src/shared/platform/index.ts",
@@ -65416,6 +65696,12 @@
             "file": "apps/client/src/features/manage-playlists/model/usePlaylists.ts",
             "line": 3,
             "to": "apps/client/src/shared/platform/index.ts"
+          },
+          {
+            "file": "apps/client/src/features/manage-storage/model/useStoragePolicyForm.ts",
+            "line": 2,
+            "to": "apps/client/src/shared/platform/index.ts",
+            "typeOnly": true
           },
           {
             "file": "apps/client/src/features/recommendation-admin/model/form.ts",
@@ -66046,27 +66332,27 @@
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
-            "line": 4,
+            "line": 5,
             "to": "apps/client/src/shared/platform/index.ts"
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
-            "line": 5,
-            "to": "apps/client/src/shared/platform/catalog.ts"
-          },
-          {
-            "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
             "line": 6,
-            "to": "apps/client/src/shared/platform/discovery.ts"
+            "to": "apps/client/src/shared/platform/catalog.ts"
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
             "line": 7,
-            "to": "apps/client/src/shared/platform/imports.ts"
+            "to": "apps/client/src/shared/platform/discovery.ts"
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
             "line": 8,
+            "to": "apps/client/src/shared/platform/imports.ts"
+          },
+          {
+            "file": "apps/client/src/widgets/import-panel/model/localAudioAi.ts",
+            "line": 9,
             "to": "apps/client/src/shared/platform/playbackPriority.ts"
           },
           {
@@ -66104,13 +66390,24 @@
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts",
-            "line": 3,
+            "line": 4,
             "to": "apps/client/src/shared/platform/index.ts"
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts",
-            "line": 4,
+            "line": 5,
             "to": "apps/client/src/shared/platform/catalog.ts"
+          },
+          {
+            "file": "apps/client/src/widgets/import-panel/model/localAudioDiagnostics.ts",
+            "line": 2,
+            "to": "apps/client/src/shared/platform/index.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "apps/client/src/widgets/import-panel/model/localAudioDiagnostics.ts",
+            "line": 5,
+            "to": "apps/client/src/shared/platform/index.ts"
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/localAudioLookup.ts",
@@ -66120,12 +66417,12 @@
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/localAudioLookup.ts",
-            "line": 5,
+            "line": 6,
             "to": "apps/client/src/shared/platform/index.ts"
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/localAudioLookup.ts",
-            "line": 6,
+            "line": 7,
             "to": "apps/client/src/shared/platform/playbackPriority.ts"
           },
           {
@@ -66163,6 +66460,23 @@
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts",
+            "line": 2,
+            "to": "apps/client/src/shared/platform/index.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts",
+            "line": 5,
+            "to": "apps/client/src/shared/platform/index.ts"
+          },
+          {
+            "file": "apps/client/src/widgets/import-panel/model/useLocalAudioImportQueue.ts",
+            "line": 1,
+            "to": "apps/client/src/shared/platform/index.ts",
+            "typeOnly": true
+          },
+          {
+            "file": "apps/client/src/widgets/import-panel/model/useLocalAudioImportQueue.ts",
             "line": 4,
             "to": "apps/client/src/shared/platform/index.ts"
           },
@@ -66174,7 +66488,7 @@
           },
           {
             "file": "apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts",
-            "line": 8,
+            "line": 9,
             "to": "apps/client/src/shared/platform/index.ts"
           },
           {
@@ -66459,6 +66773,7 @@
           "apps/client/src/features/manage-downloads/model/useDownloadInventory.ts",
           "apps/client/src/features/manage-downloads/model/usePriorityDownloadPresence.ts",
           "apps/client/src/features/manage-playlists/model/usePlaylists.ts",
+          "apps/client/src/features/manage-storage/model/useStoragePolicyForm.ts",
           "apps/client/src/features/recommendation-admin/model/form.ts",
           "apps/client/src/features/recommendations/model/acousticPresentation.ts",
           "apps/client/src/features/recommendations/model/collectionSnapshot.ts",
@@ -66529,11 +66844,13 @@
           "apps/client/src/widgets/import-panel/model/localAudioAiDraft.ts",
           "apps/client/src/widgets/import-panel/model/localAudioAlbumReview.ts",
           "apps/client/src/widgets/import-panel/model/localAudioAlbums.ts",
+          "apps/client/src/widgets/import-panel/model/localAudioDiagnostics.ts",
           "apps/client/src/widgets/import-panel/model/localAudioLookup.ts",
           "apps/client/src/widgets/import-panel/model/localAudioMatching.ts",
           "apps/client/src/widgets/import-panel/model/localAudioReview.ts",
           "apps/client/src/widgets/import-panel/model/missingLookup.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioAutomatic.ts",
+          "apps/client/src/widgets/import-panel/model/useLocalAudioImportQueue.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioMatching.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioReview.ts",
           "apps/client/src/widgets/import-panel/model/useLocalAudioScan.ts",
@@ -66556,7 +66873,7 @@
           "apps/client/src/widgets/local-player/model/useQueueSourcePrefetch.ts",
           "apps/client/src/widgets/local-player/model/useWorkspaceDownloads.ts"
         ],
-        "sha256": "3eeb9ed62f69cf80d73a337142caa717c238f8db81aa1feaf5fa494fbc92ecda"
+        "sha256": "2dee3963e18ca7f9f3b392ab10f9d4981dd2fbed87542feaba1fdc100c7111b3"
       }
     }
   ]

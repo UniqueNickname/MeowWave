@@ -142,7 +142,14 @@ impl LocalAudioProfile<'_> {
                 .map_err(|_| ERROR)?;
             }
         }
-        if upgrade.is_some() {
+        let from_storage = asset
+            .provenance
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<AudioProvenance>(raw).ok())
+            .is_some_and(|origin| {
+                origin.downloaded_via == meowwave_native_music::audio_provenance::Delivery::Storage
+            });
+        if upgrade.is_some() && !from_storage {
             crate::library::storage_audio_sync::offer_quality_upgrade(
                 &mut transaction,
                 self.device,

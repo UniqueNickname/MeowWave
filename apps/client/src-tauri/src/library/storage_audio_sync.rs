@@ -6,16 +6,52 @@ pub(crate) async fn explicit(
     db: &mut SqliteConnection,
     device: Uuid,
     recording: Uuid,
-) -> Result<(), sqlx::Error> {
+) -> Result<String, sqlx::Error> {
+    let op_id = Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO outbox(op_id,kind,entity_id,base_version,payload)
          VALUES (?,'storage_audio',?,0,'{\"action\":\"explicit\"}')",
     )
-    .bind(Uuid::new_v4().to_string())
+    .bind(&op_id)
     .bind(format!("{device}/{recording}"))
     .execute(db)
     .await?;
-    Ok(())
+    Ok(op_id)
+}
+
+#[cfg(windows)]
+pub(crate) async fn manual_youtube(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: Uuid,
+    youtube_id: &str,
+    ignore_duration: bool,
+) -> Result<String, sqlx::Error> {
+    let op_id = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO outbox(op_id,kind,entity_id,base_version,payload) VALUES (?,'storage_audio',?,0,?)")
+        .bind(&op_id).bind(format!("{device}/{recording}"))
+        .bind(serde_json::json!({"action":"manual_youtube","youtube_id":youtube_id,"ignore_duration":ignore_duration}).to_string())
+        .execute(db).await?;
+    Ok(op_id)
+}
+
+/// Durable autonomous improvement, distinct from an exact-file upload.
+#[cfg(windows)]
+pub(crate) async fn improve_quality(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: Uuid,
+) -> Result<String, sqlx::Error> {
+    let op_id = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO outbox(op_id,kind,entity_id,base_version,payload)
+         VALUES (?,'storage_audio',?,0,'{\"action\":\"improve_quality\"}')",
+    )
+    .bind(&op_id)
+    .bind(format!("{device}/{recording}"))
+    .execute(db)
+    .await?;
+    Ok(op_id)
 }
 
 /// Bulk import sends the existing explicit intent only for a confirmed choice
@@ -61,16 +97,17 @@ pub(crate) async fn offer_quality_upgrade(
     device: Uuid,
     recording: Uuid,
     digest: &[u8],
-) -> Result<(), sqlx::Error> {
+) -> Result<String, sqlx::Error> {
     let digest = digest
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
+    let op_id = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO outbox(op_id,kind,entity_id,base_version,payload) VALUES (?,'storage_audio',?,0,?)")
-        .bind(Uuid::new_v4().to_string()).bind(format!("{device}/{recording}"))
+        .bind(&op_id).bind(format!("{device}/{recording}"))
         .bind(serde_json::json!({"action":"quality_upgrade","digest":digest}).to_string())
         .execute(db).await?;
-    Ok(())
+    Ok(op_id)
 }
 
 pub(crate) async fn policy(
@@ -141,7 +178,7 @@ pub(crate) async fn reconcile(db: &mut SqliteConnection, device: Uuid) -> Result
          )
          SELECT id,generation FROM permitted p
          WHERE NOT EXISTS (SELECT 1 FROM storage_audio_sync_sent s
-             WHERE s.device_id=?1 AND s.recording_id=p.id AND s.generation=p.generation)
+             WHERE s.device_id=?1 AND s.recording_id=p.id AND s.generation=p.generation AND s.op_id IS NOT NULL)
          AND NOT EXISTS (SELECT 1 FROM auto_download_intents i
              WHERE i.device_id=?1 AND i.recording_id=p.id AND i.suppressed=1)
          ORDER BY id,generation LIMIT 500",
@@ -157,17 +194,20 @@ pub(crate) async fn reconcile(db: &mut SqliteConnection, device: Uuid) -> Result
         } else {
             serde_json::json!({"action":"liked","generation":generation})
         };
-        sqlx::query("INSERT INTO storage_audio_sync_sent VALUES (?,?,?)")
+        let op_id = Uuid::new_v4().to_string();
+        sqlx::query("INSERT INTO storage_audio_sync_sent(device_id,recording_id,generation,op_id) VALUES (?,?,?,?)
+                     ON CONFLICT(device_id,recording_id,generation) DO UPDATE SET op_id=excluded.op_id")
             .bind(device.to_string())
             .bind(&id)
             .bind(generation)
+            .bind(&op_id)
             .execute(&mut *tx)
             .await?;
         sqlx::query(
             "INSERT INTO outbox(op_id,kind,entity_id,base_version,payload)
              VALUES (?,'storage_audio',?,0,?)",
         )
-        .bind(Uuid::new_v4().to_string())
+        .bind(op_id)
         .bind(format!("{device}/{id}"))
         .bind(payload.to_string())
         .execute(&mut *tx)
@@ -355,6 +395,56 @@ mod tests {
             serde_json::json!({"action":"policy","enabled":false,"generation":2})
         );
     }
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn autonomous_improvement_is_a_distinct_durable_intent() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut db = open_database(&temp.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let recording = Uuid::new_v4();
+        let op_id = improve_quality(&mut db, device, recording).await.unwrap();
+        let (entity, payload, state): (String, String, String) = sqlx::query_as(
+            "SELECT entity_id,payload,state FROM outbox WHERE kind='storage_audio' AND op_id=?",
+        )
+        .bind(op_id)
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(entity, format!("{device}/{recording}"));
+        assert_eq!(state, "pending");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&payload).unwrap(),
+            serde_json::json!({"action":"improve_quality"})
+        );
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn baseline_offer_is_exact_and_waitable() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut db = open_database(&temp.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let (device, recording) = (Uuid::new_v4(), Uuid::new_v4());
+        let op_id = offer_quality_upgrade(&mut db, device, recording, &[0x2a; 32])
+            .await
+            .unwrap();
+        let (entity, payload): (String, String) = sqlx::query_as(
+            "SELECT entity_id,payload FROM outbox WHERE kind='storage_audio' AND state='pending' AND op_id=?",
+        )
+        .bind(op_id)
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(entity, format!("{device}/{recording}"));
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&payload).unwrap(),
+            serde_json::json!({"action":"quality_upgrade","digest":"2a".repeat(32)})
+        );
+    }
+
     #[cfg(windows)]
     #[tokio::test]
     async fn bulk_offer_is_once_per_device_recording_and_exact_bytes() {

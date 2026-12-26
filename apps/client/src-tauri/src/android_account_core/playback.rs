@@ -34,6 +34,8 @@ struct RawGrant {
     mime_type: String,
     duration_ms: Option<i64>,
     expires_at_ms: i64,
+    #[serde(default)]
+    storage_class: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -65,6 +67,12 @@ impl StorageGrant {
             .transpose()
     }
     fn from_raw(raw: RawGrant, kind: &str) -> Result<Self> {
+        let kind = match (kind, raw.storage_class.as_deref()) {
+            ("playback", Some("cache")) => "cache",
+            ("playback", None | Some("permanent")) => "audio",
+            (kind, None | Some("permanent")) => kind,
+            _ => return Err(AccountError::UNEXPECTED),
+        };
         let endpoint = server_url(&raw.endpoint).map_err(|_| AccountError::UNEXPECTED)?;
         let mut ticket_parts = raw.ticket.split('.');
         let ticket_ok = ticket_parts.next() == Some("mw-storage-v1")
@@ -94,7 +102,7 @@ impl StorageGrant {
                 "lyrics" => {
                     raw.size_bytes <= 2 * 1024 * 1024 && raw.mime_type == "application/json"
                 }
-                "audio" => matches!(
+                "audio" | "cache" => matches!(
                     raw.mime_type.as_str(),
                     "audio/flac"
                         | "audio/mpeg"
@@ -155,6 +163,15 @@ impl<I: AccountIo> AccountCore<'_, I> {
         self.object_grant(profile, recording_id, "audio")
     }
 
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn playback_grant(
+        &self,
+        profile: PlaybackProfile,
+        recording_id: Uuid,
+    ) -> Result<Option<StorageGrant>> {
+        self.object_grant(profile, recording_id, "playback")
+    }
+
     #[cfg(target_os = "android")]
     pub(crate) fn artwork_grant(
         &self,
@@ -205,6 +222,7 @@ impl<I: AccountIo> AccountCore<'_, I> {
             let endpoint = match kind {
                 "artwork" => "v1/storage/artwork-ticket",
                 "lyrics" => "v1/storage/lyrics-ticket",
+                "playback" => "v1/storage/playback-ticket",
                 _ => "v1/storage/read-ticket",
             };
             let mut reply: Result<TicketReply> = self.request(
